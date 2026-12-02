@@ -1,5 +1,5 @@
 {
-  "name": "AllDebrid sign-in",
+  "name": "Inicio de sesión de AllDebrid",
   "description": "Inicia sesión en una cuenta de AllDebrid con un PIN, sin escribir aquí una clave de API.",
   "codes": {
     "alldebrid_auth.consent_denied": "El proveedor rechazó el inicio de sesión de esta cuenta.",

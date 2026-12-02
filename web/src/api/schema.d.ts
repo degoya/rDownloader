@@ -18781,6 +18781,7 @@ export interface components {
             tested_at: string;
             /** @description Whether UPnP port forwarding was requested. */
             upnp_enabled: boolean;
+            upnp_skipped?: components["schemas"]["TorrentUpnpSkipped"] | null;
             verdict: components["schemas"]["TorrentPortVerdict"];
         };
         /**
@@ -18836,6 +18837,13 @@ export interface components {
          * @enum {string}
          */
         TorrentSequentialMode: "off" | "sequential" | "first_last";
+        /** @description UPnP port forwarding that was requested but left out of the session. */
+        TorrentUpnpSkipped: {
+            /** @description Stable code of the reason; `torrent.upnp_no_ca_store` is the only one so far. */
+            code: string;
+            /** @description The platform's own account of the problem, in English and untranslated. */
+            detail: string;
+        };
         TotpEnrolRequest: {
             /** @description What to call this factor in the list. */
             label?: string | null;

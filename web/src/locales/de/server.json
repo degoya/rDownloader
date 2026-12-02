@@ -1354,7 +1354,8 @@
     "request.query_invalid": "Die Abfrageparameter der Adresse haben nicht die erwartete Form",
     "request.idempotency_key_invalid": "Der Idempotency-Key muss aus 1 bis {max} sichtbaren ASCII-Zeichen bestehen",
     "request.idempotency_key_reused": "Dieser Idempotency-Key wurde bereits für eine andere Anfrage verwendet",
-    "settings.document_changed": "Die Einstellungen wurden inzwischen an anderer Stelle geändert. Es wurde nichts gespeichert – lade sie neu."
+    "settings.document_changed": "Die Einstellungen wurden inzwischen an anderer Stelle geändert. Es wurde nichts gespeichert – lade sie neu.",
+    "torrent.upnp_no_ca_store": "UPnP ist eingeschaltet, wurde aber ausgelassen: Auf diesem System fehlen die CA-Zertifikate, ohne die die UPnP-Bibliothek nicht startet. Leite den Port am Router von Hand weiter."
   },
   "capabilities": {
     "media_download": "Mediendownloads",

@@ -1,13 +1,13 @@
 //! Live regex tester backing the visual regex editor for category rules.
 //!
 //! Evaluates a candidate `name_regex` against sample file names with the same engine and
-//! semantics the collector uses (`regex` crate, unanchored first match). An uncompilable
-//! pattern is a regular `valid: false` response, not an HTTP error, so the editor can show
-//! live feedback while typing.
+//! semantics the collector uses (`rd_files::user_regex`: the `regex` crate with its size ceiling,
+//! unanchored first match). An uncompilable pattern is a regular `valid: false` response, not an
+//! HTTP error, so the editor can show live feedback while typing.
 //!
 //! With a `replacement` the tester also answers what replacing every match makes of each sample
-//! — the package-name regex rules' find → replace (RD-1140-05), compiled by the same
-//! `rd_files::package_name_regex` those rules run with.
+//! — the package-name regex rules' find → replace (RD-1140-05), compiled by the same function
+//! those rules run with.
 //!
 //! A valid pattern also comes back as its structure, the tree the editor draws as a diagram
 //! (RD-1140-06, `regex_tester_structure.rs`).
@@ -73,13 +73,9 @@ fn evaluate_test_regex(
     samples: &[String],
     replacement: Option<&str>,
 ) -> TestRegexResponse {
-    // Without a replacement this is the routing rules' engine as before; with one, the
-    // package-name rules' (the same crate, capped in compiled size).
-    let compiled = match replacement {
-        None => regex::Regex::new(pattern),
-        Some(_) => rd_files::package_name_regex(pattern),
-    };
-    let regex = match compiled {
+    // The routing rules and the package-name rules compile with the same function and the same
+    // size ceiling (RD-1500-03), so what the tester accepts is what saving accepts.
+    let regex = match rd_files::user_regex(pattern) {
         Ok(regex) => regex,
         Err(error) => {
             return TestRegexResponse {
@@ -180,6 +176,16 @@ mod tests {
         assert!(response.results[0].matched);
         assert_eq!(response.results[0].start, Some(0));
         assert_eq!(response.results[0].end, Some(4));
+    }
+
+    /// RD-1500-03: what saving a category rule refuses for its size (`\w{100}`, some 5 MB
+    /// compiled, past 1 MiB) the tester calls invalid too.
+    #[test]
+    fn a_pattern_past_one_mebibyte_is_invalid_here_too() {
+        let response = evaluate_test_regex(r"\w{100}", &samples(&["anything"]), None);
+        assert!(!response.valid);
+        assert!(response.error.is_some());
+        assert!(response.results.is_empty());
     }
 
     #[test]

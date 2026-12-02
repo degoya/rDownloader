@@ -32,6 +32,7 @@ mod hotfolder_poll;
 mod indexer_grabs;
 mod link_check_deadline;
 mod link_filter_order;
+mod link_filter_patterns;
 mod media_manifest;
 mod mirrors;
 mod nzb_paused;

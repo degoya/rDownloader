@@ -94,14 +94,18 @@ const portTestTitle = computed(() => {
 })
 const portTestDetails = computed(() => {
   const report = portTest.value
-  if (!report || report.verdict === 'unavailable') return ''
+  if (!report) return ''
+  // UPnP was asked for but left out, e.g. on a system without CA certificates (RD-1500-01).
+  const upnp = report.upnp_skipped ? t(`server.codes.${report.upnp_skipped.code}`) : ''
+  if (report.verdict === 'unavailable') return upnp
   const counts = t('settings.torrent.port_test.details', {
     torrents: report.live_torrents,
     peers: report.incoming_peers
   })
   // A rebuild onto a held port was refused: the engine runs on, on its previous port.
   const conflict = report.port_in_use != null ? `${t('settings.torrent.port_in_use', { port: report.port_in_use })} ` : ''
-  return conflict + (report.peer_proxy_configured ? `${counts}. ${t('settings.torrent.port_test.proxy_hint')}` : counts)
+  const details = conflict + (report.peer_proxy_configured ? `${counts}. ${t('settings.torrent.port_test.proxy_hint')}` : counts)
+  return upnp ? `${details}. ${upnp}` : details
 })
 
 onMounted(async () => {

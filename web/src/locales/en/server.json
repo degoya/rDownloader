@@ -1354,7 +1354,8 @@
     "request.query_invalid": "The query string does not have the expected shape",
     "request.idempotency_key_invalid": "The Idempotency-Key must be 1 to {max} visible ASCII characters",
     "request.idempotency_key_reused": "This Idempotency-Key was already used for a different request",
-    "settings.document_changed": "The settings were changed elsewhere in the meantime. Nothing was saved – load them again."
+    "settings.document_changed": "The settings were changed elsewhere in the meantime. Nothing was saved – load them again.",
+    "torrent.upnp_no_ca_store": "UPnP is switched on but was skipped: this system has no CA certificates, and the UPnP library cannot start without them. Forward the port on the router by hand."
   },
   "capabilities": {
     "media_download": "media downloads",

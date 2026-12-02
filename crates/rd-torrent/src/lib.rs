@@ -9,6 +9,7 @@
 
 mod adding;
 mod bencode;
+mod builder;
 mod error;
 mod fetch;
 mod forget;
@@ -31,6 +32,7 @@ mod seeding;
 mod session;
 mod stats;
 mod trackers;
+mod upnp;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -41,6 +43,7 @@ use rd_scheduler::ExternalRunner;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
+pub use builder::TorrentServiceBuilder;
 pub use error::{TorrentError, TorrentErrorKind, port_in_use, retry_after_seconds, torrent_kind};
 pub use forget::TorrentLocation;
 pub use metadata::{ParsedTorrent, parse_torrent};
@@ -51,6 +54,7 @@ pub use runner::TorrentRunner;
 pub use session::CAPABILITIES;
 pub use stats::{STATS_INTERVAL, peer_page_size};
 pub use trackers::{REANNOUNCE_INTERVAL, SCRAPE_FRESHNESS, is_stale};
+pub use upnp::{TorrentUpnpSkipped, UPNP_SKIPPED_NO_CA_STORE};
 
 /// Maximum accepted size of one uploaded `.torrent` metadata file.
 pub const MAX_TORRENT_BYTES: usize = 16 * 1024 * 1024;
@@ -109,11 +113,17 @@ pub(crate) struct ServiceInner {
     pub(crate) gates: relocate::Gates,
     /// Rows whose trackers are being scraped right now; one scrape per torrent at a time.
     pub(crate) scraping: std::sync::Mutex<std::collections::HashSet<rd_core::DownloadId>>,
-    /// Vault handle used to resolve the proxy password; absent in tests.
+    /// Vault handle used to resolve the proxy password; absent in tests. Set only by the
+    /// builder, before any task holds the service (RD-1500-04).
     pub secrets: Option<rd_secrets::SecretStore>,
     /// Active bandwidth profile, so a scheduled limit reaches the engine too; absent in
     /// tests and when no profile is configured.
     pub bandwidth: Option<rd_scheduler::BandwidthService>,
+    /// Asks whether the platform trust store works, which decides whether a session may ask
+    /// the router for a UPnP mapping (RD-1500-01); a fixed answer in tests.
+    pub(crate) trust_probe: upnp::TrustProbe,
+    /// Whether the skipped UPnP request has been named in the log already.
+    pub(crate) upnp_skip_logged: std::sync::atomic::AtomicBool,
     pub shutdown: CancellationToken,
 }
 
@@ -124,68 +134,6 @@ pub struct TorrentService {
 }
 
 impl TorrentService {
-    /// Creates the service and starts the seeding supervision loop. The librqbit session
-    /// itself is created lazily on first use.
-    #[must_use]
-    pub fn start(
-        database: Database,
-        settings: SharedTorrentSettings,
-        data_dir: PathBuf,
-        default_output: PathBuf,
-    ) -> Self {
-        let service = Self {
-            inner: Arc::new(ServiceInner {
-                database,
-                settings,
-                data_dir,
-                default_output,
-                session: RwLock::new(None),
-                generation: std::sync::atomic::AtomicU64::new(0),
-                next_torrent_id: std::sync::Mutex::new(0),
-                registry: RwLock::new(registry::Registry::default()),
-                seeding_nudge: tokio::sync::Notify::new(),
-                kill_switch_engaged: std::sync::atomic::AtomicBool::new(false),
-                kill_switch_held: tokio::sync::Mutex::new(std::collections::HashSet::new()),
-                rebuild_error: RwLock::new(None),
-                gates: relocate::Gates::default(),
-                scraping: std::sync::Mutex::new(std::collections::HashSet::new()),
-                secrets: None,
-                bandwidth: None,
-                shutdown: CancellationToken::new(),
-            }),
-        };
-        tokio::spawn(seeding::supervise(service.clone()));
-        tokio::spawn(stats::broadcast_loop(service.clone()));
-        tokio::spawn(network::watch(service.clone()));
-        tokio::spawn(session::watch_bandwidth(service.clone()));
-        service
-    }
-
-    /// Attaches the secret store, so a configured SOCKS5 proxy can be resolved.
-    ///
-    /// Separate from `start` because the vault is not needed to run torrents, and the
-    /// integration tests construct the service without one.
-    #[must_use]
-    pub fn with_secrets(mut self, secrets: rd_secrets::SecretStore) -> Self {
-        if let Some(inner) = Arc::get_mut(&mut self.inner) {
-            inner.secrets = Some(secrets);
-        }
-        self
-    }
-
-    /// Attaches the bandwidth service, so the active profile's rates reach the engine.
-    ///
-    /// librqbit takes one session-wide rate, so a per-host or per-category torrent limit
-    /// cannot be expressed; the bandwidth capability matrix says so rather than accepting
-    /// such a limit and ignoring it.
-    #[must_use]
-    pub fn with_bandwidth(mut self, bandwidth: rd_scheduler::BandwidthService) -> Self {
-        if let Some(inner) = Arc::get_mut(&mut self.inner) {
-            inner.bandwidth = Some(bandwidth);
-        }
-        self
-    }
-
     pub fn shutdown(&self) {
         self.inner.shutdown.cancel();
     }

@@ -51,6 +51,10 @@ pub struct TorrentPortTest {
     pub incoming_peers: u32,
     /// Whether UPnP port forwarding was requested.
     pub upnp_enabled: bool,
+    /// Requested UPnP forwarding the session leaves out, and why: on a machine without CA
+    /// certificates the UPnP library cannot start (`torrent.upnp_no_ca_store`, RD-1500-01).
+    /// `None` when UPnP was not requested or the router is asked as configured.
+    pub upnp_skipped: Option<crate::TorrentUpnpSkipped>,
     /// Whether outgoing peer connections go through a SOCKS5 proxy; incoming ones never do.
     pub peer_proxy_configured: bool,
     /// Why the session could not be started, for `unavailable`.
@@ -123,6 +127,10 @@ impl TorrentService {
             live_torrents: 0,
             incoming_peers: 0,
             upnp_enabled: settings.torrent_upnp_enabled,
+            upnp_skipped: crate::upnp::skipped(
+                settings.torrent_upnp_enabled,
+                self.inner.trust_probe,
+            ),
             peer_proxy_configured: settings.torrent_proxy_profile_id.is_some(),
             error: None,
             port_in_use: None,

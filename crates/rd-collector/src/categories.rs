@@ -42,11 +42,12 @@ impl<'a> CategoryRules<'a> {
                 .into_iter()
                 .map(|rule| {
                     // An invalid pattern compiles to nothing, and a rule with a pattern but
-                    // nothing compiled never matches -- as when it was compiled per link.
+                    // nothing compiled never matches -- as when it was compiled per link. Saving
+                    // a rule checks with the same function (RD-1500-03).
                     let regex = rule
                         .name_regex
                         .as_deref()
-                        .and_then(|pattern| Regex::new(pattern).ok());
+                        .and_then(|pattern| rd_files::user_regex(pattern).ok());
                     (rule, regex)
                 })
                 .collect(),
@@ -165,6 +166,28 @@ mod tests {
             );
             assert_eq!(select_category(&rules, &context, default), expected);
         }
+    }
+
+    /// RD-1500-03: a pattern within the `regex` crate's 10 MiB default but past 1 MiB
+    /// (`\w{100}`, some 5 MB: `rd_files::user_regex`'s test) compiles to nothing, as saving
+    /// refuses it, and its rule never matches; `(?i)\.nfo$` still does.
+    #[test]
+    fn a_pattern_past_one_mebibyte_never_matches() {
+        assert!(regex::Regex::new(r"\w{100}").is_ok(), "within the default");
+        let rules = [rule(1, r"\w{100}"), rule(2, r"(?i)\.nfo$")];
+        let url: Url = "https://example.test/files".parse().expect("url");
+        let name = format!("{}.nfo", "a".repeat(100));
+        let context = CategoryContext {
+            source: IngressSource::Manual,
+            url: &url,
+            file_name: Some(name.as_str()),
+            package_name: None,
+            mime_type: None,
+        };
+        assert_eq!(
+            select_category(&rules, &context, None),
+            Some(rules[1].category_id)
+        );
     }
 
     /// RD-1140-02: the pattern is matched against the name the rule targets -- a hit and a miss

@@ -1,5 +1,5 @@
 {
-  "name": "Premiumize sign-in",
+  "name": "Connexion Premiumize",
   "description": "Connecte un compte Premiumize chez le fournisseur, sans saisir de clé d’API ici.",
   "codes": {
     "premiumize_auth.consent_denied": "Le fournisseur a refusé la connexion pour ce compte.",

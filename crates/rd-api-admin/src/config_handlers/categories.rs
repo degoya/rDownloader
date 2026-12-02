@@ -190,7 +190,8 @@ pub(crate) async fn validated_category_rule(
 ) -> Result<rd_db::NewCategoryRule, ApiError> {
     validate_name(&request.name)?;
     if let Some(pattern) = request.name_regex.as_deref() {
-        Regex::new(pattern).map_err(|_| {
+        // The compiler the routing runs with, size ceiling included (RD-1500-03).
+        rd_files::user_regex(pattern).map_err(|_| {
             ApiError::bad_request(
                 "category_rule.name_regex_invalid",
                 "Name regex is not a valid regular expression",

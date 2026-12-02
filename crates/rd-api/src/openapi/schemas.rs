@@ -135,6 +135,7 @@ use crate::{
     rd_torrent::TorrentNetworkStatus,
     rd_torrent::TorrentPortTest,
     rd_torrent::TorrentPortVerdict,
+    rd_torrent::TorrentUpnpSkipped,
     rd_core::TorrentFileDecision,
     rd_core::TorrentFilePriority,
     rd_core::TorrentMetadataState,

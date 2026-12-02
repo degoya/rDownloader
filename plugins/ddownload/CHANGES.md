@@ -1,5 +1,9 @@
 # Changes
 
+## 0.10.31
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.10.30
 
 The package names its license, the GNU General Public License version 3 or later. French texts use French typography.

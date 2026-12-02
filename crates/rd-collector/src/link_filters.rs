@@ -6,7 +6,7 @@
 //! rules to the list.
 
 use rd_core::{IngressSource, LinkFilterNameSyntax, LinkFilterRule};
-use regex::{Regex, RegexBuilder};
+use regex::Regex;
 use url::Url;
 
 /// Facts available while a link is matched against the filter rules.
@@ -63,25 +63,25 @@ impl<'a> LinkFilters<'a> {
     }
 }
 
-/// The compiled form of a name pattern; `None` for one that does not compile.
+/// The compiled form of a name pattern; `None` for one that does not compile or compiles past
+/// [`rd_files::user_regex`]'s ceiling. Saving a rule checks with this, and matching compiles
+/// with it (RD-1500-03).
 ///
 /// A glob matches the whole name with case ignored, the way a person writes `*.nfo`; a regular
 /// expression is searched as written, so `(?i)` and anchors are the writer's choice.
 #[must_use]
 pub fn compile_name_pattern(pattern: &str, syntax: LinkFilterNameSyntax) -> Option<Regex> {
     match syntax {
-        LinkFilterNameSyntax::Glob => RegexBuilder::new(&glob_expression(pattern))
-            .case_insensitive(true)
-            .build()
-            .ok(),
-        LinkFilterNameSyntax::Regex => Regex::new(pattern).ok(),
+        LinkFilterNameSyntax::Glob => rd_files::user_regex(&glob_expression(pattern)).ok(),
+        LinkFilterNameSyntax::Regex => rd_files::user_regex(pattern).ok(),
     }
 }
 
-/// `*` any run of characters, `?` one character, everything else literally, the whole name.
+/// `*` any run of characters, `?` one character, everything else literally, the whole name,
+/// case ignored.
 fn glob_expression(glob: &str) -> String {
-    let mut expression = String::with_capacity(glob.len() + 8);
-    expression.push('^');
+    let mut expression = String::with_capacity(glob.len() + 12);
+    expression.push_str("(?i)^");
     let mut buffer = [0_u8; 4];
     for character in glob.chars() {
         match character {

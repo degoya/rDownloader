@@ -277,15 +277,17 @@ pub(crate) async fn native_runners(
             .refusing_redirects_to(config.own_endpoints().ports()),
     );
     let torrent_settings = rd_torrent::shared_settings(database).await?;
-    let torrent_service = rd_torrent::TorrentService::start(
+    // Vault (SOCKS5 peer proxy password) and bandwidth (the active profile's rates) go in
+    // before the service's tasks start (RD-1500-04).
+    let torrent_service = rd_torrent::TorrentService::builder(
         database.clone(),
         torrent_settings.clone(),
         data_directory.to_path_buf(),
         config.downloads_directory.clone(),
     )
-    // Needed to resolve the password of a configured SOCKS5 peer proxy.
     .with_secrets(secrets.clone())
-    .with_bandwidth(bandwidth.clone());
+    .with_bandwidth(bandwidth.clone())
+    .start();
     let torrent_runner = rd_torrent::build(torrent_service.clone());
     let remote_settings = rd_ftp::shared_settings(database).await?;
     // Built before the scheduler because their runners are registered with it at start.

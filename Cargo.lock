@@ -214,9 +214,9 @@ dependencies = [
 
 [[package]]
 name = "arrayvec"
-version = "0.7.8"
+version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "asn1-rs"
@@ -647,7 +647,7 @@ checksum = "144e573728da132683b9488acd528274c790e07fc06ff81ee29f9d8f8b1041e0"
 dependencies = [
  "blowfish",
  "pbkdf2",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -959,9 +959,9 @@ dependencies = [
 
 [[package]]
 name = "byteorder"
-version = "1.5.0"
+version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "bytes"
@@ -1712,7 +1712,7 @@ dependencies = [
  "sec1",
  "serde",
  "sha1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "spki 0.8.1",
  "subtle",
@@ -1763,9 +1763,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -1996,7 +1996,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2160,7 +2160,7 @@ dependencies = [
  "ed25519",
  "rand_core 0.10.1",
  "serde",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "subtle",
  "zeroize",
@@ -3547,9 +3547,9 @@ checksum = "4275b20e6057cd7733fd8df8a5a31701e4fe44497dad0f3fa0e1c4fb971506be"
 
 [[package]]
 name = "ipnet"
-version = "2.12.2"
+version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "is-docker"
@@ -4395,7 +4395,7 @@ version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef1d73c59a56771343712b22ea5615092c612c16ba291c0979e3105dfeec4890"
 dependencies = [
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -4485,7 +4485,7 @@ dependencies = [
  "aes",
  "hmac 0.13.0",
  "num-bigint 0.5.1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -5394,7 +5394,7 @@ dependencies = [
  "elliptic-curve",
  "primefield",
  "primeorder",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -5408,7 +5408,7 @@ dependencies = [
  "fiat-crypto",
  "primefield",
  "primeorder",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -5422,7 +5422,7 @@ dependencies = [
  "elliptic-curve",
  "primefield",
  "primeorder",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -5438,7 +5438,7 @@ dependencies = [
  "futures",
  "log",
  "rand 0.10.4",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",
  "windows",
@@ -5741,7 +5741,7 @@ dependencies = [
  "pbkdf2",
  "rand_core 0.10.1",
  "scrypt",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "spki 0.8.1",
 ]
 
@@ -6043,9 +6043,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.265"
+version = "2.1.269"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6872c2df60248a709a9a1bda933f7db785147afcb3e5e6a892a3cc613f576c9c"
+checksum = "26479a87ea843315db315c144b32ce4a45e0ee4d07309e226d4e97cc11c62285"
 dependencies = [
  "psl-types",
 ]
@@ -6385,7 +6385,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6436,7 +6436,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "tokio",
@@ -6454,7 +6454,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-access"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6483,7 +6483,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-admin"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6514,7 +6514,6 @@ dependencies = [
  "rd-stream",
  "rd-tools",
  "rd-update",
- "regex",
  "secrecy",
  "serde",
  "serde_json",
@@ -6527,7 +6526,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-compat"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6545,7 +6544,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-core"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6610,7 +6609,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-intake"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6657,7 +6656,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-mcp"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6680,7 +6679,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-queue"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6710,7 +6709,7 @@ dependencies = [
 
 [[package]]
 name = "rd-authn"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -6732,7 +6731,7 @@ dependencies = [
 
 [[package]]
 name = "rd-automation"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "croner",
  "jiff 1.0.3",
@@ -6747,7 +6746,7 @@ dependencies = [
 
 [[package]]
 name = "rd-autostart"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -6758,7 +6757,7 @@ dependencies = [
 
 [[package]]
 name = "rd-backup"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6781,7 +6780,7 @@ dependencies = [
  "rd-testkit",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "subtle",
  "tar",
  "tempfile",
@@ -6796,7 +6795,7 @@ dependencies = [
 
 [[package]]
 name = "rd-captcha"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -6820,7 +6819,7 @@ dependencies = [
 
 [[package]]
 name = "rd-capture"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6850,7 +6849,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "subtle",
  "tao",
  "tokio",
@@ -6869,7 +6868,7 @@ dependencies = [
 
 [[package]]
 name = "rd-cnl"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6883,7 +6882,7 @@ dependencies = [
 
 [[package]]
 name = "rd-collector"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6915,7 +6914,7 @@ dependencies = [
  "rd-provider-registry",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",
@@ -6932,7 +6931,7 @@ version = "1.0.0"
 
 [[package]]
 name = "rd-db"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6961,7 +6960,7 @@ dependencies = [
 
 [[package]]
 name = "rd-diagnostics"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "hex",
@@ -6974,7 +6973,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tracing",
@@ -6985,7 +6984,7 @@ dependencies = [
 
 [[package]]
 name = "rd-extract"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7008,7 +7007,7 @@ dependencies = [
 
 [[package]]
 name = "rd-files"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "crc32fast",
@@ -7022,7 +7021,7 @@ dependencies = [
  "regex",
  "serde",
  "sha1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -7033,7 +7032,7 @@ dependencies = [
 
 [[package]]
 name = "rd-ftp"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7057,7 +7056,7 @@ dependencies = [
 
 [[package]]
 name = "rd-gallery"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7077,7 +7076,7 @@ dependencies = [
 
 [[package]]
 name = "rd-hotfolder"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7087,7 +7086,7 @@ dependencies = [
  "rd-core",
  "rd-files",
  "rd-sign",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -7096,7 +7095,7 @@ dependencies = [
 
 [[package]]
 name = "rd-http"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -7123,7 +7122,7 @@ dependencies = [
  "rustls-platform-verifier",
  "secrecy",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "subtle",
  "tempfile",
  "thiserror 2.0.21",
@@ -7138,7 +7137,7 @@ dependencies = [
 
 [[package]]
 name = "rd-limits"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "governor",
@@ -7151,7 +7150,7 @@ dependencies = [
 
 [[package]]
 name = "rd-media"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7176,7 +7175,7 @@ dependencies = [
 
 [[package]]
 name = "rd-notify"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -7192,7 +7191,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "utoipa",
@@ -7200,7 +7199,7 @@ dependencies = [
 
 [[package]]
 name = "rd-object-storage"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7237,7 +7236,7 @@ dependencies = [
 
 [[package]]
 name = "rd-pack"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -7249,7 +7248,7 @@ dependencies = [
  "rd-update",
  "semver",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tokio",
  "tracing-subscriber",
  "uuid",
@@ -7451,7 +7450,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-ext"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -7470,7 +7469,7 @@ dependencies = [
  "rd-secrets",
  "rd-siterules",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "toml",
@@ -7546,7 +7545,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-host"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -7577,7 +7576,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -8100,7 +8099,7 @@ version = "1.2.2"
 dependencies = [
  "checksum-postprocess-common",
  "plugin-common",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -8159,7 +8158,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-transfer"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8241,7 +8240,7 @@ dependencies = [
 
 [[package]]
 name = "rd-postprocess"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "dunce",
@@ -8260,7 +8259,7 @@ dependencies = [
 
 [[package]]
 name = "rd-power"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8287,7 +8286,7 @@ dependencies = [
 
 [[package]]
 name = "rd-scheduler"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8320,7 +8319,7 @@ dependencies = [
 
 [[package]]
 name = "rd-secrets"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8339,7 +8338,7 @@ dependencies = [
 
 [[package]]
 name = "rd-sftp"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8363,7 +8362,7 @@ dependencies = [
 
 [[package]]
 name = "rd-sign"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8371,13 +8370,13 @@ dependencies = [
  "rd-core",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "rd-siterules"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -8394,7 +8393,7 @@ dependencies = [
 
 [[package]]
 name = "rd-stream"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8419,7 +8418,7 @@ dependencies = [
 
 [[package]]
 name = "rd-subscription"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8433,7 +8432,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tokio",
  "tracing",
  "url",
@@ -8452,7 +8451,7 @@ dependencies = [
 
 [[package]]
 name = "rd-tools"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -8470,7 +8469,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -8483,7 +8482,7 @@ dependencies = [
 
 [[package]]
 name = "rd-torrent"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8512,7 +8511,7 @@ dependencies = [
 
 [[package]]
 name = "rd-transfer-file"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "rd-core",
@@ -8529,7 +8528,7 @@ dependencies = [
 
 [[package]]
 name = "rd-update"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8545,7 +8544,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -8557,7 +8556,7 @@ dependencies = [
 
 [[package]]
 name = "rd-usenet"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8589,7 +8588,7 @@ dependencies = [
 
 [[package]]
 name = "rd-webdav"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "httpdate",
@@ -8603,14 +8602,14 @@ dependencies = [
 
 [[package]]
 name = "rd-win32"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "rdownloader"
-version = "1.49.0"
+version = "1.50.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -8653,7 +8652,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -8720,9 +8719,9 @@ dependencies = [
 
 [[package]]
 name = "regalloc2"
-version = "0.15.3"
+version = "0.15.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34f923657880712029496c2e68bb40bef163806b2011adde559b28bbcedc82ea"
+checksum = "f96f9aafc8017a29aac9910047746450f7379d9e9bb9c7dae1cf6ff925aac4e0"
 dependencies = [
  "allocator-api2",
  "bumpalo",
@@ -8883,7 +8882,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sse-stream",
  "thiserror 2.0.21",
  "tokio",
@@ -8944,7 +8943,7 @@ dependencies = [
  "pkcs1 0.8.0",
  "pkcs8 0.11.0",
  "rand_core 0.10.1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "spki 0.8.1",
  "zeroize",
@@ -9006,7 +9005,7 @@ dependencies = [
  "scrypt",
  "sec1",
  "sha1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sha3",
  "signature 3.0.0",
  "spki 0.8.1",
@@ -9096,7 +9095,7 @@ version = "8.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "915e33dccbe7deb2b8a342dc4c517503fe85e0230ddbae40a4fb0220493dad9b"
 dependencies = [
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "walkdir",
 ]
 
@@ -9330,7 +9329,7 @@ dependencies = [
  "cfg-if",
  "pbkdf2",
  "salsa20",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -9372,7 +9371,7 @@ dependencies = [
  "num 0.4.3",
  "once_cell",
  "serde",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "zbus",
 ]
 
@@ -9626,7 +9625,7 @@ dependencies = [
  "js-sys",
  "lzma-rust2",
  "ppmd-rust",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "wasm-bindgen",
 ]
 
@@ -9654,9 +9653,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -9845,7 +9844,7 @@ dependencies = [
  "base64ct",
  "der 0.8.3",
  "digest 0.11.3",
- "sha2 0.11.2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -9893,7 +9892,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "smallvec",
  "thiserror 2.0.21",
  "tokio",
@@ -9931,7 +9930,7 @@ dependencies = [
  "quote",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx-core",
  "sqlx-mysql",
  "sqlx-postgres",
@@ -9963,7 +9962,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sha1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "sqlx-core",
  "thiserror 2.0.21",
  "tracing",
@@ -9997,7 +9996,7 @@ dependencies = [
  "rand 0.10.4",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "smallvec",
  "sqlx-core",
  "stringprep",
@@ -10098,7 +10097,7 @@ dependencies = [
  "rsa 0.10.0",
  "sec1",
  "sha1",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "signature 3.0.0",
  "ssh-cipher",
  "ssh-encoding",
@@ -10163,9 +10162,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "suppaftp"
-version = "13.0.0"
+version = "13.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "919688e3d2128f0c3e77f4dff7a2035f2d73ccf488851ba96ba42002e850cad5"
+checksum = "4e378a4b12a2879eb3949d64f529ca1e6039cfe9d965d0015b2f647f18843e24"
 dependencies = [
  "async-trait",
  "jiff 1.0.3",
@@ -12489,9 +12488,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.8.2"
+version = "9.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d8dbe089cf6b0448b78f5fc50139ab5aaa40d08ac07cdc1baf2c13add35fcce"
+checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "aes",
  "constant_time_eq",

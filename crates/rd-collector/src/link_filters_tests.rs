@@ -89,6 +89,22 @@ fn a_glob_is_the_whole_name_with_case_ignored_and_its_other_characters_literal()
     assert!(!literal.is_match("aab1.rar"));
 }
 
+/// RD-1500-03: a pattern that compiles within the `regex` crate's 10 MiB default but past
+/// 1 MiB (`\w{100}`, some 5 MB: `rd_files::user_regex`'s test) is refused like an invalid one,
+/// and its rule never matches; an ordinary pattern still compiles.
+#[test]
+fn a_pattern_past_one_mebibyte_compiles_to_nothing() {
+    assert!(regex::Regex::new(r"\w{100}").is_ok(), "within the default");
+    assert!(compile_name_pattern(r"\w{100}", LinkFilterNameSyntax::Regex).is_none());
+    let nfo = compile_name_pattern(r"(?i)\.nfo$", LinkFilterNameSyntax::Regex).expect("compiles");
+    assert!(nfo.is_match("Readme.NFO"));
+    let mut large = glob(1, LinkFilterAction::Hide, r"\w{100}");
+    large.name_syntax = LinkFilterNameSyntax::Regex;
+    let rules = [large];
+    let name = "a".repeat(100);
+    assert!(decide(&rules, "https://files.example/a", Some(name.as_str()), None).is_none());
+}
+
 #[test]
 fn a_regex_is_searched_as_written_and_one_that_does_not_compile_never_matches() {
     let mut search = glob(1, LinkFilterAction::Hide, r"sample");

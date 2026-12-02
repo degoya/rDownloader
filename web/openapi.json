@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.49.0"
+    "version": "1.50.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -63273,6 +63273,17 @@
             "type": "boolean",
             "description": "Whether UPnP port forwarding was requested."
           },
+          "upnp_skipped": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TorrentUpnpSkipped",
+                "description": "Requested UPnP forwarding the session leaves out, and why: on a machine without CA\ncertificates the UPnP library cannot start (`torrent.upnp_no_ca_store`, RD-1500-01).\n`None` when UPnP was not requested or the router is asked as configured."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verdict": {
             "$ref": "#/components/schemas/TorrentPortVerdict"
           }
@@ -63354,6 +63365,24 @@
           "sequential",
           "first_last"
         ]
+      },
+      "TorrentUpnpSkipped": {
+        "type": "object",
+        "description": "UPnP port forwarding that was requested but left out of the session.",
+        "required": [
+          "code",
+          "detail"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable code of the reason; `torrent.upnp_no_ca_store` is the only one so far."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The platform's own account of the problem, in English and untranslated."
+          }
+        }
       },
       "TotpEnrolRequest": {
         "type": "object",

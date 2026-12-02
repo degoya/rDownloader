@@ -317,12 +317,13 @@ fn stricter(configured: Option<NonZeroU32>, profile: Option<u64>) -> Option<NonZ
 /// Re-applies the session rates when the active bandwidth profile changes.
 ///
 /// The engine is not part of the scheduler's limiter chain — it owns its own sockets — so
-/// the profile has to be pushed to it instead of being acquired from.
-pub(crate) async fn watch_bandwidth(service: TorrentService) {
+/// the profile has to be pushed to it instead of being acquired from. Without a bandwidth
+/// service it ends at once: the torrent settings alone decide the rates then.
+pub(crate) async fn watch_bandwidth(service: TorrentService, interval: std::time::Duration) {
     if service.inner.bandwidth.is_none() {
         return;
     }
-    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15));
+    let mut ticker = tokio::time::interval(interval);
     let mut applied: Option<(Option<NonZeroU32>, Option<NonZeroU32>)> = None;
     loop {
         tokio::select! {
@@ -388,7 +389,7 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
             ..Default::default()
         });
     }
-    listen.enable_upnp_port_forwarding = config.upnp;
+    listen.enable_upnp_port_forwarding = crate::upnp::forwarding(inner, config.upnp);
     listen.announce_port = config.announce_port;
     options.listen = Some(listen);
     options.ratelimits.upload_bps = config.upload_bps;

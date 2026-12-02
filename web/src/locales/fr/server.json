@@ -1354,7 +1354,8 @@
     "request.query_invalid": "Les paramètres de requête de l’adresse n’ont pas la forme attendue",
     "request.idempotency_key_invalid": "L’Idempotency-Key doit comporter de 1 à {max} caractères ASCII visibles",
     "request.idempotency_key_reused": "Cette Idempotency-Key a déjà été utilisée pour une autre requête",
-    "settings.document_changed": "Les réglages ont été modifiés ailleurs entre-temps. Rien n’a été enregistré : rechargez-les."
+    "settings.document_changed": "Les réglages ont été modifiés ailleurs entre-temps. Rien n’a été enregistré : rechargez-les.",
+    "torrent.upnp_no_ca_store": "UPnP est activé mais a été ignoré : ce système n’a pas de certificats d’autorité (CA), et la bibliothèque UPnP ne peut pas démarrer sans eux. Redirigez le port manuellement sur le routeur."
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

@@ -232,7 +232,7 @@ fn what_is_left_undescribed_only_shrinks() {
     const SUMMARIES: usize = 275;
     const DESCRIPTIONS: usize = 421;
     const PARAMETERS: usize = 180;
-    const FIELDS: usize = 1_875;
+    const FIELDS: usize = 1_728;
     const DATES: usize = 18;
 
     let document = document();
@@ -256,10 +256,15 @@ fn what_is_left_undescribed_only_shrinks() {
         .filter_map(|schema| schema["properties"].as_object())
         .flatten()
         .collect();
-    let undescribed = fields
-        .iter()
-        .filter(|(_, field)| field.get("description").is_none())
-        .count();
+    // utoipa writes the doc comment of an `Option<Schema>` field into the `$ref` branch of its
+    // `oneOf`, not beside it; that field is described too.
+    let described = |field: &Value| {
+        field.get("description").is_some()
+            || field["oneOf"]
+                .as_array()
+                .is_some_and(|branches| branches.iter().any(|b| b.get("description").is_some()))
+    };
+    let undescribed = fields.iter().filter(|(_, field)| !described(field)).count();
     let dates = fields
         .iter()
         .filter(|(name, field)| {

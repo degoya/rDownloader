@@ -12,9 +12,16 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.50.0
+## 1.51.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.50.0
+
+- A SOCKS5 proxy for torrent peers and your bandwidth profiles now really apply to torrents.
+- The AllDebrid and Premiumize sign-ins and the two checksum plugins carry their names in German, Spanish and French.
+- Oversized name patterns in link filters and category rules are refused when you save them, as package-name rules already were.
+- On a system without CA certificates, torrents skip router port forwarding, and the port test says why.
 
 ## 1.49.0
 

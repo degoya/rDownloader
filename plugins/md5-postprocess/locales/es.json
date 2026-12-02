@@ -1,5 +1,5 @@
 {
-  "name": "MD5 checksums",
+  "name": "Sumas de comprobación MD5",
   "description": "Verifica los archivos .md5 asociados al paquete al que pertenecen.",
   "codes": {
     "md5_postprocess.mismatch": "Un archivo no coincidía con su suma MD5 registrada.",

@@ -4,6 +4,7 @@ import { apiClientMock, eventStreamMock } from '@/test/mocks'
 
 import type { Settings } from '@/api/types'
 import en from '@/locales/en/settings.json'
+import server from '@/locales/en/server.json'
 import { mountComponent } from '@/test/mount'
 
 import SettingsTorrentCard from './SettingsTorrentCard.vue'
@@ -26,7 +27,7 @@ const UFormField = {
 
 function mount(settings: Partial<Settings>) {
   return mountComponent(SettingsTorrentCard, {
-    messages: { settings: en },
+    messages: { settings: en, server },
     props: { modelValue: settings as Settings },
     stubs: { UFormField }
   })
@@ -129,6 +130,55 @@ describe('SettingsTorrentCard active limits and port test', () => {
 
     await waitFor(() => expect(screen.getByText(en.torrent.port_in_use.replace('{port}', '51413'))).toBeTruthy())
     expect(screen.queryByText('the torrent listen port 51413 is in use by another program', { exact: false })).toBeNull()
+  })
+
+  /** RD-1500-01: requested UPnP left out on a system without CA certificates, and why. */
+  it('names a skipped UPnP forwarding with its reason', async () => {
+    post.mockResolvedValueOnce({
+      data: {
+        verdict: 'listening',
+        listen_port: 51413,
+        announce_port: 51413,
+        local_tcp_accepted: true,
+        live_torrents: 0,
+        incoming_peers: 0,
+        upnp_enabled: true,
+        upnp_skipped: { code: 'torrent.upnp_no_ca_store', detail: 'No CA certificates were loaded from the system' },
+        peer_proxy_configured: false,
+        error: null,
+        tested_at: '2026-12-01T12:00:00Z'
+      }
+    })
+    mount({ torrent_sharing_enabled: true, torrent_upnp_enabled: true })
+
+    await fireEvent.click(screen.getByTestId('torrent-port-test'))
+
+    const reason = server.codes['torrent.upnp_no_ca_store']
+    await waitFor(() => expect(screen.getByText(`Torrents running: 0 · peers connected in: 0. ${reason}`)).toBeTruthy())
+  })
+
+  it('says nothing about UPnP when it was asked of the router', async () => {
+    post.mockResolvedValueOnce({
+      data: {
+        verdict: 'listening',
+        listen_port: 51413,
+        announce_port: 51413,
+        local_tcp_accepted: true,
+        live_torrents: 0,
+        incoming_peers: 0,
+        upnp_enabled: true,
+        upnp_skipped: null,
+        peer_proxy_configured: false,
+        error: null,
+        tested_at: '2026-12-01T12:00:00Z'
+      }
+    })
+    mount({ torrent_sharing_enabled: true, torrent_upnp_enabled: true })
+
+    await fireEvent.click(screen.getByTestId('torrent-port-test'))
+
+    await waitFor(() => expect(screen.getByText('Torrents running: 0 · peers connected in: 0')).toBeTruthy())
+    expect(screen.queryByText(server.codes['torrent.upnp_no_ca_store'], { exact: false })).toBeNull()
   })
 
   it('shows the refusal when the test cannot run', async () => {

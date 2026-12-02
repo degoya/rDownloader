@@ -10,18 +10,30 @@
 use rd_core::{MAX_PACKAGE_NAME_REGEX_CHARS, MAX_PACKAGE_NAME_REGEX_RULES, PackageNameRegex};
 use regex::{Regex, RegexBuilder};
 
-/// Ceiling on a compiled pattern; far above what 200 characters need, far below a problem.
+/// Ceiling on a compiled pattern; far above what a file-name pattern needs, far below a
+/// problem. The `regex` crate's own default is ten times this.
 const COMPILED_SIZE_LIMIT: usize = 1 << 20;
 
-/// Compiles one pattern the way the package-name rules and their tester run it.
+/// Compiles a pattern a person saved: a package-name rule, a LinkFilter name pattern (regex and
+/// glob) or a category rule's `name_regex` (RD-1500-03). The check before saving and the matching
+/// afterwards both call this, so what the check accepts also compiles later.
+///
+/// # Errors
+///
+/// The compiler's error for a pattern that is not valid or too large.
+pub fn user_regex(pattern: &str) -> Result<Regex, regex::Error> {
+    RegexBuilder::new(pattern)
+        .size_limit(COMPILED_SIZE_LIMIT)
+        .build()
+}
+
+/// Compiles one pattern the way the package-name rules and their tester run it: [`user_regex`].
 ///
 /// # Errors
 ///
 /// The compiler's error for a pattern that is not valid or too large.
 pub fn package_name_regex(pattern: &str) -> Result<Regex, regex::Error> {
-    RegexBuilder::new(pattern)
-        .size_limit(COMPILED_SIZE_LIMIT)
-        .build()
+    user_regex(pattern)
 }
 
 /// Why a list of regex pairs cannot be saved; each carries a stable code.
@@ -113,7 +125,9 @@ pub(crate) fn apply_package_name_regex(name: &str, pairs: &[PackageNameRegex]) -
 mod tests {
     use rd_core::PackageNameRegex;
 
-    use super::{PackageNameRegexError, apply_package_name_regex, validate_package_name_regex};
+    use super::{
+        PackageNameRegexError, apply_package_name_regex, user_regex, validate_package_name_regex,
+    };
 
     fn pair(pattern: &str, replacement: &str) -> PackageNameRegex {
         PackageNameRegex {
@@ -154,6 +168,17 @@ mod tests {
     fn a_pattern_that_does_not_compile_is_skipped() {
         let pairs = [pair("(", "x"), pair("a", "o")];
         assert_eq!(apply_package_name_regex("banana", &pairs), "bonono");
+    }
+
+    /// RD-1500-03: `\w{100}` is a hundred copies of the Unicode word class, about 50 KB each --
+    /// some 5 MB compiled (ripgrep 14.1.1, built on the same `regex-automata`, fits `\w{20}` in
+    /// 1 MiB and `\w{200}` in 10 MiB, but neither `\w{22}` nor `\w{210}`). Within the crate's
+    /// default of 10 MiB, past this ceiling.
+    #[test]
+    fn a_pattern_between_one_and_ten_mebibytes_is_refused() {
+        assert!(regex::Regex::new(r"\w{100}").is_ok(), "within the default");
+        assert!(user_regex(r"\w{100}").is_err(), "past 1 MiB");
+        assert!(user_regex(r"(?i)\.nfo$").is_ok_and(|regex| regex.is_match("Readme.NFO")));
     }
 
     #[test]

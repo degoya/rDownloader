@@ -240,7 +240,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Test the torrent engine's incoming peer port from this machine alone; no outside service is asked. Starts the engine when it is not running. verdict: reachable (a peer connected in), listening (the listener answers locally, but no peer has connected in yet, so reachability from the internet is unproven), not_listening, or unavailable (the session could not start; see error, and port_in_use when another program holds the fixed listen port). Also reports listen_port, announce_port, local_tcp_accepted, live_torrents, incoming_peers and whether UPnP and a peer proxy are set. Refused with torrent.service_disabled while BitTorrent is switched off."
+        description = "Test the torrent engine's incoming peer port from this machine alone; no outside service is asked. Starts the engine when it is not running. verdict: reachable (a peer connected in), listening (the listener answers locally, but no peer has connected in yet, so reachability from the internet is unproven), not_listening, or unavailable (the session could not start; see error, and port_in_use when another program holds the fixed listen port). Also reports listen_port, announce_port, local_tcp_accepted, live_torrents, incoming_peers and whether UPnP and a peer proxy are set; upnp_skipped (code torrent.upnp_no_ca_store, detail) says that UPnP was requested but left out because the system has no CA certificates. Refused with torrent.service_disabled while BitTorrent is switched off."
     )]
     pub async fn test_torrent_port(&self) -> McpToolResult {
         let result = async {

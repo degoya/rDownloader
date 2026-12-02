@@ -8,7 +8,7 @@
 # saving jobs of a push there, ci.yml's `cache-prune` deletes, per ref, every cache older than the
 # newest of its family. A family is the key without its trailing hashes and versions
 # (`v0-rust-rust-tests-Linux-x64-87175725-f3f42a52` -> `v0-rust-rust-tests-Linux-x64`,
-# `components-1.100.0-wt1.261.0-<deps>-<sources>` -> `components`): a newer one is what every run
+# `components-1.100.1-wt1.261.0-<deps>-<sources>` -> `components`): a newer one is what every run
 # restores, through the exact key or the prefix.
 #
 #   scripts/ci-cache.sh prune <owner/repository> <ref>   # CI only: GH_TOKEN with `actions: write`

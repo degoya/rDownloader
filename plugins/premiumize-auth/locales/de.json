@@ -1,5 +1,5 @@
 {
-  "name": "Premiumize sign-in",
+  "name": "Premiumize-Anmeldung",
   "description": "Meldet ein Premiumize-Konto beim Anbieter an, ohne dass hier ein API-Schlüssel eingegeben wird.",
   "codes": {
     "premiumize_auth.consent_denied": "Der Anbieter hat die Anmeldung für dieses Konto abgelehnt.",

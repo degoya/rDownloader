@@ -1,5 +1,5 @@
 {
-  "name": "AllDebrid sign-in",
+  "name": "Connexion AllDebrid",
   "description": "Connecte un compte AllDebrid avec un code PIN, sans saisir de clé d’API ici.",
   "codes": {
     "alldebrid_auth.consent_denied": "Le fournisseur a refusé la connexion pour ce compte.",

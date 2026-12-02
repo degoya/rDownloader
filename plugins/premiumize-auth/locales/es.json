@@ -1,5 +1,5 @@
 {
-  "name": "Premiumize sign-in",
+  "name": "Inicio de sesión de Premiumize",
   "description": "Inicia sesión en una cuenta de Premiumize en el proveedor, sin escribir aquí una clave de API.",
   "codes": {
     "premiumize_auth.consent_denied": "El proveedor rechazó el inicio de sesión de esta cuenta.",

@@ -326,6 +326,42 @@ async fn a_rule_named_twice_in_one_bundle_is_created_once() {
     assert_eq!(named, 1);
 }
 
+/// RD-1500-03: a rule whose `name_regex` compiles past 1 MiB (`\w{100}`, some 5 MB, within the
+/// `regex` crate's 10 MiB default) is not imported but counted as skipped; `(?i)\.nfo$` is.
+#[tokio::test]
+async fn a_rule_with_a_name_regex_past_one_mebibyte_is_skipped() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = test_harness(directory.path()).await;
+    seed_routing(&harness, directory.path()).await;
+    let rule = |name: &str, name_regex: &str| {
+        serde_json::json!({
+            "name": name, "priority": 5, "name_regex": name_regex,
+            "category_name": "Movies", "enabled": true
+        })
+    };
+    let bundle = serde_json::json!({
+        "format": "rdownloader-routing-bundle",
+        "version": 1,
+        "exported_at": "2026-01-01T00:00:00Z",
+        "app_version": "0.0.0",
+        "rules": [rule("Large", r"\w{100}"), rule("Info files", r"(?i)\.nfo$")]
+    });
+    let (status, summary) = import(&harness.router, bundle).await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    assert_eq!(summary["rules_created"], 1, "{summary}");
+    assert_eq!(summary["rules_skipped"], 1, "{summary}");
+    let names: Vec<_> = harness
+        .database
+        .list_category_rules()
+        .await
+        .expect("rules")
+        .into_iter()
+        .map(|rule| rule.name)
+        .collect();
+    assert!(names.contains(&"Info files".to_owned()), "{names:?}");
+    assert!(!names.contains(&"Large".to_owned()), "{names:?}");
+}
+
 /// A section longer than the bundle cap is refused before anything is written (API-12).
 #[tokio::test]
 async fn an_oversized_bundle_is_refused_before_any_write() {

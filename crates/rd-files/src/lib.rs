@@ -75,7 +75,9 @@ pub use template::{
     expand, validate,
 };
 pub use tidy_name::tidy_package_name;
-pub use tidy_regex::{PackageNameRegexError, package_name_regex, validate_package_name_regex};
+pub use tidy_regex::{
+    PackageNameRegexError, package_name_regex, user_regex, validate_package_name_regex,
+};
 pub use url_names::{FALLBACK_FILE_NAME, decode_path_segment, disposition_file_name};
 pub use verified_move::{
     PlacedCopy, VerifiedMoveError, copy_verified, move_temporary_of, place_verified,

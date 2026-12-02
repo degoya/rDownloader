@@ -5,6 +5,79 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-01
+
+### Changed
+
+- **`curve25519-dalek` 5.1.0, `sha2` 0.11.3; Actions current (Dependabot #47).** `cargo update`
+  for RUSTSEC-2026-0620 (`curve25519-dalek` up to 5.0.0 computes wrong scalar multiplications on
+  its AVX-512 backend; through `ed25519-dalek` and `openidconnect` in the HTTP crates, which build
+  no AVX-512 backend, but the weekly Advisories run on `main` failed on it) and for the yanked
+  `sha2` 0.11.2. GitHub Actions: `EmbarkStudios/cargo-deny-action` 2.1.4,
+  `taiki-e/install-action` 2.90.8 and `sigstore/cosign-installer` 4.1.4, pinned by commit SHA,
+  `sdk/ci/plugin.yml` included.
+
+- **Dependencies current before 1.50.0 (Dependabot #48, #49).** Rust 1.100.1 as the toolchain
+  (`rust-toolchain.toml`, the Docker base with its digest, the copies `scripts/tool-versions.sh`
+  holds); the `node:26-bookworm-slim` base at its new digest. `cargo update` (psl 2.1.269,
+  suppaftp 13.1.0, zip 9.9.0, ipnet 2.12.3, regalloc2 0.15.4, arrayvec 0.7.9, byteorder 1.5.1;
+  `dirs-sys` kept on `windows-sys` 0.61 with `--precise`, so no second `windows-sys` enters),
+  `pnpm update` (vite 8.4.0, vue-router 5.6.0, @nuxt/icon 2.6.4, @iconify-json/lucide 1.2.162),
+  oxlint 1.96.0, and the container's Python tools (`scripts/docker-tools.sh --bump`: lxml 6.2.1,
+  pycryptodome 4.7.0). Left as majors for the owner: `sevenz-rust2` 0.27 with `lzma-rust2` 0.26
+  (Dependabot #50), TypeScript 7 (RD-1440-01), `windows` 0.101, `x11rb` 0.14 (RD-1440-04).
+
+- **Plugin versions.** The versions this release raises: `google-drive-crawler` and
+  `metadata-enricher` 0.1.18; `box-oauth`, `directory-index-crawler`, `google-drive-oauth`,
+  `offcloud-cloud`, `onedrive-oauth`, `pcloud-crawler`, `pcloud-oauth`, `pixeldrain-crawler`,
+  `premiumize-crawler` and `torbox-auth` 0.1.19; `box-crawler`, `dropbox-crawler`, `dropbox-oauth`,
+  `mediafire-crawler`, `nextcloud-crawler`, `onedrive-crawler`, `pcloud`, `peeplink-crawler`,
+  `putio-oauth` and `seedr-jobs` 0.1.20; `box`, `hitfile`, `mediafire`, `mega`, `mega-auth` and
+  `turbobit` 0.1.21; `dropbox`, `google-drive`, `krakenfiles`, `mega-crawler`, `offcloud`,
+  `onedrive`, `putio`, `putio-transfers`, `seedr` and `torbox` 0.1.22; `pixeldrain` 0.1.23;
+  `xfs-generic` 0.1.24; `emby-notifier` 0.2.7; `jellyfin-notifier` and `plex-notifier` 0.2.8;
+  `realdebrid-auth` 0.2.17; `realdebrid-torrents` 0.2.18; `premiumize-transfers`, `realdebrid` and
+  `torbox-jobs` 0.2.19; `debridlink`, `keep2share`, `linksnappy` and `rapidgator` 0.7.23;
+  `alldebrid` and `nitroflare` 0.7.24; `onefichier` 0.7.25; `filejoker` and `premiumize` 0.7.26;
+  `alldebrid-auth`, `crawljob-intake`, `discord-notifier` and `sponsorblock-enricher` 0.9.18;
+  `premiumize-auth` and `telegram-notifier` 0.9.19; `debridlink-auth`, `md5-postprocess` and
+  `webdav-storage` 0.9.20; `sha256-postprocess` 0.9.21; `rename-postprocess` 0.9.22; `katfile`
+  0.9.27; `ntfy-notifier` 0.10.12; `metalink-intake` 0.10.16; `ddownload` 0.10.31.
+
+### Fixed
+
+- **No UPnP request on a system without CA certificates (RD-1500-01).** `librqbit-upnp` 9.1.0
+  builds its client with `reqwest::Client::new()`, which panics without a platform trust store
+  although UPnP is plain HTTP. `rd-torrent` asks `rd_http::platform_trust_problem()` (injectable
+  in tests) before it requests a mapping, leaves UPnP out of that session, warns once, and the port
+  test (REST, MCP `test_torrent_port`, torrent settings in de/en/es/fr) reports `upnp_skipped`
+  with the code `torrent.upnp_no_ca_store` and the platform's reason. Found on the way: librqbit
+  9.1.0 builds its own tracker client the same way before it reaches UPnP, so on such a system the
+  torrent session still does not start; the port test names that error.
+
+- **Four more plugins name themselves in every language (RD-1500-02).** German, Spanish and French
+  catalogues carry the names of `alldebrid-auth` ("AllDebrid-Anmeldung", 0.9.18),
+  `premiumize-auth` ("Premiumize-Anmeldung", 0.9.19), `md5-postprocess` ("MD5-Prüfsummen", 0.9.20)
+  and `sha256-postprocess` ("SHA-256-Prüfsummen", 0.9.21); the names still equal in all four
+  languages are proper nouns.
+
+- **LinkFilter and category-rule patterns compile within 1 MiB (RD-1500-03).** They used the
+  `regex` crate's 10 MiB default while package-name rules had 1 MiB; now one function,
+  `rd_files::user_regex`, compiles LinkFilter name patterns (regex and glob), category rules'
+  `name_regex` and the regex tester, at saving and at matching. A larger pattern is refused with
+  the existing codes `link_filter.name_pattern_invalid` and `category_rule.name_regex_invalid`,
+  and a routing backup counts such a rule in `rules_skipped`. Tests: `rd-files`, `rd-collector`,
+  the tester, and the suites `category_rules`, `routing_backup` and the new `link_filter_patterns`.
+
+- **Torrent peer proxy and bandwidth profiles reach the engine (RD-1500-04).** `startup.rs`
+  attached the vault and the bandwidth service to a running `TorrentService` through
+  `Arc::get_mut`, which found the four background tasks' copies and did nothing: a configured
+  SOCKS5 peer proxy refused the session ("the secret store is not available") and no profile's
+  rate reached librqbit. `TorrentService::builder(…).with_secrets(…).with_bandwidth(…).start()`
+  sets both before any task starts and leaves no setter on the started service;
+  `TorrentService::start` stays the short call without either. Tests in
+  `rd-torrent/src/builder_tests.rs`.
+
 ## [1.49.0] - 2026-11-27
 
 ### Added

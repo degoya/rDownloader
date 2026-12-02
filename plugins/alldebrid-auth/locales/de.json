@@ -1,5 +1,5 @@
 {
-  "name": "AllDebrid sign-in",
+  "name": "AllDebrid-Anmeldung",
   "description": "Meldet ein AllDebrid-Konto per PIN an, ohne dass hier ein API-Schlüssel eingegeben wird.",
   "codes": {
     "alldebrid_auth.consent_denied": "Der Anbieter hat die Anmeldung für dieses Konto abgelehnt.",

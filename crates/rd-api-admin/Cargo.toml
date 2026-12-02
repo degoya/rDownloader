@@ -42,7 +42,6 @@ rd-secrets = { path = "../rd-secrets" }
 rd-stream = { path = "../rd-stream" }
 rd-tools = { path = "../rd-tools" }
 rd-update = { path = "../rd-update" }
-regex.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
