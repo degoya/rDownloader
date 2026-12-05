@@ -10,7 +10,7 @@ use fixture_server::{Behaviour, Fixture, RemoteFile};
 use rd_core::{RemoteAuthMode, RemoteProtocol, RemoteTarget};
 use rd_db::NewRemoteCredential;
 use rd_scheduler::{ExternalRunner, RunOutcome};
-use support::{HOST_KEY_A, Harness, other_host_key, payload, run_limits};
+use support::{CLIENT_RSA_KEY, HOST_KEY_A, Harness, other_host_key, payload, run_limits};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -260,6 +260,43 @@ async fn a_rejected_password_reports_an_auth_failure() {
         }
         other => panic!("expected an auth failure, got {other:?}"),
     }
+}
+
+/// RD-1520-03: an RSA key signs in to a server that, like OpenSSH 8.8 and later, refuses
+/// `ssh-rsa` (SHA-1) and names only `rsa-sha2-*` in `server-sig-algs`.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_rsa_key_signs_in_where_ssh_rsa_is_refused() {
+    let harness = Harness::start().await;
+    harness.allow_first_use_trust().await;
+    let key_ref = harness
+        .secrets
+        .put_string(CLIENT_RSA_KEY.to_owned())
+        .await
+        .expect("key");
+    let credential = harness
+        .database
+        .create_remote_credential(NewRemoteCredential {
+            name: "rsa".to_owned(),
+            protocol: RemoteProtocol::Sftp,
+            host: "127.0.0.1".to_owned(),
+            port: harness.fixture.port,
+            username: Some("tester".to_owned()),
+            auth_mode: RemoteAuthMode::PrivateKey,
+            passive: true,
+            enabled: true,
+            secret_ref: None,
+            key_ref: Some(key_ref),
+            passphrase_ref: None,
+        })
+        .await
+        .expect("credential");
+
+    let failure = harness
+        .service
+        .test_credential(&credential)
+        .await
+        .expect("test");
+    assert!(failure.is_none(), "{failure:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.10.32
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.10.31
 
 Maintenance release: internal changes only, no change in behaviour.

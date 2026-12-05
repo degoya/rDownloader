@@ -31,6 +31,9 @@ pub fn payload() -> Vec<u8> {
 /// fixtures with no access to anything and are deliberately checked in.
 pub const HOST_KEY_A: &str = include_str!("../fixtures/host_key_a");
 pub const HOST_KEY_B: &str = include_str!("../fixtures/host_key_b");
+/// A throw-away 2048-bit RSA client key (OpenSSH format, no passphrase), for the sign-in with
+/// an RSA key against a server that refuses `ssh-rsa` (SHA-1).
+pub const CLIENT_RSA_KEY: &str = include_str!("../fixtures/client_rsa");
 
 pub fn host_key() -> PrivateKey {
     parse_host_key(HOST_KEY_A)
@@ -47,6 +50,7 @@ pub fn parse_host_key(pem: &str) -> PrivateKey {
 pub struct Harness {
     _directory: tempfile::TempDir,
     pub database: Database,
+    pub secrets: rd_secrets::SecretStore,
     pub service: SftpService,
     pub fixture: Fixture,
     pub destination: std::path::PathBuf,
@@ -67,12 +71,13 @@ impl Harness {
             .await
             .expect("secrets");
         let settings = Arc::new(RwLock::new(rd_core::RemoteSettings::default()));
-        let service = SftpService::new(database.clone(), secrets, settings.clone());
+        let service = SftpService::new(database.clone(), secrets.clone(), settings.clone());
         let destination = directory.path().join("downloads");
         tokio::fs::create_dir_all(&destination).await.expect("dir");
         Self {
             _directory: directory,
             database,
+            secrets,
             service,
             fixture,
             destination,

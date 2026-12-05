@@ -6,7 +6,7 @@ use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, HANDLE, INVALID_HANDLE_VA
 use windows::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
 use windows::Win32::Security::PSID;
 use windows::Win32::System::Threading::{CreateEventW, OpenEventW, SYNCHRONIZATION_SYNCHRONIZE};
-use windows::core::{HRESULT, HSTRING, PWSTR};
+use windows::core::{HSTRING, PWSTR};
 
 use crate::handle::{Handle, Local};
 
@@ -39,7 +39,7 @@ fn the_last_handle_dropped_takes_the_named_object_with_it() {
     let Err(error) = open_event(&name) else {
         panic!("the event outlived its last handle");
     };
-    assert_eq!(error.code(), HRESULT::from_win32(ERROR_FILE_NOT_FOUND.0));
+    assert_eq!(error.code(), ERROR_FILE_NOT_FOUND.to_hresult());
 }
 
 #[test]

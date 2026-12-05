@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.26
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.7.25
 
 Maintenance release: internal changes only, no change in behaviour.

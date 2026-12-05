@@ -7,7 +7,7 @@ use anyhow::Result;
 use rd_core::{Failure, RemoteAuthMode, RemoteCredential};
 use rd_db::HostKeyVerdict;
 use russh::client::{self, Handle};
-use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
+use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
 use russh_sftp::client::SftpSession;
 use secrecy::{ExposeSecret, SecretString};
 
@@ -209,8 +209,11 @@ async fn authenticate(
             let Ok(key) = decode_secret_key(pem.expose_secret(), passphrase) else {
                 return Ok(Err(error::key_invalid()));
             };
-            // `None` lets russh negotiate the RSA signature hash; for ed25519 it is ignored.
-            let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
+            let hash = match rsa_hash(session, key.algorithm().is_rsa()).await {
+                Ok(hash) => hash,
+                Err(error) => return Ok(Err(error::classify_transport(&error))),
+            };
+            let key = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
             match session.authenticate_publickey(user, key).await {
                 Ok(result) => result.success(),
                 Err(error) => return Ok(Err(error::classify_transport(&error))),
@@ -227,6 +230,22 @@ async fn authenticate(
             "The SSH server rejected the login",
         )))
     }
+}
+
+/// The signature hash an RSA key signs with: the strongest `rsa-sha2-*` the server lists in its
+/// `server-sig-algs` (RFC 8308, 8332).
+///
+/// `None` is russh's legacy `ssh-rsa` (SHA-1), which OpenSSH 8.8 and later refuse; it stays only
+/// for a server that names nothing better or sends no list at all, the way OpenSSH's own client
+/// falls back. For any other key type the hash is ignored, so the server is not asked.
+async fn rsa_hash(
+    session: &Handle<HostKeyHandler>,
+    is_rsa: bool,
+) -> Result<Option<HashAlg>, russh::Error> {
+    if !is_rsa {
+        return Ok(None);
+    }
+    Ok(session.best_supported_rsa_hash().await?.flatten())
 }
 
 /// An agent connection with its transport boxed away, so the Unix socket and the Windows named
@@ -284,6 +303,15 @@ async fn agent_authenticate(
     if identities.is_empty() {
         return Ok(Err(error::agent_unavailable()));
     }
+    // One hash for every RSA identity; for any other key type russh ignores it.
+    let any_rsa = identities.iter().any(|identity| {
+        matches!(identity, russh::keys::agent::AgentIdentity::PublicKey { key, .. }
+            if key.algorithm().is_rsa())
+    });
+    let hash = match rsa_hash(session, any_rsa).await {
+        Ok(hash) => hash,
+        Err(error) => return Ok(Err(error::classify_transport(&error))),
+    };
     for identity in identities {
         let russh::keys::agent::AgentIdentity::PublicKey { key, .. } = identity else {
             // Certificate identities need a different auth flow; skip rather than fail, so
@@ -291,7 +319,7 @@ async fn agent_authenticate(
             continue;
         };
         match session
-            .authenticate_publickey_with(user, key, None, &mut agent)
+            .authenticate_publickey_with(user, key, hash, &mut agent)
             .await
         {
             Ok(result) if result.success() => return Ok(Ok(())),

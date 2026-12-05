@@ -1,6 +1,6 @@
 {
   "name": "rdownloader-web",
-  "version": "1.51.0",
+  "version": "1.52.0",
   "author": "Alexander Herling / DEGOYA.digital",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -36,7 +36,7 @@
     "vue-router": "^5.6.1"
   },
   "devDependencies": {
-    "@nuxt/icon": "^2.6.4",
+    "@nuxt/icon": "^2.6.5",
     "@testing-library/vue": "^8.1.0",
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.1.1",

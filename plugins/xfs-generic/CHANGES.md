@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.25
+
+Two file hosts that no longer exist, file-upload.org and moflix-stream.click, are no longer recognised.
+
 ## 0.1.24
 
 Maintenance release: internal changes only, no change in behaviour.

@@ -1,7 +1,7 @@
 plugin_type = "resolver"
 id = "019d0000-0000-7000-8000-00000000010d"
 name = "XFileSharing (generic)"
-version = "0.1.24"
+version = "0.1.25"
 
 # ---------------------------------------------------------------------------------------------
 # The domain list holds clones that were checked, and grows from there (RD-098-01).
@@ -55,7 +55,7 @@ match_domains = [
   "dosya.co", "downloadani.me", "downloadwella.com", "downup.me", "dr0pstream.com",
   "dropload.co", "dropload.pro", "dsht.link", "dupload.net", "earnvids.com", "easybytez.org",
   "ex-load.com", "ezvn.net", "fastbit.cc", "fastfile.cc", "fastream.to", "fastt.gg",
-  "file-me.top", "file-upload.cc", "file-upload.download", "file-upload.io", "file-upload.org",
+  "file-me.top", "file-upload.cc", "file-upload.download", "file-upload.io",
   "file.al", "fileaxa.com", "filedot.to", "filedot.top", "filedot.xyz", "filefox.cc",
   "filekeeper.net", "fileq.net", "fileserve.com", "filespace.com", "filespayouts.com",
   "filestore.me", "fileupload.pw", "filextras.com", "filezz.cloud", "filoz.net",
@@ -66,7 +66,7 @@ match_domains = [
   "imgpv.com", "isra.cloud", "javplaya.com", "kenfiles.com", "larhu.website", "lulu0.ovh",
   "lulustream.com", "media.cm", "medixiru.com", "mega4up.com",
   "mega4up.org", "mega4upload.com", "mega4upload.net", "miravd.com", "miravid.club",
-  "modsbase.com", "moflix-stream.click", "moondl.com", "mp4plus.org", "mp4upload.com",
+  "modsbase.com", "moondl.com", "mp4plus.org", "mp4upload.com",
   "mwdy.cc", "mwdy.org", "mycloudz.cc", "myfiles.onl", "myqloud.org",
   "niramirus.com", "nowplay.to", "obligao.com", "okprime.site", "phun.imagetwist.com",
   "playerwish.com", "playnixes.com", "playrecord.biz", "pubg-file.si", "qtyfiles.com",
@@ -112,7 +112,7 @@ download_domains = [
   "*.fastbit.cc", "fastfile.cc", "*.fastfile.cc", "fastream.to", "*.fastream.to", "fastt.gg",
   "*.fastt.gg", "file-me.top", "*.file-me.top", "file-upload.cc", "*.file-upload.cc",
   "file-upload.download", "*.file-upload.download", "file-upload.io", "*.file-upload.io",
-  "file-upload.org", "*.file-upload.org", "file.al", "*.file.al", "fileaxa.com",
+  "file.al", "*.file.al", "fileaxa.com",
   "*.fileaxa.com", "filedot.to", "*.filedot.to", "filedot.top", "*.filedot.top", "filedot.xyz",
   "*.filedot.xyz", "filefox.cc", "*.filefox.cc", "filekeeper.net", "*.filekeeper.net",
   "fileq.net", "*.fileq.net", "fileserve.com", "*.fileserve.com", "filespace.com",
@@ -134,7 +134,7 @@ download_domains = [
   "*.medixiru.com", "mega4up.com", "*.mega4up.com", "mega4up.org", "*.mega4up.org",
   "mega4upload.com", "*.mega4upload.com", "mega4upload.net", "*.mega4upload.net", "miravd.com",
   "*.miravd.com", "miravid.club", "*.miravid.club", "modsbase.com", "*.modsbase.com",
-  "moflix-stream.click", "*.moflix-stream.click", "moondl.com", "*.moondl.com", "mp4plus.org",
+  "moondl.com", "*.moondl.com", "mp4plus.org",
   "*.mp4plus.org", "mp4upload.com", "*.mp4upload.com", "mwdy.cc", "*.mwdy.cc", "mwdy.org",
   "*.mwdy.org", "mycloudz.cc", "*.mycloudz.cc", "myfiles.onl", "*.myfiles.onl", "myqloud.org",
   "*.myqloud.org", "niramirus.com", "*.niramirus.com",
@@ -208,7 +208,7 @@ domains = [
   "*.fastbit.cc", "fastfile.cc", "*.fastfile.cc", "fastream.to", "*.fastream.to", "fastt.gg",
   "*.fastt.gg", "file-me.top", "*.file-me.top", "file-upload.cc", "*.file-upload.cc",
   "file-upload.download", "*.file-upload.download", "file-upload.io", "*.file-upload.io",
-  "file-upload.org", "*.file-upload.org", "file.al", "*.file.al", "fileaxa.com",
+  "file.al", "*.file.al", "fileaxa.com",
   "*.fileaxa.com", "filedot.to", "*.filedot.to", "filedot.top", "*.filedot.top", "filedot.xyz",
   "*.filedot.xyz", "filefox.cc", "*.filefox.cc", "filekeeper.net", "*.filekeeper.net",
   "fileq.net", "*.fileq.net", "fileserve.com", "*.fileserve.com", "filespace.com",
@@ -230,7 +230,7 @@ domains = [
   "*.medixiru.com", "mega4up.com", "*.mega4up.com", "mega4up.org", "*.mega4up.org",
   "mega4upload.com", "*.mega4upload.com", "mega4upload.net", "*.mega4upload.net", "miravd.com",
   "*.miravd.com", "miravid.club", "*.miravid.club", "modsbase.com", "*.modsbase.com",
-  "moflix-stream.click", "*.moflix-stream.click", "moondl.com", "*.moondl.com", "mp4plus.org",
+  "moondl.com", "*.moondl.com", "mp4plus.org",
   "*.mp4plus.org", "mp4upload.com", "*.mp4upload.com", "mwdy.cc", "*.mwdy.cc", "mwdy.org",
   "*.mwdy.org", "mycloudz.cc", "*.mycloudz.cc", "myfiles.onl", "*.myfiles.onl", "myqloud.org",
   "*.myqloud.org", "niramirus.com", "*.niramirus.com",

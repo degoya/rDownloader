@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.8
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.2.7
 
 Maintenance release: internal changes only, no change in behaviour.

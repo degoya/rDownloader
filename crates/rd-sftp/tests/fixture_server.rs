@@ -4,10 +4,11 @@
 //! cases be exercised at all: rotating a server's identity between two connection attempts
 //! is exactly what the trust store has to notice.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use russh::keys::PrivateKey;
+use russh::keys::{Algorithm, HashAlg, PrivateKey};
 use russh::server::{Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId};
 use russh_sftp::protocol::{
@@ -78,6 +79,10 @@ impl Fixture {
         };
         let config = Arc::new(russh::server::Config {
             keys: vec![host_key],
+            preferred: russh::Preferred {
+                key: Cow::Owned(signature_algorithms()),
+                ..russh::Preferred::default()
+            },
             ..russh::server::Config::default()
         });
         let mut server = SshServer {
@@ -144,6 +149,25 @@ impl Fixture {
     }
 }
 
+/// The host-key and signature algorithms the fixture names in `server-sig-algs`: like OpenSSH 8.8
+/// and later, RSA only as `rsa-sha2-512`/`rsa-sha2-256`, never the legacy `ssh-rsa` (SHA-1).
+fn signature_algorithms() -> Vec<Algorithm> {
+    vec![
+        Algorithm::Ed25519,
+        Algorithm::Rsa {
+            hash: Some(HashAlg::Sha512),
+        },
+        Algorithm::Rsa {
+            hash: Some(HashAlg::Sha256),
+        },
+    ]
+}
+
+/// Whether a public-key sign-in uses `ssh-rsa` (SHA-1), which the fixture refuses.
+fn is_legacy_rsa(algorithm: &Algorithm) -> bool {
+    *algorithm == Algorithm::Rsa { hash: None }
+}
+
 fn normalize(path: &str) -> String {
     let trimmed = path.trim_end_matches('/');
     if trimmed.is_empty() {
@@ -191,11 +215,25 @@ impl russh::server::Handler for SshSession {
         Ok(Auth::Accept)
     }
 
+    async fn auth_publickey_offered(
+        &mut self,
+        _user: &str,
+        offer: russh::server::PublicKeyOffer<'_>,
+    ) -> Result<Auth, Self::Error> {
+        if is_legacy_rsa(offer.algorithm) {
+            return Ok(Auth::reject());
+        }
+        Ok(Auth::Accept)
+    }
+
     async fn auth_publickey(
         &mut self,
         _user: &str,
-        _key: russh::server::VerifiedPublicKey<'_>,
+        key: russh::server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
+        if is_legacy_rsa(key.algorithm) {
+            return Ok(Auth::reject());
+        }
         Ok(Auth::Accept)
     }
 

@@ -23,9 +23,9 @@ paths = [
 ]
 
 [[allowlists]]
-description = "Throw-away SSH host keys generated for the SFTP tests"
+description = "Throw-away SSH host keys and the RSA client key generated for the SFTP tests"
 paths = [
-    '''(^|/)crates/rd-sftp/tests/fixtures/host_key_[ab]$''',
+    '''(^|/)crates/rd-sftp/tests/fixtures/(host_key_[ab]|client_rsa)$''',
 ]
 
 [[allowlists]]

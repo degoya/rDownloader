@@ -12,9 +12,14 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.52.0
+## 1.53.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.52.0
+
+- Signing in to an SFTP server with an RSA key works again on current OpenSSH servers, which refuse the outdated signature method.
+- Two file hosts that no longer exist, file-upload.org and moflix-stream.click, are no longer recognised.
 
 ## 1.51.0
 

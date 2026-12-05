@@ -143,8 +143,8 @@ skip = [
   { crate = "parking_lot:0.12", reason = "arboard, futures-intrusive, governor, librqbit; leaky-bucket 1.1.3 is on 0.13" },
   { crate = "parking_lot_core:0.9", reason = "parking_lot 0.12 and dashmap 6, as above" },
   { crate = "lock_api:0.4", reason = "parking_lot 0.12, dashmap 6, futures-intrusive, spin 0.9, spinning_top, as above" },
-  # zip 9.8 moved to nix 0.32; russh-cryptovec 0.62 (rd-sftp) is on 0.31.
-  { crate = "nix:0.31", reason = "russh-cryptovec 0.62 (rd-sftp); zip 9.8 is on nix 0.32" },
+  # zip 9.8 moved to nix 0.32; russh-cryptovec 0.66 (rd-sftp) is on 0.31.
+  { crate = "nix:0.31", reason = "russh-cryptovec 0.66 (rd-sftp); zip 9.8 is on nix 0.32" },
 
   # sqlx 0.9 (rd-db).
   { crate = "atoi:2", reason = "sqlx-sqlite and sqlx-postgres 0.9" },
@@ -158,23 +158,38 @@ skip = [
 
   # wasmtime 51 / cranelift 0.138 (rd-plugin-host).
   { crate = "itertools:0.14", reason = "wasmtime-internal-cranelift 51, openidconnect 4.1" },
-  # The wasm-tools line: wasmtime 51.0.0 is on 0.263, the wit-bindgen 0.63 proc macro the plugin
-  # crates compile with on 0.262 (RD-160-08). The service ships 0.263 only; 0.262 lives in the
-  # plugins' build. They leave when a wit-bindgen release moves to 0.263.
-  { crate = "wasmparser:0.262", reason = "wit-bindgen 0.63 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wasm-encoder:0.262", reason = "wit-bindgen 0.63 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wasm-metadata:0.262", reason = "wit-bindgen 0.63 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wit-component:0.262", reason = "wit-bindgen 0.63 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wit-parser:0.262", reason = "wit-bindgen 0.63 (plugin crates); wasmtime 51 uses 0.263" },
+  # The wasm-tools line: wasmtime 51.0.0 is on 0.263, the wit-bindgen 0.64 proc macro the plugin
+  # crates compile with on 0.264 (RD-160-08, RD-1520-04). The service ships 0.263 only; 0.264
+  # lives in the plugins' build. They leave when wasmtime and wit-bindgen share a line again.
+  { crate = "wasmparser:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
+  { crate = "wasm-encoder:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
+  { crate = "wasm-metadata:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
+  { crate = "wit-component:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
+  { crate = "wit-parser:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
 
-  # tao 0.38 / tray-icon 0.27 / muda 0.22 (rd-capture). The GTK3 stack is a Linux dependency of
+  # tao 0.38 / tray-icon 0.28 / muda 0.22 (rd-capture). The GTK3 stack is a Linux dependency of
   # crates rd-capture only builds on Windows and macOS: a graph artefact, compiled for no target we
   # ship.
   { crate = "target-lexicon:0.12", reason = "cfg-expr 0.17 via system-deps 9 (GTK3 via tao, tray-icon)" },
   { crate = "miniz_oxide:0.8", reason = "png 0.18 (muda via tray-icon, rd-capture's tray icon); flate2 uses 0.9" },
 
   # windows-sys: one line per holder.
-  { crate = "windows-sys:0.59", reason = "global-hotkey 0.10 (rd-capture)" },
+  { crate = "windows-sys:0.59", reason = "global-hotkey 0.11 (rd-capture)" },
+
+  # The windows 0.62 line (RD-1520-06): rd-win32 is on 0.101, librqbit 9.1 (rd-torrent), pageant
+  # 0.2 (russh, rd-sftp), tao 0.38 (rd-capture) and tauri-winrt-notification 0.8 (notify-rust) still
+  # link 0.62. The whole line leaves when the last of them moves.
+  { crate = "windows:0.62", reason = "librqbit 9.1, pageant 0.2, tao 0.38, tauri-winrt-notification 0.8; rd-win32 is on 0.101" },
+  { crate = "windows-core:0.62", reason = "windows 0.62 (as above), iana-time-zone 0.1 (chrono), tao 0.38" },
+  { crate = "windows-collections:0.3", reason = "windows 0.62, as above" },
+  { crate = "windows-future:0.3", reason = "windows 0.62, as above" },
+  { crate = "windows-numerics:0.3", reason = "windows 0.62, as above" },
+  { crate = "windows-threading:0.2", reason = "windows-future 0.3 (windows 0.62, as above)" },
+  { crate = "windows-implement:0.60", reason = "windows-core 0.62, as above" },
+  { crate = "windows-interface:0.59", reason = "windows-core 0.62, as above" },
+  { crate = "windows-result:0.4", reason = "windows-core 0.62, as above" },
+  { crate = "windows-strings:0.5", reason = "windows-core 0.62 (as above), pageant 0.2" },
+  { crate = "windows-link:0.2", reason = "windows-sys 0.61 and the windows 0.62 line, chrono, parking_lot_core, jiff, libloading and others; windows 0.101 uses 0.101" },
 
   # One holder each.
   { crate = "untrusted:0.7", reason = "aws-lc-rs 1.18 (object_store, librqbit-sha1-wrapper); ring uses 0.9" },

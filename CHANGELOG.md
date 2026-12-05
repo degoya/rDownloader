@@ -5,6 +5,89 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-05
+
+### Changed
+
+- **Dependencies current before 1.52.0.** `signal-hook-registry` 1.4.9 and `sync_wrapper` 1.0.3 in
+  `Cargo.lock` (set by hand: `cargo update` re-pointed eleven `windows-sys` edges to 0.45–0.59),
+  `@nuxt/icon` 2.6.5 in the web UI. `fs4` and `polling` stay held; the container's base images and
+  Python tools were already current; `typescript` 7 stays with RD-1440-01.
+
+- **`global-hotkey` 0.11 (RD-1520-01).** The capture agent's system-wide shortcuts need no change:
+  0.11 adds a public `repeat` field to `HotKey` (hence the major) and `HotKey::new_with_repeat`;
+  parsed shortcuts keep `repeat: false`, so Windows still registers with `MOD_NOREPEAT`, X11 and
+  macOS still send one press per hold, and every registration error stays a reported refusal.
+  `x11rb` stays on 0.13 and the `windows-sys` 0.59 exception stays with it.
+
+- **`tray-icon` 0.28 (RD-1520-02).** Additive only: macOS gains `set_attributed_title`, and
+  VoiceOver's press on the status item now opens the menu; `rd-capture`'s tray, its icon and every
+  entry with its `CaptureCommand` are unchanged. `muda` stays 0.22; no new duplicate in
+  `cargo deny`.
+
+- **`russh` 0.66 (RD-1520-03).** `rd-sftp` moves to `russh` 0.66.0 with `ssh-key` 0.7.0-rc.13 and
+  `ssh-encoding` 0.4.0-rc.2 (one of each in the lock); `russh-sftp` 4 does not depend on `russh`
+  and stays. No call `rd-sftp` makes changed: the client handler, `connect`, password, key and
+  agent sign-in, the channel and the server API the test fixture uses keep their signatures. 0.66
+  splits its algorithms into features whose default set holds everything 0.65 had (RSA, ECDSA,
+  encrypted keys, AES-CBC/CTR/GCM, DH and ECDH) and adds ML-DSA host keys and the ML-KEM/NIST
+  hybrid exchange; the host-key check pins those by fingerprint like any other key. The lock
+  update brings `ml-dsa` 0.1 in; the two edges `cargo update` re-pointed on the way (`oauth2`,
+  `tempfile`) stay where they were.
+
+- **wit-bindgen 0.64 (RD-1520-04).** The guest bindings of every plugin and the 13 SDK templates
+  move from 0.63 to 0.64; the plugin build's wasm-tools crates follow it from 0.262 to 0.264
+  (`deny.toml`'s duplicate skips with them; the host stays on wasmtime 51's 0.263). The WIT and
+  the canonical ABI of the contract (no resources, no async) are unchanged; 0.64's changes are
+  bindings that compile and link on native targets (imports resolved at run time, a
+  `__wit_bindgen_world_*` symbol per world; no plugin links two crates generating one world) and a
+  `debug` option that now names a directory, which no plugin uses. No plugin source changes;
+  every component changes with the generator, so every plugin raises its patch version
+  (`scripts/plugin-bump.sh --cascade`, "Maintenance release"; the list is the release's).
+
+- **`windows` 0.101 for `rd-win32` (RD-1520-06, Dependabot #52).** The safe wrappers keep their
+  signatures; two API changes are adapted: `SetSuspendState` takes and returns `u8` `BOOLEAN`s
+  instead of `bool`, and the handle test builds its expected code with
+  `WIN32_ERROR::to_hresult` since `HRESULT::from_win32` is gone. An error from a wrapper now
+  carries the plain Win32 code as its OS error rather than the HRESULT, so its kind and message
+  are the system's own. `librqbit`, `pageant`, `tao` and `tauri-winrt-notification` still link
+  0.62: the Windows build carries both lines, the older one listed in `deny.toml` with its
+  holders; no other lock edge moved.
+
+- **Plugin versions.** The versions this release raises: `google-drive-crawler` and
+  `metadata-enricher` 0.1.19; `box-oauth`, `directory-index-crawler`, `google-drive-oauth`,
+  `offcloud-cloud`, `onedrive-oauth`, `pcloud-crawler`, `pcloud-oauth`, `pixeldrain-crawler`,
+  `premiumize-crawler` and `torbox-auth` 0.1.20; `box-crawler`, `dropbox-crawler`, `dropbox-oauth`,
+  `mediafire-crawler`, `nextcloud-crawler`, `onedrive-crawler`, `pcloud`, `peeplink-crawler`,
+  `putio-oauth` and `seedr-jobs` 0.1.21; `box`, `hitfile`, `mediafire`, `mega`, `mega-auth` and
+  `turbobit` 0.1.22; `dropbox`, `google-drive`, `krakenfiles`, `mega-crawler`, `offcloud`,
+  `onedrive`, `putio`, `putio-transfers`, `seedr` and `torbox` 0.1.23; `pixeldrain` 0.1.24;
+  `xfs-generic` 0.1.25; `emby-notifier` 0.2.8; `jellyfin-notifier` and `plex-notifier` 0.2.9;
+  `realdebrid-auth` 0.2.18; `realdebrid-torrents` 0.2.19; `premiumize-transfers`, `realdebrid` and
+  `torbox-jobs` 0.2.20; `debridlink`, `keep2share`, `linksnappy` and `rapidgator` 0.7.24;
+  `alldebrid` and `nitroflare` 0.7.25; `onefichier` 0.7.26; `filejoker` and `premiumize` 0.7.27;
+  `alldebrid-auth`, `crawljob-intake`, `discord-notifier` and `sponsorblock-enricher` 0.9.19;
+  `premiumize-auth` and `telegram-notifier` 0.9.20; `debridlink-auth`, `md5-postprocess` and
+  `webdav-storage` 0.9.21; `sha256-postprocess` 0.9.22; `rename-postprocess` 0.9.23; `katfile`
+  0.9.28; `ntfy-notifier` 0.10.13; `metalink-intake` 0.10.17; `ddownload` 0.10.32.
+
+### Removed
+
+- **`xfs-generic`: two dead hosts (RD-1520-05).** `file-upload.org` (`NXDOMAIN`) and
+  `moflix-stream.click` (no address), dead in the host check before 1.51.0 and again on
+  2026-12-05, leave `match_domains`, the download and network domains and `HOSTERS`;
+  `docs/plugins-liveness.md` now lists 307 domains, none dead. `xfs-generic` 0.1.25
+
+### Fixed
+
+- **SFTP sign-in with an RSA key works on current OpenSSH servers (RD-1520-03).** `rd-sftp`
+  signed every RSA key as legacy `ssh-rsa` (SHA-1), which OpenSSH 8.8 and later refuse, so such
+  a login failed with `sftp.auth_failed`. Key and agent sign-in now take the strongest
+  `rsa-sha2-*` the server names in `server-sig-algs` (`best_supported_rsa_hash`) and keep
+  `ssh-rsa` only for a server that names nothing better. The SFTP test server refuses `ssh-rsa`
+  like OpenSSH; a new test signs in there with an RSA key (`tests/fixtures/client_rsa`, allowed in
+  `.gitleaks.toml`).
+
 ## [1.51.0] - 2026-12-05
 
 ### Changed

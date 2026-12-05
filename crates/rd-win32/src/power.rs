@@ -77,8 +77,9 @@ impl Drop for ExecutionStateHold {
 ///
 /// When Windows refuses, for instance because the account may not shut the machine down.
 pub fn suspend() -> io::Result<()> {
-    // SAFETY: no pointers; plain flags.
-    if unsafe { SetSuspendState(false, false, false) } {
+    // SAFETY: no pointers; plain flags. Its `BOOLEAN`s are `u8` since `windows` 0.101: zero is
+    // FALSE for hibernate, force and wake events disabled, and a non-zero answer is success.
+    if unsafe { SetSuspendState(0, 0, 0) } != 0 {
         Ok(())
     } else {
         Err(io::Error::last_os_error())
