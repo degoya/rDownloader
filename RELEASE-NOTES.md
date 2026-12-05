@@ -12,9 +12,13 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.51.0
+## 1.52.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.51.0
+
+- 7z archives with a crafted header can no longer stall unpacking for a long time.
 
 ## 1.50.0
 

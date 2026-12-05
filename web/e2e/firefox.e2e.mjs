@@ -62,6 +62,11 @@ function localized(key, ...values) {
 /** Saves an address and a token on the options page; `click` is who presses Save. */
 async function save(server, token, click) {
   await firefox.open(pageOf('rdownloader@degoya.de', 'src/options.html'))
+  // The page fills `#server` from the stored settings after an await, and attaches the save
+  // handler in the same step. Typing before that ran raced it: once the stored address landed
+  // between clearing and typing, and the two joined into one invalid address (2026-12-02).
+  await within(BUDGET_MS.linkArrival, 'the options page loaded', async () =>
+    (await firefox.run('return document.getElementById("server").value')) !== '')
   await firefox.fill('#server', server)
   await firefox.fill('#token', token)
   await click('#save')

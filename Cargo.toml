@@ -165,7 +165,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.50.0"
+version = "1.51.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -243,8 +243,8 @@ librqbit = { version = "9", default-features = false, features = ["rust-tls", "d
 # XZ decompression for the managed-tool archives (RD-102-04). Pure Rust and decoder-only:
 # unpacking bytes fetched from a release host is exactly the place not to link liblzma.
 # It stays on the version sevenz-rust2 links, so the build carries one (dependabot.yml): the two
-# move together, 0.25 with sevenz-rust2 0.25 (RD-1440-03).
-lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
+# move together, 0.26 with sevenz-rust2 0.27 (RD-1440-03, RD-1510-01).
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
 md-5 = "0.11"
 mime_guess = "2"
 # Interface enumeration for torrent binding; librqbit links the same crate for UPnP.
@@ -311,7 +311,7 @@ security-framework = "3.7.0"
 subtle = "2.6"
 zeroize = "1.9"
 semver = "1"
-sevenz-rust2 = "0.25"
+sevenz-rust2 = "0.27"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_path_to_error = "0.1.20"

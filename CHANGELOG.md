@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-05
+
+### Changed
+
+- **Dependencies current for 1.51.** `cargo update` (55 crates, among them wasmtime's cranelift
+  0.138.1, `http` 1.6, `jiff` 1.1); `fs4` stays at 1.1.0 and `polling` at 3.11.0, since 1.1.1 and
+  3.12 take `windows-sys` 0.101 while the rest of the build links 0.61 (held in `dependabot.yml`
+  too); the edges `cargo update` re-pointed onto 0.45 and 0.59 point at 0.61 again, so `cargo deny`
+  passes without a new exception. Web: `vue` 3.5.47, `vue-i18n` 11.4.25, `vue-router` 5.6.1,
+  `vite` 8.4.1, `@vitejs/plugin-vue` 6.1.1, `playwright` 1.65.2, `@iconify-json/lucide` 1.2.164.
+  Container: the `rust:1.100.1-bookworm` image's new digest, `gallery-dl` 1.32.22.
+- **GitHub Actions current (Dependabot #51).** `EmbarkStudios/cargo-deny-action` 2.1.5
+  (cargo-deny 0.22.2), `taiki-e/install-action` 2.90.12, `softprops/action-gh-release` 3.0.5 and
+  `actions/setup-node` 7.2.0, pinned by commit SHA, `sdk/ci/plugin.yml` included.
+- **`sevenz-rust2` 0.27, `lzma-rust2` 0.26 (RD-1510-01, Dependabot #50).** Both raised together,
+  so the build still carries one `lzma-rust2`. The APIs `rd-postprocess` (7z extraction) and
+  `rd-tools` (xz unpacking of the managed tools) call are unchanged; the new
+  `Error::EntryLimitExceeded` and `Error::TotalSizeLimitExceeded` fall into the existing catch-all
+  of `map_error`, and 0.26's changes to the library's own extraction (file modes, replaced links)
+  do not apply, since `extract_seven_zip` writes every entry itself. Taken along: 0.26's fixes
+  against crafted headers that made parsing and start-header recovery take very long. The
+  `cargo update` re-points `dirs-sys` onto `windows-sys` 0.61.
+
+### Fixed
+
+- **Firefox end-to-end run: the options page is filled only once it has loaded.** `save()` in
+  `web/e2e/firefox.e2e.mjs` typed the address while the page still filled `#server` from the
+  stored settings; once the two joined into one invalid address and E2E was red (2026-12-02).
+
 ## [1.50.0] - 2026-12-01
 
 ### Changed
