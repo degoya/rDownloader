@@ -1,0 +1,171 @@
+name: Release candidate
+
+# RD-1520-07: the release candidate's binaries, built, packaged and smoke-tested on GitHub in place
+# of the release chain's local build-linux, build-windows, verify-artifacts and smoke steps when it
+# runs with --push alone (scripts/release-pipeline.sh; --push --local keeps them local). The
+# `public-ci` step dispatches this beside ci.yml and the release workflows, and `tag` refuses a
+# tree this run has not passed (RD_PUBLIC_CI_CANDIDATE_WORKFLOW, scripts/lib/public-ci.sh).
+#
+# The same steps as release.yml for the two targets a release is checked on here (Linux x86_64,
+# Windows MSVC): the web build, `cargo build --locked --release` in release-build-env.sh's
+# environment, VERSION.txt, the packaging, the plugins added and the layout checked. The plugins
+# are the signed ones of the newest `plugins-vX.Y.Z` (scripts/release-assets.sh fetch-plugins), as
+# installers.yml stages them: the release signs its own from the tag, and the chain's
+# `sign-plugins` refuses a plugin that changed under a signed version. Nothing is published; the
+# published assets come from the tag's release.yml.
+#
+#   gh workflow run release-candidate.yml --ref <branch>
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+        with:
+          cache: false
+      - run: pnpm --dir web install --frozen-lockfile
+      - run: pnpm --dir web run typecheck:full
+      - run: pnpm --dir web run build
+      - run: tar -cf web-dist.tar -C web dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web-dist.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  binaries:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            artifact: rdownloader-linux-x86_64
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            artifact: rdownloader-windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+      - name: Unpack the web interface
+        shell: bash
+        run: tar -xf web-dist.tar -C web && rm web-dist.tar
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: ${{ matrix.target }}
+      # The tag does not exist yet: the version the candidate carries stands in for it, so the
+      # stamp is the release's (rd_build_stamp refuses one that is not Cargo.toml's version).
+      - name: Fix the build environment
+        shell: bash
+        run: scripts/release-build-env.sh --target ${{ matrix.target }} --release-tag "v$(scripts/set-version.sh)" >> "$GITHUB_ENV"
+      - run: cargo build --locked --release --target ${{ matrix.target }} -p rdownloader -p rd-capture
+      - name: Write VERSION.txt
+        shell: bash
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+        run: scripts/release-binary.sh version-file
+      - name: Smoke-test Windows executables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "target/${{ matrix.target }}/release/rdownloader.exe" --version; if ($LASTEXITCODE) { throw "rdownloader.exe --version failed" }
+          & "target/${{ matrix.target }}/release/rdownloader-capture.exe" --version | Out-Host; if ($LASTEXITCODE) { throw "rdownloader-capture.exe (GUI subsystem: piped to be waited for) --version failed" }
+      - name: Package Unix binaries
+        if: runner.os != 'Windows'
+        shell: bash
+        run: scripts/release-binary.sh package-unix "${{ matrix.target }}" "${{ matrix.artifact }}"
+      - name: Package Windows binaries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item "target/${{ matrix.target }}/release/rdownloader.exe" stage/
+          Copy-Item "target/${{ matrix.target }}/release/rdownloader-capture.exe" stage/
+          Copy-Item scripts/windows/start-rdownloader.bat,scripts/windows/stop-rdownloader.bat,scripts/windows/start-capture.bat,scripts/windows/stop-capture.bat stage/
+          Copy-Item LICENSE, README.md stage/
+          if (Select-String -Path scripts/lib/archive-layout.sh -SimpleMatch 'THIRD-PARTY-NOTICES.txt' -Quiet) { Copy-Item crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt stage/ }
+          Compress-Archive -Path stage/* -DestinationPath "${{ matrix.artifact }}.unpacked.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unpacked-${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.unpacked.*
+          if-no-files-found: error
+          retention-days: 3
+      # The local chain's smoke step on the Linux binary (scripts/release-smoke.sh): a throwaway
+      # database, real HTTP, and the UI in Chromium through the npx cache's playwright, which the
+      # script looks for there; the version is web/package.json's pin.
+      - name: Install Chromium for the smoke test
+        if: runner.os == 'Linux'
+        shell: bash
+        run: npx -y "playwright@$(node -p "require('./web/package.json').devDependencies.playwright.replace(/^[^0-9]*/, '')")" install --with-deps chromium
+      - name: Smoke-test the Linux binary
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p artifacts/linux
+          cp "target/${{ matrix.target }}/release/rdownloader" artifacts/linux/rdownloader
+          scripts/release-smoke.sh "$(scripts/set-version.sh)"
+      - if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-smoke
+          path: artifacts/release-smoke-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The signed plugins of the newest plugin release into both archives, then the layout check:
+  # what release.yml's `packages` does, for two archives instead of five.
+  packages:
+    needs: binaries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unpacked-*
+          path: unpacked
+          merge-multiple: true
+      - name: Fetch the signed plugins of the newest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p layer/plugins
+          scripts/release-assets.sh fetch-plugins "${GITHUB_REPOSITORY}" layer/plugins
+      - name: Add the plugins to both archives
+        shell: bash
+        env:
+          RD_RELEASE_ARCHIVES: "2"
+        run: scripts/release-packages.sh add-plugins
+      - name: Check the archive layout
+        shell: bash
+        run: scripts/release-packages.sh check-layout
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate-packages
+          path: packages/*
+          if-no-files-found: error
+          retention-days: 7
