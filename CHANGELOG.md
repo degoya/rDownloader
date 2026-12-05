@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.53.0-beta.1] - 2026-12-05
+
+### Changed
+
+- **Release packages and smoke on GitHub with `--push` (RD-1520-07).** `scripts/release-pipeline.sh
+  X.Y.Z --push` no longer builds, checks or smoke-tests the release binaries here: the new
+  `.github/workflows/release-candidate.yml` builds Linux x86_64 and Windows MSVC as `release.yml`
+  does, adds the newest signed plugins, checks the layout and runs `scripts/release-smoke.sh`;
+  `public-ci` dispatches it and `tag` refuses without its green of exactly the tagged tree.
+  `sign-plugins` only checks `--list-unbumped` then, and the preflight wants no `cargo xwin`.
+  `--push --local` (also `scripts/release-start.sh`) keeps the local steps; without `--push`
+  nothing changes. `scripts/release-packages.sh` takes the archive count from
+  `RD_RELEASE_ARCHIVES`. Tested by `scripts/tests/release-github.sh`.
+
 ## [1.52.0] - 2026-12-05
 
 ### Changed

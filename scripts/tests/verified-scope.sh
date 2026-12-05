@@ -358,6 +358,11 @@ git commit -qm "chore(release): 1.1.0"
 candidate="$(git rev-parse 'HEAD^{tree}')"
 expect "the release candidate: bump (SDK templates' minimum included) and documentation count as the same content" "$green" "$(rd_ci_covering "$repo" "$candidate" ubuntu-24.04)"
 expect "but macOS still has to run" "" "$(rd_ci_covering "$repo" "$candidate" macos-15)"
+rd_record_ci "$repo" "$green" release-candidate.yml
+expect "the release binaries' green covers no other tree, not even a bump (RD-1520-07)" "" \
+    "$(rd_ci_covering "$repo" "$candidate" release-candidate.yml)"
+rd_record_ci "$repo" "$candidate" release-candidate.yml
+expect "only their own" "$candidate" "$(rd_ci_covering "$repo" "$candidate" release-candidate.yml)"
 sed -i 's/version = "1\.0\.200"/version = "1.0.201"/' Cargo.lock
 git commit -qam "a dependency moved"
 expect "a dependency moved in Cargo.lock: not the same content" "" "$(rd_ci_covering "$repo" "$(git rev-parse 'HEAD^{tree}')" ubuntu-24.04)"

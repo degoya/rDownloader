@@ -61,8 +61,13 @@ step_preflight() {
     for tool in cargo cargo-nextest node pnpm python3 zip; do
         command -v "$tool" > /dev/null || { echo "missing tool: $tool" >&2; return 1; }
     done
-    cargo xwin --version > /dev/null 2>&1 || { echo "missing: cargo xwin" >&2; return 1; }
-    echo "tools: $(cargo --version), $(node --version), $(cargo xwin --version)"
+    # With --push alone the Windows package is release-candidate.yml's (RD-1520-07).
+    if [[ "$DO_PUSH" -eq 2 ]]; then
+        echo "tools: $(cargo --version), $(node --version); the packages are built on GitHub"
+    else
+        cargo xwin --version > /dev/null 2>&1 || { echo "missing: cargo xwin" >&2; return 1; }
+        echo "tools: $(cargo --version), $(node --version), $(cargo xwin --version)"
+    fi
 
     # Concurrency is the other way this machine dies. One heavy job at a time, always.
     local others
@@ -173,6 +178,20 @@ step_web() {
 }
 
 step_sign_plugins() {
+    # With --push alone nothing here is packaged (RD-1520-07): release.yml signs the plugins from
+    # the tag. What only this machine can tell stays: no plugin changed under a version that is
+    # already signed (`--list-unbumped`, the question the signing below would refuse on).
+    if [[ "$DO_PUSH" -eq 2 ]]; then
+        local unbumped
+        unbumped="$(scripts/build-plugins.sh --list-unbumped)" || return 1
+        if [[ -n "$unbumped" ]]; then
+            echo "plugins changed under a signed version; raise their versions:" >&2
+            sed 's/^/  /' <<< "$unbumped" >&2
+            return 1
+        fi
+        echo "no plugin changed under a signed version; release.yml signs them from the tag"
+        return 0
+    fi
     # The script refuses a plugin that changed under a signed version and exits 1 after
     # packaging the rest; without the check here, the older package of that version still sat in
     # dist/plugins/, the count below matched, and 1.2.2 shipped two stale packages as green.

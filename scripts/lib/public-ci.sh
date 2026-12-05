@@ -62,6 +62,12 @@ RD_PUBLIC_CI_ALL="linux,windows,macos"
 # restart of axis B, the end-to-end runs on the three systems.
 # shellcheck disable=SC2034
 RD_PUBLIC_CI_RELEASE_WORKFLOWS=(e2e.yml recovery.yml self-update.yml installers.yml)
+# The release binaries of the candidate, built, checked and smoke-tested on GitHub in place of the
+# chain's local package steps when it runs with --push alone (RD-1520-07). Only the release step
+# dispatches it, never a wave's integration branch, and its green covers exactly one tree
+# (RD_CI_EXACT_ITEMS, verified-ci.sh).
+# shellcheck disable=SC2034
+RD_PUBLIC_CI_CANDIDATE_WORKFLOW=release-candidate.yml
 
 # The line scripts/public-ci.sh opens its log with, the one it ends a green run with, and the
 # patterns scripts/watch-run.sh tells a public-ci.log and its green by (RD-1300-03): one source, so
