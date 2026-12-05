@@ -361,7 +361,7 @@ winapi-util = "0.1.11"
 # Windows only, and only in `rd-win32` (RD-1400-07): the system calls the service and the capture
 # agent make in their own process instead of through PowerShell. Already in the tree through `tao`,
 # `librqbit` and `pageant` at this version, so it adds no crate; the features are `rd-win32`'s.
-windows = "0.62.2"
+windows = "0.101.0"
 # Windows only: the display language of the capture agent's intake toast (RD-1270-05), read from
 # the user's registry hive through a safe API. Already in the tree as `embed-resource`'s build
 # dependency, so it adds no crate.
