@@ -53,8 +53,14 @@ rd_record_ci() {
     done
 }
 
+# The items whose green covers only the very tree it ran on (RD-1520-07): release-candidate.yml
+# builds the release binaries, whose version line is what they report, so a green before the bump
+# is no green of the candidate.
+RD_CI_EXACT_ITEMS=(release-candidate.yml)
+
 # The tree whose recorded green on runner image $3 covers tree $2 of checkout $1: that tree, or
-# one it differs from only in documentation and version lines. Nothing when none does.
+# one it differs from only in documentation and version lines (never for RD_CI_EXACT_ITEMS).
+# Nothing when none does.
 rd_ci_covering() {
     local root="$1" tree="$2" image="$3" recorded candidate
     recorded="$(awk -v image="$image" '$1 == image { print $2 }' "$(rd_ci_record_file "$root")" 2> /dev/null | sort -u || true)"
@@ -62,6 +68,7 @@ rd_ci_covering() {
         printf '%s\n' "$tree"
         return 0
     fi
+    [[ " ${RD_CI_EXACT_ITEMS[*]} " != *" $image "* ]] || return 0
     while read -r candidate; do
         [[ -n "$candidate" ]] || continue
         if rd_tree_same_but_versions "$root" "$candidate" "$tree"; then

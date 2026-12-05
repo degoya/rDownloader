@@ -208,6 +208,17 @@ step_evidence_gate() {
 }
 
 step_tag() {
+    # With --push alone the release binaries were checked only on GitHub (RD-1520-07): no tag
+    # without release-candidate.yml green for exactly this tree, recorded by public-ci.
+    if [[ "$DO_PUSH" -eq 2 ]]; then
+        local tree; tree="$(git rev-parse 'HEAD^{tree}')" || return 1
+        if [[ "$(rd_ci_covering "$ROOT" "$tree" "$RD_PUBLIC_CI_CANDIDATE_WORKFLOW")" != "$tree" ]]; then
+            echo "refusing to tag: $RD_PUBLIC_CI_CANDIDATE_WORKFLOW is not green for tree ${tree:0:12}" >&2
+            echo "  (public-ci dispatches it; --local builds and smoke-tests the packages here instead)" >&2
+            return 1
+        fi
+        echo "$RD_PUBLIC_CI_CANDIDATE_WORKFLOW is green for tree ${tree:0:12}"
+    fi
     scripts/tag-release.sh "$VERSION"
     # `head` closes the pipe as soon as it has its lines, git dies of SIGPIPE, and PIPESTATUS[0]
     # reports 141 — so the step failed on its own summary while the tag it exists to create was
@@ -254,8 +265,10 @@ step_public_ci() {
     local -a images workflows
     # run_step calls a step without errexit, so every command that matters is checked here.
     tree="$(git rev-parse 'HEAD^{tree}')" || return 1
+    workflows=("${RD_PUBLIC_CI_RELEASE_WORKFLOWS[@]}")
+    [[ "$DO_PUSH" -ne 2 ]] || workflows+=("$RD_PUBLIC_CI_CANDIDATE_WORKFLOW")
     echo "the release workflows for tree ${tree:0:12}:"
-    rd_public_ci_plan "$ROOT" "$tree" "${RD_PUBLIC_CI_RELEASE_WORKFLOWS[@]}"
+    rd_public_ci_plan "$ROOT" "$tree" "${workflows[@]}"
     workflows=(${RD_PUBLIC_CI_MISSING[@]+"${RD_PUBLIC_CI_MISSING[@]}"})
     mapfile -t images < <(rd_public_ci_images "$RD_PUBLIC_CI_ALL")
     echo "the public CI for tree ${tree:0:12}:"
@@ -268,6 +281,7 @@ step_public_ci() {
     scripts/export-public.sh "$VERSION" --ref HEAD --branch "$branch" --skip-push-ci || return 1
     sha="$(git -C "$PUBLIC_DIR" rev-parse "refs/heads/$branch")" || return 1
     public_tree="$(git -C "$PUBLIC_DIR" rev-parse "$sha^{tree}")" || return 1
+    echo "export: $branch at ${sha:0:12}, public tree $public_tree of tree $tree"
     rd_public_ci_prune_stale "$branch"
     # What a chain that ended during the wait left green on the branch counts (rd_public_ci_adopt).
     rd_public_ci_adopt "$ROOT" "$tree" "$branch" "$public_tree" \

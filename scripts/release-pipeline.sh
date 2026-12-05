@@ -21,7 +21,10 @@
 #                                                     # export; pushes nothing
 #   scripts/release-pipeline.sh 1.0.1 --push          # ... with the public CI before the tag, and
 #                                                     # publishes main, the branch, the tag and
-#                                                     # the public export
+#                                                     # the public export; the release binaries
+#                                                     # are built, checked and smoke-tested on
+#                                                     # GitHub (release-candidate.yml, RD-1520-07)
+#   scripts/release-pipeline.sh 1.0.1 --push --local  # ... with the packages and the smoke here
 #   scripts/release-pipeline.sh 1.0.1 --resume        # continue the run this log already started;
 #                                                     # after a change of the tree a step runs
 #                                                     # again if it reads what changed (RD-1270-12)
@@ -62,7 +65,10 @@ RELEASE_BRANCH="${RELEASE_BRANCH:-development}"
 MAIN_BRANCH="${MAIN_BRANCH:-main}"
 
 VERSION=""
+# 0 nothing is pushed, 1 --push --local (the packages and the smoke here), 2 --push alone: the
+# steps of RD_RELEASE_ON_GITHUB are release-candidate.yml's on GitHub (RD-1520-07).
 DO_PUSH=0
+LOCAL=0
 RESUME=0
 PLAN_ONLY=0
 # The parse below shifts every argument away; the lock re-executes this script with the
@@ -74,14 +80,16 @@ while [[ $# -gt 0 ]]; do
         --push) DO_PUSH=1; shift ;;
         --resume) RESUME=1; shift ;;
         --plan) PLAN_ONLY=1; shift ;;
-        -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
+        --local) LOCAL=1; shift ;;
+        -h|--help) sed -n '2,44p' "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; exit 2 ;;
         *) VERSION="$1"; shift ;;
     esac
 done
 
+[[ "$DO_PUSH" -eq 0 || "$LOCAL" -eq 1 ]] || DO_PUSH=2
 if [[ -z "$VERSION" ]]; then
-    echo "usage: scripts/release-pipeline.sh <version> [--push] [--resume] [--plan]" >&2
+    echo "usage: scripts/release-pipeline.sh <version> [--push [--local]] [--resume] [--plan]" >&2
     exit 2
 fi
 if ! rd_release_version "$VERSION"; then
@@ -171,11 +179,28 @@ if [[ "$PRERELEASE" -eq 1 ]]; then
     mapfile -t GATE_REQUIRES < <(printf '%s\n' "${GATE_REQUIRES[@]}" | grep -vx merge-main)
 fi
 
+# With --push alone (RD-1520-07) these steps are release-candidate.yml's: GitHub builds the Linux
+# and Windows release binaries as release.yml does (Windows natively with MSVC, where the local
+# step cross-builds with xwin), checks the archives' layout, VERSION.txt and `--version`, and runs
+# scripts/release-smoke.sh against the Linux binary. The local packages were never the shipped
+# ones: release.yml builds again from the tag. public-ci dispatches the workflow, and the tag
+# needs its green for exactly this tree (step_tag). The gate no longer asks for their records.
+RD_RELEASE_ON_GITHUB=(build-linux build-windows verify-artifacts smoke)
+if [[ "$DO_PUSH" -eq 2 ]]; then
+    mapfile -t GATE_REQUIRES < <(printf '%s\n' "${GATE_REQUIRES[@]}" \
+        | grep -vxF -f <(printf '%s\n' "${RD_RELEASE_ON_GITHUB[@]}"))
+fi
+# Whether step $1 is left to release-candidate.yml in this run.
+rd_release_on_github() { [[ "$DO_PUSH" -eq 2 && " ${RD_RELEASE_ON_GITHUB[*]} " == *" $1 "* ]]; }
+
 if [[ "$PLAN_ONLY" -eq 1 ]]; then
-    echo "release $VERSION$([[ $PRERELEASE -eq 1 ]] && echo " (pre-release)") — $(( ${#STEP_IDS[@]} - 1 )) steps, push $([[ $DO_PUSH -eq 1 ]] && echo enabled || echo disabled)"
+    echo "release $VERSION$([[ $PRERELEASE -eq 1 ]] && echo " (pre-release)") — $(( ${#STEP_IDS[@]} - 1 )) steps, push $([[ $DO_PUSH -ne 0 ]] && echo enabled || echo disabled)$([[ $DO_PUSH -eq 2 ]] && echo ", packages and smoke on GitHub (--local: here)")"
     lanes="$(rd_lanes)" || exit 2
     for id in "${STEP_IDS[@]}"; do
         [[ "$id" =~ ^(push|public-ci)$ && "$DO_PUSH" -eq 0 ]] && { echo "  - $id (skipped: --push not given)"; continue; }
+        rd_release_on_github "$id" && { echo "  - $id (skipped: release-candidate.yml on GitHub, in public-ci)"; continue; }
+        [[ "$id" == sign-plugins && "$DO_PUSH" -eq 2 ]] && { echo "  - $id (only --list-unbumped: release.yml signs)"; continue; }
+        [[ "$id" == public-ci && "$DO_PUSH" -eq 2 ]] && { echo "  - $id (with release-candidate.yml, whose green the tag needs)"; continue; }
         [[ "$id" == merge-main && "$PRERELEASE" -eq 1 ]] && { echo "  - $id (skipped: a pre-release is not merged into $MAIN_BRANCH)"; continue; }
         [[ "$id" == publish-public && "$PRERELEASE" -eq 1 ]] && { echo "  - $id (the public export only: no wiki, no website)"; continue; }
         if [[ "$lanes" -gt 1 && " ${PARALLEL_STEPS[*]} " == *" $id "* ]]; then
@@ -264,6 +289,11 @@ for id in "${STEP_IDS[@]}"; do
         echo "==> [merge-main] a pre-release is not merged into $MAIN_BRANCH; the tag goes on $RELEASE_BRANCH."
         continue
     fi
+    if rd_release_on_github "$id"; then
+        echo
+        echo "==> [$id] skipped: release-candidate.yml does it on GitHub in public-ci (--local: here)"
+        continue
+    fi
     # Before either package embeds web/dist, also on a --resume (rd_release_web_dist, RD-1130-01).
     if [[ "$id" == build-linux ]] && ! rd_release_web_dist 2>&1 | tee -a "$LOG"; then
         echo "!! web/dist could not be made current for the packages — the pipeline stops here." >&2
@@ -286,5 +316,5 @@ for id in "${STEP_IDS[@]}"; do
 done
 
 echo
-echo "==> $VERSION released$([[ $DO_PUSH -eq 1 ]] && echo " and pushed" || echo ", not pushed")"
+echo "==> $VERSION released$([[ $DO_PUSH -ne 0 ]] && echo " and pushed" || echo ", not pushed")"
 echo "    evidence: $LOG"

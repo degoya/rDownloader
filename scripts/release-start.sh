@@ -24,7 +24,9 @@
 #
 # Usage:
 #   scripts/release-start.sh 1.4.0            # start; prints where the log and the PID are
-#   scripts/release-start.sh 1.4.0 --push     # ... and hand --push to the pipeline
+#   scripts/release-start.sh 1.4.0 --push     # ... and hand --push to the pipeline: the release
+#                                             # binaries are built and smoke-tested on GitHub
+#   scripts/release-start.sh 1.4.0 --push --local  # ... with the packages and the smoke here
 #   scripts/release-start.sh 1.8.0-beta.1     # a pre-release: the pipeline skips what a beta
 #                                             # does not do (scripts/lib/release-tag.sh)
 #
@@ -42,17 +44,21 @@ source "$ROOT/scripts/lib/release-tag.sh"
 chain=0
 version=""
 push=()
+local_flag=()
 for argument in "$@"; do
     case "$argument" in
         --chain) chain=1 ;;
         --push) push=(--push) ;;
-        -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+        --local) local_flag=(--local) ;;
+        -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
         -*) echo "unknown argument: $argument" >&2; exit 2 ;;
         *) version="$argument" ;;
     esac
 done
+# --local only means something beside --push (the pipeline's packages and smoke here).
+[[ ${#push[@]} -eq 0 ]] || push+=(${local_flag[@]+"${local_flag[@]}"})
 if ! rd_release_version "$version"; then
-    echo "usage: scripts/release-start.sh <X.Y.Z | X.Y.Z-beta.N> [--push]" >&2
+    echo "usage: scripts/release-start.sh <X.Y.Z | X.Y.Z-beta.N> [--push [--local]]" >&2
     exit 2
 fi
 [[ "$chain" -eq 1 ]] || "$ROOT/scripts/release-branches.sh" status "$version" --quiet >&2 || true  # RD-1270-16: wiki/site work left on release-X.Y
@@ -132,7 +138,7 @@ fi
 
 pid="$(cat "$pid_file")"
 cat <<INFO
-==> release chain for $version started, detached, as PID $pid$([[ ${#push[@]} -gt 0 ]] && echo ' (--push)')
+==> release chain for $version started, detached, as PID $pid$([[ ${#push[@]} -gt 0 ]] && echo " (${push[*]})")
     log:   $log
     pid:   $pid_file
     exit:  $exit_file (written when the chain ends)

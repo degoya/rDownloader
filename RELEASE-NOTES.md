@@ -16,6 +16,10 @@ user notices says only: Maintenance release: internal changes only, no change in
 
 <!-- draft: the notes of the version in the making -->
 
+## 1.53.0-beta.1
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 1.52.0
 
 - Signing in to an SFTP server with an RSA key works again on current OpenSSH servers, which refuse the outdated signature method.
