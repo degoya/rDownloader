@@ -63,12 +63,12 @@
   },
   "confirm": {
     "delete_package_title": "Supprimer le paquet",
-    "delete_package_description": "Retirer « {name} » avec tous ses fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
+    "delete_package_description": "Retirer « {name} » de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
     "delete_packages_title": "Supprimer les paquets",
-    "delete_packages_description": "Retirer {count} paquets avec tous leurs fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés. | Retirer {count} paquet avec tous ses fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés. | Retirer {count} paquets avec tous leurs fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés.",
+    "delete_packages_description": "Retirer {count} paquets de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} paquet de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} paquets de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
     "delete_packages_label": "Supprimer {count} paquets | Supprimer {count} paquet | Supprimer {count} paquets",
     "remove_files_title": "Retirer les fichiers sélectionnés",
-    "remove_files_description": "Retirer {count} fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés. | Retirer {count} fichier de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés. | Retirer {count} fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés.",
+    "remove_files_description": "Retirer {count} fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} fichier de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
     "clear_title": "Vider la liste de téléchargement",
     "clear_completed": "Vraiment retirer tous les paquets dont les fichiers sont terminés ? Un paquet encore en cours reste intact et les fichiers terminés restent dans le dossier de destination.",
     "clear_failed": "Vraiment retirer tous les paquets terminés contenant un fichier en échec et effacer du disque tous leurs fichiers, terminés compris ? Un paquet encore en cours reste intact. La suppression des fichiers terminés se règle dans Paramètres → File d’attente et reprises.",
@@ -78,7 +78,10 @@
     "remove_download_completed": "Retirer l’entrée de la liste de téléchargement ? Le fichier terminé est conservé.",
     "remove_download_partial": "Retirer l’entrée de la liste de téléchargement ? Un fichier incomplet existant sera également supprimé.",
     "delete_package_active": "« {name} » travaille encore. Le retirer quand même ? Ses téléchargements en cours sont annulés et leurs fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
-    "delete_packages_active": "Retirer {count} paquet, dont {busy} encore en cours ? Les téléchargements en cours sont annulés et leurs fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} paquets, dont {busy} encore en cours ? Les téléchargements en cours sont annulés et leurs fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination."
+    "delete_packages_active": "Retirer {count} paquet, dont {busy} encore en cours ? Les téléchargements en cours sont annulés et leurs fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} paquets, dont {busy} encore en cours ? Les téléchargements en cours sont annulés et leurs fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
+    "delete_package_files": "Supprimer aussi les fichiers terminés du disque",
+    "delete_package_files_hint": "Irréversible : chaque fichier du paquet est supprimé du disque, y compris ceux terminés et en partage. Le contenu extrait est conservé.",
+    "delete_packages_files_hint": "Irréversible : chaque fichier des paquets est supprimé du disque, y compris ceux terminés et en partage. Le contenu extrait est conservé."
   },
   "rename_file": {
     "title": "Renommer le fichier",

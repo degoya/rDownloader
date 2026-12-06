@@ -19,7 +19,7 @@ name: E2E
 
 on:
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: ["**", "!dependabot/**", "!ci/**"]
     paths:
       - ".github/workflows/e2e.yml"
       - "Cargo.lock"

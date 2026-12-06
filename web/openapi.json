@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.53.0-beta.1"
+    "version": "1.53.0-beta.2"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -23201,6 +23201,14 @@
           },
           {
             "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "delete_files",
             "in": "query",
             "required": false,
             "schema": {
@@ -52265,6 +52273,10 @@
           "ids"
         ],
         "properties": {
+          "delete_files": {
+            "type": "boolean",
+            "description": "Deletes every file of the packages from disk as well, finished and seeding ones\nincluded; without it finished files stay in the destination folder. Extracted contents\nstay either way."
+          },
           "force": {
             "type": "boolean",
             "description": "Cancels running files and removes the package anyway."
@@ -59433,7 +59445,7 @@
           "update_channel": {
             "type": "string",
             "description": "Which releases the update check offers: `stable`, or `beta` for the pre-releases too.\nUnset, it is `beta` on a pre-release build and `stable` on every other.",
-            "default": "stable"
+            "default": "beta"
           },
           "update_check_enabled": {
             "type": "boolean",

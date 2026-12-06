@@ -449,3 +449,6 @@ mod hardening;
 
 #[path = "everything_audit_channel.rs"]
 mod audit_channel;
+
+#[path = "everything_package_files.rs"]
+mod package_files;

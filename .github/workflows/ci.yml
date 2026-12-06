@@ -4,10 +4,10 @@ on:
   # Branches only. A release push carries `main` and its tag, which name the same commit, and
   # an unfiltered `push` ran this whole workflow twice for it; the tag has release.yml.
   #
-  # Not Dependabot's branches: its pull request runs the workflow already, and a push run of the
-  # same commit would run every job twice (.github/dependabot.yml, RD-140-25).
+  # Not Dependabot's branches (its pull request runs this, RD-140-25), nor `ci/**` in any workflow:
+  # public-ci dispatches, and the release candidate becomes the tag's commit (RD-1520-08).
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: ["**", "!dependabot/**", "!ci/**"]
   pull_request:
   # A re-check of one fix need not wait an hour for platforms it cannot affect: dispatched by
   # hand, the `rust` and `crash-matrix` matrices take only the runners named here (`docker` still

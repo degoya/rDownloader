@@ -245,6 +245,11 @@ pub struct PackageDeleteRequest {
     /// Cancels running files and removes the package anyway.
     #[serde(default)]
     pub force: bool,
+    /// Deletes every file of the packages from disk as well, finished and seeding ones
+    /// included; without it finished files stay in the destination folder. Extracted contents
+    /// stay either way.
+    #[serde(default)]
+    pub delete_files: bool,
 }
 
 /// Which finished packages the "clear the list" action should remove.

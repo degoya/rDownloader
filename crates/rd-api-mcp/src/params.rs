@@ -202,12 +202,23 @@ pub(crate) struct ListPackagesParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct DeletePackagesParams {
-    /// Package ids to remove including all their files (1-500).
+    /// Package ids to remove from the download list with all their file entries (1-500).
     pub ids: Vec<String>,
     /// Cancel files that are still running and remove the package anyway. Without this a
     /// package that is still working is refused instead of being thrown away.
     #[serde(default)]
     pub force: Option<bool>,
+    /// Also delete every file of the packages from disk, finished and seeding ones included.
+    /// Without this (the default) finished files stay in the destination folder and only
+    /// incomplete data is deleted. Extracted contents stay either way. Irreversible, so it
+    /// asks first (RD-1190-21): see `confirmation`.
+    #[serde(default)]
+    pub delete_files: Option<bool>,
+    /// With `delete_files`: the code from this tool's own question, once the person agreed.
+    /// Without it such a call deletes nothing and answers with the question. Not needed without
+    /// `delete_files`.
+    #[serde(default)]
+    pub confirmation: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

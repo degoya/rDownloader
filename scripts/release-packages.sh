@@ -32,9 +32,7 @@ add_plugins() {
         count=$((count + 1))
     done
     # One archive per binary target; fewer means a platform is missing from the release.
-    # RD_RELEASE_ARCHIVES: release-candidate.yml packages two targets only (RD-1520-07).
-    local expected="${RD_RELEASE_ARCHIVES:-5}"
-    [[ ${count} -eq ${expected} ]] || { echo "::error::expected ${expected} archives, found ${count}"; exit 1; }
+    [[ ${count} -eq 5 ]] || { echo "::error::expected 5 archives, found ${count}"; exit 1; }
     ls -l packages
 }
 

@@ -163,7 +163,7 @@ pub(crate) static COVERAGE: &[Capability] = &[
         ],
     ),
     covered(
-        "Packages in the queue",
+        "Packages in the queue: list, and delete with or without their files on disk (`delete_files`)",
         "Downloads",
         &[
             only("/api/v1/packages", "GET"),

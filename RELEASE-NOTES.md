@@ -16,6 +16,12 @@ user notices says only: Maintenance release: internal changes only, no change in
 
 <!-- draft: the notes of the version in the making -->
 
+- When you delete packages, you can now also delete their finished files from disk; the dialogs say plainly that otherwise the files stay in the folder.
+
+## 1.53.0-beta.2
+
+- When you delete packages, you can now also delete their finished files from disk; the dialogs say plainly that otherwise the files stay in the folder.
+
 ## 1.53.0-beta.1
 
 Maintenance release: internal changes only, no change in behaviour.

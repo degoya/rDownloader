@@ -21,7 +21,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | Capability | Surface | REST ops | MCP tools |
 | --- | --- | --: | --- |
 | Queue: add, list and control downloads | Downloads | 5 | `add_downloads`, `control_downloads`, `get_download`, `get_status_summary`, `list_downloads` |
-| Packages in the queue | Downloads | 3 | `delete_packages`, `list_packages` |
+| Packages in the queue: list, and delete with or without their files on disk (`delete_files`) | Downloads | 3 | `delete_packages`, `list_packages` |
 | LinkGrabber: collect, check, enqueue | LinkGrabber | 5 | `check_links`, `collect_links`, `enqueue_collector`, `list_collector` |
 | The settings document | Settings | 3 | `get_settings`, `update_settings` |
 | The desktop agent's clipboard pause, shortcuts and game mode | Settings > Clients & API > Desktop | 2 | `get_capture_agent_settings`, `update_capture_agent_settings` |

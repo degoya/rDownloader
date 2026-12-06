@@ -20,8 +20,8 @@ env:
   # release, where installations look for it, and points here.
   PLUGIN_RELEASE_TAG: plugins-${{ github.ref_name }}
 
-# Runner images are named rather than `-latest`, for the reason in ci.yml (RD-120-67): here the
-# image also sets the glibc floor of the shipped Linux binary, which must not move by itself.
+# Runner images are named rather than `-latest`, for the reason in ci.yml (RD-120-67); the ones
+# that set the shipped binaries' glibc floor are release-binaries.yml's.
 
 jobs:
   extensions:
@@ -43,28 +43,25 @@ jobs:
           path: artifacts/browser-extensions/*.zip
           if-no-files-found: error
 
-  # The web interface once for the five binary legs, which embed it (RD-1120-07). A tarball rather
-  # than the directory: `publish` downloads every artifact of the run into one directory, and
-  # scripts/release-assets.sh split drops `web-dist.tar` there.
-  web:
+  # The release candidate of this very commit (RD-1520-08): the release chain exports the candidate
+  # as the commit it tags afterwards, and release-candidate.yml built the five targets there with
+  # release-binaries.yml, as `build` below would. Its run id when a green run of this commit still
+  # holds all five archives; empty otherwise, and `build` compiles them here as before.
+  candidate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
     steps:
       - *checkout
-      - uses: ./.github/actions/setup-web
-        with:
-          cache: false
-      - run: pnpm --dir web install --frozen-lockfile
-      # `run build` stopped type-checking in RD-120-25; named here so it still does.
-      - run: pnpm --dir web run typecheck:full
-      - run: pnpm --dir web run build
-      - run: tar -cf web-dist.tar -C web dist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-dist
-          path: web-dist.tar
-          if-no-files-found: error
-          retention-days: 1
+      - name: Find the release candidate's run
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release-candidate-run.sh "${GITHUB_REPOSITORY}" "${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
   # The plugin components, signed packages and index, built without a cache: release-plugins.yml.
   plugins:
@@ -75,123 +72,32 @@ jobs:
       RDOWNLOADER_PLUGIN_SIGNING_KEY: ${{ secrets.RDOWNLOADER_PLUGIN_SIGNING_KEY }}
       RDOWNLOADER_REPOSITORY_SIGNING_KEY: ${{ secrets.RDOWNLOADER_REPOSITORY_SIGNING_KEY }}
 
-  # Compiles at once instead of waiting for `plugins` (RD-150-10): the packages come in only when
-  # `packages` below lays them into the archives, so the two longest jobs run side by side.
+  # Only without a candidate: the web interface and the five binaries, release-binaries.yml.
   #
-  # The two Linux legs are a job of their own, `binaries` below the other three, so `container`
-  # waits for Linux alone and not for Windows and macOS (RD-150-10). Both jobs run the same steps,
-  # written once here and taken over by the YAML anchor `binary-steps`.
-  linux-binaries:
-    needs: web
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            artifact: rdownloader-linux-x86_64
-          # Native arm runner, no emulation and no cross toolchain: the arm64 container image
-          # copies this binary (RD-140-25), and the tarball ships like the x86_64 one. Same
-          # Ubuntu release as above, so both Linux binaries share the glibc floor (2.39).
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            artifact: rdownloader-linux-aarch64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    steps: &binary-steps
-      - *checkout
-      # The `web` job's dist, which rust-embed compiles into the binary.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web-dist
-      - name: Unpack the web interface
-        shell: bash
-        run: tar -xf web-dist.tar -C web && rm web-dist.tar
-      # With RUSTUP_TOOLCHAIN set this is the toolchain cargo builds with, targets included; 1.5.0's
-      # release failed on a target installed here but missing in rust-toolchain.toml's.
-      - uses: ./.github/actions/setup-rust
-        with:
-          targets: ${{ matrix.target }}
-      # The environment repro.yml rebuilds the Linux x86_64 binaries in, from the same script:
-      # SOURCE_DATE_EPOCH and the stamp VERSION.txt and the About page carry from the tag's
-      # commit instead of the clock — RD_VERSION, RD_BUILD_TIME, and RD_BUILD_COMMIT as
-      # `Release-Build X.Y.Z (Basis <sha>)` through rd_build_stamp, which stops the build on a tag
-      # that is not Cargo.toml's version (RD-180-05) — and on Linux the checkout, cargo and rustup
-      # homes remapped through the target's own flags, never RUSTFLAGS, which would drop Windows'
-      # `+crt-static` (docs/reproducible-builds.md).
-      - name: Fix the build environment
-        shell: bash
-        run: scripts/release-build-env.sh --target ${{ matrix.target }} --release-tag "${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
-      # No Rust cache (RD-1120-07): a tag's run reads only its own caches and the default branch's,
-      # and no workflow saves a release build on main. repro.yml builds without a cache, too.
-      - run: cargo build --locked --release --target ${{ matrix.target }} -p rdownloader -p rd-capture
-      - name: Write VERSION.txt
-        shell: bash
-        env:
-          ARTIFACT: ${{ matrix.artifact }}
-        run: scripts/release-binary.sh version-file
-      - name: Smoke-test Windows executables
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          & "target/${{ matrix.target }}/release/rdownloader.exe" --version; if ($LASTEXITCODE) { throw "rdownloader.exe --version failed" }
-          & "target/${{ matrix.target }}/release/rdownloader-capture.exe" --version | Out-Host; if ($LASTEXITCODE) { throw "rdownloader-capture.exe (GUI subsystem: piped to be waited for) --version failed" }
-      - name: Build macOS NZB helper app
-        if: runner.os == 'macOS'
-        shell: bash
-        run: scripts/release-binary.sh macos-helper
-      - name: Package Unix binaries
-        if: runner.os != 'Windows'
-        shell: bash
-        env:
-          # No AppleDouble `._` entries from macOS's tar for the helper app's attributes.
-          COPYFILE_DISABLE: "1"
-        run: scripts/release-binary.sh package-unix "${{ matrix.target }}" "${{ matrix.artifact }}"
-      - name: Package Windows binaries
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Copy-Item "target/${{ matrix.target }}/release/rdownloader.exe" stage/
-          Copy-Item "target/${{ matrix.target }}/release/rdownloader-capture.exe" stage/
-          Copy-Item scripts/windows/start-rdownloader.bat,scripts/windows/stop-rdownloader.bat,scripts/windows/start-capture.bat,scripts/windows/stop-capture.bat stage/
-          Copy-Item LICENSE, README.md stage/
-          if (Select-String -Path scripts/lib/archive-layout.sh -SimpleMatch 'THIRD-PARTY-NOTICES.txt' -Quiet) { Copy-Item crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt stage/ }
-          Compress-Archive -Path stage/* -DestinationPath "${{ matrix.artifact }}.unpacked.zip"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: unpacked-${{ matrix.artifact }}
-          path: ${{ matrix.artifact }}.unpacked.*
-          if-no-files-found: error
-          retention-days: 3
+  # A job after a skipped one is skipped too unless its condition asks otherwise, and the default
+  # condition looks at every job before it, not only the ones it names. So every job downstream of
+  # `build` says `!cancelled() && !failure()`: it runs when nothing before it failed, `build` run
+  # or skipped.
+  build:
+    needs: candidate
+    if: needs.candidate.outputs.run-id == ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-binaries.yml
+    with:
+      release-tag: ${{ github.ref_name }}
 
-  binaries:
-    needs: web
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
-            artifact: rdownloader-windows-x86_64
-          # Cross-compiled on the Apple Silicon runner (RD-150-10): Apple's toolchain builds
-          # both architectures, and the Intel runner took 53 minutes for the same binary.
-          - os: macos-15
-            target: x86_64-apple-darwin
-            artifact: rdownloader-macos-x86_64
-          - os: macos-15
-            target: aarch64-apple-darwin
-            artifact: rdownloader-macos-aarch64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    steps: *binary-steps
-
-  # The signed plugin packages into every archive the two binary jobs made, under plugins/, without
-  # repacking any other entry; then the layout check and the deb and rpm packages
+  # The signed plugin packages into every archive `build` or the candidate made, under plugins/,
+  # without repacking any other entry; then the layout check and the deb and rpm packages
   # (scripts/release-packages.sh).
   packages:
-    needs: [plugins, linux-binaries, binaries]
+    needs: [plugins, candidate, build]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
       # For the layout check and the deb/rpm configuration.
       - *checkout
@@ -199,11 +105,21 @@ jobs:
         with:
           name: plugins
           path: layer/plugins
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.candidate.outputs.run-id == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: unpacked-*
           path: unpacked
           merge-multiple: true
+      # The candidate's archives, from its run (RD-1520-08).
+      - if: needs.candidate.outputs.run-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unpacked-*
+          path: unpacked
+          merge-multiple: true
+          run-id: ${{ needs.candidate.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Add the plugins to every archive
         shell: bash
         run: scripts/release-packages.sh add-plugins
@@ -231,6 +147,7 @@ jobs:
   # capture agent's, RD-1390-04, its agent files). WiX 5: later ones want a maintenance-fee EULA.
   msi:
     needs: packages
+    if: ${{ !cancelled() && !failure() }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -266,6 +183,7 @@ jobs:
 
   publish:
     needs: [extensions, plugins, packages, msi]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -357,6 +275,7 @@ jobs:
   # .github/workflows/release-channels.yml, with the secrets its three jobs read.
   channels:
     needs: publish
+    if: ${{ !cancelled() && !failure() }}
     permissions:
       contents: read
     uses: ./.github/workflows/release-channels.yml
@@ -379,7 +298,8 @@ jobs:
   # pushed, through the same smoke test (RD-190-12). The pushed image is built again by `container`
   # from the same Dockerfile, binary and plugins; what this proves is that they run on arm64.
   container-arm64:
-    needs: [plugins, linux-binaries]
+    needs: [plugins, candidate, build]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     # docker/build-push-action uploads a build record as a workflow artifact by default, and
@@ -389,16 +309,25 @@ jobs:
       DOCKER_BUILD_RECORD_UPLOAD: false
     permissions:
       contents: read
+      actions: read
     steps:
       - *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plugins
           path: dist/plugins
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.candidate.outputs.run-id == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unpacked-rdownloader-linux-aarch64
           path: release-binaries
+      - if: needs.candidate.outputs.run-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unpacked-rdownloader-linux-aarch64
+          path: release-binaries
+          run-id: ${{ needs.candidate.outputs.run-id }}
+          github-token: ${{ github.token }}
       - name: Lay out the arm64 binary for the build context
         shell: bash
         run: scripts/release-binary.sh docker-layout aarch64:arm64
@@ -419,11 +348,13 @@ jobs:
   # half runs only apt, pip and the `--version` guard under QEMU. Nothing is pushed before the
   # amd64 image here and the arm64 image in `container-arm64` have passed the same smoke test as CI.
   #
-  # It waits for `plugins` and the two Linux legs alone (RD-150-10), not for Windows and macOS: the
-  # executable it copies is the one in the Linux archives, taken from them before `packages` adds
-  # the plugins, which changes no other entry.
+  # The executable it copies is the one in the Linux archives, taken from them before `packages`
+  # adds the plugins, which changes no other entry. With a candidate it starts after `plugins`;
+  # without one it waits for all of `build`, Windows and macOS included — `publish` does not wait
+  # for it either way (RD-150-10, RD-1520-08).
   container:
-    needs: [plugins, linux-binaries, container-arm64]
+    needs: [plugins, candidate, build, container-arm64]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     # No build record artifact, as in `container-arm64`.
@@ -431,6 +362,7 @@ jobs:
       DOCKER_BUILD_RECORD_UPLOAD: false
     permissions:
       contents: read
+      actions: read
       packages: write
       id-token: write
     # A re-run of a tag waits for the running one instead of racing it to the registry. Across
@@ -444,11 +376,20 @@ jobs:
         with:
           name: plugins
           path: dist/plugins
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.candidate.outputs.run-id == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: unpacked-rdownloader-linux-*
           path: release-binaries
           merge-multiple: true
+      - if: needs.candidate.outputs.run-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unpacked-rdownloader-linux-*
+          path: release-binaries
+          merge-multiple: true
+          run-id: ${{ needs.candidate.outputs.run-id }}
+          github-token: ${{ github.token }}
       # From the tarballs, which keep the executable bit (scripts/release-binary.sh).
       - name: Lay out the Linux binaries for the build context
         shell: bash

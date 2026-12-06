@@ -92,11 +92,12 @@ export function usePackageActions({ error, notice, refresh }: PackageActionConte
    * `force` is what turns this into a destructive action: without it the server refuses a
    * package that is still running, waiting, seeding or being post-processed instead of
    * cancelling its files and dropping what they had already written. Only pass it when the
-   * person was told that is what happens.
+   * person was told that is what happens. `deleteFiles` takes every file of the packages from
+   * disk too, finished and seeding ones included (RD-1530-02); without it they stay.
    */
-  async function deletePackages(ids: string[], force = false): Promise<boolean> {
+  async function deletePackages(ids: string[], force = false, deleteFiles = false): Promise<boolean> {
     if (!ids.length) return false
-    const run = await inBatches(ids, batch => api.POST('/api/v1/packages/delete', { body: { ids: batch, force } }))
+    const run = await inBatches(ids, batch => api.POST('/api/v1/packages/delete', { body: { ids: batch, force, delete_files: deleteFiles } }))
     if (run.data.length) notice.value = combinedMessage(run.data)
     error.value = batchError(run)
     await refresh()

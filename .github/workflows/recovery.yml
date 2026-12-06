@@ -11,7 +11,7 @@ name: Recovery
 # tree passed them (RD-1270-11).
 on:
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: ["**", "!dependabot/**", "!ci/**"]
   pull_request:
   workflow_dispatch:
 

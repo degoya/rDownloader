@@ -6,6 +6,7 @@ import { useClearEverythingConfirm } from '@/composables/useClearEverythingConfi
 import { useConfirm } from '@/composables/useConfirm'
 import { copyText } from '@/composables/useCopy'
 import { useCopyLinks } from '@/composables/useCopyLinks'
+import { usePackageDeleteConfirm } from '@/composables/usePackageDeleteConfirm'
 import { packageEditChange, usePackageEdit } from '@/composables/usePackageEdit'
 import { usePackageStorage } from '@/composables/usePackageStorage'
 import type { QueueGroup, useQueueSelection } from '@/composables/useQueueSelection'
@@ -47,6 +48,7 @@ export function useDownloadsActions(view: {
   const confirm = useConfirm()
   const rename = useRename()
   const confirmReset = useResetConfirm()
+  const confirmPackageDelete = usePackageDeleteConfirm()
   const confirmClearEverything = useClearEverythingConfirm()
   const editPackage = usePackageEdit()
   const openPackageStorage = usePackageStorage()
@@ -75,16 +77,14 @@ export function useDownloadsActions(view: {
     const pkg = transfers.packages.find(item => item.id === id)
     if (!pkg) return
     const busy = busyPackageCount([id]) > 0
-    const confirmed = await confirm({
+    const result = await confirmPackageDelete({
       title: t('downloads.confirm.delete_package_title'),
       description: t(busy ? 'downloads.confirm.delete_package_active' : 'downloads.confirm.delete_package_description', { name: pkg.name }),
-      confirmLabel: t('downloads.confirm.delete_package_title'),
-      confirmIcon: 'i-lucide-trash-2',
-      destructive: true
+      several: false
     })
-    if (!confirmed) return
+    if (!result.confirmed) return
     bulkBusy.value = true
-    await transfers.deletePackages([id], busy)
+    await transfers.deletePackages([id], busy, result.deleteFiles)
     bulkBusy.value = false
   }
 
@@ -92,18 +92,16 @@ export function useDownloadsActions(view: {
     const ids = selection.fullySelectedPackageIds.value
     if (!ids.length) return
     const busy = busyPackageCount(ids)
-    const confirmed = await confirm({
+    const result = await confirmPackageDelete({
       title: t('downloads.confirm.delete_packages_title'),
       description: busy
         ? t('downloads.confirm.delete_packages_active', { count: ids.length, busy })
         : t('downloads.confirm.delete_packages_description', { count: ids.length }, ids.length),
-      confirmLabel: t('downloads.confirm.delete_packages_title'),
-      confirmIcon: 'i-lucide-trash-2',
-      destructive: true
+      several: ids.length > 1
     })
-    if (!confirmed) return
+    if (!result.confirmed) return
     bulkBusy.value = true
-    await transfers.deletePackages(ids, busy > 0)
+    await transfers.deletePackages(ids, busy > 0, result.deleteFiles)
     selection.clear()
     bulkBusy.value = false
   }

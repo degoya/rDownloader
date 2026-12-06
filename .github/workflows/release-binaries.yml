@@ -1,0 +1,153 @@
+name: Release binaries
+
+# The release binaries of the five targets, called by release.yml (when no release candidate
+# built them) and by release-candidate.yml (RD-1520-08): one workflow, so the candidate's archives
+# are the ones release.yml would make. Its artifacts belong to the calling run: `web-dist` and one
+# `unpacked-<artifact>` per target, the archive without its plugins, which `packages` adds.
+#
+# Both callers build the same commit: the release chain exports the candidate as the very commit
+# it tags later (scripts/export-public.sh --candidate), so the stamp from
+# scripts/release-build-env.sh — the commit, its time, the tag — is the same in both, and repro.yml
+# rebuilds the published Linux binary from the tag byte for byte either way.
+on:
+  workflow_call:
+    inputs:
+      release-tag:
+        description: The tag the binaries are stamped for; empty takes v<Cargo.toml's version>
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ inputs.release-tag }}
+
+# Runner images are named rather than `-latest`, for the reason in ci.yml (RD-120-67): here the
+# image also sets the glibc floor of the shipped Linux binary, which must not move by itself.
+jobs:
+  # The web interface once for the five legs, which embed it (RD-1120-07). A tarball rather than
+  # the directory: release.yml's `publish` downloads every artifact of the run into one directory,
+  # and scripts/release-assets.sh split drops `web-dist.tar` there.
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+        with:
+          cache: false
+      - run: pnpm --dir web install --frozen-lockfile
+      # `run build` stopped type-checking in RD-120-25; named here so it still does.
+      - run: pnpm --dir web run typecheck:full
+      - run: pnpm --dir web run build
+      - run: tar -cf web-dist.tar -C web dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web-dist.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  # The artifact names are also scripts/release-candidate-run.sh's: a candidate run counts only
+  # with all five (scripts/tests/release-candidate-run.sh holds the two lists together).
+  binaries:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            artifact: rdownloader-linux-x86_64
+          # Native arm runner, no emulation and no cross toolchain: the arm64 container image
+          # copies this binary (RD-140-25), and the tarball ships like the x86_64 one. Same
+          # Ubuntu release as above, so both Linux binaries share the glibc floor (2.39).
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            artifact: rdownloader-linux-aarch64
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            artifact: rdownloader-windows-x86_64
+          # Cross-compiled on the Apple Silicon runner (RD-150-10): Apple's toolchain builds
+          # both architectures, and the Intel runner took 53 minutes for the same binary.
+          - os: macos-15
+            target: x86_64-apple-darwin
+            artifact: rdownloader-macos-x86_64
+          - os: macos-15
+            target: aarch64-apple-darwin
+            artifact: rdownloader-macos-aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      # The `web` job's dist, which rust-embed compiles into the binary.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+      - name: Unpack the web interface
+        shell: bash
+        run: tar -xf web-dist.tar -C web && rm web-dist.tar
+      # With RUSTUP_TOOLCHAIN set this is the toolchain cargo builds with, targets included; 1.5.0's
+      # release failed on a target installed here but missing in rust-toolchain.toml's.
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: ${{ matrix.target }}
+      # The environment repro.yml rebuilds the Linux x86_64 binaries in, from the same script:
+      # SOURCE_DATE_EPOCH and the stamp VERSION.txt and the About page carry from the commit
+      # instead of the clock — RD_VERSION, RD_BUILD_TIME, and RD_BUILD_COMMIT as
+      # `Release-Build X.Y.Z (Basis <sha>)` through rd_build_stamp, which stops the build on a tag
+      # that is not Cargo.toml's version (RD-180-05) — and on Linux the checkout, cargo and rustup
+      # homes remapped through the target's own flags, never RUSTFLAGS, which would drop Windows'
+      # `+crt-static` (docs/reproducible-builds.md). The candidate has no tag yet: the version it
+      # carries stands in for it.
+      - name: Fix the build environment
+        shell: bash
+        run: scripts/release-build-env.sh --target ${{ matrix.target }} --release-tag "${RELEASE_TAG:-v$(scripts/set-version.sh)}" >> "$GITHUB_ENV"
+      # No Rust cache (RD-1120-07): a tag's run reads only its own caches and the default branch's,
+      # and no workflow saves a release build on main. repro.yml builds without a cache, too.
+      - run: cargo build --locked --release --target ${{ matrix.target }} -p rdownloader -p rd-capture
+      - name: Write VERSION.txt
+        shell: bash
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+        run: scripts/release-binary.sh version-file
+      - name: Smoke-test Windows executables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "target/${{ matrix.target }}/release/rdownloader.exe" --version; if ($LASTEXITCODE) { throw "rdownloader.exe --version failed" }
+          & "target/${{ matrix.target }}/release/rdownloader-capture.exe" --version | Out-Host; if ($LASTEXITCODE) { throw "rdownloader-capture.exe (GUI subsystem: piped to be waited for) --version failed" }
+      - name: Build macOS NZB helper app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: scripts/release-binary.sh macos-helper
+      - name: Package Unix binaries
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          # No AppleDouble `._` entries from macOS's tar for the helper app's attributes.
+          COPYFILE_DISABLE: "1"
+        run: scripts/release-binary.sh package-unix "${{ matrix.target }}" "${{ matrix.artifact }}"
+      - name: Package Windows binaries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item "target/${{ matrix.target }}/release/rdownloader.exe" stage/
+          Copy-Item "target/${{ matrix.target }}/release/rdownloader-capture.exe" stage/
+          Copy-Item scripts/windows/start-rdownloader.bat,scripts/windows/stop-rdownloader.bat,scripts/windows/start-capture.bat,scripts/windows/stop-capture.bat stage/
+          Copy-Item LICENSE, README.md stage/
+          if (Select-String -Path scripts/lib/archive-layout.sh -SimpleMatch 'THIRD-PARTY-NOTICES.txt' -Quiet) { Copy-Item crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt stage/ }
+          Compress-Archive -Path stage/* -DestinationPath "${{ matrix.artifact }}.unpacked.zip"
+      # Three days: release.yml takes them over from the candidate's run, usually within the hour.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unpacked-${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.unpacked.*
+          if-no-files-found: error
+          retention-days: 3

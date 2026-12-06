@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# The bash steps of release.yml's binary jobs (`linux-binaries`, `binaries`) and of the container
+# The bash steps of release-binaries.yml's `binaries` job and of release.yml's container
 # jobs that take their Linux archives apart again (RD-1101-07 moved them out of the workflow as
 # they were). CI only; each runs from the checkout root after `cargo build --release --target`.
 #

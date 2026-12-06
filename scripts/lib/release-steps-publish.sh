@@ -278,7 +278,7 @@ step_public_ci() {
         return 0
     fi
     rd_public_ci_gh_ready || return 1
-    scripts/export-public.sh "$VERSION" --ref HEAD --branch "$branch" --skip-push-ci || return 1
+    scripts/export-public.sh "$VERSION" --ref HEAD --branch "$branch" --candidate || return 1
     sha="$(git -C "$PUBLIC_DIR" rev-parse "refs/heads/$branch")" || return 1
     public_tree="$(git -C "$PUBLIC_DIR" rev-parse "$sha^{tree}")" || return 1
     echo "export: $branch at ${sha:0:12}, public tree $public_tree of tree $tree"

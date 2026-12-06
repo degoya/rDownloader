@@ -5,6 +5,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.53.0-beta.2] - 2026-12-06
+
+### Added
+
+- **Delete packages with their finished files (RD-1530-02).** The delete dialogs for one package
+  and for several have an unticked box "Also delete finished files from disk"
+  (`PackageDeleteModal.vue`); ticked, every file of the packages goes from disk, finished and
+  seeding ones included, while extracted contents stay. REST `delete_files` (default `false`) on
+  `DELETE /api/v1/packages/{id}` and `POST /api/v1/packages/delete`, the `PackageDeleted` audit
+  record names it, and MCP `delete_packages` takes `delete_files`, which asks first as the
+  clearing tools do (RD-1190-21): a call without the question's code deletes nothing. Tested by the `package_delete`
+  suite, `everything_package_files.rs` in the MCP suite, `PackageDeleteModal.test.ts` and
+  `useDownloadsActionsDelete.test.ts`.
+
+### Changed
+
+- **The release chain with `--push` measured (RD-1520-07).** The pre-release 1.53.0-beta.1 was the
+  first chain with the packages and the smoke on GitHub: 5 min here up to `public-ci` and 3 min of
+  cargo (1.51.0: about 46 and 35 min), `release-candidate.yml` 32 min beside `ci.yml`'s 41, so
+  about 47 min for a chain that took 104 for 1.51.0. A workflow the chain dispatches must exist on
+  the public repository's default branch first: `release-candidate.yml` was brought there once
+  with `[skip ci]`.
+- **The release takes the candidate's binaries over (RD-1520-08).** The five targets are built by
+  the new reusable `release-binaries.yml`, which `release.yml` and `release-candidate.yml` both
+  call; the candidate now builds all five, not two. `export-public.sh --candidate` makes the
+  candidate the release's own commit ("Release X.Y.Z" at the exported commit's time, identical
+  when the release export makes it again), and `release.yml`'s `candidate` job
+  (`scripts/release-candidate-run.sh`) takes the five archives from that commit's green
+  candidate run instead of compiling; without one it builds as before. Every push-started
+  workflow ignores `ci/**`, since the candidate commit cannot carry `[skip ci]`. Plugins stay
+  built and signed from the tag. `RD_RELEASE_ARCHIVES` is gone. Tested by
+  `scripts/tests/release-candidate-run.sh`; the wall clock is measured at the next release.
+
+### Fixed
+
+- **The delete dialogs say that finished files stay (RD-1530-01).** Deleting several packages and
+  removing selected files from the download list said "with all files" and named only the
+  deleted incomplete files, which read as deleting from disk; every delete and remove dialog of
+  the download list now says, in all four languages, that finished files stay in the destination
+  folder. Held by `web/src/i18n/deleteDialogTexts.test.ts`.
+
 ## [1.53.0-beta.1] - 2026-12-05
 
 ### Changed

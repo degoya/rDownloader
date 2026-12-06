@@ -63,12 +63,12 @@
   },
   "confirm": {
     "delete_package_title": "Paket löschen",
-    "delete_package_description": "„{name}“ mit allen Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
+    "delete_package_description": "„{name}“ aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
     "delete_packages_title": "Pakete löschen",
-    "delete_packages_description": "{count} Pakete mit allen Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht. | {count} Paket mit allen Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht. | {count} Pakete mit allen Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht.",
+    "delete_packages_description": "{count} Pakete aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Paket aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Pakete aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
     "delete_packages_label": "{count} Pakete löschen | {count} Paket löschen | {count} Pakete löschen",
     "remove_files_title": "Ausgewählte Dateien entfernen",
-    "remove_files_description": "{count} Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen, unvollständige Dateien gelöscht. | {count} Datei aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen, unvollständige Dateien gelöscht. | {count} Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen, unvollständige Dateien gelöscht.",
+    "remove_files_description": "{count} Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Datei aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
     "clear_title": "Downloadliste leeren",
     "clear_completed": "Wirklich jedes Paket entfernen, dessen Dateien alle fertig sind? Ein Paket, in dem noch etwas läuft, bleibt unberührt; fertige Dateien bleiben im Zielordner erhalten.",
     "clear_failed": "Wirklich jedes abgeschlossene Paket mit einer fehlgeschlagenen Datei entfernen und alle seine Dateien von der Festplatte löschen, auch die fertigen? Ein Paket, in dem noch etwas läuft, bleibt unberührt. Ob fertige Dateien mitgelöscht werden, stellst du unter Einstellungen → Warteschlange & Wiederholungen ein.",
@@ -78,7 +78,10 @@
     "remove_download_completed": "Eintrag aus der Downloadliste entfernen? Die fertig heruntergeladene Datei bleibt erhalten.",
     "remove_download_partial": "Eintrag aus der Downloadliste entfernen? Eine vorhandene unvollständige Datei wird ebenfalls gelöscht.",
     "delete_package_active": "„{name}“ arbeitet noch. Trotzdem entfernen? Laufende Downloads werden abgebrochen und ihre unvollständigen Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
-    "delete_packages_active": "{count} Paket entfernen, davon {busy} noch aktiv? Laufende Downloads werden abgebrochen und ihre unvollständigen Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Pakete entfernen, davon {busy} noch aktiv? Laufende Downloads werden abgebrochen und ihre unvollständigen Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten."
+    "delete_packages_active": "{count} Paket entfernen, davon {busy} noch aktiv? Laufende Downloads werden abgebrochen und ihre unvollständigen Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Pakete entfernen, davon {busy} noch aktiv? Laufende Downloads werden abgebrochen und ihre unvollständigen Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
+    "delete_package_files": "Auch fertige Dateien von der Festplatte löschen",
+    "delete_package_files_hint": "Nicht rückgängig zu machen: jede Datei des Pakets geht von der Festplatte, auch fertige und seedende. Entpackte Inhalte bleiben erhalten.",
+    "delete_packages_files_hint": "Nicht rückgängig zu machen: jede Datei der Pakete geht von der Festplatte, auch fertige und seedende. Entpackte Inhalte bleiben erhalten."
   },
   "rename_file": {
     "title": "Datei umbenennen",

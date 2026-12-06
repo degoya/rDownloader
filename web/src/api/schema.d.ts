@@ -13672,6 +13672,12 @@ export interface components {
          *     those files and deletes what they had already written.
          */
         PackageDeleteRequest: {
+            /**
+             * @description Deletes every file of the packages from disk as well, finished and seeding ones
+             *     included; without it finished files stay in the destination folder. Extracted contents
+             *     stay either way.
+             */
+            delete_files?: boolean;
             /** @description Cancels running files and removes the package anyway. */
             force?: boolean;
             ids: components["schemas"]["PackageId"][];
@@ -17037,7 +17043,7 @@ export interface components {
             /**
              * @description Which releases the update check offers: `stable`, or `beta` for the pre-releases too.
              *     Unset, it is `beta` on a pre-release build and `stable` on every other.
-             * @default stable
+             * @default beta
              */
             update_channel: string;
             /**
@@ -32323,6 +32329,7 @@ export interface operations {
         parameters: {
             query?: {
                 force?: boolean;
+                delete_files?: boolean;
             };
             header?: never;
             path: {

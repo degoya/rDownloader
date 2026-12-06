@@ -63,12 +63,12 @@
   },
   "confirm": {
     "delete_package_title": "Delete package",
-    "delete_package_description": "Remove “{name}” with all its files from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder.",
+    "delete_package_description": "Remove “{name}” from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder.",
     "delete_packages_title": "Delete packages",
-    "delete_packages_description": "Remove {count} packages with all their files from the download list? Active downloads are cancelled and incomplete files deleted. | Remove {count} package with all its files from the download list? Active downloads are cancelled and incomplete files deleted. | Remove {count} packages with all their files from the download list? Active downloads are cancelled and incomplete files deleted.",
+    "delete_packages_description": "Remove {count} packages from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder. | Remove {count} package from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder. | Remove {count} packages from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder.",
     "delete_packages_label": "Delete {count} packages | Delete {count} package | Delete {count} packages",
     "remove_files_title": "Remove selected files",
-    "remove_files_description": "Remove {count} files from the download list? Active downloads are cancelled and incomplete files deleted. | Remove {count} file from the download list? Active downloads are cancelled and incomplete files deleted. | Remove {count} files from the download list? Active downloads are cancelled and incomplete files deleted.",
+    "remove_files_description": "Remove {count} files from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder. | Remove {count} file from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder. | Remove {count} files from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder.",
     "clear_title": "Clear download list",
     "clear_completed": "Really remove every package whose files have all finished? A package that is still working is left untouched, and finished files stay in the destination folder.",
     "clear_failed": "Really remove every finished package that contains a failed file and delete all its files from disk, the finished ones too? A package that is still working is left untouched. Whether finished files are deleted as well is set under Settings → Queue & retries.",
@@ -78,7 +78,10 @@
     "remove_download_completed": "Remove the entry from the download list? The finished file is kept.",
     "remove_download_partial": "Remove the entry from the download list? An existing incomplete file is deleted as well.",
     "delete_package_active": "“{name}” is still working. Remove it anyway? Its running downloads are cancelled and their incomplete files deleted; finished files stay in the destination folder.",
-    "delete_packages_active": "Remove {count} package, {busy} of them still working? Running downloads are cancelled and their incomplete files deleted; finished files stay in the destination folder. | Remove {count} packages, {busy} of them still working? Running downloads are cancelled and their incomplete files deleted; finished files stay in the destination folder."
+    "delete_packages_active": "Remove {count} package, {busy} of them still working? Running downloads are cancelled and their incomplete files deleted; finished files stay in the destination folder. | Remove {count} packages, {busy} of them still working? Running downloads are cancelled and their incomplete files deleted; finished files stay in the destination folder.",
+    "delete_package_files": "Also delete finished files from disk",
+    "delete_package_files_hint": "Cannot be undone: every file of the package goes from disk, finished and seeding ones included. Extracted contents stay.",
+    "delete_packages_files_hint": "Cannot be undone: every file of the packages goes from disk, finished and seeding ones included. Extracted contents stay."
   },
   "rename_file": {
     "title": "Rename file",

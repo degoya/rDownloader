@@ -92,6 +92,7 @@ declare module 'vue' {
     NzbHistoryModal: typeof import('./src/components/NzbHistoryModal.vue')['default']
     NzbImportGroup: typeof import('./src/components/NzbImportGroup.vue')['default']
     NzbImportModal: typeof import('./src/components/NzbImportModal.vue')['default']
+    PackageDeleteModal: typeof import('./src/components/PackageDeleteModal.vue')['default']
     PackageDownloadWindowModal: typeof import('./src/components/PackageDownloadWindowModal.vue')['default']
     PackageEditModal: typeof import('./src/components/PackageEditModal.vue')['default']
     PackageExportModal: typeof import('./src/components/PackageExportModal.vue')['default']

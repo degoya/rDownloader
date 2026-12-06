@@ -21,7 +21,7 @@ name: winget and AUR
 #   gh workflow run package-channels.yml -f release=v1.8.0 -f upgrade_from=v1.7.0
 on:
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: ["**", "!dependabot/**", "!ci/**"]
     paths:
       - ".github/workflows/package-channels.yml"
       - "packaging/aur/**"

@@ -249,7 +249,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Remove whole packages including every file entry (1-500 ids). A package that is still running, waiting, seeding or being post-processed is refused unless force is set, in which case its files are cancelled and their incomplete data deleted."
+        description = "Remove whole packages including every file entry from the download list (1-500 ids). Finished files stay in the destination folder unless delete_files is set, which deletes every file of the packages from disk, finished and seeding ones included (extracted contents stay). delete_files is irreversible, so it asks first: a call with delete_files but without a `confirmation` code deletes nothing and answers with a question for the person and a code; call again with confirmed=true and that code only after the person agreed. A package that is still running, waiting, seeding or being post-processed is refused unless force is set, in which case its files are cancelled and their incomplete data deleted."
     )]
     pub async fn delete_packages(
         &self,
@@ -262,11 +262,24 @@ impl RdMcpServer {
         if let Err(error) = rd_api_core::list_bounds::validate_bulk(ids.len()) {
             return Ok(api_error(error));
         }
+        let delete_files = params.delete_files.unwrap_or(false);
+        // Finished files leaving the disk is the loss RD-1190-21 guards against: an instruction
+        // hidden in a page must not be able to bring it about in one call (RD-1530-02).
+        if delete_files
+            && let Some(question) = self.ask_first(
+                "delete_packages",
+                params.confirmation.as_deref(),
+                "Delete the chosen packages and every one of their files from disk, finished and seeding ones included.",
+            )
+        {
+            return question;
+        }
         let result = async {
-            let removed = crate::package_handlers::remove_packages(
+            let removed = crate::package_handlers::remove_packages_with_files(
                 &self.state,
                 ids,
                 params.force.unwrap_or(false),
+                delete_files,
             )
             .await?;
             Ok(serde_json::json!({ "removed_packages": removed }))

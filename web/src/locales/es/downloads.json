@@ -63,12 +63,12 @@
   },
   "confirm": {
     "delete_package_title": "Eliminar paquete",
-    "delete_package_description": "¿Quitar «{name}» con todos sus archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino.",
+    "delete_package_description": "¿Quitar «{name}» de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino.",
     "delete_packages_title": "Eliminar paquetes",
-    "delete_packages_description": "¿Quitar {count} paquetes con todos sus archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan. | ¿Quitar {count} paquete con todos sus archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan. | ¿Quitar {count} paquetes con todos sus archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan.",
+    "delete_packages_description": "¿Quitar {count} paquetes de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino. | ¿Quitar {count} paquete de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino. | ¿Quitar {count} paquetes de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino.",
     "delete_packages_label": "Eliminar {count} paquetes | Eliminar {count} paquete | Eliminar {count} paquetes",
     "remove_files_title": "Quitar archivos seleccionados",
-    "remove_files_description": "¿Quitar {count} archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan. | ¿Quitar {count} archivo de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan. | ¿Quitar {count} archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan.",
+    "remove_files_description": "¿Quitar {count} archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino. | ¿Quitar {count} archivo de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino. | ¿Quitar {count} archivos de la lista de descargas? Las descargas activas se cancelan y los archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino.",
     "clear_title": "Vaciar lista de descargas",
     "clear_completed": "¿Quitar realmente todos los paquetes cuyos archivos hayan terminado? Un paquete que siga trabajando queda intacto y los archivos terminados permanecen en la carpeta de destino.",
     "clear_failed": "¿Quitar realmente todos los paquetes terminados que contengan un archivo fallido y borrar del disco todos sus archivos, también los terminados? Un paquete que siga trabajando queda intacto. Si los archivos terminados se borran también se ajusta en Ajustes → Cola y reintentos.",
@@ -78,7 +78,10 @@
     "remove_download_completed": "¿Quitar la entrada de la lista de descargas? El archivo terminado se conserva.",
     "remove_download_partial": "¿Quitar la entrada de la lista de descargas? Un archivo incompleto existente también se eliminará.",
     "delete_package_active": "«{name}» todavía está trabajando. ¿Quitarlo de todos modos? Sus descargas en curso se cancelan y sus archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino.",
-    "delete_packages_active": "¿Quitar {count} paquete, {busy} de ellos aún en curso? Las descargas en curso se cancelan y sus archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino. | ¿Quitar {count} paquetes, {busy} de ellos aún en curso? Las descargas en curso se cancelan y sus archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino."
+    "delete_packages_active": "¿Quitar {count} paquete, {busy} de ellos aún en curso? Las descargas en curso se cancelan y sus archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino. | ¿Quitar {count} paquetes, {busy} de ellos aún en curso? Las descargas en curso se cancelan y sus archivos incompletos se eliminan; los archivos terminados permanecen en la carpeta de destino.",
+    "delete_package_files": "Eliminar también los archivos terminados del disco",
+    "delete_package_files_hint": "No se puede deshacer: todos los archivos del paquete se eliminan del disco, también los terminados y los que se comparten. El contenido extraído se conserva.",
+    "delete_packages_files_hint": "No se puede deshacer: todos los archivos de los paquetes se eliminan del disco, también los terminados y los que se comparten. El contenido extraído se conserva."
   },
   "rename_file": {
     "title": "Renombrar archivo",

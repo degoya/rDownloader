@@ -116,12 +116,22 @@ describe('transfers store: clearing the download list', () => {
 
     await store.deletePackages(['p-1'])
     expect(api.POST).toHaveBeenCalledWith('/api/v1/packages/delete', {
-      body: { ids: ['p-1'], force: false }
+      body: { ids: ['p-1'], force: false, delete_files: false }
     })
 
     await store.deletePackages(['p-1'], true)
     expect(api.POST).toHaveBeenLastCalledWith('/api/v1/packages/delete', {
-      body: { ids: ['p-1'], force: true }
+      body: { ids: ['p-1'], force: true, delete_files: false }
+    })
+  })
+
+  it('takes the finished files from disk only when the dialog\'s box was ticked (RD-1530-02)', async () => {
+    vi.mocked(api.POST).mockResolvedValue({ data: { code: 'package.bulk_removed' } } as never)
+    const store = useTransfersStore()
+
+    await store.deletePackages(['p-1', 'p-2'], false, true)
+    expect(api.POST).toHaveBeenLastCalledWith('/api/v1/packages/delete', {
+      body: { ids: ['p-1', 'p-2'], force: false, delete_files: true }
     })
   })
 })

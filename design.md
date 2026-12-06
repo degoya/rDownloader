@@ -1355,6 +1355,9 @@ recognised as drifting.
   (finished files) — and carries the second decision, partial files, as an unticked box; the
   request says it was confirmed and the server refuses it otherwise. `clearItems` in
   `DownloadsView.vue` and `ClearEverythingModal.vue` are the implementation (RD-180-21).
+  Deleting packages asks the same way: the question says finished files stay, and taking them
+  from disk too is an unticked box with the hint of what stays (extracted contents), decided per
+  deletion and never a setting (`PackageDeleteModal.vue`, RD-1530-02).
 - **"Reset failed" is a menu beside *Clear list*, neutral, with the number in every entry**
   (RD-1190-15). Failed, blocked, both — over the list as the filter shows it; an entry with no
   file is dead and the button too when there is neither. A cancelled file is not offered: it was

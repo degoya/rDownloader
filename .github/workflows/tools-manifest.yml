@@ -11,7 +11,7 @@ on:
     - cron: "41 5 * * 1"
   push:
     # A push filter without `branches` also matches tags; the release's tags start nothing here.
-    branches: ["**"]
+    branches: ["**", "!ci/**"]
     paths:
       - crates/rd-tools/resources/tools-manifest.json
       - scripts/tools-manifest-check.sh

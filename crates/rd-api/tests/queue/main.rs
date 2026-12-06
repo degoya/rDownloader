@@ -23,6 +23,7 @@ mod download_list;
 mod download_pause;
 mod history;
 mod idempotency_key;
+mod package_delete;
 mod package_download_window;
 mod package_export;
 mod package_export_nzb;

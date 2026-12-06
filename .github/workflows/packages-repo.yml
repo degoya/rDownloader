@@ -18,7 +18,7 @@ name: Package repositories
 # images are multi-arch; each runner pulls its own architecture.
 on:
   push:
-    branches: ["**", "!dependabot/**"]
+    branches: ["**", "!dependabot/**", "!ci/**"]
     paths:
       - ".github/workflows/packages-repo.yml"
       - "packaging/repository/**"

@@ -28,7 +28,7 @@ on:
     # Branches only, never a tag (owner, 2026-10-04): path filters do not apply to tags, and a
     # `push` that names `branches` but no `tags` starts for no tag at all. The candidate was
     # checked before the tag; the tag adds nothing to check (scripts/tests/release-assets.sh).
-    branches: ["**"]
+    branches: ["**", "!ci/**"]
     paths:
       - .github/workflows/self-update.yml
       - scripts/self-update-smoke.sh

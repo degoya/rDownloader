@@ -4,10 +4,14 @@ use super::*;
 use crate::download_handlers::Discard;
 
 /// `?force=true` on a package removal: cancel whatever is still running and remove it anyway.
+/// `?delete_files=true`: every file of the package goes from disk too, finished and seeding
+/// ones included (RD-1530-02); without it finished files stay in the destination folder.
 #[derive(serde::Deserialize, utoipa::IntoParams)]
 pub struct PackageDeleteParams {
     #[serde(default)]
     pub force: bool,
+    #[serde(default)]
+    pub delete_files: bool,
 }
 
 #[utoipa::path(delete, path = "/api/v1/packages/{id}", tag = "downloads", params(("id" = rd_core::PackageId, Path), PackageDeleteParams), responses((status = 200, body = MessageResponse), (status = 404), (status = 409)))]
@@ -17,7 +21,8 @@ pub async fn delete_package(
     Path(id): Path<PackageId>,
     Query(params): Query<PackageDeleteParams>,
 ) -> Result<Json<MessageResponse>, ApiError> {
-    let removed = remove_packages(&state, vec![id], params.force).await?;
+    let removed =
+        remove_packages_with_files(&state, vec![id], params.force, params.delete_files).await?;
     if removed == 0 {
         return Err(crate::error_codes::package_not_found());
     }
@@ -26,7 +31,8 @@ pub async fn delete_package(
         crate::audit::AuditEvent::success(rd_core::AuditAction::PackageDeleted)
             .by(&audit)
             .target("package", id)
-            .detail("forced", params.force),
+            .detail("forced", params.force)
+            .detail("delete_files", params.delete_files),
     )
     .await;
     Ok(Json(MessageResponse::new(
@@ -43,7 +49,9 @@ pub async fn delete_packages(
 ) -> Result<Json<MessageResponse>, ApiError> {
     validate_bulk(request.ids.len())?;
     let ids = request.ids.clone();
-    let removed = remove_packages(&state, request.ids, request.force).await?;
+    let removed =
+        remove_packages_with_files(&state, request.ids, request.force, request.delete_files)
+            .await?;
     // One record per package rather than one per request: an audit log whose rows mean
     // "somebody deleted between one and two hundred things" cannot answer whether a
     // particular package was deleted, which is the only question anybody asks of it.
@@ -54,6 +62,7 @@ pub async fn delete_packages(
                 .by(&audit)
                 .target("package", id)
                 .detail("forced", request.force)
+                .detail("delete_files", request.delete_files)
                 .detail("bulk", true),
         )
         .await;
@@ -80,6 +89,24 @@ pub async fn remove_packages(
     force: bool,
 ) -> Result<usize, ApiError> {
     remove_packages_discarding(state, ids, force, Discard::Nothing).await
+}
+
+/// [`remove_packages`], and with `delete_files` every file of the packages goes from disk as
+/// well, finished and seeding ones included (RD-1530-02): what the delete dialogs' checkbox,
+/// the REST switch and the MCP tool's parameter ask for. Extracted contents are not files of
+/// the package and stay.
+pub async fn remove_packages_with_files(
+    state: &AppState,
+    ids: Vec<PackageId>,
+    force: bool,
+    delete_files: bool,
+) -> Result<usize, ApiError> {
+    let discard = if delete_files {
+        Discard::All
+    } else {
+        Discard::Nothing
+    };
+    remove_packages_discarding(state, ids, force, discard).await
 }
 
 /// [`remove_packages`], and the files take their data with them as `discard` says: with
