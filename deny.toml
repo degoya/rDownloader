@@ -175,6 +175,7 @@ skip = [
 
   # windows-sys: one line per holder.
   { crate = "windows-sys:0.59", reason = "global-hotkey 0.11 (rd-capture)" },
+  { crate = "windows-sys:0.61", reason = "tokio, mio, socket2, rustix, wasmtime 51 and about 25 more; polling 3.12, async-signal 0.2.15, fs4 1.1.1 and the crates unified with them are on 0.101" },
 
   # The windows 0.62 line (RD-1520-06): rd-win32 is on 0.101, librqbit 9.1 (rd-torrent), pageant
   # 0.2 (russh, rd-sftp), tao 0.38 (rd-capture) and tauri-winrt-notification 0.8 (notify-rust) still

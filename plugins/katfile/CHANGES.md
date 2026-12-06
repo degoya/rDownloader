@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.29
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.9.28
 
 Maintenance release: internal changes only, no change in behaviour.

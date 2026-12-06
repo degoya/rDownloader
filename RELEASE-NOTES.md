@@ -12,9 +12,11 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.53.0
+## 1.54.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.53.0
 
 - When you delete packages, you can now also delete their finished files from disk; the dialogs say plainly that otherwise the files stay in the folder.
 

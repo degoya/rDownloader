@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [1.53.0-beta.2] - 2026-12-06
+## [1.53.0] - 2026-12-06
 
 ### Added
 
@@ -21,6 +21,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Release packages and smoke on GitHub with `--push` (RD-1520-07).** `scripts/release-pipeline.sh
+  X.Y.Z --push` no longer builds, checks or smoke-tests the release binaries here: the new
+  `.github/workflows/release-candidate.yml` builds Linux x86_64 and Windows MSVC as `release.yml`
+  does, adds the newest signed plugins, checks the layout and runs `scripts/release-smoke.sh`;
+  `public-ci` dispatches it and `tag` refuses without its green of exactly the tagged tree.
+  `sign-plugins` only checks `--list-unbumped` then, and the preflight wants no `cargo xwin`.
+  `--push --local` (also `scripts/release-start.sh`) keeps the local steps; without `--push`
+  nothing changes. `scripts/release-packages.sh` takes the archive count from
+  `RD_RELEASE_ARCHIVES`. Tested by `scripts/tests/release-github.sh`.
 - **The release chain with `--push` measured (RD-1520-07).** The pre-release 1.53.0-beta.1 was the
   first chain with the packages and the smoke on GitHub: 5 min here up to `public-ci` and 3 min of
   cargo (1.51.0: about 46 and 35 min), `release-candidate.yml` 32 min beside `ci.yml`'s 41, so
@@ -36,29 +45,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   candidate run instead of compiling; without one it builds as before. Every push-started
   workflow ignores `ci/**`, since the candidate commit cannot carry `[skip ci]`. Plugins stay
   built and signed from the tag. `RD_RELEASE_ARCHIVES` is gone. Tested by
-  `scripts/tests/release-candidate-run.sh`; the wall clock is measured at the next release.
+  `scripts/tests/release-candidate-run.sh`.
+- **The release takes the candidate's binaries over, measured (RD-1520-08).** 1.53.0-beta.2's
+  `release.yml` took the five archives from the candidate run on the same public commit and
+  compiled no application binary: from the tag push to the published release 17 min (1.52.0:
+  47, 1.53.0-beta.1: 57), with the same 29 assets and `repro.yml` identical with the published
+  binaries. The candidate takes 47 min instead of 32 now that it builds all five targets; from
+  the chain's start to the published release 73 min.
+- **Dependencies current before 1.53.0.** `russh` 0.66.1 (only adds `start_session`),
+  `serde_json` 1.0.156, `memchr` 2.8.4, `polling` 3.12, `async-process` 2.6, `async-signal`
+  0.2.15, `fs4` 1.1.1, `ctutils` 0.4.9 and `psl` 2.1.273; `@iconify/vue` 5.0.6 and `vue-tsc`
+  3.4.0; in the container yt-dlp 2026.12.6 and apprise 2.4.0. `polling`, `async-signal` and `fs4`
+  moved to `windows-sys` 0.101, so 0.61 gets its `deny.toml` skip until tokio, mio and the rest
+  follow. `scripts/advisories-allow.txt` waives GHSA-mp7h-j8pr-w35w: vue-i18n 11.4.25 carries the
+  fix, and OSV's open range for the unfixed 7.x–8.x line matches every later version.
+- **Plugin versions.** The versions this release raises: `google-drive-crawler` and
+  `metadata-enricher` 0.1.20; `directory-index-crawler`, `offcloud-cloud`, `onedrive-oauth`,
+  `pcloud-crawler`, `pcloud-oauth`, `pixeldrain-crawler`, `premiumize-crawler` and `torbox-auth`
+  0.1.21; `box-crawler`, `dropbox-crawler`, `mediafire-crawler`, `nextcloud-crawler`,
+  `onedrive-crawler`, `pcloud` and `seedr-jobs` 0.1.22; `box`, `hitfile`, `mediafire`, `mega`,
+  `mega-auth` and `turbobit` 0.1.23; `dropbox`, `google-drive`, `krakenfiles`, `mega-crawler`,
+  `offcloud`, `onedrive`, `putio`, `putio-transfers`, `seedr` and `torbox` 0.1.24; `pixeldrain`
+  0.1.25; `jellyfin-notifier` 0.2.10; `realdebrid-torrents` 0.2.20; `premiumize-transfers`,
+  `realdebrid` and `torbox-jobs` 0.2.21; `debridlink`, `keep2share`, `linksnappy` and `rapidgator`
+  0.7.25; `alldebrid` and `nitroflare` 0.7.26; `onefichier` 0.7.27; `premiumize` 0.7.28;
+  `crawljob-intake` and `sponsorblock-enricher` 0.9.20; `premiumize-auth` 0.9.21; `md5-postprocess`
+  0.9.22; `sha256-postprocess` 0.9.23; `rename-postprocess` 0.9.24; `katfile` 0.9.29; `ddownload`
+  0.10.33.
 
 ### Fixed
+
+- **The extension's tests write nothing into the source tree (RD-1530-03).** The test for a
+  stray file in `extension/_locales` put `.rdownloader-test-stray` there and removed it only
+  afterwards, so an aborted run left it behind and a build at the same time would have packed it.
+  It works on a copy in a temporary directory now and checks the same directory filter the
+  catalogue test uses, not a copy of it.
 
 - **The delete dialogs say that finished files stay (RD-1530-01).** Deleting several packages and
   removing selected files from the download list said "with all files" and named only the
   deleted incomplete files, which read as deleting from disk; every delete and remove dialog of
   the download list now says, in all four languages, that finished files stay in the destination
   folder. Held by `web/src/i18n/deleteDialogTexts.test.ts`.
-
-## [1.53.0-beta.1] - 2026-12-05
-
-### Changed
-
-- **Release packages and smoke on GitHub with `--push` (RD-1520-07).** `scripts/release-pipeline.sh
-  X.Y.Z --push` no longer builds, checks or smoke-tests the release binaries here: the new
-  `.github/workflows/release-candidate.yml` builds Linux x86_64 and Windows MSVC as `release.yml`
-  does, adds the newest signed plugins, checks the layout and runs `scripts/release-smoke.sh`;
-  `public-ci` dispatches it and `tag` refuses without its green of exactly the tagged tree.
-  `sign-plugins` only checks `--list-unbumped` then, and the preflight wants no `cargo xwin`.
-  `--push --local` (also `scripts/release-start.sh`) keeps the local steps; without `--push`
-  nothing changes. `scripts/release-packages.sh` takes the archive count from
-  `RD_RELEASE_ARCHIVES`. Tested by `scripts/tests/release-github.sh`.
 
 ## [1.52.0] - 2026-12-05
 

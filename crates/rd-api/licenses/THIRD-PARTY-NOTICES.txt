@@ -174,13 +174,13 @@ async-lock 3.5.0 (Apache-2.0 OR MIT)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-async-process 2.5.0 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/async-process/2.5.0
+async-process 2.6.0 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/async-process/2.6.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-async-signal 0.2.14 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/async-signal/0.2.14
+async-signal 0.2.15 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/async-signal/0.2.15
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -675,8 +675,8 @@ cts 0.7.0 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [2abc66b7] LICENSE-MIT
 
-ctutils 0.4.8 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/ctutils/0.4.8
+ctutils 0.4.9 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/ctutils/0.4.9
     text:   [0ffddef9] LICENSE-APACHE
     text:   [71f39e47] LICENSE-MIT
 
@@ -919,8 +919,8 @@ form_urlencoded 1.2.3 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [a468c247] LICENSE-MIT
 
-fs4 1.1.0 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/fs4/1.1.0
+fs4 1.1.1 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/fs4/1.1.1
     text:   [0ffddef9] LICENSE-APACHE
     text:   [d1442c3b] LICENSE-MIT
 
@@ -1471,8 +1471,8 @@ md5 0.8.1 (Apache-2.0 OR MIT)
     source: https://crates.io/crates/md5/0.8.1
     text:   [22a142e7] LICENSE.md
 
-memchr 2.8.3 (Unlicense OR MIT)
-    source: https://crates.io/crates/memchr/2.8.3
+memchr 2.8.4 (Unlicense OR MIT)
+    source: https://crates.io/crates/memchr/2.8.4
     text:   [7e7a2c78] COPYING
     text:   [952115fb] LICENSE-MIT
     text:   [2069c208] UNLICENSE
@@ -1918,8 +1918,8 @@ png 0.18.1 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [eb328b02] LICENSE-MIT
 
-polling 3.11.0 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/polling/3.11.0
+polling 3.12.0 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/polling/3.12.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -1977,8 +1977,8 @@ proc-macro2 1.0.107 (MIT OR Apache-2.0)
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-psl 2.1.272 (MIT/Apache-2.0)
-    source: https://crates.io/crates/psl/2.1.272
+psl 2.1.273 (MIT/Apache-2.0)
+    source: https://crates.io/crates/psl/2.1.273
     text:   [cbc6e69f] LICENSE
 
 psl-types 2.0.11 (MIT/Apache-2.0)
@@ -2165,8 +2165,8 @@ rsa 0.9.10 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-russh 0.66.0 (Apache-2.0)
-    source: https://crates.io/crates/russh/0.66.0
+russh 0.66.1 (Apache-2.0)
+    source: https://crates.io/crates/russh/0.66.1
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: Pierre-Étienne Meunier
     text:   [0ffddef9] Apache-2.0
@@ -2341,8 +2341,8 @@ serde_html_form 0.2.8 (MIT)
     source: https://crates.io/crates/serde_html_form/0.2.8
     text:   [fe2a9817] LICENSE
 
-serde_json 1.0.154 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/serde_json/1.0.154
+serde_json 1.0.156 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/serde_json/1.0.156
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -3058,6 +3058,11 @@ windows-strings 0.101.0 (MIT OR Apache-2.0)
 
 windows-strings 0.5.1 (MIT OR Apache-2.0)
     source: https://crates.io/crates/windows-strings/0.5.1
+    text:   [145806f1] license-apache-2.0
+    text:   [1f17794e] license-mit
+
+windows-sys 0.101.0 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/windows-sys/0.101.0
     text:   [145806f1] license-apache-2.0
     text:   [1f17794e] license-mit
 
@@ -4098,12 +4103,12 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@iconify/types/v/2.0.0
     text:   [b3a5339b] license.txt
 
-@iconify/utils 3.1.7 (MIT)
-    source: https://www.npmjs.com/package/@iconify/utils/v/3.1.7
+@iconify/utils 3.1.8 (MIT)
+    source: https://www.npmjs.com/package/@iconify/utils/v/3.1.8
     text:   [47c054e6] license.txt
 
-@iconify/vue 5.0.5 (MIT)
-    source: https://www.npmjs.com/package/@iconify/vue/v/5.0.5
+@iconify/vue 5.0.6 (MIT)
+    source: https://www.npmjs.com/package/@iconify/vue/v/5.0.6
     text:   [335f8335] license.txt
 
 @internationalized/date 3.12.4 (Apache-2.0)
@@ -4174,8 +4179,8 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@nuxt/ui/v/4.13.1
     text:   [da5c8782] LICENSE.md
 
-@nuxtjs/color-mode 4.1.0 (MIT)
-    source: https://www.npmjs.com/package/@nuxtjs/color-mode/v/4.1.0
+@nuxtjs/color-mode 4.2.0 (MIT)
+    source: https://www.npmjs.com/package/@nuxtjs/color-mode/v/4.2.0
     text:   [bcede6cd] LICENSE
 
 @oxc-project/types 0.160.0 (MIT)
@@ -5057,16 +5062,16 @@ tailwindcss 4.3.5 (MIT)
     source: https://www.npmjs.com/package/tailwindcss/v/4.3.5
     text:   [85e2da59] LICENSE
 
-tapable 2.3.4 (MIT)
-    source: https://www.npmjs.com/package/tapable/v/2.3.4
+tapable 2.3.6 (MIT)
+    source: https://www.npmjs.com/package/tapable/v/2.3.6
     text:   [37d915e9] LICENSE
 
 tiny-inflate 1.0.3 (MIT)
     source: https://www.npmjs.com/package/tiny-inflate/v/1.0.3
     text:   [4ec6a238] LICENSE
 
-tinyexec 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/tinyexec/v/1.4.0
+tinyexec 1.5.0 (MIT)
+    source: https://www.npmjs.com/package/tinyexec/v/1.5.0
     text:   [e30eede1] LICENSE
 
 tinyglobby 0.2.17 (MIT)
@@ -5099,8 +5104,8 @@ unctx 3.0.1 (MIT)
     source: https://www.npmjs.com/package/unctx/v/3.0.1
     text:   [2c28b277] LICENSE
 
-undici 8.14.0 (MIT)
-    source: https://www.npmjs.com/package/undici/v/8.14.0
+undici 8.14.1 (MIT)
+    source: https://www.npmjs.com/package/undici/v/8.14.1
     text:   [67b0553c] LICENSE
     text:   [2d8402c5] lib/milo/LICENSE.md
     text:   [c31ed0d5] lib/web/fetch/LICENSE
@@ -5163,8 +5168,8 @@ vue 3.5.47 (MIT)
     source: https://www.npmjs.com/package/vue/v/3.5.47
     text:   [1df85c3c] LICENSE
 
-vue-component-type-helpers 3.3.14 (MIT)
-    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.3.14
+vue-component-type-helpers 3.4.0 (MIT)
+    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.4.0
     text:   [a38ad637] LICENSE
 
 vue-demi 0.14.10 (MIT)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -237,16 +237,20 @@ function placeholderSlots(entry) {
   return [...new Set(JSON.stringify(entry).match(/\$\d/g) ?? [])].sort()
 }
 
+// `readdirSync` alone threw on any stray file in this directory — a `.DS_Store`, an editor
+// backup — and a test that falls over on a file nobody put there is a test people learn to
+// ignore (RD-109-26).
+function localeDirectories(dir) {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+}
+
 test('every locale ships the same message keys as English, filled and with the same slots', () => {
   const dir = join(root, '_locales')
   const english = JSON.parse(readFileSync(join(dir, 'en/messages.json'), 'utf8'))
   const keys = Object.keys(english).sort()
-  // `readdirSync` alone threw on any stray file in this directory — a `.DS_Store`, an editor
-  // backup — and a test that falls over on a file nobody put there is a test people learn to
-  // ignore (RD-109-26).
-  const locales = readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
+  const locales = localeDirectories(dir)
   assert.deepEqual(locales.filter((locale) => !(locale in languages)), [], 'locales the language list does not name')
   assert.deepEqual(requiredLocales.filter((locale) => !locales.includes(locale)), [], 'required locales missing')
 
@@ -290,16 +294,15 @@ test('the German catalogue spells its umlauts', () => {
 })
 
 test('a stray file in the locales directory is ignored, not fatal', () => {
-  const stray = join(root, '_locales', '.rdownloader-test-stray')
-  writeFileSync(stray, 'not a catalogue')
+  // On a copy: a test run never writes into the source tree, where a parallel `build()` would
+  // pack the stray file and an aborted run would leave it behind (RD-1530-03).
+  const dir = mkdtempSync(join(tmpdir(), 'rdownloader-extension-locales-'))
   try {
-    const locales = readdirSync(join(root, '_locales'), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-    assert.deepEqual(locales.filter((locale) => !(locale in languages)), [])
-    assert.ok(requiredLocales.every((locale) => locales.includes(locale)))
+    cpSync(join(root, '_locales'), dir, { recursive: true })
+    writeFileSync(join(dir, '.rdownloader-test-stray'), 'not a catalogue')
+    assert.deepEqual(localeDirectories(dir).sort(), localeDirectories(join(root, '_locales')).sort())
   } finally {
-    rmSync(stray, { force: true })
+    rmSync(dir, { recursive: true, force: true })
   }
 })
 
