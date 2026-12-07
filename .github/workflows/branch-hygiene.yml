@@ -1,0 +1,34 @@
+name: Branch hygiene
+
+# The public repository keeps no branch but `main`, and none named after Claude (owner,
+# 2026-12-07). public-ci deletes its `ci/<branch>` when its wait ends; this deletes what is left
+# anyway — a chain that died during the wait, a Dependabot branch whose pull request was closed —
+# and keeps a branch with an open pull request, an unfinished run or a push younger than six
+# hours (scripts/public-branches.sh says why).
+on:
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Delete the branches left behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/public-branches.sh prune "$GITHUB_REPOSITORY"
