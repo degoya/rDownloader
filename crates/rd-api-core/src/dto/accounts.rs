@@ -54,6 +54,14 @@ pub struct CreateAccountRequest {
     pub enabled: bool,
 }
 
+/// The account list's new order (RD-1540-02): every account's id exactly once, the first one
+/// offered a hoster's links first among the multihosters.
+#[derive(Deserialize, ToSchema)]
+pub struct AccountOrderRequest {
+    /// Every account's id exactly once, the first in the list first.
+    pub account_ids: Vec<rd_core::AccountId>,
+}
+
 /// Editable account metadata. Empty secret fields preserve their stored values.
 #[derive(Deserialize, ToSchema)]
 pub struct UpdateAccountRequest {

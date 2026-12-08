@@ -114,9 +114,11 @@ pub async fn capture_click_and_load(
         .with_param("seconds", pace::SHARED.retry_after_seconds(now)));
     }
     // The extension's route: it tells the person itself (RD-1270-05).
+    // Click'n'Load never queues by itself, so it needs no `capture:queue` (RD-1540-04).
     rd_db::intake_notice::announced_by_extension(crate::collector_handlers::capture_intake(
         state,
         audit,
+        None,
         Json(intake),
     ))
     .await
@@ -190,6 +192,9 @@ async fn read(request: ClickAndLoadRequest) -> Result<CollectorIntakeRequest, Ap
         package_name: pace::package_name(request.package.as_deref()),
         password,
         links: Vec::new(),
+        // Click'n'Load stays with the LinkGrabber (RD-1540-04).
+        enqueue: false,
+        start_paused: false,
     })
 }
 

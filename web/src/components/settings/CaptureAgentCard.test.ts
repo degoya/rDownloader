@@ -44,7 +44,8 @@ const DEFAULTS = {
   restart_server: null,
   about: null,
   link: null,
-  autostart: null
+  autostart: null,
+  send_clipboard_enqueue: null
 }
 
 function answer(overrides: Record<string, unknown> = {}) {

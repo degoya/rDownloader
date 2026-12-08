@@ -49,7 +49,7 @@
     "token_copied_description": "The capture token is in your clipboard.",
     "label": "Connection name",
     "queue_control": "May control the queue",
-    "queue_control_help": "Allows “Start all”, “Pause all” and “Add all from LinkGrabber” in the agent's tray menu – nothing more. Without it the agent only hands links in.",
+    "queue_control_help": "Allows “Start all”, “Pause all”, “Add all from LinkGrabber” and “Hand over clipboard and download” in the agent's tray menu – nothing more. Without it the agent only hands links in.",
     "server_update": "May install server updates",
     "server_update_help": "Allows “Install server update” in the agent's tray menu: it installs rDownloader's offered update, and the service restarts. Without it the entry opens the update page in the browser. The same right allows “Restart server” in the tray menu, which restarts rDownloader.",
     "copy_service": "Copy server address",
@@ -615,7 +615,9 @@
     "pair_title": "Pair the browser extension",
     "modal_title": "Pair the browser extension",
     "modal_description": "The sign-in at the hoster comes from your browser, and only the extension can hand it over. Pair it here without leaving the page.",
-    "done": "Done"
+    "done": "Done",
+    "queue_control": "May download directly",
+    "queue_control_help": "Allows “Download with rDownloader” and, where switched on in the extension, taken-over downloads to go straight to the queue once checked. Without it they wait in the LinkGrabber."
   },
   "updates": {
     "eyebrow": "New versions",

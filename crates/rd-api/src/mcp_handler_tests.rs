@@ -21,6 +21,11 @@ const SHARED: &[(&str, &str)] = &[
     ("update_settings", "save_settings("),
 ];
 
+/// Tools that stand for no route (RD-1540-07): Code Mode's two are priced by the about page, the
+/// plainest `api:read` route, and call no handler; `run_code`'s inner calls pay their own tools'
+/// prices through `call_tool`.
+const ROUTELESS: &[&str] = &["describe_tools", "run_code"];
+
 /// The crates directory, read at run time like every other source-reading test.
 fn crates_dir() -> PathBuf {
     let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
@@ -129,6 +134,9 @@ fn every_tool_calls_the_handler_of_the_route_it_is_priced_by() {
     let modules = tool_modules();
     let mut failures = Vec::new();
     for entry in rd_api_mcp::TOOL_POLICY {
+        if ROUTELESS.contains(&entry.tool) {
+            continue;
+        }
         let handler = operation_id(&document, entry.path, entry.method.as_str());
         let body = tool_body(&modules, entry.tool);
         assert!(!body.is_empty(), "no source for the tool {}", entry.tool);
@@ -160,7 +168,7 @@ fn every_tool_calls_the_handler_of_the_route_it_is_priced_by() {
 
 #[test]
 fn every_exception_names_a_priced_tool() {
-    for (tool, _) in SHARED {
+    for tool in SHARED.iter().map(|(tool, _)| tool).chain(ROUTELESS) {
         assert!(
             rd_api_mcp::TOOL_POLICY
                 .iter()

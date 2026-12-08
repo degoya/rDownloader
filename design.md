@@ -1831,6 +1831,17 @@ recognised as drifting.
   A result toast says what happened and nothing else (owner, 2026-10-10): "3 packages were
   removed", never the packages an action left alone; and a toast breaks a long word — a package
   name without a space — rather than clipping it (`uiTheme.ts`, `wrap-anywhere`).
+- **A short settings list whose order decides something moves with *up* and *down*, not a
+  drag** (RD-1540-02). The accounts list — a handful of rows, each carrying a switch and its own
+  actions — orders the multihosters a hoster's links are offered to. Each row has `i-lucide-arrow-up`
+  and `i-lucide-arrow-down` ghost buttons (`size="xs"`, an `aria-label` and a `title`) at the front
+  of its action column; the top row's *up* and the last row's *down* are disabled, not hidden, so
+  the column stays aligned. A move sends the whole new order and shows the list the service
+  answers; a refusal is the card's red `UAlert`. One muted sentence above the list says what the
+  order decides. The drag handle stays the pattern for the long queue-like lists. The card *Order per hoster*
+  (RD-1540-03) moves the accounts inside each hoster's row the same way and saves each move at
+  once; it is empty, with one muted sentence, until a row is added from a select that offers only
+  the hosters at least two active accounts cover.
 - **Pictures from a third party are a switch, and the row works without them.** An address that
   came from an indexer or a hoster is loaded by the browser, which tells that server what is on
   somebody's screen. That is a decision worth being able to reverse, so it hangs off a setting;

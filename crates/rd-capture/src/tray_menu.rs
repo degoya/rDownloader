@@ -40,6 +40,8 @@ pub(crate) enum MenuEntry {
     PairHint,
     ClipboardWatch,
     SendClipboard,
+    /// "Hand over clipboard and download" (RD-1540-04), under "Hand over clipboard now".
+    SendClipboardEnqueue,
     GameMode,
     /// "Start at login" (RD-1390-03), ticked while the agent is registered; hidden beside the
     /// service.
@@ -55,7 +57,7 @@ pub(crate) enum MenuEntry {
 
 impl MenuEntry {
     /// Every entry, in the order of the menu.
-    pub(crate) const ALL: [Self; 22] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self::Title,
         Self::StatusLine,
         Self::ServerLine,
@@ -71,6 +73,7 @@ impl MenuEntry {
         Self::PairHint,
         Self::ClipboardWatch,
         Self::SendClipboard,
+        Self::SendClipboardEnqueue,
         Self::GameMode,
         Self::Autostart,
         Self::ServerUpdate,
@@ -97,6 +100,7 @@ impl MenuEntry {
             | Self::AddAllPaused
             | Self::ClipboardWatch
             | Self::SendClipboard
+            | Self::SendClipboardEnqueue
             | Self::GameMode
             | Self::Autostart
             | Self::ServerUpdate
@@ -125,6 +129,7 @@ impl MenuEntry {
             Self::AddAllPaused => CaptureCommand::AddAllFromLinkGrabberPaused,
             Self::ClipboardWatch => CaptureCommand::ClipboardWatch,
             Self::SendClipboard => CaptureCommand::SendClipboard,
+            Self::SendClipboardEnqueue => CaptureCommand::SendClipboardEnqueue,
             Self::GameMode => CaptureCommand::GameMode,
             Self::Autostart => CaptureCommand::Autostart,
             Self::ServerUpdate => CaptureCommand::InstallServerUpdate,

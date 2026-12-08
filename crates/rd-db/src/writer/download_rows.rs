@@ -106,6 +106,7 @@ impl Writer {
         &mut self,
         download: NewDownload,
         sources: Option<Box<rd_core::SourceSet>>,
+        fixed_account: bool,
     ) -> Result<DownloadFile> {
         if !matches!(
             download.initial_state,
@@ -118,6 +119,12 @@ impl Writer {
         let now = Timestamp::now();
         let mut tx = self.connection.begin().await?;
         let position = insert_download_row(&mut tx, &download, now).await?;
+        if fixed_account {
+            sqlx::query("UPDATE downloads SET account_fixed = 1 WHERE id = ?")
+                .bind(download.id.to_string())
+                .execute(&mut *tx)
+                .await?;
+        }
         attach_download_records(&mut tx, &download, sources.as_deref(), now).await?;
         tx.commit().await?;
         Ok(new_download_file(download, position, now))

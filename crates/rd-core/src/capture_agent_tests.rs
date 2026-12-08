@@ -128,8 +128,8 @@ fn cmd_or_ctrl_is_ctrl_on_a_pc_and_cmd_on_a_mac() {
 /// Quit has none, and neither have "Pause while gaming" (RD-1240-23), "Install server update"
 /// (RD-1240-25), "Install updates automatically" (RD-1240-27), the two LinkGrabber entries,
 /// "Install update" (RD-1240-24), "Restart server" (RD-1240-32), "About rDownloader"
-/// (RD-1260-08), "Link capture agent" (RD-1390-02) and "Start at login" (RD-1390-03): they can be
-/// assigned, but a new tray function takes no combination nobody chose.
+/// (RD-1260-08), "Link capture agent" (RD-1390-02), "Start at login" (RD-1390-03) and "Hand over
+/// clipboard and download" (RD-1540-04): they can be assigned, but a new tray function takes no combination nobody chose.
 #[test]
 fn the_defaults_pass_their_own_rules_and_quit_and_the_later_commands_have_none() {
     let defaults = CaptureShortcuts::default();
@@ -146,6 +146,7 @@ fn the_defaults_pass_their_own_rules_and_quit_and_the_later_commands_have_none()
         CaptureCommand::About,
         CaptureCommand::Link,
         CaptureCommand::Autostart,
+        CaptureCommand::SendClipboardEnqueue,
     ];
     for command in CaptureCommand::ALL {
         assert_eq!(
@@ -383,6 +384,33 @@ fn autostart_has_no_default_shortcut() {
     let accepted = shortcuts.validated().expect("valid");
     assert_eq!(
         accepted.get(CaptureCommand::Autostart),
+        Some("CmdOrCtrl+Alt+Y")
+    );
+}
+
+/// "Hand over clipboard and download" (RD-1540-04) is a command of its own with its stable name,
+/// has no default and takes a shortcut like every other.
+#[test]
+fn send_clipboard_enqueue_has_no_default_shortcut() {
+    assert_eq!(CaptureShortcuts::default().send_clipboard_enqueue, None);
+    assert_eq!(
+        CaptureCommand::SendClipboardEnqueue.as_str(),
+        "send_clipboard_enqueue"
+    );
+    assert_eq!(
+        serde_json::to_value(CaptureCommand::SendClipboardEnqueue).expect("serialize"),
+        serde_json::json!("send_clipboard_enqueue")
+    );
+    let stored: CaptureShortcuts = serde_json::from_str("{}").expect("reads");
+    assert_eq!(stored.get(CaptureCommand::SendClipboardEnqueue), None);
+    let mut shortcuts = CaptureShortcuts::default();
+    shortcuts.set(
+        CaptureCommand::SendClipboardEnqueue,
+        Some("cmdorctrl+alt+y".to_owned()),
+    );
+    let accepted = shortcuts.validated().expect("valid");
+    assert_eq!(
+        accepted.get(CaptureCommand::SendClipboardEnqueue),
         Some("CmdOrCtrl+Alt+Y")
     );
 }

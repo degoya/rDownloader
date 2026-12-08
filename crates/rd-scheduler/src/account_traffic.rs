@@ -133,6 +133,21 @@ impl TrafficHolds {
         })
     }
 
+    /// Until when `account` is held back at `now`, as [`Self::holds_back`] decides it: the
+    /// account choice skips it until then (RD-1540-01).
+    pub(crate) fn held_until(&self, account: AccountId, now: Timestamp) -> Option<Timestamp> {
+        self.with(|state| {
+            state
+                .held
+                .get(&account)
+                .filter(|held| {
+                    held.until > now
+                        && state.action_for(account) == AccountTrafficAction::PauseAccount
+                })
+                .map(|held| held.until)
+        })
+    }
+
     /// Drops the holds whose wait has ended, and answers whether the queue's hold has to be
     /// set (`Some(true)`), cleared (`Some(false)`) or left as it is (`None`).
     pub(crate) fn settle(&self, now: Timestamp) -> Option<bool> {

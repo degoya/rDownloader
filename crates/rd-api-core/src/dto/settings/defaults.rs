@@ -72,6 +72,7 @@ impl Default for SettingsResponse {
             history_retention_days: default_history_retention_days(),
             account_traffic_action: rd_core::AccountTrafficAction::default(),
             account_traffic_overrides: std::collections::BTreeMap::new(),
+            multihoster_host_order: std::collections::BTreeMap::new(),
             mcp_scripts_allowed: false,
             max_connections_per_host: default_connections_per_host(),
             nntp_connections_per_file: 0,

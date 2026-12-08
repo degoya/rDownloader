@@ -21,7 +21,7 @@ use crate::{
     auto_remove_service::{PackageProgress, package_progress},
     download_handlers::Discard,
     dto::{PackageClearRequest, PackageClearResponse, PackageClearScope, PackageClearSkip},
-    package_handlers::remove_packages_discarding,
+    package_handlers::{removal_event, remove_packages_reporting},
 };
 
 /// Why this package must not be removed right now, or `None` when it may go.
@@ -253,7 +253,6 @@ pub async fn clear_packages(
             false
         });
     }
-    let targets = plan.targets.clone();
     let discard = discard_for(
         request.scope,
         request.delete_partial,
@@ -264,13 +263,14 @@ pub async fn clear_packages(
     // Without `Everything`, `force = false` on purpose: every target is settled by
     // construction, and the guard in `remove_packages` is the second lock on the one action
     // that can destroy work. `Everything` has said so explicitly, and confirmed it.
-    let removed = remove_packages_discarding(&state, plan.targets, everything, discard).await?;
+    let removal = remove_packages_reporting(&state, plan.targets, everything, discard).await?;
     if everything {
-        // One record per package, as `delete_packages` writes them.
-        for id in targets {
+        // One record per package that went, as `delete_packages` writes them, also when a
+        // file of a later one stayed behind (RD-1540-05).
+        for (id, complete) in &removal.packages {
             crate::audit::record(
                 &state,
-                crate::audit::AuditEvent::success(rd_core::AuditAction::PackageDeleted)
+                removal_event(*complete)
                     .by(&audit)
                     .target("package", id)
                     .detail("forced", true)
@@ -280,8 +280,11 @@ pub async fn clear_packages(
             .await;
         }
     }
+    if let Some(error) = removal.error {
+        return Err(error);
+    }
     Ok(Json(PackageClearResponse {
-        removed,
+        removed: removal.packages.len(),
         skipped: plan.skipped,
     }))
 }

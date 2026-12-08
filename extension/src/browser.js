@@ -10,6 +10,7 @@ export async function loadConfig() {
     interceptDownloads: true,
     interceptMode: DEFAULT_CAPTURE_MODE,
     interceptTypes: [],
+    interceptEnqueue: false,
     clickAndLoad: true
   })
   return {
@@ -19,6 +20,9 @@ export async function loadConfig() {
     // Which downloads by their file type (RD-1440-08): every one unless a list says otherwise.
     interceptMode: normalizeMode(stored.interceptMode),
     interceptTypes: Array.isArray(stored.interceptTypes) ? normalizeExtensions(stored.interceptTypes) : [],
+    // A taken-over download straight to the queue (RD-1540-04): off unless switched on, since
+    // there is no moment to choose when the browser starts one.
+    interceptEnqueue: stored.interceptEnqueue === true,
     // Click'n'Load without the desktop agent (RD-1260-10): on unless switched off.
     clickAndLoad: stored.clickAndLoad !== false
   }
@@ -31,6 +35,7 @@ export async function saveConfig(config) {
     interceptDownloads: config.interceptDownloads !== false,
     interceptMode: normalizeMode(config.interceptMode),
     interceptTypes: normalizeExtensions(config.interceptTypes ?? []),
+    interceptEnqueue: config.interceptEnqueue === true,
     clickAndLoad: config.clickAndLoad !== false
   })
 }
@@ -48,7 +53,7 @@ export function openSendFilePage() {
  * the first substitution is the number, and the rule is that of the catalogue's own language — in
  * French zero is singular (RD-1480-03).
  */
-const SINGULAR = { sentLinks: 'sentLinksOne', pickWaiting: 'pickWaitingOne', cnlSent: 'cnlSentOne' }
+const SINGULAR = { sentLinks: 'sentLinksOne', sentLinksQueued: 'sentLinksQueuedOne', pickWaiting: 'pickWaitingOne', cnlSent: 'cnlSentOne' }
 
 /** The language the texts are in: the catalogue's own, English where the browser's is not one. */
 function language() {

@@ -157,6 +157,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   field('postprocess.upload', 'postprocess', 'settings.postprocess.upload.label', { tab: 'delivery', descriptionKey: 'settings.postprocess.upload.description', terms: ['rclone'] }),
   // Accounts
   card('accounts.list', 'accounts', 'network.account.title', { tab: 'accounts', keywordsKey: `${K}.accounts` }),
+  card('accounts.host_order', 'accounts', 'settings.host_order.title', { tab: 'accounts', descriptionKey: 'settings.host_order.description', terms: ['Multihoster', 'Rapidgator'] }),
   card('accounts.site_logins', 'accounts', 'settings.auth_profiles.title', { tab: 'logins', descriptionKey: 'settings.auth_profiles.description' }),
   // Captcha
   card('captcha.settings', 'captcha', 'captcha.settings.title', { descriptionKey: 'captcha.settings.description' }),

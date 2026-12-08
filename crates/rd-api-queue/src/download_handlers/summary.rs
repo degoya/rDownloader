@@ -214,6 +214,21 @@ pub async fn download_rates(
             })
         })
         .collect();
+    // The same for a row every account of its hoster is held for (RD-1540-01).
+    let account_waits = state.scheduler.account_waits();
+    let waiting_for_accounts = downloads
+        .iter()
+        .filter(|download| download.state == rd_core::DownloadState::Queued)
+        .filter_map(|download| {
+            account_waits
+                .get(&download.id)
+                .map(|wait| DownloadAccountWait {
+                    id: download.id,
+                    host: wait.host.clone(),
+                    until: wait.until,
+                })
+        })
+        .collect();
     // Every row a runner is at work on, whether or not it moves: the queue page patches the rows
     // it holds with these instead of reading the whole list again, and a state here that differs
     // from the one it shows is what tells it to (RD-1480-18).
@@ -234,6 +249,7 @@ pub async fn download_rates(
         downloads: entries,
         progress,
         waiting_for_host,
+        waiting_for_accounts,
         usenet_servers: live
             .servers
             .iter()

@@ -16,6 +16,7 @@ use crate::{
 
 pub use completed::CompletedBatches;
 
+mod account_routes;
 mod completed;
 mod documents;
 mod kept_nzbs;

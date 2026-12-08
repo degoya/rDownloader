@@ -12,13 +12,17 @@ use url::Url;
 use super::NetworkClientConfig;
 use crate::{parse_enum, parse_id};
 
-pub(crate) async fn list_accounts(pool: &SqlitePool) -> Result<Vec<Account>> {
+/// Every account in list order; on the pool, or inside a writer transaction that just changed
+/// the order (RD-1540-02).
+pub(crate) async fn list_accounts<'e>(
+    executor: impl sqlx::SqliteExecutor<'e>,
+) -> Result<Vec<Account>> {
     sqlx::query_as::<_, AccountRow>(
         "SELECT id, provider, label, username, credential_mode, proxy_profile_id, enabled, \
-         secret_ref IS NOT NULL AS has_secret, cookie_ref IS NOT NULL AS has_cookies \
-         FROM accounts ORDER BY provider, label",
+         secret_ref IS NOT NULL AS has_secret, cookie_ref IS NOT NULL AS has_cookies, \
+         sort_order FROM accounts ORDER BY sort_order, provider, label",
     )
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await?
     .into_iter()
     .map(TryInto::try_into)
@@ -29,8 +33,8 @@ pub(crate) async fn list_accounts(pool: &SqlitePool) -> Result<Vec<Account>> {
 pub(crate) async fn get_account(pool: &SqlitePool, id: AccountId) -> Result<Option<Account>> {
     sqlx::query_as::<_, AccountRow>(
         "SELECT id, provider, label, username, credential_mode, proxy_profile_id, enabled, \
-         secret_ref IS NOT NULL AS has_secret, cookie_ref IS NOT NULL AS has_cookies \
-         FROM accounts WHERE id = ?",
+         secret_ref IS NOT NULL AS has_secret, cookie_ref IS NOT NULL AS has_cookies, \
+         sort_order FROM accounts WHERE id = ?",
     )
     .bind(id.to_string())
     .fetch_optional(pool)
@@ -183,6 +187,7 @@ struct AccountRow {
     enabled: bool,
     has_secret: bool,
     has_cookies: bool,
+    sort_order: i64,
 }
 
 #[derive(FromRow)]
@@ -225,6 +230,7 @@ impl TryFrom<AccountRow> for Account {
             enabled: row.enabled,
             has_secret: row.has_secret,
             has_cookies: row.has_cookies,
+            sort_order: row.sort_order,
         })
     }
 }

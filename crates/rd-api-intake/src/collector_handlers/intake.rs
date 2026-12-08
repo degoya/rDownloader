@@ -37,6 +37,8 @@ async fn intake(
     request: CollectorIntakeRequest,
     crawled: Vec<rd_plugin_ext::CrawledLink>,
 ) -> Result<CollectorIntakeResponse, ApiError> {
+    // Whether this hand-over is queued once checked, and whether paused (RD-1540-04).
+    let enqueue = request.enqueue.then_some(request.start_paused);
     // Structured links carry per-link metadata; free text keeps the legacy paste path.
     let mut links = structured_links(state, request.links).await?;
     links.extend(crawled.into_iter().map(CapturedLink::crawled));
@@ -109,7 +111,18 @@ async fn intake(
     // Also before the check: the online check of a link somebody else chose keeps to the same
     // address rule as the transfer (RD-150-03).
     hold_to_reach(state, &candidates, &held).await?;
+    // Followed before the check starts, so a check that is over at once is heard; the same
+    // follower an imported container's packages wait on (RD-1540-04).
+    let completed = enqueue.map(|_| state.intake.link_check.follow_completed());
     state.intake.link_check.check_batch(batch.id).await;
+    if let (Some(start_paused), Some(completed)) = (enqueue, completed) {
+        crate::container_enqueue::after_check(
+            state.clone(),
+            completed,
+            std::collections::HashSet::from([batch.id]),
+            crate::container_enqueue::Take::OnlineLinks { start_paused },
+        );
+    }
     Ok(CollectorIntakeResponse {
         batch,
         packages,

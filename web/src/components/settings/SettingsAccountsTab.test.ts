@@ -11,7 +11,8 @@ import SettingsAccountsTab from './SettingsAccountsTab.vue'
 
 const stubs = {
   SettingsAccountsCard: { props: { embedded: Boolean }, template: '<section data-settings-anchor="accounts.list" :data-embedded="String(Boolean(embedded))" />' },
-  SettingsAuthProfilesCard: { template: '<section data-settings-anchor="accounts.site_logins" />' }
+  SettingsAuthProfilesCard: { template: '<section data-settings-anchor="accounts.site_logins" />' },
+  SettingsHostOrderCard: { template: '<section data-settings-anchor="accounts.host_order" />' }
 }
 
 describe('SettingsAccountsTab', () => {
@@ -22,6 +23,8 @@ describe('SettingsAccountsTab', () => {
       .toEqual([settings.subtabs.accounts.accounts, settings.subtabs.accounts.logins])
     expect(container.querySelector('[data-tab="accounts"] [data-settings-anchor="accounts.list"]')?.getAttribute('data-embedded')).toBe('false')
     expect(container.querySelector('[data-tab="logins"] [data-settings-anchor="accounts.site_logins"]')).not.toBeNull()
+    // RD-1540-03: the order per hoster under the accounts.
+    expect(container.querySelector('[data-tab="accounts"] [data-settings-anchor="accounts.host_order"]')).not.toBeNull()
     expect(container.querySelector('h2')?.textContent?.trim()).toBe(settings.headers.accounts.title)
   })
 
@@ -32,5 +35,6 @@ describe('SettingsAccountsTab', () => {
     expect(container.querySelector('h2')).toBeNull()
     expect(container.querySelector('[data-settings-anchor="accounts.list"]')?.getAttribute('data-embedded')).toBe('true')
     expect(container.querySelector('[data-settings-anchor="accounts.site_logins"]')).toBeNull()
+    expect(container.querySelector('[data-settings-anchor="accounts.host_order"]')).toBeNull()
   })
 })

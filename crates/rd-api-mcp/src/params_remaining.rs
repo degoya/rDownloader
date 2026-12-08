@@ -198,7 +198,8 @@ pub(crate) struct UpdateCaptureAgentSettingsParams {
     /// Shortcuts to change, by command (open, start_all, pause_all, pause_half_hour, pause_hour,
     /// clipboard_watch, send_clipboard, game_mode, install_server_update, auto_install, quit,
     /// add_all_from_linkgrabber, add_all_from_linkgrabber_paused, install_update, restart_server,
-    /// about, link, autostart): a combination such as "CmdOrCtrl+Alt+V", or `null` for none.
+    /// about, link, autostart, send_clipboard_enqueue): a combination such as "CmdOrCtrl+Alt+V",
+    /// or `null` for none.
     /// Commands left out keep theirs.
     #[serde(default)]
     pub shortcuts: Option<std::collections::BTreeMap<String, Option<String>>>,

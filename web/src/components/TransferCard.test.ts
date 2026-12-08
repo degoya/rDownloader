@@ -279,6 +279,38 @@ describe('TransferCard host wait', () => {
   })
 })
 
+/** RD-1540-01: a queued file every account of its hoster is held for says so, and until when. */
+describe('TransferCard account wait', () => {
+  function card(state: DownloadState, waitingForAccounts: { host: string, until: string } | null) {
+    return mountComponent(TransferCard, {
+      messages: { downloads, torrent, common },
+      props: {
+        download: {
+          id: 'd1', kind: 'http', state, file_name: 'part1.rar',
+          source: 'https://rapidgator.net/file/abc/part1.rar.html',
+          committed_bytes: '0', total_bytes: '100'
+        } as unknown as Download,
+        waitingForAccounts
+      }
+    })
+  }
+  const wait = { host: 'rapidgator.net', until: new Date(Date.now() + 60 * 60 * 1000).toISOString() }
+
+  it('names the hoster and when the first account is free again', () => {
+    const line = card('queued', wait).getByTestId('account-wait').textContent ?? ''
+    expect(line).toContain('Every account for rapidgator.net is at its limit, continues from')
+    expect(line).toMatch(/\d/)
+  })
+
+  it('says nothing without a wait, or once the file runs', () => {
+    const queued = card('queued', null)
+    expect(queued.queryByTestId('account-wait')).toBeNull()
+    queued.unmount()
+    const running = card('downloading', wait)
+    expect(running.queryByTestId('account-wait')).toBeNull()
+  })
+})
+
 /** Recheck and change location (RD-1100-10): torrents only, and a move only where no runner writes. */
 describe('TransferCard torrent data actions', () => {
   const labels = (download: Record<string, unknown>): string[] =>

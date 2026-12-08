@@ -61,6 +61,8 @@ pub async fn readd_history_entry(
             package_name: Some(entry.name),
             password: None,
             links,
+            enqueue: false,
+            start_paused: false,
         },
     )
     .await?;

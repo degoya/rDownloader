@@ -19,6 +19,7 @@ rd-files = { path = "../rd-files" }
 rd-notify = { path = "../rd-notify" }
 rd-provider-registry = { path = "../rd-provider-registry" }
 rmcp.workspace = true
+rquickjs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

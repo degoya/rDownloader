@@ -96,9 +96,10 @@ impl SchedulerHandle {
         for file in &files {
             let in_folder = self.discard_unfinished(file, &packages).await?.is_some();
             // Only a finished file is in its final place under its own name: before that the
-            // name may still be a stranger's the collision rule moves it away from.
-            if in_folder && file.state == DownloadState::Completed {
-                remove_payload(folder, file).await?;
+            // name may still be a stranger's the collision rule moves it away from. A torrent's
+            // payload is its file list (RD-1540-05, RD-1540-06).
+            if in_folder && let Some(payload) = self.payload(file, folder).await? {
+                payload.remove().await?;
             }
         }
         for path in &plan.usenet_outputs {
@@ -158,22 +159,6 @@ fn inside(folder: &Path, path: &Path) -> bool {
         && !path
             .components()
             .any(|component| matches!(component, Component::ParentDir))
-}
-
-/// A finished file's payload in the package folder; a torrent's may be a folder of its own.
-async fn remove_payload(folder: &Path, file: &DownloadFile) -> Result<()> {
-    let payload = folder.join(&file.file_name);
-    match tokio::fs::symlink_metadata(&payload).await {
-        Ok(metadata) if metadata.is_dir() => {
-            if file.kind == rd_core::DownloadKind::Torrent && inside(folder, &payload) {
-                tokio::fs::remove_dir_all(&payload).await?;
-            }
-            Ok(())
-        }
-        Ok(_) => remove_file_if_present(&payload).await,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
 }
 
 /// One recorded entry: a file, or a folder the package created whole. Anything that does not

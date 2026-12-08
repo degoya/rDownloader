@@ -45,6 +45,9 @@ pub(crate) enum DownloadsCommand {
         /// Every source of the file and its hashes (RD-150-03), written in the same
         /// transaction as the row.
         sources: Option<Box<rd_core::SourceSet>>,
+        /// The request named the account by hand: the row keeps it at every start
+        /// (RD-1540-01), written in the same transaction as the row.
+        fixed_account: bool,
         reply: Reply<DownloadFile>,
     },
     /// One event for the rows one enqueue created (RD-1120-17).
@@ -241,5 +244,14 @@ pub(crate) enum DownloadsCommand {
         total_bytes: Option<u64>,
         failure: Option<rd_core::Failure>,
         reply: Reply<()>,
+    },
+    /// Moves a download to another account that covers its hoster (RD-1540-01): before a
+    /// start, or after an attempt the account's limit for the hoster ended, then with the
+    /// failure and the state the file waits in.
+    SwitchAccount {
+        id: DownloadId,
+        account_id: rd_core::AccountId,
+        after: Option<(rd_core::Failure, Option<Timestamp>)>,
+        reply: Reply<DownloadFile>,
     },
 }

@@ -1,6 +1,7 @@
 /**
  * Pairing a capture agent with or without queue control (RD-1100-06) and the server update
- * (RD-1240-25): each right is asked for explicitly, and only the desktop agent is offered them.
+ * (RD-1240-25): each right is asked for explicitly; the browser extension is offered the first as
+ * "May download directly" (RD-1540-04), and only the desktop agent the second.
  * After pairing, the card names the server address and the tray's link route (RD-1390-05).
  */
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
@@ -63,12 +64,20 @@ describe('CapturePairingCard', () => {
     expect(await pair(container)).toEqual({ body: { label: 'Windows 11', queue_control: false, server_update: true, expires_in_days: null } })
   })
 
-  it('offers the browser extension no queue control and no server update', async () => {
+  it('offers the browser extension direct downloads but no server update', async () => {
     const { container } = renderCard(true)
     expect(screen.queryByRole('checkbox', { name: system.pairing.queue_control })).toBeNull()
     expect(screen.queryByRole('checkbox', { name: system.pairing.server_update })).toBeNull()
     const sent = await pair(container) as { body: { queue_control: boolean, server_update: boolean } }
     expect(sent.body.queue_control).toBe(false)
+    expect(sent.body.server_update).toBe(false)
+  })
+
+  it('asks for queue control for the extension when "May download directly" is ticked', async () => {
+    const { container } = renderCard(true)
+    await fireEvent.click(screen.getByRole('checkbox', { name: system.extension.queue_control }))
+    const sent = await pair(container) as { body: { queue_control: boolean, server_update: boolean } }
+    expect(sent.body.queue_control).toBe(true)
     expect(sent.body.server_update).toBe(false)
   })
 

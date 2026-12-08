@@ -118,11 +118,36 @@ export async function submitCapture(config, body, fetchImpl = fetch) {
   return { ok: true, status: result.status, code: null, message: null, links: result.payload?.candidates?.length ?? 0 }
 }
 
-/** Result shape: { ok, status, code, message, links }. */
-export async function submitLinks(config, { text, packageName, sourceLabel }, fetchImpl = fetch) {
+/** What the service answers a token paired without the right `enqueue` needs (`capture:queue`). */
+export const SCOPE_INSUFFICIENT = 'auth.scope_insufficient'
+
+/**
+ * Posts an intake body, asking the service to queue its links once checked when `enqueue`
+ * (RD-1540-04): the online ones go to the downloads, whatever needs a look stays in the
+ * LinkGrabber. A token paired without `capture:queue` is refused before anything is stored, so the
+ * same body goes again without the flag and the links wait in the LinkGrabber as they always did:
+ * a download the browser already gave up is never lost to a missing right. With `enqueue` the
+ * answer carries `queued` (the service took them to be queued) and `queueRefused` (they went to
+ * the LinkGrabber for want of the right); without it, it is `submit`'s answer as it is.
+ */
+export async function handOver(config, body, { enqueue = false, submit = submitCapture } = {}) {
+  if (!enqueue) return submit(config, body)
+  const asked = await submit(config, { ...body, enqueue: true })
+  if (asked.ok || asked.code !== SCOPE_INSUFFICIENT) {
+    return { ...asked, queued: asked.ok && asked.code !== PICK_WAITING, queueRefused: false }
+  }
+  const plain = await submit(config, body)
+  return { ...plain, queued: false, queueRefused: plain.ok }
+}
+
+/**
+ * Result shape: { ok, status, code, message, links }, and `queued` and `queueRefused` with
+ * `enqueue` ([`handOver`]).
+ */
+export async function submitLinks(config, { text, packageName, sourceLabel, enqueue = false }, fetchImpl = fetch) {
   const body = { text, source: 'browser_extension', source_label: sourceLabel ?? 'Browser' }
   if (packageName) body.package_name = packageName
-  return submitCapture(config, body, fetchImpl)
+  return handOver(config, body, { enqueue, submit: (target, sent) => submitCapture(target, sent, fetchImpl) })
 }
 
 export async function ping(config, fetchImpl = fetch) {

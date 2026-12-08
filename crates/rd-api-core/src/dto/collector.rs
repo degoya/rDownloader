@@ -19,6 +19,18 @@ pub struct CollectorIntakeRequest {
     /// Structured links with per-link request metadata (capture contract v1).
     #[serde(default)]
     pub links: Vec<CaptureLinkRequest>,
+    /// Queue what this hand-over brings once its check is done (RD-1540-04). The links still go
+    /// the whole LinkGrabber way -- resolution, media detection, link filters, duplicate and
+    /// category rules, packages -- and only the ones that come out `online` are queued, each with
+    /// its package; everything that needs a look (offline, unsupported, an error, a duplicate, a
+    /// media link without a format, a link a filter hid) stays in the LinkGrabber, and so does
+    /// whatever was there before. Over `capture/batches` it needs `capture:queue`. A restart
+    /// before the check ends leaves the links in the LinkGrabber.
+    #[serde(default)]
+    pub enqueue: bool,
+    /// With `enqueue`: the queued packages start paused. Ignored without it.
+    #[serde(default)]
+    pub start_paused: bool,
 }
 
 /// One structured link of a capture batch, optionally with the request that produced it.

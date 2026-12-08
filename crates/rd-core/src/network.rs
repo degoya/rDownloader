@@ -21,6 +21,10 @@ pub struct Account {
     pub enabled: bool,
     pub has_secret: bool,
     pub has_cookies: bool,
+    /// The account's place in the account list, which is also the order multihosters are
+    /// offered a hoster's links in (RD-1540-02); the list is sorted by it.
+    #[serde(default)]
+    pub sort_order: i64,
 }
 
 /// Supported proxy transports.

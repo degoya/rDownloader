@@ -33,6 +33,20 @@ impl Database {
         .await
     }
 
+    /// Puts the accounts in the order of `order`, which names every account exactly once, and
+    /// answers the list in its new order (RD-1540-02). A missing, unknown or repeated id is
+    /// refused (`StoreErrorKind::WrongState`) and changes nothing.
+    pub async fn set_account_order(
+        &self,
+        order: Vec<rd_core::AccountId>,
+    ) -> Result<Vec<rd_core::Account>> {
+        writer::request(&self.writer, |reply| NetworkCommand::SetAccountOrder {
+            order,
+            reply,
+        })
+        .await
+    }
+
     /// Deletes an unused provider account and returns its opaque secret references for cleanup.
     pub async fn delete_account(
         &self,

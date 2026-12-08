@@ -17,6 +17,11 @@ pub(crate) async fn record_error(
     file: &DownloadFile,
     failure: Failure,
 ) -> Result<()> {
+    // An account's limit for this hoster moves the file to the next account that covers it,
+    // without spending an attempt (RD-1540-01): `account_route.rs`.
+    if scheduler.fail_over(file, &failure).await? {
+        return Ok(());
+    }
     // Only a limit reads its waits: every other failure is bounded by the attempts the row
     // already carries (RD-191-12).
     let limit_waits = if failure.category.is_limit() {
@@ -234,7 +239,7 @@ pub(crate) async fn wake_mirror(scheduler: &SchedulerHandle, file: &DownloadFile
 ///
 /// Logged rather than propagated: the handover has to happen even when the staging directory
 /// is already gone, and a leftover `.part` is worth a warning, not a stuck group.
-async fn discard_partial_data(scheduler: &SchedulerHandle, file: &DownloadFile) {
+pub(crate) async fn discard_partial_data(scheduler: &SchedulerHandle, file: &DownloadFile) {
     let destination = match scheduler.database.get_package(file.package_id).await {
         Ok(package) => package.map(|package| package.destination),
         Err(error) => {

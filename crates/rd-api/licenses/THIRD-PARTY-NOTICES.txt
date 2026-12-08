@@ -282,8 +282,8 @@ block-buffer 0.10.4 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [5df37ed6] LICENSE-MIT
 
-block-buffer 0.12.1 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/block-buffer/0.12.1
+block-buffer 0.12.2 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/block-buffer/0.12.2
     text:   [0ffddef9] LICENSE-APACHE
     text:   [7a4ef85c] LICENSE-MIT
 
@@ -639,8 +639,8 @@ crossbeam-utils 0.8.23 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [d90ed0b5] LICENSE-MIT
 
-crypto-bigint 0.7.11 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/crypto-bigint/0.7.11
+crypto-bigint 0.7.12 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/crypto-bigint/0.7.12
     text:   [0ffddef9] LICENSE-APACHE
     text:   [84d7eea5] LICENSE-MIT
 
@@ -1011,8 +1011,8 @@ getrandom 0.3.4 (MIT OR Apache-2.0)
     text:   [a0b9af0d] LICENSE-APACHE
     text:   [1e13a8a0] LICENSE-MIT
 
-getrandom 0.4.3 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/getrandom/0.4.3
+getrandom 0.4.4 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/getrandom/0.4.4
     text:   [a0b9af0d] LICENSE-APACHE
     text:   [cb140e49] LICENSE-MIT
 
@@ -1140,8 +1140,8 @@ hybrid-array 0.4.15 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [11347be2] LICENSE-MIT
 
-hyper 1.13.0 (MIT)
-    source: https://crates.io/crates/hyper/1.13.0
+hyper 1.13.1 (MIT)
+    source: https://crates.io/crates/hyper/1.13.1
     text:   [b37e6300] LICENSE
 
 hyper-rustls 0.27.10 (Apache-2.0 OR ISC OR MIT)
@@ -1440,8 +1440,8 @@ lzma-rust2 0.26.0 (Apache-2.0)
     source: https://crates.io/crates/lzma-rust2/0.26.0
     text:   [0ffddef9] LICENSE
 
-mac-notification-sys 0.6.15 (MIT/Apache-2.0)
-    source: https://crates.io/crates/mac-notification-sys/0.6.15
+mac-notification-sys 0.6.16 (MIT/Apache-2.0)
+    source: https://crates.io/crates/mac-notification-sys/0.6.16
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: Felix Döring, Hendrik Sollich
     text:   [c9638796] MIT
@@ -1977,8 +1977,8 @@ proc-macro2 1.0.107 (MIT OR Apache-2.0)
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-psl 2.1.273 (MIT/Apache-2.0)
-    source: https://crates.io/crates/psl/2.1.273
+psl 2.1.274 (MIT/Apache-2.0)
+    source: https://crates.io/crates/psl/2.1.274
     text:   [cbc6e69f] LICENSE
 
 psl-types 2.0.11 (MIT/Apache-2.0)
@@ -2154,6 +2154,21 @@ rlimit 0.11.0 (MIT)
 rmcp 3.12.1 (Apache-2.0)
     source: https://crates.io/crates/rmcp/3.12.1
     text:   [60d92b4e] LICENSE
+
+rquickjs 0.15.0 (MIT)
+    source: https://crates.io/crates/rquickjs/0.15.0
+    text:   [57e369ba] LICENSE
+
+rquickjs-core 0.15.0 (MIT)
+    source: https://crates.io/crates/rquickjs-core/0.15.0
+    The package carries no licence file; the standard text of what it declares applies.
+    Authors its manifest names: Mees Delzenne, K.
+    text:   [c9638796] MIT
+
+rquickjs-sys 0.15.0 (MIT)
+    source: https://crates.io/crates/rquickjs-sys/0.15.0
+    text:   [b91c42dd] quickjs/LICENSE
+    text:   [1c87d1d5] vendor/wasi-libc/NOTICE.md
 
 rsa 0.10.0 (MIT OR Apache-2.0)
     source: https://crates.io/crates/rsa/0.10.0
@@ -2341,8 +2356,8 @@ serde_html_form 0.2.8 (MIT)
     source: https://crates.io/crates/serde_html_form/0.2.8
     text:   [fe2a9817] LICENSE
 
-serde_json 1.0.156 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/serde_json/1.0.156
+serde_json 1.0.157 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/serde_json/1.0.157
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -4082,20 +4097,20 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@floating-ui/vue/v/2.0.1
     text:   [d85c7c23] LICENSE
 
-@fontsource-variable/ibm-plex-sans 5.3.0 (OFL-1.1)
-    source: https://www.npmjs.com/package/@fontsource-variable/ibm-plex-sans/v/5.3.0
+@fontsource-variable/ibm-plex-sans 5.3.1 (OFL-1.1)
+    source: https://www.npmjs.com/package/@fontsource-variable/ibm-plex-sans/v/5.3.1
     text:   [79f6b163] LICENSE
 
-@fontsource-variable/jetbrains-mono 5.3.0 (OFL-1.1)
-    source: https://www.npmjs.com/package/@fontsource-variable/jetbrains-mono/v/5.3.0
+@fontsource-variable/jetbrains-mono 5.3.1 (OFL-1.1)
+    source: https://www.npmjs.com/package/@fontsource-variable/jetbrains-mono/v/5.3.1
     text:   [24c53c7f] LICENSE
 
-@iconify-json/lucide 1.2.164 (ISC)
-    source: https://www.npmjs.com/package/@iconify-json/lucide/v/1.2.164
+@iconify-json/lucide 1.2.165 (ISC)
+    source: https://www.npmjs.com/package/@iconify-json/lucide/v/1.2.165
     text:   [aa7719fb] LICENSE of the Lucide project
 
-@iconify/collections 1.0.774 (MIT)
-    source: https://www.npmjs.com/package/@iconify/collections/v/1.0.774
+@iconify/collections 1.0.775 (MIT)
+    source: https://www.npmjs.com/package/@iconify/collections/v/1.0.775
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
@@ -4119,20 +4134,20 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@internationalized/number/v/3.6.10
     text:   [c9e2aef7] LICENSE
 
-@intlify/core-base 11.4.25 (MIT)
-    source: https://www.npmjs.com/package/@intlify/core-base/v/11.4.25
+@intlify/core-base 11.4.26 (MIT)
+    source: https://www.npmjs.com/package/@intlify/core-base/v/11.4.26
     text:   [4cba88ae] LICENSE
 
-@intlify/devtools-types 11.4.25 (MIT)
-    source: https://www.npmjs.com/package/@intlify/devtools-types/v/11.4.25
+@intlify/devtools-types 11.4.26 (MIT)
+    source: https://www.npmjs.com/package/@intlify/devtools-types/v/11.4.26
     text:   [ff1b6dc4] LICENSE
 
-@intlify/message-compiler 11.4.25 (MIT)
-    source: https://www.npmjs.com/package/@intlify/message-compiler/v/11.4.25
+@intlify/message-compiler 11.4.26 (MIT)
+    source: https://www.npmjs.com/package/@intlify/message-compiler/v/11.4.26
     text:   [4cba88ae] LICENSE
 
-@intlify/shared 11.4.25 (MIT)
-    source: https://www.npmjs.com/package/@intlify/shared/v/11.4.25
+@intlify/shared 11.4.26 (MIT)
+    source: https://www.npmjs.com/package/@intlify/shared/v/11.4.26
     text:   [4cba88ae] LICENSE
 
 @jridgewell/gen-mapping 0.3.13 (MIT)
@@ -4231,157 +4246,157 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@tanstack/vue-virtual/v/3.13.58
     text:   [7d18bbf3] LICENSE
 
-@tiptap/core 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/core/v/3.35.1
+@tiptap/core 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/core/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-blockquote 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-blockquote/v/3.35.1
+@tiptap/extension-blockquote 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-blockquote/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-bold 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-bold/v/3.35.1
+@tiptap/extension-bold 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-bold/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-bubble-menu 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-bubble-menu/v/3.35.1
+@tiptap/extension-bubble-menu 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-bubble-menu/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-bullet-list 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-bullet-list/v/3.35.1
+@tiptap/extension-bullet-list 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-bullet-list/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-code 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-code/v/3.35.1
+@tiptap/extension-code 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-code/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-code-block 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-code-block/v/3.35.1
+@tiptap/extension-code-block 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-code-block/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-collaboration 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-collaboration/v/3.35.1
+@tiptap/extension-collaboration 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-collaboration/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-document 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-document/v/3.35.1
+@tiptap/extension-document 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-document/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-drag-handle 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-drag-handle/v/3.35.1
+@tiptap/extension-drag-handle 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-drag-handle/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-drag-handle-vue-3 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-drag-handle-vue-3/v/3.35.1
+@tiptap/extension-drag-handle-vue-3 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-drag-handle-vue-3/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-dropcursor 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-dropcursor/v/3.35.1
+@tiptap/extension-dropcursor 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-dropcursor/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-floating-menu 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-floating-menu/v/3.35.1
+@tiptap/extension-floating-menu 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-floating-menu/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-gapcursor 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-gapcursor/v/3.35.1
+@tiptap/extension-gapcursor 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-gapcursor/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-hard-break 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-hard-break/v/3.35.1
+@tiptap/extension-hard-break 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-hard-break/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-heading 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-heading/v/3.35.1
+@tiptap/extension-heading 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-heading/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-horizontal-rule 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-horizontal-rule/v/3.35.1
+@tiptap/extension-horizontal-rule 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-horizontal-rule/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-image 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-image/v/3.35.1
+@tiptap/extension-image 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-image/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-italic 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-italic/v/3.35.1
+@tiptap/extension-italic 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-italic/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-link 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-link/v/3.35.1
+@tiptap/extension-link 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-link/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-list 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-list/v/3.35.1
+@tiptap/extension-list 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-list/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-list-item 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-list-item/v/3.35.1
+@tiptap/extension-list-item 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-list-item/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-list-keymap 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-list-keymap/v/3.35.1
+@tiptap/extension-list-keymap 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-list-keymap/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-mention 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-mention/v/3.35.1
+@tiptap/extension-mention 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-mention/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-node-range 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-node-range/v/3.35.1
+@tiptap/extension-node-range 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-node-range/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-ordered-list 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-ordered-list/v/3.35.1
+@tiptap/extension-ordered-list 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-ordered-list/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-paragraph 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-paragraph/v/3.35.1
+@tiptap/extension-paragraph 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-paragraph/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-placeholder 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-placeholder/v/3.35.1
+@tiptap/extension-placeholder 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-placeholder/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-strike 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-strike/v/3.35.1
+@tiptap/extension-strike 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-strike/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-text 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-text/v/3.35.1
+@tiptap/extension-text 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-text/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extension-underline 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extension-underline/v/3.35.1
+@tiptap/extension-underline 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extension-underline/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/extensions 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/extensions/v/3.35.1
+@tiptap/extensions 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/extensions/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/markdown 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/markdown/v/3.35.1
+@tiptap/markdown 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/markdown/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/pm 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/pm/v/3.35.1
+@tiptap/pm 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/pm/v/3.35.2
     text:   [796e02ab] LICENSE
     text:   [e7e07d68] THIRD_PARTY_LICENSES.md
 
-@tiptap/starter-kit 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/starter-kit/v/3.35.1
+@tiptap/starter-kit 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/starter-kit/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/suggestion 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/suggestion/v/3.35.1
+@tiptap/suggestion 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/suggestion/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/vue-3 3.35.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/vue-3/v/3.35.1
+@tiptap/vue-3 3.35.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/vue-3/v/3.35.2
     text:   [796e02ab] LICENSE.md
 
-@tiptap/y-tiptap 3.3.1 (MIT)
-    source: https://www.npmjs.com/package/@tiptap/y-tiptap/v/3.3.1
+@tiptap/y-tiptap 3.3.2 (MIT)
+    source: https://www.npmjs.com/package/@tiptap/y-tiptap/v/3.3.2
     text:   [485fccda] LICENSE
 
 @types/estree 1.0.11 (MIT)
@@ -5070,8 +5085,8 @@ tiny-inflate 1.0.3 (MIT)
     source: https://www.npmjs.com/package/tiny-inflate/v/1.0.3
     text:   [4ec6a238] LICENSE
 
-tinyexec 1.5.0 (MIT)
-    source: https://www.npmjs.com/package/tinyexec/v/1.5.0
+tinyexec 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/tinyexec/v/1.5.1
     text:   [e30eede1] LICENSE
 
 tinyglobby 0.2.17 (MIT)
@@ -5168,16 +5183,16 @@ vue 3.5.47 (MIT)
     source: https://www.npmjs.com/package/vue/v/3.5.47
     text:   [1df85c3c] LICENSE
 
-vue-component-type-helpers 3.4.0 (MIT)
-    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.4.0
+vue-component-type-helpers 3.4.1 (MIT)
+    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.4.1
     text:   [a38ad637] LICENSE
 
 vue-demi 0.14.10 (MIT)
     source: https://www.npmjs.com/package/vue-demi/v/0.14.10
     text:   [96f9070b] LICENSE
 
-vue-i18n 11.4.25 (MIT)
-    source: https://www.npmjs.com/package/vue-i18n/v/11.4.25
+vue-i18n 11.4.26 (MIT)
+    source: https://www.npmjs.com/package/vue-i18n/v/11.4.26
     text:   [4cba88ae] LICENSE
 
 vue-router 5.6.1 (MIT)
@@ -8935,6 +8950,37 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------------------------
+[1c87d1d5] vendor/wasi-libc/NOTICE.md of rquickjs-sys
+--------------------------------------------------------------------------------------------------
+
+# Vendored wasi-libc
+
+`include/` and `lib/libc.a` in this directory are vendored from the
+wasi-sdk-24 release (`wasi-sysroot-24.0.tar.gz`,
+sha256 `35172f7d2799485b15a46b1d87f50a585d915ec662080f005d99153a50888f08`)
+by `scripts/vendor-wasm-libc.sh`. Do not hand-edit them; re-run the script.
+
+- `lib/libc.a`: the wasm32-wasi build of wasi-libc, unmodified.
+- `include/`: the subset of wasi-libc's public headers that quickjs's C
+  sources need to compile against `libc.a` for `wasm32-unknown-unknown`.
+  `wasi/api.h` carries one commented-out `#error` (see the patch step in
+  `vendor-wasm-libc.sh`) so it can be included outside an actual wasi
+  target; the rest are otherwise unmodified aside from the provenance
+  comment the script prepends to each file.
+
+wasi-libc is licensed MIT / Apache-2.0 WITH LLVM-exception / Apache-2.0
+(https://github.com/WebAssembly/wasi-libc/blob/main/LICENSE); wasi-sdk,
+which builds and publishes this compiled artifact, is Apache-2.0 WITH
+LLVM-exception (https://github.com/WebAssembly/wasi-sdk/blob/main/LICENSE).
+Both are permissive with no copyleft terms; only `libc.a`'s object code and
+the headers above are vendored here, not wasi-sdk's clang/LLVM toolchain.
+
+To update: bump `WASI_SDK_VERSION_MAJOR`/`MINOR` and `WASI_SYSROOT_SHA256`
+at the top of `vendor-wasm-libc.sh` (the checksum is published on the
+release page, https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-<major>),
+then re-run `sh scripts/vendor-wasm-libc.sh` from the repo root.
 
 --------------------------------------------------------------------------------------------------
 [1d4488ff] LICENSE-APACHE of notify-types
@@ -16191,6 +16237,33 @@ SOFTWARE.
 The MIT License (MIT)
 
 Copyright (c) 2014 Paho Lurie-Gregg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------------------------
+[57e369ba] LICENSE of rquickjs
+--------------------------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2020 Mees Delzenne
+Copyright (c) 2025 Rquickjs Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -26854,6 +26927,35 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------------------------------
+[b91c42dd] quickjs/LICENSE of rquickjs-sys
+--------------------------------------------------------------------------------------------------
+
+The MIT License (MIT)
+
+Copyright (c) 2017-2026 Fabrice Bellard
+Copyright (c) 2017-2024 Charlie Gordon
+Copyright (c) 2023-2026 Ben Noordhuis
+Copyright (c) 2023-2026 Saúl Ibarra Corretgé
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 --------------------------------------------------------------------------------------------------
 [b99d57e1] LICENSE-MIT of deranged

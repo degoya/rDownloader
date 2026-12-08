@@ -15,14 +15,9 @@ use super::*;
 /// visible only here. Checked before anything is written, so a refused package leaves no
 /// half-imported NZB behind it; the claim is released by the caller as for any refusal.
 pub(super) fn ensure_media_selections(candidates: &[LinkCandidate]) -> Result<(), ApiError> {
-    let unselected = candidates.iter().find(|candidate| {
-        candidate.provider.as_deref() == Some(rd_core::MEDIA_PROVIDER)
-            && candidate
-                .media
-                .as_ref()
-                .and_then(rd_core::MediaInfo::selection)
-                .is_none()
-    });
+    let unselected = candidates
+        .iter()
+        .find(|candidate| lacks_media_selection(candidate));
     match unselected {
         Some(candidate) => Err(ApiError::unprocessable(
             crate::error_codes::MEDIA_SELECTION_MISSING,
@@ -32,6 +27,18 @@ pub(super) fn ensure_media_selections(candidates: &[LinkCandidate]) -> Result<()
         .with_param("url", rd_core::redact_url(&candidate.url))),
         None => Ok(()),
     }
+}
+
+/// Whether `candidate` is a media link without a variant it could be queued with; such a link
+/// refuses its package's enqueue ([`ensure_media_selections`]), and a hand-over that queues by
+/// itself leaves it in the LinkGrabber for the choice (RD-1540-04).
+pub(crate) fn lacks_media_selection(candidate: &LinkCandidate) -> bool {
+    candidate.provider.as_deref() == Some(rd_core::MEDIA_PROVIDER)
+        && candidate
+            .media
+            .as_ref()
+            .and_then(rd_core::MediaInfo::selection)
+            .is_none()
 }
 
 pub(super) fn record_selection(

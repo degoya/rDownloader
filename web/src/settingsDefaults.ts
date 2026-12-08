@@ -202,6 +202,7 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
   history_retention_days: 365,
   account_traffic_action: 'pause_account',
   account_traffic_overrides: {},
+  multihoster_host_order: {},
   mcp_scripts_allowed: false
   }
 }

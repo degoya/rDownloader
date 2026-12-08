@@ -184,7 +184,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List the hoster domains one premium account can download from (id from list_configuration section accounts), as its provider reports them; cached for an hour. No credential is included."
+        description = "List the hoster domains one premium account can download from (id from list_configuration section accounts), as its provider reports them; cached for an hour. No credential is included. A download of a listed hoster may start on this account: each start takes the hoster's own account first, then the first covering account not at its limit for that hoster; one that hits it (.limit_reached, .host_unavailable, .temporarily_unavailable) is skipped for that hoster until the wait ends, and .host_unsupported drops the hoster from this list until the next fetch."
     )]
     pub async fn list_account_hosters(
         &self,

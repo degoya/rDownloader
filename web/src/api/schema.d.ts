@@ -20,6 +20,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Puts the accounts in a new order (RD-1540-02): the list's order, which is also the order the
+         *     multihosters that cover a hoster are offered its links in; the hoster's own account still
+         *     comes first. The request names every account exactly once.
+         */
+        put: operations["set_account_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{id}": {
         parameters: {
             query?: never;
@@ -1364,6 +1385,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * A capture batch with `enqueue` needs `capture:queue` as well (RD-1540-04): queueing is what
+         *     that right grants the tray's "Add all from LinkGrabber", and a hand-over that queues by itself
+         *     is the same act. Refused before anything is stored, with the code and the scope
+         *     `require_capture_queue` names.
+         */
         post: operations["capture_intake"];
         delete?: never;
         options?: never;
@@ -3452,7 +3479,7 @@ export interface paths {
          *     | `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |
          *     | `hotfolder.changed` | `api:config` | `resource` and `id` |
          *     | `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |
-         *     | `account.changed` | `api:secrets` | `resource` and `id`, or `entity` (`auth_flow`), `account_id` and `state` |
+         *     | `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |
          *     | `auth_profile.changed` | `api:secrets` | `resource` |
          *     | `remote_credential.changed` | `api:secrets` | `resource` |
          *     | `proxy.changed` | `api:secrets` | `resource` and `id` |
@@ -7505,6 +7532,12 @@ export interface components {
             label: string;
             provider: string;
             proxy_profile_id?: components["schemas"]["ProxyProfileId"] | null;
+            /**
+             * Format: int64
+             * @description The account's place in the account list, which is also the order multihosters are
+             *     offered a hoster's links in (RD-1540-02); the list is sorted by it.
+             */
+            sort_order?: number;
             username?: string | null;
         };
         /** @description Hoster domains an account's provider can download from. */
@@ -7528,6 +7561,14 @@ export interface components {
             params?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * @description The account list's new order (RD-1540-02): every account's id exactly once, the first one
+         *     offered a hoster's links first among the multihosters.
+         */
+        AccountOrderRequest: {
+            /** @description Every account's id exactly once, the first in the list first. */
+            account_ids: components["schemas"]["AccountId"][];
         };
         /** @description Redaction-safe result of a live provider account check. */
         AccountTestResponse: {
@@ -7751,7 +7792,7 @@ export interface components {
          *     can write a filter against.
          * @enum {string}
          */
-        AuditAction: "login_succeeded" | "login_failed" | "logout" | "token_used" | "token_created" | "token_revoked" | "token_rescoped" | "settings_changed" | "settings_reset" | "plugin_installed" | "plugin_removed" | "plugin_key_revoked" | "plugin_digest_revoked" | "plugin_digest_unrevoked" | "plugin_repository_added" | "plugin_repository_changed" | "plugin_repository_removed" | "plugin_version_chosen" | "download_deleted" | "package_deleted" | "category_deleted" | "storage_root_deleted" | "backup_restored" | "password_changed" | "logs_cleared" | "audit_cleared" | "stats_cleared" | "notifications_cleared" | "notifications_discarded" | "storage_history_cleared" | "content_index_cleared" | "script_subscription_changed" | "file_overwritten" | "collision_decided" | "duplicate_linked" | "backup_configured" | "backup_key_changed" | "backup_created" | "backup_verified" | "service_stop_requested" | "update_prepared" | "update_install_started" | "setup_completed" | "mfa_enrolled" | "mfa_removed" | "mfa_recovery_codes_reissued" | "malware_detected" | "identity_linked" | "identity_unlinked" | "password_login_changed" | "password_reset_local" | "history_cleared" | "subscription_item_requeued" | "object_storage_profile_changed" | "remote_jobs_cleared" | "token_limits_changed" | "proxy_profile_changed" | "remote_credential_changed" | "site_rules_cleared" | "system_cleanup";
+        AuditAction: "login_succeeded" | "login_failed" | "logout" | "token_used" | "token_created" | "token_revoked" | "token_rescoped" | "settings_changed" | "settings_reset" | "plugin_installed" | "plugin_removed" | "plugin_key_revoked" | "plugin_digest_revoked" | "plugin_digest_unrevoked" | "plugin_repository_added" | "plugin_repository_changed" | "plugin_repository_removed" | "plugin_version_chosen" | "download_deleted" | "package_deleted" | "category_deleted" | "storage_root_deleted" | "backup_restored" | "password_changed" | "logs_cleared" | "audit_cleared" | "stats_cleared" | "notifications_cleared" | "notifications_discarded" | "storage_history_cleared" | "content_index_cleared" | "script_subscription_changed" | "file_overwritten" | "collision_decided" | "duplicate_linked" | "backup_configured" | "backup_key_changed" | "backup_created" | "backup_verified" | "service_stop_requested" | "update_prepared" | "update_install_started" | "setup_completed" | "mfa_enrolled" | "mfa_removed" | "mfa_recovery_codes_reissued" | "malware_detected" | "identity_linked" | "identity_unlinked" | "password_login_changed" | "password_reset_local" | "history_cleared" | "subscription_item_requeued" | "object_storage_profile_changed" | "remote_jobs_cleared" | "token_limits_changed" | "proxy_profile_changed" | "remote_credential_changed" | "site_rules_cleared" | "system_cleanup" | "mcp_code";
         /**
          * @description Who acted, by kind. The id beside it is opaque and never a credential.
          * @enum {string}
@@ -9149,7 +9190,7 @@ export interface components {
          * @description One command of the agent's tray menu, each of which a shortcut can trigger.
          * @enum {string}
          */
-        CaptureCommand: "open" | "start_all" | "pause_all" | "pause_half_hour" | "pause_hour" | "clipboard_watch" | "send_clipboard" | "game_mode" | "install_server_update" | "auto_install" | "quit" | "add_all_from_linkgrabber" | "add_all_from_linkgrabber_paused" | "install_update" | "restart_server" | "about" | "link" | "autostart";
+        CaptureCommand: "open" | "start_all" | "pause_all" | "pause_half_hour" | "pause_hour" | "clipboard_watch" | "send_clipboard" | "game_mode" | "install_server_update" | "auto_install" | "quit" | "add_all_from_linkgrabber" | "add_all_from_linkgrabber_paused" | "install_update" | "restart_server" | "about" | "link" | "autostart" | "send_clipboard_enqueue";
         /** @description Cookies handed over by a capture client for one approved domain. */
         CaptureCookiesRequest: {
             cookies: string;
@@ -9310,9 +9351,11 @@ export interface components {
             label: string;
             /**
              * @description Whether the agent may also pause and resume the whole queue from its tray and add
-             *     everything from the LinkGrabber to it (`capture:queue`, RD-1100-06, RD-1240-07). Asked
-             *     for explicitly or not at all: absent means `false`, so an agent paired without it can do
-             *     no more than one paired before the choice existed.
+             *     everything from the LinkGrabber to it (`capture:queue`, RD-1100-06, RD-1240-07); a capture
+             *     batch with `enqueue` needs it too, which is what the browser extension asks it for, as
+             *     "May download directly" (RD-1540-04). Asked for explicitly or not at all: absent means
+             *     `false`, so an agent paired without it can do no more than one paired before the choice
+             *     existed.
              */
             queue_control?: boolean;
             /**
@@ -9447,6 +9490,8 @@ export interface components {
             /** @description No default either (RD-1240-32), for the same reason. */
             restart_server?: string | null;
             send_clipboard?: string | null;
+            /** @description No default either (RD-1540-04), for the same reason. */
+            send_clipboard_enqueue?: string | null;
             start_all?: string | null;
         };
         /**
@@ -9914,6 +9959,16 @@ export interface components {
         };
         /** @description Text or URL intake for the LinkGrabber. */
         CollectorIntakeRequest: {
+            /**
+             * @description Queue what this hand-over brings once its check is done (RD-1540-04). The links still go
+             *     the whole LinkGrabber way -- resolution, media detection, link filters, duplicate and
+             *     category rules, packages -- and only the ones that come out `online` are queued, each with
+             *     its package; everything that needs a look (offline, unsupported, an error, a duplicate, a
+             *     media link without a format, a link a filter hid) stays in the LinkGrabber, and so does
+             *     whatever was there before. Over `capture/batches` it needs `capture:queue`. A restart
+             *     before the check ends leaves the links in the LinkGrabber.
+             */
+            enqueue?: boolean;
             /** @description Structured links with per-link request metadata (capture contract v1). */
             links?: components["schemas"]["CaptureLinkRequest"][];
             /** @description Explicit package name (Click'n'Load package or manual input); keeps all links together. */
@@ -9926,6 +9981,8 @@ export interface components {
             password?: string | null;
             source: components["schemas"]["IngressSource"];
             source_label?: string | null;
+            /** @description With `enqueue`: the queued packages start paused. Ignored without it. */
+            start_paused?: boolean;
             /** @description Free text the server scans for links; optional when `links` is used. */
             text?: string | null;
         };
@@ -10740,6 +10797,18 @@ export interface components {
              */
             confirmed?: boolean;
         };
+        /** @description A queued entry waiting for an account of its hoster (RD-1540-01). */
+        DownloadAccountWait: {
+            /** @description The hoster: lower case, no `www.`, an alias under the name its provider lists. */
+            host: string;
+            /** @description The waiting download. */
+            id: components["schemas"]["DownloadId"];
+            /**
+             * Format: date-time
+             * @description When the first account that covers the hoster may serve it again.
+             */
+            until: string;
+        };
         /**
          * @description Bulk action applied to individual files.
          * @enum {string}
@@ -10968,6 +11037,11 @@ export interface components {
              *     their busy connections (RD-1270-21). Empty until the first Usenet file has run.
              */
             usenet_servers: components["schemas"]["UsenetServerConnections"][];
+            /**
+             * @description Queued entries held back because every account that covers their hoster is at its
+             *     limit for it (RD-1540-01).
+             */
+            waiting_for_accounts: components["schemas"]["DownloadAccountWait"][];
             /**
              * @description Queued entries held back because their host has no free connection (RD-1130-02).
              *     They take no place among the files running at once meanwhile.
@@ -16502,6 +16576,18 @@ export interface components {
              */
             mirror_detection: boolean;
             /**
+             * @description Per hoster, the accounts its links are offered to first, in order (RD-1540-03): the
+             *     hoster (`rapidgator.net`; lower case, without `www.`, an alias such as `rg.to` read as
+             *     its hoster) to account ids. An account the row leaves out follows in the account list's
+             *     order; the hoster's own account still comes first. An unknown account id or an empty
+             *     host is refused (`settings.host_order_account_unknown`, `settings.host_order_host_empty`);
+             *     a deleted account drops out of its rows.
+             * @default {}
+             */
+            multihoster_host_order: {
+                [key: string]: components["schemas"]["AccountId"][];
+            };
+            /**
              * Format: int32
              * @description NNTP connections per server that all running NZB files share; `0` is as many as the
              *     enabled servers allow. A lower value caps each server's share (RD-108-25, RD-1270-21);
@@ -17043,7 +17129,7 @@ export interface components {
             /**
              * @description Which releases the update check offers: `stable`, or `beta` for the pre-releases too.
              *     Unset, it is `beta` on a pre-release build and `stable` on every other.
-             * @default beta
+             * @default stable
              */
             update_channel: string;
             /**
@@ -19625,6 +19711,45 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    set_account_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"][];
+                };
+            };
+            /** @description `account.order_unknown` or `account.order_incomplete`; nothing changed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
@@ -23660,6 +23785,15 @@ export interface operations {
             };
             /** @description Capture token missing or revoked */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `enqueue` without `capture:queue` (`auth.scope_insufficient`) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

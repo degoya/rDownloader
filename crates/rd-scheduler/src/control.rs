@@ -6,6 +6,8 @@ use crate::{SchedulerHandle, StopReason};
 
 #[path = "control_batches.rs"]
 mod batches;
+#[path = "control_payload.rs"]
+mod payload;
 #[path = "control_relocate.rs"]
 mod relocate;
 #[path = "control_removal.rs"]
@@ -13,6 +15,7 @@ mod removal;
 #[path = "control_reset_package.rs"]
 mod reset_package;
 
+pub(crate) use payload::stored_name;
 #[cfg(test)]
 use removal::discard_scratch_files;
 pub(crate) use removal::remove_part_file;

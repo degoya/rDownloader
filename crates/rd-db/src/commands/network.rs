@@ -18,6 +18,11 @@ pub(crate) enum NetworkCommand {
         input: UpdateAccount,
         reply: Reply<rd_core::Account>,
     },
+    /// RD-1540-02: every account's place in the list.
+    SetAccountOrder {
+        order: Vec<rd_core::AccountId>,
+        reply: Reply<Vec<rd_core::Account>>,
+    },
     DeleteAccount {
         id: rd_core::AccountId,
         /// The account's own references, and the ones its sign-in held.

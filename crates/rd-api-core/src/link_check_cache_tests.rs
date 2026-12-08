@@ -24,8 +24,7 @@ use super::{CacheHint, MAX_CACHE_QUERIES_PER_RUN, ask, cache_query, merge, unsup
 const MAGNET: &str = "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709&dn=held";
 const HASH: &str = "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709";
 
-/// A provider's cache: the kinds it names, what it answers for a source, and every batch it
-/// was handed.
+/// A provider's cache: the kinds it names, what it answers for a source, every batch handed.
 struct Cache {
     kinds: Vec<CacheKind>,
     /// The answer for a source whose text contains `held`; everything else is `Unknown`.
@@ -181,6 +180,7 @@ fn account(provider: &str) -> Account {
         enabled: true,
         has_secret: true,
         has_cookies: false,
+        sort_order: 0,
     }
 }
 

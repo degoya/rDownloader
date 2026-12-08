@@ -127,6 +127,7 @@ async function init() {
   showTransportWarning()
   document.getElementById('token').value = config.token
   document.getElementById('intercept').checked = config.interceptDownloads !== false
+  document.getElementById('intercept-enqueue').checked = config.interceptEnqueue === true
   document.getElementById('click-and-load').checked = config.clickAndLoad !== false
   document.getElementById('intercept-mode').value = config.interceptMode
   document.getElementById('intercept-types').value = config.interceptTypes.join(' ')
@@ -137,6 +138,7 @@ async function init() {
     const server = normalizeServer(document.getElementById('server').value)
     const token = document.getElementById('token').value.trim()
     const interceptDownloads = document.getElementById('intercept').checked
+    const interceptEnqueue = document.getElementById('intercept-enqueue').checked
     const clickAndLoad = document.getElementById('click-and-load').checked
     const interceptMode = normalizeMode(document.getElementById('intercept-mode').value)
     const interceptTypes = parseExtensions(document.getElementById('intercept-types').value).extensions
@@ -146,7 +148,7 @@ async function init() {
       setStatus(message(status.key), status.ok)
       return
     }
-    await saveConfig({ server, token, interceptDownloads, interceptMode, interceptTypes, clickAndLoad })
+    await saveConfig({ server, token, interceptDownloads, interceptEnqueue, interceptMode, interceptTypes, clickAndLoad })
     document.getElementById('server').value = server
     // The list as it is stored: normalised, without what was dropped.
     document.getElementById('intercept-types').value = interceptTypes.join(' ')

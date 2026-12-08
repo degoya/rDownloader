@@ -104,9 +104,11 @@ pub struct PasswordResetRequest {
 pub struct CapturePairRequest {
     pub label: String,
     /// Whether the agent may also pause and resume the whole queue from its tray and add
-    /// everything from the LinkGrabber to it (`capture:queue`, RD-1100-06, RD-1240-07). Asked
-    /// for explicitly or not at all: absent means `false`, so an agent paired without it can do
-    /// no more than one paired before the choice existed.
+    /// everything from the LinkGrabber to it (`capture:queue`, RD-1100-06, RD-1240-07); a capture
+    /// batch with `enqueue` needs it too, which is what the browser extension asks it for, as
+    /// "May download directly" (RD-1540-04). Asked for explicitly or not at all: absent means
+    /// `false`, so an agent paired without it can do no more than one paired before the choice
+    /// existed.
     #[serde(default)]
     pub queue_control: bool,
     /// Whether the agent may install the service's offered update from its tray

@@ -166,6 +166,7 @@ declare module 'vue' {
     SettingsFullRestoreCard: typeof import('./src/components/settings/SettingsFullRestoreCard.vue')['default']
     SettingsGalleryCard: typeof import('./src/components/SettingsGalleryCard.vue')['default']
     SettingsGeneralTab: typeof import('./src/components/settings/SettingsGeneralTab.vue')['default']
+    SettingsHostOrderCard: typeof import('./src/components/settings/SettingsHostOrderCard.vue')['default']
     SettingsHotfoldersTab: typeof import('./src/components/settings/SettingsHotfoldersTab.vue')['default']
     SettingsIndexersCard: typeof import('./src/components/settings/SettingsIndexersCard.vue')['default']
     SettingsInterfaceTab: typeof import('./src/components/settings/SettingsInterfaceTab.vue')['default']

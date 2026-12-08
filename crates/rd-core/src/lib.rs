@@ -30,6 +30,7 @@ mod indexer;
 mod log_filter;
 mod media;
 mod mfa;
+mod multihoster;
 mod network;
 mod object_storage;
 mod package_names;
@@ -62,6 +63,10 @@ pub use account_traffic::{
     AccountTrafficAction, TRAFFIC_EXHAUSTED_SUFFIX, is_account_traffic_exhausted,
 };
 pub use address::{AddressScope, address_scope, literal_address};
+pub use multihoster::{
+    DEFAULT_HOST_HOLD_SECONDS, HOST_HOLD_SUFFIXES, HOST_UNSUPPORTED_SUFFIX, canonical_host,
+    canonical_host_with, host_hold_seconds, hoster_slug, is_host_hold, is_host_unsupported,
+};
 // The plugin contract's vocabulary lives in `rd-plugin-types` since RD-1190-08 (CORE-06), so a
 // change to the service's own types here rebuilds no plugin; re-exported so every service path
 // keeps naming it `rd_core::…`.

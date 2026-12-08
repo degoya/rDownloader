@@ -15,10 +15,12 @@ use crate::{
 };
 
 mod edit;
+mod host_order;
 mod privileged;
 mod validation;
 
 pub use edit::SettingsEdit;
+use host_order::settle_host_order;
 use privileged::privileged_change;
 pub(crate) use validation::validate_settings;
 
@@ -120,6 +122,9 @@ async fn apply_holding_turn(
     before: Option<&SettingsResponse>,
     mut settings: SettingsResponse,
 ) -> Result<(SettingsResponse, Option<ApiError>), ApiError> {
+    // A restore or a reset keeps what still exists; a change by hand was checked strictly in
+    // `SettingsEdit::save_settings` already (RD-1540-03).
+    settle_host_order(state, None, false, &mut settings.multihoster_host_order).await?;
     let runtime = validate_settings(&mut settings)?;
     state
         .database

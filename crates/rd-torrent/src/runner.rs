@@ -159,9 +159,16 @@ impl ExternalRunner for TorrentRunner {
         {
             return Ok(outcome);
         }
-        let name = handle
-            .name()
-            .filter(|name| !name.is_empty())
+        // A single file's name as librqbit wrote it; otherwise the torrent's name, which names
+        // nothing on disk. The queue stores either as one plain name (RD-1540-05).
+        let name = self
+            .service
+            .job_state(file.id)
+            .await
+            .metadata
+            .as_ref()
+            .and_then(crate::metadata::disk_name)
+            .or_else(|| handle.name().filter(|name| !name.is_empty()))
             .unwrap_or_else(|| file.file_name.clone());
         if let Some(outcome) = self
             .transfer(file, &session, &handle, id_or_hash, &cancellation)

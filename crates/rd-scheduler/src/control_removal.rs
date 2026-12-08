@@ -234,13 +234,16 @@ impl SchedulerHandle {
             "active download must be paused or cancelled before it can be reset",
             async {
                 let packages = self.database.list_packages().await?;
+                // Only the row's own payload (RD-1540-05): a row that never finished carries a
+                // name that may be a stranger's file.
                 if let Some(package) = self.discard_unfinished(&current, &packages).await?
                     && delete_completed_files
+                    && let Some(payload) = self
+                        .payload(&current, Path::new(&package.destination))
+                        .await?
+                    && let Err(error) = payload.remove().await
                 {
-                    let payload = Path::new(&package.destination).join(&current.file_name);
-                    if let Err(error) = remove_file_if_present(&payload).await {
-                        tracing::warn!(download_id = %id, %error, "finished file was not discarded");
-                    }
+                    tracing::warn!(download_id = %id, %error, "finished file was not discarded");
                 }
                 self.database.reset_download(id).await?;
                 anyhow::Ok(())
@@ -262,7 +265,8 @@ impl SchedulerHandle {
 
     /// [`Self::discard_partial`], and a finished payload in the package folder goes too: the
     /// removal that was asked to throw a failed package away whole, with the parts that did
-    /// finish (a corrupt Usenet set's single RAR volumes).
+    /// finish (a corrupt Usenet set's single RAR volumes). Only the row's own payload, and only
+    /// below its package folder (RD-1540-05); a torrent's is its file list (RD-1540-06).
     pub async fn discard_all(&self, id: DownloadId) -> Result<()> {
         self.discard_data(id, true).await
     }
@@ -282,9 +286,11 @@ impl SchedulerHandle {
             let packages = self.database.list_packages().await?;
             if let Some(package) = self.discard_unfinished(&current, &packages).await?
                 && with_payload
+                && let Some(payload) = self
+                    .payload(&current, Path::new(&package.destination))
+                    .await?
             {
-                let payload = Path::new(&package.destination).join(&current.file_name);
-                remove_file_if_present(&payload).await?;
+                payload.remove().await?;
             }
             anyhow::Ok(())
         })

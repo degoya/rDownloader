@@ -63,6 +63,21 @@ pub(crate) fn project(
     })
 }
 
+/// The name a finished torrent's one file has on disk, as librqbit wrote it: the single file of
+/// a torrent with exactly one file directly in its folder. `None` otherwise; a multi-file
+/// torrent's files lie in the package folder directly, so its name names nothing on disk
+/// (RD-1540-05).
+#[must_use]
+pub(crate) fn disk_name(metadata: &TorrentMetadataInfo) -> Option<String> {
+    match metadata.files.as_slice() {
+        [only] => match only.path.as_slice() {
+            [name] => Some(name.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Trackers advertised by a magnet link's `tr` parameters, in order.
 #[must_use]
 pub(crate) fn magnet_trackers(magnet: &url::Url) -> Vec<TorrentTracker> {
@@ -177,7 +192,7 @@ fn web_seeds(bytes: &[u8]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_torrent, web_seeds};
+    use super::{disk_name, parse_torrent, web_seeds};
 
     /// Bencoded byte string.
     fn bstr(value: &str) -> Vec<u8> {
@@ -278,5 +293,22 @@ mod tests {
     fn garbage_is_rejected_rather_than_guessed() {
         assert!(parse_torrent(b"not a torrent").is_err());
         assert!(web_seeds(b"not a torrent").is_empty());
+    }
+
+    /// RD-1540-05: only a torrent with one file directly in its folder has a name on disk.
+    #[test]
+    fn only_a_single_files_name_is_its_name_on_disk() {
+        let single = parse_torrent(&torrent_bytes(None))
+            .expect("parsed")
+            .metadata;
+        assert_eq!(disk_name(&single).as_deref(), Some(single.name.as_str()));
+
+        let mut nested = single.clone();
+        nested.files[0].path = vec!["Season".to_owned(), "a.bin".to_owned()];
+        assert_eq!(disk_name(&nested), None);
+
+        let mut several = single.clone();
+        several.files.push(several.files[0].clone());
+        assert_eq!(disk_name(&several), None);
     }
 }

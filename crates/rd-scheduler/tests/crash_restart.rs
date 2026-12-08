@@ -23,6 +23,9 @@ use std::path::{Path, PathBuf};
 use rd_core::{DownloadFile, failpoint::FailpointGuard};
 use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 
+#[path = "crash_restart/finished.rs"]
+mod finished;
+
 /// A scheduler over a temporary database, plus one paused package below `storage/`.
 ///
 /// Paused on purpose: `relocate_package` leaves running files where they are, so a case that
@@ -420,12 +423,7 @@ async fn a_crash_after_the_torrent_selection_leaves_the_row_paused_with_it() {
 async fn a_crash_before_the_original_is_removed_ends_with_one_verified_copy() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let (scheduler, database, file, destination) = paused_package(temporary.path()).await;
-    tokio::fs::create_dir_all(&destination)
-        .await
-        .expect("destination");
-    tokio::fs::write(destination.join(&file.file_name), b"payload")
-        .await
-        .expect("payload");
+    finished::with_payload(&database, &file, &destination).await;
     let renamed = temporary.path().join("storage").join("Moved");
     database
         .rename_package_directory(

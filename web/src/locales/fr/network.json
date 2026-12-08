@@ -62,7 +62,10 @@
     "no_providers": "Aucun plugin de comptes n’est actif. Activez les plugins d’hébergeur dans Paramètres → Plugins.",
     "connect_polling": "rDownloader continue d’interroger {provider} en arrière-plan jusqu’à ce que vous confirmiez ou que le code expire.",
     "connect_expires": "Le code est valable jusqu’à {time}.",
-    "traffic_held": "Trafic épuisé · prochaine vérification {time}"
+    "traffic_held": "Trafic épuisé · prochaine vérification {time}",
+    "order_hint": "L’ordre décide quel multihébergeur reçoit un lien en premier ; le compte propre d’un hébergeur passe toujours avant. Si un compte atteint sa limite pour un hébergeur, le suivant prend le relais.",
+    "move_up": "Monter",
+    "move_down": "Descendre"
   },
   "hosters": {
     "toggle": "Hébergeurs pris en charge",

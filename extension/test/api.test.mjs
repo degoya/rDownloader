@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { PICK_WAITING, hostPattern, isLoopback, normalizeServer, ping, request, sendsTokenInClear, submitLinks } from '../src/api.js'
+import { PICK_WAITING, SCOPE_INSUFFICIENT, hostPattern, isLoopback, normalizeServer, ping, request, sendsTokenInClear, submitLinks } from '../src/api.js'
 
 test('normalises server urls', () => {
   assert.equal(normalizeServer(''), 'http://127.0.0.1:8710')
@@ -98,4 +98,41 @@ test('the request reports a refusal and a lost connection in one shape', async (
   const offline = async () => { throw new Error('connection refused') }
   assert.deepEqual(await request({ server: '', token: '' }, '/p', {}, offline),
     { ok: false, status: 0, code: 'network', message: 'connection refused', payload: null })
+})
+
+// RD-1540-04: "Download with rDownloader" asks for the queue; a pairing without the right is
+// refused before anything is stored, and the same links then go to the LinkGrabber.
+test('a hand-over to download asks for the queue and falls back to the LinkGrabber without the right', async () => {
+  const bodies = []
+  const accepted = async (_url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return { ok: true, status: 201, json: async () => ({ candidates: [{}] }) }
+  }
+  const config = { server: '', token: 'abc' }
+  const queued = await submitLinks(config, { text: 'https://x.test/a', enqueue: true }, accepted)
+  assert.deepEqual(queued, { ok: true, status: 201, code: null, message: null, links: 1, queued: true, queueRefused: false })
+  assert.equal(bodies[0].enqueue, true)
+
+  bodies.length = 0
+  const refusing = async (_url, init) => {
+    const body = JSON.parse(init.body)
+    bodies.push(body)
+    return body.enqueue
+      ? { ok: false, status: 403, json: async () => ({ error: 'no', code: SCOPE_INSUFFICIENT, params: { scope: 'capture:queue' } }) }
+      : { ok: true, status: 201, json: async () => ({ candidates: [{}, {}] }) }
+  }
+  const fallen = await submitLinks(config, { text: 'https://x.test/a', enqueue: true }, refusing)
+  assert.deepEqual(bodies.map((body) => body.enqueue), [true, undefined])
+  assert.deepEqual(fallen, { ok: true, status: 201, code: null, message: null, links: 2, queued: false, queueRefused: true })
+
+  // Another refusal stays one, and nothing is sent again.
+  bodies.length = 0
+  const failing = async (_url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return { ok: false, status: 400, json: async () => ({ error: 'no', code: 'collector.no_links_found' }) }
+  }
+  const failed = await submitLinks(config, { text: 'nothing', enqueue: true }, failing)
+  assert.equal(failed.ok, false)
+  assert.equal(failed.queueRefused, false)
+  assert.equal(bodies.length, 1)
 })

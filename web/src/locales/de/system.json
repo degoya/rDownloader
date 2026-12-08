@@ -49,7 +49,7 @@
     "token_copied_description": "Das Capture-Token liegt in der Zwischenablage.",
     "label": "Name der Verbindung",
     "queue_control": "Darf die Warteschlange steuern",
-    "queue_control_help": "Erlaubt „Start all“, „Pause all“ und „Add all from LinkGrabber“ im Tray-Menü des Agenten – sonst nichts. Ohne diese Wahl übergibt der Agent nur Links.",
+    "queue_control_help": "Erlaubt „Start all“, „Pause all“, „Add all from LinkGrabber“ und „Hand over clipboard and download“ im Tray-Menü des Agenten – sonst nichts. Ohne diese Wahl übergibt der Agent nur Links.",
     "server_update": "Darf Server-Updates installieren",
     "server_update_help": "Erlaubt „Install server update“ im Tray-Menü des Agenten: Er installiert das angebotene Update von rDownloader, und der Dienst startet neu. Ohne diese Wahl öffnet der Eintrag die Update-Seite im Browser. Dieselbe Wahl erlaubt „Restart server“ im Tray-Menü, das rDownloader neu startet.",
     "copy_service": "Server-Adresse kopieren",
@@ -615,7 +615,9 @@
     "pair_title": "Browser-Erweiterung koppeln",
     "modal_title": "Browser-Erweiterung koppeln",
     "modal_description": "Die Anmeldung beim Hoster kommt aus deinem Browser, und nur die Erweiterung kann sie übergeben. Kopple sie hier, ohne die Seite zu verlassen.",
-    "done": "Fertig"
+    "done": "Fertig",
+    "queue_control": "Darf direkt herunterladen",
+    "queue_control_help": "Erlaubt „Mit rDownloader herunterladen“ und, wo in der Erweiterung eingeschaltet, übernommene Downloads nach der Prüfung direkt in die Warteschlange. Ohne diese Wahl warten sie im LinkGrabber."
   },
   "updates": {
     "eyebrow": "Neue Versionen",

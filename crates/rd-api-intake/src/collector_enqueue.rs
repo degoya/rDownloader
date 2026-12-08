@@ -14,6 +14,7 @@ mod sources;
 use nzb::*;
 pub(crate) use rd_api_core::nzb_candidate::indexer_refusal;
 use replay::*;
+pub(crate) use selection::lacks_media_selection;
 use selection::*;
 use sources::*;
 

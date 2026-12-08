@@ -96,7 +96,11 @@ impl LogDebugArea {
                 "rd_plugin_transfer",
                 "rd_plugin_api",
             ],
-            Self::Provider => &["rd_provider_registry", "rd_api_core::hosters"],
+            Self::Provider => &[
+                "rd_provider_registry",
+                "rd_scheduler::hoster_catalogue",
+                "rd_scheduler::account_route",
+            ],
             Self::Usenet => &["rd_usenet"],
             Self::Torrent => &["rd_torrent", "rd_api_core::torrent_intake"],
             Self::Media => &["rd_media", "rd_stream", "rd_gallery", "rd_tools"],

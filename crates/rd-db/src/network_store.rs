@@ -73,7 +73,7 @@ pub(crate) async fn create_account(
     connection: &mut SqliteConnection,
     input: NewAccount,
 ) -> Result<(Account, EventEnvelope)> {
-    let value = Account {
+    let mut value = Account {
         id: AccountId::new(),
         provider: input.provider,
         label: input.label,
@@ -83,14 +83,17 @@ pub(crate) async fn create_account(
         enabled: input.enabled,
         has_secret: input.secret_ref.is_some(),
         has_cookies: input.cookie_ref.is_some(),
+        sort_order: 0,
     };
     let now = Timestamp::now();
     let event = network_event(EventKind::AccountChanged, "account", value.id);
     let mut tx = connection.begin().await?;
-    sqlx::query(
+    // A new account goes behind the last one in the list (RD-1540-02).
+    value.sort_order = sqlx::query_scalar::<_, i64>(
         "INSERT INTO accounts (id, provider, label, username, credential_mode, secret_ref, \
-         cookie_ref, proxy_profile_id, enabled, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         cookie_ref, proxy_profile_id, enabled, created_at, updated_at, sort_order) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
+         (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM accounts)) RETURNING sort_order",
     )
     .bind(value.id.to_string())
     .bind(&value.provider)
@@ -103,7 +106,7 @@ pub(crate) async fn create_account(
     .bind(value.enabled)
     .bind(now)
     .bind(now)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
     insert_event(&mut tx, &event).await?;
     tx.commit().await?;
@@ -115,7 +118,7 @@ pub(crate) async fn update_account(
     id: AccountId,
     input: UpdateAccount,
 ) -> Result<(Account, EventEnvelope)> {
-    let value = Account {
+    let mut value = Account {
         id,
         provider: input.provider,
         label: input.label,
@@ -125,13 +128,15 @@ pub(crate) async fn update_account(
         enabled: input.enabled,
         has_secret: input.secret_ref.is_some(),
         has_cookies: input.cookie_ref.is_some(),
+        sort_order: 0,
     };
     let event = network_event(EventKind::AccountChanged, "account", value.id);
     let mut tx = connection.begin().await?;
-    let result = sqlx::query(
+    // An edit keeps the account's place in the list (RD-1540-02).
+    value.sort_order = sqlx::query_scalar::<_, i64>(
         "UPDATE accounts SET provider = ?, label = ?, username = ?, credential_mode = ?, \
          secret_ref = ?, cookie_ref = ?, proxy_profile_id = ?, enabled = ?, updated_at = ? \
-         WHERE id = ?",
+         WHERE id = ? RETURNING sort_order",
     )
     .bind(&value.provider)
     .bind(&value.label)
@@ -143,15 +148,48 @@ pub(crate) async fn update_account(
     .bind(value.enabled)
     .bind(Timestamp::now())
     .bind(value.id.to_string())
-    .execute(&mut *tx)
-    .await?;
-    anyhow::ensure!(
-        result.rows_affected() == 1,
-        StoreError::not_found("account not found")
-    );
+    .fetch_optional(&mut *tx)
+    .await?
+    .context(StoreError::not_found("account not found"))?;
     insert_event(&mut tx, &event).await?;
     tx.commit().await?;
     Ok((value, event))
+}
+
+/// Puts the accounts in the order of `order`, which names every account exactly once
+/// (RD-1540-02); answers the list in its new order. Refused, and nothing changed, when an id is
+/// missing, unknown or named twice.
+pub(crate) async fn set_account_order(
+    connection: &mut SqliteConnection,
+    order: Vec<AccountId>,
+) -> Result<(Vec<Account>, EventEnvelope)> {
+    let event = EventEnvelope::new(
+        EventKind::AccountChanged,
+        serde_json::json!({ "resource": "account_order" }),
+    );
+    let mut tx = connection.begin().await?;
+    let known: std::collections::HashSet<String> =
+        sqlx::query_scalar::<_, String>("SELECT id FROM accounts")
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .collect();
+    let named: std::collections::HashSet<String> = order.iter().map(ToString::to_string).collect();
+    anyhow::ensure!(
+        named.len() == order.len() && named == known,
+        StoreError::wrong_state("the order must name every account exactly once")
+    );
+    for (position, id) in order.iter().enumerate() {
+        sqlx::query("UPDATE accounts SET sort_order = ? WHERE id = ?")
+            .bind(i64::try_from(position)?)
+            .bind(id.to_string())
+            .execute(&mut *tx)
+            .await?;
+    }
+    let accounts = reads::list_accounts(&mut *tx).await?;
+    insert_event(&mut tx, &event).await?;
+    tx.commit().await?;
+    Ok((accounts, event))
 }
 
 /// Deletes an unused account; answers its own two references and, apart, the ones its sign-in

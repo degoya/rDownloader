@@ -9,13 +9,22 @@
     "message": "en"
   },
   "menuLink": {
-    "message": "Download with rDownloader"
+    "message": "Send link to rDownloader"
   },
   "menuPage": {
-    "message": "Download this page with rDownloader"
+    "message": "Send this page to rDownloader"
   },
   "menuSelection": {
     "message": "Send selected links to rDownloader"
+  },
+  "menuLinkDownload": {
+    "message": "Download with rDownloader"
+  },
+  "menuPageDownload": {
+    "message": "Download this page with rDownloader"
+  },
+  "menuSelectionDownload": {
+    "message": "Download selected links with rDownloader"
   },
   "optionsTitle": {
     "message": "rDownloader connection"
@@ -68,6 +77,15 @@
   "sentLinksOne": {
     "message": "$1 link sent to the LinkGrabber."
   },
+  "sentLinksQueued": {
+    "message": "$1 links sent to download; what needs a look waits in the LinkGrabber."
+  },
+  "sentLinksQueuedOne": {
+    "message": "$1 link sent to download; if it needs a look, it waits in the LinkGrabber."
+  },
+  "sentQueueRefused": {
+    "message": "Sent to the LinkGrabber: this pairing may not download directly. Pair the extension again with “May download directly” to allow it."
+  },
   "pickWaiting": {
     "message": "A page lists $1 releases; choose them in rDownloader's LinkGrabber."
   },
@@ -104,6 +122,12 @@
   "interceptSent": {
     "message": "Download handed over to rDownloader."
   },
+  "interceptQueued": {
+    "message": "Download handed over to rDownloader; it starts once checked."
+  },
+  "interceptQueueRefused": {
+    "message": "Download handed over to rDownloader’s LinkGrabber: this pairing may not download directly."
+  },
   "interceptFailed": {
     "message": "Handover failed, the browser keeps the download: $1"
   },
@@ -124,6 +148,12 @@
   },
   "optionsInterceptHint": {
     "message": "Downloads started in the browser are paused and handed to rDownloader. Requires a capture token."
+  },
+  "optionsInterceptEnqueue": {
+    "message": "Download taken-over downloads straight away"
+  },
+  "optionsInterceptEnqueueHint": {
+    "message": "A download taken over from the browser goes straight to the queue once checked instead of waiting in the LinkGrabber. Needs a pairing with “May download directly”."
   },
   "optionsInterceptMode": {
     "message": "Which downloads"

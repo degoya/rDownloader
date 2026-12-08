@@ -50,6 +50,18 @@ async fn remove_download_discarding(
     discard: Discard,
 ) -> anyhow::Result<()> {
     let torrent = state.queue.torrent.locate(id).await;
+    // A seed holds its files open, and Windows refuses to delete an open file: a seeding
+    // torrent leaves the engine before its files go (RD-1540-06). No worker runs a seed, so
+    // nothing is cut off; the scheduler below refuses a row that works.
+    if discard != Discard::Nothing
+        && state
+            .database
+            .get_download(id)
+            .await?
+            .is_some_and(|file| file.state == rd_core::DownloadState::Seeding)
+    {
+        state.queue.torrent.discard_located(torrent.clone()).await;
+    }
     match discard {
         Discard::Nothing => {}
         Discard::Unfinished => state.scheduler.discard_partial(id).await?,

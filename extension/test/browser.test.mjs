@@ -39,6 +39,7 @@ test('an unconfigured extension reads the defaults it was built with', async () 
     interceptDownloads: true,
     interceptMode: 'all',
     interceptTypes: [],
+    interceptEnqueue: false,
     clickAndLoad: true
   })
 })
@@ -51,6 +52,7 @@ test('saving and reading a configuration round-trips, and interception defaults 
     interceptDownloads: true,
     interceptMode: 'all',
     interceptTypes: [],
+    interceptEnqueue: false,
     clickAndLoad: true
   })
   // Only an explicit false switches it off — an absent value is not a refusal.
@@ -59,6 +61,11 @@ test('saving and reading a configuration round-trips, and interception defaults 
   await saveConfig({ server: 'http://nas.local:8710', token: 'abc', interceptDownloads: true })
   assert.equal((await loadConfig()).interceptDownloads, true)
   // Click'n'Load without the agent (RD-1260-10) is on the same way, off only when switched off.
+  // Taken-over downloads go to the queue only when switched on (RD-1540-04).
+  await saveConfig({ server: 'http://nas.local:8710', token: 'abc', interceptEnqueue: true })
+  assert.equal((await loadConfig()).interceptEnqueue, true)
+  await saveConfig({ server: 'http://nas.local:8710', token: 'abc', interceptEnqueue: 'yes' })
+  assert.equal((await loadConfig()).interceptEnqueue, false)
   await saveConfig({ server: 'http://nas.local:8710', token: 'abc', clickAndLoad: false })
   assert.equal((await loadConfig()).clickAndLoad, false)
   await saveConfig({ server: 'http://nas.local:8710', token: 'abc' })

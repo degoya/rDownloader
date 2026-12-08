@@ -9,13 +9,22 @@
     "message": "fr"
   },
   "menuLink": {
-    "message": "Télécharger avec rDownloader"
+    "message": "Envoyer le lien à rDownloader"
   },
   "menuPage": {
-    "message": "Télécharger cette page avec rDownloader"
+    "message": "Envoyer cette page à rDownloader"
   },
   "menuSelection": {
     "message": "Envoyer les liens sélectionnés à rDownloader"
+  },
+  "menuLinkDownload": {
+    "message": "Télécharger avec rDownloader"
+  },
+  "menuPageDownload": {
+    "message": "Télécharger cette page avec rDownloader"
+  },
+  "menuSelectionDownload": {
+    "message": "Télécharger les liens sélectionnés avec rDownloader"
   },
   "optionsTitle": {
     "message": "Connexion à rDownloader"
@@ -68,6 +77,15 @@
   "sentLinksOne": {
     "message": "$1 lien envoyé au LinkGrabber."
   },
+  "sentLinksQueued": {
+    "message": "$1 liens envoyés au téléchargement ; ce qui demande un examen attend dans le LinkGrabber."
+  },
+  "sentLinksQueuedOne": {
+    "message": "$1 lien envoyé au téléchargement ; s’il demande un examen, il attend dans le LinkGrabber."
+  },
+  "sentQueueRefused": {
+    "message": "Envoyé au LinkGrabber : cette association ne permet pas de télécharger directement. Associez de nouveau l’extension avec « Peut télécharger directement » pour l’autoriser."
+  },
   "pickWaiting": {
     "message": "Une page liste $1 releases ; choisissez-les dans le LinkGrabber de rDownloader."
   },
@@ -104,6 +122,12 @@
   "interceptSent": {
     "message": "Téléchargement transmis à rDownloader."
   },
+  "interceptQueued": {
+    "message": "Téléchargement transmis à rDownloader ; il démarre après la vérification."
+  },
+  "interceptQueueRefused": {
+    "message": "Téléchargement transmis au LinkGrabber de rDownloader : cette association ne permet pas de télécharger directement."
+  },
   "interceptFailed": {
     "message": "Échec du transfert, le navigateur poursuit le téléchargement : $1"
   },
@@ -124,6 +148,12 @@
   },
   "optionsInterceptHint": {
     "message": "Les téléchargements lancés dans le navigateur sont mis en pause puis transmis à rDownloader. Nécessite un jeton de capture."
+  },
+  "optionsInterceptEnqueue": {
+    "message": "Télécharger aussitôt les téléchargements repris"
+  },
+  "optionsInterceptEnqueueHint": {
+    "message": "Un téléchargement repris du navigateur va directement dans la file après la vérification au lieu d’attendre dans le LinkGrabber. Nécessite une association avec « Peut télécharger directement »."
   },
   "optionsInterceptMode": {
     "message": "Quels téléchargements"

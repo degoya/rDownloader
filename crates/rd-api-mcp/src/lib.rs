@@ -10,6 +10,7 @@
 
 #![warn(unreachable_pub)]
 
+mod code_mode;
 mod confirm;
 mod error;
 mod listing;
@@ -178,7 +179,10 @@ A tool names a script (a package's, a category's, an automation's, the completio
 reconnect script) only when the person allowed it in the settings; otherwise it is refused \
 with mcp.script_not_allowed, and that setting is not changed through a tool. \
 Passwords, API keys and cookies are never accepted or returned by any tool; a row is \
-created here and its credential is entered in the web UI.";
+created here and its credential is entered in the web UI. \
+Code Mode: when an answer needs several reading tools or a long list filtered, write one \
+run_code program (an async function body calling await rd.call(name, args)) and return only the \
+result; describe_tools gives the TypeScript signatures of the tools a keyword finds.";
 
 /// One MCP session facade over the shared application state.
 #[derive(Clone)]
@@ -231,7 +235,8 @@ impl RdMcpServer {
             + Self::pause_router()
             + Self::history_router()
             + Self::package_export_router()
-            + Self::download_window_router();
+            + Self::download_window_router()
+            + Self::code_mode_router();
         untrusted::describe(&mut router);
         listing::annotate(&mut router);
         router

@@ -326,6 +326,9 @@ impl SchedulerHandle {
         };
         match runner.run(file, &package, cancellation, limits).await? {
             RunOutcome::Completed { final_name } => {
+                // One plain name below the package folder, whatever the runner reported: a
+                // torrent's name is the metadata's, unchecked (RD-1540-05).
+                let final_name = crate::control::stored_name(&final_name);
                 self.database
                     .transition_download(file.id, DownloadState::Verifying)
                     .await?;

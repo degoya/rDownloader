@@ -3,7 +3,8 @@
 //! Without `delete_files` a package leaves the list and its finished files stay in the
 //! destination folder, as since RD-107-07; with it every file of the package goes from disk.
 //! Both routes are held, the single `DELETE` and the bulk `POST`. The scheduler is parked and
-//! the files' lifecycle written by hand, as `clear_list` does.
+//! the files' lifecycle written by hand, as `clear_list` does. Only the package's own files go,
+//! and a busy package refuses a bulk delete before anything goes (RD-1540-05).
 
 use crate::common;
 
@@ -147,4 +148,158 @@ async fn without_delete_files_the_finished_files_stay() {
         assert!(payload.exists(), "{} stays", payload.display());
     }
     assert_eq!(audited_delete_files(&harness).await, ["false"; 3]);
+}
+
+/// A paused file of one package, as the LinkGrabber hands it over.
+fn file_spec(name: &str) -> rd_scheduler::FileSpec {
+    rd_scheduler::FileSpec {
+        source: format!("https://example.invalid/{name}")
+            .parse()
+            .expect("url"),
+        file_name: name.to_owned(),
+        size: None,
+        account_id: None,
+        proxy_profile_id: None,
+        auth_profile: rd_core::AuthProfileSelection::default(),
+        kind: rd_core::DownloadKind::Http,
+        media: None,
+        remote_credential_id: None,
+        replay: None,
+        mirror_group: None,
+        skipped: false,
+        enrichment: Vec::new(),
+        secret_fragment: None,
+        source_set: None,
+    }
+}
+
+/// RD-1540-05: the collision rule "skip" left `taken.bin` failed under the name of the file
+/// that was already there. "Delete files" takes the package's finished `own.bin` and leaves the
+/// stranger's `taken.bin`.
+#[tokio::test]
+async fn delete_files_leaves_the_file_a_skipped_row_is_named_after() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::parked_harness(directory.path()).await;
+    let (package, files) = harness
+        .scheduler
+        .enqueue_package(
+            rd_scheduler::PackageSpec {
+                name: "Collided".to_owned(),
+                destination: directory.path().join("storage"),
+                category_id: None,
+                priority: rd_core::DownloadPriority::default(),
+                password: None,
+                start_paused: true,
+                postprocess_level: None,
+                script: None,
+                enrichment: Vec::new(),
+            },
+            vec![file_spec("taken.bin"), file_spec("own.bin")],
+        )
+        .await
+        .expect("enqueue");
+    let [skipped, own] = files.as_slice() else {
+        panic!("two files");
+    };
+    let folder = std::path::PathBuf::from(&package.destination);
+    std::fs::create_dir_all(&folder).expect("folder");
+    let stranger = folder.join("taken.bin");
+    let payload = folder.join("own.bin");
+    std::fs::write(&stranger, b"somebody else's").expect("stranger");
+    std::fs::write(&payload, b"payload").expect("payload");
+    for id in [skipped.id, own.id] {
+        harness
+            .database
+            .transition_download(id, DownloadState::Downloading)
+            .await
+            .expect("downloading");
+    }
+    harness
+        .database
+        .record_failure(
+            skipped.id,
+            rd_core::Failure::coded(
+                rd_core::FailureKind::Permanent,
+                rd_core::CODE_COLLISION_SKIPPED,
+                "the file name is taken and the collision policy is skip".to_owned(),
+            ),
+            None,
+        )
+        .await
+        .expect("skipped");
+    harness
+        .database
+        .set_package_state(package.id, PackageState::Completed, None, None, None)
+        .await
+        .expect("package settled");
+    for state in [DownloadState::Verifying, DownloadState::Completed] {
+        harness
+            .database
+            .transition_download(own.id, state)
+            .await
+            .expect("completed");
+    }
+
+    let (status, body) = common::delete_json(
+        &harness.router,
+        &format!("/api/v1/packages/{}?delete_files=true", package.id),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!payload.exists(), "the package's finished file stayed");
+    assert_eq!(
+        std::fs::read(&stranger).expect("the stranger's file stayed"),
+        b"somebody else's"
+    );
+}
+
+/// RD-1540-05: a busy package in the middle of a bulk delete refused the request after the
+/// packages before it had gone, files and all, with no audit record. Every package is asked
+/// first now: the 409 leaves the finished one in place.
+#[tokio::test]
+async fn a_busy_package_refuses_the_bulk_delete_before_anything_goes() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::parked_harness(directory.path()).await;
+    let (finished, payload) = finished_package(&harness, "Finished").await;
+    let (status, created) = common::post_json(
+        &harness.router,
+        "/api/v1/downloads",
+        json!({ "url": "https://example.invalid/busy.bin", "package_name": "Busy" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let waiting: rd_core::DownloadId = created["id"]
+        .as_str()
+        .expect("id")
+        .parse()
+        .expect("download id");
+    let busy = harness
+        .database
+        .get_download(waiting)
+        .await
+        .expect("read")
+        .expect("the waiting file")
+        .package_id;
+
+    let (status, body) = common::post_json(
+        &harness.router,
+        "/api/v1/packages/delete",
+        json!({ "ids": [&finished, busy.to_string()], "delete_files": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "package.members_active", "{body}");
+    let (_, packages) = common::get_json(&harness.router, "/api/v1/packages").await;
+    let listed = packages
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(|package| package["id"].as_str())
+        .collect::<Vec<_>>();
+    assert!(listed.contains(&finished.as_str()), "{packages}");
+    assert!(payload.exists(), "the finished package's file was deleted");
+    assert!(
+        audited_delete_files(&harness).await.is_empty(),
+        "a refused request recorded a deletion"
+    );
 }

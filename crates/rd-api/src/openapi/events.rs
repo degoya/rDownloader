@@ -82,7 +82,8 @@ fn payload(kind: &EventKind) -> &'static str {
              or `resource`"
         }
         EventKind::AccountChanged => {
-            "`resource` and `id`, or `entity` (`auth_flow`), `account_id` and `state`"
+            "`resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), \
+             `account_id` and `state`"
         }
         EventKind::AuthProfileChanged
         | EventKind::RemoteCredentialChanged

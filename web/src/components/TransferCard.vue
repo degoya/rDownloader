@@ -20,13 +20,13 @@ import { useStagedResolvers } from '@/composables/useStagedResolvers'
 import { useTransferTorrent } from '@/composables/useTransferTorrent'
 import { useTorrentsStore } from '@/stores/torrents'
 import { STOP_MARK_DONE_STATES, useStopMark } from '@/composables/useStopMark'
-import { RESETTABLE_STATES } from '@/stores/transfers'
+import { RESETTABLE_STATES, type AccountWait } from '@/stores/transfers'
 import { translateServerMessage } from '@/i18n/server'
 import { formatByteProgress, formatDuration, formatPauseEnd, formatPercent, formatRate, formatRatio, progressOf, stateColor, stateLabel } from '@/utils/format'
 import { sourcePageUrl } from '@/utils/sourcePage'
 
 /** `connections`: the NNTP connections working for a running Usenet file (RD-1270-21). */
-const props = defineProps<{ download: Download, bytesPerSecond?: number, etaSeconds?: number | null, destination?: string, accountLabel?: string | null, selected?: boolean, waitingForHost?: string | null, connections?: number | null }>()
+const props = defineProps<{ download: Download, bytesPerSecond?: number, etaSeconds?: number | null, destination?: string, accountLabel?: string | null, selected?: boolean, waitingForHost?: string | null, waitingForAccounts?: AccountWait | null, connections?: number | null }>()
 const emit = defineEmits<{
   pause: [id: string]
   resume: [id: string]
@@ -92,6 +92,13 @@ const nextAttempt = computed(() => ['retry_wait', 'failed'].includes(props.downl
  * queued and leaves its place to a file of another host.
  */
 const hostWait = computed(() => props.download.state === 'queued' ? props.waitingForHost ?? null : null)
+/**
+ * The hoster a queued file waits for an account of (RD-1540-01): every account that covers it is
+ * at its limit for it, and the file starts once the first one is free again.
+ */
+const accountWait = computed(() => props.download.state === 'queued' && props.waitingForAccounts
+  ? { host: props.waitingForAccounts.host, time: formatPauseEnd(props.waitingForAccounts.until) }
+  : null)
 const pausable = computed(() => ['downloading', 'resolving', 'queued', 'retry_wait'].includes(props.download.state))
 const resumable = computed(() => ['paused', 'failed', 'blocked', 'cancelled', 'skipped'].includes(props.download.state))
 const cancelled = computed(() => props.download.state === 'cancelled')
@@ -308,6 +315,10 @@ const dragTitle = computed(() => `${t('downloads.transfer.drag_title')} — ${t(
     <p v-if="hostWait" class="flex items-center gap-1 px-11 pb-1.5 text-xs text-muted" data-testid="host-wait">
       <UIcon name="i-lucide-hourglass" class="size-3.5 shrink-0" />
       <span class="min-w-0 truncate" :title="hostWait">{{ t('downloads.transfer.waiting_for_host', { host: hostWait }) }}</span>
+    </p>
+    <p v-if="accountWait" class="flex items-center gap-1 px-11 pb-1.5 text-xs text-muted" data-testid="account-wait">
+      <UIcon name="i-lucide-hourglass" class="size-3.5 shrink-0" />
+      <span class="min-w-0 truncate">{{ t('downloads.transfer.waiting_for_accounts', accountWait) }}</span>
     </p>
     <div v-if="expanded" class="grid gap-1 border-t border-muted px-11 py-2 text-xs text-muted">
       <div class="flex items-center gap-2 md:hidden">

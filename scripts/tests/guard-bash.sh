@@ -78,6 +78,21 @@ allowed "$(printf '%s\n' 'git commit -F - <<EOF' 'docs: pgrep -f matches itself'
 denied "$(printf '%s\n' "cat > /tmp/claude-1000/x/run.sh <<'EOF'" 'pkill -f rdownloader' 'EOF')"
 denied "$(printf '%s\n' "bash <<'EOF'" 'scripts/check.sh | tail' 'EOF')"
 
+# No branch named after Claude: created, pushed, or made by the worktree scripts.
+denied 'git checkout -b claude/fix-x'
+denied 'git switch -c fix/Claude-notes'
+denied 'git branch claude-wip development'
+denied 'git -C /x worktree add -b claude/a ../wt development'
+denied 'git push origin HEAD:refs/heads/claude/x'
+denied 'scripts/worktree.sh new fix/claude-helper'
+denied 'scripts/integrate.sh integration/claude-w1 fix/a'
+allowed 'git checkout -- .claude/hooks/guard-bash.py'
+allowed 'git checkout -b fix/x .claude'
+allowed 'git branch -D claude/old'
+allowed 'git push origin --delete claude/old'
+allowed 'git add .claude/skills/release/SKILL.md'
+allowed 'scripts/worktree.sh finish claude/old'
+
 # The commit trailer and the signing keys.
 denied 'git commit -m "x" -m "Co-Authored-By: someone <a@b>"'
 denied 'git -C /x commit -m "co-authored-by: a"'

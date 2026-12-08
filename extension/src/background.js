@@ -18,14 +18,22 @@ dispatch('storage.setAccessLevel', () => api.storage.local.setAccessLevel?.({ ac
 const MENU_LINK = 'rdownloader-link'
 const MENU_PAGE = 'rdownloader-page'
 const MENU_SELECTION = 'rdownloader-selection'
+// "Download with rDownloader" beside each of the three (RD-1540-04): the same hand-over, queued
+// once checked.
+const MENU_LINK_DOWNLOAD = 'rdownloader-link-download'
+const MENU_PAGE_DOWNLOAD = 'rdownloader-page-download'
+const MENU_SELECTION_DOWNLOAD = 'rdownloader-selection-download'
 const MENU_SESSION = 'rdownloader-session'
 const MENU_FILE = 'rdownloader-file'
 
 function createMenus() {
   api.contextMenus.removeAll(() => {
     api.contextMenus.create({ id: MENU_LINK, title: message('menuLink'), contexts: ['link'] })
+    api.contextMenus.create({ id: MENU_LINK_DOWNLOAD, title: message('menuLinkDownload'), contexts: ['link'] })
     api.contextMenus.create({ id: MENU_PAGE, title: message('menuPage'), contexts: ['page'] })
+    api.contextMenus.create({ id: MENU_PAGE_DOWNLOAD, title: message('menuPageDownload'), contexts: ['page'] })
     api.contextMenus.create({ id: MENU_SELECTION, title: message('menuSelection'), contexts: ['selection'] })
+    api.contextMenus.create({ id: MENU_SELECTION_DOWNLOAD, title: message('menuSelectionDownload'), contexts: ['selection'] })
     // Sharing a session is a deliberate act on the page the user is looking at; the
     // permission prompt the browser shows needs this click as its user gesture.
     api.contextMenus.create({ id: MENU_SESSION, title: message('menuSession'), contexts: ['page'] })
@@ -93,8 +101,11 @@ export async function offerNotification(notificationId, owners) {
  * `announce` raises the desktop notification. The popup shows the outcome in its own status line
  * instead, so a hand-over from there is one notice, not two; the service leaves the intake to the
  * extension, so neither the web tab nor the desktop agent adds a third.
+ *
+ * `enqueue` is "Download with rDownloader" (RD-1540-04): the service queues the online links once
+ * checked; a pairing without the right sends them to the LinkGrabber and says so.
  */
-async function send({ text, packageName, sourceLabel }, { announce = true } = {}) {
+async function send({ text, packageName, sourceLabel, enqueue = false }, { announce = true } = {}) {
   const say = announce ? (body) => notify(message('extName'), body) : async () => null
   const config = await loadConfig()
   if (!config.token) {
@@ -103,12 +114,16 @@ async function send({ text, packageName, sourceLabel }, { announce = true } = {}
     api.runtime.openOptionsPage()
     return { ok: false, status: 0, code: 'unconfigured', message: null, links: 0 }
   }
-  const result = await submitLinks(config, { text, packageName, sourceLabel })
+  const result = await submitLinks(config, { text, packageName, sourceLabel, enqueue })
   // The badge belongs to the captcha answerer, which composes this with the number of waiting
   // widgets. Painting it here cleared that number and left it cleared (RD-109-24).
   await captchas.setSendFailure(!result.ok)
   if (result.ok && result.code === PICK_WAITING) {
     await say(message('pickWaiting', [String(result.entries)]))
+  } else if (result.queueRefused) {
+    await say(message('sentQueueRefused'))
+  } else if (result.queued) {
+    await say(message('sentLinksQueued', [String(result.links)]))
   } else if (result.ok) {
     await say(message('sentLinks', [String(result.links)]))
   } else {
@@ -119,12 +134,13 @@ async function send({ text, packageName, sourceLabel }, { announce = true } = {}
 }
 
 api.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === MENU_LINK && info.linkUrl) {
-    dispatch('contextMenus.onClicked', () => send({ text: info.linkUrl, sourceLabel: 'Browser' }))
-  } else if (info.menuItemId === MENU_PAGE && (info.pageUrl || tab?.url)) {
-    dispatch('contextMenus.onClicked', () => send({ text: info.pageUrl || tab.url, packageName: tab?.title, sourceLabel: 'Browser' }))
-  } else if (info.menuItemId === MENU_SELECTION && info.selectionText) {
-    dispatch('contextMenus.onClicked', () => send({ text: info.selectionText, sourceLabel: 'Browser' }))
+  const enqueue = [MENU_LINK_DOWNLOAD, MENU_PAGE_DOWNLOAD, MENU_SELECTION_DOWNLOAD].includes(info.menuItemId)
+  if ((info.menuItemId === MENU_LINK || info.menuItemId === MENU_LINK_DOWNLOAD) && info.linkUrl) {
+    dispatch('contextMenus.onClicked', () => send({ text: info.linkUrl, sourceLabel: 'Browser', enqueue }))
+  } else if ((info.menuItemId === MENU_PAGE || info.menuItemId === MENU_PAGE_DOWNLOAD) && (info.pageUrl || tab?.url)) {
+    dispatch('contextMenus.onClicked', () => send({ text: info.pageUrl || tab.url, packageName: tab?.title, sourceLabel: 'Browser', enqueue }))
+  } else if ((info.menuItemId === MENU_SELECTION || info.menuItemId === MENU_SELECTION_DOWNLOAD) && info.selectionText) {
+    dispatch('contextMenus.onClicked', () => send({ text: info.selectionText, sourceLabel: 'Browser', enqueue }))
   } else if (info.menuItemId === MENU_SESSION && (info.pageUrl || tab?.url)) {
     // Not inside `dispatch`, which runs its work a microtask later: the permission request has to
     // be made while the browser handles this click (RD-1480-01).

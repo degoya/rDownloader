@@ -35,8 +35,9 @@ const confirm = useConfirm()
 const toast = useToast()
 
 const pairLabel = ref(props.extension ? t('system.extension.default_label') : 'Windows 11')
-// Opt-in, and only for the desktop agent: pausing the queue from its tray (RD-1100-06). An agent
-// paired without it can do exactly what it could before.
+// Opt-in: pausing the queue from the agent's tray (RD-1100-06). An agent paired without it can do
+// exactly what it could before. The extension is offered it too, as "May download directly": its
+// "Download with rDownloader" and its taken-over downloads go to the queue with it (RD-1540-04).
 const queueControl = ref(false)
 // Opt-in as well, and a right of its own: installing the service's update from the tray
 // (RD-1240-25). Without it the tray's entry opens the update page.
@@ -65,7 +66,7 @@ async function pair(): Promise<void> {
   const response = await api.POST('/api/v1/capture/pair', {
     body: {
       label: pairLabel.value,
-      queue_control: !props.extension && queueControl.value,
+      queue_control: queueControl.value,
       server_update: !props.extension && serverUpdate.value,
       expires_in_days: expiresInDays(expiryDays.value)
     }
@@ -141,10 +142,9 @@ async function revokeAgent(agent: CaptureToken): Promise<void> {
           <UInput v-model="pairLabel" required maxlength="100" icon="i-lucide-monitor" class="w-full" />
         </UFormField>
         <UCheckbox
-          v-if="!props.extension"
           v-model="queueControl"
-          :label="t('system.pairing.queue_control')"
-          :description="t('system.pairing.queue_control_help')"
+          :label="props.extension ? t('system.extension.queue_control') : t('system.pairing.queue_control')"
+          :description="props.extension ? t('system.extension.queue_control_help') : t('system.pairing.queue_control_help')"
           data-testid="pairing-queue-control"
         />
         <UCheckbox

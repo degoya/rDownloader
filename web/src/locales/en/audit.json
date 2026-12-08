@@ -87,7 +87,8 @@
     "remote_credential_changed": "Remote login changed",
     "site_rules_cleared": "All site rules deleted",
     "system_cleanup": "Data folder cleaned up",
-    "mfa_recovery_codes_reissued": "Recovery codes reissued"
+    "mfa_recovery_codes_reissued": "Recovery codes reissued",
+    "mcp_code": "Program through MCP (Code Mode)"
   },
   "list": {
     "title": "Records",

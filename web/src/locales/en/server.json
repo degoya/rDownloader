@@ -1355,7 +1355,15 @@
     "request.idempotency_key_invalid": "The Idempotency-Key must be 1 to {max} visible ASCII characters",
     "request.idempotency_key_reused": "This Idempotency-Key was already used for a different request",
     "settings.document_changed": "The settings were changed elsewhere in the meantime. Nothing was saved – load them again.",
-    "torrent.upnp_no_ca_store": "UPnP is switched on but was skipped: this system has no CA certificates, and the UPnP library cannot start without them. Forward the port on the router by hand."
+    "torrent.upnp_no_ca_store": "UPnP is switched on but was skipped: this system has no CA certificates, and the UPnP library cannot start without them. Forward the port on the router by hand.",
+    "collector.check_accounts_held": "Every account for this hoster is at its limit for it; the link was not checked",
+    "account.order_unknown": "The order names an account that does not exist.",
+    "account.order_incomplete": "The order must name every account exactly once.",
+    "settings.host_order_account_unknown": "The order for {host} names an account that does not exist.",
+    "settings.host_order_host_empty": "A row of the order per hoster names no hoster.",
+    "mcp.code_mode_read_only": "A program (MCP Code Mode) reaches only tools that read; call this tool directly",
+    "mcp.code_mode_limit": "The program (MCP Code Mode) was stopped at its {limit} limit ({max})",
+    "mcp.code_mode_error": "The program (MCP Code Mode) failed: a syntax error or an exception it did not catch"
   },
   "capabilities": {
     "media_download": "media downloads",

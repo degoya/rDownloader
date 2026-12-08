@@ -20,9 +20,13 @@ impl Writer {
             DownloadsCommand::CreateDownload {
                 download,
                 sources,
+                fixed_account,
                 reply,
             } => {
-                send(reply, self.create_download(download, sources).await);
+                send(
+                    reply,
+                    self.create_download(download, sources, fixed_account).await,
+                );
             }
             DownloadsCommand::AnnounceCreated {
                 package_id,
@@ -229,6 +233,14 @@ impl Writer {
             }
             DownloadsCommand::ReleaseResolverPin { id, reply } => {
                 send(reply, self.release_resolver_pin(id).await);
+            }
+            DownloadsCommand::SwitchAccount {
+                id,
+                account_id,
+                after,
+                reply,
+            } => {
+                send(reply, self.switch_account(id, account_id, after).await);
             }
             DownloadsCommand::RecordResolution {
                 id,

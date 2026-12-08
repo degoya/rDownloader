@@ -1247,7 +1247,8 @@
       "restart_server": "Server neu starten",
       "about": "Über rDownloader",
       "link": "Capture Agent verknüpfen",
-      "autostart": "Beim Anmelden starten"
+      "autostart": "Beim Anmelden starten",
+      "send_clipboard_enqueue": "Zwischenablage übergeben und herunterladen"
     },
     "report": {
       "title_unavailable": "Kürzel nicht verfügbar",
@@ -1441,5 +1442,13 @@
     "merged": "Die Einstellungen wurden an anderer Stelle geändert. Die neuen Werte stehen jetzt hier; was du noch nicht gespeichert hast, ist erhalten.",
     "conflict": "Diese Felder wurden an anderer Stelle geändert, während du sie hier bearbeitet hast: {fields}. Speichern ersetzt die Werte von dort durch deine.",
     "take": "Werte von dort übernehmen"
+  },
+  "host_order": {
+    "title": "Reihenfolge je Hoster",
+    "description": "Für einen Hoster, den mehrere Konten abdecken, legst du hier fest, welches Konto seine Links zuerst bekommt. Konten ohne Zeile folgen der Reihenfolge der Kontoliste; das eigene Konto des Hosters geht immer vor.",
+    "empty": "Noch keine Zeile: alle Hoster folgen der Reihenfolge der Kontoliste.",
+    "choose": "Hoster wählen",
+    "add": "Zeile hinzufügen",
+    "remove": "Zeile für {host} entfernen"
   }
 }

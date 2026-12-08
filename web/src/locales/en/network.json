@@ -62,7 +62,10 @@
     "no_providers": "No plugin for accounts is active. Enable hoster plugins under Settings → Plugins.",
     "connect_polling": "rDownloader keeps checking with {provider} in the background until you confirm or the code expires.",
     "connect_expires": "The code is valid until {time}.",
-    "traffic_held": "Traffic used up · next check {time}"
+    "traffic_held": "Traffic used up · next check {time}",
+    "order_hint": "The order decides which multihoster gets a link first; a hoster's own account always comes first. When an account is at its limit for a hoster, the next one takes over.",
+    "move_up": "Move up",
+    "move_down": "Move down"
   },
   "hosters": {
     "toggle": "Supported hosters",

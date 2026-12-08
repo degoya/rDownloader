@@ -169,6 +169,17 @@ impl ResolverService {
         Ok(count)
     }
 
+    /// Replaces the chain with `resolvers`, each its plugin's default version: the stand-ins
+    /// integration tests put where installed components would be (RD-1540-01). Every clone of
+    /// the service sees them, the scheduler's included.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn install_for_tests(&self, resolvers: Vec<Arc<dyn Resolver>>) {
+        self.replace_chain(Chain {
+            resolvers,
+            pin_only: HashSet::new(),
+        });
+    }
+
     /// Whether any version of this plugin is in the running chain.
     #[must_use]
     pub fn has_plugin(&self, id: rd_core::PluginId) -> bool {

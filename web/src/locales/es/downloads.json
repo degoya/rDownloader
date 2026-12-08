@@ -202,7 +202,8 @@
     },
     "next_attempt": "Siguiente intento a las {time}",
     "waiting_for_host": "Esperando una conexión con {host}",
-    "connections_title": "{count} conexión trabaja para este archivo | {count} conexiones trabajan para este archivo"
+    "connections_title": "{count} conexión trabaja para este archivo | {count} conexiones trabajan para este archivo",
+    "waiting_for_accounts": "Todas las cuentas de {host} están en su límite; continúa a partir de {time}"
   },
   "summary": {
     "eyebrow": "Estado de la cola",

@@ -213,18 +213,16 @@ async fn a_finished_download_can_be_reset_and_keeps_its_file_unless_asked() {
     let harness = common::parked_harness(directory.path()).await;
     let (download_id, _) = queued_download(&harness.router).await;
     let id: rd_core::DownloadId = download_id.parse().expect("download id");
-    for state in [
-        rd_core::DownloadState::Resolving,
-        rd_core::DownloadState::Downloading,
-        rd_core::DownloadState::Verifying,
-        rd_core::DownloadState::Completed,
-    ] {
-        harness
-            .database
-            .transition_download(id, state)
-            .await
-            .expect("transition");
-    }
+    let database = &harness.database;
+    // Only a finished row owns its file (RD-1540-05): the second reset finishes it again first.
+    let finish = || async move {
+        use rd_core::DownloadState::{Completed, Downloading, Resolving, Verifying};
+        for state in [Resolving, Downloading, Verifying, Completed] {
+            let transition = database.transition_download(id, state).await;
+            transition.expect("transition");
+        }
+    };
+    finish().await;
     let (_, packages) = common::get_json(&harness.router, "/api/v1/packages").await;
     let destination =
         std::path::PathBuf::from(packages[0]["destination"].as_str().expect("destination"));
@@ -257,6 +255,7 @@ async fn a_finished_download_can_be_reset_and_keeps_its_file_unless_asked() {
     assert_eq!(current.retry_count, 0);
     assert!(payload.exists(), "the finished file is kept by default");
 
+    finish().await;
     let (status, message) = common::post_json(
         &harness.router,
         &format!("/api/v1/downloads/{download_id}/reset"),

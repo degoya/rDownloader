@@ -105,8 +105,12 @@ test('installing rebuilds the context menu from scratch', async () => {
   await settle()
   assert.deepEqual(calls.filter(([name]) => name === 'menu'), [
     ['menu', 'rdownloader-link', 'menuLink', 'link'],
+    // Each with its "Download with rDownloader" beside it (RD-1540-04).
+    ['menu', 'rdownloader-link-download', 'menuLinkDownload', 'link'],
     ['menu', 'rdownloader-page', 'menuPage', 'page'],
+    ['menu', 'rdownloader-page-download', 'menuPageDownload', 'page'],
     ['menu', 'rdownloader-selection', 'menuSelection', 'selection'],
+    ['menu', 'rdownloader-selection-download', 'menuSelectionDownload', 'selection'],
     // Sharing a session needs the click as its user gesture, so it lives on the page context.
     ['menu', 'rdownloader-session', 'menuSession', 'page'],
     // Local files, from any page and from the toolbar button (RD-1260-11).
@@ -132,6 +136,22 @@ test('each menu entry sends what it is about', async () => {
     'https://hoster.test/a',
     'https://hoster.test/',
     'https://hoster.test/b'
+  ])
+  assert.equal(sent[1].package_name, 'A page')
+  assert.ok(sent.every((body) => body.enqueue === undefined), 'the plain entries go to the LinkGrabber')
+
+  // "Download with rDownloader" sends the same, asking for the queue (RD-1540-04).
+  sent.length = 0
+  clicked({ menuItemId: 'rdownloader-link-download', linkUrl: 'https://hoster.test/a' }, {})
+  await settle()
+  clicked({ menuItemId: 'rdownloader-page-download', pageUrl: 'https://hoster.test/' }, { title: 'A page' })
+  await settle()
+  clicked({ menuItemId: 'rdownloader-selection-download', selectionText: 'https://hoster.test/b' }, {})
+  await settle()
+  assert.deepEqual(sent.map((body) => [body.text, body.enqueue]), [
+    ['https://hoster.test/a', true],
+    ['https://hoster.test/', true],
+    ['https://hoster.test/b', true]
   ])
   assert.equal(sent[1].package_name, 'A page')
 
@@ -197,6 +217,22 @@ test('a send reports the count, the token and a plain failure apart', async () =
   clicked({ menuItemId: 'rdownloader-link', linkUrl: 'https://hoster.test/a' }, {})
   await settle()
   assert.deepEqual(notices(), ['sentLinks:2'])
+
+  // "Download with rDownloader" says the links went to be downloaded, and a pairing without the
+  // right says they went to the LinkGrabber instead (RD-1540-04).
+  calls.length = 0
+  clicked({ menuItemId: 'rdownloader-link-download', linkUrl: 'https://hoster.test/a' }, {})
+  await settle()
+  assert.deepEqual(notices(), ['sentLinksQueued:2'])
+  const accepting = state.respond
+  state.respond = async (_url, init) => JSON.parse(init.body).enqueue
+    ? { ok: false, status: 403, json: async () => ({ error: 'no', code: 'auth.scope_insufficient' }) }
+    : accepting(_url, init)
+  calls.length = 0
+  clicked({ menuItemId: 'rdownloader-link-download', linkUrl: 'https://hoster.test/a' }, {})
+  await settle()
+  assert.deepEqual(notices(), ['sentQueueRefused'])
+  state.respond = accepting
 
   calls.length = 0
   state.respond = async () => ({ ok: false, status: 401, json: async () => ({ error: 'no', code: 'capture.token_required' }) })

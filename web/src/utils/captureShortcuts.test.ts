@@ -70,10 +70,11 @@ describe('captureShortcuts', () => {
       'restart_server',
       'about',
       'link',
-      'autostart'
+      'autostart',
+      'send_clipboard_enqueue'
     ])
-    expect(new Set(CAPTURE_COMMANDS).size).toBe(18)
-    expect(CAPTURE_COMMANDS).toHaveLength(18)
+    expect(new Set(CAPTURE_COMMANDS).size).toBe(19)
+    expect(CAPTURE_COMMANDS).toHaveLength(19)
   })
 
   it('guesses the platform of a browser whose agent has not reported yet', () => {

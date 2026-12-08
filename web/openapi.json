@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.53.0"
+    "version": "1.54.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -90,6 +90,81 @@
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:secrets"
+            ]
+          },
+          {
+            "session": [
+              "api:secrets"
+            ]
+          }
+        ],
+        "x-required-scope": "api:secrets"
+      }
+    },
+    "/api/v1/accounts/order": {
+      "put": {
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Puts the accounts in a new order (RD-1540-02): the list's order, which is also the order the\nmultihosters that cover a hoster are offered its links in; the hoster's own account still\ncomes first. The request names every account exactly once.",
+        "operationId": "set_account_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Account"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`account.order_unknown` or `account.order_incomplete`; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -7314,6 +7389,7 @@
         "tags": [
           "capture"
         ],
+        "summary": "A capture batch with `enqueue` needs `capture:queue` as well (RD-1540-04): queueing is what\nthat right grants the tray's \"Add all from LinkGrabber\", and a hand-over that queues by itself\nis the same act. Refused before anything is stored, with the code and the scope\n`require_capture_queue` names.",
         "operationId": "capture_intake",
         "requestBody": {
           "content": {
@@ -7348,6 +7424,16 @@
           },
           "401": {
             "description": "Capture token missing or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`enqueue` without `capture:queue` (`auth.scope_insufficient`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -17368,7 +17454,7 @@
           "system"
         ],
         "summary": "Live events as Server-Sent Events",
-        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
+        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
         "operationId": "events",
         "parameters": [
           {
@@ -36612,6 +36698,11 @@
               }
             ]
           },
+          "sort_order": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The account's place in the account list, which is also the order multihosters are\noffered a hoster's links in (RD-1540-02); the list is sorted by it."
+          },
           "username": {
             "type": [
               "string",
@@ -36671,6 +36762,22 @@
             "propertyNames": {
               "type": "string"
             }
+          }
+        }
+      },
+      "AccountOrderRequest": {
+        "type": "object",
+        "description": "The account list's new order (RD-1540-02): every account's id exactly once, the first one\noffered a hoster's links first among the multihosters.",
+        "required": [
+          "account_ids"
+        ],
+        "properties": {
+          "account_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountId"
+            },
+            "description": "Every account's id exactly once, the first in the list first."
           }
         }
       },
@@ -37278,7 +37385,8 @@
           "proxy_profile_changed",
           "remote_credential_changed",
           "site_rules_cleared",
-          "system_cleanup"
+          "system_cleanup",
+          "mcp_code"
         ]
       },
       "AuditActorKind": {
@@ -41161,7 +41269,8 @@
           "restart_server",
           "about",
           "link",
-          "autostart"
+          "autostart",
+          "send_clipboard_enqueue"
         ]
       },
       "CaptureCookiesRequest": {
@@ -41506,7 +41615,7 @@
           },
           "queue_control": {
             "type": "boolean",
-            "description": "Whether the agent may also pause and resume the whole queue from its tray and add\neverything from the LinkGrabber to it (`capture:queue`, RD-1100-06, RD-1240-07). Asked\nfor explicitly or not at all: absent means `false`, so an agent paired without it can do\nno more than one paired before the choice existed."
+            "description": "Whether the agent may also pause and resume the whole queue from its tray and add\neverything from the LinkGrabber to it (`capture:queue`, RD-1100-06, RD-1240-07); a capture\nbatch with `enqueue` needs it too, which is what the browser extension asks it for, as\n\"May download directly\" (RD-1540-04). Asked for explicitly or not at all: absent means\n`false`, so an agent paired without it can do no more than one paired before the choice\nexisted."
           },
           "server_update": {
             "type": "boolean",
@@ -41844,6 +41953,13 @@
               "string",
               "null"
             ]
+          },
+          "send_clipboard_enqueue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "No default either (RD-1540-04), for the same reason."
           },
           "start_all": {
             "type": [
@@ -42892,6 +43008,10 @@
           "source"
         ],
         "properties": {
+          "enqueue": {
+            "type": "boolean",
+            "description": "Queue what this hand-over brings once its check is done (RD-1540-04). The links still go\nthe whole LinkGrabber way -- resolution, media detection, link filters, duplicate and\ncategory rules, packages -- and only the ones that come out `online` are queued, each with\nits package; everything that needs a look (offline, unsupported, an error, a duplicate, a\nmedia link without a format, a link a filter hid) stays in the LinkGrabber, and so does\nwhatever was there before. Over `capture/batches` it needs `capture:queue`. A restart\nbefore the check ends leaves the links in the LinkGrabber."
+          },
           "links": {
             "type": "array",
             "items": {
@@ -42921,6 +43041,10 @@
               "string",
               "null"
             ]
+          },
+          "start_paused": {
+            "type": "boolean",
+            "description": "With `enqueue`: the queued packages start paused. Ignored without it."
           },
           "text": {
             "type": [
@@ -45035,6 +45159,30 @@
           }
         }
       },
+      "DownloadAccountWait": {
+        "type": "object",
+        "description": "A queued entry waiting for an account of its hoster (RD-1540-01).",
+        "required": [
+          "id",
+          "host",
+          "until"
+        ],
+        "properties": {
+          "host": {
+            "type": "string",
+            "description": "The hoster: lower case, no `www.`, an alias under the name its provider lists."
+          },
+          "id": {
+            "$ref": "#/components/schemas/DownloadId",
+            "description": "The waiting download."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the first account that covers the hoster may serve it again."
+          }
+        }
+      },
       "DownloadBulkAction": {
         "type": "string",
         "description": "Bulk action applied to individual files.",
@@ -45605,6 +45753,7 @@
           "downloads",
           "progress",
           "waiting_for_host",
+          "waiting_for_accounts",
           "usenet_servers"
         ],
         "properties": {
@@ -45652,6 +45801,13 @@
               "$ref": "#/components/schemas/UsenetServerConnections"
             },
             "description": "The Usenet servers of the connection pool in force, in the order they are asked, with\ntheir busy connections (RD-1270-21). Empty until the first Usenet file has run."
+          },
+          "waiting_for_accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadAccountWait"
+            },
+            "description": "Queued entries held back because every account that covers their hoster is at its\nlimit for it (RD-1540-01)."
           },
           "waiting_for_host": {
             "type": "array",
@@ -58834,6 +58990,20 @@
             "description": "Treat links in a package that point at the same file as alternatives, downloading one.",
             "default": true
           },
+          "multihoster_host_order": {
+            "type": "object",
+            "description": "Per hoster, the accounts its links are offered to first, in order (RD-1540-03): the\nhoster (`rapidgator.net`; lower case, without `www.`, an alias such as `rg.to` read as\nits hoster) to account ids. An account the row leaves out follows in the account list's\norder; the hoster's own account still comes first. An unknown account id or an empty\nhost is refused (`settings.host_order_account_unknown`, `settings.host_order_host_empty`);\na deleted account drops out of its rows.",
+            "default": {},
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AccountId"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "nntp_connections_per_file": {
             "type": "integer",
             "format": "int32",
@@ -59445,7 +59615,7 @@
           "update_channel": {
             "type": "string",
             "description": "Which releases the update check offers: `stable`, or `beta` for the pre-releases too.\nUnset, it is `beta` on a pre-release build and `stable` on every other.",
-            "default": "beta"
+            "default": "stable"
           },
           "update_check_enabled": {
             "type": "boolean",

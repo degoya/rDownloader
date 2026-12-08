@@ -17,6 +17,7 @@ use crate::{
     activity::QueueRequest,
     agent_settings::{self, SettingsRequest},
     client::CaptureClient,
+    clipboard::Delivery,
     self_update, server_update,
     supervision::{NoticeSink, supervised},
 };
@@ -30,7 +31,8 @@ pub(crate) type SettingsSink = Arc<dyn Fn(CaptureAgentSettings) + Send + Sync>;
 pub(crate) struct Controls {
     pub(crate) queue: mpsc::UnboundedSender<QueueRequest>,
     pub(crate) settings: mpsc::UnboundedSender<SettingsRequest>,
-    pub(crate) hand_over: mpsc::UnboundedSender<()>,
+    /// "Hand over clipboard now" and "Hand over clipboard and download" (RD-1540-04).
+    pub(crate) hand_over: mpsc::UnboundedSender<Delivery>,
     /// "Install update to X" (RD-1210-03) and "Install updates automatically" (RD-1240-27), from
     /// the tray or a shortcut.
     pub(crate) self_update: mpsc::UnboundedSender<self_update::Request>,
@@ -43,7 +45,7 @@ pub(crate) struct Controls {
 pub(crate) struct Inbox {
     pub(crate) queue: mpsc::UnboundedReceiver<QueueRequest>,
     pub(crate) settings: mpsc::UnboundedReceiver<SettingsRequest>,
-    pub(crate) hand_over: mpsc::UnboundedReceiver<()>,
+    pub(crate) hand_over: mpsc::UnboundedReceiver<Delivery>,
     pub(crate) self_update: mpsc::UnboundedReceiver<self_update::Request>,
     pub(crate) server_update: mpsc::UnboundedReceiver<server_update::Request>,
 }
@@ -83,8 +85,9 @@ pub(crate) enum Action {
     Queue(QueueRequest),
     /// Pause or resume clipboard watching (RD-1180-01).
     ToggleClipboard,
-    /// Read the clipboard once and hand its links over (RD-1180-03).
-    HandOver,
+    /// Read the clipboard once and hand its links over (RD-1180-03), to be queued once checked
+    /// with [`Delivery::Queue`] (RD-1540-04).
+    HandOver(Delivery),
     /// Switch game mode on or off (RD-1240-23).
     ToggleGameMode,
     /// Install the service's offered update, or open its page without the right (RD-1240-25).
@@ -112,7 +115,8 @@ pub(crate) fn action(command: CaptureCommand) -> Action {
         CaptureCommand::PauseHalfHour => Action::Queue(QueueRequest::Pause { minutes: Some(30) }),
         CaptureCommand::PauseHour => Action::Queue(QueueRequest::Pause { minutes: Some(60) }),
         CaptureCommand::ClipboardWatch => Action::ToggleClipboard,
-        CaptureCommand::SendClipboard => Action::HandOver,
+        CaptureCommand::SendClipboard => Action::HandOver(Delivery::LinkGrabber),
+        CaptureCommand::SendClipboardEnqueue => Action::HandOver(Delivery::Queue),
         CaptureCommand::GameMode => Action::ToggleGameMode,
         CaptureCommand::InstallServerUpdate => Action::InstallServerUpdate,
         CaptureCommand::AutoInstall => Action::ToggleAutoInstall,
@@ -139,7 +143,7 @@ impl Controls {
         let sent = match action {
             Action::Queue(request) => self.queue.send(request).is_ok(),
             Action::ToggleClipboard => self.settings.send(SettingsRequest::ToggleClipboard).is_ok(),
-            Action::HandOver => self.hand_over.send(()).is_ok(),
+            Action::HandOver(delivery) => self.hand_over.send(delivery).is_ok(),
             Action::ToggleGameMode => self.settings.send(SettingsRequest::ToggleGameMode).is_ok(),
             Action::InstallServerUpdate => self
                 .server_update
@@ -239,7 +243,7 @@ mod tests {
     use rd_core::CaptureCommand;
 
     use super::{Action, action, channels};
-    use crate::{activity::QueueRequest, agent_settings::SettingsRequest};
+    use crate::{activity::QueueRequest, agent_settings::SettingsRequest, clipboard::Delivery};
 
     /// A click and a key press are the same command: each one does what its menu entry says.
     #[test]
@@ -265,7 +269,14 @@ mod tests {
             action(CaptureCommand::ClipboardWatch),
             Action::ToggleClipboard
         );
-        assert_eq!(action(CaptureCommand::SendClipboard), Action::HandOver);
+        assert_eq!(
+            action(CaptureCommand::SendClipboard),
+            Action::HandOver(Delivery::LinkGrabber)
+        );
+        assert_eq!(
+            action(CaptureCommand::SendClipboardEnqueue),
+            Action::HandOver(Delivery::Queue)
+        );
         assert_eq!(action(CaptureCommand::GameMode), Action::ToggleGameMode);
         assert_eq!(
             action(CaptureCommand::InstallServerUpdate),
@@ -297,6 +308,7 @@ mod tests {
         controls.pass(action(CaptureCommand::PauseHour));
         controls.pass(action(CaptureCommand::ClipboardWatch));
         controls.pass(action(CaptureCommand::SendClipboard));
+        controls.pass(action(CaptureCommand::SendClipboardEnqueue));
         controls.pass(action(CaptureCommand::AutoInstall));
         controls.pass(action(CaptureCommand::Open));
         controls.pass(action(CaptureCommand::About));
@@ -308,7 +320,12 @@ mod tests {
             inbox.settings.try_recv().ok(),
             Some(SettingsRequest::ToggleClipboard)
         );
-        assert_eq!(inbox.hand_over.try_recv().ok(), Some(()));
+        assert_eq!(inbox.hand_over.try_recv().ok(), Some(Delivery::LinkGrabber));
+        // "Hand over clipboard and download" asks for the queue, the plain one does not
+        // (RD-1540-04).
+        assert_eq!(inbox.hand_over.try_recv().ok(), Some(Delivery::Queue));
+        assert!(Delivery::Queue.enqueue());
+        assert!(!Delivery::LinkGrabber.enqueue());
         assert_eq!(
             inbox.self_update.try_recv().ok(),
             Some(crate::self_update::Request::ToggleAutoInstall)

@@ -49,7 +49,7 @@
     "token_copied_description": "Le jeton de capture est dans le presse-papiers.",
     "label": "Nom de la connexion",
     "queue_control": "Peut piloter la file",
-    "queue_control_help": "Autorise « Start all », « Pause all » et « Add all from LinkGrabber » dans le menu de la zone de notification de l’agent, rien de plus. Sans ce choix, l’agent ne transmet que des liens.",
+    "queue_control_help": "Autorise « Start all », « Pause all », « Add all from LinkGrabber » et « Hand over clipboard and download » dans le menu de la zone de notification de l’agent, rien de plus. Sans ce choix, l’agent ne transmet que des liens.",
     "server_update": "Peut installer les mises à jour du serveur",
     "server_update_help": "Autorise « Install server update » dans le menu de la zone de notification de l’agent : il installe la mise à jour proposée de rDownloader, puis le service redémarre. Sans ce choix, l’entrée ouvre la page des mises à jour dans le navigateur. Le même choix autorise « Restart server » dans le menu de la zone de notification, qui redémarre rDownloader.",
     "copy_service": "Copier l’adresse du serveur",
@@ -615,7 +615,9 @@
     "pair_title": "Appairer l’extension du navigateur",
     "modal_title": "Appairer l’extension du navigateur",
     "modal_description": "La connexion à l’hébergeur vient de votre navigateur, et seule l’extension peut la transmettre. Appairez-la ici sans quitter la page.",
-    "done": "Terminé"
+    "done": "Terminé",
+    "queue_control": "Peut télécharger directement",
+    "queue_control_help": "Permet à « Télécharger avec rDownloader » et, si c’est activé dans l’extension, aux téléchargements repris d’aller directement dans la file après la vérification. Sans ce choix, ils attendent dans le LinkGrabber."
   },
   "updates": {
     "eyebrow": "Nouvelles versions",

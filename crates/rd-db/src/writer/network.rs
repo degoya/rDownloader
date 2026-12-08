@@ -18,6 +18,11 @@ impl Writer {
                     crate::network_store::update_account(&mut self.connection, id, input).await;
                 publish_config(reply, result, &self.events);
             }
+            NetworkCommand::SetAccountOrder { order, reply } => {
+                let result =
+                    crate::network_store::set_account_order(&mut self.connection, order).await;
+                publish_config(reply, result, &self.events);
+            }
             NetworkCommand::DeleteAccount { id, reply } => {
                 let result = crate::network_store::delete_account(&mut self.connection, id).await;
                 publish_config(reply, result, &self.events);

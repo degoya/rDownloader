@@ -17,6 +17,7 @@ fn account() -> rd_core::Account {
         enabled: true,
         has_secret: true,
         has_cookies: false,
+        sort_order: 0,
     }
 }
 

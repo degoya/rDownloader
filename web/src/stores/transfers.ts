@@ -29,6 +29,12 @@ import {
 } from './transfersShared'
 import { useSpeedLimit } from './transfersSpeedLimit'
 
+/** Why a queued file waits for an account of its hoster (RD-1540-01). */
+export interface AccountWait {
+  host: string
+  until: string
+}
+
 // The store is split over `transfersShared`, `transfersFigures`, `transfersEvents`,
 // `transfersPackages` (RD-140-27), `transfersClear` and `transfersSpeedLimit` (WEB-13); these
 // stay importable from here, where callers look for them.
@@ -59,6 +65,8 @@ export const useTransfersStore = defineStore('transfers', () => {
   const downloadEtas = ref<Record<string, number>>({})
   /** Queued files the service holds back for a connection to their host, with that host (RD-1130-02). */
   const downloadHostWaits = ref<Record<string, string>>({})
+  /** Queued files every account of their hoster is held for, with the hoster and when one is free (RD-1540-01). */
+  const downloadAccountWaits = ref<Record<string, AccountWait>>({})
   /** NNTP connections working for each running Usenet file, and each server's busy ones (RD-1270-21). */
   const downloadConnections = ref<Record<string, number>>({})
   const usenetServers = ref<UsenetServerLoad[]>([])
@@ -104,9 +112,12 @@ export const useTransfersStore = defineStore('transfers', () => {
     }
     const hostWaits: Record<string, string> = {}
     for (const wait of payload.waiting_for_host ?? []) hostWaits[wait.id] = wait.host
+    const accountWaits: Record<string, AccountWait> = {}
+    for (const wait of payload.waiting_for_accounts ?? []) accountWaits[wait.id] = { host: wait.host, until: wait.until }
     downloadRates.value = rates
     downloadEtas.value = etas
     downloadHostWaits.value = hostWaits
+    downloadAccountWaits.value = accountWaits
     downloadConnections.value = connections
     usenetServers.value = payload.usenet_servers ?? []
     globalRate.value = payload.bytes_per_second ?? 0
@@ -460,6 +471,7 @@ export const useTransfersStore = defineStore('transfers', () => {
     downloadRates,
     downloadEtas,
     downloadHostWaits,
+    downloadAccountWaits,
     downloadConnections,
     usenetServers,
     downloads,

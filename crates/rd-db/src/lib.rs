@@ -31,6 +31,7 @@ mod download_window_store;
 mod error;
 mod event_bus;
 mod facade_access;
+mod facade_account_route;
 mod facade_archive_password;
 mod facade_audit;
 mod facade_automation;
@@ -126,6 +127,7 @@ mod usenet_traffic_store;
 mod vault_sweep;
 mod web_push_store;
 mod writer;
+mod writer_account_switch;
 mod writer_jobs;
 mod writer_pins;
 

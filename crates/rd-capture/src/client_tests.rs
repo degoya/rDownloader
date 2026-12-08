@@ -232,8 +232,17 @@ fn a_refusal_from_any_call_still_carries_its_stable_code() {
 
 /// Answers one request with `status` and `body` after reading the whole request.
 async fn answer_once(status: &'static str, body: &'static str) -> std::net::SocketAddr {
+    answer_and_record(status, body).await.0
+}
+
+/// The same, handing over the request it read, head and body, as text.
+async fn answer_and_record(
+    status: &'static str,
+    body: &'static str,
+) -> (std::net::SocketAddr, tokio::sync::oneshot::Receiver<String>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+    let (record, recorded) = tokio::sync::oneshot::channel();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind an ephemeral port");
@@ -261,13 +270,57 @@ async fn answer_once(status: &'static str, body: &'static str) -> std::net::Sock
                 Ok(read) => request.extend_from_slice(&chunk[..read]),
             }
         }
+        let _ = record.send(String::from_utf8_lossy(&request).into_owned());
         let answer = format!(
             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()
         );
         let _ = stream.write_all(answer.as_bytes()).await;
     });
-    address
+    (address, recorded)
+}
+
+/// The JSON body of a recorded request.
+fn body_of(request: &str) -> serde_json::Value {
+    let (_, body) = request.split_once("\r\n\r\n").expect("a head and a body");
+    serde_json::from_str(body).expect("a JSON body")
+}
+
+/// "Hand over clipboard and download" asks the service to queue (RD-1540-04); every other
+/// hand-over sends the request it always sent, without `enqueue`.
+#[tokio::test]
+async fn only_a_hand_over_to_download_asks_for_the_queue() {
+    for enqueue in [true, false] {
+        let (address, recorded) = answer_and_record("201 Created", "{}").await;
+        let client = super::CaptureClient::confirmed(
+            format!("http://{address}/").parse().expect("url"),
+            "token".to_owned(),
+        )
+        .expect("a client");
+        let submitted = client
+            .submit_links(
+                vec!["https://files.example/release.bin".parse().expect("url")],
+                "clipboard",
+                None,
+                None,
+                enqueue,
+            )
+            .await
+            .expect("handed over");
+        assert_eq!(submitted, super::Submitted::Added);
+        let request = recorded.await.expect("the request");
+        assert!(
+            request.starts_with("POST /api/v1/capture/batches "),
+            "{request}"
+        );
+        let body = body_of(&request);
+        assert_eq!(body["source"], "clipboard", "{body}");
+        if enqueue {
+            assert_eq!(body["enqueue"], true, "{body}");
+        } else {
+            assert!(body.get("enqueue").is_none(), "{body}");
+        }
+    }
 }
 
 /// The cause of the vanishing pick list (RD-1190-17): the intake answers a series page with
@@ -291,6 +344,7 @@ async fn a_page_waiting_for_a_choice_is_a_success_of_the_hand_over() {
             "clipboard",
             None,
             None,
+            false,
         )
         .await
         .expect("a page waiting for a choice is not a failure");
@@ -317,6 +371,7 @@ async fn a_page_waiting_for_a_choice_is_a_success_of_the_hand_over() {
             "clipboard",
             None,
             None,
+            false,
         )
         .await
         .expect_err("refused");

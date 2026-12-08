@@ -6,7 +6,7 @@ use rd_api_core::settings_change;
 use serde_json::{Map, Value};
 use tokio::sync::OwnedMutexGuard;
 
-use super::{apply_holding_turn, privileged_change};
+use super::{apply_holding_turn, privileged_change, settle_host_order};
 use crate::{ApiError, AppState, dto::SettingsResponse, settings_store::read_settings};
 
 /// The stored document, held against every other writer until it is saved or dropped.
@@ -59,7 +59,7 @@ impl<'a> SettingsEdit<'a> {
         self,
         audit: &crate::audit::AuditContext,
         holds_admin: bool,
-        settings: SettingsResponse,
+        mut settings: SettingsResponse,
     ) -> Result<SettingsResponse, ApiError> {
         let Self { state, current, .. } = &self;
         if !holds_admin && let Some(field) = privileged_change(current, &settings) {
@@ -90,6 +90,15 @@ impl<'a> SettingsEdit<'a> {
             )
             .await?;
         }
+        // An account the change names has to exist; one deleted since the stored rows were
+        // saved drops out of them (RD-1540-03).
+        settle_host_order(
+            state,
+            Some(&current.multihoster_host_order),
+            true,
+            &mut settings.multihoster_host_order,
+        )
+        .await?;
         let (applied, torrent_refused) = apply_holding_turn(state, Some(current), settings).await?;
         // The *names* of the fields that changed, never their values: the settings document holds
         // secret references, executable paths and proxy addresses, and an audit log that quoted

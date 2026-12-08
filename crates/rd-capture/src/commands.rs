@@ -232,7 +232,7 @@ pub(crate) async fn handle(args: HandleArgs) -> Result<()> {
             let client = connected(args.connection)?;
             told(
                 client
-                    .submit_links(urls, "click_and_load", None, None)
+                    .submit_links(urls, "click_and_load", None, None, false)
                     .await
                     .map(|_| ()),
             )

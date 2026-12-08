@@ -130,6 +130,7 @@ async fn to_downloads(context: &ActionContext, urls: Vec<url::Url>) -> anyhow::R
             priority: rd_core::DownloadPriority::default(),
             paused: false,
             address_reach: Some(AUTOMATION_REACH_LOCAL_NETWORK),
+            fixed_account: false,
         };
         match &destination {
             Some(directory) => {
@@ -164,21 +165,12 @@ async fn to_downloads(context: &ActionContext, urls: Vec<url::Url>) -> anyhow::R
     Ok(())
 }
 
-/// The first enabled account whose catalogue covers the link's hoster, as a direct download
-/// over REST picks it (`hosters::fallback_account`).
+/// The first account that covers the link's hoster and is not held for it, as a direct
+/// download over REST picks it (`hosters::fallback_account`, RD-1540-01).
 async fn account_for(
     context: &ActionContext,
     accounts: &[rd_core::Account],
     url: &url::Url,
 ) -> Option<rd_core::AccountId> {
-    let resolvers = context.scheduler.resolvers();
-    for account in accounts.iter().filter(|account| account.enabled) {
-        if crate::hosters::supports(
-            &crate::hosters::catalogue(&resolvers, account.id).await,
-            url,
-        ) {
-            return Some(account.id);
-        }
-    }
-    None
+    crate::hosters::first_free_account(&context.scheduler, accounts, url).await
 }

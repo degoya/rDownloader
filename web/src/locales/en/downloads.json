@@ -202,7 +202,8 @@
     },
     "next_attempt": "Next attempt at {time}",
     "waiting_for_host": "Waiting for a connection to {host}",
-    "connections_title": "{count} connection is working for this file | {count} connections are working for this file"
+    "connections_title": "{count} connection is working for this file | {count} connections are working for this file",
+    "waiting_for_accounts": "Every account for {host} is at its limit, continues from {time}"
   },
   "summary": {
     "eyebrow": "Queue status",

@@ -5,6 +5,134 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-08
+
+### Added
+
+- **Hand-overs straight into the queue (RD-1540-04).** `CollectorIntakeRequest` takes `enqueue` and
+  `start_paused` on `POST /api/v1/collector/batches` and `POST /api/v1/capture/batches`: the links
+  take the whole LinkGrabber way, and once the hand-over's check is done its online links are
+  queued with their package (`container_enqueue::after_check`, the follower of the container
+  import, with `Take::OnlineLinks`; `enqueue_package`'s `only`). Offline, unsupported, failed and
+  duplicate links, filter-hidden links, media links without a format and earlier LinkGrabber
+  entries stay. Over the capture door `enqueue` needs `capture:queue` (`auth.scope_insufficient`,
+  nothing stored). MCP `collect_links` takes both flags. The capture agent's tray command
+  "Hand over clipboard and download" (`send_clipboard_enqueue`, no default shortcut); the
+  extension's "Download with rDownloader" entries for link, page and selection and the option
+  "Download taken-over downloads straight away" (off by default), falling back to the LinkGrabber
+  for a pairing without the right; the extension's pairing offers that right as "May download
+  directly".
+
+- **Multihoster failover (RD-1540-01, GitHub #53).** A file's account is chosen at each start among
+  the accounts that cover its hoster — the hoster's own account first, then the multihosters in
+  list order — skipping a pair of an account and a hoster held for `…limit_reached`,
+  `…host_unavailable`, `…temporarily_unavailable` or `…host_unsupported` (in memory,
+  `rd_scheduler::host_holds`, for the failure's `retry_after` or an hour; `…host_unsupported`
+  also strikes the host from the cached catalogue) and an account its used-up traffic pauses.
+  Such a failure moves the file to the next free account without spending a retry or a limit
+  wait (`account_route.rs`, `Database::switch_download_account`, which drops the resolver pin and
+  the old address's validators; a part-loaded file whose size then differs starts over); with
+  every account held it waits until the earliest end, reported as `waiting_for_accounts` by
+  `GET /api/v1/downloads/rates`, MCP `list_downloads` and the download row. A download whose
+  account was named by hand (REST/MCP `account_id`, new column `downloads.account_fixed`,
+  migration `0152`) keeps it. The hoster catalogue cache moved from `rd-api-core` to
+  `rd_scheduler::hoster_catalogue`; the LinkGrabber's online check picks and holds through the
+  same handle, and a link every account is held for is "unknown" with
+  `collector.check_accounts_held`, not "offline". Tests: `rd-scheduler`
+  `account_route_tests.rs`, `account_choice_tests.rs`; `rd-api` suite `multihoster_check`.
+
+- **Account order set by hand (RD-1540-02, GitHub #53).** `accounts.sort_order` (migration `0152`,
+  numbered by provider and label as before), the list read `ORDER BY sort_order, provider, label`,
+  a new or restored account written behind the last one; the multihoster choice of RD-1540-01
+  orders the covering accounts by it, the hoster's own account still first.
+  `PUT /api/v1/accounts/order` takes every account id once (`account.order_unknown`,
+  `account.order_incomplete`, nothing changed), MCP `set_account_order`, the accounts card has
+  *up*/*down* per row and a sentence on what the order decides (`useAccountOrder.ts`). Tests:
+  `account_choice_tests.rs`, `rd-db` `tests/network.rs`, `rd-api` `admin::accounts`,
+  `mcp::everything::account_order`, `SettingsAccountsOrder.test.ts`.
+
+- **Order per hoster (RD-1540-03, GitHub #53).** Setting `multihoster_host_order`: per hoster the
+  account ids its links are offered to first, before the account order of RD-1540-02 (accounts it
+  leaves out follow in that order, the hoster's own account still first; holds per pair apply
+  unchanged). Stored by hoster (lower case, no `www.`, an alias such as `rg.to` as its hoster,
+  `rd_core::canonical_host`), each account once; a change naming an unknown account or an empty
+  host is refused (`settings.host_order_account_unknown`, `settings.host_order_host_empty`), an
+  account deleted since drops out (`settings_handlers/host_order.rs`). The scheduler keys the rows
+  like its holds (`account_choice::host_orders`). Accounts settings have the card *Order per
+  hoster* (`SettingsHostOrderCard.vue`, saved at once by `PATCH`), offering only hosters at least
+  two active accounts cover; MCP `get_settings` describes the key. Tests: `account_choice_tests.rs`,
+  `account_route_tests.rs`, `rd-api-admin` `host_order` unit tests, `rd-api`
+  `admin::accounts`, `hostOrder.test.ts`, `SettingsHostOrderCard.test.ts`.
+
+- **MCP Code Mode (RD-1540-07).** Two tools: `describe_tools` finds tools by keyword or name and
+  answers TypeScript declarations written from their schemas (`rd-api-mcp/src/code_mode/typescript.rs`),
+  and `run_code` runs a JavaScript async-function body whose only way out is
+  `await rd.call(name, args)` and answers `{result, calls}`. Each inner call goes through
+  `RdMcpServer::call_tool` with the request's own context (scopes, argument price, mask,
+  untrusted notice, which the answer carries once an inner call read third-party text); only tools
+  whose routes are all `GET` are reached, any other throws `mcp.code_mode_read_only`. The sandbox
+  is QuickJS-NG through `rquickjs` 0.15 on a thread of its own (no loader, no libc module, no
+  `performance`): 10 s wall clock by an uncatchable interrupt plus a deadline on awaited calls,
+  64 MiB heap, 500 inner calls with 8 in flight, 1 MiB result, beyond one `mcp.code_mode_limit`
+  (`limit`, `max`); a failure answers `mcp.code_mode_error` with its line; at most four runs at
+  once. New audit action `mcp_code` for each run and each inner call (tool, duration, outcome,
+  never arguments). Both tools are priced by `GET /api/v1/system/about` (`api:read`).
+
+### Changed
+
+- The public repository keeps no branch but `main` (owner, 2026-12-07): `scripts/public-ci.sh`
+  and the release's `public-ci` step delete `ci/<branch>` when the wait ends, red as well as green
+  — a failed run is read by its id (`scripts/ci-log.sh`) — and `.github/workflows/branch-hygiene.yml`
+  runs `scripts/public-branches.sh prune` every six hours for what is left: a branch without an
+  open pull request or an unfinished run, last pushed six hours ago or earlier. No branch is ever
+  named after Claude: a ruleset on the public repository refuses creating or updating one,
+  `scripts/worktree.sh new` refuses the name, the Bash guard refuses `git checkout -b`,
+  `switch -c`, `branch`, `worktree add -b`, `push` and `integrate.sh` with one, and
+  `branch-hygiene.yml` deletes one regardless of its age. Taken-over Dependabot pull requests are
+  closed with `--delete-branch`.
+
+- **Dependencies current before 1.54.0.** `cargo update`: `hyper` 1.13.1, `serde_json` 1.0.157,
+  `getrandom` 0.4.4 (with `r-efi` 7.2), `rcgen` 0.14.12, `psl` 2.1.274, `block-buffer` 0.12.2,
+  `crypto-bigint` 0.7.12, `mac-notification-sys` 0.6.16 and `simd_cesu8` 1.2.1; `vue-i18n`
+  11.4.26, `vue-tsc` 3.4.1, `@iconify-json/lucide` 1.2.165 and the two `@fontsource-variable`
+  fonts 5.3.1. The container's base images and Python tools were already current; `cargo deny`
+  and `scripts/advisories.sh` clean. TypeScript 7 stays with RD-1440-01, `x11rb` 0.14 with
+  RD-1440-04. The lock update changes `filejoker` 0.7.28 and `xfs-generic` 0.1.26.
+
+- **Plugin versions.** The versions this release raises: `xfs-generic` 0.1.26; `filejoker` 0.7.28.
+
+### Fixed
+
+- **The extension's LinkGrabber menu entries no longer say "download" (RD-1540-04).** "Download
+  with rDownloader" and "Download this page with rDownloader" put the links into the LinkGrabber
+  for review; they are "Send link to rDownloader" and "Send this page to rDownloader" now
+  (`menuLink`, `menuPage` in every catalogue), so the name is free for the entries that do download.
+
+- **Delete and move only a package's own files, only inside its folder (RD-1540-05).** A
+  runner's reported name is stored as one plain path component: a torrent's name came unchecked
+  from its metadata, and `../x` or `/abs/x` made a foreign file the row's payload. One payload
+  helper (`rd-scheduler`'s `control_payload.rs`) is the only way to it for "delete files", reset
+  with files, package reset and category move: only `Completed`/`Seeding` rows have a payload,
+  every entry below the package folder, so the collision rule's skipped row no longer takes the
+  existing file it is named after. `POST /api/v1/packages/delete` asks every package whether it
+  is busy before the first goes, and every package that went gets its audit record, also when
+  the request ends in an error. Tests: `control_payload_tests.rs`, `runner_name_tests.rs`,
+  `control_relocate_tests.rs`, the `package_delete` suite.
+
+- **"Delete files" reaches a finished multi-file torrent (RD-1540-06).** A finished torrent is no
+  longer in the engine's session, and its files lie in the package folder directly, so the
+  removal answered 200 and left all data on disk. Its payload is now the selected files of its
+  metadata, deleted with the subfolders they emptied; a path of manipulated metadata that would
+  leave the folder is not deleted; a file that cannot be deleted answers
+  `package.files_remove_failed`. A seeding torrent leaves the engine before its files go, since
+  Windows refuses to delete an open file, and a finished torrent with one file reports that
+  file's name on disk.
+
+- **A category move leaves files of a shared folder alone (RD-1540-05).** Two packages of one
+  name share their folder; moving one carried every leftover of the folder over, the other
+  package's finished files included. The leftovers stay when another package still names the
+  folder.
+
 ## [1.53.0] - 2026-12-06
 
 ### Added

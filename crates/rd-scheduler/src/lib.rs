@@ -2,6 +2,8 @@
 
 #![warn(unreachable_pub)]
 
+mod account_choice;
+mod account_route;
 mod account_traffic;
 mod active;
 mod auto_retry;
@@ -28,8 +30,10 @@ mod enqueue;
 mod failures;
 mod finish;
 mod holds;
+mod host_holds;
 mod host_wait;
 mod hostblock;
+pub mod hoster_catalogue;
 #[cfg(test)]
 mod mirror_fallback_tests;
 pub mod mirrors;
@@ -45,6 +49,8 @@ mod retry;
 #[cfg(test)]
 mod run_guard_tests;
 mod runner;
+#[cfg(test)]
+mod runner_name_tests;
 mod settings;
 mod start;
 mod stop_mark;
@@ -52,7 +58,10 @@ mod tool_network;
 mod transfer_network;
 mod worker;
 
+pub use account_choice::AccountPick;
+pub use account_route::AccountWait;
 pub use account_traffic::{AccountTrafficHold, TRAFFIC_CHECK_INTERVAL_MINUTES};
+pub use host_holds::HostHold;
 pub use profile_boundary::ProfileBoundary;
 pub use resolve_now::ResolvedNow;
 pub use worker::{NetworkClient, ProviderCredential};
@@ -133,6 +142,9 @@ pub struct PackageOptions {
     /// an agent drives (RD-1190-18): the download is written with its address as its one source
     /// row, so the transfer keeps to the address rule (RD-150-03). `None` for the person's own.
     pub address_reach: Option<bool>,
+    /// The request named the account by hand: the file keeps it at every start instead of
+    /// being given the first free account that covers its hoster (RD-1540-01).
+    pub fixed_account: bool,
 }
 
 /// Settings that can be changed without restarting active transfers.
@@ -184,6 +196,8 @@ pub struct RuntimeSettings {
     /// The same, per account, where it differs from `account_traffic_action`.
     pub account_traffic_overrides:
         std::collections::BTreeMap<rd_core::AccountId, rd_core::AccountTrafficAction>,
+    /// Per hoster, the accounts its links are offered to first, in order (RD-1540-03).
+    pub multihoster_host_order: std::collections::BTreeMap<String, Vec<rd_core::AccountId>>,
 }
 
 /// Default retries per file: the five fast ones, the middle stage's three and three long waits
@@ -229,6 +243,7 @@ impl Default for RuntimeSettings {
             disabled_kinds: Vec::new(),
             account_traffic_action: rd_core::AccountTrafficAction::default(),
             account_traffic_overrides: std::collections::BTreeMap::new(),
+            multihoster_host_order: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -316,6 +331,9 @@ pub struct SchedulerHandle {
     host_blocks: hostblock::HostBlocks,
     /// Accounts whose traffic is used up, and what the setting makes of that (RD-1190-14).
     traffic_holds: account_traffic::TrafficHolds,
+    /// Which account a hoster link starts on, the pairs of an account and a hoster held for
+    /// now, and the files that wait because every account of their hoster is (RD-1540-01).
+    routing: account_route::AccountRouting,
     /// Connections one host may see, and the hosts that proved they ignore ranges.
     host_limits: HostLimits,
     /// A plugin's premium concurrency gate, carrying the limit it is currently sized for so

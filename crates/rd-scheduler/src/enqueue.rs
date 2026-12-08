@@ -484,14 +484,12 @@ impl SchedulerHandle {
             replay: None,
             secret_fragment: None,
         };
-        let file = match held {
-            Some(set) => {
-                self.database
-                    .create_download_with_sources(download, set)
-                    .await?
-            }
-            None => self.database.create_download(download).await?,
-        };
+        // An account the request named by hand is kept at every start (RD-1540-01).
+        let fixed = options.fixed_account && download.account_id.is_some();
+        let file = self
+            .database
+            .create_download_with(download, held, fixed)
+            .await?;
         announce_created(&self.database, package_id, std::slice::from_ref(&file)).await;
         Ok(file)
     }

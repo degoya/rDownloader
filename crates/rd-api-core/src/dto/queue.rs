@@ -122,6 +122,9 @@ pub struct DownloadRatesResponse {
     /// Queued entries held back because their host has no free connection (RD-1130-02).
     /// They take no place among the files running at once meanwhile.
     pub waiting_for_host: Vec<DownloadHostWait>,
+    /// Queued entries held back because every account that covers their hoster is at its
+    /// limit for it (RD-1540-01).
+    pub waiting_for_accounts: Vec<DownloadAccountWait>,
     /// The Usenet servers of the connection pool in force, in the order they are asked, with
     /// their busy connections (RD-1270-21). Empty until the first Usenet file has run.
     pub usenet_servers: Vec<UsenetServerConnections>,
@@ -144,6 +147,17 @@ pub struct DownloadHostWait {
     pub id: rd_core::DownloadId,
     /// The host as the per-host connection limit counts it: lower case, no `www.`, no port.
     pub host: String,
+}
+
+/// A queued entry waiting for an account of its hoster (RD-1540-01).
+#[derive(Serialize, ToSchema)]
+pub struct DownloadAccountWait {
+    /// The waiting download.
+    pub id: rd_core::DownloadId,
+    /// The hoster: lower case, no `www.`, an alias under the name its provider lists.
+    pub host: String,
+    /// When the first account that covers the hoster may serve it again.
+    pub until: rd_core::Timestamp,
 }
 
 /// Figures only, for the desktop tray.

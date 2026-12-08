@@ -251,7 +251,7 @@ async fn submit(
     }
     let submitted = state
         .client
-        .submit_links(urls, "click_and_load", package.as_deref(), password)
+        .submit_links(urls, "click_and_load", package.as_deref(), password, false)
         .await
         .map_err(|error| CnlError::new(code::SERVICE_UNAVAILABLE, error))?;
     // A page whose releases wait for a choice (RD-1190-17) is a success the page that sent the

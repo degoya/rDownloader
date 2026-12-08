@@ -99,8 +99,11 @@ impl SchedulerHandle {
         // level. Extracted output has no download row at all — it is found by walking the
         // directory — and archive parts in a subfolder were never descended into, so both
         // stayed behind while the package record claimed to have moved. Carry the rest over,
-        // but only out of a directory that belongs to this package alone.
-        if owns_directory(&from, &to, &self.config.downloads_directory) {
+        // but only out of a directory that belongs to this package alone. Two packages of one
+        // name share their folder: the other one's files are not this move's (RD-1540-05).
+        if owns_directory(&from, &to, &self.config.downloads_directory)
+            && !self.shares_directory(package_id, &previous).await?
+        {
             carry_over_remaining(&from, &to).await;
         }
         sweep_former_directory(&from, &to, &self.config.downloads_directory, import_id).await;
@@ -111,6 +114,10 @@ impl SchedulerHandle {
     }
 
     /// Moves one file's payload or its incomplete staging file from `from` to `to`.
+    ///
+    /// Only the row's own payload moves (RD-1540-05): a row that never finished carries a name
+    /// that may be a stranger's (the collision rule's skipped row names the file that was
+    /// there before), and a name that is no plain name would reach outside `from`.
     async fn relocate_file(
         &self,
         file: &DownloadFile,
@@ -118,8 +125,14 @@ impl SchedulerHandle {
         to: &Path,
         import_id: Option<NzbImportId>,
     ) -> Result<()> {
-        let payload = from.join(&file.file_name);
-        if tokio::fs::try_exists(&payload).await? {
+        let own = self.payload(file, from).await?.and_then(|payload| {
+            payload
+                .single(&file.file_name)
+                .map(|entry| from.join(entry))
+        });
+        if let Some(payload) = own
+            && tokio::fs::try_exists(&payload).await?
+        {
             tokio::fs::create_dir_all(to).await?;
             let target = self.move_payload(file, &payload, to).await?;
             if target.file_name() != payload.file_name()
@@ -236,6 +249,16 @@ fn postprocess_ended(event: &rd_core::EventEnvelope) -> Option<PackageId> {
 }
 
 impl SchedulerHandle {
+    /// Whether another package still names `directory` as its folder.
+    async fn shares_directory(&self, package_id: PackageId, directory: &str) -> Result<bool> {
+        Ok(self
+            .database
+            .list_packages()
+            .await?
+            .iter()
+            .any(|other| other.id != package_id && other.destination == directory))
+    }
+
     /// Whether `path` is the payload another download's row names.
     async fn owned_by_another(&self, path: &Path, this: DownloadId) -> Result<bool> {
         let destinations = self
@@ -352,7 +375,8 @@ fn staging_directory(base: &Path, import_id: Option<NzbImportId>) -> PathBuf {
 ///
 /// The two exceptions are the ones the sweep below also spares: the service download directory,
 /// and the category directory itself (the shape of a row written before packages had their own
-/// folder). Both are shared with other packages, whose files must never be dragged along.
+/// folder). Both are shared with other packages, whose files must never be dragged along; so is
+/// a folder another package of the same name still names ([`SchedulerHandle::shares_directory`]).
 fn owns_directory(from: &Path, to: &Path, downloads_directory: &Path) -> bool {
     from != downloads_directory && to.parent() != Some(from)
 }

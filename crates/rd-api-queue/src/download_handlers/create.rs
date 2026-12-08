@@ -184,6 +184,9 @@ pub async fn create_download_as(
         priority: request.priority.unwrap_or_default(),
         paused: request.paused,
         address_reach,
+        // An account the request names is kept at every start; any other is picked anew at
+        // each start from the accounts that cover the hoster (RD-1540-01).
+        fixed_account: request.account_id.is_some(),
     };
     let file = if let Some(destination) = destination {
         state

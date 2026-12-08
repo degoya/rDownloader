@@ -1,7 +1,7 @@
 # rDownloader browser extension
 
 Companion for NAS/Docker setups where the desktop capture agent cannot be installed: a
-context-menu entry **Download with rDownloader** on links and pages, a popup that sends the
+context-menu entry **Send link to rDownloader** on links and pages, a popup that sends the
 current page or the links in your clipboard, interception of regular browser downloads, and a
 second context-menu entry that shares a site's session with rDownloader for one domain. That one
 is in the page's context menu only — there is no button for it in the toolbar or the popup. It
@@ -13,6 +13,19 @@ Every hand-over is announced once, by the extension: a notification for the cont
 intercepted download, a file and Click'n'Load, the popup's own status line — with the number of
 links, or why rDownloader refused them — for what the popup sends. The service marks these intakes,
 so neither the web interface nor the desktop agent announces them a second time (RD-1270-05).
+
+## Straight to the downloads
+
+Beside each of the three LinkGrabber entries (link, page, selection) the context menu has a
+**Download with rDownloader** entry (RD-1540-04). It sends the same links with `enqueue`: they
+still go the whole LinkGrabber way — resolution, media detection, link filters, duplicate and
+category rules, packages — and once checked the online ones are queued; whatever needs a look
+(offline, a duplicate, a media link without a format, …) waits in the LinkGrabber. The option
+**Download taken-over downloads straight away** does the same for intercepted downloads; it is
+off by default (`interceptEnqueue` in `storage.local`), since nothing asks when the browser starts
+one. Both need a pairing with **May download directly** (`capture:queue`, ticked when the token is
+created in the web interface); without it the service refuses before storing anything, and the
+extension hands the same links to the LinkGrabber instead and says why.
 
 ## Download interception
 

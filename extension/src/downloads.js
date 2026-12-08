@@ -10,7 +10,7 @@
 // on every download and put an extra `/capture/ping` in front of each one (RD-109-19). They live
 // in `storage.session` now, each with an expiry, so a stale entry is never worse than none.
 
-import { normalizeServer } from './api.js'
+import { handOver, normalizeServer } from './api.js'
 import { captureFilter, passesTypeFilter } from './file-types.js'
 import {
   CONTRACT_VERSION,
@@ -260,7 +260,11 @@ export function createInterceptor({ api, loadConfig, submit, ping, message, user
         // erasing history is best effort
       }
       await clearNotification(entry.notificationId)
-      await notify(message('interceptSent'))
+      // Straight to the downloads when the option asked for it (RD-1540-04), or to the
+      // LinkGrabber with the reason when the pairing lacks the right.
+      if (result.queueRefused) await notify(message('interceptQueueRefused'))
+      else if (result.queued) await notify(message('interceptQueued'))
+      else await notify(message('interceptSent'))
       return
     }
     // A failure notice belongs to the handoff that failed. Once the person has pressed "keep in
@@ -330,7 +334,10 @@ export function createInterceptor({ api, loadConfig, submit, ping, message, user
     }
     if (entry.state !== 'paused') return
     entry.state = 'submitting'
-    const result = await submit(config, buildIntakePayload({ item, captured, userAgent }))
+    const result = await handOver(config, buildIntakePayload({ item, captured, userAgent }), {
+      enqueue: config.interceptEnqueue === true,
+      submit
+    })
     await finish(item.id, entry, result)
   }
 

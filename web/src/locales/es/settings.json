@@ -1247,7 +1247,8 @@
       "restart_server": "Reiniciar el servidor",
       "about": "Acerca de rDownloader",
       "link": "Vincular el agente de captura",
-      "autostart": "Iniciar al iniciar sesión"
+      "autostart": "Iniciar al iniciar sesión",
+      "send_clipboard_enqueue": "Entregar el portapapeles y descargar"
     },
     "report": {
       "title_unavailable": "Atajos no disponibles",
@@ -1441,5 +1442,13 @@
     "merged": "Los ajustes se han modificado en otro lugar. Ahora se muestran los valores nuevos; lo que aún no has guardado se conserva.",
     "conflict": "Estos campos se han modificado en otro lugar mientras los editabas aquí: {fields}. Al guardar, tus valores sustituyen a los de allí.",
     "take": "Usar los valores de allí"
+  },
+  "host_order": {
+    "title": "Orden por hoster",
+    "description": "Para un hoster que cubren varias cuentas, define qué cuenta recibe primero sus enlaces. Las cuentas sin fila siguen el orden de la lista de cuentas; la cuenta propia del hoster siempre va antes.",
+    "empty": "Aún no hay filas: todos los hosters siguen el orden de la lista de cuentas.",
+    "choose": "Elegir hoster",
+    "add": "Añadir fila",
+    "remove": "Quitar la fila de {host}"
   }
 }

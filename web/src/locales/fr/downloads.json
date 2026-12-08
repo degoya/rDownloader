@@ -202,7 +202,8 @@
     },
     "next_attempt": "Prochaine tentative à {time}",
     "waiting_for_host": "En attente d’une connexion à {host}",
-    "connections_title": "{count} connexion travaille pour ce fichier | {count} connexions travaillent pour ce fichier"
+    "connections_title": "{count} connexion travaille pour ce fichier | {count} connexions travaillent pour ce fichier",
+    "waiting_for_accounts": "Tous les comptes pour {host} sont à leur limite ; reprise à partir de {time}"
   },
   "summary": {
     "eyebrow": "État de la file",

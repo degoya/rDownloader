@@ -2,9 +2,9 @@
 #
 # Runs the public GitHub CI on a branch of this repository before it is merged (RD-140-22,
 # RD-140-23): exports the branch to the public repository as ci/<branch>, starts the run, waits
-# for it, and deletes the public branch on green. On red the branch stays, so the failed run can
-# be read next to its tree — `scripts/ci-log.sh <run url>` prints what broke — and the next
-# export of the same branch replaces it.
+# for it, and deletes the public branch on green and on red alike: the public repository keeps
+# no branch but main (owner, 2026-12-07). A failed run stays readable without its branch —
+# `scripts/ci-log.sh <run url>` prints what broke.
 #
 # Every wave's integration branch goes through this once, on Windows, before it is merged into
 # development: v1.3.0 shipped with 42 Windows test failures that only GitHub's Windows runner could
@@ -117,6 +117,7 @@ for workflow in ${workflows[@]+"${workflows[@]}"}; do
     rd_public_ci_dispatch_workflow "$public_branch" "$workflow"
 done
 if ! rd_public_ci_wait "$public_branch" "$sha" workflow_dispatch; then
+    rd_public_ci_delete "$public_branch" || true
     echo "!! $branch is not green on GitHub; it is not merged until it is." >&2
     exit 1
 fi

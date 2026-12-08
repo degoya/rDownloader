@@ -12,9 +12,18 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.54.0
+## 1.55.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.54.0
+
+- When a multihoster account hits its limit or cannot serve a hoster, the download moves on to your next account by itself instead of failing.
+- You can now set the order of your accounts yourself, and give single hosters an order of their own in the account settings.
+- The browser extension, the clipboard in the tray and intercepted downloads can now send links straight to the queue, skipping the LinkGrabber.
+- AI assistants connected over MCP can now run short read-only programs that combine several queries into one answer.
+- Deleting a finished torrent with its files now really removes them from disk.
+- Deleting or moving a package now only touches its own files inside its own folder, never a file of another package.
 
 ## 1.53.0
 

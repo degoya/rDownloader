@@ -9,13 +9,22 @@
     "message": "es"
   },
   "menuLink": {
-    "message": "Descargar con rDownloader"
+    "message": "Enviar el enlace a rDownloader"
   },
   "menuPage": {
-    "message": "Descargar esta página con rDownloader"
+    "message": "Enviar esta página a rDownloader"
   },
   "menuSelection": {
     "message": "Enviar los enlaces seleccionados a rDownloader"
+  },
+  "menuLinkDownload": {
+    "message": "Descargar con rDownloader"
+  },
+  "menuPageDownload": {
+    "message": "Descargar esta página con rDownloader"
+  },
+  "menuSelectionDownload": {
+    "message": "Descargar los enlaces seleccionados con rDownloader"
   },
   "optionsTitle": {
     "message": "Conexión con rDownloader"
@@ -68,6 +77,15 @@
   "sentLinksOne": {
     "message": "$1 enlace enviado al LinkGrabber."
   },
+  "sentLinksQueued": {
+    "message": "$1 enlaces enviados para descargar; lo que necesite revisión espera en el LinkGrabber."
+  },
+  "sentLinksQueuedOne": {
+    "message": "$1 enlace enviado para descargar; si necesita revisión, espera en el LinkGrabber."
+  },
+  "sentQueueRefused": {
+    "message": "Enviado al LinkGrabber: este vínculo no puede descargar directamente. Vincula de nuevo la extensión con «Puede descargar directamente» para permitirlo."
+  },
   "pickWaiting": {
     "message": "Una página enumera $1 releases; elígelos en el LinkGrabber de rDownloader."
   },
@@ -104,6 +122,12 @@
   "interceptSent": {
     "message": "Descarga transferida a rDownloader."
   },
+  "interceptQueued": {
+    "message": "Descarga transferida a rDownloader; empieza tras la comprobación."
+  },
+  "interceptQueueRefused": {
+    "message": "Descarga transferida al LinkGrabber de rDownloader: este vínculo no puede descargar directamente."
+  },
   "interceptFailed": {
     "message": "La transferencia falló, el navegador continúa la descarga: $1"
   },
@@ -124,6 +148,12 @@
   },
   "optionsInterceptHint": {
     "message": "Las descargas iniciadas en el navegador se pausan y se transfieren a rDownloader. Requiere un token de captura."
+  },
+  "optionsInterceptEnqueue": {
+    "message": "Descargar enseguida las descargas asumidas"
+  },
+  "optionsInterceptEnqueueHint": {
+    "message": "Una descarga asumida del navegador va directamente a la cola tras la comprobación en lugar de esperar en el LinkGrabber. Requiere un vínculo con «Puede descargar directamente»."
   },
   "optionsInterceptMode": {
     "message": "Qué descargas"

@@ -14,25 +14,26 @@ use rmcp::{handler::server::wrapper::Parameters, tool, tool_router};
 
 use super::{
     RdMcpServer,
-    error::{McpToolResult, parse_id, respond},
+    error::{McpToolResult, parse_id, parse_ids, respond},
     params_config::{
-        CreateAccountParams, CreateProxyProfileParams, CreateUsenetServerParams, IdParams,
-        SetUsenetQuotaParams, UpdateAccountParams, UpdateProxyProfileParams,
-        UpdateUsenetServerParams, clearing, merged,
+        AccountOrderParams, CreateAccountParams, CreateProxyProfileParams,
+        CreateUsenetServerParams, IdParams, SetUsenetQuotaParams, UpdateAccountParams,
+        UpdateProxyProfileParams, UpdateUsenetServerParams, clearing, merged,
     },
 };
 use crate::{
     ApiError,
     dto::{
-        CreateAccountRequest, CreateProxyProfileRequest, CreateUsenetServerRequest,
-        SetUsenetQuotaRequest, UpdateAccountRequest, UpdateUsenetServerRequest,
+        AccountOrderRequest, CreateAccountRequest, CreateProxyProfileRequest,
+        CreateUsenetServerRequest, SetUsenetQuotaRequest, UpdateAccountRequest,
+        UpdateUsenetServerRequest,
     },
 };
 
 #[tool_router(router = credentials_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "Create a provider account. Metadata only: the password or API key is entered in the web UI afterwards, and no tool accepts one."
+        description = "Create a provider account. Metadata only: the password or API key is entered in the web UI afterwards, and no tool accepts one. Several accounts may cover one hoster: a download falls back to the next one when an account hits its limit for that hoster, without spending a retry. A new account goes to the end of the account order (set_account_order)."
     )]
     pub async fn create_account(
         &self,
@@ -115,6 +116,26 @@ impl RdMcpServer {
                 State(self.state.clone()),
                 AxumPath(id),
                 Json(request),
+            )
+            .await?
+            .0)
+        }
+        .await;
+        respond(result)
+    }
+
+    #[tool(
+        description = "Set the order of the provider accounts: account_ids names every account id exactly once, first to last (get_config section accounts lists them with sort_order). Among the multihosters that cover a hoster, the first free one in this order gets its links; the hoster's own account still comes first. A missing, repeated or unknown id is refused with account.order_incomplete or account.order_unknown and changes nothing."
+    )]
+    pub async fn set_account_order(
+        &self,
+        Parameters(params): Parameters<AccountOrderParams>,
+    ) -> McpToolResult {
+        let result = async {
+            let account_ids: Vec<rd_core::AccountId> = parse_ids(&params.account_ids)?;
+            Ok(crate::config_handlers::set_account_order(
+                State(self.state.clone()),
+                Json(AccountOrderRequest { account_ids }),
             )
             .await?
             .0)

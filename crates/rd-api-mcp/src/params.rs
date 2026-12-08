@@ -135,6 +135,8 @@ impl StateFilter {
 pub(crate) enum ConfigSection {
     Categories,
     StorageRoots,
+    /// The provider accounts in list order, each with its `sort_order`: the order the
+    /// multihosters covering a hoster are offered its links in (`set_account_order`).
     Accounts,
     ProxyProfiles,
     Providers,
@@ -149,7 +151,8 @@ pub(crate) struct AddDownloadsParams {
     pub package_name: Option<String>,
     /// Target category id; the default storage root is used when omitted.
     pub category_id: Option<String>,
-    /// Provider account id to download with; auto-selected when omitted.
+    /// Provider account id to download with, kept at every start; when omitted, each start
+    /// takes the first account that covers the hoster and is not at its limit for it.
     pub account_id: Option<String>,
     pub priority: Option<PriorityParam>,
     /// Create the downloads in paused state instead of starting immediately.
@@ -229,6 +232,15 @@ pub(crate) struct CollectLinksParams {
     pub package_name: Option<String>,
     /// Archive password announced with the links.
     pub password: Option<String>,
+    /// Queue the links once their check is done, as the REST intake's `enqueue` does: only the
+    /// ones that come out online, each with its package; offline, unsupported, failed, duplicate,
+    /// filter-hidden links and media links without a format stay in the LinkGrabber for review.
+    /// Default false.
+    #[serde(default)]
+    pub enqueue: bool,
+    /// With enqueue: the queued packages start paused. Default false.
+    #[serde(default)]
+    pub start_paused: bool,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -307,6 +319,10 @@ pub(crate) struct DownloadItem {
     /// A queued file held back because this host has no free connection (RD-1130-02).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_for_host: Option<String>,
+    /// A queued file held back because every account that covers its hoster is at its limit
+    /// for it (RD-1540-01): the hoster and when the first account is free again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_for_accounts: Option<AccountWaitItem>,
     /// NNTP connections working for a running Usenet file right now (RD-1270-21).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connections: Option<u32>,
@@ -333,9 +349,17 @@ impl From<rd_core::DownloadFile> for DownloadItem {
             error: file.last_error.map(|failure| failure.message),
             updated_at: file.updated_at,
             waiting_for_host: None,
+            waiting_for_accounts: None,
             connections: None,
         }
     }
+}
+
+/// Why a queued file waits for an account of its hoster (RD-1540-01).
+#[derive(Serialize)]
+pub(crate) struct AccountWaitItem {
+    pub host: String,
+    pub until: Timestamp,
 }
 
 /// Compact projection of one download package.

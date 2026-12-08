@@ -4,8 +4,10 @@
 //! Watching can be paused from the tray, a shortcut, the settings page or MCP (RD-1180-01). Paused,
 //! the loop does not read the clipboard at all, and when it resumes, what was on the clipboard at
 //! that moment counts as seen: a link copied during the pause is never delivered later. "Hand
-//! over clipboard now" (RD-1180-03) reads it once on request, paused or not. Content a password
-//! manager marked as concealed is taken by neither (RD-1200-03, [`marks`]).
+//! over clipboard now" (RD-1180-03) reads it once on request, paused or not, and "Hand over
+//! clipboard and download" (RD-1540-04) does the same and asks the service to queue what comes
+//! out of the check online. Content a password manager marked as concealed is taken by none of
+//! them (RD-1200-03, [`marks`]).
 
 use std::time::Duration;
 
@@ -27,7 +29,7 @@ pub(crate) async fn watch_clipboard(
     client: CaptureClient,
     cancellation: CancellationToken,
     settings: watch::Receiver<CaptureAgentSettings>,
-    mut hand_overs: mpsc::UnboundedReceiver<()>,
+    mut hand_overs: mpsc::UnboundedReceiver<Delivery>,
 ) -> Result<()> {
     let mut state = ClipboardState::default();
     let mut clipboard = None;
@@ -38,9 +40,15 @@ pub(crate) async fn watch_clipboard(
             () = cancellation.cancelled() => return Ok(()),
             // "Hand over clipboard now" (RD-1180-03): one read, paused or not, through the same
             // state, so the watcher does not deliver the same text a second time.
-            Some(()) = hand_overs.recv() => {
-                let outcome =
-                    hand_over(&client, &mut clipboard, &mut unavailable_logged, &mut state).await;
+            Some(delivery) = hand_overs.recv() => {
+                let outcome = hand_over(
+                    &client,
+                    delivery,
+                    &mut clipboard,
+                    &mut unavailable_logged,
+                    &mut state,
+                )
+                .await;
                 tracing::info!(?outcome, "clipboard handed over on request");
                 crate::notify::toast(outcome.message()).await;
             }
@@ -65,7 +73,7 @@ pub(crate) async fn watch_clipboard(
                         state.accept(candidate.hash);
                     } else {
                         let result = client
-                            .submit_links(candidate.urls, "clipboard", None, None)
+                            .submit_links(candidate.urls, "clipboard", None, None, false)
                             .await;
                         // A page waiting for a choice is news the intake event does not carry.
                         if let Some(notice) = result.as_ref().ok().and_then(|done| done.notice()) {
@@ -79,10 +87,31 @@ pub(crate) async fn watch_clipboard(
     }
 }
 
+/// Where a hand-over on request sends the clipboard's links.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Delivery {
+    /// "Hand over clipboard now": into the LinkGrabber for review (RD-1180-03).
+    LinkGrabber,
+    /// "Hand over clipboard and download" (RD-1540-04): the same intake with `enqueue`, so the
+    /// service queues the online links once checked; it needs the agent's `capture:queue`.
+    Queue,
+}
+
+impl Delivery {
+    /// Whether the intake asks the service to queue the links.
+    pub(crate) fn enqueue(self) -> bool {
+        self == Self::Queue
+    }
+}
+
 /// What "Hand over clipboard now" came to, as the notification says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum HandOver {
     Delivered(usize),
+    /// Handed over to be queued once checked (RD-1540-04).
+    Queued(usize),
+    /// The agent may not queue: it was paired without queue control (RD-1540-04).
+    NotAllowed,
     /// A page whose releases wait for a choice in the LinkGrabber (RD-1190-17).
     Listed(Submitted),
     /// Nothing on the clipboard is a link.
@@ -105,6 +134,13 @@ impl HandOver {
         match self {
             Self::Delivered(1) => "1 link from the clipboard handed over".to_owned(),
             Self::Delivered(count) => format!("{count} links from the clipboard handed over"),
+            Self::Queued(1) => "1 link from the clipboard handed over to download".to_owned(),
+            Self::Queued(count) => {
+                format!("{count} links from the clipboard handed over to download")
+            }
+            Self::NotAllowed => {
+                "Pair the agent again with queue control to download from the clipboard".to_owned()
+            }
             Self::Listed(submitted) => submitted.notice().unwrap_or_default(),
             Self::NoLinks => "No link found on the clipboard".to_owned(),
             Self::Concealed => {
@@ -136,9 +172,11 @@ fn links_to_hand_over(text: &str) -> Result<ClipboardCandidate, HandOver> {
     })
 }
 
-/// Reads the clipboard once and delivers its links, whether watching is paused or not.
+/// Reads the clipboard once and delivers its links as `delivery` says, whether watching is paused
+/// or not.
 async fn hand_over(
     client: &CaptureClient,
+    delivery: Delivery,
     clipboard: &mut Option<Access>,
     unavailable_logged: &mut bool,
     state: &mut ClipboardState,
@@ -155,17 +193,21 @@ async fn hand_over(
     };
     let count = candidate.urls.len();
     match client
-        .submit_links(candidate.urls, "clipboard", None, None)
+        .submit_links(candidate.urls, "clipboard", None, None, delivery.enqueue())
         .await
     {
         Ok(Submitted::Added) => {
             state.accept(candidate.hash);
-            HandOver::Delivered(count)
+            match delivery {
+                Delivery::LinkGrabber => HandOver::Delivered(count),
+                Delivery::Queue => HandOver::Queued(count),
+            }
         }
         Ok(listed) => {
             state.accept(candidate.hash);
             HandOver::Listed(listed)
         }
+        Err(error) if lacks_queue_control(&error) => HandOver::NotAllowed,
         Err(error) => match decided_submission_code(&error) {
             Some(code) => {
                 state.accept(candidate.hash);
@@ -179,12 +221,21 @@ async fn hand_over(
     }
 }
 
+/// Whether the service refused because the agent's token lacks `capture:queue`; nothing was
+/// stored then, and the watcher may still deliver the same text to the LinkGrabber.
+fn lacks_queue_control(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<ServiceRefusal>()
+        .is_some_and(|refusal| refusal.code() == Some("auth.scope_insufficient"))
+}
+
 /// `rdownloader-capture send-clipboard`: the same hand-over from a process of its own.
 pub(crate) async fn hand_over_once(client: &CaptureClient) -> HandOver {
     let mut clipboard = None;
     let mut unavailable_logged = false;
     hand_over(
         client,
+        Delivery::LinkGrabber,
         &mut clipboard,
         &mut unavailable_logged,
         &mut ClipboardState::default(),

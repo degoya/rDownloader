@@ -110,6 +110,7 @@ impl SchedulerHandle {
             settings.account_traffic_action,
             settings.account_traffic_overrides.clone(),
         );
+        self.set_host_order(&settings.multihoster_host_order);
         // Re-enabling a kind has to release what disabling it blocked; otherwise switching a
         // service back on leaves its jobs sitting in `Blocked` with no way to notice.
         let released: Vec<rd_core::DownloadKind> = {

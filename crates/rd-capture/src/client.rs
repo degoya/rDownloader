@@ -323,12 +323,15 @@ impl CaptureClient {
         Ok(sent?)
     }
 
+    /// Hands links to the LinkGrabber; with `enqueue` the service queues the ones that come out
+    /// of the check online, which needs the agent's `capture:queue` (RD-1540-04).
     pub(crate) async fn submit_links(
         &self,
         urls: Vec<Url>,
         source: &str,
         package_name: Option<&str>,
         password: Option<&str>,
+        enqueue: bool,
     ) -> Result<Submitted> {
         let source = match source {
             "clipboard" => IngressSource::Clipboard,
@@ -336,13 +339,17 @@ impl CaptureClient {
             _ => IngressSource::Api,
         };
         let endpoint = self.service.join("api/v1/capture/batches")?;
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "text": urls.iter().map(Url::as_str).collect::<Vec<_>>().join("\n"),
             "source": source,
             "source_label": "Capture-Agent",
             "package_name": package_name,
             "password": password
         });
+        // Only when asked: a plain hand-over stays the request it always was.
+        if enqueue {
+            body["enqueue"] = serde_json::Value::Bool(true);
+        }
         let response = self.send(self.http.post(endpoint).json(&body)).await?;
         match ensure_success(response, "collector").await {
             Ok(_) => Ok(Submitted::Added),

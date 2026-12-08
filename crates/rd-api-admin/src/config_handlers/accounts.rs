@@ -9,6 +9,48 @@ pub async fn list_accounts(
     Ok(Json(state.database.list_accounts().await?))
 }
 
+/// Puts the accounts in a new order (RD-1540-02): the list's order, which is also the order the
+/// multihosters that cover a hoster are offered its links in; the hoster's own account still
+/// comes first. The request names every account exactly once.
+#[utoipa::path(put, path = "/api/v1/accounts/order", tag = "configuration", request_body = crate::dto::AccountOrderRequest, responses((status = 200, body = [rd_core::Account]), (status = 400, description = "`account.order_unknown` or `account.order_incomplete`; nothing changed")))]
+pub async fn set_account_order(
+    State(state): State<AppState>,
+    Json(request): Json<crate::dto::AccountOrderRequest>,
+) -> Result<Json<Vec<rd_core::Account>>, ApiError> {
+    let accounts = state.database.list_accounts().await?;
+    check_account_order(&accounts, &request.account_ids)?;
+    Ok(Json(
+        state
+            .database
+            .set_account_order(request.account_ids)
+            .await?,
+    ))
+}
+
+/// Refuses an order that names an unknown account, leaves one out or names one twice.
+pub(crate) fn check_account_order(
+    accounts: &[rd_core::Account],
+    order: &[rd_core::AccountId],
+) -> Result<(), ApiError> {
+    if order
+        .iter()
+        .any(|id| !accounts.iter().any(|account| account.id == *id))
+    {
+        return Err(ApiError::bad_request(
+            "account.order_unknown",
+            "The order names an account that does not exist",
+        ));
+    }
+    let mut seen = std::collections::HashSet::new();
+    if order.len() != accounts.len() || !order.iter().all(|id| seen.insert(*id)) {
+        return Err(ApiError::bad_request(
+            "account.order_incomplete",
+            "The order must name every account exactly once",
+        ));
+    }
+    Ok(())
+}
+
 #[utoipa::path(put, path = "/api/v1/accounts/{id}", tag = "configuration", params(("id" = rd_core::AccountId, Path)), request_body = UpdateAccountRequest, responses((status = 200, body = rd_core::Account), (status = 404)))]
 pub async fn update_account(
     State(state): State<AppState>,

@@ -31,6 +31,10 @@ const fn tool(tool: &'static str, path: &'static str, method: Method) -> ToolPol
 /// `tests::the_tool_policy_and_the_router_describe_the_same_tools` keeps the table and the
 /// router in step in both directions: a tool added without an entry fails the build rather
 /// than defaulting to anything.
+///
+/// Code Mode's `describe_tools` and `run_code` (RD-1540-07) stand for no route of their own:
+/// they are priced by the about page, the plainest `api:read` route, and every call a program
+/// makes pays its own tool's price on top.
 #[rustfmt::skip]
 pub const TOOL_POLICY: &[ToolPolicy] = &[
     tool("add_downloads", "/api/v1/downloads", Method::POST),
@@ -95,6 +99,7 @@ pub const TOOL_POLICY: &[ToolPolicy] = &[
     tool("delete_subscription", "/api/v1/subscriptions/{id}", Method::DELETE),
     tool("delete_usenet_server", "/api/v1/usenet/servers/{id}", Method::DELETE),
     tool("delete_web_push_subscription", "/api/v1/notifications/web-push/subscriptions/{id}", Method::DELETE),
+    tool("describe_tools", "/api/v1/system/about", Method::GET),
     tool("discard_page_pick", "/api/v1/collector/picks/{id}", Method::DELETE),
     tool("discard_pending_notification_deliveries", "/api/v1/notifications/deliveries/discard-pending", Method::POST),
     tool("dry_run_automations", "/api/v1/automations/dry-run", Method::POST),
@@ -240,8 +245,10 @@ pub const TOOL_POLICY: &[ToolPolicy] = &[
     tool("review_pending_subscription_items", "/api/v1/subscriptions/{id}/items/pending", Method::PUT),
     tool("review_subscription_item", "/api/v1/subscriptions/items/{id}", Method::PUT),
     tool("run_backup", "/api/v1/backups/runs", Method::POST),
+    tool("run_code", "/api/v1/system/about", Method::GET),
     tool("search_indexers", "/api/v1/indexers/search", Method::POST),
     tool("search_queue", "/api/v1/queue/search", Method::GET),
+    tool("set_account_order", "/api/v1/accounts/order", Method::PUT),
     tool("set_candidate_mirror", "/api/v1/collector/candidates/{id}/mirror", Method::POST),
     tool("set_candidate_plan", "/api/v1/collector/candidates/{id}/media/selection", Method::PUT),
     tool("set_category_collision_policy", "/api/v1/categories/{id}/collision-policy", Method::PUT),

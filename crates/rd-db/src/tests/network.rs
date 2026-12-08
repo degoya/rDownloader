@@ -224,3 +224,73 @@ async fn usenet_server_password_is_redacted_and_priority_is_stable() {
     assert!(updated.has_password);
     assert!(!updated.enabled);
 }
+
+/// RD-1540-02: the account list keeps the order set by hand, across a restart; a new account
+/// goes behind the last one, and an order that does not name every account exactly once
+/// changes nothing.
+#[tokio::test]
+async fn the_account_order_set_by_hand_is_the_list_order_and_survives_a_restart() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let path = directory.path().join("account-order.sqlite");
+    let database = Database::open(&path).await.expect("database");
+    let account = |provider: &str| NewAccount {
+        provider: provider.to_owned(),
+        label: provider.to_owned(),
+        username: None,
+        credential_mode: None,
+        secret_ref: None,
+        cookie_ref: None,
+        proxy_profile_id: None,
+        enabled: true,
+    };
+    let realdebrid = database
+        .create_account(account("realdebrid"))
+        .await
+        .expect("account");
+    let alldebrid = database
+        .create_account(account("alldebrid"))
+        .await
+        .expect("account");
+    assert_eq!((realdebrid.sort_order, alldebrid.sort_order), (0, 1));
+    let ids = |accounts: Vec<rd_core::Account>| -> Vec<rd_core::AccountId> {
+        accounts.into_iter().map(|account| account.id).collect()
+    };
+    assert_eq!(
+        ids(database.list_accounts().await.expect("accounts")),
+        vec![realdebrid.id, alldebrid.id],
+        "the order they were added in, not the alphabet"
+    );
+
+    let reordered = database
+        .set_account_order(vec![alldebrid.id, realdebrid.id])
+        .await
+        .expect("order");
+    assert_eq!(ids(reordered), vec![alldebrid.id, realdebrid.id]);
+
+    for refused in [
+        vec![alldebrid.id],
+        vec![alldebrid.id, realdebrid.id, rd_core::AccountId::new()],
+        vec![alldebrid.id, alldebrid.id],
+    ] {
+        let error = database
+            .set_account_order(refused)
+            .await
+            .expect_err("refused");
+        assert_eq!(
+            crate::store_kind(&error),
+            Some(crate::StoreErrorKind::WrongState)
+        );
+    }
+    let torbox = database
+        .create_account(account("torbox"))
+        .await
+        .expect("account");
+    database.close().await.expect("close");
+
+    let reopened = Database::open(&path).await.expect("reopen");
+    assert_eq!(
+        ids(reopened.list_accounts().await.expect("accounts")),
+        vec![alldebrid.id, realdebrid.id, torbox.id],
+        "kept across the restart, the new account last"
+    );
+}

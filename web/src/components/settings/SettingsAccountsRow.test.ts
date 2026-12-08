@@ -79,11 +79,13 @@ describe('SettingsAccountsCard account row', () => {
     })
   })
 
-  it('has Test, Edit and Delete in the same column and order on every account', async () => {
+  it('has Up, Down, Test, Edit and Delete in the same column and order on every account', async () => {
     mount()
 
     for (const account of ACCOUNTS) {
       expect(actionNames(await row(account.label))).toEqual([
+        network.account.move_up,
+        network.account.move_down,
         common.actions.test,
         network.account.edit,
         network.account.delete

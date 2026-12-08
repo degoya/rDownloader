@@ -11,6 +11,7 @@ import SectionHeader from '@/components/SectionHeader.vue'
 import SettingsAccountsCard from '@/components/settings/SettingsAccountsCard.vue'
 import SettingsAuthProfilesCard from '@/components/settings/SettingsAuthProfilesCard.vue'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
+import SettingsHostOrderCard from '@/components/settings/SettingsHostOrderCard.vue'
 import { subTabItems } from '@/composables/useSettingsSubTab'
 
 defineProps<{ hideHeader?: boolean }>()
@@ -41,7 +42,10 @@ const tabItems = computed(() => subTabItems('accounts', t))
       class="w-full"
     >
       <template #accounts>
-        <SettingsAccountsCard />
+        <div class="space-y-6">
+          <SettingsAccountsCard />
+          <SettingsHostOrderCard />
+        </div>
       </template>
       <template #logins>
         <SettingsAuthProfilesCard />

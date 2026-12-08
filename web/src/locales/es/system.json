@@ -49,7 +49,7 @@
     "token_copied_description": "El token de captura está en el portapapeles.",
     "label": "Nombre de la conexión",
     "queue_control": "Puede controlar la cola",
-    "queue_control_help": "Permite «Start all», «Pause all» y «Add all from LinkGrabber» en el menú de la bandeja del agente, nada más. Sin esta opción el agente solo entrega enlaces.",
+    "queue_control_help": "Permite «Start all», «Pause all», «Add all from LinkGrabber» y «Hand over clipboard and download» en el menú de la bandeja del agente, nada más. Sin esta opción el agente solo entrega enlaces.",
     "server_update": "Puede instalar actualizaciones del servidor",
     "server_update_help": "Permite «Install server update» en el menú de la bandeja del agente: instala la actualización ofrecida de rDownloader y el servicio se reinicia. Sin esta opción, la entrada abre la página de actualizaciones en el navegador. La misma opción permite «Restart server» en el menú de la bandeja, que reinicia rDownloader.",
     "copy_service": "Copiar dirección del servidor",
@@ -615,7 +615,9 @@
     "pair_title": "Emparejar la extensión del navegador",
     "modal_title": "Emparejar la extensión del navegador",
     "modal_description": "El inicio de sesión en el hoster viene de tu navegador y solo la extensión puede entregarlo. Emparéjala aquí sin salir de la página.",
-    "done": "Listo"
+    "done": "Listo",
+    "queue_control": "Puede descargar directamente",
+    "queue_control_help": "Permite que «Descargar con rDownloader» y, si lo activas en la extensión, las descargas asumidas vayan directamente a la cola tras la comprobación. Sin esta opción esperan en el LinkGrabber."
   },
   "updates": {
     "eyebrow": "Nuevas versiones",

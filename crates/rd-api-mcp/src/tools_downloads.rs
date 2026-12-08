@@ -106,7 +106,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each."
+        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A hoster link takes its account at each start, not when it was added: the hoster's own account first, then the multihoster accounts in the account list's order; an account that hit its limit for that hoster (codes ending .limit_reached, .host_unavailable, .temporarily_unavailable, .host_unsupported) is skipped for that hoster until its wait ends, and a file that hit it moves to the next account at once without spending a retry; an account named by hand in add_download keeps it. A queued row with waiting_for_accounts {host, until} is held back because every account that covers its hoster is at its limit; it starts when the first is free again. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each."
     )]
     pub async fn list_downloads(
         &self,
@@ -145,14 +145,22 @@ impl RdMcpServer {
                 });
             }
             let host_waits = self.state.scheduler.host_waits().await;
+            let account_waits = self.state.scheduler.account_waits();
             let live = self.state.scheduler.live_connections();
             Ok(paginate(rows, params.limit, params.offset, |file| {
                 // The last dispatch pass's word, for a row that is still queued.
-                let waiting_for_host = (file.state == rd_core::DownloadState::Queued)
-                    .then(|| host_waits.get(&file.id).cloned())
-                    .flatten();
+                let queued = file.state == rd_core::DownloadState::Queued;
+                let waiting_for_host = queued.then(|| host_waits.get(&file.id).cloned()).flatten();
+                let waiting_for_accounts = queued
+                    .then(|| account_waits.get(&file.id))
+                    .flatten()
+                    .map(|wait| crate::params::AccountWaitItem {
+                        host: wait.host.clone(),
+                        until: wait.until,
+                    });
                 DownloadItem {
                     waiting_for_host,
+                    waiting_for_accounts,
                     connections: live.files.get(&file.id).copied(),
                     ..DownloadItem::from(file)
                 }
@@ -249,7 +257,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Remove whole packages including every file entry from the download list (1-500 ids). Finished files stay in the destination folder unless delete_files is set, which deletes every file of the packages from disk, finished and seeding ones included (extracted contents stay). delete_files is irreversible, so it asks first: a call with delete_files but without a `confirmation` code deletes nothing and answers with a question for the person and a code; call again with confirmed=true and that code only after the person agreed. A package that is still running, waiting, seeding or being post-processed is refused unless force is set, in which case its files are cancelled and their incomplete data deleted."
+        description = "Remove whole packages including every file entry from the download list (1-500 ids). Finished files stay in the destination folder unless delete_files is set, which deletes every file of the packages from disk, finished and seeding ones included; a file that never finished loses only what it wrote, and nothing outside the package's folder or another package's file goes (extracted contents stay). delete_files is irreversible, so it asks first: a call with delete_files but without a `confirmation` code deletes nothing and answers with a question for the person and a code; call again with confirmed=true and that code only after the person agreed. A package that is still running, waiting, seeding or being post-processed refuses the whole call before anything is removed, unless force is set, in which case its files are cancelled and their incomplete data deleted."
     )]
     pub async fn delete_packages(
         &self,

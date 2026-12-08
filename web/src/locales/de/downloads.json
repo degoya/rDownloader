@@ -202,7 +202,8 @@
     },
     "next_attempt": "Nächster Versuch um {time}",
     "waiting_for_host": "Wartet auf eine Verbindung zu {host}",
-    "connections_title": "{count} Verbindung arbeitet für diese Datei | {count} Verbindungen arbeiten für diese Datei"
+    "connections_title": "{count} Verbindung arbeitet für diese Datei | {count} Verbindungen arbeiten für diese Datei",
+    "waiting_for_accounts": "Alle Konten für {host} sind am Limit, weiter ab {time}"
   },
   "summary": {
     "eyebrow": "Warteschlangen-Status",

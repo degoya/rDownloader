@@ -241,9 +241,10 @@ step_push() {
 # repository as the branch ci/<version>, and the tag is only made once its CI run is green.
 #
 # The trade-off, deliberately accepted: while the branch exists the candidate is public before
-# it is a release. On green the branch is deleted at once. On red it stays, so the failed run
-# can be read next to its tree, and the next run removes it — the same version's branch is
-# replaced by the force push, any other ci/* branch is deleted before the new one is watched.
+# it is a release. The branch is deleted as soon as the wait ends, green or red: the public
+# repository keeps no branch but main (owner, 2026-12-07), and a failed run stays readable by its
+# id. What a chain that died during the wait left is deleted before the next one is watched, and
+# by branch-hygiene.yml.
 # The export, the wait and the deletion are scripts/lib/public-ci.sh, which scripts/public-ci.sh
 # shares for integration branches (RD-140-22). Outward, so only with --push, like `push` itself.
 #
@@ -304,7 +305,8 @@ step_public_ci() {
         rd_public_ci_dispatch_workflow "$branch" "$workflow" || return 1
     done
     rd_public_ci_wait "$branch" "$sha" workflow_dispatch \
-        || { echo "the tag is not made while the public CI is not green" >&2; return 1; }
+        || { rd_public_ci_delete "$branch" || true
+             echo "the tag is not made while the public CI is not green" >&2; return 1; }
     rd_record_ci "$ROOT" "$tree" ${RD_PUBLIC_CI_MISSING[@]+"${RD_PUBLIC_CI_MISSING[@]}"} \
         ${workflows[@]+"${workflows[@]}"}
     rd_public_ci_delete "$branch"

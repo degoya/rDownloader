@@ -1,8 +1,8 @@
 use crate::client::{ServiceRefusal, Submitted};
 
 use super::{
-    ClipboardState, HandOver, MAX_CLIPBOARD_BYTES, MAX_SUBMISSION_RETRY_TICKS, links_to_hand_over,
-    record_submission,
+    ClipboardState, HandOver, MAX_CLIPBOARD_BYTES, MAX_SUBMISSION_RETRY_TICKS, lacks_queue_control,
+    links_to_hand_over, record_submission,
 };
 
 /// The refusal the service really sends, as an `anyhow::Error` the loop would see.
@@ -319,4 +319,30 @@ fn a_handed_over_text_is_not_delivered_again_by_the_watcher() {
     state.accept(candidate.hash);
     assert!(state.watching(false));
     assert!(state.candidate(text).is_none());
+}
+
+/// "Hand over clipboard and download" (RD-1540-04) says the links went to be downloaded, and an
+/// agent paired without queue control is told to pair again rather than that the service failed.
+#[test]
+fn a_hand_over_to_download_says_so_and_names_a_missing_right() {
+    assert_eq!(
+        HandOver::Queued(2).message(),
+        "2 links from the clipboard handed over to download"
+    );
+    assert_eq!(
+        HandOver::Queued(1).message(),
+        "1 link from the clipboard handed over to download"
+    );
+    assert_eq!(
+        HandOver::NotAllowed.message(),
+        "Pair the agent again with queue control to download from the clipboard"
+    );
+    assert!(lacks_queue_control(&refusal(
+        403,
+        r#"{"error":"no","code":"auth.scope_insufficient","params":{"scope":"capture:queue"}}"#
+    )));
+    assert!(!lacks_queue_control(&refusal(
+        400,
+        r#"{"error":"nothing","code":"collector.no_links_found"}"#
+    )));
 }

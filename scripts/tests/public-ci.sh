@@ -4,7 +4,7 @@
 # that answers from files, the export a script that commits into a scratch clone whose origin is
 # a bare repository. What is tested is the flow — the platforms become ci.yml's JSON input, a
 # dispatched run is watched by its event and its push run skipped, green deletes the public
-# branch, red, a run that never appears and one past the ceiling keep it and fail, and a long
+# branch, and so do red, a run that never appears and one past the ceiling, which fail; a long
 # run is waited for past the start deadline — by its id once seen, through an empty list and a
 # failed look, its completion read twice (RD-1120-06); a green is recorded per platform, and a platform
 # already green for the tree is not dispatched again (RD-160-06), and with Linux and Windows green
@@ -243,7 +243,7 @@ expect_status "a red release workflow fails" 1
 expect_output "at once, naming it, while ci.yml still runs" \
     "the public CI is red: run E2E: failure (https://example.invalid/runs/13); the wait ends here"
 expect "after one look" "1" "$(grep -c "^run list" "$FAKE/gh.calls")"
-expect_true "the public branch is kept" 'remote_has ci/integration-1.4-w4'
+expect_true "the public branch is deleted all the same" '! remote_has ci/integration-1.4-w4'
 expect_true "and nothing is recorded" '[[ ! -s "$RECORD" ]]'
 
 # --- red, and a run that never finishes ----------------------------------------------------------
@@ -253,7 +253,7 @@ public_ci integration/1.4-w4 --platforms windows
 expect_status "a red run fails" 1
 expect_output "naming the run" "completed failure CI https://example.invalid/runs/3"
 expect_output "and how to read it" "scripts/ci-log.sh"
-expect_true "the public branch is kept for inspection" 'remote_has ci/integration-1.4-w4'
+expect_true "the public branch is deleted, red as well" '! remote_has ci/integration-1.4-w4'
 expect_true "and nothing is recorded" '[[ ! -s "$RECORD" ]]'
 
 echo "4 completed cancelled https://example.invalid/runs/4 CI" > "$FAKE/runs"
@@ -270,7 +270,7 @@ echo "6 in_progress - https://example.invalid/runs/6 CI" > "$FAKE/runs"
 RD_PUBLIC_CI_CEILING=0 public_ci integration/1.4-w4 --platforms windows
 expect_status "a run past the ceiling fails" 1
 expect_output "saying so" "did not finish within 0s"
-expect_true "the public branch is kept" 'remote_has ci/integration-1.4-w4'
+expect_true "the public branch is deleted" '! remote_has ci/integration-1.4-w4'
 
 # --- a job that fails while its run goes on: the wait ends there (RD-1100-13, RD-1270-10) --------
 echo "7 in_progress - https://example.invalid/runs/7 CI" > "$FAKE/runs"

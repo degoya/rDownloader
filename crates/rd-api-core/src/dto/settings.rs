@@ -649,6 +649,14 @@ pub struct SettingsResponse {
     #[serde(default)]
     pub account_traffic_overrides:
         std::collections::BTreeMap<rd_core::AccountId, rd_core::AccountTrafficAction>,
+    /// Per hoster, the accounts its links are offered to first, in order (RD-1540-03): the
+    /// hoster (`rapidgator.net`; lower case, without `www.`, an alias such as `rg.to` read as
+    /// its hoster) to account ids. An account the row leaves out follows in the account list's
+    /// order; the hoster's own account still comes first. An unknown account id or an empty
+    /// host is refused (`settings.host_order_account_unknown`, `settings.host_order_host_empty`);
+    /// a deleted account drops out of its rows.
+    #[serde(default)]
+    pub multihoster_host_order: std::collections::BTreeMap<String, Vec<rd_core::AccountId>>,
     /// Whether MCP tools may name a script: a package's, a category's, an automation's script
     /// action, the completion and the reconnect script (RD-1190-21). Off by default; changed
     /// in the web interface or the config only, never through a tool.

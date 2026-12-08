@@ -27,6 +27,7 @@ impl Database {
         writer::request(&self.writer, |reply| DownloadsCommand::CreateDownload {
             download,
             sources: Some(Box::new(sources)),
+            fixed_account: false,
             reply,
         })
         .await

@@ -63,6 +63,10 @@ restore_generated() {
 
 case "$command" in
 new)
+    if [[ "${branch,,}" == *claude* ]]; then
+        echo "no branch is named after Claude (owner, 2026-12-07): name $branch for its content" >&2
+        exit 2
+    fi
     cd "$MAIN"
     git worktree add -b "$branch" "$path" "$BASE"
     pnpm install --dir "$path/web" --frozen-lockfile

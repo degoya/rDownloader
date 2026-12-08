@@ -169,11 +169,23 @@ pub(super) async fn plan_transfer(
         return recorded(scheduler, file, size_mismatch(announced, offered)).await;
     }
     let total_bytes = probe_result.total_bytes.or(announced_size);
-    let transfer = scheduler.database.load_transfer(file.id).await?;
-    let committed = transfer
+    let mut transfer = scheduler.database.load_transfer(file.id).await?;
+    let mut committed = transfer
         .chunks
         .iter()
         .any(|chunk| chunk.committed > chunk.start);
+    // A file moved to another account since its bytes were written (RD-1540-01): the switch
+    // dropped the former address's validators, so only the size is compared, and a different
+    // size starts the file over on the new account instead of blocking it.
+    if scheduler.take_account_switch(file.id)
+        && committed
+        && validators_changed(&transfer, probe_result)
+    {
+        crate::failures::discard_partial_data(scheduler, file).await;
+        scheduler.database.reset_transfer(file.id).await?;
+        transfer = scheduler.database.load_transfer(file.id).await?;
+        committed = false;
+    }
     // Named causes, not a bare `Blocked`: these two must survive a storage release untouched.
     // Restarting a transfer whose ETag moved writes a different file's bytes over confirmed
     // ones, which is the whole reason it is stopped here.

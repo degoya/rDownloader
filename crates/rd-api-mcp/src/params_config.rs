@@ -189,6 +189,12 @@ pub(crate) struct IdParams {
     pub id: String,
 }
 
+/// Every account id once, in the new list order (RD-1540-02).
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct AccountOrderParams {
+    pub account_ids: Vec<String>,
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct CreateCategoryParams {
     pub name: String,

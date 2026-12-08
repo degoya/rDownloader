@@ -195,6 +195,8 @@ pub(crate) static COVERAGE: &[Capability] = &[
     // description.
     // RD-1480-11: `notification_language` the same way, named in list_notification_rules'
     // description.
+    // RD-1540-03: `multihoster_host_order` (the order per hoster) the same way, named in
+    // get_settings' description.
     covered(
         "The settings document",
         "Settings",
@@ -256,6 +258,11 @@ pub(crate) static COVERAGE: &[Capability] = &[
         "Provider accounts",
         "Settings > Accounts",
         &[any("/api/v1/accounts"), any("/api/v1/accounts/{id}")],
+    ),
+    covered(
+        "Order of the accounts (which multihoster gets a hoster's links first)",
+        "Settings > Accounts",
+        &[any("/api/v1/accounts/order")],
     ),
     covered(
         "The provider table",

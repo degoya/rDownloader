@@ -1247,7 +1247,8 @@
       "restart_server": "Redémarrer le serveur",
       "about": "À propos de rDownloader",
       "link": "Associer l’agent de capture",
-      "autostart": "Démarrer à l’ouverture de session"
+      "autostart": "Démarrer à l’ouverture de session",
+      "send_clipboard_enqueue": "Transmettre le presse-papiers et télécharger"
     },
     "report": {
       "title_unavailable": "Raccourcis indisponibles",
@@ -1441,5 +1442,13 @@
     "merged": "Les réglages ont été modifiés ailleurs. Les nouvelles valeurs sont affichées ici ; ce que vous n’avez pas encore enregistré est conservé.",
     "conflict": "Ces champs ont été modifiés ailleurs pendant que vous les modifiiez ici : {fields}. L’enregistrement remplace les valeurs de là-bas par les vôtres.",
     "take": "Reprendre les valeurs de là-bas"
+  },
+  "host_order": {
+    "title": "Ordre par hébergeur",
+    "description": "Pour un hébergeur couvert par plusieurs comptes, choisis quel compte reçoit ses liens en premier. Les comptes sans ligne suivent l’ordre de la liste des comptes ; le compte propre de l’hébergeur passe toujours avant.",
+    "empty": "Aucune ligne pour l’instant : tous les hébergeurs suivent l’ordre de la liste des comptes.",
+    "choose": "Choisir un hébergeur",
+    "add": "Ajouter une ligne",
+    "remove": "Retirer la ligne de {host}"
   }
 }

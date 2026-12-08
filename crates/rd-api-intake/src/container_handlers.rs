@@ -225,7 +225,7 @@ pub(crate) async fn import_content(
         crate::dlc_import::import_document(&intake, document, options).await?
     };
     if let Some(completed) = completed {
-        crate::container_enqueue::after_check(state.clone(), completed, &outcome.packages);
+        crate::container_enqueue::packages_after_check(state.clone(), completed, &outcome.packages);
     }
     Ok(ContainerImportResponse {
         format: format.as_str().to_owned(),

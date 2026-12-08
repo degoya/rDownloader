@@ -7,16 +7,6 @@ use super::*;
 /// so the check of a host that answers slowly at every step ends too.
 pub(super) const DIRECT_CHECK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// The claimed candidates of one job, sorted by the way each of them is checked.
-struct Routes {
-    by_account: HashMap<rd_core::AccountId, Vec<(LinkCandidate, bool)>>,
-    direct: Vec<LinkCandidate>,
-    unsupported: Vec<LinkCandidate>,
-    media: Vec<LinkCandidate>,
-    gallery: Vec<LinkCandidate>,
-    remote: Vec<LinkCandidate>,
-}
-
 impl LinkCheckService {
     pub(super) async fn process(&self, job: CheckJob) -> Result<()> {
         let (ids, batch_id) = match job {
@@ -56,9 +46,9 @@ impl LinkCheckService {
             .filter(|account| account.enabled)
             .collect();
         let resolvers = self.inner.scheduler.resolvers();
-        let mut catalogues = Vec::with_capacity(accounts.len());
+        // Fetched here so the choice below finds every catalogue cached (RD-1540-01).
         for account in &accounts {
-            catalogues.push((account.id, hosters::catalogue(&resolvers, account.id).await));
+            hosters::catalogue(&resolvers, account.id).await;
         }
         // Which provider's cache holds what, asked before any link is checked and merged into
         // each result as it is written (RD-130-11).
@@ -68,7 +58,8 @@ impl LinkCheckService {
             }
             None => HashMap::new(),
         };
-        let routes = route(claimed, &accounts, &catalogues);
+        let routes = account_routes::route(claimed, &accounts, &self.inner.scheduler);
+        self.record_held(routes.held).await;
         self.check_by_account(routes.by_account, &accounts, &hints)
             .await;
         self.check_direct(routes.direct, &guards).await?;
@@ -140,45 +131,6 @@ impl LinkCheckService {
             admitted.push(candidate);
         }
         Ok((admitted, guards))
-    }
-
-    /// Checks every hoster link through the account it was routed to.
-    async fn check_by_account(
-        &self,
-        by_account: HashMap<rd_core::AccountId, Vec<(LinkCandidate, bool)>>,
-        accounts: &[Account],
-        hints: &HashMap<CandidateId, link_check_cache::CacheHint>,
-    ) {
-        for (account, candidates) in by_account {
-            let checked_by = accounts
-                .iter()
-                .find(|known| known.id == account)
-                .map(|known| known.provider.to_ascii_lowercase());
-            let urls: Vec<url::Url> = candidates.iter().map(|(c, _)| c.url.clone()).collect();
-            match self.inner.scheduler.resolvers().check(account, urls).await {
-                Ok(results) => {
-                    for (candidate, own_account) in candidates {
-                        let result = results.iter().find(|r| r.url == candidate.url).cloned();
-                        let message = provider_message(result.as_ref(), own_account);
-                        self.record_with_cache(
-                            &candidate,
-                            result,
-                            message,
-                            hints.get(&candidate.id),
-                            checked_by.as_deref(),
-                        )
-                        .await;
-                    }
-                }
-                Err(failure) => {
-                    // The whole batch failed: the failure already carries its own code, and
-                    // flattening it to prose here would throw that away.
-                    for (candidate, _) in candidates {
-                        self.record(&candidate, None, Some((&failure).into())).await;
-                    }
-                }
-            }
-        }
     }
 
     /// Probes the direct links, four at a time, and reroutes the ones that turn out to be a
@@ -358,78 +310,5 @@ impl LinkCheckService {
                 tracing::warn!(candidate_id = %candidate.id, %problem, "could not store link check");
             }
         }
-    }
-}
-
-/// Sorts the claimed candidates by the way each of them is checked.
-fn route(
-    claimed: Vec<LinkCandidate>,
-    accounts: &[Account],
-    catalogues: &[(rd_core::AccountId, Vec<String>)],
-) -> Routes {
-    // The candidate travels with whether *its own* hoster has an account, because that is
-    // what an inconclusive answer has to be read against: a check that ran through a
-    // covering multihoster, or through no account of this hoster at all, is inconclusive
-    // for a reason the reader can do something about (RD-109-43).
-    let mut by_account: HashMap<rd_core::AccountId, Vec<(LinkCandidate, bool)>> = HashMap::new();
-    let mut direct = Vec::new();
-    let mut unsupported = Vec::new();
-    let mut media = Vec::new();
-    let mut gallery = Vec::new();
-    let mut remote = Vec::new();
-    for candidate in claimed {
-        let provider = candidate.provider.as_deref().unwrap_or("direct_http");
-        if provider == rd_core::MEDIA_PROVIDER {
-            media.push(candidate);
-            continue;
-        }
-        if matches!(
-            provider,
-            rd_core::FTP_PROVIDER
-                | rd_core::SFTP_PROVIDER
-                | rd_core::WEBDAV_PROVIDER
-                | rd_core::OBJECT_STORAGE_PROVIDER
-        ) {
-            remote.push(candidate);
-            continue;
-        }
-        if provider == rd_core::GALLERY_PROVIDER
-            || provider == rd_core::TORRENT_PROVIDER
-            // An NZB is fetched and parsed at enqueue time, not probed here: reading it
-            // twice would double the load on an indexer for no new information.
-            || provider == rd_core::NZB_PROVIDER
-            // A live manifest was already probed and classified by an earlier check;
-            // re-opening the stream would only tell us what we know (RD-080-06).
-            || provider == rd_core::RECORD_PROVIDER
-        {
-            gallery.push(candidate);
-            continue;
-        }
-        let own_account = accounts
-            .iter()
-            .find(|account| account.provider.eq_ignore_ascii_case(provider))
-            .map(|account| account.id);
-        let covering_account = catalogues
-            .iter()
-            .find(|(_, hosters)| hosters::supports(hosters, &candidate.url))
-            .map(|(id, _)| *id);
-        if let Some(account) = own_account.or(covering_account) {
-            by_account
-                .entry(account)
-                .or_default()
-                .push((candidate, own_account.is_some()));
-        } else if provider == "direct_http" {
-            direct.push(candidate);
-        } else {
-            unsupported.push(candidate);
-        }
-    }
-    Routes {
-        by_account,
-        direct,
-        unsupported,
-        media,
-        gallery,
-        remote,
     }
 }

@@ -20,6 +20,8 @@ const METRICS: Requirement = Requirement::Scope(Scope::Metrics);
 pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/accounts", Method::GET, SECRETS),
     entry("/api/v1/accounts", Method::POST, SECRETS),
+    // The order multihosters are offered a link in (RD-1540-02), at the accounts' own price.
+    entry("/api/v1/accounts/order", Method::PUT, SECRETS),
     entry("/api/v1/accounts/{id}", Method::DELETE, SECRETS),
     entry("/api/v1/accounts/{id}", Method::GET, SECRETS),
     entry("/api/v1/accounts/{id}", Method::PUT, SECRETS),

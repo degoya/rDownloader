@@ -10,10 +10,10 @@ use url::Url;
 use crate::{
     ApiError, AppState,
     dto::{
-        CreateDownloadRequest, DownloadBulkAction, DownloadBulkRequest, DownloadBulkResponse,
-        DownloadExtractRequest, DownloadHostWait, DownloadProgressEntry, DownloadRateEntry,
-        DownloadRatesResponse, DownloadRenameRequest, DownloadSummaryResponse, MessageResponse,
-        PageQuery, StorageSpace, UsenetServerConnections,
+        CreateDownloadRequest, DownloadAccountWait, DownloadBulkAction, DownloadBulkRequest,
+        DownloadBulkResponse, DownloadExtractRequest, DownloadHostWait, DownloadProgressEntry,
+        DownloadRateEntry, DownloadRatesResponse, DownloadRenameRequest, DownloadSummaryResponse,
+        MessageResponse, PageQuery, StorageSpace, UsenetServerConnections,
     },
     error_codes::parse_id,
 };

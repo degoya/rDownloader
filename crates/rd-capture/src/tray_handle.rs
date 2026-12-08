@@ -60,6 +60,9 @@ pub(super) struct TrayHandle {
     /// now" (RD-1180-03); always in the menu, before "Quit".
     clipboard_watch: CheckMenuItem,
     send_clipboard: MenuItem,
+    /// "Hand over clipboard and download" (RD-1540-04), under it: enabled with it; an agent
+    /// paired without queue control is told so by the notification.
+    send_clipboard_enqueue: MenuItem,
     /// "Pause while gaming" (RD-1240-23), after the clipboard entries; its label, check mark and
     /// whether it can be chosen are `tray_state`'s.
     game_mode: CheckMenuItem,
@@ -214,6 +217,7 @@ impl TrayHandle {
             MenuEntry::PairHint => self.pair_hint.id(),
             MenuEntry::ClipboardWatch => self.clipboard_watch.id(),
             MenuEntry::SendClipboard => self.send_clipboard.id(),
+            MenuEntry::SendClipboardEnqueue => self.send_clipboard_enqueue.id(),
             MenuEntry::GameMode => self.game_mode.id(),
             MenuEntry::Autostart => self.autostart.id(),
             MenuEntry::ServerUpdate => self.server_update.id(),
@@ -255,6 +259,7 @@ impl TrayHandle {
         self.link_item.set_text(entry.label);
         self.clipboard_watch.set_enabled(entry.linked);
         self.send_clipboard.set_enabled(entry.linked);
+        self.send_clipboard_enqueue.set_enabled(entry.linked);
     }
 
     /// Writes every entry's shortcut beside it (RD-1180-03).
@@ -271,6 +276,9 @@ impl TrayHandle {
                 CaptureCommand::PauseHour => self.pause_hour.set_accelerator(accelerator),
                 CaptureCommand::ClipboardWatch => self.clipboard_watch.set_accelerator(accelerator),
                 CaptureCommand::SendClipboard => self.send_clipboard.set_accelerator(accelerator),
+                CaptureCommand::SendClipboardEnqueue => {
+                    self.send_clipboard_enqueue.set_accelerator(accelerator)
+                }
                 CaptureCommand::GameMode => self.game_mode.set_accelerator(accelerator),
                 CaptureCommand::InstallServerUpdate => {
                     self.server_update.set_accelerator(accelerator)
@@ -322,6 +330,11 @@ impl TrayHandle {
             None,
         );
         let send_clipboard = MenuItem::new("Hand over clipboard now", surface.link.linked, None);
+        let send_clipboard_enqueue = MenuItem::new(
+            "Hand over clipboard and download",
+            surface.link.linked,
+            None,
+        );
         let game_mode = CheckMenuItem::new(
             surface.game_mode.label,
             surface.game_mode.enabled(),
@@ -339,6 +352,7 @@ impl TrayHandle {
         menu.append(&PredefinedMenuItem::separator())?;
         menu.append(&clipboard_watch)?;
         menu.append(&send_clipboard)?;
+        menu.append(&send_clipboard_enqueue)?;
         menu.append(&game_mode)?;
         // Hidden beside the service, for the whole run: how the agent is installed does not
         // change while it runs.
@@ -384,6 +398,7 @@ impl TrayHandle {
             queue_separator: PredefinedMenuItem::separator(),
             clipboard_watch,
             send_clipboard,
+            send_clipboard_enqueue,
             game_mode,
             autostart,
             server_update: MenuItem::new("Install server update", true, None),

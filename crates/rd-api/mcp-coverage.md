@@ -14,7 +14,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 
 <!-- BEGIN generated: scripts/mcp-coverage.sh -->
 
-**119 capabilities, 90 covered by a tool, 29 deliberately out (16 of them on the owner's line of 2026-09-23).** 525 REST operations, 268 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
+**120 capabilities, 91 covered by a tool, 29 deliberately out (16 of them on the owner's line of 2026-09-23).** 526 REST operations, 271 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
 
 ### Covered
 
@@ -32,6 +32,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | Storage roots | Settings > Storage | 5 | `create_storage_root`, `delete_storage_root`, `list_configuration`, `update_storage_root` |
 | Watched folders | Settings > Intake | 5 | `create_hotfolder`, `delete_hotfolder`, `list_hotfolders`, `update_hotfolder` |
 | Provider accounts | Settings > Accounts | 5 | `create_account`, `delete_account`, `list_configuration`, `update_account` |
+| Order of the accounts (which multihoster gets a hoster's links first) | Settings > Accounts | 1 | `set_account_order` |
 | The provider table | Settings > Accounts | 1 | `list_configuration` |
 | Proxy profiles | Settings > Network | 5 | `create_proxy_profile`, `delete_proxy_profile`, `list_configuration`, `update_proxy_profile` |
 | Usenet servers | Settings > Usenet | 5 | `create_usenet_server`, `delete_usenet_server`, `list_usenet_servers`, `update_usenet_server` |
@@ -76,7 +77,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | Storage history, reuse and the content index | Settings > Storage | 4 | `check_content_index`, `get_link_support`, `get_storage_reuse`, `list_storage_operations` |
 | Clearing the storage history and the content index | Settings > Storage | 2 | `clear_content_index`, `clear_storage_operations` |
 | Download history: search, add again, clear | History | 4 | `clear_download_history`, `list_download_history`, `readd_history_entry` |
-| About rDownloader | Settings > About | 3 | `get_about` |
+| About rDownloader | Settings > About | 3 | `describe_tools`, `get_about`, `run_code` |
 | Application updates | Settings > System | 2 | `check_for_updates`, `get_update_status` |
 | A pending restart and restarting the service | Settings > System | 2 | `get_restart_status`, `restart_service` |
 | Writing a site rule | Settings > Site rules | 5 | `create_site_rule`, `delete_site_rule`, `restore_site_rule_examples`, `test_site_rule`, `update_site_rule` |

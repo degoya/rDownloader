@@ -151,4 +151,18 @@ describe('transfers store: rates and remaining time from the server', () => {
     await store.refresh()
     expect(store.downloadHostWaits).toEqual({})
   })
+
+  /** RD-1540-01: the queued files every account of their hoster is held for, and until when. */
+  it('takes the files waiting for an account of their hoster and drops them once none waits', async () => {
+    const rates = { bytes_per_second: 0, transferring_remaining_bytes: null, eta_seconds: null, downloads: [] }
+    const until = '2026-12-08T12:00:00Z'
+    serve([file('b', 'queued', '0', null)], { ...rates, waiting_for_accounts: [{ id: 'b', host: 'rapidgator.net', until }] })
+    const store = useTransfersStore()
+    await store.refresh()
+    expect(store.downloadAccountWaits).toEqual({ b: { host: 'rapidgator.net', until } })
+
+    serve([file('b', 'queued', '0', null)], { ...rates, waiting_for_accounts: [] })
+    await store.refresh()
+    expect(store.downloadAccountWaits).toEqual({})
+  })
 })

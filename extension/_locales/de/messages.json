@@ -9,13 +9,22 @@
     "message": "de"
   },
   "menuLink": {
-    "message": "Mit rDownloader laden"
+    "message": "Link an rDownloader senden"
   },
   "menuPage": {
-    "message": "Diese Seite mit rDownloader laden"
+    "message": "Diese Seite an rDownloader senden"
   },
   "menuSelection": {
     "message": "Markierte Links an rDownloader senden"
+  },
+  "menuLinkDownload": {
+    "message": "Mit rDownloader herunterladen"
+  },
+  "menuPageDownload": {
+    "message": "Diese Seite mit rDownloader herunterladen"
+  },
+  "menuSelectionDownload": {
+    "message": "Markierte Links mit rDownloader herunterladen"
   },
   "optionsTitle": {
     "message": "rDownloader-Verbindung"
@@ -68,6 +77,15 @@
   "sentLinksOne": {
     "message": "$1 Link an den LinkGrabber gesendet."
   },
+  "sentLinksQueued": {
+    "message": "$1 Links zum Herunterladen gesendet; was eine Prüfung braucht, wartet im LinkGrabber."
+  },
+  "sentLinksQueuedOne": {
+    "message": "$1 Link zum Herunterladen gesendet; braucht er eine Prüfung, wartet er im LinkGrabber."
+  },
+  "sentQueueRefused": {
+    "message": "In den LinkGrabber gesendet: Diese Kopplung darf nicht direkt herunterladen. Kopple die Erweiterung neu mit „Darf direkt herunterladen“, um es zu erlauben."
+  },
   "pickWaiting": {
     "message": "Eine Seite listet $1 Releases; wähle sie im LinkGrabber von rDownloader aus."
   },
@@ -104,6 +122,12 @@
   "interceptSent": {
     "message": "Download an rDownloader übergeben."
   },
+  "interceptQueued": {
+    "message": "Download an rDownloader übergeben; er startet nach der Prüfung."
+  },
+  "interceptQueueRefused": {
+    "message": "Download an den LinkGrabber von rDownloader übergeben: Diese Kopplung darf nicht direkt herunterladen."
+  },
   "interceptFailed": {
     "message": "Übergabe fehlgeschlagen, der Browser lädt weiter: $1"
   },
@@ -124,6 +148,12 @@
   },
   "optionsInterceptHint": {
     "message": "Im Browser gestartete Downloads werden angehalten und an rDownloader übergeben. Erfordert ein Capture-Token."
+  },
+  "optionsInterceptEnqueue": {
+    "message": "Übernommene Downloads sofort herunterladen"
+  },
+  "optionsInterceptEnqueueHint": {
+    "message": "Ein aus dem Browser übernommener Download kommt nach der Prüfung direkt in die Warteschlange, statt im LinkGrabber zu warten. Braucht eine Kopplung mit „Darf direkt herunterladen“."
   },
   "optionsInterceptMode": {
     "message": "Welche Downloads"

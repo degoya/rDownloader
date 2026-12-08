@@ -1355,7 +1355,15 @@
     "request.idempotency_key_invalid": "L’Idempotency-Key doit comporter de 1 à {max} caractères ASCII visibles",
     "request.idempotency_key_reused": "Cette Idempotency-Key a déjà été utilisée pour une autre requête",
     "settings.document_changed": "Les réglages ont été modifiés ailleurs entre-temps. Rien n’a été enregistré : rechargez-les.",
-    "torrent.upnp_no_ca_store": "UPnP est activé mais a été ignoré : ce système n’a pas de certificats d’autorité (CA), et la bibliothèque UPnP ne peut pas démarrer sans eux. Redirigez le port manuellement sur le routeur."
+    "torrent.upnp_no_ca_store": "UPnP est activé mais a été ignoré : ce système n’a pas de certificats d’autorité (CA), et la bibliothèque UPnP ne peut pas démarrer sans eux. Redirigez le port manuellement sur le routeur.",
+    "collector.check_accounts_held": "Tous les comptes de cet hébergeur ont atteint leur limite ; le lien n’a pas été vérifié",
+    "account.order_unknown": "L’ordre contient un compte qui n’existe pas.",
+    "account.order_incomplete": "L’ordre doit contenir chaque compte exactement une fois.",
+    "settings.host_order_account_unknown": "L’ordre pour {host} contient un compte qui n’existe pas.",
+    "settings.host_order_host_empty": "Une ligne de l’ordre par hébergeur n’indique aucun hébergeur.",
+    "mcp.code_mode_read_only": "Un programme (MCP Code Mode) n’atteint que les outils qui lisent ; appelle cet outil directement",
+    "mcp.code_mode_limit": "Le programme (MCP Code Mode) a été arrêté à sa limite de {limit} ({max})",
+    "mcp.code_mode_error": "Le programme (MCP Code Mode) a échoué : une erreur de syntaxe ou une exception qu’il n’a pas interceptée"
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

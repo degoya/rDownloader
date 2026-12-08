@@ -133,6 +133,8 @@ impl SchedulerHandle {
         // being listed as waiting for its host, and a held queue lists none.
         let mut host_waits = HashMap::new();
         let result = if self.dispatch_held().await {
+            // A held queue holds no file back for its accounts either.
+            self.settle_account_waits(HashMap::new());
             Ok(())
         } else {
             self.dispatch_pass(Timestamp::now(), &mut host_waits).await
@@ -153,6 +155,20 @@ impl SchedulerHandle {
         &self,
         now: Timestamp,
         host_waits: &mut HashMap<DownloadId, String>,
+    ) -> Result<()> {
+        // Rebuilt by every pass like the host waits (RD-1540-01): `account_route.rs`.
+        let mut routes = crate::account_route::RoutePass::default();
+        let result = self.dispatch_files(now, host_waits, &mut routes).await;
+        self.settle_account_waits(routes.waits);
+        result
+    }
+
+    /// The pass itself; `routes` gathers what the account choice read and held back.
+    async fn dispatch_files(
+        &self,
+        now: Timestamp,
+        host_waits: &mut HashMap<DownloadId, String>,
+        routes: &mut crate::account_route::RoutePass,
     ) -> Result<()> {
         let active_limit = self.active_limit().await;
         // Only the rows that can start, through the state index: an idle queue of finished
@@ -190,7 +206,7 @@ impl SchedulerHandle {
                 not_due.contains(&file.package_id) || gate.holds(file)
             })
             .await;
-        for file in files {
+        for mut file in files {
             if let Some(order) = order.as_mut() {
                 order.look_at(&file);
             }
@@ -210,6 +226,10 @@ impl SchedulerHandle {
             if order.as_ref().is_some_and(|order| !order.admits(&file))
                 && self.takes_a_counted_place(file.kind)
             {
+                continue;
+            }
+            // The account it starts on, or none free for its hoster (RD-1540-01).
+            if !self.route_account(&mut file, now, routes).await? {
                 continue;
             }
             if !self

@@ -347,7 +347,7 @@ async fn relay(
             () = until.cancelled() => return,
             Some(request) = inbox.queue.recv() => { let _ = to.queue.send(request); }
             Some(request) = inbox.settings.recv() => { let _ = to.settings.send(request); }
-            Some(()) = inbox.hand_over.recv() => { let _ = to.hand_over.send(()); }
+            Some(delivery) = inbox.hand_over.recv() => { let _ = to.hand_over.send(delivery); }
             Some(request) = inbox.self_update.recv() => { let _ = to.self_update.send(request); }
             Some(request) = inbox.server_update.recv() => { let _ = to.server_update.send(request); }
         }

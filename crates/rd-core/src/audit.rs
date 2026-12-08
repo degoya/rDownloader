@@ -179,11 +179,13 @@ pub enum AuditAction {
     /// Old copies before updates and migrations and compiled plugin code nothing uses were
     /// removed from the data directory (RD-1240-34); the details say how much of each.
     SystemCleanup,
+    /// A Code Mode program ran, or made one inner call (RD-1540-07); `step` says which.
+    McpCode,
 }
 
 impl AuditAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 61] = [
         Self::LoginSucceeded,
         Self::LoginFailed,
         Self::Logout,
@@ -244,6 +246,7 @@ impl AuditAction {
         Self::RemoteCredentialChanged,
         Self::SiteRulesCleared,
         Self::SystemCleanup,
+        Self::McpCode,
     ];
 
     /// The stored word, which is also the filter value and the translation key suffix.
@@ -310,6 +313,7 @@ impl AuditAction {
             Self::RemoteCredentialChanged => "remote_credential_changed",
             Self::SiteRulesCleared => "site_rules_cleared",
             Self::SystemCleanup => "system_cleanup",
+            Self::McpCode => "mcp_code",
         }
     }
 

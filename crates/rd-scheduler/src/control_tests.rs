@@ -11,7 +11,7 @@ pub(super) async fn paused_package(directory: &Path) -> (SchedulerHandle, Downlo
 }
 
 /// [`paused_package`] with one file of `kind`.
-async fn paused_package_of(
+pub(super) async fn paused_package_of(
     directory: &Path,
     kind: rd_core::DownloadKind,
 ) -> (SchedulerHandle, DownloadFile, PathBuf) {
@@ -97,6 +97,18 @@ async fn set_destination(
         )
         .await
         .expect("category change");
+}
+
+/// Finishes the row in a settled package (a move waits for post-processing), RD-1540-05.
+async fn finish(scheduler: &SchedulerHandle, file: &DownloadFile) {
+    use DownloadState::{Completed, Downloading, Verifying};
+    let (database, settled) = (&scheduler.database, rd_core::PackageState::Completed);
+    for state in [Downloading, Verifying, Completed] {
+        let transition = database.transition_download(file.id, state).await;
+        transition.expect("finished");
+    }
+    let package = database.set_package_state(file.package_id, settled, None, None, None);
+    package.await.expect("package settled");
 }
 
 #[tokio::test]
@@ -225,6 +237,7 @@ async fn everything_in_a_package_folder_moves_with_the_package() {
 async fn a_row_that_still_points_at_the_category_root_keeps_the_category_folder() {
     let temporary = tempfile::tempdir().expect("temporary directory");
     let (scheduler, file, _) = paused_package(temporary.path()).await;
+    finish(&scheduler, &file).await;
     // The shape of a package written before the category change built a folder per package:
     // its destination *is* the category directory, shared with everything else in it.
     let category = temporary.path().join("storage");
@@ -468,35 +481,22 @@ async fn a_reset_discards_only_its_own_scratch_files() {
 
 #[tokio::test]
 async fn a_reset_keeps_the_finished_file_unless_it_is_asked_to_delete_it() {
-    let temporary = tempfile::tempdir().expect("temporary directory");
-    let (scheduler, file, destination) = paused_package(temporary.path()).await;
-    tokio::fs::create_dir_all(&destination)
-        .await
-        .expect("destination");
-    let payload = destination.join(&file.file_name);
-    tokio::fs::write(&payload, b"payload")
-        .await
-        .expect("payload");
-
-    scheduler.reset(file.id, false).await.expect("reset");
-    assert!(
-        payload.exists(),
-        "a reset does not destroy the only copy by default"
-    );
-
-    // The first reset queued the job again, so the supervisor may already have started it:
-    // it is paused, and the second reset waits until its worker has let go.
-    scheduler.pause(file.id).await.expect("pause");
-    let mut attempts = 0;
-    while let Err(error) = scheduler.reset(file.id, true).await {
-        attempts += 1;
-        assert!(attempts < 200, "the paused job never let go: {error:#}");
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    // A fresh package each: a reset row is queued again and no longer owns the file.
+    for delete in [false, true] {
+        let temporary = tempfile::tempdir().expect("temporary directory");
+        let (scheduler, file, destination) = paused_package(temporary.path()).await;
+        tokio::fs::create_dir_all(&destination)
+            .await
+            .expect("destination");
+        let payload = destination.join(&file.file_name);
+        tokio::fs::write(&payload, b"payload")
+            .await
+            .expect("payload");
+        finish(&scheduler, &file).await;
+        scheduler.reset(file.id, delete).await.expect("reset");
+        // Kept by default, the only copy; removed when that is what was asked for.
+        assert_eq!(payload.exists(), !delete, "delete_completed_files {delete}");
     }
-    assert!(
-        !payload.exists(),
-        "and removes it when that is what was asked for"
-    );
 }
 
 /// "Clear the entire list" with its box ticked (RD-180-21): what the stopped job wrote goes,

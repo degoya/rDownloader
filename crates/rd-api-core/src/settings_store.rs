@@ -55,6 +55,7 @@ pub fn runtime_settings(settings: &SettingsResponse) -> rd_scheduler::RuntimeSet
         disabled_kinds: service_switches(settings).disabled_kinds(),
         account_traffic_action: settings.account_traffic_action,
         account_traffic_overrides: settings.account_traffic_overrides.clone(),
+        multihoster_host_order: settings.multihoster_host_order.clone(),
     }
 }
 

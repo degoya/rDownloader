@@ -211,6 +211,8 @@ impl PickDelivery for CollectorDelivery {
             package_name,
             password: None,
             links: Vec::new(),
+            enqueue: false,
+            start_paused: false,
         };
         crate::collector_handlers::collector_intake_crawled(&self.state, request, links)
             .await

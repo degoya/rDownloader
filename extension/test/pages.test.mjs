@@ -43,13 +43,16 @@ for (const target of ['firefox', 'chrome']) {
       page.type('intercept-mode', 'only', 'change')
       page.type('intercept-types', '*.DLC nzb')
       page.byId('click-and-load').checked = false
+      // Off until switched on (RD-1540-04); the page stores what is ticked.
+      assert.equal(page.byId('intercept-enqueue').checked, false)
+      page.byId('intercept-enqueue').checked = true
       page.click(page.byId('save'))
       assert.equal(browser.prompts.length, 1, 'the prompt is there before the click handler returned')
       await settle()
       assert.deepEqual(page.status(), [text('saved'), 'ok'])
       assert.deepEqual(
         { ...browser.stored },
-        { server: saved, token: 'abc', interceptDownloads: true, interceptMode: 'only', interceptTypes: ['.dlc', '.nzb'], clickAndLoad: false }
+        { server: saved, token: 'abc', interceptDownloads: true, interceptMode: 'only', interceptTypes: ['.dlc', '.nzb'], interceptEnqueue: true, clickAndLoad: false }
       )
       assert.equal(page.byId('server').value, saved)
       assert.equal(page.byId('intercept-types').value, '.dlc .nzb')

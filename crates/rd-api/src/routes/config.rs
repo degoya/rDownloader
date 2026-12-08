@@ -80,6 +80,10 @@ fn configuration_routes() -> Router<AppState> {
             get(config_handlers::list_accounts).post(config_handlers::create_account),
         )
         .route(
+            "/api/v1/accounts/order",
+            axum::routing::put(config_handlers::set_account_order),
+        )
+        .route(
             "/api/v1/accounts/{id}",
             get(rd_api_admin::single_reads::get_account)
                 .put(config_handlers::update_account)
@@ -271,6 +275,7 @@ fn setup_and_backup_routes() -> Router<AppState> {
     config_handlers::delete_hotfolder,
     config_handlers::list_accounts,
     config_handlers::create_account,
+    config_handlers::set_account_order,
     config_handlers::update_account,
     config_handlers::delete_account,
     config_handlers::test_account,

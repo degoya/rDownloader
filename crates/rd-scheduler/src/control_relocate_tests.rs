@@ -201,3 +201,102 @@ async fn a_package_without_a_move_does_not_wait_for_another_move() {
     .expect("answered without the lock")
     .expect("nothing to move");
 }
+
+/// A file of one package, as the LinkGrabber hands it over.
+fn file_spec(name: &str) -> crate::FileSpec {
+    crate::FileSpec {
+        source: format!("https://example.invalid/{name}")
+            .parse()
+            .expect("url"),
+        file_name: name.to_owned(),
+        size: None,
+        account_id: None,
+        proxy_profile_id: None,
+        auth_profile: rd_core::AuthProfileSelection::Auto,
+        kind: rd_core::DownloadKind::Http,
+        media: None,
+        remote_credential_id: None,
+        replay: None,
+        mirror_group: None,
+        skipped: false,
+        enrichment: Vec::new(),
+        secret_fragment: None,
+        source_set: None,
+    }
+}
+
+/// RD-1540-05: two packages of one name share their folder. The second one's `file.bin` was
+/// skipped by the collision rule, because the first one's is there; its `own.bin` finished. Its
+/// category move carries `own.bin` over and leaves the first package's `file.bin` where it is.
+#[tokio::test]
+async fn a_category_move_carries_only_the_packages_own_finished_files() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let (scheduler, first, old) = paused_package(temporary.path()).await;
+    complete(&scheduler, &first).await;
+    let (_package, files) = scheduler
+        .enqueue_package(
+            crate::PackageSpec {
+                name: "Example Package".to_owned(),
+                destination: temporary.path().join("storage"),
+                category_id: None,
+                priority: rd_core::DownloadPriority::default(),
+                password: None,
+                start_paused: true,
+                postprocess_level: None,
+                script: None,
+                enrichment: Vec::new(),
+            },
+            vec![file_spec("file.bin"), file_spec("own.bin")],
+        )
+        .await
+        .expect("enqueue");
+    let [skipped, own] = files.as_slice() else {
+        panic!("two files");
+    };
+    assert_eq!(skipped.package_id, own.package_id);
+    scheduler
+        .database
+        .transition_download(skipped.id, DownloadState::Downloading)
+        .await
+        .expect("downloading");
+    scheduler
+        .database
+        .record_failure(
+            skipped.id,
+            rd_core::Failure::coded(
+                rd_core::FailureKind::Permanent,
+                rd_core::CODE_COLLISION_SKIPPED,
+                "the file name is taken and the collision policy is skip".to_owned(),
+            ),
+            None,
+        )
+        .await
+        .expect("skipped");
+    complete(&scheduler, own).await;
+    set_state(&scheduler, own, PackageState::Failed).await;
+    tokio::fs::create_dir_all(&old).await.expect("old folder");
+    tokio::fs::write(old.join("file.bin"), b"the first package's")
+        .await
+        .expect("first payload");
+    tokio::fs::write(old.join("own.bin"), b"the second package's")
+        .await
+        .expect("own payload");
+
+    let new = temporary.path().join("updates").join("Example Package");
+    move_to(&scheduler, own, &new).await;
+
+    assert!(
+        new.join("own.bin").exists(),
+        "the finished file stayed behind"
+    );
+    assert_eq!(
+        tokio::fs::read(old.join("file.bin"))
+            .await
+            .expect("the first package's file stayed"),
+        b"the first package's"
+    );
+    assert!(
+        !new.join("file.bin").exists(),
+        "the stranger's file was carried over"
+    );
+}

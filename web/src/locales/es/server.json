@@ -1355,7 +1355,15 @@
     "request.idempotency_key_invalid": "La Idempotency-Key debe tener de 1 a {max} caracteres ASCII visibles",
     "request.idempotency_key_reused": "Esta Idempotency-Key ya se usó para otra solicitud",
     "settings.document_changed": "Los ajustes se han modificado entretanto en otro lugar. No se ha guardado nada: vuelve a cargarlos.",
-    "torrent.upnp_no_ca_store": "UPnP está activado, pero se omitió: este sistema no tiene certificados de CA y la biblioteca UPnP no puede iniciarse sin ellos. Redirige el puerto en el router manualmente."
+    "torrent.upnp_no_ca_store": "UPnP está activado, pero se omitió: este sistema no tiene certificados de CA y la biblioteca UPnP no puede iniciarse sin ellos. Redirige el puerto en el router manualmente.",
+    "collector.check_accounts_held": "Todas las cuentas de este hoster han alcanzado su límite; el enlace no se ha comprobado",
+    "account.order_unknown": "El orden incluye una cuenta que no existe.",
+    "account.order_incomplete": "El orden debe incluir cada cuenta exactamente una vez.",
+    "settings.host_order_account_unknown": "El orden de {host} incluye una cuenta que no existe.",
+    "settings.host_order_host_empty": "Una fila del orden por hoster no indica ningún hoster.",
+    "mcp.code_mode_read_only": "Un programa (MCP Code Mode) solo llega a herramientas que leen; llama a esta herramienta directamente",
+    "mcp.code_mode_limit": "El programa (MCP Code Mode) se detuvo en su límite de {limit} ({max})",
+    "mcp.code_mode_error": "El programa (MCP Code Mode) ha fallado: un error de sintaxis o una excepción que no capturó"
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

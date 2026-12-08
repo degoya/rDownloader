@@ -12,6 +12,7 @@ import AccountHosters from '@/components/settings/AccountHosters.vue'
 import AccountSignInFlow from '@/components/settings/AccountSignInFlow.vue'
 import { signsInWithCode, useAccountForm } from '@/composables/useAccountForm'
 import { useAccountHosters } from '@/composables/useAccountHosters'
+import { useAccountOrder } from '@/composables/useAccountOrder'
 import { useAccountRowActions } from '@/composables/useAccountRowActions'
 import { useAccountTests } from '@/composables/useAccountTests'
 import { isOpenFlow, useAuthFlows } from '@/composables/useAuthFlows'
@@ -97,6 +98,8 @@ const {
 const { togglingAccountId, deletingAccountId, setAccountEnabled, deleteAccount } = useAccountRowActions({
   accounts, error, message, editingAccountId, clearTestResult, resetAccountForm
 })
+/** *Up* and *down* on each row: which multihoster gets a hoster's links first (RD-1540-02). */
+const { movingAccountId, moveAccount } = useAccountOrder({ accounts, error })
 
 /** The mode an account is held in, filling in the provider's default like the backend does. */
 function accountMode(account: Account): string | null {
@@ -336,8 +339,9 @@ function proxyName(id: string | null | undefined): string {
         <p v-if="showCookiesInput" class="mt-2 text-xs leading-5 text-warning">{{ t('network.account.cookies_warning') }}</p>
       </template>
       <template #list>
+        <p v-if="accounts.length > 1" class="mb-2 text-xs leading-5 text-muted" data-testid="account-order-hint">{{ t('network.account.order_hint') }}</p>
         <div class="grid gap-2">
-          <div v-for="account in accounts" :key="account.id" class="@container min-w-0 p-3" :class="editingRowClass(editingAccountId === account.id)">
+          <div v-for="(account, index) in accounts" :key="account.id" class="@container min-w-0 p-3" :class="editingRowClass(editingAccountId === account.id)">
             <!--
               One fixed first line (RD-1260-05): switch, name, the key and cookie slots and *Test*,
               *Edit*, *Delete* in columns of their own, so every account has them in the same
@@ -360,6 +364,8 @@ function proxyName(id: string | null | undefined): string {
                 <UIcon v-if="account.has_cookies" name="i-lucide-cookie" class="col-start-2 size-4 text-warning" />
               </div>
               <div class="flex shrink-0 items-center gap-1" data-account-actions>
+                <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-up" :aria-label="t('network.account.move_up')" :title="t('network.account.move_up')" :disabled="index === 0 || movingAccountId !== null" data-testid="account-move-up" @click="moveAccount(account, -1)" />
+                <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-down" :aria-label="t('network.account.move_down')" :title="t('network.account.move_down')" :disabled="index === accounts.length - 1 || movingAccountId !== null" data-testid="account-move-down" @click="moveAccount(account, 1)" />
                 <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-plug-zap" :label="t('common.actions.test')" :aria-label="t('common.actions.test')" :title="t('common.actions.test')" :ui="{ label: '@max-sm:hidden' }" :loading="testingAccountId === account.id" @click="testAccount(account)" />
                 <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="t('network.account.edit')" :title="t('network.account.edit')" @click="editAccount(account)" />
                 <UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('network.account.delete')" :title="t('network.account.delete')" :loading="deletingAccountId === account.id" @click="deleteAccount(account)" />

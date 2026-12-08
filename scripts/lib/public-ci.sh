@@ -132,7 +132,7 @@ rd_public_ci_plan() {
     done
 }
 
-# Deletes every ci/* branch of the public repository but $1: what an earlier red run left.
+# Deletes every ci/* branch of the public repository but $1: what a run that died during its wait left.
 rd_public_ci_prune_stale() {
     local keep="$1" stale
     while read -r stale; do

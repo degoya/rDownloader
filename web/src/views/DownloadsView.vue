@@ -387,6 +387,7 @@ function accountLabel(id: string | null | undefined): string | null {
                 :bytes-per-second="transfers.downloadRates[row.download.id] ?? 0"
                 :eta-seconds="transfers.downloadEtas[row.download.id] ?? null"
                 :waiting-for-host="transfers.downloadHostWaits[row.download.id] ?? null"
+                :waiting-for-accounts="transfers.downloadAccountWaits[row.download.id] ?? null"
                 :connections="transfers.downloadConnections[row.download.id] ?? null"
                 :destination="row.group.package.destination"
                 :account-label="accountLabel(row.download.account_id)"

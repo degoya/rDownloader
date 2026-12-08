@@ -1247,7 +1247,8 @@
       "restart_server": "Restart server",
       "about": "About rDownloader",
       "link": "Link capture agent",
-      "autostart": "Start at login"
+      "autostart": "Start at login",
+      "send_clipboard_enqueue": "Hand over clipboard and download"
     },
     "report": {
       "title_unavailable": "Shortcuts unavailable",
@@ -1441,5 +1442,13 @@
     "merged": "The settings were changed elsewhere. The new values are shown here now; what you have not saved yet is kept.",
     "conflict": "These fields were changed elsewhere while you were editing them here: {fields}. Saving replaces the values from there with yours.",
     "take": "Use the values from there"
+  },
+  "host_order": {
+    "title": "Order per hoster",
+    "description": "For a hoster several accounts cover, set which account gets its links first. Accounts without a row follow the order of the accounts list; the hoster's own account always comes first.",
+    "empty": "No row yet: every hoster follows the order of the accounts list.",
+    "choose": "Choose a hoster",
+    "add": "Add row",
+    "remove": "Remove the row for {host}"
   }
 }

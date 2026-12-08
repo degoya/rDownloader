@@ -70,14 +70,18 @@ pub enum CaptureCommand {
     /// "Start at login" (RD-1390-03): the agent's own login entry switched on or off, where it is
     /// installed without the service; beside the service the entry is hidden.
     Autostart,
+    /// "Hand over clipboard and download" (RD-1540-04): the clipboard read once like
+    /// [`SendClipboard`](Self::SendClipboard), and its online links queued once checked, with the
+    /// agent's `capture:queue` right; what needs a look stays in the LinkGrabber.
+    SendClipboardEnqueue,
 }
 
 impl CaptureCommand {
     /// Every command, in the order the settings list them: the tray menu's order up to "Quit",
     /// then the entries that became shortcut-capable with RD-1240-24, "Restart server"
-    /// (RD-1240-32), "About rDownloader" (RD-1260-08), "Link capture agent" (RD-1390-02) and
-    /// "Start at login" (RD-1390-03).
-    pub const ALL: [Self; 18] = [
+    /// (RD-1240-32), "About rDownloader" (RD-1260-08), "Link capture agent" (RD-1390-02),
+    /// "Start at login" (RD-1390-03) and "Hand over clipboard and download" (RD-1540-04).
+    pub const ALL: [Self; 19] = [
         Self::Open,
         Self::StartAll,
         Self::PauseAll,
@@ -96,6 +100,7 @@ impl CaptureCommand {
         Self::About,
         Self::Link,
         Self::Autostart,
+        Self::SendClipboardEnqueue,
     ];
 
     /// The stable name, as the settings document and the API spell it.
@@ -120,6 +125,7 @@ impl CaptureCommand {
             Self::About => "about",
             Self::Link => "link",
             Self::Autostart => "autostart",
+            Self::SendClipboardEnqueue => "send_clipboard_enqueue",
         }
     }
 }
@@ -176,6 +182,9 @@ pub struct CaptureShortcuts {
     /// No default either (RD-1390-03), for the same reason.
     #[serde(default)]
     pub autostart: Option<String>,
+    /// No default either (RD-1540-04), for the same reason.
+    #[serde(default)]
+    pub send_clipboard_enqueue: Option<String>,
 }
 
 // The defaults (owner, 2026-10-07: Ctrl+Alt+<letter> on Windows and Linux, Cmd+Option+<letter> on
@@ -225,6 +234,7 @@ impl Default for CaptureShortcuts {
             about: None,
             link: None,
             autostart: None,
+            send_clipboard_enqueue: None,
         }
     }
 }
@@ -261,6 +271,7 @@ impl CaptureShortcuts {
             CaptureCommand::About => &self.about,
             CaptureCommand::Link => &self.link,
             CaptureCommand::Autostart => &self.autostart,
+            CaptureCommand::SendClipboardEnqueue => &self.send_clipboard_enqueue,
         }
     }
 
@@ -286,6 +297,7 @@ impl CaptureShortcuts {
             CaptureCommand::About => &mut self.about,
             CaptureCommand::Link => &mut self.link,
             CaptureCommand::Autostart => &mut self.autostart,
+            CaptureCommand::SendClipboardEnqueue => &mut self.send_clipboard_enqueue,
         }
     }
 

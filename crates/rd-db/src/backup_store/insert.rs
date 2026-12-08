@@ -363,9 +363,13 @@ pub(super) async fn insert_accounts(
 ) -> Result<()> {
     for value in values {
         sqlx::query(
+            // A restored account new to this installation goes behind the last one, so the
+            // bundle's order (the list's, RD-1540-02) carries over; one already here keeps its
+            // place.
             "INSERT INTO accounts (id, provider, label, username, credential_mode, secret_ref, \
-             cookie_ref, proxy_profile_id, enabled, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+             cookie_ref, proxy_profile_id, enabled, created_at, updated_at, sort_order) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
+             (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM accounts)) \
              ON CONFLICT(id) DO UPDATE SET label = excluded.label, \
              username = excluded.username, credential_mode = excluded.credential_mode, \
              secret_ref = excluded.secret_ref, cookie_ref = excluded.cookie_ref, \
