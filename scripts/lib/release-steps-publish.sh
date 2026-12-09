@@ -295,6 +295,8 @@ step_public_ci() {
         rd_public_ci_delete "$branch"
         return
     fi
+    # What a red earlier attempt left on the same commit is not waited for (rd_public_ci_earlier).
+    rd_public_ci_earlier "$branch" "$sha"
     if [[ ${#RD_PUBLIC_CI_MISSING[@]} -gt 0 ]]; then
         platforms="$(rd_public_ci_platforms "$(IFS=,; echo "${RD_PUBLIC_CI_MISSING[*]}")")" || return 1
     fi
@@ -304,7 +306,7 @@ step_public_ci() {
     for workflow in ${workflows[@]+"${workflows[@]}"}; do
         rd_public_ci_dispatch_workflow "$branch" "$workflow" || return 1
     done
-    rd_public_ci_wait "$branch" "$sha" workflow_dispatch \
+    rd_public_ci_wait "$branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" \
         || { rd_public_ci_delete "$branch" || true
              echo "the tag is not made while the public CI is not green" >&2; return 1; }
     rd_record_ci "$ROOT" "$tree" ${RD_PUBLIC_CI_MISSING[@]+"${RD_PUBLIC_CI_MISSING[@]}"} \

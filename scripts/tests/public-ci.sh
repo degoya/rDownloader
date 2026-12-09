@@ -12,7 +12,8 @@
 # the moment it is seen and what did not change is not printed again (RD-1100-13); with
 # --release-workflows the release workflows are dispatched beside ci.yml, each only while no green
 # covers it, and recorded under their file names, and a red job or run ends the wait at once,
-# naming it, while the other runs go on (RD-1270-10) — not GitHub.
+# naming it, while the other runs go on (RD-1270-10); runs an earlier attempt left on the same
+# commit are not waited for (RD-1550-01) — not GitHub.
 #
 #   scripts/tests/public-ci.sh
 set -euo pipefail
@@ -47,6 +48,8 @@ echo "$*" >> "$FAKE/gh.calls"
 case "$1 $2" in
     "auth status") exit 0 ;;
     "workflow run") exit 0 ;;
+    # The ids of the runs already on a branch at a commit (RD-1550-01), from $FAKE/earlier.
+    "api repos/owner/repo/actions/runs?"*"head_sha="*) cat "$FAKE/earlier" 2> /dev/null || true ;;
     # The finished green runs on a branch, `<id> <path> <head sha>`, from $FAKE/api-runs.
     "api repos/owner/repo/actions/runs"*) cat "$FAKE/api-runs" 2> /dev/null || true ;;
     "api "*) exit 1 ;;
@@ -360,6 +363,54 @@ RD_PUBLIC_CI_ADOPT=0 public_ci integration/1.4-w4 --platforms linux
 expect_status "with adoption switched off" 0
 expect_true "the platform runs again" 'grep -q "^workflow run ci.yml .*ubuntu-24.04" "$FAKE/gh.calls"'
 rm -f "$FAKE/api-runs" "$FAKE/jobs-20"
+
+# --- runs an earlier attempt left on the same commit (RD-1550-01) -------------------------------
+# The candidate's export makes the same commit again for the same tree, so the red runs of a first
+# attempt lie on the branch and commit the second one dispatches for: they are not waited for.
+echo 40 > "$FAKE/earlier"
+printf '%s\n' "40 completed failure https://example.invalid/runs/40 CI" \
+    "41 completed success https://example.invalid/runs/41 CI" > "$FAKE/runs"
+public_ci integration/1.4-w4 --platforms windows
+expect_status "an earlier red run, the new one green: green" 0
+expect_output "naming the earlier run as not waited for" \
+    "1 earlier run(s) on ci/integration-1.4-w4 at"
+expect_output "by its id" "are not waited for: 40"
+expect_true "the earlier run is never asked for" '! grep -q "^run view 40 " "$FAKE/gh.calls"'
+expect_true "the new one is recorded" 'grep -q "^windows-2025 " "$RECORD"'
+
+printf '%s\n' "40 completed failure https://example.invalid/runs/40 CI" \
+    "41 completed failure https://example.invalid/runs/41 CI" > "$FAKE/runs"
+public_ci integration/1.4-w4 --platforms windows
+expect_status "an earlier red run, the new one red: red" 1
+expect_output "naming the new run" \
+    "the public CI is red: run CI: failure (https://example.invalid/runs/41)"
+expect_true "and not the earlier one" '! grep -q "runs/40" <<< "$output"'
+
+rm -f "$FAKE/earlier"
+echo "41 completed success https://example.invalid/runs/41 CI" > "$FAKE/runs"
+public_ci integration/1.4-w4 --platforms windows
+expect_status "no earlier run: green as before" 0
+expect_true "naming none" '! grep -q "earlier run" <<< "$output"'
+expect_true "the run is watched" 'grep -q "^run view 41 " "$FAKE/gh.calls"'
+
+# An earlier green of the same tree is still adopted beside a red one it passes over.
+printf '%s\n' 39 40 > "$FAKE/earlier"
+echo "40 .github/workflows/ci.yml $MAIN_SHA" > "$FAKE/api-runs"
+printf '%s\n' "completed success https://example.invalid/jobs/401 rust (ubuntu-24.04)" \
+    "completed success https://example.invalid/jobs/402 rust (windows-2025)" \
+    "completed skipped https://example.invalid/jobs/403 rust (macos-15)" > "$FAKE/jobs-40"
+printf '%s\n' "39 completed failure https://example.invalid/runs/39 CI" \
+    "40 completed success https://example.invalid/runs/40 CI" \
+    "41 completed success https://example.invalid/runs/41 CI" > "$FAKE/runs"
+public_ci integration/1.4-w4
+expect_status "an earlier green adopted, an earlier red passed over: green" 0
+expect_output "naming the adopted run" \
+    "ubuntu-24.04: green already on ci/integration-1.4-w4 for this content (run 40); recorded, not run again"
+expect_true "macOS alone is dispatched" \
+    'grep -q "platforms=\[\"macos-15\"\] -f jobs=\[\]$" "$FAKE/gh.calls"'
+expect_true "the red run is never asked for" '! grep -q "^run view 39 " "$FAKE/gh.calls"'
+expect "all three recorded" "3" "$(wc -l < "$RECORD")"
+rm -f "$FAKE/earlier" "$FAKE/api-runs" "$FAKE/jobs-40"
 
 # --- never a run --------------------------------------------------------------------------------
 rm -f "$FAKE/runs"

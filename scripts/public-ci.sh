@@ -106,6 +106,8 @@ if [[ ${#missing[@]} -eq 0 ]]; then
     rd_public_ci_log_green "$branch" "$commit" "${checked[*]}" " already; nothing was run"
     exit 0
 fi
+# What already lies on the branch at this commit is not waited for (rd_public_ci_earlier).
+rd_public_ci_earlier "$public_branch" "$sha"
 platforms_json=""
 if [[ ${#RD_PUBLIC_CI_MISSING[@]} -gt 0 ]]; then
     platforms_json="$(rd_public_ci_platforms "$(IFS=,; echo "${RD_PUBLIC_CI_MISSING[*]}")")"
@@ -116,7 +118,7 @@ fi
 for workflow in ${workflows[@]+"${workflows[@]}"}; do
     rd_public_ci_dispatch_workflow "$public_branch" "$workflow"
 done
-if ! rd_public_ci_wait "$public_branch" "$sha" workflow_dispatch; then
+if ! rd_public_ci_wait "$public_branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER"; then
     rd_public_ci_delete "$public_branch" || true
     echo "!! $branch is not green on GitHub; it is not merged until it is." >&2
     exit 1

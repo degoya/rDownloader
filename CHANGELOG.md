@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-09
+
+### Changed
+
+- **Dependencies current before 1.55.0.** `cargo update`: `serde` 1.0.230, `rand` 0.10.5, `jiff`
+  1.1.1, `ml-kem` 0.3.7 (with `module-lattice` 0.2.6), `psl` 2.1.276, `unicode-segmentation`
+  1.14.0, `combine` 4.6.10 and `schannel` 0.1.31; `vite` 8.4.2 (with `rolldown` 1.4.0), `vue-i18n`
+  11.4.27 and `oxlint` 1.97.0 (exact pin). The container's base images, the Rust toolchain and the
+  Python tools were already current; `cargo deny` and `scripts/advisories.sh` clean. TypeScript 7
+  stays with RD-1440-01 (`openapi-typescript` 7.13 still wants TypeScript 5), `x11rb` 0.14 with
+  RD-1440-04. The lock update changes `metalink-intake` 0.10.18.
+
+- **The managed yt-dlp is 2026.12.06 (RD-1550-02).** The embedded tool manifest, re-signed as
+  sequence 4, names yt-dlp 2026.12.06 for Linux x86_64 and aarch64 and Windows x86_64 and arm64
+  (was 2026.08.19); hash and size come from the downloaded files. Bilibili's 412 fix (yt-dlp PR
+  #16889) is still not released, so RD-1270-01 stays open.
+
+- **Plugin versions.** The versions this release raises: `metalink-intake` 0.10.18.
+
+### Fixed
+
+- **`public-ci` waits only for the runs it dispatched (RD-1550-01).** The release candidate's export
+  makes the same public commit again for the same tree (RD-1520-08), so the red runs of a first
+  attempt lay on the branch and commit a `--resume` dispatched for, and the waiter, which lists
+  runs by branch and commit, ended at once on them (1.54.0, twice). `rd_public_ci_earlier` reads
+  the runs already there before anything is dispatched and names them; `rd_public_ci_wait` takes
+  only ids above the highest of them. Adoption of earlier greens is unchanged. Four cases in
+  `scripts/tests/public-ci.sh`.
+
 ## [1.54.0] - 2026-12-08
 
 ### Added

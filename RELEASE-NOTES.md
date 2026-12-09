@@ -12,9 +12,14 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.55.0
+## 1.56.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.55.0
+
+- The managed yt-dlp is updated to version 2026.12.06 and brings the video site fixes released since August.
+- The libraries the app is built on are brought up to date.
 
 ## 1.54.0
 

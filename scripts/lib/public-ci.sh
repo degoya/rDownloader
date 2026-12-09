@@ -169,6 +169,27 @@ rd_public_ci_dispatch_workflow() {
     gh workflow run "$2" --repo "$PUBLIC_REPO" --ref "$1"
 }
 
+# The workflow_dispatch runs already on branch $1 at public commit $2, read before anything is
+# dispatched (RD-1550-01). The candidate's export makes the same commit again for the same tree
+# (RD-1520-08), so a red run of an earlier attempt sits on exactly the branch and commit the new
+# runs are dispatched for, and until 1.55 it ended the wait at once. Sets RD_PUBLIC_CI_AFTER to
+# the highest of their ids, 0 for none — GitHub's run ids grow, so every run dispatched from here
+# on lies above it — and names them. When GitHub does not answer, it is 0 and every run counts.
+rd_public_ci_earlier() {
+    local ids
+    RD_PUBLIC_CI_AFTER=0
+    if ! ids="$(gh api "repos/$PUBLIC_REPO/actions/runs?branch=$1&head_sha=$2&event=workflow_dispatch&per_page=100" \
+        --jq '.workflow_runs[].id' 2> /dev/null < /dev/null)"; then
+        echo "  the earlier runs on $1 could not be read; every run at ${2:0:12} is waited for" >&2
+        return 0
+    fi
+    ids="$(awk '/^[0-9]+$/' <<< "$ids" | sort -n)"
+    [[ -n "$ids" ]] || return 0
+    # shellcheck disable=SC2034  # read by the callers, for rd_public_ci_wait
+    RD_PUBLIC_CI_AFTER="$(tail -n 1 <<< "$ids")"
+    echo "  $(wc -l <<< "$ids") earlier run(s) on $1 at ${2:0:12} are not waited for: $(paste -sd' ' - <<< "$ids")"
+}
+
 # The tree of public commit $1: from the local clone, or from GitHub when the clone lost it.
 rd_public_ci_commit_tree() {
     git -C "$PUBLIC_DIR" rev-parse --verify --quiet "$1^{tree}" 2> /dev/null \
@@ -282,8 +303,8 @@ rd_public_ci_note() {
     echo "  $(date +%H:%M:%S) run $name ($url): $status$([[ "$conclusion" == - ]] || echo " $conclusion")"
 }
 
-# Waits for every run on branch $1 at commit $2 — only those of event $3 when given — to
-# finish, and prints them. Returns 0 when all of them succeeded (or were skipped), 1 at once when
+# Waits for every run on branch $1 at commit $2 — only those of event $3 when given, and only
+# those with an id above $4 when given (rd_public_ci_earlier) — to finish, and prints them. Returns 0 when all of them succeeded (or were skipped), 1 at once when
 # a job or a run failed (RD-1270-10), when no run appeared within RD_PUBLIC_CI_TIMEOUT, or when one
 # was still going at RD_PUBLIC_CI_CEILING. While it waits it prints only what changed: a job that
 # started, finished or failed (rd_public_ci_jobs), a run that appeared or finished.
@@ -296,7 +317,7 @@ rd_public_ci_note() {
 # second look lists again, so a run of another workflow that appeared meanwhile is waited for too,
 # and asks every known run again by its id.
 rd_public_ci_wait() {
-    local branch="$1" sha="$2" event="${3:-}" listed line deadline ceiling id rest runs now
+    local branch="$1" sha="$2" event="${3:-}" after="${4:-0}" listed line deadline ceiling id rest runs now
     local waiting_said=0 confirming=0 seen=0 found unread
     local -a filter=()
     # Read by rd_public_ci_note and rd_public_ci_jobs, which bash's dynamic scope lets see them.
@@ -318,6 +339,7 @@ rd_public_ci_wait() {
                 2> /dev/null < /dev/null)" || listed=""
             while read -r id rest; do
                 [[ -n "$id" && -z "${RD_PUBLIC_CI_RUNS[$id]:-}" ]] || continue
+                (( id > after )) || continue
                 rd_public_ci_note "$id $rest"
                 fresh[$id]=1
                 found=1
