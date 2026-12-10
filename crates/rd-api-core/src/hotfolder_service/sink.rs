@@ -308,11 +308,14 @@ impl DatabaseSink {
         crate::torrent_intake::enqueue_torrent_with(
             &self.database,
             &self.scheduler,
-            source,
-            parsed.name,
-            Some(parsed.total_bytes),
-            intake.category_id,
-            rd_core::DownloadPriority::Normal,
+            crate::torrent_intake::TorrentEntry {
+                source,
+                name: crate::torrent_intake::TorrentName::Derived(parsed.name),
+                size: Some(parsed.total_bytes),
+                category_id: intake.category_id,
+                priority: rd_core::DownloadPriority::Normal,
+                start_paused: false,
+            },
         )
         .await
         .map_err(|error| anyhow::anyhow!(error.message().to_owned()))?;

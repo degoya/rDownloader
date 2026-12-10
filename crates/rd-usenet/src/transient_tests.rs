@@ -98,3 +98,34 @@ async fn an_article_no_server_has_is_still_a_hole() {
         set.expected
     );
 }
+
+/// RD-1560-18: a server that accepts and never speaks. Every attempt ends at the connect
+/// deadline and is counted as a fault, and after the budget the article ends as a server fault
+/// - never as an answer about the article, and never as a wait without end. In production the
+/// deadline is `CONNECT_TIMEOUT`, 30 seconds; here it is shortened so the test runs in one.
+#[tokio::test]
+async fn a_server_that_accepts_and_stays_silent_costs_counted_faults() {
+    let address = crate::nntp::tests::silent_server().await;
+    let pool = crate::NntpPool::new(vec![crate::NntpServerConfig {
+        port: address.port(),
+        ..crate::NntpServerConfig::tls(address.ip().to_string())
+    }])
+    .expect("pool")
+    .with_connect_timeout(std::time::Duration::from_millis(200));
+
+    let fetched = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        pool.fetch_decoded("silent@example.test"),
+    )
+    .await
+    .expect("the pool gives up by itself");
+
+    match fetched {
+        Err(crate::FetchError::ServerFault(detail)) => {
+            assert!(detail.contains("timed out"), "{detail}");
+            assert!(detail.contains("(after 3 attempts)"), "{detail}");
+        }
+        Err(other) => panic!("a silent server says nothing about the article: {other}"),
+        Ok(_) => panic!("a silent server delivered an article"),
+    }
+}

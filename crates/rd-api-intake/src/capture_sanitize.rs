@@ -15,16 +15,6 @@ use url::Url;
 
 use crate::ApiError;
 
-/// `400` when a client sends more links than one batch may carry.
-#[must_use]
-pub fn links_limit(max: usize) -> ApiError {
-    ApiError::bad_request(
-        "capture.links_limit",
-        format!("Provide at most {max} links per capture batch"),
-    )
-    .with_param("max", max)
-}
-
 /// `400` for a request method other than `GET` or `POST`.
 #[must_use]
 pub fn method_unsupported() -> ApiError {
@@ -259,7 +249,7 @@ fn sanitize_body(
         kind,
         content_type: essence,
         byte_len: u32::try_from(decoded.len()).unwrap_or(u32::MAX),
-        sha256: rd_authn::sha256_hex(&decoded),
+        sha256: rd_api_core::input_checks::sha256_hex(&decoded),
         field_names,
         stored: refusal.is_none(),
     };

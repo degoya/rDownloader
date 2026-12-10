@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use rd_api_core::extract::{Json, Query};
-use rd_api_core::input_checks::optional_text;
+use rd_api_core::input_checks::{optional_text, parse_moment};
 use rd_core::{
     AuditAction, AuditActorKind, AuditChannel, AuditOutcome, AuditRetentionSettings, SecondsFormat,
     Timestamp,
@@ -37,13 +37,14 @@ fn invalid(field: &str, message: &str) -> ApiError {
     ApiError::bad_request("audit.invalid_query", message).with_param("field", field)
 }
 
-fn parse_moment(value: Option<&str>, name: &str) -> Result<Option<Timestamp>, ApiError> {
-    let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
-        return Ok(None);
-    };
-    Timestamp::parse_rfc3339(text)
-        .map(Some)
-        .map_err(|_| invalid(name, "An audit filter value could not be read"))
+/// A `since` or `until` filter; `None` when it is not set.
+fn moment(value: Option<&str>, name: &str) -> Result<Option<Timestamp>, ApiError> {
+    parse_moment(
+        value,
+        name,
+        "audit.invalid_query",
+        "An audit filter value could not be read",
+    )
 }
 
 /// Turns the query string into the store's query, refusing what it cannot mean.
@@ -91,8 +92,8 @@ fn to_query(params: &AuditQueryParams, ceiling: u32) -> Result<AuditQuery, ApiEr
         target_kind: optional_text(params.target_kind.as_ref()),
         target_id: optional_text(params.target_id.as_ref()),
         trace_id: optional_text(params.trace_id.as_ref()),
-        since: parse_moment(params.since.as_deref(), "since")?,
-        until: parse_moment(params.until.as_deref(), "until")?,
+        since: moment(params.since.as_deref(), "since")?,
+        until: moment(params.until.as_deref(), "until")?,
         before_id: params.before_id,
         limit,
     })

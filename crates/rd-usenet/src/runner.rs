@@ -6,11 +6,10 @@ use std::{
     sync::Arc,
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use async_trait::async_trait;
 use rd_core::{
     DownloadFile, DownloadKind, DownloadPackage, DownloadState, Failure, FailureKind, NzbImportId,
-    StorageRootId,
 };
 use rd_db::Database;
 use rd_files::StorageRoot;
@@ -423,17 +422,8 @@ fn lost_everything(failure: &Failure) -> bool {
 
 /// The package's destination as a storage root, created if it does not exist yet.
 async fn destination_root(package: &DownloadPackage) -> Result<(StorageRoot, PathBuf)> {
-    if package.destination.is_empty() {
-        bail!("usenet package has no destination directory");
-    }
-    let root = StorageRoot::create(
-        StorageRootId::new(),
-        "download destination".to_owned(),
-        PathBuf::from(&package.destination),
-    )
-    .await?;
+    let root = StorageRoot::download_destination(&package.destination).await?;
     let destination = root.path().to_path_buf();
-    tokio::fs::create_dir_all(&destination).await?;
     Ok((root, destination))
 }
 

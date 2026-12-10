@@ -12,6 +12,7 @@ import WizardSelectionStep from '@/components/wizard/WizardSelectionStep.vue'
 import WizardServicesStep from '@/components/wizard/WizardServicesStep.vue'
 import WizardStorageStep from '@/components/wizard/WizardStorageStep.vue'
 import { useSessionStore } from '@/stores/session'
+import { useSetupStatusStore } from '@/stores/sharedResources'
 
 type StepKey = 'password' | 'pairing' | 'storage' | 'mcp' | 'selection' | 'services'
 
@@ -94,7 +95,7 @@ async function loadCounts(): Promise<void> {
   // On a first run the password step still has to authenticate; the counts are fetched again
   // from `passwordDone` once there is a session.
   if (!session.authenticated) return
-  const response = await api.GET('/api/v1/setup/status')
+  const response = await useSetupStatusStore().fetchStatus()
   if (!response.data) return
   counts.value = {
     storage_roots: response.data.storage_roots,

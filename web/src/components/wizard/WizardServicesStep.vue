@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { api } from '@/api/client'
 import type { Provider } from '@/api/types'
 import ExtensionPairingModal from '@/components/settings/ExtensionPairingModal.vue'
 import SettingsAccountsTab from '@/components/settings/SettingsAccountsTab.vue'
@@ -10,6 +9,7 @@ import SettingsUsenetTab from '@/components/settings/SettingsUsenetTab.vue'
 import { useExtensionConnection } from '@/composables/useExtensionConnection'
 import { useRestartAction } from '@/composables/useRestartStatus'
 import { providerText } from '@/i18n/plugins'
+import { useProvidersStore } from '@/stores/sharedResources'
 
 /** Something "Your services" installed runs only from the next start (RD-170-12). */
 defineProps<{ restartRequired?: boolean }>()
@@ -58,7 +58,7 @@ const pairingActions = computed(() => [{
 }])
 
 onMounted(async () => {
-  const response = await api.GET('/api/v1/providers')
+  const response = await useProvidersStore().fetchProviders()
   if (response.data) providers.value = response.data
   providersLoaded.value = true
 })

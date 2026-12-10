@@ -2,58 +2,31 @@
 //! and `link_filter_apply`.
 
 use super::{Writer, publish_config, publish_unit_event, send};
-use crate::commands::CollectorCommand;
+use crate::commands::{
+    CandidateFieldsCommand, CollectorCheckCommand, CollectorCommand, CollectorEnqueueCommand,
+    CollectorIntakeCommand, CollectorMirrorsCommand, CollectorOrderCommand,
+};
 
 impl Writer {
-    /// Applies the commands this module owns; see the module documentation for which.
+    /// Applies the commands this module owns, each group by its own handler; every handler
+    /// matches its group's enum exhaustively (RD-1560-31).
     pub(super) async fn handle_collector(&mut self, command: CollectorCommand) {
         match command {
-            command @ (CollectorCommand::AddMediaCandidates { .. }
-            | CollectorCommand::SetCandidateEnrichment { .. }
-            | CollectorCommand::SetCandidateMediaInventory { .. }
-            | CollectorCommand::SetCandidateMediaSelection { .. }
-            | CollectorCommand::SetCandidateMediaVariant { .. }
-            | CollectorCommand::SetCandidateProvider { .. }
-            | CollectorCommand::SetCandidateAuthProfile { .. }) => {
-                self.collector_candidate_fields(command).await
+            CollectorCommand::CandidateFields(command) => {
+                self.collector_candidate_fields(command).await;
             }
-            command @ (CollectorCommand::AddCollectorBatch { .. }
-            | CollectorCommand::DeleteCollectorPackage { .. }
-            | CollectorCommand::RegroupBatches { .. }
-            | CollectorCommand::DeleteCandidate { .. }
-            | CollectorCommand::DeleteCandidates { .. }
-            | CollectorCommand::SettleHandedOverCandidates { .. }) => {
-                self.collector_intake(command).await
-            }
-            command @ (CollectorCommand::UpdateCollectorPackages { .. }
-            | CollectorCommand::ReorderCollectorPackages { .. }
-            | CollectorCommand::ReorderGrabberEntries { .. }
-            | CollectorCommand::ReorderCandidates { .. }
-            | CollectorCommand::MoveCandidates { .. }
-            | CollectorCommand::ApplyLinkFilters { .. }
-            | CollectorCommand::ShowFilteredCandidates { .. }) => {
-                self.collector_order(command).await
-            }
-            command @ (CollectorCommand::ClaimCandidatesForCheck { .. }
-            | CollectorCommand::RecordCandidateCheck { .. }
-            | CollectorCommand::MarkCandidateUnsupported { .. }
-            | CollectorCommand::SetCandidateFileName { .. }) => self.collector_check(command).await,
-            command @ (CollectorCommand::SetMirrorPreference { .. }
-            | CollectorCommand::SetMirrorPin { .. }
-            | CollectorCommand::DissolveMirrorGroup { .. }) => {
-                self.collector_mirrors(command).await
-            }
-            command @ (CollectorCommand::ClaimPackageForEnqueue { .. }
-            | CollectorCommand::FinishPackageEnqueue { .. }) => {
-                self.collector_enqueue(command).await
-            }
+            CollectorCommand::Intake(command) => self.collector_intake(command).await,
+            CollectorCommand::Order(command) => self.collector_order(command).await,
+            CollectorCommand::Check(command) => self.collector_check(command).await,
+            CollectorCommand::Mirrors(command) => self.collector_mirrors(command).await,
+            CollectorCommand::Enqueue(command) => self.collector_enqueue(command).await,
         }
     }
 
     /// The fields of one link candidate: its media, enrichment, provider and sign-in profile.
-    async fn collector_candidate_fields(&mut self, command: CollectorCommand) {
+    async fn collector_candidate_fields(&mut self, command: CandidateFieldsCommand) {
         match command {
-            CollectorCommand::AddMediaCandidates {
+            CandidateFieldsCommand::AddMediaCandidates {
                 package_id,
                 entries,
                 reply,
@@ -66,7 +39,7 @@ impl Writer {
                 .await;
                 publish_config(reply, result, &self.events);
             }
-            CollectorCommand::SetCandidateEnrichment { id, fields, reply } => {
+            CandidateFieldsCommand::SetCandidateEnrichment { id, fields, reply } => {
                 let result =
                     crate::collector_store::set_enrichment(&mut self.connection, id, &fields).await;
                 if let Ok(Some(download)) = &result {
@@ -74,19 +47,19 @@ impl Writer {
                 }
                 send(reply, result.map(|_| ()));
             }
-            CollectorCommand::SetCandidateMediaInventory { id, state, reply } => {
+            CandidateFieldsCommand::SetCandidateMediaInventory { id, state, reply } => {
                 let result =
                     crate::collector_media::set_media_inventory(&mut self.connection, id, *state)
                         .await;
                 send(reply, result);
             }
-            CollectorCommand::SetCandidateMediaSelection { id, update, reply } => {
+            CandidateFieldsCommand::SetCandidateMediaSelection { id, update, reply } => {
                 let result =
                     crate::collector_media::set_media_selection(&mut self.connection, id, *update)
                         .await;
                 publish_config(reply, result, &self.events);
             }
-            CollectorCommand::SetCandidateMediaVariant {
+            CandidateFieldsCommand::SetCandidateMediaVariant {
                 id,
                 variant_id,
                 reply,
@@ -99,7 +72,7 @@ impl Writer {
                 .await;
                 publish_config(reply, result, &self.events);
             }
-            CollectorCommand::SetCandidateProvider {
+            CandidateFieldsCommand::SetCandidateProvider {
                 id,
                 provider,
                 reply,
@@ -108,7 +81,7 @@ impl Writer {
                     crate::collector_media::set_provider(&mut self.connection, id, &provider).await;
                 publish_config(reply, result, &self.events);
             }
-            CollectorCommand::SetCandidateAuthProfile {
+            CandidateFieldsCommand::SetCandidateAuthProfile {
                 id,
                 selection,
                 reply,
@@ -118,14 +91,13 @@ impl Writer {
                         .await;
                 publish_config(reply, result, &self.events);
             }
-            _ => unreachable!("routed by handle_collector"),
         }
     }
 
     /// Batches coming in, and candidates and packages going away.
-    async fn collector_intake(&mut self, command: CollectorCommand) {
+    async fn collector_intake(&mut self, command: CollectorIntakeCommand) {
         match command {
-            CollectorCommand::AddCollectorBatch {
+            CollectorIntakeCommand::AddCollectorBatch {
                 intake,
                 secret_fragment_refs,
                 by_extension,
@@ -148,25 +120,25 @@ impl Writer {
                 );
                 send(reply, result);
             }
-            CollectorCommand::DeleteCollectorPackage { id, reply } => {
+            CollectorIntakeCommand::DeleteCollectorPackage { id, reply } => {
                 let result = crate::collector_packages::delete(&mut self.connection, id).await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorCommand::RegroupBatches { batch_ids, reply } => {
+            CollectorIntakeCommand::RegroupBatches { batch_ids, reply } => {
                 let result =
                     crate::collector_packages::regroup(&mut self.connection, &batch_ids).await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorCommand::DeleteCandidate { id, reply } => {
+            CollectorIntakeCommand::DeleteCandidate { id, reply } => {
                 let result =
                     crate::collector_store::delete_candidate(&mut self.connection, id).await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorCommand::DeleteCandidates { reply } => {
+            CollectorIntakeCommand::DeleteCandidates { reply } => {
                 let result = crate::collector_store::delete_candidates(&mut self.connection).await;
                 publish_config(reply, result, &self.events);
             }
-            CollectorCommand::SettleHandedOverCandidates {
+            CollectorIntakeCommand::SettleHandedOverCandidates {
                 handed,
                 links,
                 reply,
@@ -175,23 +147,22 @@ impl Writer {
                     crate::collector_hand_over::settle(&mut self.connection, &handed, links).await;
                 publish_config(reply, result, &self.events);
             }
-            _ => unreachable!("routed by handle_collector"),
         }
     }
 
     /// The packages' settings and the order and grouping of packages and candidates.
-    async fn collector_order(&mut self, command: CollectorCommand) {
+    async fn collector_order(&mut self, command: CollectorOrderCommand) {
         match command {
-            CollectorCommand::UpdateCollectorPackages { ids, change, reply } => {
+            CollectorOrderCommand::UpdateCollectorPackages { ids, change, reply } => {
                 let result =
                     crate::collector_packages::update(&mut self.connection, &ids, &change).await;
                 publish_config(reply, result, &self.events);
             }
-            CollectorCommand::ReorderCollectorPackages { ids, reply } => {
+            CollectorOrderCommand::ReorderCollectorPackages { ids, reply } => {
                 let result = crate::collector_packages::reorder(&mut self.connection, &ids).await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorCommand::ReorderGrabberEntries {
+            CollectorOrderCommand::ReorderGrabberEntries {
                 entries,
                 after,
                 reply,
@@ -204,7 +175,7 @@ impl Writer {
                 .await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorCommand::ReorderCandidates {
+            CollectorOrderCommand::ReorderCandidates {
                 package_id,
                 ids,
                 reply,
@@ -217,13 +188,13 @@ impl Writer {
                 .await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorCommand::MoveCandidates { ids, target, reply } => {
+            CollectorOrderCommand::MoveCandidates { ids, target, reply } => {
                 let result =
                     crate::collector_packages::move_candidates(&mut self.connection, &ids, target)
                         .await;
                 publish_config(reply, result, &self.events);
             }
-            CollectorCommand::ApplyLinkFilters { dry_run, reply } => {
+            CollectorOrderCommand::ApplyLinkFilters { dry_run, reply } => {
                 let result =
                     crate::link_filter_apply::apply_link_filters(&mut self.connection, dry_run)
                         .await;
@@ -236,26 +207,25 @@ impl Writer {
                     result.map(|(outcome, orphaned, _)| (outcome, orphaned)),
                 );
             }
-            CollectorCommand::ShowFilteredCandidates { ids, reply } => {
+            CollectorOrderCommand::ShowFilteredCandidates { ids, reply } => {
                 let result =
                     crate::link_filter_apply::show_filtered_candidates(&mut self.connection, &ids)
                         .await;
                 publish_config(reply, result, &self.events);
             }
-            _ => unreachable!("routed by handle_collector"),
         }
     }
 
     /// The online check: claiming candidates and recording what it found.
-    async fn collector_check(&mut self, command: CollectorCommand) {
+    async fn collector_check(&mut self, command: CollectorCheckCommand) {
         match command {
-            CollectorCommand::ClaimCandidatesForCheck { ids, reply } => {
+            CollectorCheckCommand::ClaimCandidatesForCheck { ids, reply } => {
                 send(
                     reply,
                     crate::collector_packages::claim_for_check(&mut self.connection, &ids).await,
                 );
             }
-            CollectorCommand::RecordCandidateCheck {
+            CollectorCheckCommand::RecordCandidateCheck {
                 id,
                 result,
                 error,
@@ -274,7 +244,7 @@ impl Writer {
                 .await;
                 publish_config(reply, outcome, &self.events);
             }
-            CollectorCommand::MarkCandidateUnsupported {
+            CollectorCheckCommand::MarkCandidateUnsupported {
                 id,
                 message,
                 cached_by,
@@ -289,7 +259,7 @@ impl Writer {
                 .await;
                 publish_unit_event(reply, outcome, &self.events);
             }
-            CollectorCommand::SetCandidateFileName {
+            CollectorCheckCommand::SetCandidateFileName {
                 id,
                 file_name,
                 reply,
@@ -299,20 +269,19 @@ impl Writer {
                         .await;
                 publish_config(reply, result, &self.events);
             }
-            _ => unreachable!("routed by handle_collector"),
         }
     }
 
     /// Mirror groups: the preference, a pinned link and a dissolved group.
-    async fn collector_mirrors(&mut self, command: CollectorCommand) {
+    async fn collector_mirrors(&mut self, command: CollectorMirrorsCommand) {
         match command {
-            CollectorCommand::SetMirrorPreference { preference, reply } => {
+            CollectorMirrorsCommand::SetMirrorPreference { preference, reply } => {
                 let result =
                     crate::collector_mirrors::store_preference(&mut self.connection, &preference)
                         .await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorCommand::SetMirrorPin { id, pinned, reply } => {
+            CollectorMirrorsCommand::SetMirrorPin { id, pinned, reply } => {
                 let result =
                     crate::collector_mirrors::store_pin(&mut self.connection, id, pinned).await;
                 // Publishes only when something changed: a link that is in no mirror group is
@@ -323,7 +292,7 @@ impl Writer {
                 }
                 send(reply, result.map(|event| event.is_some()));
             }
-            CollectorCommand::DissolveMirrorGroup { id, reply } => {
+            CollectorMirrorsCommand::DissolveMirrorGroup { id, reply } => {
                 let result =
                     crate::collector_mirrors::store_dissolve(&mut self.connection, id).await;
                 // Only a dissolve that happened is worth an event; a refusal would make every
@@ -333,14 +302,13 @@ impl Writer {
                 }
                 send(reply, result.map(|(outcome, _)| outcome));
             }
-            _ => unreachable!("routed by handle_collector"),
         }
     }
 
     /// Handing a package over to the queue.
-    async fn collector_enqueue(&mut self, command: CollectorCommand) {
+    async fn collector_enqueue(&mut self, command: CollectorEnqueueCommand) {
         match command {
-            CollectorCommand::ClaimPackageForEnqueue { id, only, reply } => {
+            CollectorEnqueueCommand::ClaimPackageForEnqueue { id, only, reply } => {
                 send(
                     reply,
                     crate::collector_packages::claim_package_for_enqueue(
@@ -351,7 +319,7 @@ impl Writer {
                     .await,
                 );
             }
-            CollectorCommand::FinishPackageEnqueue {
+            CollectorEnqueueCommand::FinishPackageEnqueue {
                 id,
                 success,
                 restore,
@@ -366,7 +334,6 @@ impl Writer {
                 .await;
                 publish_unit_event(reply, result, &self.events);
             }
-            _ => unreachable!("routed by handle_collector"),
         }
     }
 }

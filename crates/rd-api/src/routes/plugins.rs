@@ -7,8 +7,8 @@ use axum::{
 use utoipa::OpenApi;
 
 use crate::{
-    AppState, plugin_bundled, plugin_handlers, plugin_lifecycle, plugin_repository_handlers,
-    plugin_update_policy,
+    AppState, container_upload::upload_limit, plugin_bundled, plugin_handlers, plugin_lifecycle,
+    plugin_repository_handlers, plugin_update_policy,
 };
 
 /// Session-authenticated routes of this area.
@@ -39,7 +39,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/plugins/install",
-            post(plugin_handlers::install_plugin),
+            post(plugin_handlers::install_plugin).layer(upload_limit()),
         )
         // One segment deeper than `/{id}/{version}`, so no version string can reach these.
         .route(
@@ -90,7 +90,7 @@ pub(crate) fn routes() -> Router<AppState> {
         // plugin id (RD-140-01).
         .route(
             "/api/v1/plugins/preview",
-            post(plugin_repository_handlers::preview_plugin_package),
+            post(plugin_repository_handlers::preview_plugin_package).layer(upload_limit()),
         )
         // The bundle by service, installing from it (RD-160-05) and removing what the wizard
         // unticks (RD-180-14); static like the others.

@@ -422,3 +422,42 @@ fn the_line_names_used_up_account_traffic_and_its_next_check() {
         "a held account is something to say"
     );
 }
+
+/// RD-1560-23: the summary carries what the agent is set to, and the transfer poll hands it to
+/// the follower; a summary without settings, or with settings this build cannot read, ends the
+/// hand-over instead of the figures, and the follower reads on its own again.
+#[test]
+fn the_summary_hands_the_agent_settings_on_or_ends_the_hand_over() {
+    let polled: super::Polled = serde_json::from_str(
+        r#"{"active":1,"queued":0,"failed":0,"committed_bytes":"25","total_bytes":"50",
+            "agent_settings":{"clipboard_paused":true}}"#,
+    )
+    .expect("a summary with settings");
+    assert_eq!(polled.figures.active, 1);
+    assert_eq!(polled.figures.committed_bytes, 25);
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut readings = Some(sender);
+    let asked_at = std::time::Instant::now();
+    super::hand_on(&mut readings, polled.agent_settings, asked_at);
+    let reading = receiver.try_recv().expect("handed on");
+    assert!(reading.settings.clipboard_paused);
+    assert_eq!(reading.asked_at, asked_at);
+    assert!(readings.is_some(), "the hand-over goes on");
+
+    let older: super::Polled = serde_json::from_str(
+        r#"{"active":0,"queued":0,"failed":0,"committed_bytes":"0","total_bytes":"0"}"#,
+    )
+    .expect("a summary of a service before RD-1560-23");
+    super::hand_on(&mut readings, older.agent_settings, asked_at);
+    assert!(readings.is_none(), "no settings: the follower reads them");
+    assert!(receiver.try_recv().is_err());
+
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut readings = Some(sender);
+    let unreadable = Some(serde_json::json!({ "clipboard_paused": "maybe" }));
+    super::hand_on(&mut readings, unreadable, asked_at);
+    assert!(
+        readings.is_none(),
+        "unreadable settings cost the hand-over only"
+    );
+}

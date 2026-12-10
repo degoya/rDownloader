@@ -110,6 +110,20 @@ pub fn invalid_url(code: &'static str, error: &dyn Display) -> ApiFailure {
         .with_param("error", error.to_string())
 }
 
+/// A download address an API handed back, checked before it is followed: an absolute `http(s)`
+/// address without credentials ([`crate::address::Parts::http`]), returned as sent without the
+/// space around it. What the `url` crate's parser did for eight resolvers until RD-1560-27; the
+/// host still parses the address when the transfer starts.
+///
+/// # Errors
+///
+/// [`invalid_url`] under `code`, for anything else.
+pub fn download_address(code: &'static str, raw: &str) -> Result<String, ApiFailure> {
+    crate::address::Parts::require(raw)
+        .map(|_| raw.trim().to_owned())
+        .map_err(|error| invalid_url(code, &error))
+}
+
 /// The account a call needs, or `AuthRequired` under the plugin's `missing` words: an empty id
 /// is no account either.
 ///

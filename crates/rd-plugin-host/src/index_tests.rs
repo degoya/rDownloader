@@ -440,8 +440,12 @@ fn every_bundled_plugin_fits_an_index_entry() {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
+        // As packaged: `xfs-generic` leaves its 412 domains to the packager (RD-1560-39).
+        let text = String::from_utf8(bytes).unwrap_or_else(|error| panic!("{error}"));
+        let text = crate::complete_manifest(&text, None, None)
+            .unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
         let manifest: crate::PluginManifest =
-            toml::from_slice(&bytes).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            toml::from_str(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         let mut index = index();
         index.packages[0].permissions = Permissions::of(&manifest);
         index

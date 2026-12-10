@@ -23,7 +23,7 @@ use anyhow::Result;
 use rd_core::RemoteJobFile;
 use rd_plugin_api::ResolverHost;
 use rd_plugin_host::{
-    PluginInstaller, PluginManifest, PluginType, PluginTypeRegistry,
+    ExecutionLog, PluginInstaller, PluginManifest, PluginType, PluginTypeRegistry,
     extension::{CacheKind, RemoteJobPlugin, RemoteJobProgress, RemoteJobRefusal},
 };
 
@@ -101,13 +101,17 @@ impl RemoteJobRunners {
     /// Loads every installed remote-job plugin, skipping any that fails to build.
     ///
     /// A broken plugin costs its own feature and nothing else: the service starts, the rows
-    /// that name it fail with a code that says so, and the failure is logged.
+    /// that name it fail with a code that says so, and the failure is logged. Every plugin
+    /// built here files its invocations in `log` (RD-1560-42).
     pub async fn load(
         installer: &PluginInstaller,
         host: Option<Arc<dyn ResolverHost>>,
+        log: Arc<ExecutionLog>,
     ) -> Result<Self> {
         Ok(Self::from_registry(
-            &PluginTypeRegistry::load(installer).await?,
+            &PluginTypeRegistry::load_of_type(installer, &PluginType::RemoteJob)
+                .await?
+                .with_execution_log(log),
             host,
         ))
     }
@@ -123,8 +127,9 @@ impl RemoteJobRunners {
         host: Option<Arc<dyn ResolverHost>>,
     ) -> Self {
         let loaded = registry.instantiate(&PluginType::RemoteJob, |package| {
-            RemoteJobPlugin::new(package.manifest.clone(), &package.component, host.clone()).map(
-                |plugin| {
+            RemoteJobPlugin::new(package.manifest.clone(), &package.component, host.clone())
+                .map(|plugin| plugin.with_execution_log(registry.execution_log()))
+                .map(|plugin| {
                     (
                         RunnerInfo {
                             plugin_id: package.manifest.id.to_string(),
@@ -133,8 +138,7 @@ impl RemoteJobRunners {
                         },
                         Box::new(plugin) as Box<dyn RemoteJobDriver>,
                     )
-                },
-            )
+                })
         });
         Self::from_drivers(loaded)
     }

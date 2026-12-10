@@ -14,8 +14,11 @@ num-bigint.workspace = true
 # MEGA's base64 and the JSON reader of its answers (RD-191-07): the same ones the resolver and
 # the crawler use, rather than a hand-rolled copy of each.
 mega-common = { path = "../mega-common" }
-plugin-guest-auth = { path = "../guest-auth" }
 serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest-auth = { path = "../guest-auth" }
 
 [lib]
 crate-type = ["rlib"]

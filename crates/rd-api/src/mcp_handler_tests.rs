@@ -15,7 +15,7 @@ const SHARED: &[(&str, &str)] = &[
     ("check_links", "link_check.check("),
     ("control_downloads", "apply_download_action_to("),
     ("create_notification_target", "save_target("),
-    ("enqueue_collector", "collector_enqueue::enqueue_package("),
+    ("enqueue_collector", "enqueue_packages_inner("),
     ("get_status_summary", "summarize_downloads("),
     ("update_notification_target", "save_target("),
     ("update_settings", "save_settings("),

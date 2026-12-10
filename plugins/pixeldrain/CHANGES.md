@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.26
+
+Addresses are read without a general address parser now, which makes the plugin smaller. An address with a user name, a backslash or a parent-folder step in its path is no longer taken for a Pixeldrain file.
+
 ## 0.1.25
 
 Maintenance release: internal changes only, no change in behaviour.

@@ -1,4 +1,8 @@
 //! A file name read from an address or from the server's answer (RD-1240-33).
+//!
+//! `%XX` escapes are undone by `percent-encoding`; a broken escape stays as written.
+
+use percent_encoding::percent_decode_str;
 
 /// The name a download takes when neither its address nor anything else offered one. The
 /// worker replaces it with the name a server's `Content-Disposition` declares.
@@ -11,7 +15,9 @@ pub const FALLBACK_FILE_NAME: &str = "download.bin";
 /// whatever the caller does with the name next.
 #[must_use]
 pub fn decode_path_segment(segment: &str) -> String {
-    String::from_utf8_lossy(&percent_decode(segment)).replace(['/', '\\'], "_")
+    percent_decode_str(segment)
+        .decode_utf8_lossy()
+        .replace(['/', '\\'], "_")
 }
 
 /// The file name a `Content-Disposition` value declares (RFC 6266): `filename*=UTF-8''…`
@@ -24,10 +30,10 @@ pub fn disposition_file_name(value: &str) -> Option<String> {
         if let Some(rest) = part.strip_prefix("filename*=") {
             let encoded = rest.trim_matches('"');
             let encoded = encoded.splitn(3, '\'').nth(2).unwrap_or(encoded);
-            if let Ok(decoded) = String::from_utf8(percent_decode(encoded))
+            if let Ok(decoded) = percent_decode_str(encoded).decode_utf8()
                 && !decoded.is_empty()
             {
-                return Some(decoded);
+                return Some(decoded.into_owned());
             }
         } else if let Some(rest) = part.strip_prefix("filename=") {
             let name = rest.trim_matches(['"', '\'']).trim();
@@ -37,33 +43,6 @@ pub fn disposition_file_name(value: &str) -> Option<String> {
         }
     }
     plain
-}
-
-/// `%XX` escapes as the bytes they stand for; anything else, a broken escape included, as
-/// written.
-fn percent_decode(text: &str) -> Vec<u8> {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut rest = bytes;
-    while let Some((&byte, tail)) = rest.split_first() {
-        if byte == b'%'
-            && let [high, low, after @ ..] = tail
-            && let (Some(high), Some(low)) = (hex_value(*high), hex_value(*low))
-        {
-            decoded.push((high << 4) | low);
-            rest = after;
-            continue;
-        }
-        decoded.push(byte);
-        rest = tail;
-    }
-    decoded
-}
-
-fn hex_value(byte: u8) -> Option<u8> {
-    char::from(byte)
-        .to_digit(16)
-        .and_then(|digit| u8::try_from(digit).ok())
 }
 
 #[cfg(test)]

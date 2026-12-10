@@ -171,6 +171,154 @@ impl<'a> Parts<'a> {
             .collect();
         (!segments.iter().any(|segment| is_dot_segment(segment))).then_some(segments)
     }
+
+    /// [`Parts::of`] for an address a plugin claims or follows: `http` or `https`, and no
+    /// credentials — accepting those would let `x@evil.test` read as a provider's own host
+    /// (RD-1560-27).
+    #[must_use]
+    pub fn http(url: &'a str) -> Option<Self> {
+        Self::of(url).filter(|parts| parts.is_http() && !parts.credentials)
+    }
+
+    /// [`Parts::http`], the refusal an error a plugin's `invalid_url` failure names.
+    ///
+    /// # Errors
+    ///
+    /// [`NotAnAddress`], for anything [`Parts::http`] refuses.
+    pub fn require(url: &'a str) -> Result<Self, NotAnAddress> {
+        Self::http(url).ok_or(NotAnAddress)
+    }
+
+    /// Whether the scheme is `https`, in any case.
+    #[must_use]
+    pub fn is_https(&self) -> bool {
+        self.scheme.eq_ignore_ascii_case("https")
+    }
+
+    /// The host in lower case, as a host list holds it.
+    #[must_use]
+    pub fn host_lower(&self) -> String {
+        self.host.to_ascii_lowercase()
+    }
+
+    /// The host in lower case without a leading `www.`: the site an address belongs to, as a
+    /// hoster's list of its own hosts names it.
+    #[must_use]
+    pub fn site(&self) -> String {
+        let host = self.host_lower();
+        match host.strip_prefix("www.") {
+            Some(site) => site.to_owned(),
+            None => host,
+        }
+    }
+
+    /// Whether the host is `domain` or one of its subdomains ([`within`]).
+    #[must_use]
+    pub fn host_within(&self, domain: &str) -> bool {
+        within(self.host, domain)
+    }
+
+    /// The path's last segment, still escaped — where an address names its file. `None` when the
+    /// path is empty or ends in `/`, and when it carries a dot segment ([`Parts::segments`]).
+    #[must_use]
+    pub fn last_segment(&self) -> Option<&'a str> {
+        self.segments()?;
+        self.path
+            .rsplit('/')
+            .next()
+            .filter(|segment| !segment.is_empty())
+    }
+}
+
+/// Why an address was refused ([`Parts::require`]): the `error` a plugin's `invalid_url`
+/// failure carries where the `url` crate's parser named its own reason.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NotAnAddress;
+
+impl std::fmt::Display for NotAnAddress {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("not an absolute http(s) address without credentials")
+    }
+}
+
+/// Whether `host` is `domain` or a subdomain of it, ASCII case ignored: `cdn.example.test` is
+/// within `example.test`, `example.test.evil` and `badexample.test` are not.
+#[must_use]
+pub fn within(host: &str, domain: &str) -> bool {
+    let (host, domain) = (host.as_bytes(), domain.as_bytes());
+    if host.eq_ignore_ascii_case(domain) {
+        return true;
+    }
+    let Some(dot) = host.len().checked_sub(domain.len() + 1) else {
+        return false;
+    };
+    !domain.is_empty() && host[dot] == b'.' && host[dot + 1..].eq_ignore_ascii_case(domain)
+}
+
+/// `reference` read against the absolute address `base`, as a page's link or form action is
+/// read (RD-1560-27): an absolute `http(s)` address stands for itself, `//host/…` takes the
+/// base's scheme, `/path` its origin, `?query` its path, an empty reference is the base, and a
+/// relative path replaces the base's last segment, a leading `./` read as the directory itself.
+/// The fragment of either is dropped.
+///
+/// `None` where a URL parser would map rather than read: a base that is not an `http(s)` address
+/// without credentials, a reference with another scheme, a `\` or any other dot segment (`../`,
+/// `a/./b`) in the result. What comes out is still an address its caller checks like any other.
+#[must_use]
+pub fn join(base: &str, reference: &str) -> Option<String> {
+    let base = base.trim_matches(|character: char| character <= ' ');
+    let reference = reference.trim_matches(|character: char| character <= ' ');
+    Parts::http(base)?;
+    let reference = reference.split('#').next().unwrap_or_default();
+    let (scheme, rest) = base.split_once("://")?;
+    let rest = rest.split('#').next().unwrap_or_default();
+    let (authority, after) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+    let path = after.split('?').next().unwrap_or_default();
+    let joined = if reference
+        .find(':')
+        .is_some_and(|colon| valid_scheme(&reference[..colon]))
+    {
+        reference.to_owned()
+    } else if let Some(rest) = reference.strip_prefix("//") {
+        format!("{scheme}://{rest}")
+    } else if reference.starts_with('/') {
+        format!("{scheme}://{authority}{reference}")
+    } else if reference.starts_with('?') {
+        format!("{scheme}://{authority}{path}{reference}")
+    } else if reference.is_empty() {
+        format!("{scheme}://{authority}{after}")
+    } else {
+        let directory = &path[..path.rfind('/').map_or(0, |at| at + 1)];
+        let directory = if directory.is_empty() { "/" } else { directory };
+        // A leading `./` names the directory itself and goes nowhere else, so it is read; a
+        // `../` would climb out of it and is left in, to be refused below.
+        let mut reference = reference;
+        while let Some(rest) = reference.strip_prefix("./") {
+            reference = rest;
+        }
+        let reference = if reference == "." { "" } else { reference };
+        format!("{scheme}://{authority}{directory}{reference}")
+    };
+    Parts::http(&joined)?.segments()?;
+    Some(joined)
+}
+
+/// The `name=value` pairs of a query, each side decoded as a form field is ([`form_decode`]):
+/// `+` is a space, an escape that is not one is kept, a byte that is not UTF-8 is replaced.
+/// Empty pairs are skipped; a pair without `=` has an empty value.
+///
+/// [`form_decode`]: crate::encode::form_decode
+pub fn query_pairs(query: &str) -> impl Iterator<Item = (String, String)> + '_ {
+    query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (
+                crate::encode::form_decode(name),
+                crate::encode::form_decode(value),
+            )
+        })
 }
 
 /// RFC 3986's scheme: a letter, then letters, digits, `+`, `-` and `.`.

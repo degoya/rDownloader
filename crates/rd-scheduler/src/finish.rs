@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use rd_core::{ChecksumAlgorithm, DownloadFile, DownloadState, ExpectedChecksum, StorageRootId};
+use rd_core::{ChecksumAlgorithm, DownloadFile, DownloadState, ExpectedChecksum};
 use rd_files::{StorageRoot, compute_checksum};
 
 use crate::SchedulerHandle;
@@ -17,12 +17,7 @@ pub(crate) async fn current_destination(
     let Some(package) = scheduler.database.get_package(file.package_id).await? else {
         return Ok(None);
     };
-    let root = StorageRoot::create(
-        StorageRootId::new(),
-        "download destination".to_owned(),
-        PathBuf::from(&package.destination),
-    )
-    .await?;
+    let root = StorageRoot::download_destination(&package.destination).await?;
     Ok(Some(root.path().to_path_buf()))
 }
 

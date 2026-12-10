@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.26
+
+Maintenance release: internal changes only, no change in behaviour.
+
+## 0.1.25
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.1.24
 
 Maintenance release: internal changes only, no change in behaviour.

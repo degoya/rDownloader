@@ -9,7 +9,7 @@ use ed25519_dalek::{Signer, SigningKey};
 use super::*;
 use crate::{PluginVerifier, package_digest, public_key_base64, tests::fixture_manifest};
 
-const EMPTY_COMPONENT: &[u8] = b"\0asm\x0d\0\x01\0";
+pub(super) const EMPTY_COMPONENT: &[u8] = b"\0asm\x0d\0\x01\0";
 
 fn signed_archive(signing: &SigningKey, locales: &[(String, Vec<u8>)]) -> (Vec<u8>, Vec<u8>) {
     signed_archive_named(signing, "Fixture", "1.2.3", locales)
@@ -18,7 +18,7 @@ fn signed_archive(signing: &SigningKey, locales: &[(String, Vec<u8>)]) -> (Vec<u
 /// The same fixture under a chosen name and version, so one plugin id can be installed
 /// twice — including under two different names, which is the case the ordering must hold
 /// for.
-fn signed_archive_named(
+pub(super) fn signed_archive_named(
     signing: &SigningKey,
     name: &str,
     version: &str,
@@ -52,7 +52,7 @@ fn signed_archive_named(
     (writer.finish().expect("archive").into_inner(), manifest)
 }
 
-fn installer_with(signing: &SigningKey, root: &Path) -> PluginInstaller {
+pub(super) fn installer_with(signing: &SigningKey, root: &Path) -> PluginInstaller {
     let verifier = PluginVerifier::new(false);
     verifier
         .trust_key("fixture-v1".to_owned(), signing.verifying_key())

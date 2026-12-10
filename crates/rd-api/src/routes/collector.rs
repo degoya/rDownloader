@@ -8,7 +8,7 @@ use utoipa::OpenApi;
 
 use crate::{
     AppState, area_backup, captcha_handlers, collector_handlers, container_handlers,
-    link_filter_handlers, media_handlers,
+    container_upload::upload_limit, link_filter_handlers, media_handlers,
 };
 
 /// Session-authenticated routes of this area.
@@ -36,9 +36,12 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/containers/import",
-            post(container_handlers::import_container),
+            post(container_handlers::import_container).layer(upload_limit()),
         )
-        .route("/api/v1/dlc/import", post(container_handlers::import_dlc))
+        .route(
+            "/api/v1/dlc/import",
+            post(container_handlers::import_dlc).layer(upload_limit()),
+        )
         .route(
             "/api/v1/collector/packages",
             get(collector_handlers::list_collector_packages),
@@ -134,7 +137,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/link-filters/import",
-            post(area_backup::import_link_filters),
+            post(area_backup::import_link_filters).layer(upload_limit()),
         )
         .route("/api/v1/captchas", get(captcha_handlers::list_captchas))
         .route(

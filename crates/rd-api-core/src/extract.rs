@@ -50,9 +50,10 @@ where
     type Rejection = ApiError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let limit = crate::container_upload::limit_of(&request);
         match <axum::Json<T> as FromRequest<S>>::from_request(request, state).await {
             Ok(axum::Json(body)) => Ok(Self(body)),
-            Err(rejection) => Err(body_refused(&rejection)),
+            Err(rejection) => Err(body_refused(&rejection, limit)),
         }
     }
 }
@@ -66,9 +67,10 @@ where
     type Rejection = ApiError;
 
     async fn from_request(request: Request, state: &S) -> Result<Option<Self>, Self::Rejection> {
+        let limit = crate::container_upload::limit_of(&request);
         match <axum::Json<T> as OptionalFromRequest<S>>::from_request(request, state).await {
             Ok(body) => Ok(body.map(|axum::Json(body)| Self(body))),
-            Err(rejection) => Err(body_refused(&rejection)),
+            Err(rejection) => Err(body_refused(&rejection, limit)),
         }
     }
 }
@@ -158,9 +160,10 @@ impl<T> Deref for Query<T> {
     }
 }
 
-fn body_refused(rejection: &JsonRejection) -> ApiError {
+/// `limit` is the body limit the route's extractor read, which a `413` names.
+fn body_refused(rejection: &JsonRejection, limit: usize) -> ApiError {
     match rejection.status() {
-        StatusCode::PAYLOAD_TOO_LARGE => crate::container_upload::body_too_large(),
+        StatusCode::PAYLOAD_TOO_LARGE => crate::container_upload::body_too_large(limit),
         StatusCode::UNSUPPORTED_MEDIA_TYPE => ApiError::unsupported_media_type(
             "request.content_type_unsupported",
             rejection.body_text(),

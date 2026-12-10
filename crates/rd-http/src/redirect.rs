@@ -109,11 +109,7 @@ pub(crate) fn not_allowed(target: &Url) -> HttpDownloadError {
 #[cfg(test)]
 mod tests {
     use super::{ReplayScope, is_approved, origin_of};
-    use url::Url;
-
-    fn url(input: &str) -> Url {
-        input.parse().expect("url")
-    }
+    use rd_testkit::url;
 
     #[test]
     fn origins_normalise_the_way_consent_recorded_them() {

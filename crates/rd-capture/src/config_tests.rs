@@ -148,6 +148,10 @@ fn a_non_loopback_service_needs_https_or_the_explicit_flag() {
 
 /// A direct write truncates the destination first, so an interruption leaves a broken file
 /// behind. The temporary-file-and-rename means a failed write leaves the previous one whole.
+///
+/// The temporary is `rd_files::durable`'s `<name>.tmp` (RD-1560-32): blocking that name is what
+/// stops the write, so the configuration goes through `rd_files::durable::write_atomically` and
+/// not through a copy of it.
 #[test]
 fn a_failed_write_leaves_the_previous_configuration_intact() {
     let directory = scratch("atomic-write");
@@ -156,7 +160,7 @@ fn a_failed_write_leaves_the_previous_configuration_intact() {
 
     // The rename cannot happen, because the name the new content goes to is taken by a
     // directory. That stands in for every way the write can end early.
-    std::fs::create_dir(directory.join("capture.json.new")).expect("block the temporary name");
+    std::fs::create_dir(directory.join("capture.json.tmp")).expect("block the temporary name");
     write_public_config(&directory, &service("https://other.example/"))
         .expect_err("the write cannot complete");
 

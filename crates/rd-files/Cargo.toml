@@ -16,6 +16,7 @@ dunce.workspace = true
 fs4.workspace = true
 hex.workspace = true
 md-5.workspace = true
+percent-encoding.workspace = true
 rd-core = { path = "../rd-core" }
 regex.workspace = true
 serde.workspace = true
@@ -26,6 +27,10 @@ tokio.workspace = true
 tracing.workspace = true
 unicode-normalization.workspace = true
 uuid.workspace = true
+
+# A started program's process group, signalled as a whole (RD-1560-05, `src/process_tree.rs`).
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process"] }
 
 # The data directory's access list and the account's SID, read and set in this process
 # (RD-1400-07, `src/private_dir.rs`).

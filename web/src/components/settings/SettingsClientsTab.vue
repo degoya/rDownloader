@@ -12,29 +12,26 @@
  * API & MCP carries the one card of the settings document on this page: the aria2 JSON-RPC
  * switch (RD-1240-11), whose secret is a token issued on the card above it.
  */
-import { computed, onMounted, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { onMounted, ref } from 'vue'
 
-import { api, responseError } from '@/api/client'
+import { responseError } from '@/api/client'
 import type { CaptureToken, Settings } from '@/api/types'
 import CaptureAgentCard from '@/components/settings/CaptureAgentCard.vue'
 import CapturePairingCard from '@/components/settings/CapturePairingCard.vue'
 import ExtensionPairingGuide from '@/components/settings/ExtensionPairingGuide.vue'
-import SectionHeader from '@/components/SectionHeader.vue'
 import SettingsAriaRpcCard from '@/components/settings/SettingsAriaRpcCard.vue'
 import SettingsDocumentGate from '@/components/settings/SettingsDocumentGate.vue'
 import SettingsMcpAccess from '@/components/settings/SettingsMcpAccess.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 import { useFetchState } from '@/composables/useFetchState'
-import { subTabItems } from '@/composables/useSettingsSubTab'
+import { useCaptureAgentsStore } from '@/stores/sharedResources'
 
 /** Owned by the settings view, which keeps it in the address. */
 const activeTab = defineModel<string>('subTab', { required: true })
 /** The settings document, for the aria2 switch on API & MCP (RD-1240-11). */
 const settings = defineModel<Settings>()
-const { t } = useI18n()
 const agents = ref<CaptureToken[]>([])
 const { loading, loadError, load: trackLoad } = useFetchState()
-const tabItems = computed(() => subTabItems('clients', t))
 
 onMounted(() => {
   void loadAgents()
@@ -42,7 +39,7 @@ onMounted(() => {
 
 async function loadAgents(): Promise<void> {
   await trackLoad(async () => {
-    const response = await api.GET('/api/v1/capture/agents')
+    const response = await useCaptureAgentsStore().fetchAgents()
     if (!response.data) return responseError(response)
     agents.value = response.data
     return null
@@ -51,46 +48,29 @@ async function loadAgents(): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header>
-      <SectionHeader
-        :eyebrow="t('settings.headers.clients.eyebrow')"
-        :title="t('settings.headers.clients.title')"
-        :description="t('settings.headers.clients.description')"
-        level="page"
-      />
-    </header>
-
-    <UTabs
-      v-model="activeTab"
-      :items="tabItems"
-      :unmount-on-hide="false"
-      variant="pill"
-      class="w-full"
-    >
-      <template #desktop>
-        <UCard as="section" data-settings-anchor="clients.desktop">
-          <CapturePairingCard v-model="agents" :loading="loading" :load-error="loadError" />
-        </UCard>
-        <!-- What the paired agent does: clipboard pause and shortcuts (RD-1180-01, RD-1180-03). -->
-        <UCard as="section" class="mt-6" data-settings-anchor="clients.desktop_agent">
-          <CaptureAgentCard />
-        </UCard>
-      </template>
-      <template #browser>
-        <UCard as="section" data-settings-anchor="clients.browser" :ui="{ body: 'space-y-5' }">
-          <ExtensionPairingGuide />
-          <CapturePairingCard v-model="agents" extension :loading="loading" :load-error="loadError" />
-        </UCard>
-      </template>
-      <template #api>
-        <div class="space-y-6">
-          <SettingsMcpAccess />
-          <SettingsDocumentGate v-if="settings">
-            <SettingsAriaRpcCard v-model="settings" />
-          </SettingsDocumentGate>
-        </div>
-      </template>
-    </UTabs>
-  </div>
+  <SettingsPage v-model:sub-tab="activeTab" section="clients">
+    <template #desktop>
+      <UCard as="section" data-settings-anchor="clients.desktop">
+        <CapturePairingCard v-model="agents" :loading="loading" :load-error="loadError" />
+      </UCard>
+      <!-- What the paired agent does: clipboard pause and shortcuts (RD-1180-01, RD-1180-03). -->
+      <UCard as="section" class="mt-6" data-settings-anchor="clients.desktop_agent">
+        <CaptureAgentCard />
+      </UCard>
+    </template>
+    <template #browser>
+      <UCard as="section" data-settings-anchor="clients.browser" :ui="{ body: 'space-y-5' }">
+        <ExtensionPairingGuide />
+        <CapturePairingCard v-model="agents" extension :loading="loading" :load-error="loadError" />
+      </UCard>
+    </template>
+    <template #api>
+      <div class="space-y-6">
+        <SettingsMcpAccess />
+        <SettingsDocumentGate v-if="settings">
+          <SettingsAriaRpcCard v-model="settings" />
+        </SettingsDocumentGate>
+      </div>
+    </template>
+  </SettingsPage>
 </template>

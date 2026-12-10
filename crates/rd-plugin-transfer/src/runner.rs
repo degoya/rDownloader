@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use rd_core::{DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind, StorageRootId};
+use rd_core::{DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind};
 use rd_files::{PartFile, StorageRoot};
 use rd_plugin_host::{RemoteFile, TransferBackend, TransferOutcome, TransferTarget};
 use rd_scheduler::{ExternalRunner, RunLimits, RunOutcome};
@@ -15,6 +15,9 @@ use tokio_util::sync::CancellationToken;
 
 #[path = "runner_progress.rs"]
 mod progress;
+#[cfg(test)]
+#[path = "runner_tests.rs"]
+mod promotion_tests;
 #[path = "runner_resume.rs"]
 mod resume;
 
@@ -311,18 +314,18 @@ impl PluginTransferRunner {
             }
             Ok(TransferOutcome::Complete { committed, .. }) => {
                 // The host decides what "complete" means. A backend reporting success on a
-                // short file is a failed attempt, not a promoted stub.
-                if let Some(size) = remote.size
-                    && committed < size
-                {
+                // short file is a failed attempt, not a promoted stub; so is a file whose
+                // length on disk is not the length the transfer accepted (RD-1560-03).
+                let on_disk = rd_files::existing_bytes(part.path()).await;
+                if let Some((failure, stray)) = unfinished(committed, on_disk, remote.size) {
+                    if stray {
+                        // Bytes past the end belong to no attempt; a retry starts clean.
+                        let path = part.path().to_path_buf();
+                        drop(part);
+                        discard_unowned_bytes(&path).await?;
+                    }
                     self.persist(file, plugin_id, version, None).await;
-                    return Ok(RunOutcome::Failed(Failure::coded(
-                        FailureKind::Transient {
-                            retry_after_seconds: None,
-                        },
-                        "plugin.transfer_incomplete",
-                        "The transfer ended before the whole file arrived",
-                    )));
+                    return Ok(RunOutcome::Failed(failure));
                 }
                 let name = rd_files::sanitize_file_name(&file.file_name);
                 let final_path = root.resolve(std::path::Path::new(&name))?;
@@ -374,21 +377,47 @@ impl PluginTransferRunner {
     }
 }
 
+/// Why a file its backend calls complete is not promoted, and whether its staging bytes are
+/// stray ones a retry must not continue from; `None` when the lengths agree (RD-1560-03).
+///
+/// The sink takes only contiguous writes inside the reported total, so on a real completion
+/// what it accepted, the file's length and the probe's size are one number. A file shorter
+/// than that is continued by the retry; one longer holds bytes no write of this attempt put
+/// there, and is begun again.
+fn unfinished(committed: u64, on_disk: u64, size: Option<u64>) -> Option<(Failure, bool)> {
+    let expected = size.unwrap_or(committed);
+    if committed == expected && on_disk == expected {
+        return None;
+    }
+    let transient = FailureKind::Transient {
+        retry_after_seconds: None,
+    };
+    if committed > expected || on_disk > expected {
+        return Some((
+            Failure::coded(
+                transient,
+                "plugin.transfer_length_mismatch",
+                "The transferred file is longer than the transfer reported",
+            ),
+            true,
+        ));
+    }
+    Some((
+        Failure::coded(
+            transient,
+            "plugin.transfer_incomplete",
+            "The transfer ended before the whole file arrived",
+        ),
+        false,
+    ))
+}
+
 /// The package's destination as a storage root, and the staging file this row writes in it.
 async fn destination(
     package: &DownloadPackage,
     file: &DownloadFile,
 ) -> Result<(StorageRoot, PathBuf)> {
-    if package.destination.is_empty() {
-        anyhow::bail!("plugin transfer package has no destination directory");
-    }
-    let root = StorageRoot::create(
-        StorageRootId::new(),
-        "download destination".to_owned(),
-        PathBuf::from(&package.destination),
-    )
-    .await?;
-    tokio::fs::create_dir_all(root.path()).await?;
+    let root = StorageRoot::download_destination(&package.destination).await?;
     let part_path = rd_files::part_path(&root, file.id).await?;
     Ok((root, part_path))
 }

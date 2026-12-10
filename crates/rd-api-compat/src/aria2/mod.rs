@@ -22,10 +22,14 @@
 //! ambient rides along -- the secret is in the body, never in a cookie -- so a foreign page gets
 //! nothing it does not already hold. The body is read before the secret is known, so it is
 //! bounded like the native public routes.
+//!
+//! One request carries at most `rpc::MAX_CALLS` (100) calls, a batch's and a multicall's counted
+//! one by one, and reads the queue once however many of them read it (`snapshot`, RD-1560-22).
 
 mod methods;
 mod options;
 mod rpc;
+mod snapshot;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -52,7 +56,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         .allow_headers([header::CONTENT_TYPE]);
     Router::new()
         .route("/jsonrpc", post(handle))
-        .layer(axum::extract::DefaultBodyLimit::max(
+        .layer(rd_api_core::container_upload::body_limit(
             rd_api_core::container_upload::PUBLIC_BODY_LIMIT_BYTES,
         ))
         .layer(cors)

@@ -15,9 +15,9 @@
 //! list of paired agents needs `api:secrets`.
 //!
 //! An agent installed without the service updates itself (RD-1210-03) and says where that stands
-//! on its settings poll (`rd_update::agent::report`): [`CaptureAgents::note_report`] keeps the last
-//! report beside the version, found by the digest of the token the stream opened with, so the poll
-//! costs no lookup.
+//! on its summary poll (`rd_update::agent::report`; the settings poll until RD-1560-23):
+//! [`CaptureAgents::note_report`] keeps the last report beside the version, found by the digest of
+//! the token the stream opened with, so the poll costs no lookup.
 
 use std::{
     collections::HashMap,
@@ -113,7 +113,7 @@ impl CaptureAgents {
         self.0.lock().is_ok_and(|agents| !agents.is_empty())
     }
 
-    /// Keeps the update report the settings poll in `headers` carries (RD-1210-03), for the
+    /// Keeps the update report the agent's poll in `headers` carries (RD-1210-03), for the
     /// connected agent whose token it bears. A poll without a report, from a token with no open
     /// stream, or with a report this build cannot read changes nothing.
     pub fn note_report(&self, headers: &HeaderMap) {
@@ -149,6 +149,39 @@ impl Drop for Connection {
             }
         }
     }
+}
+
+/// The update exchange on the agent's poll (RD-1210-03): keeps the report `headers` carry and
+/// answers with the header naming the service's update channel. The summary and the settings
+/// poll both carry it, so an agent of either generation keeps it going.
+pub async fn update_exchange(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> [(&'static str, &'static str); 1] {
+    state.admin.capture_agents.note_report(headers);
+    let channel = state.admin.updates.settings().await.channel();
+    [(rd_update::agent::report::CHANNEL_HEADER, channel.as_str())]
+}
+
+/// The settings row the agent's settings live in (RD-1180-01).
+pub const CAPTURE_AGENT_SETTINGS_KEY: &str = "capture.agent";
+
+/// The agent's stored settings, or the defaults when nothing was ever stored.
+///
+/// Here rather than beside the settings routes in `rd-api-admin`, because the capture summary
+/// (`rd-api-queue`) answers with them too (RD-1560-23). A row that does not read is the defaults
+/// with a warning rather than a refusal: the agent asks every five seconds, and a broken row
+/// must not leave it without an answer.
+pub async fn stored_capture_agent_settings(
+    database: &rd_db::Database,
+) -> Result<rd_core::CaptureAgentSettings, crate::ApiError> {
+    let Some(value) = database.get_setting(CAPTURE_AGENT_SETTINGS_KEY).await? else {
+        return Ok(rd_core::CaptureAgentSettings::default());
+    };
+    Ok(serde_json::from_value(value).unwrap_or_else(|error| {
+        tracing::warn!(%error, "the capture agent's stored settings do not read; using the defaults");
+        rd_core::CaptureAgentSettings::default()
+    }))
 }
 
 /// Whether an agent of `version` is older than a service of `service`. An agent that reports

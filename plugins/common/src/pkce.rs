@@ -43,25 +43,9 @@ pub fn challenge(verifier: &str) -> String {
 // The readers and the encoder an OAuth exchange needs live in `crate::json` and
 // `crate::encode` now, which every plugin shares (RD-191-07); they stay reachable here under the
 // names the OAuth plugins have always used.
+use crate::encode::base64_url;
 pub use crate::encode::percent_encode;
 pub use crate::json::{number_field, string_field};
-
-/// base64url without padding, as RFC 7636 requires for a challenge.
-fn base64_url(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let mut block = [0u8; 3];
-        block[..chunk.len()].copy_from_slice(chunk);
-        let value = (u32::from(block[0]) << 16) | (u32::from(block[1]) << 8) | u32::from(block[2]);
-        let symbols = chunk.len() + 1;
-        for index in 0..symbols {
-            let shift = 18 - index * 6;
-            out.push(ALPHABET[((value >> shift) & 0x3F) as usize] as char);
-        }
-    }
-    out
-}
 
 const ROUND_CONSTANTS: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,

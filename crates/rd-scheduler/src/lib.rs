@@ -12,15 +12,27 @@ mod auto_retry_tests;
 mod bandwidth;
 mod block;
 mod capacity;
+mod capacity_probe;
+#[cfg(test)]
+mod capacity_probe_tests;
 mod collision;
 #[cfg(test)]
 mod collision_tests;
+// The fixtures the unit tests share with the integration binaries, written once (RD-1560-35);
+// the file names the crate `rd_scheduler`, as an integration binary sees it.
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
+#[cfg(test)]
+extern crate self as rd_scheduler;
 mod connections;
 mod content_index;
 mod control;
 mod dispatch;
 #[cfg(test)]
 mod dispatch_order_tests;
+#[cfg(test)]
+mod dispatch_reads_tests;
 #[cfg(test)]
 mod dispatch_selection_tests;
 #[cfg(test)]
@@ -42,6 +54,7 @@ mod network;
 mod profile_boundary;
 mod provider;
 mod queue_pause;
+mod queue_reads;
 mod rates;
 mod replay;
 mod resolve_now;
@@ -353,11 +366,15 @@ pub struct SchedulerHandle {
     /// Becomes `true` once the start's background storage work (`recover_storage_work`) has
     /// run, so a caller can tell a move it starts itself from one the start resumed.
     storage_recovered: Arc<tokio::sync::watch::Sender<bool>>,
+    /// The free-space probes still running past their deadline (RD-1560-06).
+    capacity_probes: Arc<capacity_probe::CapacityProbes>,
     shutdown: CancellationToken,
-    /// How often a dispatch pass read the startable rows: the tests hold a pass to one read
-    /// and a switched-off kind to one more (TR-08, TR-18; re-audit 1.9.1, RA-TR-07).
+    /// The queue reads of the dispatch pass and its supervision steps: the tests hold a pass to
+    /// one read of the startable rows and a switched-off kind to one more (TR-08, TR-18;
+    /// re-audit 1.9.1, RA-TR-07), a pass with every place taken to at most one narrow read and a
+    /// supervision step to as many reads with many files as with one (RD-1560-20).
     #[cfg(test)]
-    queue_reads: Arc<AtomicUsize>,
+    reads: Arc<queue_reads::ReadLog>,
 }
 
 impl SchedulerHandle {

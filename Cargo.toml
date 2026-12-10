@@ -165,7 +165,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.55.0"
+version = "1.56.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -184,7 +184,6 @@ async-trait = "0.1"
 aws-lc-rs = "1.18"
 axum = { version = "0.8", features = ["http1", "json", "macros", "multipart", "tokio"] }
 base64 = "0.23"
-boa_engine = { version = "0.22", default-features = false, features = ["fuzz"] }
 bytes = "1"
 cbc = "0.2"
 chacha20poly1305 = "0.11"
@@ -293,10 +292,11 @@ regex = "1"
 regex-syntax = "0.8"
 reqwest = { version = "0.13", default-features = false, features = ["cookies", "gzip", "http2", "json", "multipart", "rustls", "socks", "stream"] }
 rmcp = { version = "3.2", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
-# MCP Code Mode's sandbox (RD-1540-07): QuickJS-NG in the process, its C compiled by `cc`. No
-# loader, no `allocator`/`rust-alloc` (either turns the memory limit into a no-op), no `parallel`;
-# `disable-assertions` builds QuickJS with NDEBUG, because a failed C `assert` aborts the whole
-# service where a Rust panic on the engine's thread is only a failed run.
+# The one JavaScript engine (RD-1560-38): MCP Code Mode's sandbox (RD-1540-07) and Click'n'Load's
+# `jk` in `rd-cnl`, which the capture agent links as well. QuickJS-NG in the process, its C
+# compiled by `cc`. No loader, no `allocator`/`rust-alloc` (either turns the memory limit into a
+# no-op), no `parallel`; `disable-assertions` builds QuickJS with NDEBUG, because a failed C
+# `assert` aborts the whole process where a Rust panic on the engine's thread is only a failed run.
 rquickjs = { version = "0.15", default-features = false, features = ["std", "futures", "disable-assertions"] }
 rust-embed = { version = "8", features = ["axum"] }
 # The terminal's echo switched off for `rdownloader auth reset-password --prompt` (RD-190-24):

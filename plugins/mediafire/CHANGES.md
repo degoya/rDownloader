@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.24
+
+Links are read without a general address parser now, which makes the plugin smaller. A download link carrying a user name is no longer followed.
+
 ## 0.1.23
 
 Maintenance release: internal changes only, no change in behaviour.

@@ -105,7 +105,7 @@ impl LinkCheckService {
                 cache_checkers: std::sync::OnceLock::new(),
             }),
         };
-        tokio::spawn(service.clone().run(receiver));
+        crate::background::supervised("link_check", service.clone().run(receiver));
         service
     }
 

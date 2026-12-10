@@ -19,18 +19,8 @@ use tokio::{
     net::TcpListener,
 };
 
-/// Accepts every connection and holds it open without a byte of answer.
-async fn silent_listener() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let port = listener.local_addr().expect("address").port();
-    tokio::spawn(async move {
-        let mut held = Vec::new();
-        while let Ok((stream, _)) = listener.accept().await {
-            held.push(stream);
-        }
-    });
-    port
-}
+mod common;
+use common::{silent_listener, state, until_started};
 
 async fn file(
     scheduler: &SchedulerHandle,
@@ -74,15 +64,6 @@ async fn file(
         .await
         .expect("enqueue");
     files.into_iter().next().expect("one file")
-}
-
-async fn state(database: &rd_db::Database, id: DownloadId) -> DownloadState {
-    database
-        .get_download(id)
-        .await
-        .expect("read")
-        .expect("row")
-        .state
 }
 
 /// A hoster: `127.0.0.1` is its page and answers every request with a redirect to the same
@@ -140,17 +121,6 @@ async fn hoster_listener() -> u16 {
         }
     });
     port
-}
-
-/// Waits for the dispatch pass, which runs twice a second, to have started `id`.
-async fn until_started(database: &rd_db::Database, id: DownloadId) {
-    for _ in 0..100 {
-        if state(database, id).await != DownloadState::Queued {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("{id} never started");
 }
 
 #[tokio::test]

@@ -8,21 +8,30 @@ license.workspace = true
 [dependencies]
 dropbox-common = { path = "../dropbox-common" }
 plugin-common = { path = "../common" }
-plugin-guest = { path = "../guest" }
 serde_json.workspace = true
-url.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest = { path = "../guest" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 async-trait.workspace = true
 rd-plugin-api = { path = "../../crates/rd-plugin-api" }
 rd-plugin-types = { path = "../../crates/rd-plugin-types" }
+url.workspace = true
 
 [lib]
 crate-type = ["rlib"]
 
 [dev-dependencies]
+# The shared request identities (`test_support`, RD-1560-35).
+rd-plugin-api = { path = "../../crates/rd-plugin-api", features = ["test-support"] }
 plugin-common = { path = "../common", features = ["test-support"] }
 tokio.workspace = true
 
 [lints]
 workspace = true
+
+# plugin_common::native_resolver! names ::url::Url in this crate (RD-1560-13).
+[package.metadata.cargo-machete]
+ignored = ["url"]

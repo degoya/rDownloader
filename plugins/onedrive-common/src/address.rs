@@ -206,26 +206,8 @@ pub fn item_address(share_id: &str, item_id: &str) -> String {
     format!("{GRAPH}/shares/{share_id}/items/{item_id}")
 }
 
-/// base64url without padding, as RFC 4648 section 5 spells it.
-#[must_use]
-pub fn base64_url(input: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let bytes = [
-            chunk[0],
-            chunk.get(1).copied().unwrap_or(0),
-            chunk.get(2).copied().unwrap_or(0),
-        ];
-        let bits = (u32::from(bytes[0]) << 16) | (u32::from(bytes[1]) << 8) | u32::from(bytes[2]);
-        let characters = chunk.len() + 1;
-        for index in 0..characters {
-            let shift = 18 - 6 * index;
-            out.push(ALPHABET[((bits >> shift) & 0x3F) as usize] as char);
-        }
-    }
-    out
-}
+/// base64url without padding, shared with the PKCE module (RD-1560-27).
+pub use plugin_common::encode::base64_url;
 
 #[cfg(test)]
 mod tests {

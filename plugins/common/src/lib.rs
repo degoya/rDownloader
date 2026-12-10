@@ -65,6 +65,8 @@ pub fn own_hosters(hosts: &[&str]) -> Vec<String> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
+pub mod fixtures;
+#[cfg(any(test, feature = "test-support"))]
 pub mod foreign;
 
 #[cfg(test)]

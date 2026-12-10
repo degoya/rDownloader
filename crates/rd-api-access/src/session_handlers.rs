@@ -26,14 +26,9 @@ fn mark_current(sessions: &mut [rd_core::Session], current: Option<rd_core::Sess
 )]
 pub async fn list_sessions(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    audit: crate::audit::AuditContext,
 ) -> Result<Json<Vec<rd_core::Session>>, ApiError> {
-    let current = state
-        .access
-        .auth
-        .current_session(&state, &headers)
-        .await
-        .map(|session| session.id);
+    let current = audit.session_id();
     let mut sessions = state
         .database
         .list_sessions(state.access.auth.session_limits())
@@ -54,6 +49,7 @@ pub async fn list_sessions(
 )]
 pub async fn revoke_session(
     State(state): State<AppState>,
+    audit: crate::audit::AuditContext,
     Path(id): Path<rd_core::SessionId>,
 ) -> Result<Json<MessageResponse>, ApiError> {
     // Ending your own session from this endpoint is allowed: it is a sign-out, and refusing it
@@ -64,6 +60,15 @@ pub async fn revoke_session(
             "No live session with that id",
         ));
     }
+    // Ending somebody's access is a change to who may use the service (RD-1560-16).
+    crate::audit::record(
+        &state,
+        crate::audit::AuditEvent::success(rd_core::AuditAction::SessionRevoked)
+            .by(&audit)
+            .target("session", id)
+            .detail("scope", "one"),
+    )
+    .await;
     Ok(Json(MessageResponse::new(
         "session.revoked",
         "Session ended",
@@ -78,12 +83,22 @@ pub async fn revoke_session(
 )]
 pub async fn revoke_other_sessions(
     State(state): State<AppState>,
+    audit: crate::audit::AuditContext,
     headers: HeaderMap,
 ) -> Result<Json<MessageResponse>, ApiError> {
     // Without a session of its own — a machine token calling this — every session ends, which
     // is the correct reading of "everywhere else" for a caller that has none.
     let keep = crate::auth::session_digest(&headers).unwrap_or_default();
     let ended = state.database.revoke_other_sessions(keep).await?;
+    // One record for the sweep, with how many it ended (RD-1560-16).
+    crate::audit::record(
+        &state,
+        crate::audit::AuditEvent::success(rd_core::AuditAction::SessionRevoked)
+            .by(&audit)
+            .detail("scope", "others")
+            .detail("count", ended),
+    )
+    .await;
     Ok(Json(
         MessageResponse::new("session.others_revoked", "Other sessions ended")
             .with_param("count", ended.to_string()),

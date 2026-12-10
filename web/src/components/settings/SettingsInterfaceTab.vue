@@ -18,7 +18,7 @@ import { languageItems, setLocale, type AppLocale } from '@/i18n'
 import { BYTE_UNIT_STEPS } from '@/utils/byteDisplay'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
 import SettingsWebPushField from '@/components/settings/SettingsWebPushField.vue'
-import { subTabItems } from '@/composables/useSettingsSubTab'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 
 const settings = defineModel<Settings>({ required: true })
 /** Owned by the settings view, which keeps it in the address. */
@@ -43,7 +43,6 @@ const byteUnitItems = computed(() => ['auto', ...BYTE_UNIT_STEPS].map(value => (
   label: t(`settings.appearance.byte_unit.${value}`)
 })))
 const { t, locale } = useI18n()
-const tabItems = computed(() => subTabItems('interface', t))
 const { theme } = useTheme()
 const { palette, palettes } = useColorPalette()
 /** The colour themes, each with its accent as a swatch; light/dark stays the field above (RD-1240-05). */
@@ -90,127 +89,111 @@ async function toggleNotifications(value: boolean): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header>
-      <SectionHeader
-        :eyebrow="t('settings.headers.interface.eyebrow')"
-        :title="t('settings.headers.interface.title')"
-        :description="t('settings.headers.interface.description')"
-        level="page"
-      />
-    </header>
-    <UTabs
-      v-model="activeTab"
-      :items="tabItems"
-      :unmount-on-hide="false"
-      variant="pill"
-      class="w-full"
-    >
-      <template #browser>
-        <UCard as="section" data-settings-anchor="interface.appearance">
-          <SectionHeader
-            :eyebrow="t('settings.appearance.eyebrow')"
-            :title="t('settings.appearance.title')"
-            :description="t('settings.appearance.description')"
-            level="sub"
-          />
-          <div class="mt-4 grid gap-3">
-            <UFormField data-settings-anchor="interface.language" :label="t('common.preferences.language')" :description="t('settings.appearance.language_description')">
-              <USelect v-model="localeModel" :items="localeItems" value-key="value" icon="i-lucide-languages" class="w-full" />
-            </UFormField>
-            <UFormField data-settings-anchor="interface.theme" :label="t('common.preferences.theme')" :description="t('settings.appearance.theme_description')">
-              <USelect v-model="theme" :items="themeItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" />
-            </UFormField>
-            <UFormField data-settings-anchor="interface.palette" :label="t('settings.appearance.palette.label')" :description="t('settings.appearance.palette.description')">
-              <USelect v-model="palette" :items="paletteItems" value-key="value" icon="i-lucide-palette" class="w-full" data-testid="interface-palette">
-                <template #item-leading="{ item }">
-                  <span class="size-3 shrink-0 rounded-full" :style="{ background: item.swatch }" aria-hidden="true" />
-                </template>
-              </USelect>
-            </UFormField>
-          </div>
-          <UFormField data-settings-anchor="interface.shortcuts" :label="t('settings.appearance.shortcuts.label')" :description="t('settings.appearance.shortcuts.description')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
-            <USwitch v-model="shortcutsEnabled" data-testid="interface-shortcuts" />
+  <SettingsPage v-model:sub-tab="activeTab" section="interface">
+    <template #browser>
+      <UCard as="section" data-settings-anchor="interface.appearance">
+        <SectionHeader
+          :eyebrow="t('settings.appearance.eyebrow')"
+          :title="t('settings.appearance.title')"
+          :description="t('settings.appearance.description')"
+          level="sub"
+        />
+        <div class="mt-4 grid gap-3">
+          <UFormField data-settings-anchor="interface.language" :label="t('common.preferences.language')" :description="t('settings.appearance.language_description')">
+            <USelect v-model="localeModel" :items="localeItems" value-key="value" icon="i-lucide-languages" class="w-full" />
           </UFormField>
-          <UFormField data-settings-anchor="interface.browser_notifications" :label="t('settings.notifications.label')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
-            <template #description>
-              {{ t('settings.notifications.description') }}
-              <span v-if="!notifications.supported" class="mt-1 block text-warning">{{ t('settings.notifications.unsupported') }}</span>
-              <span v-else-if="notificationsDenied || notifications.permission.value === 'denied'" class="mt-1 block text-warning">{{ t('settings.notifications.denied') }}</span>
-            </template>
-            <USwitch v-model="notificationsModel" :disabled="!notifications.supported" />
+          <UFormField data-settings-anchor="interface.theme" :label="t('common.preferences.theme')" :description="t('settings.appearance.theme_description')">
+            <USelect v-model="theme" :items="themeItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" />
           </UFormField>
-          <SettingsWebPushField />
-          <SettingsCrossLink class="mt-2" anchor="notifications.targets" />
-        </UCard>
-      </template>
-      <template #display>
-        <!-- Fields of the settings document: they hold in every browser, so they are not on the tab
-             of the "this browser only" card (RD-1120-23, RD-1240-26). -->
-        <UCard as="section" data-settings-anchor="interface.display">
-          <SectionHeader
-            :eyebrow="t('settings.display.eyebrow')"
-            :title="t('settings.display.title')"
-            :description="t('settings.display.description')"
-            level="sub"
-          />
-          <div class="mt-4 grid gap-3">
-            <UFormField data-settings-anchor="interface.byte_display" :label="t('settings.appearance.byte_display.label')" :description="t('settings.appearance.byte_display.description')">
-              <USelect v-model="settings.byte_display" :items="byteDisplayItems" value-key="value" icon="i-lucide-hard-drive" class="w-full" />
-            </UFormField>
-            <UFormField :label="t('settings.appearance.byte_unit.label')" :description="t('settings.appearance.byte_unit.description')">
-              <USelect v-model="settings.byte_unit" :items="byteUnitItems" value-key="value" icon="i-lucide-ruler" class="w-full" />
-            </UFormField>
-          </div>
-          <UFormField data-settings-anchor="interface.title_status" :label="t('settings.appearance.title_status.label')" :description="t('settings.appearance.title_status.description')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
-            <USwitch v-model="settings.title_status_enabled" />
+          <UFormField data-settings-anchor="interface.palette" :label="t('settings.appearance.palette.label')" :description="t('settings.appearance.palette.description')">
+            <USelect v-model="palette" :items="paletteItems" value-key="value" icon="i-lucide-palette" class="w-full" data-testid="interface-palette">
+              <template #item-leading="{ item }">
+                <span class="size-3 shrink-0 rounded-full" :style="{ background: item.swatch }" aria-hidden="true" />
+              </template>
+            </USelect>
           </UFormField>
-          <UFormField data-settings-anchor="interface.indexer_images" :label="t('settings.collector.indexer_images.enabled.label')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
-            <template #description>
-              {{ t('settings.collector.indexer_images.description') }}
-              <span class="mt-1 block">{{ t('settings.collector.indexer_images.enabled.description') }}</span>
-            </template>
-            <USwitch v-model="settings.subscription_item_images_enabled" />
+        </div>
+        <UFormField data-settings-anchor="interface.shortcuts" :label="t('settings.appearance.shortcuts.label')" :description="t('settings.appearance.shortcuts.description')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
+          <USwitch v-model="shortcutsEnabled" data-testid="interface-shortcuts" />
+        </UFormField>
+        <UFormField data-settings-anchor="interface.browser_notifications" :label="t('settings.notifications.label')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
+          <template #description>
+            {{ t('settings.notifications.description') }}
+            <span v-if="!notifications.supported" class="mt-1 block text-warning">{{ t('settings.notifications.unsupported') }}</span>
+            <span v-else-if="notificationsDenied || notifications.permission.value === 'denied'" class="mt-1 block text-warning">{{ t('settings.notifications.denied') }}</span>
+          </template>
+          <USwitch v-model="notificationsModel" :disabled="!notifications.supported" />
+        </UFormField>
+        <SettingsWebPushField />
+        <SettingsCrossLink class="mt-2" anchor="notifications.targets" />
+      </UCard>
+    </template>
+    <template #display>
+      <!-- Fields of the settings document: they hold in every browser, so they are not on the tab
+           of the "this browser only" card (RD-1120-23, RD-1240-26). -->
+      <UCard as="section" data-settings-anchor="interface.display">
+        <SectionHeader
+          :eyebrow="t('settings.display.eyebrow')"
+          :title="t('settings.display.title')"
+          :description="t('settings.display.description')"
+          level="sub"
+        />
+        <div class="mt-4 grid gap-3">
+          <UFormField data-settings-anchor="interface.byte_display" :label="t('settings.appearance.byte_display.label')" :description="t('settings.appearance.byte_display.description')">
+            <USelect v-model="settings.byte_display" :items="byteDisplayItems" value-key="value" icon="i-lucide-hard-drive" class="w-full" />
           </UFormField>
-          <USeparator class="mt-4" />
-          <div data-settings-anchor="interface.nzb_hand_over" class="mt-4 space-y-4">
-            <div>
-              <SectionHeader
-                :eyebrow="t('settings.collector.nzb_hand_over.eyebrow')"
-                :title="t('settings.collector.nzb_hand_over.title')"
-                :description="t('settings.collector.nzb_hand_over.description')"
-                level="sub"
-              />
-              <SettingsCrossLink class="mt-2" anchor="accounts.list" />
-            </div>
-            <UFormField :label="t('settings.collector.nzb_hand_over.linkgrabber.label')" :description="t('settings.collector.nzb_hand_over.linkgrabber.description')" orientation="horizontal">
-              <USwitch v-model="settings.nzb_hand_over_linkgrabber_enabled" />
-            </UFormField>
-            <UFormField :label="t('settings.collector.nzb_hand_over.downloads.label')" :description="t('settings.collector.nzb_hand_over.downloads.description')" orientation="horizontal">
-              <USwitch v-model="settings.nzb_hand_over_downloads_enabled" />
-            </UFormField>
-            <UFormField :label="t('settings.collector.nzb_hand_over.indexers.label')" :description="t('settings.collector.nzb_hand_over.indexers.description')" orientation="horizontal">
-              <USwitch v-model="indexerHandOver" data-testid="settings-indexer-hand-over" />
-            </UFormField>
-          </div>
-          <USeparator class="mt-4" />
-          <!-- The default for a package nobody has opened or closed; what was is kept per browser (RD-1170-01). -->
-          <div data-settings-anchor="interface.package_groups" class="mt-4 space-y-4">
+          <UFormField :label="t('settings.appearance.byte_unit.label')" :description="t('settings.appearance.byte_unit.description')">
+            <USelect v-model="settings.byte_unit" :items="byteUnitItems" value-key="value" icon="i-lucide-ruler" class="w-full" />
+          </UFormField>
+        </div>
+        <UFormField data-settings-anchor="interface.title_status" :label="t('settings.appearance.title_status.label')" :description="t('settings.appearance.title_status.description')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
+          <USwitch v-model="settings.title_status_enabled" />
+        </UFormField>
+        <UFormField data-settings-anchor="interface.indexer_images" :label="t('settings.collector.indexer_images.enabled.label')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
+          <template #description>
+            {{ t('settings.collector.indexer_images.description') }}
+            <span class="mt-1 block">{{ t('settings.collector.indexer_images.enabled.description') }}</span>
+          </template>
+          <USwitch v-model="settings.subscription_item_images_enabled" />
+        </UFormField>
+        <USeparator class="mt-4" />
+        <div data-settings-anchor="interface.nzb_hand_over" class="mt-4 space-y-4">
+          <div>
             <SectionHeader
-              :eyebrow="t('settings.package_groups.eyebrow')"
-              :title="t('settings.package_groups.title')"
-              :description="t('settings.package_groups.description')"
+              :eyebrow="t('settings.collector.nzb_hand_over.eyebrow')"
+              :title="t('settings.collector.nzb_hand_over.title')"
+              :description="t('settings.collector.nzb_hand_over.description')"
               level="sub"
             />
-            <UFormField :label="t('settings.package_groups.downloads.label')" :description="t('settings.package_groups.downloads.description')" orientation="horizontal">
-              <USwitch v-model="settings.downloads_packages_closed_by_default" />
-            </UFormField>
-            <UFormField :label="t('settings.package_groups.linkgrabber.label')" :description="t('settings.package_groups.linkgrabber.description')" orientation="horizontal">
-              <USwitch v-model="settings.linkgrabber_packages_closed_by_default" />
-            </UFormField>
+            <SettingsCrossLink class="mt-2" anchor="accounts.list" />
           </div>
-        </UCard>
-      </template>
-    </UTabs>
-  </div>
+          <UFormField :label="t('settings.collector.nzb_hand_over.linkgrabber.label')" :description="t('settings.collector.nzb_hand_over.linkgrabber.description')" orientation="horizontal">
+            <USwitch v-model="settings.nzb_hand_over_linkgrabber_enabled" />
+          </UFormField>
+          <UFormField :label="t('settings.collector.nzb_hand_over.downloads.label')" :description="t('settings.collector.nzb_hand_over.downloads.description')" orientation="horizontal">
+            <USwitch v-model="settings.nzb_hand_over_downloads_enabled" />
+          </UFormField>
+          <UFormField :label="t('settings.collector.nzb_hand_over.indexers.label')" :description="t('settings.collector.nzb_hand_over.indexers.description')" orientation="horizontal">
+            <USwitch v-model="indexerHandOver" data-testid="settings-indexer-hand-over" />
+          </UFormField>
+        </div>
+        <USeparator class="mt-4" />
+        <!-- The default for a package nobody has opened or closed; what was is kept per browser (RD-1170-01). -->
+        <div data-settings-anchor="interface.package_groups" class="mt-4 space-y-4">
+          <SectionHeader
+            :eyebrow="t('settings.package_groups.eyebrow')"
+            :title="t('settings.package_groups.title')"
+            :description="t('settings.package_groups.description')"
+            level="sub"
+          />
+          <UFormField :label="t('settings.package_groups.downloads.label')" :description="t('settings.package_groups.downloads.description')" orientation="horizontal">
+            <USwitch v-model="settings.downloads_packages_closed_by_default" />
+          </UFormField>
+          <UFormField :label="t('settings.package_groups.linkgrabber.label')" :description="t('settings.package_groups.linkgrabber.description')" orientation="horizontal">
+            <USwitch v-model="settings.linkgrabber_packages_closed_by_default" />
+          </UFormField>
+        </div>
+      </UCard>
+    </template>
+  </SettingsPage>
 </template>

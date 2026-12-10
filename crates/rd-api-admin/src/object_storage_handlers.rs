@@ -26,7 +26,7 @@ use crate::{
 #[path = "object_storage_fields.rs"]
 mod fields;
 
-use fields::{Draft, Fields, changed_fields, secret_required, validate_secrets};
+use fields::{Draft, Fields, profile_changes, secret_required, validate_secrets};
 use rd_api_core::input_checks::optional_text;
 
 /// A new object storage profile. The key fields are write-only.
@@ -169,7 +169,7 @@ pub async fn create_object_storage_profile(
         }
         Err(error) => {
             cleanup_secrets(&state.secrets, [secret_ref, token_ref]).await;
-            Err(map_store_error(&error))
+            Err(map_store_error(error))
         }
     }
 }
@@ -238,7 +238,7 @@ pub async fn update_object_storage_profile(
     match result {
         Ok((profile, orphaned)) => {
             cleanup_secrets(&state.secrets, orphaned.into_iter().map(Some)).await;
-            let changed = changed_fields(&stored, &profile);
+            let changed = profile_changes(&stored, &profile);
             record(&state, &audit, &profile, "updated", Some(&changed)).await;
             Ok(Json(profile))
         }
@@ -249,7 +249,7 @@ pub async fn update_object_storage_profile(
                 token_ref.filter(|value| Some(value) != stored.session_token_ref.as_ref()),
             ];
             cleanup_secrets(&state.secrets, minted).await;
-            Err(map_store_error(&error))
+            Err(map_store_error(error))
         }
     }
 }
@@ -383,14 +383,14 @@ fn not_found() -> ApiError {
     )
 }
 
-fn map_store_error(error: &anyhow::Error) -> ApiError {
-    match rd_db::store_kind(error) {
+fn map_store_error(error: anyhow::Error) -> ApiError {
+    match rd_db::store_kind(&error) {
         Some(StoreErrorKind::Duplicate) => ApiError::conflict(
             "object_storage.profile_duplicate",
             "An object storage profile with this name already exists",
         ),
         Some(StoreErrorKind::NotFound) => not_found(),
-        _ => ApiError::from(anyhow::anyhow!(error.to_string())),
+        _ => ApiError::from(error),
     }
 }
 

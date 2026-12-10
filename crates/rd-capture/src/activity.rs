@@ -16,9 +16,21 @@
 //! the same reason as the line.
 
 use rd_core::Timestamp;
+use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
-use crate::{client::CaptureClient, config};
+use crate::{agent_settings::Reading, client::CaptureClient, config};
+
+/// What one summary poll answers: the figures, and what the agent is set to (RD-1560-23).
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct Polled {
+    #[serde(flatten)]
+    pub figures: Summary,
+    /// Read as a value and parsed when it is handed on, so settings this build cannot read cost
+    /// the hand-over and never the figures. Absent from a service before RD-1560-23.
+    #[serde(default)]
+    pub agent_settings: Option<serde_json::Value>,
+}
 
 /// The figures `GET /api/v1/capture/summary` answers with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
@@ -357,15 +369,23 @@ pub(crate) fn tooltip(line: &str) -> String {
 /// after one, so the menu and the status line show its outcome without waiting for the next
 /// tick. A refused request is a log line: the summary that follows says what the agent may do,
 /// and a tray that may not pause greys its entries out (RD-1101-06).
+///
+/// The agent's settings come with the figures and go on to `agent_settings::follow` through
+/// `readings` (RD-1560-23), which then reads nothing of its own.
 pub(crate) async fn watch_activity(
     client: CaptureClient,
     cancellation: CancellationToken,
     sink: crate::ActivitySink,
     mut requests: tokio::sync::mpsc::UnboundedReceiver<QueueRequest>,
+    mut readings: Option<UnboundedSender<Reading>>,
 ) {
     loop {
+        let asked_at = std::time::Instant::now();
         match client.summary().await {
-            Ok(summary) => sink(describe(summary)),
+            Ok(polled) => {
+                hand_on(&mut readings, polled.agent_settings, asked_at);
+                sink(describe(polled.figures));
+            }
             // `warn`, not `debug`: since RD-109-10 a byte count the service sends in a shape
             // this build cannot read fails here instead of quietly becoming zero, and a broken
             // API contract is worth a line somebody sees. The tray keeps its last figures.
@@ -380,6 +400,30 @@ pub(crate) async fn watch_activity(
                 }
             }
         }
+    }
+}
+
+/// Hands what a summary said of the settings to the follower. A summary without them, or with
+/// settings this build cannot read, ends the hand-over: the follower reads them on its own again,
+/// on the route that says why it cannot.
+pub(crate) fn hand_on(
+    readings: &mut Option<UnboundedSender<Reading>>,
+    settings: Option<serde_json::Value>,
+    asked_at: std::time::Instant,
+) {
+    let Some(sender) = readings.as_ref() else {
+        return;
+    };
+    let reading = settings
+        .map(serde_json::from_value)
+        .and_then(Result::ok)
+        .map(|settings| Reading { settings, asked_at });
+    let handed = reading.is_some_and(|reading| sender.send(reading).is_ok());
+    if !handed {
+        tracing::info!(
+            "the summary carries no agent settings this agent reads; reading them apart"
+        );
+        *readings = None;
     }
 }
 

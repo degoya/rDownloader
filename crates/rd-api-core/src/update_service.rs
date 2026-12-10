@@ -391,8 +391,9 @@ impl UpdateService {
         }
     }
 
-    /// Starts the periodic check, once. Returns at once; see the module documentation.
-    pub fn start(&self) {
+    /// Starts the periodic check, once, until `shutdown` (RD-1560-08). Returns at once; see the
+    /// module documentation.
+    pub fn start(&self, shutdown: tokio_util::sync::CancellationToken) {
         if self.0.started.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -400,22 +401,27 @@ impl UpdateService {
             tracing::info!("this build carries no update signing key; the update check is off");
             return;
         }
+        let jitter = {
+            use rand::RngExt;
+            rand::rng().random_range(0..=STARTUP_JITTER_SECONDS)
+        };
         let service = self.clone();
-        tokio::spawn(async move {
-            let jitter = {
-                use rand::RngExt;
-                rand::rng().random_range(0..=STARTUP_JITTER_SECONDS)
-            };
-            tokio::time::sleep(STARTUP_DELAY + Duration::from_secs(jitter)).await;
-            loop {
-                if service.due().await
-                    && let Err(error) = service.check().await
-                {
-                    tracing::warn!(code = error.code(), %error, "the update check failed");
-                }
-                tokio::time::sleep(TICK).await;
-            }
-        });
+        crate::background::periodic(
+            "update_check",
+            STARTUP_DELAY + Duration::from_secs(jitter),
+            TICK,
+            shutdown,
+            move || service.clone().scheduled_check(),
+        );
+    }
+
+    /// One round of the periodic check: a check when one is due.
+    async fn scheduled_check(self) {
+        if self.due().await
+            && let Err(error) = self.check().await
+        {
+            tracing::warn!(code = error.code(), %error, "the update check failed");
+        }
     }
 
     /// Whether the automatic check should run now.

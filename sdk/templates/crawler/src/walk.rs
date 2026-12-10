@@ -22,6 +22,8 @@ pub const MAX_DEPTH: u32 = 4;
 pub const MAX_FILES: usize = 500;
 /// Most folders one crawl reads, including the one it was given.
 pub const MAX_FOLDERS: usize = 100;
+/// Longest folder name, in characters, that becomes one segment of a path.
+const MAX_SEGMENT_CHARS: usize = 120;
 
 /// A folder still to be read.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -155,24 +157,26 @@ impl Walk {
 /// Joins a folder path with a child name, keeping the result a relative path.
 fn join(path: &str, name: &str) -> String {
     // A name a stranger chose must not be able to leave the path it belongs to, so the two
-    // characters that would let it are dropped rather than escaped.
+    // characters that would let it are dropped rather than escaped, and so are control
+    // characters; an endless name is cut to one segment a file system takes.
     let safe: String = name
         .chars()
-        .filter(|character| !matches!(character, '/' | '\\'))
+        .filter(|character| !matches!(character, '/' | '\\') && !character.is_control())
         .collect();
     let safe = safe.trim().trim_matches('.').trim();
     if safe.is_empty() {
         return path.to_owned();
     }
+    let segment: String = safe.chars().take(MAX_SEGMENT_CHARS).collect();
     if path.is_empty() {
-        return safe.to_owned();
+        return segment;
     }
-    format!("{path}/{safe}")
+    format!("{path}/{segment}")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Limit, MAX_DEPTH, MAX_FILES, MAX_FOLDERS, Walk};
+    use super::{Limit, MAX_DEPTH, MAX_FILES, MAX_FOLDERS, MAX_SEGMENT_CHARS, Walk, join};
     use crate::listing::Entry;
 
     fn folder(id: &str) -> Entry {
@@ -278,5 +282,15 @@ mod tests {
         assert_eq!(first.path, "etc");
         let second = walk.next_folder().expect("second child");
         assert_eq!(second.path, "");
+    }
+
+    /// A stranger's folder name keeps no control character and stays one segment of bounded
+    /// length.
+    #[test]
+    fn a_folder_name_is_one_bounded_segment_without_controls() {
+        assert_eq!(join("root", "a\u{0}b\u{1b}c/../d"), "root/abc..d");
+        let long = "x".repeat(MAX_SEGMENT_CHARS + 50);
+        assert_eq!(join("", &long).chars().count(), MAX_SEGMENT_CHARS);
+        assert_eq!(join("root", "\u{7}"), "root");
     }
 }

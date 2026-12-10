@@ -14,10 +14,11 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    ClientIdentity, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver, ResolverHost,
+use rd_plugin_api::test_support::{
+    ScriptedHost as MockHost, account_request, file_response as file, html_response,
+    status_response as status_only,
 };
+use rd_plugin_api::{HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver, ResolverHost};
 use rd_plugin_types::AccountId;
 use url::Url;
 
@@ -66,29 +67,7 @@ impl SessionHost for MockHost {
 }
 
 pub(crate) fn html(body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status: 200,
-        final_url: "https://katfile.biz/abc123xyz/release.rar"
-            .parse()
-            .expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "text/html; charset=UTF-8".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
-
-pub(crate) fn file(final_url: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status: 206,
-        final_url: final_url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Disposition".to_owned(),
-            value: "attachment; filename=release.rar".to_owned(),
-        }],
-        body: vec![0],
-    }
+    html_response("https://katfile.biz/abc123xyz/release.rar", body)
 }
 
 pub(crate) fn json(url: &str, body: &'static [u8]) -> HostHttpResponse {
@@ -97,15 +76,6 @@ pub(crate) fn json(url: &str, body: &'static [u8]) -> HostHttpResponse {
         final_url: url.parse().expect("URL"),
         headers: Vec::new(),
         body: body.to_vec(),
-    }
-}
-
-fn status_only(url: &str, status: u16) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: url.parse().expect("URL"),
-        headers: Vec::new(),
-        body: Vec::new(),
     }
 }
 
@@ -160,16 +130,7 @@ pub(crate) const CAPTCHA_OUTSIDE_FORM_PAGE: &str = r#"<div class="login-modal"><
 /// The input link uses the `katfile.com` alias — every test built on this proves
 /// `canonicalize_host` rewrites it to `katfile.biz` before the plugin issues any request.
 pub(crate) fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://katfile.com/abc123xyz/release.rar"
-            .parse()
-            .expect("URL"),
-        client: ClientIdentity {
-            account_id: Some(AccountId::new()),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
+    account_request("https://katfile.com/abc123xyz/release.rar")
 }
 
 // --- domains ---------------------------------------------------------------------------------
@@ -458,3 +419,17 @@ mod free_tests;
 
 #[path = "resolve_tests.rs"]
 mod resolve_tests;
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27: what that parser
+/// mapped onto a KatFile link — credentials, a `\`, a dot segment — is not claimed.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    let own = "https://katfile.com/abc123xyz/release.rar";
+    assert!(crate::resolver::matches(own));
+    for link in plugin_common::foreign::around(own)
+        .into_iter()
+        .chain(plugin_common::foreign::mapped(own))
+    {
+        assert!(!crate::resolver::matches(&link), "{link}");
+    }
+}

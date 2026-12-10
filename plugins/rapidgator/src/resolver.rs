@@ -6,6 +6,7 @@
 
 mod free;
 
+use plugin_common::address::Parts;
 pub(crate) use plugin_common::failure::coded;
 use plugin_common::failure::{SecretSlot, require_secret};
 use plugin_common::{
@@ -13,7 +14,6 @@ use plugin_common::{
     ResolveInput, Resolved,
 };
 use serde::de::DeserializeOwned;
-use url::Url;
 
 use crate::{api, messages};
 
@@ -26,11 +26,7 @@ const ACCOUNT_SECRET: SecretSlot = SecretSlot {
 /// Whether this plugin claims `url`.
 #[must_use]
 pub(crate) fn matches(url: &str) -> bool {
-    Url::parse(url)
-        .ok()
-        .as_ref()
-        .and_then(api::file_id)
-        .is_some()
+    Parts::of(url).as_ref().and_then(api::file_id).is_some()
 }
 
 /// The hoster domains this plugin serves.
@@ -38,10 +34,7 @@ pub(crate) async fn hosters<H: PluginHost>(
     _host: &H,
     _account_id: &str,
 ) -> Result<Vec<String>, Failure> {
-    Ok(api::MATCH_HOSTS
-        .iter()
-        .map(|host| (*host).to_owned())
-        .collect())
+    Ok(plugin_common::own_hosters(api::MATCH_HOSTS))
 }
 
 /// What the account is worth: the login answer carries it.
@@ -80,7 +73,7 @@ pub(crate) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
 ) -> Result<Resolved, Failure> {
-    let parsed = Url::parse(&request.url).map_err(|error| invalid_url(&error))?;
+    let parsed = Parts::require(&request.url).map_err(|error| invalid_url(&error))?;
     let file_id = api::file_id(&parsed)
         .ok_or_else(|| coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK))?
         .to_owned();
@@ -96,7 +89,7 @@ pub(crate) async fn resolve<H: PluginHost>(
     let raw_url = download_url(host, &token, &file_id).await?;
     let url = api::parse_download_url(&raw_url)?;
     Ok(Resolved {
-        url: url.to_string(),
+        url,
         file_name: metadata.name,
         size: metadata.size.and_then(|size| u64::try_from(size).ok()),
         headers: Vec::new(),
@@ -131,8 +124,7 @@ pub(crate) async fn check<H: PluginHost>(
 
 /// One `check()` entry. Anything but a definitive online/offline answer degrades to `Unknown`.
 async fn check_one<H: PluginHost>(host: &H, token: &str, url: &str) -> LinkCheck {
-    let file_id = Url::parse(url)
-        .ok()
+    let file_id = Parts::of(url)
         .as_ref()
         .and_then(api::file_id)
         .map(str::to_owned);
@@ -261,6 +253,6 @@ fn invalid_response() -> Failure {
     coded(FailureKind::Transient(None), messages::INVALID_RESPONSE)
 }
 
-pub(crate) fn invalid_url(error: &url::ParseError) -> Failure {
+pub(crate) fn invalid_url(error: &plugin_common::address::NotAnAddress) -> Failure {
     plugin_common::failure::invalid_url(messages::INVALID_URL, error).into()
 }

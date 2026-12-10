@@ -247,12 +247,8 @@ pub(crate) fn is_provider_host(host: &str) -> bool {
 /// for the `Content-Disposition` name, so a percent-escaped segment is left as it stands rather
 /// than pulling in a decoder for both targets.
 #[must_use]
-pub(crate) fn url_file_name(url: &url::Url) -> Option<String> {
-    let last = url
-        .path_segments()
-        .and_then(|mut segments| segments.next_back())
-        .filter(|segment| !segment.is_empty())?;
-    let name = last.strip_suffix(".html")?;
+pub(crate) fn url_file_name(url: &plugin_common::address::Parts<'_>) -> Option<String> {
+    let name = url.last_segment()?.strip_suffix(".html")?;
     (!name.is_empty()).then(|| name.to_owned())
 }
 
@@ -277,10 +273,7 @@ pub(crate) fn diagnose(html: &str) -> String {
 /// Encodes form fields as `application/x-www-form-urlencoded`.
 #[must_use]
 pub(crate) fn encode_form(fields: &[(String, String)]) -> Vec<u8> {
-    url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(fields.iter().map(|(name, value)| (name, value)))
-        .finish()
-        .into_bytes()
+    plugin_common::encode::form(fields.iter().map(|(name, value)| (name, value))).into_bytes()
 }
 
 #[cfg(test)]

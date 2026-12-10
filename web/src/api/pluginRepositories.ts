@@ -114,7 +114,7 @@ function compareVersionsDesc(left: string, right: string): number {
 }
 
 /** The sentence a plugin version's notes say when nothing a user notices changed. */
-export const MAINTENANCE_NOTES = 'Maintenance release: internal changes only, no change in behaviour.'
+const MAINTENANCE_NOTES = 'Maintenance release: internal changes only, no change in behaviour.'
 
 /**
  * The notes worth showing, trimmed: none for empty ones or the maintenance sentence alone

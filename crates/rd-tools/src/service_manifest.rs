@@ -114,7 +114,7 @@ pub(super) async fn fetch_manifest(
     client: &reqwest::Client,
     url: &str,
 ) -> Result<Vec<u8>, ToolError> {
-    let response = client
+    let mut response = client
         .get(url)
         .send()
         .await
@@ -129,21 +129,34 @@ pub(super) async fn fetch_manifest(
             reason: format!("the server answered {}", response.status()),
         });
     }
-    let bytes = response
-        .bytes()
+    let too_large = || ToolError::DownloadFailed {
+        name: "manifest".to_owned(),
+        reason: format!("the manifest exceeds {MAX_MANIFEST_BYTES} bytes"),
+    };
+    // Refused by its announced length, and counted as it arrives (RD-1560-18): `bytes()` read
+    // the whole body before its size was looked at, however much the endpoint sent.
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_MANIFEST_BYTES as u64)
+    {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
         .map_err(|error| ToolError::DownloadFailed {
             name: "manifest".to_owned(),
             // With its causes: reqwest's top line is "error sending request" (RA-TR-04).
             reason: rd_core::error_with_causes(&error),
-        })?;
-    if bytes.len() > MAX_MANIFEST_BYTES {
-        return Err(ToolError::DownloadFailed {
-            name: "manifest".to_owned(),
-            reason: format!("the manifest exceeds {MAX_MANIFEST_BYTES} bytes"),
-        });
+        })?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_MANIFEST_BYTES {
+            return Err(too_large());
+        }
+        bytes.extend_from_slice(&chunk);
     }
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -174,5 +187,39 @@ mod tests {
             "{refused:?}"
         );
         assert_eq!(refused.code(), "tools.manifest_url_missing");
+    }
+
+    /// RD-1560-18: an endpoint that streams past the limit without announcing a length is cut
+    /// off at the limit, not read whole and then measured.
+    #[tokio::test]
+    async fn a_manifest_past_the_limit_is_refused_while_it_streams() {
+        use futures_util::StreamExt as _;
+
+        let chunk = axum::body::Bytes::from(vec![b' '; 64 * 1024]);
+        let app = axum::Router::new().route(
+            "/manifest",
+            axum::routing::get(move || {
+                let chunk = chunk.clone();
+                async move {
+                    // 64 MiB, chunked: no length to refuse it by up front.
+                    let stream = futures_util::stream::repeat_with(move || {
+                        Ok::<_, std::convert::Infallible>(chunk.clone())
+                    })
+                    .take(1024);
+                    axum::body::Body::from_stream(stream)
+                }
+            }),
+        );
+        let server = rd_testkit::serve(app).await;
+        let refused = super::fetch_manifest(
+            &reqwest::Client::new(),
+            &format!("http://{}/manifest", server.addr()),
+        )
+        .await
+        .expect_err("refused");
+        assert!(
+            matches!(&refused, ToolError::DownloadFailed { reason, .. } if reason.contains("exceeds")),
+            "{refused:?}"
+        );
     }
 }

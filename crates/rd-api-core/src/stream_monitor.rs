@@ -46,7 +46,7 @@ impl StreamMonitorService {
                 shutdown: CancellationToken::new(),
             }),
         };
-        tokio::spawn(service.clone().run());
+        crate::background::supervised("stream_monitor", service.clone().run());
         service
     }
 
@@ -76,9 +76,8 @@ impl StreamMonitorService {
                 let settings = self.inner.settings.read().await;
                 Duration::from_secs(u64::from(settings.record_poll_interval_seconds.max(60)))
             };
-            tokio::select! {
-                () = self.inner.shutdown.cancelled() => return,
-                () = tokio::time::sleep(interval) => {}
+            if !crate::background::pause(&self.inner.shutdown, interval).await {
+                return;
             }
             cycle += 1;
             // Planning first: a window that opens this cycle must already have its run row,

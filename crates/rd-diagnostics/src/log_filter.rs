@@ -124,6 +124,7 @@ pub struct Controller {
 impl Controller {
     /// A controller of its own and the filter layer it swaps, for a test that installs its own
     /// subscriber. The service uses [`layer`] and [`controller`].
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn with_layer(rust_log: Option<String>) -> (Self, FilterLayer) {
         let controller = Self::default();

@@ -12,11 +12,11 @@
 
 use std::{cell::RefCell, collections::VecDeque};
 
+use plugin_common::address::Parts;
 use plugin_common::{
     CaptchaAnswer, CaptchaChallenge, CaptchaSolution, Failure, FailureKind, HttpRequest,
     HttpResponse, PluginHost, ResolveInput,
 };
-use url::Url;
 
 const LINK: &str = "https://clone.test/abc123xyz/release.rar";
 const CODE: &str = "abc123xyz";
@@ -159,7 +159,7 @@ fn input() -> ResolveInput {
 }
 
 async fn run(host: &MockHost) -> Result<plugin_common::Resolved, Failure> {
-    let parsed = Url::parse(LINK).expect("URL");
+    let parsed = Parts::of(LINK).expect("URL");
     super::resolve(host, &input(), &parsed, CODE).await
 }
 

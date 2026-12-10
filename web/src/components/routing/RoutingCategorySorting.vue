@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import type { SortKind, SortPreviewResponse } from '@/api/types'
 import type { SortingForm } from '@/composables/useCategoryForm'
+import { useLatestTicket } from '@/composables/useLatestFetch'
 import { translateServerMessage, type ServerMessage } from '@/i18n/server'
 
 const templates = defineModel<SortingForm>({ required: true })
@@ -28,7 +29,7 @@ const names = ref([
 interface Evaluation { key: string, response: SortPreviewResponse }
 const evaluation = ref<Evaluation | null>(null)
 const failure = ref<{ kind: SortKind | null, message: string } | null>(null)
-let sequence = 0
+const latest = useLatestTicket()
 
 const exampleNames = computed(() => names.value.split('\n').map(name => name.trim()).filter(Boolean))
 const active = computed(() => KINDS.some(kind => templates.value[kind].trim()))
@@ -51,13 +52,13 @@ async function evaluate(): Promise<void> {
     failure.value = null
     return
   }
-  const id = ++sequence
+  const newest = latest.begin()
   const requested = key.value
   const sorting = Object.fromEntries(KINDS.map(kind => [kind, templates.value[kind].trim() || null]))
   const response = await api.POST('/api/v1/postprocess/sort-preview', {
     body: { sorting, names: exampleNames.value }
   })
-  if (id !== sequence) return
+  if (!newest()) return
   if (response.data) {
     evaluation.value = { key: requested, response: response.data }
     failure.value = null

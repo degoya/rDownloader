@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use rd_core::{PostprocessKind, PostprocessStage, PostprocessState, PostprocessStep};
 use rd_files::NoConsoleWindow as _;
+use rd_tools::Keep;
 
 use crate::{
     Inner,
@@ -178,21 +179,30 @@ fn ffmpeg_arguments(list: &Path, output: &Path) -> Vec<std::ffi::OsString> {
     arguments
 }
 
-async fn run_ffmpeg(ffmpeg: &Path, directory: &Path, list: &Path, output: &Path) -> Result<()> {
+/// The ffmpeg invocation that joins the segments: its arguments, the recording's folder and
+/// nothing of the service's environment but the allowlist (security review 2026-09-28,
+/// finding 7).
+fn ffmpeg_command(
+    ffmpeg: &Path,
+    directory: &Path,
+    list: &Path,
+    output: &Path,
+) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(ffmpeg);
     command
         .current_dir(directory)
         .args(ffmpeg_arguments(list, output))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
         .no_console_window();
-    // Nothing of the service's environment but the allowlist (security review 2026-09-28,
-    // finding 7).
     rd_postprocess::restrict_environment(&mut command, &[]);
+    command
+}
 
-    let output_result = tokio::time::timeout(REMUX_TIMEOUT, command.output())
+/// Runs ffmpeg as every post-processing tool runs (`rd_tools::run_captured`): stdout to the
+/// null device, the end of stderr kept, and at [`REMUX_TIMEOUT`] ffmpeg ends with everything it
+/// started (RD-1560-05).
+async fn run_ffmpeg(ffmpeg: &Path, directory: &Path, list: &Path, output: &Path) -> Result<()> {
+    let mut command = ffmpeg_command(ffmpeg, directory, list, output);
+    let output_result = rd_tools::run_captured(&mut command, Keep::Nothing, Some(REMUX_TIMEOUT))
         .await
         .map_err(|_| anyhow::anyhow!("remux timed out"))??;
     if output_result.status.success() {

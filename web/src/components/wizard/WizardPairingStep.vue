@@ -2,11 +2,12 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { api, responseError } from '@/api/client'
+import { responseError } from '@/api/client'
 import type { CaptureToken } from '@/api/types'
 import CapturePairingCard from '@/components/settings/CapturePairingCard.vue'
 import ExtensionPairingGuide from '@/components/settings/ExtensionPairingGuide.vue'
 import { useFetchState } from '@/composables/useFetchState'
+import { useCaptureAgentsStore } from '@/stores/sharedResources'
 
 const { t } = useI18n()
 const agents = ref<CaptureToken[]>([])
@@ -16,7 +17,7 @@ onMounted(() => void load())
 
 async function load(): Promise<void> {
   await trackLoad(async () => {
-    const response = await api.GET('/api/v1/capture/agents')
+    const response = await useCaptureAgentsStore().fetchAgents()
     if (!response.data) return responseError(response)
     agents.value = response.data
     return null

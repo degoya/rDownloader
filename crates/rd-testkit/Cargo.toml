@@ -18,8 +18,10 @@ db = ["dep:rd-db"]
 
 [dependencies]
 axum.workspace = true
+hex.workspace = true
 rd-db = { path = "../rd-db", optional = true }
 tokio.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

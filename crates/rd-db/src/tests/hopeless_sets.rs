@@ -3,7 +3,7 @@
 
 use rd_core::{DownloadState, EventKind, Failure, FailureKind, ImportMode, IngressSource};
 
-use super::nzb_file;
+use super::{nzb_file, state_of};
 use crate::{Database, NewNzbImport};
 
 const NAMES: [&str; 5] = [
@@ -66,14 +66,6 @@ async fn drive(database: &Database, id: rd_core::DownloadId, states: &[DownloadS
             .await
             .expect("transition");
     }
-}
-
-async fn state_of(database: &Database, id: rd_core::DownloadId) -> rd_core::DownloadFile {
-    database
-        .get_download(id)
-        .await
-        .expect("row")
-        .expect("row exists")
 }
 
 async fn package_state(database: &Database, id: rd_core::PackageId) -> rd_core::PackageState {

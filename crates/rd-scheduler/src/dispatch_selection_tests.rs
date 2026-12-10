@@ -18,6 +18,7 @@ use rd_core::{
 };
 use tokio_util::sync::CancellationToken;
 
+use crate::common::transient;
 use crate::{
     ExternalRunner, FileSpec, HoldSource, PackageSpec, RunLimits, RunOutcome, SchedulerConfig,
     SchedulerHandle,
@@ -154,12 +155,6 @@ pub(crate) async fn running(scheduler: &SchedulerHandle) -> HashSet<DownloadId> 
         .keys()
         .copied()
         .collect()
-}
-
-fn transient() -> FailureKind {
-    FailureKind::Transient {
-        retry_after_seconds: None,
-    }
 }
 
 /// The tester's queue in small: parallel 1, and the attempt on the first file failed and waits

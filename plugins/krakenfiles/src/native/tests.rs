@@ -4,11 +4,10 @@
 //! returned. The flow itself is exercised in `flow_tests.rs`; this file holds the host, the
 //! fixtures and the metadata cases.
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    CheckRequest, ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest,
-    ResolvedHeader, Resolver,
+use rd_plugin_api::test_support::{
+    ScriptedHost as MockHost, body_of, guest_client as guest, guest_request as resolve_request,
 };
+use rd_plugin_api::{CheckRequest, HostHttpRequest, HostHttpResponse, ResolvedHeader, Resolver};
 use rd_plugin_types::{AccountId, FailureKind, LinkStatus};
 use url::Url;
 
@@ -84,25 +83,6 @@ pub(super) fn file(status: u16) -> HostHttpResponse {
         ],
         body: vec![0],
     }
-}
-
-pub(super) fn guest() -> ClientIdentity {
-    ClientIdentity {
-        account_id: None,
-        proxy_profile_id: None,
-        tls_revision: 0,
-    }
-}
-
-pub(super) fn resolve_request(url: &str) -> ResolveRequest {
-    ResolveRequest {
-        url: url.parse().expect("URL"),
-        client: guest(),
-    }
-}
-
-pub(super) fn body_of(request: &HostHttpRequest) -> String {
-    String::from_utf8_lossy(&request.body).into_owned()
 }
 
 pub(super) fn header_of(request: &HostHttpRequest, name: &str) -> Option<String> {

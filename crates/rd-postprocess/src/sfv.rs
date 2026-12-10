@@ -7,14 +7,22 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use rd_core::ChecksumAlgorithm;
 use rd_files::compute_checksum;
+use tokio::io::AsyncReadExt;
 
 use crate::{
     archive::safe_relative,
     progress::{ExtractProgress, ProgressSender, percent_of, report},
 };
+
+/// The largest SFV index that is read (RD-1560-18).
+///
+/// The index comes with the release, from whoever posted it, and was read whole before its size
+/// was looked at. A line per file of some fifty bytes: four MiB is some eighty thousand files,
+/// far beyond any release, and still nothing to hold in memory.
+pub(crate) const MAX_SFV_BYTES: u64 = 4 * 1024 * 1024;
 
 /// One `name CRC32` line of an SFV index.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -85,7 +93,7 @@ pub async fn verify_sfv(
     directory: PathBuf,
     progress: Option<&ProgressSender>,
 ) -> Result<SfvReport> {
-    let bytes = tokio::fs::read(&index)
+    let bytes = read_index(&index)
         .await
         .with_context(|| format!("read SFV index {}", index.display()))?;
     let entries = parse_sfv(&String::from_utf8_lossy(&bytes));
@@ -123,6 +131,33 @@ pub async fn verify_sfv(
     }
     report_sample(progress, done_bytes, total_bytes, None);
     Ok(report)
+}
+
+/// The index's bytes, refused by its size before a byte of it is read.
+///
+/// Only a regular file is opened: opening a pipe waits for a writer. The read itself is bounded
+/// too, by one byte past the limit, for a file that grew after its size was looked at.
+async fn read_index(index: &Path) -> Result<Vec<u8>> {
+    let metadata = tokio::fs::metadata(index).await?;
+    if !metadata.is_file() {
+        bail!("the SFV index is not a regular file");
+    }
+    if metadata.len() > MAX_SFV_BYTES {
+        bail!(
+            "the SFV index is {} bytes, more than the {MAX_SFV_BYTES} an index may have",
+            metadata.len()
+        );
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(metadata.len()).unwrap_or_default());
+    tokio::fs::File::open(index)
+        .await?
+        .take(MAX_SFV_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .await?;
+    if bytes.len() as u64 > MAX_SFV_BYTES {
+        bail!("the SFV index grew past {MAX_SFV_BYTES} bytes while it was read");
+    }
+    Ok(bytes)
 }
 
 fn report_sample(

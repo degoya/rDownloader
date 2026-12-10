@@ -115,7 +115,14 @@ pub struct Staging<'a> {
 }
 
 impl<'a> Staging<'a> {
-    /// Reads how much of `part_path` is already on disk and records the announced `size`.
+    /// Finds where the partial file may be continued and records the announced `size`.
+    ///
+    /// That is the smaller of the part file's length and the row's progress, and the part file
+    /// is cut back to it (RD-1560-18). The row is written only after the bytes it names were
+    /// synced, so it is the one checkpoint known to be on the disk; the length is not. After a
+    /// power cut a file system may keep a length whose tail never reached the disk and reads
+    /// back as zeros, and continuing behind that tail published a file with a hole in it that
+    /// every length check passed.
     pub async fn open(
         database: &'a Database,
         file: &'a DownloadFile,
@@ -123,9 +130,32 @@ impl<'a> Staging<'a> {
         part_path: &'a Path,
         size: u64,
         labels: Labels,
-    ) -> Self {
-        let committed = rd_files::existing_bytes(part_path).await;
-        Self {
+    ) -> Result<Self> {
+        let on_disk = rd_files::existing_bytes(part_path).await;
+        let checkpoint = database
+            .get_download(file.id)
+            .await?
+            .map_or(0, |row| row.committed_bytes.get());
+        let committed = on_disk.min(checkpoint);
+        if on_disk > committed {
+            tracing::info!(
+                download = %file.id,
+                on_disk,
+                checkpoint = committed,
+                "the partial file is longer than its last checkpoint; the rest is fetched again"
+            );
+            cut_back(part_path, committed)
+                .await
+                .context(labels.open_part)?;
+        }
+        // The other way round, a row ahead of a part file that lost its tail or is gone, would
+        // claim bytes the disk does not hold; and a fresh start refuses a row with progress.
+        if checkpoint > committed {
+            database
+                .set_download_progress(file.id, committed, None)
+                .await?;
+        }
+        Ok(Self {
             database,
             file,
             root,
@@ -133,7 +163,7 @@ impl<'a> Staging<'a> {
             labels,
             committed,
             size,
-        }
+        })
     }
 
     /// Bytes already on disk when this attempt started.
@@ -257,8 +287,8 @@ impl<'a> Staging<'a> {
                 || reported_at.elapsed() >= CHECKPOINT_INTERVAL
             {
                 sink.sync_data().await.context(self.labels.flush_part)?;
-                // Durable on disk, not yet in the row: the next run resumes at the length of
-                // the part file, whatever the row says.
+                // Durable on disk, not yet in the row: the next run resumes at the row's
+                // checkpoint and fetches what lies behind it again (RD-1560-18).
                 rd_core::failpoint!("transfer_file.before_progress_recorded", || {
                     anyhow::anyhow!("crash point: transfer_file.before_progress_recorded")
                 });
@@ -314,6 +344,19 @@ impl<'a> Staging<'a> {
         tokio::fs::rename(self.part_path, &final_path).await?;
         Ok(RunOutcome::Completed { final_name: name })
     }
+}
+
+/// Truncates the part file to `length` and syncs that, so a second power cut cannot bring the
+/// cut-off tail back.
+async fn cut_back(part_path: &Path, length: u64) -> std::io::Result<()> {
+    // Opened for writing: Windows changes and flushes a file's length only through a handle
+    // with write access.
+    let part = tokio::fs::OpenOptions::new()
+        .write(true)
+        .open(part_path)
+        .await?;
+    part.set_len(length).await?;
+    part.sync_all().await
 }
 
 #[cfg(test)]

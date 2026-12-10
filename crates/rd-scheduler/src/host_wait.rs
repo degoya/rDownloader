@@ -128,7 +128,7 @@ impl HostAdmission {
 
     /// Takes the waits one dispatch pass found, saying in the log which began and which ended.
     pub(crate) fn settle(&mut self, waiting: HashMap<DownloadId, String>, now: Instant) {
-        self.starting.retain(|_, start| !start.expired(now));
+        self.expire(now);
         for (id, host) in &waiting {
             if !self.waiting.contains_key(id) {
                 tracing::debug!(download_id = %id, %host, "download waits for a connection to its host");
@@ -140,6 +140,12 @@ impl HostAdmission {
             }
         }
         self.waiting = waiting;
+    }
+
+    /// Forgets the starts past their grace and keeps the waiting files as the last pass that
+    /// looked at them left them: a pass with every place taken looks at none (RD-1560-20).
+    pub(crate) fn expire(&mut self, now: Instant) {
+        self.starting.retain(|_, start| !start.expired(now));
     }
 }
 

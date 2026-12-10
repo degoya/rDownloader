@@ -30,10 +30,10 @@ pub(crate) enum ExportFormatParam {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct ExportPackagesParams {
-    /// Download-list package ids (list_packages), with every file they hold.
+    /// Download-list package ids (list_packages), with every file they hold; at most 500.
     #[serde(default)]
     pub package_ids: Vec<String>,
-    /// Single download ids (list_downloads).
+    /// Single download ids (list_downloads); at most 500.
     #[serde(default)]
     pub download_ids: Vec<String>,
     /// LinkGrabber package ids (list_collector), with every link not yet queued.

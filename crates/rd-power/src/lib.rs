@@ -20,7 +20,7 @@ pub use adapter::{
     Held, Inhibition, PowerAdapter, PowerCapabilities, PowerState, UnsupportedAdapter,
     platform_adapter,
 };
-pub use service::{PendingAction, PowerService, PowerStatus};
+pub use service::{PendingAction, PowerService, PowerStatus, STATE_REFRESH};
 pub use settings::{
     CompletionAction, DEFAULT_COMPLETION_COUNTDOWN, MAX_COMPLETION_COUNTDOWN,
     MIN_COMPLETION_COUNTDOWN, PowerSettings,

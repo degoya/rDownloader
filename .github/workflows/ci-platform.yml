@@ -1,0 +1,87 @@
+name: CI lint and smoke
+
+# Clippy and the platform smoke tests for one runner image, called by ci.yml's `platform` job once
+# per image of its `platforms` (RD-1560-29). Both ran in `rust` before or after its tests, on
+# Windows 6.4 and 7.2 minutes of the 54 that made it the run's critical path; here they run
+# beside the tests. `rust (<image>)` stays the job scripts/ci-tree-greens.sh asks for: it counts
+# only in a successful run, and no run with a red leg here is one.
+#
+# Both read `rust-tests` and save none (RD-1100-13: `rust` and `warm-cache` save it). `rust` saves
+# no clippy build into it any more, so clippy checks the dependencies anew where `warm-cache` did
+# not leave them; it stays shorter than the tests it runs beside.
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: The runner image, one leg of the caller's matrix
+        required: true
+        type: string
+
+# As in ci.yml: nothing by default, the job names what it needs.
+permissions: {}
+
+env:
+  # ci.yml's, which a called workflow does not inherit; the Rust cache's key includes it.
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  clippy:
+    runs-on: ${{ inputs.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &free-disk
+        name: Free runner disk
+        if: runner.os != 'Windows'
+        uses: ./.github/actions/free-runner-disk
+      # rust-embed compiles web/dist into rd-api; the `web` job built it once for every system.
+      - &web-dist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: ./.github/actions/rust-tests-cache
+        with:
+          components: clippy
+          nextest: "false"
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - &after-failure
+        name: Disk and memory after a failure
+        if: failure()
+        shell: bash
+        run: |
+          df -h . || true
+          du -sh target 2> /dev/null || true
+          free -m 2> /dev/null || vm_stat 2> /dev/null || true
+
+  # The launchers, the macOS helper app, the Homebrew formula and the Scoop manifest over a debug
+  # build of this tree (.github/actions/platform-smoke), then on Windows Microsoft Defender over
+  # the executables that build made (RD-1400-07, failing). The image switches real-time,
+  # behaviour and cloud protection off; scripts/defender-scan.ps1 prints that state, turns the
+  # cloud on for this throwaway runner and proves itself on EICAR. The report over earlier
+  # releases' zips that ran here until 1.56 is gone (RD-1560-29): it scanned the same three tags
+  # in every run and never failed; `defender-scan.ps1 -Report -Release <tag>` still does it by hand.
+  smoke:
+    runs-on: ${{ inputs.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - *free-disk
+      - *web-dist
+      - uses: ./.github/actions/rust-tests-cache
+        with:
+          nextest: "false"
+      - name: Platform smoke tests
+        uses: ./.github/actions/platform-smoke
+      - name: Defender scan of this build's executables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/defender-scan.ps1 -SelfTest -EnableCloud target/debug/rdownloader.exe target/debug/rdownloader-capture.exe
+      - *after-failure

@@ -6,7 +6,6 @@
 //! out which *before* a captcha has been paid for is the whole point of asking first.
 
 use plugin_common::{CaptchaChallenge, Failure, HttpRequest, ImageChallenge, PluginHost, Resolved};
-use url::Url;
 
 use super::{CallError, api_call_raw};
 use crate::api::{
@@ -28,7 +27,7 @@ pub(super) async fn resolve<H: PluginHost>(host: &H, file_id: &str) -> Result<Re
     };
     let url = wait_out_countdown(host, file_id, result).await?;
     Ok(Resolved {
-        url: url.to_string(),
+        url,
         // `/geturl` carries neither a filename nor a size on any path; the caller learns those
         // from a separate `check()` call, exactly as on the premium path.
         file_name: None,
@@ -66,9 +65,9 @@ async fn solve_and_submit<H: PluginHost>(
 /// type comes from the response, or from the bytes themselves when the server does not say.
 async fn fetch_captcha_image<H: PluginHost>(
     host: &H,
-    image_url: &Url,
+    image_url: &str,
 ) -> Result<CaptchaChallenge, Failure> {
-    let response = host.http(HttpRequest::get(image_url.to_string())).await?;
+    let response = host.http(HttpRequest::get(image_url)).await?;
     api::ensure_http_status(
         response.status,
         plugin_common::retry_after(&response.headers),
@@ -89,7 +88,7 @@ async fn wait_out_countdown<H: PluginHost>(
     host: &H,
     file_id: &str,
     first: FreeUrlResult,
-) -> Result<Url, Failure> {
+) -> Result<String, Failure> {
     let mut result = first;
     for round in 0..=api::free::MAX_WAIT_ROUNDS {
         let (Some(key), Some(seconds)) = (result.free_download_key.clone(), result.wait_seconds())

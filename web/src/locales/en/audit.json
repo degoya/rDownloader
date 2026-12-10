@@ -88,7 +88,8 @@
     "site_rules_cleared": "All site rules deleted",
     "system_cleanup": "Data folder cleaned up",
     "mfa_recovery_codes_reissued": "Recovery codes reissued",
-    "mcp_code": "Program through MCP (Code Mode)"
+    "mcp_code": "Program through MCP (Code Mode)",
+    "session_revoked": "Session ended"
   },
   "list": {
     "title": "Records",

@@ -359,10 +359,7 @@ fn element_text(html: &str, marker: &str) -> Option<String> {
 /// Encodes form fields as `application/x-www-form-urlencoded`.
 #[must_use]
 pub fn encode_form(fields: &[(String, String)]) -> Vec<u8> {
-    url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(fields.iter().map(|(name, value)| (name, value)))
-        .finish()
-        .into_bytes()
+    plugin_common::encode::form(fields.iter().map(|(name, value)| (name, value))).into_bytes()
 }
 
 /// Finds the premium direct link on the page returned after submitting the form.
@@ -398,16 +395,9 @@ pub fn direct_link_any(html: &str, hints: &[&str], domains: &[&str]) -> Option<S
 
 /// Whether `host` is one of `domains` or a subdomain of one.
 fn host_matches(host: &str, domains: &[&str]) -> bool {
-    domains.iter().any(|domain| {
-        let domain = domain.trim_start_matches("*.");
-        host.eq_ignore_ascii_case(domain)
-            || host
-                .len()
-                .checked_sub(domain.len() + 1)
-                .is_some_and(|start| {
-                    host.as_bytes()[start] == b'.' && host[start + 1..].eq_ignore_ascii_case(domain)
-                })
-    })
+    domains
+        .iter()
+        .any(|domain| plugin_common::address::within(host, domain.trim_start_matches("*.")))
 }
 
 fn hrefs(html: &str, domains: &[&str]) -> Vec<String> {
@@ -427,12 +417,8 @@ fn hrefs(html: &str, domains: &[&str]) -> Vec<String> {
             break;
         };
         let value = html[value_start..value_start + length].replace("&amp;", "&");
-        let on_domain = url::Url::parse(&value).is_ok_and(|url| {
-            url.scheme() == "https"
-                && url
-                    .host_str()
-                    .is_some_and(|host| host_matches(host, domains))
-        });
+        let on_domain = plugin_common::address::Parts::http(&value)
+            .is_some_and(|url| url.is_https() && host_matches(url.host, domains));
         if on_domain {
             links.push(value);
         }

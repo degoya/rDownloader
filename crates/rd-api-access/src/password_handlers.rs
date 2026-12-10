@@ -24,7 +24,7 @@
 
 use axum::{
     extract::State,
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderMap, header},
     response::{IntoResponse, Response},
 };
 use rd_api_core::extract::Json;
@@ -57,7 +57,14 @@ pub async fn change_password(
     let _attempt = match state.access.auth.gate(client.0).await {
         Ok(attempt) => attempt,
         Err(refusal) => {
-            note_refusal(&state, &audit, client.0, "locked_out").await;
+            crate::step_up::note_refusal(
+                &state,
+                &audit,
+                client.0,
+                rd_core::AuditAction::PasswordChanged,
+                "locked_out",
+            )
+            .await;
             return Err(refusal);
         }
     };
@@ -76,7 +83,14 @@ pub async fn change_password(
     if !current_ok {
         // Exactly the sign-in's refusal, counted in exactly the sign-in's limiter.
         state.access.auth.note_failed_login(client.0).await;
-        note_refusal(&state, &audit, client.0, "current_password").await;
+        crate::step_up::note_refusal(
+            &state,
+            &audit,
+            client.0,
+            rd_core::AuditAction::PasswordChanged,
+            "current_password",
+        )
+        .await;
         return Err(crate::error_codes::invalid_credentials());
     }
 
@@ -111,15 +125,11 @@ pub async fn change_password(
     // is one too, and the token and the password would otherwise make a browser session that
     // neither the second factor nor a switched-off password form ever saw (RD-1120-19).
     let reopened = if audit.actor.kind == rd_core::AuditActorKind::Session {
-        let user_agent = headers
-            .get(header::USER_AGENT)
-            .and_then(|value| value.to_str().ok())
-            .and_then(rd_core::truncate_user_agent);
         Some(
             state
                 .access
                 .auth
-                .open_session(&state, client.0, user_agent)
+                .open_session(&state, client.0, &headers)
                 .await?,
         )
     } else {
@@ -142,43 +152,10 @@ pub async fn change_password(
             .with_param("sessions_ended", ended.to_string()),
     )
     .into_response();
-    if let Some(opened) = reopened.as_ref() {
-        let cookie = {
-            let proxy = state.access.proxy.read().await;
-            crate::AuthService::cookie(
-                &opened.token,
-                proxy.cookie_is_secure(),
-                proxy.base_path(),
-                opened.max_age_seconds,
-            )
-        };
-        response.headers_mut().insert(
-            header::SET_COOKIE,
-            HeaderValue::from_str(&cookie).map_err(|_| {
-                ApiError::bad_request("auth.session_create_failed", "Session could not be created")
-            })?,
-        );
+    if let Some(opened) = reopened {
+        response
+            .headers_mut()
+            .insert(header::SET_COOKIE, opened.cookie);
     }
     Ok(response)
-}
-
-/// One refused change, recorded.
-///
-/// `stage` names what refused -- "current_password", "locked_out" -- never the value that was
-/// wrong. An audit log of refused changes that quoted the attempts would be a dictionary of
-/// near-miss passwords, which is the one thing it must not become.
-async fn note_refusal(
-    state: &AppState,
-    audit: &crate::audit::AuditContext,
-    client: std::net::IpAddr,
-    stage: &str,
-) {
-    crate::audit::record(
-        state,
-        crate::audit::AuditEvent::failure(rd_core::AuditAction::PasswordChanged)
-            .by(audit)
-            .client(client)
-            .detail("stage", stage),
-    )
-    .await;
 }

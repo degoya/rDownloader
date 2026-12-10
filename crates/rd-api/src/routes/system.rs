@@ -9,8 +9,9 @@ use utoipa::OpenApi;
 use crate::{
     AppState, about, about_page, candidate_handlers, capture_agent_handlers, capture_game_mode,
     capture_linkgrabber, capture_queue, capture_server_update, capture_summary, collector_handlers,
-    data_reset_handlers, handlers, login_handlers, nzb_handlers, package_handlers,
-    restart_handlers, settings_handlers, system_cleanup, tools_handlers, update_handlers,
+    container_upload::upload_limit, data_reset_handlers, handlers, login_handlers, nzb_handlers,
+    package_handlers, restart_handlers, settings_handlers, system_cleanup, tools_handlers,
+    update_handlers,
 };
 
 /// Session-authenticated routes of this area.
@@ -96,7 +97,9 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/nzb/imports",
-            get(nzb_handlers::list_nzb_imports).post(nzb_handlers::import_nzb),
+            get(nzb_handlers::list_nzb_imports)
+                .post(nzb_handlers::import_nzb)
+                .layer(upload_limit()),
         )
         .route(
             "/api/v1/nzb/imports/{id}",

@@ -247,7 +247,7 @@ async fn a_cutcaptcha_needs_both_keys_and_a_page_inside_the_plugins_domains() {
 }
 
 /// Solving runs on a service or a person, so the plugin's waiting budget has to cover it —
-/// and a generous manual timeout needs more than a fixed allowance would ever grant.
+/// and a generous manual timeout needs more; what the answer leaves unused comes back (RD-1560-11).
 #[tokio::test]
 async fn a_captcha_reserves_the_time_the_host_says_answering_needs() {
     let host = CaptchaHost::new(std::time::Duration::from_secs(300));
@@ -263,10 +263,10 @@ async fn a_captcha_reserves_the_time_the_host_says_answering_needs() {
         Some(std::time::Duration::from_secs(300)),
         "the host must be told how long it may take"
     );
-    assert_eq!(
-        store.data().wait_budget(),
-        std::time::Duration::from_secs(300),
-        "the reservation comes out of the same budget as hoster countdowns"
+    assert!(
+        store.data().wait_budget() > std::time::Duration::from_secs(599),
+        "an instant answer gives the reservation back: {:?}",
+        store.data().wait_budget()
     );
 }
 
@@ -282,7 +282,7 @@ async fn a_captcha_settles_for_the_budget_that_is_left() {
         .expect("solved");
 
     assert_eq!(host.granted(), Some(std::time::Duration::from_secs(90)));
-    assert_eq!(store.data().wait_budget(), std::time::Duration::ZERO);
+    assert!(store.data().wait_budget() > std::time::Duration::from_secs(89));
 }
 
 #[tokio::test]

@@ -15,6 +15,9 @@ license.workspace = true
 [features]
 # Deterministic crash points for the RD-140-04 restart matrix; see crates/rd-core/recovery-matrix.md.
 failpoints = ["rd-core/failpoints"]
+# Hooks only tests call (`MemoryFetcher`, RD-1560-33); switched on by dev-dependencies, never by
+# the service.
+test-support = []
 
 [dependencies]
 anyhow.workspace = true

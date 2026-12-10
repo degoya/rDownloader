@@ -30,6 +30,7 @@ import SearchableSelect from '@/components/SearchableSelect.vue'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
 import { useQueuePauseStore } from '@/stores/queuePause'
 import { formatPauseEnd } from '@/utils/format'
+import { useProvidersStore } from '@/stores/sharedResources'
 
 /**
  * The provider accounts, the first tab of *Accounts* (RD-1120-23). The setup wizard embeds the
@@ -187,7 +188,7 @@ useDebouncedEventRefresh(['plugin_catalog.changed'], refreshProviders, {
 })
 
 async function refreshProviders(): Promise<void> {
-  const response = await api.GET('/api/v1/providers')
+  const response = await useProvidersStore().fetchProviders()
   if (response.data) providers.value = response.data
   else error.value = responseError(response)
 }

@@ -10,31 +10,16 @@ use std::{path::Path, time::Duration};
 
 use rd_core::{DownloadFile, DownloadId, DownloadState, EventKind};
 use rd_db::{StopMarkTarget, StoreErrorKind};
-use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
+use rd_scheduler::{FileSpec, PackageSpec, SchedulerHandle};
 
-async fn start(directory: &Path, database: &rd_db::Database) -> SchedulerHandle {
-    let secrets = rd_secrets::SecretStore::open(directory.join("secrets"))
-        .await
-        .expect("secrets");
-    SchedulerHandle::start(
-        database.clone(),
-        SchedulerConfig {
-            max_active_files: 0,
-            ..SchedulerConfig::for_directory(directory.join("downloads"))
-        },
-        secrets,
-        None,
-        Vec::new(),
-    )
-    .await
-    .expect("scheduler")
-}
+mod common;
+use common::{start, state};
 
 async fn installation(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
     let database = rd_db::Database::open(directory.join("stop-mark.sqlite3"))
         .await
         .expect("database");
-    (start(directory, &database).await, database)
+    (start(directory, &database, 0).await, database)
 }
 
 /// One package of `count` queued files.
@@ -84,15 +69,6 @@ async fn file(scheduler: &SchedulerHandle, directory: &Path) -> DownloadFile {
         .into_iter()
         .next()
         .expect("one file")
-}
-
-async fn state(database: &rd_db::Database, id: DownloadId) -> DownloadState {
-    database
-        .get_download(id)
-        .await
-        .expect("read")
-        .expect("row")
-        .state
 }
 
 /// Walks a queued file through the states a worker would write.
@@ -353,7 +329,7 @@ async fn the_mark_survives_a_restart() {
         .expect("set");
     scheduler.shutdown().await.expect("shutdown");
 
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
 
     let mark = restarted.stop_mark().await.expect("read").expect("kept");
     assert_eq!(mark.target, StopMarkTarget::Download(marked.id));
@@ -402,7 +378,7 @@ async fn a_crash_between_the_stop_mark_pause_and_its_clearing_acts_once_after_th
     assert_eq!(state(&database, waiting.id).await, DownloadState::Paused);
 
     let mut events = database.subscribe();
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
     assert_eq!(
         restarted.network_hold().await,
         Some("queue_paused"),

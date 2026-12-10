@@ -21,6 +21,8 @@ const ACCEPTED: &[&str] = &[
     "no_console_window(",
     "run_to_output(",
     "ToolProcess::spawn(",
+    // `rd_files::ProcessTree::spawn` sets `no_console_window()` on the command itself (RD-1560-05).
+    "ProcessTree::spawn(",
     "CREATE_NO_WINDOW",
 ];
 

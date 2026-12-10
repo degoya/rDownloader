@@ -22,6 +22,7 @@ use rd_http::{
     StreamTransform, TransformCheckpoint, TransformPlan,
 };
 use rd_limits::ScopedLimiter;
+use rd_testkit::hex;
 use tokio_util::sync::CancellationToken;
 
 const SIZE: usize = 512 * 1024;
@@ -31,10 +32,6 @@ const NONCE: &str = "801b72fd9641ccfa";
 const BOUNDARIES: [u64; 4] = [131_072, 262_144, 393_216, 524_288];
 /// What those four chunks condense and fold to.
 const EXPECTED: &str = "42e920fd56fd5e0b";
-
-fn hex(value: &str) -> Vec<u8> {
-    hex::decode(value).expect("a hex literal in this file")
-}
 
 fn plaintext() -> Vec<u8> {
     (0..SIZE).map(|index| (index % 251) as u8).collect()

@@ -287,11 +287,7 @@ pub(crate) fn blocked(reason: ReplayBlockReason) -> Failure {
 mod tests {
     use super::{ReplayContext, Staleness, staleness};
     use rd_core::{DownloadFile, Failure, FailureKind, SignedDuration, Timestamp};
-    use url::Url;
-
-    fn url(input: &str) -> Url {
-        input.parse().expect("url")
-    }
+    use rd_testkit::url;
 
     fn file(last_error: Option<Failure>) -> DownloadFile {
         let now = Timestamp::now();

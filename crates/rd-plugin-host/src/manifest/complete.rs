@@ -20,7 +20,10 @@
 //! - every `[metadata]` field it leaves out is written, the same way, directly below the
 //!   manifest's own `[metadata]` line;
 //! - a signing key supplies `public_key` when neither the manifest nor the defaults name the
-//!   same key -- the public half is in the key, its name (`key_id`) is not.
+//!   same key -- the public half is in the key, its name (`key_id`) is not;
+//! - a resolver whose `[capabilities.net_http]` names no `domains` gets them, and its
+//!   `download_domains`, derived from `match_domains` (RD-1560-39, `derived_domains.rs`) --
+//!   with or without a defaults file.
 //!
 //! A manifest that leaves nothing out, or packaging without a defaults file and a key, keeps
 //! every byte.
@@ -125,6 +128,14 @@ pub fn complete_manifest(
     signing_key: Option<&str>,
 ) -> Result<String> {
     let parsed: toml::Table = toml::from_str(source).context("parse plugin manifest")?;
+    let derived = super::derived_domains::derive_domains(source, &parsed)?;
+    let (source, parsed) = match &derived {
+        Some(text) => (
+            text.as_str(),
+            toml::from_str::<toml::Table>(text).context("the derived domains are not TOML")?,
+        ),
+        None => (source, parsed),
+    };
     let empty = ManifestDefaults::default();
     let defaults = defaults.unwrap_or(&empty);
 
@@ -207,7 +218,7 @@ pub fn complete_manifest(
 }
 
 /// The name in a `[name]` header line, comment allowed after it; `None` for anything else.
-fn table_header(line: &str) -> Option<&str> {
+pub(super) fn table_header(line: &str) -> Option<&str> {
     let rest = line.strip_prefix('[')?;
     if rest.starts_with('[') {
         return None;
@@ -218,7 +229,7 @@ fn table_header(line: &str) -> Option<&str> {
 }
 
 /// The bare key of a `key = value` line.
-fn line_key(line: &str) -> Option<&str> {
+pub(super) fn line_key(line: &str) -> Option<&str> {
     let (key, _) = line.split_once('=')?;
     let key = key.trim();
     let bare = !key.is_empty()

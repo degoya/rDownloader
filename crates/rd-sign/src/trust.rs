@@ -27,7 +27,7 @@ pub fn key_fingerprint(key: &VerifyingKey) -> String {
     hex_sha256(key.as_bytes())
 }
 
-/// Decodes a base64 32-byte Ed25519 public key.
+/// Decodes a base64 32-byte Ed25519 public key, refusing a weak one.
 pub fn decode_public_key(encoded: &str) -> Result<VerifyingKey> {
     let raw = STANDARD
         .decode(encoded.trim())
@@ -35,7 +35,21 @@ pub fn decode_public_key(encoded: &str) -> Result<VerifyingKey> {
     let bytes: [u8; 32] = raw
         .try_into()
         .map_err(|_| anyhow::anyhow!("public key must contain 32 bytes"))?;
-    VerifyingKey::from_bytes(&bytes).context("invalid Ed25519 public key")
+    let key = VerifyingKey::from_bytes(&bytes).context("invalid Ed25519 public key")?;
+    refuse_weak_key(&key)?;
+    Ok(key)
+}
+
+/// Refuses a small-order public key (RD-1560-10).
+///
+/// Such a key belongs to no signing key, and a signature over any content at all can be made
+/// for it. It is refused wherever a key enters — a manifest, a root, a trust decision — so the
+/// trust-on-first-use prompt never offers one.
+fn refuse_weak_key(key: &VerifyingKey) -> Result<()> {
+    if key.is_weak() {
+        bail!("weak Ed25519 public key: a small-order point verifies forged signatures");
+    }
+    Ok(())
 }
 
 /// Trusted keys and withdrawn artefacts, shared between clones.
@@ -66,6 +80,7 @@ impl TrustStore {
         if key_id.trim().is_empty() {
             bail!("key id is empty");
         }
+        refuse_weak_key(&key)?;
         self.write()?.keys.insert(key_id, key);
         Ok(())
     }
@@ -186,5 +201,27 @@ mod tests {
     #[test]
     fn a_public_key_of_the_wrong_length_is_refused() {
         assert!(decode_public_key("aGVsbG8=").is_err());
+    }
+
+    /// The identity point decodes as a curve point, but it is small-order: refused at decoding
+    /// and when trusted directly (RD-1560-10). An ordinary key still decodes.
+    #[test]
+    fn a_small_order_key_is_refused_wherever_it_enters() {
+        let mut identity = [0_u8; 32];
+        identity[0] = 1;
+        let error = decode_public_key(&STANDARD.encode(identity)).expect_err("identity point");
+        assert!(error.to_string().contains("weak"), "{error}");
+
+        let point = VerifyingKey::from_bytes(&identity).expect("a curve point");
+        assert!(point.is_weak());
+        let store = TrustStore::new();
+        assert!(store.trust("release".to_owned(), point).is_err());
+        assert!(!store.is_trusted("release").expect("read"));
+
+        let ordinary = key(1);
+        assert_eq!(
+            decode_public_key(&STANDARD.encode(ordinary.as_bytes())).expect("ordinary key"),
+            ordinary
+        );
     }
 }

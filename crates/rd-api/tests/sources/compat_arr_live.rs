@@ -246,6 +246,82 @@ async fn qbittorrent_add_refuses_what_multipart_refuses_and_other_content_types(
     assert_eq!(json(&body).as_array().map(Vec::len), Some(0), "{body}");
 }
 
+/// `paused=true` (and qBittorrent 5's `stopped=true`) holds a magnet as it holds a file: the row
+/// waits paused (RD-1560-14). Parked, so only the flag could hold it.
+#[tokio::test]
+async fn qbittorrent_add_holds_a_magnet_paused_or_stopped() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::harness(
+        directory.path(),
+        common::Options::default().login().parked(),
+    )
+    .await;
+    for (flag, hash) in [
+        ("paused", "1111111111111111111111111111111111111111"),
+        ("stopped", "2222222222222222222222222222222222222222"),
+    ] {
+        let form = format!("urls=magnet%3A%3Fxt%3Durn%3Abtih%3A{hash}&{flag}=true");
+        let (status, body) = send(
+            &harness.router,
+            post(
+                "/api/v2/torrents/add",
+                "application/x-www-form-urlencoded",
+                form.into_bytes(),
+                true,
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{flag}: {body}");
+    }
+    let downloads = harness.database.list_downloads().await.expect("downloads");
+    assert_eq!(downloads.len(), 2, "{downloads:?}");
+    for download in &downloads {
+        assert_eq!(
+            download.state,
+            rd_core::DownloadState::Paused,
+            "{download:?}"
+        );
+    }
+}
+
+/// A valid file beside a link that is refused queues nothing (RD-1560-14): every link is checked
+/// before the first file is queued, so the client's retry cannot queue the file twice.
+#[tokio::test]
+async fn qbittorrent_add_queues_nothing_when_one_link_is_refused() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::harness(
+        directory.path(),
+        common::Options::default().login().parked(),
+    )
+    .await;
+    let mut body = format!(
+        "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"torrents\"; filename=\"release.torrent\"\r\nContent-Type: application/x-bittorrent\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(&single_file_torrent());
+    body.extend_from_slice(
+        format!(
+            "\r\n--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"urls\"\r\n\r\nhttps://example.com/other.torrent\r\n--{BOUNDARY}--\r\n"
+        )
+        .as_bytes(),
+    );
+    let (status, answer) = send(
+        &harness.router,
+        post("/api/v2/torrents/add", &multipart_type(), body, true),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{answer}");
+
+    let downloads = harness.database.list_downloads().await.expect("downloads");
+    assert!(downloads.is_empty(), "{downloads:?}");
+    let candidates = harness
+        .database
+        .list_candidates()
+        .await
+        .expect("candidates");
+    assert!(candidates.is_empty(), "{candidates:?}");
+}
+
 /// A magnet before its metadata is a folder: `content_path` the package folder, `save_path`
 /// the folder it lies in -- never the same path, which the import refuses.
 #[tokio::test]

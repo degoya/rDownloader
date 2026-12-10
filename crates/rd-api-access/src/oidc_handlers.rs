@@ -192,7 +192,9 @@ pub async fn oidc_callback(
     let mut response = match finish(&state, client.0, &headers, &query, flow).await {
         Ok(Finished::SignedIn { session_cookie }) => {
             let mut response = redirect(StatusCode::SEE_OTHER, &landing, &base);
-            append_cookie(&mut response, &session_cookie);
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, session_cookie);
             response
         }
         Ok(Finished::Linked) => redirect(

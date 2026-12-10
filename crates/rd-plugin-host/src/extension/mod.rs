@@ -13,6 +13,7 @@ mod auth;
 mod crawler;
 mod enricher;
 mod intake;
+mod invoke;
 mod notifier;
 mod oauth;
 mod postprocess;
@@ -24,7 +25,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use rd_core::AccountId;
-use rd_plugin_api::{ClientIdentity, ResolverHost};
+use rd_plugin_api::ResolverHost;
 use wasmtime::{
     Store,
     component::{HasSelf, InstancePre, Linker},
@@ -49,7 +50,10 @@ pub use stream_transform::{
     StreamTransformProviders, TransformedDownload,
 };
 
-use crate::{PluginManifest, PluginType, SandboxEngine, runtime::PluginStoreState};
+use crate::{
+    PluginManifest, PluginType, SandboxEngine,
+    runtime::{PluginStoreState, client_identity},
+};
 
 /// Compiles a package of an extension type and links the world its manifest names.
 ///
@@ -141,14 +145,18 @@ fn linker_for(
 /// What every extension wrapper is made of.
 ///
 /// The wrappers differ only in which typed pre-instance they hold and which calls they make;
-/// compiling, confining and giving an invocation its store is identical for all six, and a
-/// per-type copy of it would be a per-type chance to forget the domain list or the host.
+/// compiling, confining, giving an invocation its store and filing the call (`invoke`) is
+/// identical for all ten, and a per-type copy of it would be a per-type chance to forget the
+/// domain list, the host or the execution history.
 pub(crate) struct ExtensionRuntime {
     manifest: PluginManifest,
     sandbox: SandboxEngine,
     /// The application's own capabilities, already narrowed to this plugin's manifest. `None`
     /// leaves the plugin without a way out: it computes, and nothing else.
     host: Option<Arc<dyn ResolverHost>>,
+    /// Where [`Self::invoke`] files each call; records nothing until a wrapper's
+    /// `with_execution_log` hands it the service's (RD-1560-12).
+    log: Arc<crate::ExecutionLog>,
 }
 
 impl ExtensionRuntime {
@@ -170,6 +178,7 @@ impl ExtensionRuntime {
                 manifest,
                 sandbox,
                 host,
+                log: crate::ExecutionLog::disabled(),
             },
             pre,
         ))
@@ -233,7 +242,7 @@ impl ExtensionRuntime {
         let mut store = self.sandbox.create_extension_store(
             domains,
             self.host.clone(),
-            identity(account),
+            client_identity(account),
             granted_secret,
             self.writes(),
         )?;
@@ -308,7 +317,7 @@ impl ExtensionRuntime {
         let mut store = self.sandbox.create_source_store(
             self.reachable(only_host),
             self.host.clone(),
-            identity(account),
+            client_identity(account),
             granted_secret,
             self.writes(),
             source,
@@ -316,14 +325,6 @@ impl ExtensionRuntime {
         store.data_mut().own_network = self.narrowed_to_supplied(only_host);
         self.name_log_origin(store.data_mut());
         Ok(store)
-    }
-}
-
-fn identity(account_id: Option<AccountId>) -> ClientIdentity {
-    ClientIdentity {
-        account_id,
-        proxy_profile_id: None,
-        tls_revision: 0,
     }
 }
 

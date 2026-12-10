@@ -33,8 +33,8 @@ Every case asserts all four. They are not interchangeable, and each has its own 
 
 Axis A only exists when it is asked for, and it is each *owning* crate's feature that asks. The
 runs are `scripts/lib/crash-matrix.list`, the one list `scripts/check.sh` and CI's `crash-matrix`
-job read (RD-191-09); by hand, each line `rd_crash_matrix_runs` prints is one
-`cargo nextest run -j 2 <line>`:
+job read (RD-191-09); by hand, the one line `rd_crash_matrix_runs` prints is one
+`cargo nextest run -j 2 <line>`, every listed crate's feature in one build (RD-1560-29):
 
 ```bash
 bash -c 'source scripts/lib/crash-matrix.sh; rd_crash_matrix_runs'
@@ -147,7 +147,7 @@ row for a point that does not exist.
 | `torrent.after_relocation_commit` | rd-torrent | a torrent move stopped after its package was pointed at the new folder and before the originals were released is finished by the next start: every file is at the new place exactly once, the old folder is left empty, the journal is cleared and a seed seeds again from the new place |
 | `torrent.before_relocation_commit` | rd-torrent | a torrent move stopped after its files were placed in the new folder and before its package was pointed there is taken back by the next start: every file is at the old place exactly once, nothing is left in the new folder, the journal is cleared and a seed seeds again from the old place |
 | `torrent.before_seed_completed` | rd-torrent | a seed stopped after its seed time was closed and before its row completed is still seeding after the restart, is taken up again and completes when it is stopped; the seeded time is counted once |
-| `transfer_file.before_progress_recorded` | rd-transfer-file | bytes an FTP, SFTP or bucket transfer synced to its part file before the row recorded them are continued by the next run from the part file's length, after the remote file was checked against what the first run saw; nothing is fetched twice, and the finished file matches the source byte for byte |
+| `transfer_file.before_progress_recorded` | rd-transfer-file | bytes an FTP, SFTP or bucket transfer synced to its part file before the row recorded them are cut off by the next run, which continues at the row's checkpoint after the remote file was checked against what the first run saw; only the bytes past the checkpoint are fetched again, and the finished file matches the source byte for byte |
 | `update.after_leftover_set_aside` | rd-update | a portable update stopped after a leftover of the update before (its .previous, staging or .failed folder) was moved into the trash and before the trash was swept has changed nothing live: the next start records it as failed with the old version in place and the database as it was, and the next update sweeps the trash and goes through; a leftover a running program still holds never fails an update |
 | `update.after_new_placed` | rd-update | a portable update stopped after a new entry took its place, with other entries still the old version's, is taken back by the next start, whichever version that start runs: every entry is the old version's again, the new ones leave, and a newer program restarts as the old one; nothing below the data directory changes |
 | `update.after_previous_set_aside` | rd-update | a portable update stopped after an old entry went into .previous and before its new one took its place is taken back by the next start: the entry comes back from .previous, nothing of the new version stays and the database is left as it was, since the new version never ran |

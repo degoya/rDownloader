@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 
 import { api } from '@/api/client'
 import type { PackageNamePreviewResponse, PackageNameRegex, PackageNameRulesOverride } from '@/api/types'
+import { useLatestTicket } from '@/composables/useLatestFetch'
 import { translateServerMessage, type ServerMessage } from '@/i18n/server'
 import { PACKAGE_NAME_EXAMPLE } from '@/utils/packageNameRules'
 
@@ -23,10 +24,10 @@ interface PackageNamePreviewInput {
 export function usePackageNamePreview(naming: () => PackageNamePreviewInput | null) {
   const preview = ref<PackageNamePreviewResponse | null>(null)
   const refusal = ref<string | null>(null)
-  let sequence = 0
+  const latest = useLatestTicket()
 
   async function evaluate(): Promise<void> {
-    const id = ++sequence
+    const newest = latest.begin()
     const current = naming()
     if (current === null) {
       preview.value = null
@@ -44,7 +45,7 @@ export function usePackageNamePreview(naming: () => PackageNamePreviewInput | nu
     } catch {
       // An unreachable service costs the example, not the form around it.
     }
-    if (id !== sequence) return
+    if (!newest()) return
     preview.value = answer
     refusal.value = refused
   }

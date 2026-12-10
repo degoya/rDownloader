@@ -1,5 +1,6 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiClientMock } from '@/test/mocks'
+import { apiClientMock, confirmMock } from '@/test/mocks'
 
 import type { ObjectStorageProfile } from '@/api/types'
 
@@ -14,6 +15,7 @@ vi.mock('@/api/client', () => apiClientMock({
   responseError: (response: { error?: { code?: string } }) => `failed:${response.error?.code ?? ''}`,
   resultMessage: () => 'done'
 }))
+vi.mock('@/composables/useConfirm', () => confirmMock())
 
 const {
   bucketLink,
@@ -246,41 +248,67 @@ describe('test outcome', () => {
 describe('useObjectStorageProfiles', () => {
   beforeEach(() => {
     for (const call of Object.values(client)) call.mockReset()
+    // The profiles are read through their shared store (RD-1560-19).
+    setActivePinia(createPinia())
   })
+
+  /** The card's side: a form reset the tests count, and a delete confirmation. */
+  function card() {
+    const resets = vi.fn()
+    return { resets, card: { resetForm: resets, confirmDelete: () => ({ title: 'Delete?', description: '' }) } }
+  }
 
   it('lists, creates, updates and removes profiles against the REST paths', async () => {
     client.GET.mockResolvedValue({ data: [profile()] })
     client.POST.mockResolvedValue({ data: profile({ id: 'p2', name: 'Second' }) })
     client.PUT.mockResolvedValue({ data: profile({ name: 'Renamed' }) })
     client.DELETE.mockResolvedValue({ data: { message: 'gone' } })
-    const store = useObjectStorageProfiles()
+    const { resets, card: side } = card()
+    const store = useObjectStorageProfiles(side)
 
     await store.refresh()
     expect(client.GET).toHaveBeenCalledWith('/api/v1/object-storage/profiles')
     expect(store.loading.value).toBe(false)
     expect(store.profiles.value.map(entry => entry.id)).toEqual(['p1'])
 
-    await store.create({ ...emptyForm(), name: 'Second', access_key_id: 'AKIA', secret_access_key: 's' })
+    await store.save({ ...emptyForm(), name: 'Second', access_key_id: 'AKIA', secret_access_key: 's' })
     expect(client.POST.mock.calls[0]?.[0]).toBe('/api/v1/object-storage/profiles')
     expect(store.profiles.value.map(entry => entry.id)).toEqual(['p1', 'p2'])
 
-    await store.update('p1', { ...formFor(profile()), name: 'Renamed' })
+    store.edit(profile())
+    await store.save({ ...formFor(profile()), name: 'Renamed' })
     expect(client.PUT).toHaveBeenCalledWith('/api/v1/object-storage/profiles/{id}', expect.objectContaining({
       params: { path: { id: 'p1' } }
     }))
     expect(store.profiles.value[0]?.name).toBe('Renamed')
+    expect(store.editingId.value).toBeNull()
 
-    expect(await store.remove('p2')).toBe(true)
+    await store.remove(profile({ id: 'p2' }))
     expect(client.DELETE).toHaveBeenCalledWith('/api/v1/object-storage/profiles/{id}', { params: { path: { id: 'p2' } } })
     expect(store.profiles.value.map(entry => entry.id)).toEqual(['p1'])
     expect(store.message.value).toBe('done')
+    expect(resets).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the form when the profile it shows is deleted (RD-1560-36)', async () => {
+    client.GET.mockResolvedValue({ data: [profile()] })
+    client.DELETE.mockResolvedValue({ data: { message: 'gone' } })
+    const { resets, card: side } = card()
+    const store = useObjectStorageProfiles(side)
+    await store.refresh()
+
+    store.edit(profile())
+    await store.remove(profile())
+    expect(store.editingId.value).toBeNull()
+    expect(resets).toHaveBeenCalledOnce()
+    expect(store.profiles.value).toEqual([])
   })
 
   it('keeps the list and reports the code when a save is refused', async () => {
     client.POST.mockResolvedValue({ error: { code: 'object_storage.profile_duplicate' } })
-    const store = useObjectStorageProfiles()
+    const store = useObjectStorageProfiles(card().card)
 
-    expect(await store.create({ ...emptyForm(), name: 'Dup' })).toBeNull()
+    expect(await store.save({ ...emptyForm(), name: 'Dup' })).toBeNull()
     expect(store.error.value).toBe('failed:object_storage.profile_duplicate')
     expect(store.profiles.value).toEqual([])
   })
@@ -288,17 +316,18 @@ describe('useObjectStorageProfiles', () => {
   it('keeps the row when a delete is refused', async () => {
     client.GET.mockResolvedValue({ data: [profile()] })
     client.DELETE.mockResolvedValue({ error: { code: 'object_storage.profile_not_found' } })
-    const store = useObjectStorageProfiles()
+    const store = useObjectStorageProfiles(card().card)
     await store.refresh()
 
-    expect(await store.remove('p1')).toBe(false)
+    await store.remove(profile())
     expect(store.profiles.value).toHaveLength(1)
     expect(store.error.value).toBe('failed:object_storage.profile_not_found')
+    expect(store.message.value).toBeNull()
   })
 
   it('runs the test on the profile route and answers the outcome', async () => {
     client.POST.mockResolvedValue({ data: { reachable: true, authenticated: true, code: null, params: {} } })
-    const store = useObjectStorageProfiles()
+    const store = useObjectStorageProfiles(card().card)
 
     expect(await store.test('p1')).toEqual({ ok: true })
     expect(client.POST).toHaveBeenCalledWith('/api/v1/object-storage/profiles/{id}/test', { params: { path: { id: 'p1' } } })

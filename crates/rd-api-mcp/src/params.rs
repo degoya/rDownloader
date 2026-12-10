@@ -44,6 +44,31 @@ pub(crate) fn paginate<T, U: Serialize>(
     }
 }
 
+/// The rows `limit`/`offset` ask for, as a store's `*_page` reader takes them: `(offset, limit)`,
+/// with [`paginate`]'s default and bounds. An unfiltered list is cut by the database, as its
+/// route cuts it, instead of read whole and cut here (RD-1560-15).
+pub(crate) fn page_rows(limit: Option<u32>, offset: Option<u32>) -> (u64, u64) {
+    let limit = (limit.unwrap_or(DEFAULT_LIMIT as u32) as usize).clamp(1, MAX_LIMIT);
+    (u64::from(offset.unwrap_or(0)), limit as u64)
+}
+
+/// A page a store reader cut, with the total it counted, projected as [`paginate`] projects.
+pub(crate) fn paged<T, U: Serialize>(
+    rows: Vec<T>,
+    total: u64,
+    offset: u64,
+    project: impl Fn(T) -> U,
+) -> PagedList<U> {
+    let items: Vec<U> = rows.into_iter().map(project).collect();
+    let total = usize::try_from(total).unwrap_or(usize::MAX);
+    let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+    PagedList {
+        truncated: offset.saturating_add(items.len()) < total,
+        items,
+        total,
+    }
+}
+
 #[derive(Clone, Copy, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum PriorityParam {
@@ -147,7 +172,8 @@ pub(crate) enum ConfigSection {
 pub(crate) struct AddDownloadsParams {
     /// Direct HTTP(S) or magnet URLs (1-50). For hoster links use collect_links instead.
     pub urls: Vec<String>,
-    /// Package (folder) name shared by all added files; derived from the URL when omitted.
+    /// Package (folder) name shared by all added files, at most 200 characters
+    /// (package.name_length, as a rename); derived from the URL when omitted or blank.
     pub package_name: Option<String>,
     /// Target category id; the default storage root is used when omitted.
     pub category_id: Option<String>,
@@ -226,11 +252,14 @@ pub(crate) struct DeletePackagesParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct CollectLinksParams {
-    /// Free text or URLs; every HTTP(S)/magnet link found is analyzed by the LinkGrabber.
+    /// Free text or URLs; every HTTP(S)/magnet link found is analyzed by the LinkGrabber. At most
+    /// 10000 links per call (collector.too_many_links).
     pub text: String,
-    /// Explicit package name keeping all links together.
+    /// Explicit package name keeping all links together, at most 200 characters
+    /// (package.name_length, as a rename).
     pub package_name: Option<String>,
-    /// Archive password announced with the links.
+    /// Archive password announced with the links: one line of at most 1024 characters
+    /// (package.password_length).
     pub password: Option<String>,
     /// Queue the links once their check is done, as the REST intake's `enqueue` does: only the
     /// ones that come out online, each with its package; offline, unsupported, failed, duplicate,
@@ -245,7 +274,8 @@ pub(crate) struct CollectLinksParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct CheckLinksParams {
-    /// Candidate ids to check; alternatively pass batch_id to check a whole batch.
+    /// Candidate ids to check, at most 500 (request.bulk_range); alternatively pass batch_id to
+    /// check a whole batch.
     pub candidate_ids: Option<Vec<String>>,
     /// Check every open candidate of this collector batch.
     pub batch_id: Option<String>,

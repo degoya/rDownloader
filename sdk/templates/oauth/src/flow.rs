@@ -111,8 +111,7 @@ pub fn read_token_answer(status: u16, retry_after: Option<&str>, body: &str) -> 
             Some("slow_down" | "authorization_pending")
         )
     {
-        let seconds = retry_after
-            .and_then(|value| value.trim().parse::<u64>().ok())
+        let seconds = retry_after_seconds(retry_after)
             .or_else(|| pkce::number_field(body, "retry_after"))
             .or_else(|| pkce::number_field(body, "interval"));
         return TokenAnswer::Busy(seconds);
@@ -128,6 +127,20 @@ pub fn read_token_answer(status: u16, retry_after: Option<&str>, body: &str) -> 
         },
         _ => TokenAnswer::Unreadable(status),
     }
+}
+
+/// The longest wait a `Retry-After` is taken for, in seconds: a day, the host's own ceiling.
+pub const MAX_RETRY_AFTER_SECONDS: u64 = 24 * 60 * 60;
+
+/// A `Retry-After` stated in seconds, at most [`MAX_RETRY_AFTER_SECONDS`].
+///
+/// Only the numeric form: the date form needs a clock, which a guest does not have. A date,
+/// garbage and `0` are all `None`, which means "the body's value or the caller's default",
+/// never "retry at once" -- a `0` taken literally turns a rate limit into a loop.
+#[must_use]
+pub fn retry_after_seconds(value: Option<&str>) -> Option<u64> {
+    let seconds: u64 = value?.trim().parse().ok()?;
+    (seconds > 0).then_some(seconds.min(MAX_RETRY_AFTER_SECONDS))
 }
 
 /// A provider's `error` code, reduced to something that is safe to put in a message.
@@ -246,6 +259,23 @@ mod tests {
             TokenAnswer::Busy(Some(5))
         );
         assert_eq!(read_token_answer(429, None, "{}"), TokenAnswer::Busy(None));
+    }
+
+    /// A `0` or a date is no wait to take literally, and a year is a day.
+    #[test]
+    fn a_retry_after_of_zero_or_a_year_is_not_taken_literally() {
+        assert_eq!(
+            read_token_answer(429, Some("0"), r#"{"interval":5}"#),
+            TokenAnswer::Busy(Some(5))
+        );
+        assert_eq!(
+            read_token_answer(429, Some("Wed, 21 Oct 2026 07:28:00 GMT"), "{}"),
+            TokenAnswer::Busy(None)
+        );
+        assert_eq!(
+            read_token_answer(429, Some("31536000"), "{}"),
+            TokenAnswer::Busy(Some(MAX_RETRY_AFTER_SECONDS))
+        );
     }
 
     #[test]

@@ -71,7 +71,6 @@
 use plugin_common::label::civil_date;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use url::Url;
 
 use crate::messages;
 
@@ -91,16 +90,14 @@ const USERNAME_MARKER: &str = "{{username}}";
 /// Extracts the file id from a Keep2Share link, e.g. `https://k2s.cc/file/<id>/name.html`,
 /// `https://k2s.cc/f/<id>` or `https://k2s.cc/file/info/<id>`, by the file-link pattern
 /// — see the module doc's IMPL-VERIFY note.
-pub(crate) fn file_id(url: &Url) -> Option<&str> {
-    let host_str = url.host_str()?;
-    let host = host_str.strip_prefix("www.").unwrap_or(host_str);
-    if !MATCH_HOSTS
-        .iter()
-        .any(|candidate| candidate.eq_ignore_ascii_case(host))
-    {
+///
+/// Read from [`Parts`](plugin_common::address::Parts) (RD-1560-27): credentials, a `\` or a dot
+/// segment refuse the link rather than being mapped onto the provider's host or another path.
+pub(crate) fn file_id<'a>(url: &plugin_common::address::Parts<'a>) -> Option<&'a str> {
+    if !url.is_http() || url.credentials || !MATCH_HOSTS.contains(&url.site().as_str()) {
         return None;
     }
-    let mut segments = url.path().trim_start_matches('/').split('/');
+    let mut segments = url.segments()?.into_iter();
     let prefix = segments.next()?;
     if !["f", "file", "preview"]
         .iter()
@@ -124,8 +121,8 @@ pub(crate) fn file_id(url: &Url) -> Option<&str> {
 /// instead of one erroring and the other silently forwarding a URL that later fails to parse
 /// deeper in the pipeline (or not at all, on the guest side, where `ResolvedDownload.url` is a
 /// bare `String`).
-pub(crate) fn parse_download_url(raw: &str) -> Result<Url, ApiFailure> {
-    Url::parse(raw).map_err(|error| invalid_url(&error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// Serializes a request body. None of this plugin's bodies can fail to serialize, but a failure

@@ -73,11 +73,12 @@ pub(crate) fn require_loopback(listen: &[SocketAddr]) -> Result<()> {
     Ok(())
 }
 
-/// Ends the run on Ctrl-C or, on Unix, `SIGTERM`.
+/// Ends the run on the requests the service ends on too (`rd_files::wait_for_shutdown_signal`):
+/// Ctrl-C, `SIGTERM` on Unix, and on Windows the console closing and the system shutting down.
 pub(crate) fn cancel_on_shutdown_signal(cancellation: &CancellationToken) {
     let signal = cancellation.clone();
     tokio::spawn(async move {
-        wait_for_shutdown_signal().await;
+        rd_files::wait_for_shutdown_signal().await;
         signal.cancel();
     });
 }
@@ -139,6 +140,15 @@ fn spawn_background(
         server_update_sink,
         server_update_requests,
     );
+    // With a tray the transfer poll reads the settings for the follower: one request every five
+    // seconds instead of two (RD-1560-23).
+    let (readings, settings_readings) = match desktop {
+        Some(_) => {
+            let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+            (Some(sender), Some(receiver))
+        }
+        None => (None, None),
+    };
     let settings = controls::follow_settings(
         background,
         client,
@@ -146,6 +156,7 @@ fn spawn_background(
         notice.clone(),
         settings_requests,
         desktop.as_ref().map(|(_, sink)| sink.clone()),
+        settings_readings,
     );
     // Pausing for a game (RD-1240-19); it does nothing until the settings name a trigger.
     game_mode::spawn(
@@ -190,6 +201,7 @@ fn spawn_background(
         notice,
         desktop.map(|(activity, _)| activity),
         queue,
+        readings,
     );
 }
 
@@ -224,6 +236,7 @@ fn spawn_transfer_poll(
     notice: Option<NoticeSink>,
     activity: Option<ActivitySink>,
     queue: tokio::sync::mpsc::UnboundedReceiver<activity::QueueRequest>,
+    readings: Option<tokio::sync::mpsc::UnboundedSender<crate::agent_settings::Reading>>,
 ) {
     let (task_client, task_cancellation) = (client.clone(), cancellation.clone());
     if let Some(activity) = activity {
@@ -232,7 +245,8 @@ fn spawn_transfer_poll(
             cancellation.clone(),
             notice,
             async move {
-                activity::watch_activity(task_client, task_cancellation, activity, queue).await;
+                activity::watch_activity(task_client, task_cancellation, activity, queue, readings)
+                    .await;
                 Ok(())
             },
         ));
@@ -322,24 +336,4 @@ async fn serve(
     wind_down(background, &mut servers).await;
     cancellation.cancel();
     Ok(())
-}
-
-async fn wait_for_shutdown_signal() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-
-        let Ok(mut terminate) = signal(SignalKind::terminate()) else {
-            let _ = tokio::signal::ctrl_c().await;
-            return;
-        };
-        tokio::select! {
-            result = tokio::signal::ctrl_c() => { let _ = result; }
-            _ = terminate.recv() => {}
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
-    }
 }

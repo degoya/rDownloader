@@ -33,8 +33,10 @@ impl Fixture {
             .expect("secrets");
         let scheduler = SchedulerHandle::start(
             database.clone(),
+            // One place, so a pass looks at the files at all (RD-1560-20: with every place
+            // taken it reads none); the shut-down scheduler below starts none of them.
             SchedulerConfig {
-                max_active_files: 0,
+                max_active_files: 1,
                 ..SchedulerConfig::for_directory(directory.path().join("downloads"))
             },
             secrets,

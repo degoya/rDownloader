@@ -10,6 +10,12 @@ use serde_json::{Value, json};
 /// The prefix aria2 expects on its RPC secret, sent as the first parameter of every call.
 const TOKEN_PREFIX: &str = "token:";
 
+/// The most method calls one HTTP request may carry, a batch's and a `system.multicall`'s
+/// inner calls counted one by one (RD-1560-22). The token's call limit counts the request
+/// once, so without it one request of a 64 KiB body ran thousands of methods; AriaNg's largest
+/// multicall is one call per selected task.
+pub(super) const MAX_CALLS: usize = 100;
+
 /// One method call, its secret already taken off the parameters.
 #[derive(Debug)]
 pub(super) struct Call {
@@ -88,6 +94,14 @@ impl RpcError {
     /// aria2's own word for a wrong or missing secret, which the front ends look for.
     pub(super) fn unauthorized() -> Self {
         Self::new("Unauthorized")
+    }
+
+    /// A request of more than [`MAX_CALLS`] calls: the envelope is refused, no call runs.
+    pub(super) fn too_many_calls() -> Self {
+        Self {
+            code: -32600,
+            message: format!("Too many calls in one request; at most {MAX_CALLS}."),
+        }
     }
 
     pub(super) fn to_value(&self) -> Value {
@@ -209,6 +223,43 @@ pub(super) fn multicall_entries(params: &[Value]) -> Option<Vec<Option<Multicall
             })
             .collect(),
     )
+}
+
+/// How many method calls a request carries, held against [`MAX_CALLS`]: one per batch element,
+/// and a `system.multicall` as many as its list holds.
+pub(super) fn call_count(request: &Request) -> usize {
+    let count = |call: &Call| match (call.method.as_str(), call.params.first()) {
+        ("system.multicall", Some(Value::Array(entries))) => entries.len().max(1),
+        _ => 1,
+    };
+    match request {
+        Request::Single(call) => count(call),
+        Request::Batch(items) => items
+            .iter()
+            .map(|item| item.as_ref().map_or(1, count))
+            .sum(),
+    }
+}
+
+/// The refusal of a whole request before any of its calls ran: `error` in each call's slot,
+/// as aria2's error object rather than a bare HTTP status, so a front end shows the reason.
+pub(super) fn refused(request: &Request, error: &RpcError) -> Response {
+    match request {
+        Request::Single(call) => single(call.id.clone(), &Err(error.clone())),
+        Request::Batch(items) => {
+            let answers = items
+                .iter()
+                .map(|item| {
+                    let id = match item {
+                        Ok(call) => call.id.clone(),
+                        Err(failure) => failure.id.clone(),
+                    };
+                    answer(id, &Err(error.clone()))
+                })
+                .collect();
+            axum::Json(Value::Array(answers)).into_response()
+        }
+    }
 }
 
 /// The answer object of one call.

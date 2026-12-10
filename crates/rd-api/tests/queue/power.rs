@@ -69,6 +69,12 @@ async fn quiet_hours_are_reported_once_a_window_covers_the_current_time() {
         )
         .await
         .expect("settings");
+    // Written past the settings routes, so announced by hand as they do: the supervisor reads
+    // the document at its start and on `settings.changed` only (RD-1560-23).
+    harness.database.broadcast(rd_core::EventEnvelope::new(
+        rd_core::EventKind::SettingsChanged,
+        serde_json::json!({ "fields": ["bandwidth_timezone", "quiet_hours"] }),
+    ));
 
     let router = &harness.router;
     // The quiet-hours state is re-evaluated on a timer; the budget is the twelve seconds the

@@ -45,7 +45,7 @@ impl bindings::rdownloader::plugin::job_context::Host for PluginStoreState {
 
 /// A compiled remote-job plugin, pinned to one installed manifest version.
 pub struct RemoteJobPlugin {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: bindings::RemoteJobPluginPre<PluginStoreState>,
 }
 
@@ -75,10 +75,19 @@ impl RemoteJobPlugin {
     /// so a caller that stores it can compare two loads without sorting.
     pub async fn cache_kinds(&self) -> Result<Vec<CacheKind>> {
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let kinds = instance
-            .rdownloader_plugin_remote_job()
-            .call_cache_kinds(&mut store)
+        let kinds = self
+            .runtime
+            .invoke(
+                "cache_kinds",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_cache_kinds(store)
+                        .await
+                },
+            )
             .await?;
         let mut kinds: Vec<CacheKind> = kinds.into_iter().map(kind_from).collect();
         kinds.sort_unstable();
@@ -136,10 +145,19 @@ impl RemoteJobPlugin {
                 )
                 .collect();
         let mut store = self.runtime.store(Some(account))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let answer = instance
-            .rdownloader_plugin_remote_job()
-            .call_check_cached(&mut store, &account.to_string(), &wit_queries)
+        let answer = self
+            .runtime
+            .invoke(
+                "check_cached",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_check_cached(store, &account.to_string(), &wit_queries)
+                        .await
+                },
+            )
             .await?;
         let received = match answer {
             Ok(received) => received,
@@ -171,11 +189,19 @@ impl RemoteJobPlugin {
             return Ok(false);
         }
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        Ok(instance
-            .rdownloader_plugin_remote_job()
-            .call_claims(&mut store, &to_wit_source(source))
-            .await?)
+        self.runtime
+            .invoke(
+                "claims",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_claims(store, &to_wit_source(source))
+                        .await
+                },
+            )
+            .await
     }
 
     /// The content key of a source, derived without a request.
@@ -192,10 +218,19 @@ impl RemoteJobPlugin {
             return Ok(Err(marked_refusal()));
         }
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let answer = instance
-            .rdownloader_plugin_remote_job()
-            .call_identify(&mut store, &to_wit_source(source))
+        let answer = self
+            .runtime
+            .invoke(
+                "identify",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_identify(store, &to_wit_source(source))
+                        .await
+                },
+            )
             .await?;
         Ok(match answer {
             Ok(key) if is_usable_key(&key) => Ok(key),
@@ -237,15 +272,24 @@ impl RemoteJobPlugin {
         }
         let mut store = self.runtime.store(Some(account))?;
         store.data_mut().job_source_name = source_name.map(str::to_owned);
-        let instance = self.pre.instantiate_async(&mut store).await?;
         let request = bindings::exports::rdownloader::plugin::remote_job::SubmitRequest {
             source: to_wit_source(source),
             account_id: account.to_string(),
             content_key: content_key.to_owned(),
         };
-        let answer = instance
-            .rdownloader_plugin_remote_job()
-            .call_submit(&mut store, &request)
+        let answer = self
+            .runtime
+            .invoke(
+                "submit",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_submit(store, &request)
+                        .await
+                },
+            )
             .await?;
         Ok(match answer {
             Ok(handle) => handle_from(handle, account),
@@ -262,10 +306,19 @@ impl RemoteJobPlugin {
         content_key: &str,
     ) -> Result<Result<Option<RemoteJobHandle>, RemoteJobRefusal>> {
         let mut store = self.runtime.store(Some(account))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let answer = instance
-            .rdownloader_plugin_remote_job()
-            .call_adopt(&mut store, &account.to_string(), content_key)
+        let answer = self
+            .runtime
+            .invoke(
+                "adopt",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_adopt(store, &account.to_string(), content_key)
+                        .await
+                },
+            )
             .await?;
         Ok(match answer {
             Ok(None) => Ok(None),
@@ -281,10 +334,19 @@ impl RemoteJobPlugin {
         handle: &RemoteJobHandle,
     ) -> Result<Result<RemoteJobProgress, RemoteJobRefusal>> {
         let mut store = self.runtime.store(Some(account))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let answer = instance
-            .rdownloader_plugin_remote_job()
-            .call_poll(&mut store, &to_wit_handle(handle))
+        let answer = self
+            .runtime
+            .invoke(
+                "poll",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_poll(store, &to_wit_handle(handle))
+                        .await
+                },
+            )
             .await?;
         Ok(match answer {
             Ok(progress) => Ok(progress_from(progress)),
@@ -311,10 +373,19 @@ impl RemoteJobPlugin {
             }));
         }
         let mut store = self.runtime.store(Some(account))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let answer = instance
-            .rdownloader_plugin_remote_job()
-            .call_choose(&mut store, &to_wit_handle(handle), chosen)
+        let answer = self
+            .runtime
+            .invoke(
+                "choose",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_choose(store, &to_wit_handle(handle), chosen)
+                        .await
+                },
+            )
             .await?;
         Ok(answer.map_err(refusal))
     }
@@ -329,10 +400,19 @@ impl RemoteJobPlugin {
         handle: &RemoteJobHandle,
     ) -> Result<Result<(), RemoteJobRefusal>> {
         let mut store = self.runtime.store(Some(account))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let answer = instance
-            .rdownloader_plugin_remote_job()
-            .call_discard(&mut store, &to_wit_handle(handle))
+        let answer = self
+            .runtime
+            .invoke(
+                "discard",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_remote_job()
+                        .call_discard(store, &to_wit_handle(handle))
+                        .await
+                },
+            )
             .await?;
         Ok(answer.map_err(refusal))
     }

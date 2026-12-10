@@ -130,7 +130,7 @@ pub async fn delete_web_push_subscription(
         .await
         .map_err(|error| {
             crate::error_codes::store_not_found(
-                &error,
+                error,
                 "notification.push_subscription_not_found",
                 "Push subscription not found",
             )

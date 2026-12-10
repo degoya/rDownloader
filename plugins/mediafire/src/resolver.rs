@@ -13,11 +13,11 @@ pub(crate) mod api;
 mod flow;
 
 use mediafire_common::address::{self, Address};
+use plugin_common::address::Parts;
 use plugin_common::{
     Account, CheckInput, Failure, FailureKind, LinkCheck, LinkStatus, PluginHost, ResolveInput,
     Resolved,
 };
-use url::Url;
 
 use self::api::coded;
 use crate::messages;
@@ -82,7 +82,7 @@ pub(crate) async fn resolve<H: PluginHost>(
         ));
     }
     let url = flow::direct_link(host, &key).await?;
-    Url::parse(&url).map_err(|error| api::invalid_url(&error))?;
+    Parts::require(&url).map_err(|error| api::invalid_url(&error))?;
     Ok(Resolved {
         file_name: Some(info.name)
             .filter(|name| !name.is_empty())
@@ -151,7 +151,7 @@ fn file_key(url: &str) -> Result<(String, bool), Failure> {
         Some(Address::Folder { .. } | Address::Keys(_)) => {
             Err(coded(FailureKind::Unsupported, messages::FOLDER_NOT_FILE))
         }
-        None if Url::parse(url).is_err() => {
+        None if Parts::of(url).is_none() => {
             Err(coded(FailureKind::Permanent, messages::INVALID_LINK))
         }
         None => Err(coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK)),
@@ -159,10 +159,5 @@ fn file_key(url: &str) -> Result<(String, bool), Failure> {
 }
 
 fn last_segment(url: &str) -> Option<String> {
-    Url::parse(url)
-        .ok()?
-        .path_segments()?
-        .next_back()
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned)
+    Parts::of(url)?.last_segment().map(str::to_owned)
 }

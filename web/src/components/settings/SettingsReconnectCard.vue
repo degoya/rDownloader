@@ -19,6 +19,7 @@ import { formatMoment } from '@/utils/format'
 import NumberWithUnit from '@/components/NumberWithUnit.vue'
 import { WHOLE } from '@/utils/numberInput'
 import { EVERY_DAY, type WeekWindow } from '@/utils/weekWindows'
+import { whileVisible } from '@/utils/visiblePoll'
 
 const settings = defineModel<Settings>({ required: true })
 const { t } = useI18n()
@@ -56,7 +57,7 @@ const addressChecks = computed({
 onMounted(() => {
   void refresh()
   // While an attempt runs the phase changes without anything on this page acting.
-  timer = window.setInterval(() => void refresh(), 5000)
+  timer = window.setInterval(whileVisible(refresh), 5000)
 })
 
 onUnmounted(() => {

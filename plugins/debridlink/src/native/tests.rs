@@ -1,25 +1,12 @@
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver,
-    ResolverHost,
-};
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, account_request, json_response};
+use rd_plugin_api::{ClientIdentity, HostHttpRequest, HostHttpResponse, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, FailureKind};
 
 use super::DebridLinkResolver;
 
-fn json_response(status: u16, url: &str, body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "application/json".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
+const FILE_URL: &str = "https://example.test/f/abc123";
 
 fn add_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://debrid-link.com/api/v2/downloader/add", body)
@@ -31,17 +18,6 @@ fn account_response(body: &str) -> HostHttpResponse {
 
 fn hosts_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://debrid-link.com/api/v2/downloader/hosts", body)
-}
-
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://example.test/f/abc123".parse().expect("URL"),
-        client: ClientIdentity {
-            account_id: Some(AccountId::new()),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
 }
 
 fn assert_bearer_and_form_headers(request: &HostHttpRequest) {
@@ -64,7 +40,10 @@ async fn happy_path_resolve_posts_downloader_add() {
         true,
     );
     let resolver = DebridLinkResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver.resolve(resolve_request()).await.expect("resolved");
+    let resolved = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
 
     assert_eq!(
         resolved.url.as_str(),
@@ -93,7 +72,7 @@ async fn resolve_without_api_key_reports_api_key_missing() {
     let host = MockHost::with_responses(Vec::new(), false);
     let resolver = DebridLinkResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("missing key");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -112,7 +91,7 @@ async fn resolve_with_bad_token_reports_account_invalid() {
     );
     let resolver = DebridLinkResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("bad token");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -131,7 +110,7 @@ async fn resolve_file_not_found_reports_offline() {
     );
     let resolver = DebridLinkResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("offline");
     assert_eq!(failure.category, FailureKind::Offline);
@@ -143,7 +122,7 @@ async fn resolve_max_link_reports_rate_limited_3600() {
     let host = MockHost::new(add_response(r#"{"success":false,"error":"maxLink"}"#), true);
     let resolver = DebridLinkResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("limit reached");
     assert_eq!(
@@ -163,7 +142,7 @@ async fn resolve_flood_detected_reports_rate_limited_3600() {
     );
     let resolver = DebridLinkResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("flood");
     assert_eq!(
@@ -183,7 +162,7 @@ async fn resolve_host_not_valid_reports_transient_300() {
     );
     let resolver = DebridLinkResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("host unsupported");
     assert_eq!(
@@ -203,7 +182,7 @@ async fn resolve_without_download_url_reports_no_download_url() {
     );
     let resolver = DebridLinkResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("no download url");
     assert_eq!(failure.category, FailureKind::Permanent);
@@ -349,4 +328,21 @@ async fn check_defaults_to_unsupported() {
         Some(crate::messages::CHECK_UNSUPPORTED.0)
     );
     assert_eq!(failure.message, crate::messages::CHECK_UNSUPPORTED.1);
+}
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27, which took these
+/// for the address behind them: a link with credentials or a `\` is not handed to the service.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    assert!(crate::resolver::matches("https://example.test/f/abc"));
+    assert!(crate::resolver::matches("HTTP://Example.TEST/f/abc"));
+    for link in [
+        "https://x@example.test/f/abc",
+        "https://:@example.test/f/abc",
+        "https://example.test\\f/abc",
+        "ftp://example.test/f/abc",
+        "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    ] {
+        assert!(!crate::resolver::matches(link), "{link}");
+    }
 }

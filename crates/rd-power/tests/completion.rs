@@ -20,6 +20,8 @@ struct FakeAdapter {
     state: PowerState,
     standby_calls: AtomicUsize,
     shutdown_calls: AtomicUsize,
+    /// How often the platform context was asked for (RD-1560-23).
+    state_calls: AtomicUsize,
 }
 
 #[async_trait]
@@ -29,6 +31,7 @@ impl PowerAdapter for FakeAdapter {
     }
 
     async fn state(&self) -> PowerState {
+        self.state_calls.fetch_add(1, Ordering::Relaxed);
         self.state
     }
 
@@ -307,4 +310,55 @@ async fn quiet_hours_defer_only_the_configured_work() {
 
     let day = Timestamp::from_ymd_hms(2026, 1, 16, 11, 0, 0).expect("a valid instant");
     assert!(!service.defers_postprocess(day).await);
+}
+
+/// RD-1560-23: with the default settings nothing reads the battery or the metered flag, so a
+/// minute of supervision ticks asks the platform nothing -- no `nmcli`, no `pmset`. Switched on,
+/// a reading is kept for `STATE_REFRESH`: two in a minute instead of twelve.
+#[tokio::test]
+async fn the_platform_context_is_asked_for_only_when_a_setting_reads_it() {
+    let adapter = Arc::new(FakeAdapter {
+        state: PowerState {
+            on_battery: Some(true),
+            metered: Some(true),
+        },
+        ..FakeAdapter::default()
+    });
+    let service = PowerService::new(adapter.clone());
+    service.apply(PowerSettings::default(), TimeZone::UTC).await;
+    let tick = std::time::Duration::from_secs(5);
+    let start = std::time::Instant::now();
+    let minute = |from: std::time::Instant| (0..12u32).map(move |round| from + tick * round);
+    for now in minute(start) {
+        service.refresh_state_at(now).await;
+    }
+    assert_eq!(adapter.state_calls.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        service.status(Timestamp::now()).await.state,
+        PowerState::default(),
+        "nothing read, nothing reported"
+    );
+
+    service
+        .apply(
+            PowerSettings {
+                pause_on_battery: true,
+                ..PowerSettings::default()
+            },
+            TimeZone::UTC,
+        )
+        .await;
+    let later = start + tick * 12;
+    for now in minute(later) {
+        service.refresh_state_at(now).await;
+    }
+    assert_eq!(adapter.state_calls.load(Ordering::Relaxed), 2);
+    assert!(rd_power::STATE_REFRESH >= std::time::Duration::from_secs(30));
+    assert_eq!(service.hold_reason().await, Some("battery"));
+
+    // Switched off again, the reading is dropped rather than kept for the next time.
+    service.apply(PowerSettings::default(), TimeZone::UTC).await;
+    service.refresh_state_at(later + tick * 12).await;
+    assert_eq!(adapter.state_calls.load(Ordering::Relaxed), 2);
+    assert!(service.hold_reason().await.is_none());
 }

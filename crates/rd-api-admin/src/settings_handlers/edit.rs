@@ -110,7 +110,7 @@ impl<'a> SettingsEdit<'a> {
                 .target("settings", "service.settings")
                 .detail(
                     "fields",
-                    settings_change::changed_fields(current, &applied).join(" "),
+                    settings_change::changed_settings(current, &applied).join(" "),
                 ),
         )
         .await;

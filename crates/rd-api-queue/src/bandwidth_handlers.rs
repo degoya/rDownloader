@@ -144,7 +144,7 @@ pub async fn create_profile(
         .await
         .map_err(|error| {
             crate::error_codes::store_duplicate(
-                &error,
+                error,
                 PROFILE_NAME_TAKEN,
                 PROFILE_NAME_TAKEN_MESSAGE,
             )
@@ -166,7 +166,7 @@ pub async fn update_profile(
         .await
         .map_err(|error| {
             crate::error_codes::store_error(
-                &error,
+                error,
                 "bandwidth.profile_not_found",
                 "Bandwidth profile not found",
                 rd_db::StoreErrorKind::Duplicate,
@@ -404,7 +404,7 @@ fn profile_not_found() -> ApiError {
 
 fn not_found(error: anyhow::Error) -> ApiError {
     crate::error_codes::store_not_found(
-        &error,
+        error,
         "bandwidth.profile_not_found",
         "Bandwidth profile not found",
     )

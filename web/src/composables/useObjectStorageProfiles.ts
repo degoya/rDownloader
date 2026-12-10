@@ -1,7 +1,11 @@
+import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 
 import { api, responseError, resultMessage } from '@/api/client'
+import type { ConfirmOptions } from '@/composables/useConfirm'
+import { useEditableList } from '@/composables/useEditableList'
 import { trimmed } from '@/utils/values'
+import { useObjectStorageProfilesStore } from '@/stores/sharedResources'
 import type {
   CreateObjectStorageProfile,
   ObjectStorageAddressing,
@@ -246,7 +250,7 @@ export function testOutcome(result: ObjectStorageTest): TestOutcome {
  * the picker stays hidden rather than offering targets it cannot vouch for.
  */
 export async function enabledObjectStorageProfiles(): Promise<ObjectStorageProfile[]> {
-  const response = await api.GET('/api/v1/object-storage/profiles')
+  const response = await useObjectStorageProfilesStore().fetchProfiles()
   const profiles = Array.isArray(response.data) ? response.data : []
   return profiles.filter(profile => profile.enabled)
 }
@@ -254,76 +258,70 @@ export async function enabledObjectStorageProfiles(): Promise<ObjectStorageProfi
 /**
  * State and calls of the object storage settings card. The card shows `error` and `message`
  * above its form, so nothing here raises a toast.
+ *
+ * The list is the shared copy (RD-1560-19), edited in place through `useEditableList`
+ * (RD-1560-36): the form is left the moment the profile it shows is deleted, and a saved profile
+ * is the one the upload pickers read. The card keeps its form; it hands over how to clear it and
+ * how to ask before a delete.
  */
-export function useObjectStorageProfiles() {
-  const profiles = ref<ObjectStorageProfile[]>([])
+export function useObjectStorageProfiles(card: {
+  resetForm: () => void
+  confirmDelete: (profile: ObjectStorageProfile) => ConfirmOptions
+}) {
+  const store = useObjectStorageProfilesStore()
+  const { profiles } = storeToRefs(store)
   const loading = ref(true)
-  const pending = ref(false)
   const busyId = ref<string | null>(null)
-  const error = ref<string | null>(null)
   const message = ref<string | null>(null)
+
+  const list = useEditableList<ObjectStorageProfile, ObjectStorageForm>({
+    list: profiles,
+    create: form => api.POST('/api/v1/object-storage/profiles', { body: toCreateBody(form) }),
+    update: (id, form) => api.PUT('/api/v1/object-storage/profiles/{id}', { params: { path: { id } }, body: toUpdateBody(form) }),
+    destroy: id => busyWith(id, () => api.DELETE('/api/v1/object-storage/profiles/{id}', { params: { path: { id } } })),
+    reset: card.resetForm,
+    confirmDelete: card.confirmDelete
+  })
+  /** The one error the card shows: a refused save or delete, a failed read or test. */
+  const error = list.error
 
   function clearFeedback(): void {
     error.value = null
     message.value = null
   }
 
-  async function refresh(): Promise<void> {
-    const response = await api.GET('/api/v1/object-storage/profiles')
-    loading.value = false
-    if (!response.data) return void (error.value = responseError(response))
-    profiles.value = response.data
-  }
-
-  async function create(form: ObjectStorageForm): Promise<ObjectStorageProfile | null> {
-    clearFeedback()
-    pending.value = true
-    const response = await api.POST('/api/v1/object-storage/profiles', { body: toCreateBody(form) })
-    pending.value = false
-    if (!response.data) {
-      error.value = responseError(response)
-      return null
-    }
-    const saved = response.data
-    profiles.value = [...profiles.value, saved]
-    return saved
-  }
-
-  async function update(id: string, form: ObjectStorageForm): Promise<ObjectStorageProfile | null> {
-    clearFeedback()
-    pending.value = true
-    const response = await api.PUT('/api/v1/object-storage/profiles/{id}', { params: { path: { id } }, body: toUpdateBody(form) })
-    pending.value = false
-    if (!response.data) {
-      error.value = responseError(response)
-      return null
-    }
-    const saved = response.data
-    profiles.value = profiles.value.map(existing => (existing.id === id ? saved : existing))
-    return saved
-  }
-
-  /** Judged by the absence of an error, like every delete in the application. */
-  async function remove(id: string): Promise<boolean> {
-    clearFeedback()
+  async function busyWith<T>(id: string, request: () => Promise<T>): Promise<T> {
     busyId.value = id
-    const response = await api.DELETE('/api/v1/object-storage/profiles/{id}', { params: { path: { id } } })
-    busyId.value = null
-    if (response.error !== undefined) {
-      error.value = responseError(response)
-      return false
+    try {
+      return await request()
+    } finally {
+      busyId.value = null
     }
-    profiles.value = profiles.value.filter(profile => profile.id !== id)
-    message.value = resultMessage(response.data)
-    return true
+  }
+
+  async function refresh(): Promise<void> {
+    const response = await store.fetchProfiles()
+    loading.value = false
+    if (!response.data) error.value = responseError(response)
+  }
+
+  /** Creates or, while one is being edited, updates; a failed save keeps the form filled. */
+  function save(form: ObjectStorageForm): Promise<ObjectStorageProfile | null> {
+    clearFeedback()
+    return list.submit(form)
+  }
+
+  /** Asks and deletes; judged by the absence of an error, like every delete in the application. */
+  async function remove(profile: ObjectStorageProfile): Promise<void> {
+    clearFeedback()
+    const { removed, body } = await list.remove(profile)
+    if (removed) message.value = resultMessage(body)
   }
 
   /** Runs the live check; `null` when the request itself failed (the error is set then). */
   async function test(id: string): Promise<TestOutcome | null> {
     clearFeedback()
-    busyId.value = id
-    const response = await api.POST('/api/v1/object-storage/profiles/{id}/test', { params: { path: { id } } })
-    busyId.value = null
+    const response = await busyWith(id, () => api.POST('/api/v1/object-storage/profiles/{id}/test', { params: { path: { id } } }))
     if (!response.data) {
       error.value = responseError(response)
       return null
@@ -331,5 +329,20 @@ export function useObjectStorageProfiles() {
     return testOutcome(response.data)
   }
 
-  return { profiles, loading, pending, busyId, error, message, clearFeedback, refresh, create, update, remove, test }
+  return {
+    profiles,
+    loading,
+    pending: list.pending,
+    busyId,
+    error,
+    message,
+    editingId: list.editingId,
+    clearFeedback,
+    refresh,
+    edit: list.edit,
+    reset: list.reset,
+    save,
+    remove,
+    test
+  }
 }

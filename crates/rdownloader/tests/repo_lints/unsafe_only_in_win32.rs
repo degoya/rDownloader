@@ -21,7 +21,7 @@ use crate::workspace_root;
 /// The one crate allowed `unsafe`, relative to the workspace root.
 const ALLOWED: &str = "crates/rd-win32/";
 
-fn rust_sources(directory: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn rust_sources(directory: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(directory).expect("read dir") {
         let path = entry.expect("dir entry").path();
         if path.is_dir() {
@@ -41,7 +41,7 @@ fn is_ident(c: char) -> bool {
 
 /// `source` with its comments and its string and character literals taken out; every line
 /// break is kept, so a line number still points at the source.
-fn code_only(source: &str) -> String {
+pub(crate) fn code_only(source: &str) -> String {
     let chars: Vec<char> = source.chars().collect();
     let at = |index: usize| chars.get(index).copied();
     let mut out = String::with_capacity(source.len());

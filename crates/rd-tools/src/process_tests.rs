@@ -37,10 +37,10 @@ async fn a_binary_that_does_not_exist_is_a_spawn_failure_and_not_a_timeout() {
 async fn both_streams_are_captured_whatever_the_caller_configured() {
     let mut command = tokio::process::Command::new("/bin/sh");
     command.args(["-c", "printf out; printf err >&2"]);
-    // Set here deliberately, and ignored: `Command::output` pipes stdout and stderr
+    // Set here deliberately, and ignored: `run_to_output` pipes stdout and stderr
     // unconditionally. rd-stream's probe carried exactly this line and had stderr
     // captured for as long as it existed, which is why `run_to_output` offers no stdio
-    // argument — it cannot honour one. If tokio ever stops overriding it, this fails.
+    // argument — it cannot honour one.
     command.stderr(std::process::Stdio::null());
     let output = run_to_output(&mut command, Duration::from_secs(30))
         .await
@@ -113,8 +113,8 @@ async fn a_tool_that_never_answers_is_a_timeout() {
     let mut command = tokio::process::Command::new("/bin/sh");
     command.args(["-c", "sleep 30"]);
     let result = run_to_output(&mut command, Duration::from_millis(50)).await;
-    // `kill_on_drop` is what keeps this from leaving a `sleep` behind: the timeout drops
-    // the future that owns the child, and the child goes with it.
+    // The process tree is what keeps this from leaving a `sleep` behind: the timeout drops
+    // the future that owns it, and `sh` goes with it, and the `sleep` it started too.
     assert!(result.is_err());
 }
 
@@ -195,4 +195,58 @@ async fn a_tool_that_keeps_talking_outlives_its_silence_limit() {
         }
     }
     assert_eq!(lines, ["1", "2", "3", "4", "5", "6"]);
+}
+
+/// RD-1560-05: a stop ends what the tool started, not the tool alone. On Unix `sh` starts a
+/// `sleep` and waits for it, on Windows `cmd` starts `ping`; either child holds the tool's stderr
+/// as long as it runs. The drain is given ten seconds here rather than `PIPE_GRACE`, so its end
+/// within a second is the pipe's own end - the child has ended - and not the grace running out;
+/// `stderr()` itself never waits longer than the grace. On Linux `/proc` says so for the
+/// `sleep` as well.
+#[tokio::test]
+async fn a_stop_ends_the_child_the_tool_started_and_stderr_returns_at_once() {
+    #[cfg(unix)]
+    let mut command = {
+        let mut command = tokio::process::Command::new("/bin/sh");
+        command.args(["-c", "sleep 300 & echo $!; wait"]);
+        command
+    };
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = tokio::process::Command::new("cmd");
+        command.args(["/C", "ping -n 300 127.0.0.1"]);
+        command
+    };
+    let mut process =
+        super::ToolProcess::spawn(&mut command, "tree", super::Stdout::Read).expect("spawn");
+    // The first line comes from the child: the id of `sleep`, or ping's first line of output.
+    let first = process
+        .next_line(std::future::pending())
+        .await
+        .expect("first line");
+    let super::ToolLine::Line(first) = first else {
+        panic!("the child printed nothing: {first:?}");
+    };
+    assert_eq!(
+        process
+            .next_line(std::future::ready(()))
+            .await
+            .expect("stop"),
+        super::ToolLine::Stopped
+    );
+    let stopped = std::time::Instant::now();
+    let _ = process.stderr.finish(Duration::from_secs(10)).await;
+    assert!(
+        stopped.elapsed() < Duration::from_secs(1),
+        "stderr ended after {:?}: a child of the tool held it",
+        stopped.elapsed()
+    );
+    if cfg!(target_os = "linux") {
+        let sleep = first.trim();
+        let left = std::fs::read_to_string(format!("/proc/{sleep}/stat")).is_ok_and(|stat| {
+            stat.rsplit_once(')')
+                .is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z'))
+        });
+        assert!(!left, "sleep {sleep} outlived the stop");
+    }
 }

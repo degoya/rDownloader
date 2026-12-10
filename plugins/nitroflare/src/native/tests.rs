@@ -1,26 +1,15 @@
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    CheckRequest, ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest,
-    ResolvedHeader, Resolver, ResolverHost,
+use rd_plugin_api::test_support::{
+    ScriptedHost as MockHost, account_client, account_request, json_response, query_value,
 };
+use rd_plugin_api::{CheckRequest, HostHttpResponse, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, FailureKind, LinkStatus};
 use url::Url;
 
 use super::NitroflareResolver;
 
-fn json_response(status: u16, url: &str, body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "application/json".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
+const FILE_URL: &str = "https://nitroflare.com/view/ABCDEFGHIJ";
 
 fn file_info_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://nitroflare.com/api/v2/getFileInfo", body)
@@ -32,35 +21,6 @@ fn download_link_response(body: &str) -> HostHttpResponse {
 
 fn key_info_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://nitroflare.com/api/v2/getKeyInfo", body)
-}
-
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://nitroflare.com/view/ABCDEFGHIJ"
-            .parse()
-            .expect("URL"),
-        client: ClientIdentity {
-            account_id: Some(AccountId::new()),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
-}
-
-fn client_identity() -> ClientIdentity {
-    ClientIdentity {
-        account_id: Some(AccountId::new()),
-        proxy_profile_id: None,
-        tls_revision: 0,
-    }
-}
-
-fn query_value<'a>(request: &'a HostHttpRequest, name: &str) -> Option<&'a str> {
-    request
-        .query
-        .iter()
-        .find(|value| value.name == name)
-        .map(|value| value.value_template.as_str())
 }
 
 #[tokio::test]
@@ -77,7 +37,10 @@ async fn happy_path_resolve_gets_file_info_then_download_link() {
         true,
     );
     let resolver = NitroflareResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver.resolve(resolve_request()).await.expect("resolved");
+    let resolved = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
 
     assert_eq!(
         resolved.url.as_str(),
@@ -127,7 +90,7 @@ async fn resolve_without_premium_key_reports_premium_key_missing_and_sends_no_re
     let host = MockHost::with_responses(Vec::new(), false);
     let resolver = NitroflareResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("missing key");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -151,7 +114,7 @@ async fn resolve_with_bad_credentials_reports_account_invalid() {
     );
     let resolver = NitroflareResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("bad credentials");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -163,7 +126,7 @@ async fn resolve_offline_file_reports_offline() {
     let host = MockHost::new(file_info_response(r#"{"result":{"files":[]}}"#), true);
     let resolver = NitroflareResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("offline");
     assert_eq!(failure.category, FailureKind::Offline);
@@ -185,7 +148,7 @@ async fn resolve_traffic_exhausted_reports_rate_limited_with_retry_after() {
     );
     let resolver = NitroflareResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("traffic exhausted");
     assert_eq!(
@@ -213,7 +176,7 @@ async fn resolve_premium_only_file_reports_premium_required() {
     );
     let resolver = NitroflareResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("premium required");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -311,7 +274,7 @@ async fn check_maps_online_offline_and_unparseable_batch() {
                     .parse::<Url>()
                     .expect("URL"),
             ],
-            client: client_identity(),
+            client: account_client(),
         })
         .await
         .expect("results");
@@ -348,7 +311,7 @@ async fn check_degrades_batch_failure_to_unknown_instead_of_aborting() {
                     .parse::<Url>()
                     .expect("URL"),
             ],
-            client: client_identity(),
+            client: account_client(),
         })
         .await
         .expect("results");

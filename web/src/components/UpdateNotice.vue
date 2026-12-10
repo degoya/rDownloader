@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { INSTALL_ENDED } from '@/api/updates'
 import UpdateDetailsModal from '@/components/UpdateDetailsModal.vue'
 import { useUpdateStatus } from '@/composables/useUpdateStatus'
+import { whileVisible } from '@/utils/visiblePoll'
 
 /**
  * The sidebar's quiet hint that a newer version is out (RD-180-01): nothing at all while there
@@ -36,7 +37,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 
 onMounted(() => {
   void load()
-  timer = setInterval(() => { void load() }, REFRESH_MS)
+  timer = setInterval(whileVisible(load), REFRESH_MS)
 })
 onBeforeUnmount(() => {
   if (timer) clearInterval(timer)

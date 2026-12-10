@@ -47,8 +47,8 @@ impl PowerAdapter for MacosAdapter {
 
     /// `caffeinate` holds the assertion for as long as it runs.
     ///
-    /// `-w` on our own pid is belt and braces: the child is killed on drop, and it also exits
-    /// by itself if this process disappears without killing it.
+    /// `-w` on our own pid is belt and braces: the tree ends it on drop (RD-1560-05), and it
+    /// also exits by itself if this process disappears without killing it.
     async fn inhibit(&self, display: bool) -> anyhow::Result<Inhibition> {
         let pid = std::process::id().to_string();
         let mut args = vec!["-i"];
@@ -56,13 +56,13 @@ impl PowerAdapter for MacosAdapter {
             args.push("-d");
         }
         args.extend(["-w", &pid]);
-        let child = tokio::process::Command::new("caffeinate")
+        let mut command = tokio::process::Command::new("caffeinate");
+        command
             .args(args)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .spawn()?;
-        Ok(Inhibition::holding(child))
+            .stderr(std::process::Stdio::null());
+        let tree = rd_files::ProcessTree::spawn(&mut command)?;
+        Ok(Inhibition::holding(tree))
     }
 }

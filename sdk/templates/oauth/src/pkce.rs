@@ -57,29 +57,65 @@ pub fn percent_encode(value: &str) -> String {
 }
 
 /// The string value of a JSON field, without pulling in a parser for five fields.
+///
+/// `\uXXXX` escapes are decoded, a surrogate pair (an emoji, say) into the one character it
+/// spells and a lone surrogate into U+FFFD; an escape that is not four hex digits ends the read
+/// with `None` rather than inventing a character.
 #[must_use]
 pub fn string_field(body: &str, name: &str) -> Option<String> {
-    let mut rest = value_after(body, name)?.strip_prefix('"')?;
+    let mut chars = value_after(body, name)?.strip_prefix('"')?.chars();
     let mut out = String::new();
-    loop {
-        let mut chars = rest.chars();
-        let character = chars.next()?;
-        rest = chars.as_str();
+    while let Some(character) = chars.next() {
         match character {
             '"' => return Some(out),
-            '\\' => {
-                let mut escaped = rest.chars();
-                match escaped.next()? {
-                    'n' => out.push('\n'),
-                    't' => out.push('\t'),
-                    'r' => out.push('\r'),
-                    other => out.push(other),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                'b' => out.push('\u{8}'),
+                'f' => out.push('\u{c}'),
+                'u' => {
+                    let unit = hex_unit(&mut chars)?;
+                    out.push(match unit {
+                        0xD800..=0xDBFF => {
+                            // A high surrogate means something only with the low one after it;
+                            // that one is looked at without being taken, so a lone high
+                            // surrogate leaves whatever follows it to be read as itself.
+                            let mut ahead = chars.clone();
+                            let low = (ahead.next() == Some('\\') && ahead.next() == Some('u'))
+                                .then(|| hex_unit(&mut ahead))
+                                .flatten()
+                                .filter(|low| (0xDC00..=0xDFFF).contains(low));
+                            match low {
+                                Some(low) => {
+                                    chars = ahead;
+                                    char::from_u32(
+                                        0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00),
+                                    )
+                                    .unwrap_or(char::REPLACEMENT_CHARACTER)
+                                }
+                                None => char::REPLACEMENT_CHARACTER,
+                            }
+                        }
+                        0xDC00..=0xDFFF => char::REPLACEMENT_CHARACTER,
+                        unit => char::from_u32(unit)?,
+                    });
                 }
-                rest = escaped.as_str();
-            }
+                other => out.push(other),
+            },
             other => out.push(other),
         }
     }
+    None
+}
+
+/// Four hex digits of a `\u` escape, or `None` when they are not.
+fn hex_unit(chars: &mut std::str::Chars<'_>) -> Option<u32> {
+    let digits: String = chars.by_ref().take(4).collect();
+    if digits.len() != 4 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(&digits, 16).ok()
 }
 
 /// The numeric value of a JSON field.
@@ -282,5 +318,15 @@ mod tests {
         assert_eq!(string_field(body, "access_token").as_deref(), Some("a b"));
         assert_eq!(number_field(body, "expires_in"), Some(3600));
         assert_eq!(string_field(body, "refresh_token"), None);
+    }
+
+    /// `\uXXXX` escapes are characters, a surrogate pair one character, a lone one U+FFFD.
+    #[test]
+    fn a_string_field_decodes_unicode_escapes() {
+        assert_eq!(
+            string_field(r#"{"name":"caf\u00e9 \ud83d\ude00 \udc00"}"#, "name").as_deref(),
+            Some("caf\u{e9} \u{1f600} \u{fffd}")
+        );
+        assert_eq!(string_field(r#"{"name":"\u00zz"}"#, "name"), None);
     }
 }

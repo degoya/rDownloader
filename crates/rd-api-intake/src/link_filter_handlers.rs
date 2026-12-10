@@ -15,7 +15,7 @@ pub use crate::link_filter_input::{
 };
 use crate::{ApiError, AppState, dto::MessageResponse};
 
-fn not_found(error: &anyhow::Error) -> ApiError {
+fn not_found(error: anyhow::Error) -> ApiError {
     crate::error_codes::store_error(
         error,
         "link_filter.not_found",
@@ -54,7 +54,7 @@ pub async fn update_link_filter_rule(
         .database
         .update_link_filter_rule(id, input)
         .await
-        .map_err(|error| not_found(&error))?;
+        .map_err(not_found)?;
     Ok(Json(rule))
 }
 
@@ -68,7 +68,7 @@ pub async fn delete_link_filter_rule(
         .database
         .delete_link_filter_rule(id)
         .await
-        .map_err(|error| not_found(&error))?;
+        .map_err(not_found)?;
     Ok(Json(MessageResponse::new(
         "link_filter.deleted",
         "LinkFilter rule deleted",

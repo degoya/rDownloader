@@ -45,7 +45,9 @@ pub(crate) fn carries_marker(address: &str) -> bool {
         if text.contains("{{") {
             return true;
         }
-        let decoded = percent_decode(&text);
+        let decoded = percent_encoding::percent_decode_str(&text)
+            .decode_utf8_lossy()
+            .into_owned();
         if decoded == text {
             return false;
         }
@@ -106,27 +108,6 @@ pub(crate) fn checkable(urls: Vec<Url>) -> (Vec<Url>, Vec<rd_core::PluginLinkChe
         })
         .collect();
     (clean, unknown)
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%'
-            && let Some(value) = bytes
-                .get(index + 1..index + 3)
-                .and_then(|hex| std::str::from_utf8(hex).ok())
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-        {
-            out.push(value);
-            index += 3;
-        } else {
-            out.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn contains_ignore_case(haystack: &str, needle: &str) -> bool {

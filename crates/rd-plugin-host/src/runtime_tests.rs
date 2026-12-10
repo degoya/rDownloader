@@ -1,4 +1,4 @@
-use super::{MAX_TABLE_ELEMENTS, PluginLimits, SandboxEngine, allowed_imports, timeout_ticks};
+use super::{MAX_TABLE_ELEMENTS, PluginLimits, SandboxEngine, allowed_imports};
 
 fn manifest(plugin_type: &str) -> crate::PluginManifest {
     toml::from_str(&format!(
@@ -85,13 +85,6 @@ fn every_sandbox_shares_one_engine() {
 }
 
 #[test]
-fn timeout_is_rounded_up_to_epoch_ticks() {
-    assert_eq!(timeout_ticks(1), 1);
-    assert_eq!(timeout_ticks(10), 1);
-    assert_eq!(timeout_ticks(11), 2);
-}
-
-#[test]
 fn response_budget_is_cumulative() {
     let limits = PluginLimits {
         max_response_bytes: 8,
@@ -146,6 +139,138 @@ async fn a_table_cannot_grow_past_its_element_cap() {
     assert!(
         grow.call_async(&mut store, 1).await.is_err(),
         "growing past the cap must trap"
+    );
+}
+
+/// A core module whose `spin` export loops forever: `loop br 0 end`.
+const SPINNER: &[u8] = &[
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, // magic, version
+    0x01, 0x04, 0x01, 0x60, 0x00, 0x00, // type: () -> ()
+    0x03, 0x02, 0x01, 0x00, // function 0 has type 0
+    0x07, 0x08, 0x01, 0x04, b's', b'p', b'i', b'n', 0x00, 0x00, // export "spin"
+    0x0a, 0x09, 0x01, 0x07, 0x00, // code: one body, no locals
+    0x03, 0x40, 0x0c, 0x00, 0x0b, 0x0b, // loop, br 0, end, end
+];
+
+/// A spinning guest and its `spin` export on a fresh store of `sandbox`.
+async fn spinner(
+    sandbox: &SandboxEngine,
+) -> (
+    wasmtime::Store<super::PluginStoreState>,
+    wasmtime::TypedFunc<(), ()>,
+) {
+    let module = wasmtime::Module::new(sandbox.engine(), SPINNER).expect("module");
+    let mut store = sandbox.create_store(Vec::new()).expect("store");
+    let instance = wasmtime::Instance::new_async(&mut store, &module, &[])
+        .await
+        .expect("instance");
+    let spin = instance
+        .get_typed_func::<(), ()>(&mut store, "spin")
+        .expect("spin export");
+    (store, spin)
+}
+
+/// RD-1560-11: a guest that computes hands its worker back on every epoch tick. With
+/// `UpdateDeadline::Continue` the loop below held the one thread of this runtime until its
+/// deadline, and the timer fired only after the guest had been stopped.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spinning_guest_lets_a_timer_on_the_same_thread_fire() {
+    let sandbox = SandboxEngine::new(PluginLimits {
+        timeout_milliseconds: 5_000,
+        fuel: 1 << 40,
+        ..PluginLimits::default()
+    })
+    .expect("sandbox");
+    let (mut store, spin) = spinner(&sandbox).await;
+    let started = std::time::Instant::now();
+    let timer = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        started.elapsed()
+    });
+
+    let guest = spin.call_async(&mut store, ());
+    tokio::pin!(guest);
+    let fired = tokio::select! {
+        biased;
+        fired = timer => fired.expect("timer task"),
+        ended = &mut guest => panic!("the guest ended before the timer fired: {ended:?}"),
+    };
+
+    assert!(
+        fired < std::time::Duration::from_millis(100),
+        "the timer fired after {fired:?}"
+    );
+}
+
+/// Yielding does not lift the deadline: a guest that never stops is still interrupted once
+/// its time is up, long before its fuel would run out.
+#[tokio::test(flavor = "current_thread")]
+async fn a_spinning_guest_is_still_interrupted_at_its_deadline() {
+    let sandbox = SandboxEngine::new(PluginLimits {
+        timeout_milliseconds: 50,
+        fuel: 1 << 40,
+        ..PluginLimits::default()
+    })
+    .expect("sandbox");
+    let (mut store, spin) = spinner(&sandbox).await;
+
+    let error = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        spin.call_async(&mut store, ()),
+    )
+    .await
+    .expect("the deadline ends the guest")
+    .expect_err("an endless loop cannot succeed");
+
+    assert_eq!(
+        error.downcast_ref::<wasmtime::Trap>(),
+        Some(&wasmtime::Trap::Interrupt),
+        "{error:?}"
+    );
+}
+
+/// RD-1560-11: a captcha answered in one second gives back the rest of what it reserved, to
+/// the wait budget and off the execution deadline, so the compute timeout holds again after it.
+#[test]
+fn an_answered_captcha_returns_the_time_it_did_not_use() {
+    let limits = PluginLimits {
+        timeout_milliseconds: 15_000,
+        wait_budget_milliseconds: 600_000,
+        ..PluginLimits::default()
+    };
+    let sandbox = SandboxEngine::new(limits).expect("sandbox");
+    let mut store = sandbox.create_store(Vec::new()).expect("store");
+    let deadline_before = store.data().execution_deadline;
+    let reserved = std::time::Duration::from_secs(300);
+    store
+        .data_mut()
+        .claim_wait(reserved)
+        .expect("fits the budget");
+
+    store
+        .data_mut()
+        .return_unused_wait(reserved, std::time::Duration::from_secs(1));
+
+    assert_eq!(
+        store.data().wait_budget(),
+        std::time::Duration::from_secs(599)
+    );
+    assert_eq!(
+        store.data().execution_deadline - deadline_before,
+        std::time::Duration::from_secs(1),
+        "only the second answering took is added to the deadline"
+    );
+    // A wait that took longer than it reserved gives nothing back and takes nothing more.
+    store
+        .data_mut()
+        .claim_wait(reserved)
+        .expect("fits the budget");
+    store
+        .data_mut()
+        .return_unused_wait(reserved, std::time::Duration::from_secs(400));
+    assert_eq!(
+        store.data().wait_budget(),
+        std::time::Duration::from_secs(299)
     );
 }
 

@@ -40,14 +40,15 @@ pub struct AutoRestarter {
 }
 
 /// Remembers what the start found pending already, then starts the loop. Returns at once; the
-/// first look is a [`TICK`] after the start.
+/// first look is a [`TICK`] after the start, the last one before the stop (RD-1560-08).
 pub fn start(state: &AppState) {
     let state = state.clone();
-    tokio::spawn(async move {
+    rd_api_core::background::supervised("restart_auto", async move {
         crate::restart_service::remember_baseline(&state).await;
+        let shutdown = state.runtime.shutdown.clone();
+        let mut ticks = rd_api_core::background::Ticks::new(TICK, TICK, shutdown);
         let mut restarter = AutoRestarter::default();
-        loop {
-            tokio::time::sleep(TICK).await;
+        while ticks.next().await {
             restarter.tick(&state, Timestamp::now()).await;
         }
     });

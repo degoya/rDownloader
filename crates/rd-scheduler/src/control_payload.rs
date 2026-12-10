@@ -10,11 +10,12 @@
 use std::{
     ffi::OsStr,
     io::ErrorKind,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result};
 use rd_core::{DownloadFile, DownloadKind, DownloadState, TorrentJobState};
+use rd_files::{plain_name, relative_path};
 
 use super::removal::remove_file_if_present;
 use crate::SchedulerHandle;
@@ -143,16 +144,6 @@ fn finished(state: DownloadState) -> bool {
     matches!(state, DownloadState::Completed | DownloadState::Seeding)
 }
 
-/// Whether `name` is exactly one plain path component: no separator, no `.` or `..`, no root
-/// and no drive.
-pub(crate) fn plain_name(name: &str) -> bool {
-    let mut parts = Path::new(name).components();
-    matches!(
-        (parts.next(), parts.next()),
-        (Some(Component::Normal(part)), None) if part == OsStr::new(name)
-    )
-}
-
 /// The name a runner reported for a finished file, as the row stores it (RD-1540-05): itself
 /// when it is one plain path component, else what [`rd_files::sanitize_file_name`] makes of it.
 /// A torrent's name came straight from its metadata, and `../../.bashrc` made a file outside
@@ -187,14 +178,6 @@ fn torrent_entries(file: &DownloadFile, state: &TorrentJobState) -> Vec<PathBuf>
             relative
         })
         .collect()
-}
-
-/// Joins path components that are each one plain name; `None` for anything else.
-fn relative_path(components: &[String]) -> Option<PathBuf> {
-    if components.is_empty() || !components.iter().all(|component| plain_name(component)) {
-        return None;
-    }
-    Some(components.iter().collect())
 }
 
 /// Whether the folder `path` lies in resolves below `folder` on disk too. A missing folder holds

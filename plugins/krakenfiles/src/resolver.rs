@@ -15,6 +15,7 @@
 //! Link checks go through `GET /json/<id>`, the metadata endpoint behind the site's embed
 //! player: no token, no captcha, and `[]` for a file that is gone.
 
+use plugin_common::address::Parts;
 use plugin_common::failure::{HttpError, coded, invalid_url};
 use plugin_common::{
     Account, CaptchaChallenge, CheckInput, Failure, FailureKind, Header, HttpRequest, HttpResponse,
@@ -22,7 +23,6 @@ use plugin_common::{
     file_name_from_disposition,
 };
 use serde::Deserialize;
-use url::Url;
 
 use crate::{messages, page};
 
@@ -36,11 +36,7 @@ const CAPTCHA_REFUSAL: &str = "captcha not valid";
 /// Whether this plugin claims `url`.
 #[must_use]
 pub(crate) fn matches(url: &str) -> bool {
-    Url::parse(url)
-        .ok()
-        .as_ref()
-        .and_then(page::file_id)
-        .is_some()
+    Parts::of(url).as_ref().and_then(page::file_id).is_some()
 }
 
 /// Hoster domains a download can come from. A single hoster serves its own, so neither the
@@ -66,8 +62,8 @@ pub(crate) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
 ) -> Result<Resolved, Failure> {
-    let parsed = Url::parse(&request.url)
-        .map_err(|_| coded(FailureKind::Permanent, messages::INVALID_LINK))?;
+    let parsed = Parts::http(&request.url)
+        .ok_or_else(|| coded(FailureKind::Permanent, messages::INVALID_LINK))?;
     let id = page::file_id(&parsed)
         .ok_or_else(|| coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK))?;
     // A rejected answer is tried once more from the top - a fresh page, a fresh token, a
@@ -93,7 +89,7 @@ pub(crate) async fn check<H: PluginHost>(
 ) -> Result<Vec<LinkCheck>, Failure> {
     let mut results = Vec::with_capacity(request.urls.len());
     for url in &request.urls {
-        let Some(id) = Url::parse(url).ok().as_ref().and_then(page::file_id) else {
+        let Some(id) = Parts::of(url).as_ref().and_then(page::file_id) else {
             results.push(LinkCheck::unknown(url));
             continue;
         };
@@ -241,9 +237,9 @@ async fn transfer<H: PluginHost>(
     link: &str,
     page_name: Option<String>,
 ) -> Result<Resolved, Failure> {
-    let url = Url::parse(link)
+    let url = Parts::require(link)
         .map_err(|error| Failure::from(invalid_url(messages::INVALID_URL, &error)))?;
-    let link_host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let link_host = url.host_lower();
     if !download_host_allowed(&link_host) {
         return Err(Failure::coded(
             FailureKind::Permanent,
@@ -256,7 +252,7 @@ async fn transfer<H: PluginHost>(
     // served and how long the file is.
     let probe = host
         .http(
-            HttpRequest::get(url.to_string())
+            HttpRequest::get(link.trim())
                 .with_header("Range", "bytes=0-0")
                 .with_header("Referer", referer()),
         )

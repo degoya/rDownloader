@@ -6,27 +6,10 @@ use std::path::Path;
 
 use rd_core::{DownloadKind, PackageId};
 use rd_limits::{LimitSource, TransferScope};
-use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
+use rd_scheduler::{FileSpec, PackageSpec, SchedulerHandle};
 
-async fn start(directory: &Path, database: &rd_db::Database) -> SchedulerHandle {
-    let secrets = rd_secrets::SecretStore::open(directory.join("secrets"))
-        .await
-        .expect("secrets");
-    SchedulerHandle::start(
-        database.clone(),
-        SchedulerConfig {
-            // Nothing is transferred: the test is about the limits, not about a race with a
-            // worker.
-            max_active_files: 0,
-            ..SchedulerConfig::for_directory(directory.join("downloads"))
-        },
-        secrets,
-        None,
-        Vec::new(),
-    )
-    .await
-    .expect("scheduler")
-}
+mod common;
+use common::start;
 
 async fn package(scheduler: &SchedulerHandle, directory: &Path) -> PackageId {
     let spec = PackageSpec {
@@ -81,7 +64,7 @@ async fn a_package_limit_binds_its_own_files_and_survives_a_global_change_and_a_
     let directory = tempfile::tempdir().expect("tempdir");
     let path = directory.path().join("package-limit.sqlite3");
     let database = rd_db::Database::open(&path).await.expect("database");
-    let scheduler = start(directory.path(), &database).await;
+    let scheduler = start(directory.path(), &database, 0).await;
     let limited = package(&scheduler, directory.path()).await;
     let other = package(&scheduler, directory.path()).await;
 
@@ -119,7 +102,7 @@ async fn a_package_limit_binds_its_own_files_and_survives_a_global_change_and_a_
     scheduler.shutdown().await.expect("shutdown");
     database.close().await.expect("close");
     let database = rd_db::Database::open(&path).await.expect("reopen");
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
     restarted.reload_bandwidth().await.expect("reload");
     assert_eq!(
         binding(&restarted, limited),

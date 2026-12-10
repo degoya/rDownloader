@@ -453,3 +453,18 @@ async fn the_three_working_scopes_are_enough_and_the_key_s_use_is_recorded() {
     assert!(used, "the key's last use was not recorded");
     assert!(audited, "the key's use was not audited");
 }
+
+/// Pausing one job reads that job's rows, not the package table (RD-1560-22).
+#[tokio::test]
+async fn pausing_one_job_does_not_read_the_whole_package_table() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = auth_harness(directory.path()).await;
+    let nzo_id = add_nzb(&harness.router, "Pausable.Release").await;
+    let pause = with_key(&format!("mode=queue&name=pause&value={nzo_id}"));
+    let ((_, paused), reads) = common::statements_of(sab(&harness.router, &pause)).await;
+    assert_eq!(paused["status"], true, "{paused}");
+    // The job's own rows were read, so the count saw the request.
+    assert!(reads.selects() > 0, "{reads:?}");
+    assert_eq!(reads.whole_table("packages"), 0, "{reads:?}");
+    assert_eq!(reads.whole_table("downloads"), 0, "{reads:?}");
+}

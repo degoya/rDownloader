@@ -68,6 +68,39 @@ impl std::fmt::Display for NntpStatusError {
 
 impl std::error::Error for NntpStatusError {}
 
+/// Opening a connection took longer than [`crate::NntpClient::connect`] allows (RD-1560-18).
+///
+/// Typed for the same reason as [`NntpStatusError`]: the connection test answers it with its own
+/// stable code, `usenet.connection_timeout`, and must not find it by reading our sentence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NntpConnectTimeout {
+    after: std::time::Duration,
+}
+
+impl NntpConnectTimeout {
+    pub(crate) const fn new(after: std::time::Duration) -> Self {
+        Self { after }
+    }
+}
+
+impl std::fmt::Display for NntpConnectTimeout {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "NNTP connection timed out after {:.1} seconds",
+            self.after.as_secs_f64()
+        )
+    }
+}
+
+impl std::error::Error for NntpConnectTimeout {}
+
+/// Whether an error is a connection that was not open within the client's deadline.
+#[must_use]
+pub fn nntp_connect_timed_out(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<NntpConnectTimeout>().is_some()
+}
+
 /// The status behind an error, if the NNTP client put one there.
 ///
 /// Walks the whole `anyhow` cause chain, so it survives the `.context(...)` the connect path

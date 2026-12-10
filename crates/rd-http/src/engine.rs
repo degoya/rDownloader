@@ -4,9 +4,13 @@
 //! response passes (`request`), where the body belongs (`resume`), writing and
 //! checkpointing it (`write`), and how a failure is classified (`failure`).
 
+#[cfg(test)]
+mod encoding_tests;
 mod failure;
 mod request;
 mod resume;
+#[cfg(test)]
+mod stall_tests;
 #[cfg(test)]
 mod tests;
 mod worker;
@@ -38,6 +42,14 @@ use worker::Worker;
 
 pub(crate) const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const CHECKPOINT_BYTES: u64 = 8 * 1024 * 1024;
+
+/// How long a server may send nothing — no answer to the request, no byte of the body —
+/// before the chunk gives up with a transient failure and the queue retries it (RD-1560-04).
+///
+/// Generous on purpose: a hoster that assembles a file before its first byte, or a slow link
+/// under load, is not a dead connection. Without any deadline a silently dropped connection
+/// held its file and its host slot until the process ended.
+pub(crate) const STALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Durable checkpoint target implemented by the scheduler/database adapter.
 #[async_trait]
@@ -163,6 +175,8 @@ pub struct DownloadEngine {
     client: Client,
     limiter: ScopedLimiter,
     hosts: HostLimits,
+    /// [`STALL_TIMEOUT`], shorter only in a test.
+    stall: Duration,
 }
 
 impl DownloadEngine {
@@ -173,7 +187,16 @@ impl DownloadEngine {
             client,
             limiter,
             hosts: HostLimits::default(),
+            stall: STALL_TIMEOUT,
         }
+    }
+
+    /// The same engine with a stall deadline a test can wait for.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_stall_timeout(mut self, stall: Duration) -> Self {
+        self.stall = stall;
+        self
     }
 
     /// The pacing every byte this engine fetches goes through, whoever fetches it.
@@ -295,6 +318,7 @@ impl DownloadEngine {
                 captured_user_agent: request.captured_user_agent.clone(),
                 transform: transform.clone(),
                 macs: Arc::clone(&macs),
+                stall: self.stall,
             };
             tasks.spawn(async move { worker.run(chunk).await });
         }
@@ -370,6 +394,7 @@ impl DownloadEngine {
             captured_user_agent: None,
             transform: None,
             macs: Arc::new(std::sync::Mutex::new(std::collections::BTreeMap::new())),
+            stall: self.stall,
         }
         .run(chunk)
         .await

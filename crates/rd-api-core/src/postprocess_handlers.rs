@@ -236,7 +236,7 @@ pub async fn update_category_postprocess(
         )
         .await
         .map_err(|error| {
-            crate::error_codes::store_not_found(&error, "category.not_found", "Category not found")
+            crate::error_codes::store_not_found(error, "category.not_found", "Category not found")
         })?;
     Ok(Json(category))
 }

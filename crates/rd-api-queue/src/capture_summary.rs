@@ -1,6 +1,6 @@
 //! The capture agent's figures: how much is running, queued and failed, and how fast.
 
-use axum::{Extension, extract::State};
+use axum::{Extension, extract::State, http::HeaderMap, response::IntoResponse};
 use rd_api_core::auth::Granted;
 use rd_api_core::extract::Json;
 
@@ -11,11 +11,17 @@ use crate::{ApiError, AppState};
 /// Same reasoning as the capture event stream (`event_stream::capture_events`): a capture token
 /// is a narrow credential, so this answers with counts and byte totals and nothing that names a
 /// file, a folder or an account.
-#[utoipa::path(get, path = "/api/v1/capture/summary", tag = "capture", responses((status = 200, body = crate::dto::CaptureSummaryResponse)))]
+///
+/// It is the agent's one poll (RD-1560-23): it answers with the agent's settings as well, and like
+/// the settings poll before it carries the agent's update report on the way in and the service's
+/// update channel on the way out (RD-1210-03, `rd_update::agent::report`).
+#[utoipa::path(get, path = "/api/v1/capture/summary", tag = "capture", responses((status = 200, body = crate::dto::CaptureSummaryResponse, headers(("x-rdownloader-update-channel" = String, description = "The service's update channel, stable or beta")))))]
 pub async fn capture_summary(
     State(state): State<AppState>,
     granted: Option<Extension<Granted>>,
-) -> Result<Json<crate::dto::CaptureSummaryResponse>, ApiError> {
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, ApiError> {
+    let update = rd_api_core::capture_agents::update_exchange(&state, &headers).await;
     let downloads = state.database.download_figures().await?;
     let mut figures = capture_figures(
         &downloads,
@@ -38,7 +44,9 @@ pub async fn capture_summary(
     // it may pause from the same lookup that will let it, and loses the entries with the right.
     figures.queue_control =
         granted.is_some_and(|Extension(granted)| granted.holds(rd_core::Scope::CaptureQueue));
-    Ok(Json(figures))
+    figures.agent_settings =
+        rd_api_core::capture_agents::stored_capture_agent_settings(&state.database).await?;
+    Ok((update, Json(figures)))
 }
 
 /// Everything the capture summary says, once the queue has been read.
@@ -100,6 +108,7 @@ pub(crate) fn capture_figures(
         queue_control: false,
         traffic_held_accounts: 0,
         traffic_next_check: None,
+        agent_settings: rd_core::CaptureAgentSettings::default(),
     }
 }
 

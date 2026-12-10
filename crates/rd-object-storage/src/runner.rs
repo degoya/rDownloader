@@ -1,15 +1,10 @@
 //! Object storage as a scheduler runner: one object per queue entry.
 
-use std::path::PathBuf;
-
 use anyhow::Result;
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use object_store::{GetOptions, GetRange, path::Path};
-use rd_core::{
-    DownloadFile, DownloadKind, DownloadPackage, ObjectAddress, ObjectStorageProvider,
-    StorageRootId,
-};
+use rd_core::{DownloadFile, DownloadKind, DownloadPackage, ObjectAddress, ObjectStorageProvider};
 use rd_files::StorageRoot;
 use rd_scheduler::{ExternalRunner, RunLimits, RunOutcome};
 use rd_transfer_file::{Labels, Resume, Staging};
@@ -67,16 +62,7 @@ impl ExternalRunner for ObjectStorageRunner {
         let Ok(location) = Path::parse(&address.key) else {
             return Ok(RunOutcome::Failed(error::address_invalid()));
         };
-        if package.destination.is_empty() {
-            anyhow::bail!("object storage package has no destination directory");
-        }
-        let root = StorageRoot::create(
-            StorageRootId::new(),
-            "download destination".to_owned(),
-            PathBuf::from(&package.destination),
-        )
-        .await?;
-        tokio::fs::create_dir_all(root.path()).await?;
+        let root = StorageRoot::download_destination(&package.destination).await?;
         let part_path = rd_files::part_path(&root, file.id).await?;
 
         // Chosen again at every start rather than pinned at enqueue, like an FTP login: a
@@ -104,7 +90,7 @@ impl ExternalRunner for ObjectStorageRunner {
             meta.size,
             LABELS,
         )
-        .await;
+        .await?;
         // The ETag is the object's version: compared as a string, never read as a digest.
         // Multipart and KMS-encrypted objects carry one that is not the content's MD5, and a
         // compatible service owes nothing either way.

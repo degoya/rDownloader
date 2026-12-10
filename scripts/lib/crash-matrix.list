@@ -3,12 +3,13 @@
 # `crash-matrix` job of .github/workflows/ci.yml; AGENTS.md points here (RD-191-09: the list was
 # kept by hand in four places).
 #
-#     <package> [<nextest selection>]
+#     <package> [--test <binary>]... [<test name>]...
 #
-# Every package without a selection joins one shared run: `--features <package>/failpoints` and
-# `-p <package>` for each, filtered to the tests the feature turns on — a test behind it carries
-# `crash` in its binary, module or name (RD-1120-08; scripts/tests/crash-matrix.sh holds that). A package with a selection runs alone, its own feature on, with that
-# selection. The feature is off everywhere else, so the shipped build has no crash point in it, and
+# One nextest run, one build (RD-1560-29): `--features <package>/failpoints` and `-p <package>`
+# for every row. A package without a selection gets the tests the feature turns on — a test behind
+# it carries `crash` in its binary, module or name (RD-1120-08; scripts/tests/crash-matrix.sh
+# holds that); a package with one gets its named binaries (none: its library) and, given names,
+# the tests whose name holds one. The feature is off everywhere else, so the shipped build has no crash point in it, and
 # each crash-test file is gated on the feature of the crate that owns its point — rd-core's alone
 # turns none of the others on, and a binary compiled to nothing reports success.
 #

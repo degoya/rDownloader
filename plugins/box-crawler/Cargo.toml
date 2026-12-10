@@ -9,9 +9,12 @@ license.workspace = true
 box-common = { path = "../box-common" }
 plugin-common = { path = "../common" }
 plugin-flexible = { path = "../flexible" }
-plugin-guest-crawler = { path = "../guest-crawler" }
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest-crawler = { path = "../guest-crawler" }
 
 [lib]
 crate-type = ["rlib"]

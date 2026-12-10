@@ -1,0 +1,16 @@
+{
+  // oxlint's default rule set over extension/src (RD-1560-37), as over web/src (RD-1280-11): run by
+  // `scripts/build-extension.sh` with `--deny-warnings`, so `check.sh` and CI fail on a finding.
+  // oxlint is web/'s dev dependency; the extension itself keeps none. A rule is switched off here
+  // only with its reason.
+  "$schema": "../web/node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      // The one exception: the Click'n'Load check script a page loads from port 9666 declares
+      // `version` for the page, not for itself, and must stay byte for byte the agent's answer
+      // (crates/rd-capture/src/cnl.rs, extension/test/cnl.test.mjs), so no comment can go in it.
+      "files": ["src/cnl/jdcheck.js"],
+      "rules": { "no-unused-vars": "off" }
+    }
+  ]
+}

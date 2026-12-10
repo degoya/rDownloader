@@ -10,7 +10,8 @@ use crate::{ChunkSpec, transform::MacWalker};
 
 use super::{
     CHECKPOINT_BYTES, CHECKPOINT_INTERVAL, DownloadOutcome, HttpDownloadError,
-    failure::network_failure, worker::Worker,
+    failure::{network_failure, stalled},
+    worker::Worker,
 };
 
 impl Worker {
@@ -36,7 +37,13 @@ impl Worker {
                     self.flush(chunk.id, position).await?;
                     return Ok(DownloadOutcome::Paused);
                 }
-                next = body.next() => next,
+                next = tokio::time::timeout(self.stall, body.next()) => next,
+            };
+            // A connection that went quiet without closing (RD-1560-04): what arrived is kept,
+            // as a pause keeps it, and the queue retries from there.
+            let Ok(next) = next else {
+                self.flush(chunk.id, position).await?;
+                return Err(stalled("the server stopped sending data"));
             };
             let Some(bytes) = next else { break };
             let bytes = bytes.map_err(network_failure)?;

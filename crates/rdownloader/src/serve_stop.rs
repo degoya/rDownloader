@@ -46,7 +46,7 @@ pub(crate) fn shutdown_on_signal(
     let shutdown = CancellationToken::new();
     let requests = shutdown.clone();
     tokio::spawn(async move {
-        wait_for_second_request(requests, wait_for_shutdown_signal).await;
+        wait_for_second_request(requests, rd_files::wait_for_shutdown_signal).await;
         tracing::warn!("a second stop signal: the process ends without the rest of the stop");
         end_now(&control_file, INTERRUPTED_EXIT_CODE);
     });
@@ -87,54 +87,28 @@ pub(crate) fn end_after_stop_deadline(
     shutdown: CancellationToken,
     control_file: Weak<Mutex<Option<ControlFileGuard>>>,
 ) {
-    tokio::spawn(async move {
-        shutdown.cancelled().await;
-        std::thread::spawn(move || {
-            std::thread::sleep(STOP_DEADLINE);
-            tracing::error!(
-                seconds = STOP_DEADLINE.as_secs(),
-                "the stop did not finish in time; the process ends without the rest of it"
-            );
-            end_now(&control_file, 1);
-        });
+    after_deadline(shutdown, STOP_DEADLINE, move || {
+        tracing::error!(
+            seconds = STOP_DEADLINE.as_secs(),
+            "the stop did not finish in time; the process ends without the rest of it"
+        );
+        end_now(&control_file, 1);
     });
 }
 
-async fn wait_for_shutdown_signal() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-
-        let Ok(mut terminate) = signal(SignalKind::terminate()) else {
-            let _ = tokio::signal::ctrl_c().await;
-            return;
-        };
-        tokio::select! {
-            result = tokio::signal::ctrl_c() => { let _ = result; }
-            _ = terminate.recv() => {}
-        }
-    }
-    // Ctrl-C, the console window closed, and the system shutting down (RD-180-02). Windows ends
-    // the process a few seconds after a close or shutdown event whatever it does, so this is
-    // the best effort; `rdownloader stop` is the stop that waits for the queue.
-    #[cfg(windows)]
-    {
-        use tokio::signal::windows::{ctrl_close, ctrl_shutdown};
-
-        let (Ok(mut close), Ok(mut system)) = (ctrl_close(), ctrl_shutdown()) else {
-            let _ = tokio::signal::ctrl_c().await;
-            return;
-        };
-        tokio::select! {
-            result = tokio::signal::ctrl_c() => { let _ = result; }
-            _ = close.recv() => {}
-            _ = system.recv() => {}
-        }
-    }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = tokio::signal::ctrl_c().await;
-    }
+/// Calls `end` on a thread of its own `deadline` after `shutdown` was cancelled.
+pub(crate) fn after_deadline(
+    shutdown: CancellationToken,
+    deadline: std::time::Duration,
+    end: impl FnOnce() + Send + 'static,
+) {
+    tokio::spawn(async move {
+        shutdown.cancelled().await;
+        std::thread::spawn(move || {
+            std::thread::sleep(deadline);
+            end();
+        });
+    });
 }
 
 #[cfg(test)]

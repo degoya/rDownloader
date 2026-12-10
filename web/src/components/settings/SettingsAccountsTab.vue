@@ -4,52 +4,31 @@
  * protected sites, which were *Network › Authentication* — both are how rDownloader gets into a
  * site. The setup wizard embeds the accounts alone, under its own step heading.
  */
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
-
-import SectionHeader from '@/components/SectionHeader.vue'
 import SettingsAccountsCard from '@/components/settings/SettingsAccountsCard.vue'
 import SettingsAuthProfilesCard from '@/components/settings/SettingsAuthProfilesCard.vue'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
 import SettingsHostOrderCard from '@/components/settings/SettingsHostOrderCard.vue'
-import { subTabItems } from '@/composables/useSettingsSubTab'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 
 defineProps<{ hideHeader?: boolean }>()
 /** Owned by the settings view, which keeps it in the address; the wizard shows no tabs. */
 const activeTab = defineModel<string>('subTab', { default: 'accounts' })
-const { t } = useI18n()
-const tabItems = computed(() => subTabItems('accounts', t))
 </script>
 
 <template>
   <SettingsAccountsCard v-if="hideHeader" embedded />
-  <div v-else class="w-full space-y-6">
-    <header>
-      <SectionHeader
-        :eyebrow="t('settings.headers.accounts.eyebrow')"
-        :title="t('settings.headers.accounts.title')"
-        :description="t('settings.headers.accounts.description')"
-        level="page"
-      />
+  <SettingsPage v-else v-model:sub-tab="activeTab" section="accounts">
+    <template #intro>
       <SettingsCrossLink class="mt-2" anchor="interface.nzb_hand_over" />
-    </header>
-
-    <UTabs
-      v-model="activeTab"
-      :items="tabItems"
-      :unmount-on-hide="false"
-      variant="pill"
-      class="w-full"
-    >
-      <template #accounts>
-        <div class="space-y-6">
-          <SettingsAccountsCard />
-          <SettingsHostOrderCard />
-        </div>
-      </template>
-      <template #logins>
-        <SettingsAuthProfilesCard />
-      </template>
-    </UTabs>
-  </div>
+    </template>
+    <template #accounts>
+      <div class="space-y-6">
+        <SettingsAccountsCard />
+        <SettingsHostOrderCard />
+      </div>
+    </template>
+    <template #logins>
+      <SettingsAuthProfilesCard />
+    </template>
+  </SettingsPage>
 </template>

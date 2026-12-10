@@ -6,9 +6,9 @@
 //! direct link has to be on `filejoker.net`. See `crate::page`'s module doc for the verification
 //! record behind every marker.
 
+use plugin_common::address::Parts;
 use plugin_common::failure::{diagnosed, free_limit};
 use plugin_common::{Failure, FailureKind, PluginHost, ResolveInput, Resolved};
-use url::Url;
 use xfs_common::free::FreeFlow;
 
 use super::api::{FREE, PRIMARY_DOMAIN, coded};
@@ -33,7 +33,7 @@ const FLOW: FreeFlow = FreeFlow {
 pub(super) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
-    parsed: &Url,
+    parsed: &Parts<'_>,
     code: &str,
 ) -> Result<Resolved, Failure> {
     FLOW.resolve(host, &request.url, parsed, code).await

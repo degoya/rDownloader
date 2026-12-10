@@ -180,16 +180,19 @@ where
 /// The reason comes from [`rd_db::store_kind`], not from the sentence the store rendered. Reading
 /// the sentence is what this used to do, and a reworded bail in `rd-db` then turned a documented
 /// `404` into a `500` with nothing to compile-check.
+///
+/// The three store helpers take the error as a value and hand it on whole: a `500` logs the
+/// cause chain, and an unreadable vault entry still answers its own code (RD-1560-17).
 #[must_use]
 pub fn store_not_found(
-    error: &anyhow::Error,
+    error: anyhow::Error,
     code: &'static str,
     message: &'static str,
 ) -> ApiError {
-    if rd_db::store_kind(error) == Some(StoreErrorKind::NotFound) {
+    if rd_db::store_kind(&error) == Some(StoreErrorKind::NotFound) {
         ApiError::not_found(code, message)
     } else {
-        ApiError::from(anyhow::anyhow!(error.to_string()))
+        ApiError::from(error)
     }
 }
 
@@ -202,14 +205,14 @@ pub fn store_not_found(
 /// phrase that may not.
 #[must_use]
 pub fn store_error(
-    error: &anyhow::Error,
+    error: anyhow::Error,
     not_found_code: &'static str,
     not_found_message: &'static str,
     conflict_kind: StoreErrorKind,
     conflict_code: &'static str,
     conflict_message: &'static str,
 ) -> ApiError {
-    match rd_db::store_kind(error) {
+    match rd_db::store_kind(&error) {
         Some(StoreErrorKind::NotFound) => ApiError::not_found(not_found_code, not_found_message),
         Some(kind) if kind == conflict_kind => ApiError::conflict(conflict_code, conflict_message),
         // Spelled out rather than written `_`, and this is the one place in the crate where that
@@ -225,7 +228,7 @@ pub fn store_error(
             | StoreErrorKind::NoMediaMetadata
             | StoreErrorKind::NoEnqueueableLinks,
         )
-        | None => ApiError::from(anyhow::anyhow!(error.to_string())),
+        | None => ApiError::from(error),
     }
 }
 
@@ -236,14 +239,14 @@ pub fn store_error(
 /// read `internal.error` (RD-1110-16). A rename goes through [`store_error`] with the same kind.
 #[must_use]
 pub fn store_duplicate(
-    error: &anyhow::Error,
+    error: anyhow::Error,
     code: &'static str,
     message: &'static str,
 ) -> ApiError {
-    if rd_db::store_kind(error) == Some(StoreErrorKind::Duplicate) {
+    if rd_db::store_kind(&error) == Some(StoreErrorKind::Duplicate) {
         ApiError::conflict(code, message)
     } else {
-        ApiError::from(anyhow::anyhow!(error.to_string()))
+        ApiError::from(error)
     }
 }
 
@@ -311,14 +314,15 @@ mod tests {
         use axum::response::IntoResponse as _;
 
         let missing = anyhow::Error::new(rd_db::StoreError::not_found("mlqaa xyzzy"));
-        let error = super::store_not_found(&missing, "subscription.not_found", "Subscription");
+        let error = super::store_not_found(missing, "subscription.not_found", "Subscription");
         assert_eq!(error.code(), "subscription.not_found");
         assert_eq!(error.into_response().status(), StatusCode::NOT_FOUND);
 
+        let missing = anyhow::Error::new(rd_db::StoreError::not_found("mlqaa xyzzy"));
         let referenced = anyhow::Error::new(rd_db::StoreError::in_use("mlqaa xyzzy"));
         for (error, code, status) in [
-            (&missing, "category.not_found", StatusCode::NOT_FOUND),
-            (&referenced, "category.in_use", StatusCode::CONFLICT),
+            (missing, "category.not_found", StatusCode::NOT_FOUND),
+            (referenced, "category.in_use", StatusCode::CONFLICT),
         ] {
             let mapped = super::store_error(
                 error,
@@ -335,7 +339,7 @@ mod tests {
         // A reason this endpoint does not expect is not silently promoted to its conflict.
         let busy = anyhow::Error::new(rd_db::StoreError::busy("mlqaa xyzzy"));
         let mapped = super::store_error(
-            &busy,
+            busy,
             "category.not_found",
             "Category not found",
             StoreErrorKind::InUse,
@@ -349,7 +353,7 @@ mod tests {
         );
 
         let prose = anyhow::anyhow!("category not found, still used");
-        let mapped = super::store_not_found(&prose, "category.not_found", "Category not found");
+        let mapped = super::store_not_found(prose, "category.not_found", "Category not found");
         assert_eq!(mapped.code(), super::INTERNAL_ERROR);
         assert_eq!(
             mapped.into_response().status(),
@@ -364,12 +368,12 @@ mod tests {
         use axum::response::IntoResponse as _;
 
         let taken = anyhow::Error::new(rd_db::StoreError::duplicate("mlqaa xyzzy"));
-        let mapped = super::store_duplicate(&taken, "notification.name_taken", "Name taken");
+        let mapped = super::store_duplicate(taken, "notification.name_taken", "Name taken");
         assert_eq!(mapped.code(), "notification.name_taken");
         assert_eq!(mapped.into_response().status(), StatusCode::CONFLICT);
 
         let missing = anyhow::Error::new(rd_db::StoreError::not_found("mlqaa xyzzy"));
-        let mapped = super::store_duplicate(&missing, "notification.name_taken", "Name taken");
+        let mapped = super::store_duplicate(missing, "notification.name_taken", "Name taken");
         assert_eq!(mapped.code(), super::INTERNAL_ERROR);
     }
 

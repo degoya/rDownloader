@@ -438,19 +438,12 @@
     },
     "blocked": {
       "title": "Nicht reproduzierbar",
-      "method_unsupported": "Diese Anfrage nutzt eine HTTP-Methode, die nicht reproduziert werden kann.",
       "body_too_large": "Diese Anfrage sendet mehr Daten, als gespeichert werden können.",
       "file_upload": "Diese Anfrage lädt eine Datei hoch und kann nicht reproduziert werden.",
       "multipart_unsupported": "Diese Anfrage sendet ein mehrteiliges Formular, das nicht reproduziert werden kann.",
       "content_type_unsupported": "Diese Anfrage sendet einen Datentyp, der nicht reproduziert werden kann.",
-      "streamed_body": "Die Daten dieser Anfrage konnten nicht gelesen werden.",
-      "body_missing": "Die Daten dieser Anfrage sind nicht mehr verfügbar.",
       "expired": "Die Adresse ist abgelaufen und konnte nicht erneuert werden.",
-      "origin_not_approved": "Der Download wurde auf eine nicht freigegebene Adresse umgeleitet.",
-      "refresh_unavailable": "Die Adresse ist abgelaufen und kann nicht erneuert werden.",
-      "consent_revoked": "Die Freigabe wurde zurückgezogen.",
-      "contract_downgrade": "Diese rDownloader-Version kann die Anfrage nicht reproduzieren.",
-      "post_resume_unsupported": "Der Server unterstützt das Fortsetzen dieses Downloads nicht."
+      "refresh_unavailable": "Die Adresse ist abgelaufen und kann nicht erneuert werden."
     }
   },
   "notifications": {

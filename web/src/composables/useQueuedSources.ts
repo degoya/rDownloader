@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 
 import { lookupDuplicates } from '@/api/storage'
 import type { components } from '@/api/schema'
+import { useLatestTicket } from '@/composables/useLatestFetch'
 
 type HistoryDuplicate = components['schemas']['HistoryDuplicate']
 
@@ -19,17 +20,17 @@ const queued = reactive(new Map<string, number>())
 const downloaded = reactive(new Map<string, HistoryDuplicate>())
 /** The service takes at most this many addresses per request. */
 const BATCH = 500
-let generation = 0
+const latest = useLatestTicket()
 
 export async function refreshQueuedSources(urls: readonly string[]): Promise<void> {
-  const current = ++generation
+  const current = latest.begin()
   const unique = [...new Set(urls)]
   const found = new Map<string, number>()
   const earlier = new Map<string, HistoryDuplicate>()
   for (let start = 0; start < unique.length; start += BATCH) {
     const answer = await lookupDuplicates(unique.slice(start, start + BATCH))
     // A newer list is on its way; this answer describes one that no longer exists.
-    if (current !== generation) return
+    if (!current()) return
     if (!answer.ok) return
     for (const entry of answer.data) {
       if (entry.queue.length) found.set(entry.url, entry.queue.length)

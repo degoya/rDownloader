@@ -21,15 +21,12 @@ use rd_core::{
     INTEGRITY_CBC_MAC_CHAIN, IntegritySpec, TransformKey,
 };
 use rd_http::{StreamTransform, TransformCheckpoint};
+use rd_testkit::hex;
 
 /// The file key of the public MEGA example the ADR's measurements were taken from.
 const KEY: &str = "0c4c44e128eaee7a40bcbd4ffec19617";
 /// Its counter prefix.
 const NONCE: &str = "801b72fd9641ccfa";
-
-fn hex(value: &str) -> Vec<u8> {
-    hex::decode(value).expect("a hex literal in this file")
-}
 
 fn transform(
     key: &str,

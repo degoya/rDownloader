@@ -33,7 +33,10 @@ pub(crate) use archive_passwords::ArchivePasswordsCommand;
 pub(crate) use audit::AuditCommand;
 pub(crate) use auth::AuthCommand;
 pub(crate) use bandwidth::BandwidthCommand;
-pub(crate) use collector::CollectorCommand;
+pub(crate) use collector::{
+    CandidateFieldsCommand, CollectorCheckCommand, CollectorCommand, CollectorEnqueueCommand,
+    CollectorIntakeCommand, CollectorMirrorsCommand, CollectorOrderCommand,
+};
 pub(crate) use config::ConfigCommand;
 pub(crate) use downloads::{DownloadsCommand, TorrentStateEdit};
 pub(crate) use full_backup::{BackupLedgerCommand, FullBackupCommand};

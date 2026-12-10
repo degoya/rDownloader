@@ -31,7 +31,9 @@ pub fn decode_yenc(article: &[u8]) -> Result<DecodedArticle> {
 
     let mut part_begin = None;
     let mut part_end = None;
-    let mut decoded = Vec::new();
+    // Decoding never lengthens: one byte out per byte in, or per two for an escape. The
+    // article's length bounds the result whatever its header claims (RD-1560-25).
+    let mut decoded = Vec::with_capacity(article.len());
     let mut expected_crc32 = None;
     let mut found_end = false;
     for line in lines {
@@ -96,18 +98,16 @@ pub fn decode_yenc(article: &[u8]) -> Result<DecodedArticle> {
     })
 }
 
+/// Decodes one line: the runs between escapes in one go each, then the escaped byte.
 fn decode_line(line: &[u8], output: &mut Vec<u8>) -> Result<()> {
-    let mut index = 0;
-    while index < line.len() {
-        let mut value = line[index];
-        if value == b'=' {
-            index += 1;
-            value = *line.get(index).context("truncated yEnc escape")?;
-            value = value.wrapping_sub(64);
-        }
-        output.push(value.wrapping_sub(42));
-        index += 1;
+    let mut rest = line;
+    while let Some(escape) = rest.iter().position(|byte| *byte == b'=') {
+        output.extend(rest[..escape].iter().map(|byte| byte.wrapping_sub(42)));
+        let escaped = *rest.get(escape + 1).context("truncated yEnc escape")?;
+        output.push(escaped.wrapping_sub(64).wrapping_sub(42));
+        rest = &rest[escape + 2..];
     }
+    output.extend(rest.iter().map(|byte| byte.wrapping_sub(42)));
     Ok(())
 }
 
@@ -188,6 +188,24 @@ mod tests {
         let decoded = decode_yenc(article.as_bytes()).expect("decode article");
         assert_eq!(decoded.metadata.name, "My Movie (2024).mkv");
         assert_eq!(decoded.data, [1]);
+    }
+
+    /// The run-wise decoder (RD-1560-25) keeps the byte-wise one's edges: an escape that ends
+    /// the line is refused, and an escaped `=` is one byte.
+    #[test]
+    fn decodes_escapes_at_the_edges_of_a_line() {
+        let mut output = Vec::new();
+        assert!(super::decode_line(b"ab=", &mut output).is_err());
+        output.clear();
+        super::decode_line(b"=}+==", &mut output).expect("decode");
+        assert_eq!(
+            output,
+            [
+                b'}'.wrapping_sub(106),
+                b'+'.wrapping_sub(42),
+                b'='.wrapping_sub(106)
+            ]
+        );
     }
 
     #[test]

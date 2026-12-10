@@ -68,3 +68,19 @@ reason = "An import names the exchange file and, after the preview, the rules it
 release = "1.42.0"
 finding = "rest:request-body-required:POST /api/v1/mfa/recovery-codes"
 reason = "Reissuing the recovery codes asks for the password again; the request carries { password }."
+
+# Dead code (RD-1560-33, 1.56.0): seven reasons a captured request cannot be replayed were never
+# set by the service; they leave the enumeration with their translations. No installed base, so
+# no transition (AGENTS.md).
+[[break]]
+release = "1.56.0"
+finding = "rest:enum-narrowed:schemas.ReplayBlockReason"
+reason = "method_unsupported, streamed_body, body_missing, origin_not_approved, consent_revoked, contract_downgrade and post_resume_unsupported were never produced; no response ever carried them."
+
+# MCP like the routes (RD-1560-15, 1.56.0): enqueueing a LinkGrabber package that fails answers
+# with that failure's own code, the same on the route and the tool. No installed base, so no
+# transition (AGENTS.md).
+[[break]]
+release = "1.56.0"
+finding = "rest:code-removed:collector.enqueue_failed"
+reason = "A failed enqueue carries the code of what failed (each package's code in errors[]) instead of one generic code."

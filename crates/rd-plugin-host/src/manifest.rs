@@ -20,6 +20,7 @@ use crate::{DEFAULT_FUEL, PluginLimits};
 
 mod checks;
 mod complete;
+mod derived_domains;
 mod sections;
 mod settings;
 mod validate;
@@ -197,9 +198,11 @@ const MIN_SLUG_CHARS: usize = 2;
 /// [`validate_manifest`], which every package passes at packaging, verification and
 /// installation (RD-1280-18). A bundled plugin's source manifest leaves them to
 /// `plugins/metadata.toml`, which `rd-pack plugin package --defaults` writes into the packaged
-/// copy ([`complete_manifest`]); reading that source for its domains or its provider -- what
-/// the contract tests do -- therefore needs no completion, and a package without them is still
-/// refused. A third-party manifest states them, as it always did.
+/// copy ([`complete_manifest`]), and a package without them is still refused. A third-party
+/// manifest states them, as it always did. A source whose `[capabilities.net_http]` leaves its
+/// `domains` to `match_domains` (RD-1560-39) does not parse as a manifest until it is completed:
+/// a test reading the bundled sources for their domains or providers completes each one first,
+/// `complete_manifest(source, None, None)`.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PluginManifest {
     /// Manifest revision; must equal [`MANIFEST_VERSION`]. Absent reads as 0, refused.

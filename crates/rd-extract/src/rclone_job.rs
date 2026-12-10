@@ -226,10 +226,10 @@ pub(crate) async fn execute(
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = command.spawn().context("spawn rclone")?;
-    let stderr = child.stderr.take().context("rclone stderr")?;
+        .stderr(Stdio::piped());
+    // A stop or a stall ends rclone and whatever it started (RD-1560-05).
+    let mut child = rd_tools::ProcessTree::spawn(&mut command).context("spawn rclone")?;
+    let stderr = child.take_stderr().context("rclone stderr")?;
     // Split on bytes and read each line lossily: `lines()` ends at the first line that is not
     // UTF-8 (a file name in a legacy encoding), and a pipe nobody drains any more is one rclone
     // blocks on once it is full (audit 1.9.1, INTAKE-05).

@@ -4,11 +4,11 @@
 //! No captcha and no countdown here — 1fichier gates free downloads by IP slot instead, which is
 //! why every marker this reads maps to a hold-off rather than to something a retry could fix.
 
+use plugin_common::address::{NotAnAddress, Parts, join};
 use plugin_common::failure::diagnosed;
 use plugin_common::{
     Failure, FailureKind, Header, HttpRequest, HttpResponse, PluginHost, Resolved, is_html,
 };
-use url::Url;
 
 use super::{coded, invalid_url};
 use crate::api::HTTP;
@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Runs the account-less website flow and turns its result into a transfer.
-pub(super) async fn resolve<H: PluginHost>(host: &H, url: &Url) -> Result<Resolved, Failure> {
+pub(super) async fn resolve<H: PluginHost>(host: &H, url: &Parts<'_>) -> Result<Resolved, Failure> {
     let content_url = page::content_url(url)
         .ok_or_else(|| coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK))?;
     let referer = referer_for(url);
@@ -114,23 +114,17 @@ async fn free_post<H: PluginHost>(
 
 /// Where the download form posts to: its own `action` when it names one, else the page itself.
 fn form_action(page_url: &str, form: &DownloadForm) -> Result<String, Failure> {
-    let base = Url::parse(page_url).map_err(|error| invalid_url(&error))?;
+    Parts::require(page_url).map_err(|error| invalid_url(&error))?;
     match form.action.as_deref() {
-        Some(action) => base
-            .join(action)
-            .map(|url| url.to_string())
-            .map_err(|error| invalid_url(&error)),
+        Some(action) => join(page_url, action).ok_or_else(|| invalid_url(&NotAnAddress)),
         None => Ok(page_url.to_owned()),
     }
 }
 
 /// `https://<the uploader's own domain>/` — the referer 1fichier expects, and a domain that
 /// must never be normalised away.
-fn referer_for(url: &Url) -> String {
-    match url.host_str() {
-        Some(host) => format!("https://{host}/"),
-        None => "https://1fichier.com/".to_owned(),
-    }
+fn referer_for(url: &Parts<'_>) -> String {
+    format!("https://{}/", url.host_lower())
 }
 
 /// Reports what the page says instead of handing over a download. Every wait or limit marker

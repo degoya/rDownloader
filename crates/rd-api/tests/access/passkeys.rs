@@ -426,3 +426,56 @@ async fn the_challenge_endpoint_is_refused_to_a_locked_out_address() {
     );
     assert_eq!(body["code"], "auth.too_many_attempts", "{body}");
 }
+
+/// A passkey sign-in that does not verify is counted by the limiter *and* recorded, once, as a
+/// refused sign-in at the passkey stage, as the password door does (RD-1560-16).
+#[tokio::test]
+async fn a_passkey_that_does_not_verify_is_audited_once() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = auth_harness(directory.path()).await;
+    let token = sign_in(&harness.router, PASSWORD).await;
+    let mut authenticator = enrol(&harness.router, &token, "Laptop").await;
+
+    let (status, challenge, _) = send_with_cookie(
+        &harness.router,
+        from_origin(
+            "/api/v1/auth/passkey/challenge",
+            None,
+            &serde_json::json!({}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{challenge}");
+    let options =
+        serde_json::from_value(challenge["options"]["publicKey"].clone()).expect("request options");
+    let assertion = authenticator
+        .perform_auth(ORIGIN.parse().expect("origin"), options, 10_000)
+        .expect("a signed assertion");
+    let mut credential = serde_json::to_value(assertion).expect("assertion");
+    // Readable, and signed by nobody: three zero bytes where the signature was.
+    credential["response"]["signature"] = serde_json::json!("AAAA");
+    let (status, body, cookie) = send_with_cookie(
+        &harness.router,
+        from_origin(
+            "/api/v1/auth/passkey/login",
+            None,
+            &serde_json::json!({ "ceremony_id": challenge["ceremony_id"], "credential": credential }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(cookie.is_none(), "a forged assertion opened a session");
+
+    let records = harness
+        .database
+        .query_audit_records(&rd_db::AuditQuery {
+            action: Some(rd_core::AuditAction::LoginFailed),
+            limit: 10,
+            ..rd_db::AuditQuery::default()
+        })
+        .await
+        .expect("audit");
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].details["stage"], "passkey");
+    assert_eq!(records[0].outcome, rd_core::AuditOutcome::Failure);
+}

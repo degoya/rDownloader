@@ -40,6 +40,7 @@ pub(crate) fn attach_parent_console() {
 /// Sets up tracing: into the output log of an agent its autostart entry started (`run
 /// --autostart`, after moving into its working folder), otherwise onto standard output.
 pub(crate) fn init_logging(autostart: bool) {
+    install_panic_hook();
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     if autostart {
         match rd_autostart::enter_autostart(rd_autostart::Target::Capture) {
@@ -60,6 +61,31 @@ pub(crate) fn init_logging(autostart: bool) {
         }
     }
     tracing_subscriber::fmt().with_env_filter(filter()).init();
+}
+
+/// Puts every panic into the log (RD-1560-08): the output log of an agent its autostart entry
+/// started, where the default hook's standard error goes nowhere. Replaces the default hook; the
+/// console layer still writes the line where the log goes. The backtrace is there when
+/// `RUST_BACKTRACE` asks for one.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let location = info
+            .location()
+            .map_or_else(String::new, |at| format!("{}:{}", at.file(), at.line()));
+        let thread = std::thread::current();
+        let backtrace = std::backtrace::Backtrace::capture();
+        let backtrace = match backtrace.status() {
+            std::backtrace::BacktraceStatus::Captured => backtrace.to_string(),
+            _ => String::new(),
+        };
+        tracing::error!(
+            thread = thread.name().unwrap_or("unnamed"),
+            %location,
+            panic = info.payload_as_str().unwrap_or("a panic without a message"),
+            %backtrace,
+            "a panic"
+        );
+    }));
 }
 
 /// Writes one line of the agent's account of a failure: onto standard error, and into the error

@@ -8,15 +8,18 @@ license.workspace = true
 [dependencies]
 offcloud-common = { path = "../offcloud-common" }
 plugin-common = { path = "../common" }
-plugin-guest = { path = "../guest" }
 serde.workspace = true
 serde_json.workspace = true
-url.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest = { path = "../guest" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 async-trait.workspace = true
 rd-plugin-api = { path = "../../crates/rd-plugin-api" }
 rd-plugin-types = { path = "../../crates/rd-plugin-types" }
+url.workspace = true
 
 [lib]
 crate-type = ["rlib"]

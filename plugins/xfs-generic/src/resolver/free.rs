@@ -15,8 +15,8 @@
 //! asks for: the free button keeps the page's own label, and the link host and the referer are
 //! taken from the link being resolved.
 
+use plugin_common::address::Parts;
 use plugin_common::{Failure, PluginHost, ResolveInput, Resolved};
-use url::Url;
 use xfs_common::free::FreeFlow;
 
 use super::api::FREE;
@@ -45,7 +45,7 @@ const FLOW: FreeFlow = FreeFlow {
 pub(super) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
-    parsed: &Url,
+    parsed: &Parts<'_>,
     code: &str,
 ) -> Result<Resolved, Failure> {
     FLOW.resolve(host, &request.url, parsed, code).await
@@ -55,8 +55,8 @@ pub(super) async fn resolve<H: PluginHost>(
 ///
 /// Candidate hosts are the page's own host and its registrable-looking parent, so a delivery
 /// subdomain of the same site is accepted while an unrelated host is not.
-fn direct_link(html: &str, parsed: &Url, hints: &[&str]) -> Option<String> {
-    let host = parsed.host_str()?;
+fn direct_link(html: &str, parsed: &Parts<'_>, hints: &[&str]) -> Option<String> {
+    let host = parsed.host;
     let mut domains = vec![host];
     if let Some((_, parent)) = host.split_once('.')
         && parent.contains('.')

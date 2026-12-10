@@ -83,13 +83,13 @@ pub struct ReconnectService {
 }
 
 impl ReconnectService {
-    /// Starts the watcher. Ends with the application state, like the other loops here.
+    /// Starts the watcher, which ends with the stop (RD-1560-08).
     pub fn start(&self, app: AppState) {
         let service = self.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(TICK);
-            loop {
-                ticker.tick().await;
+        let shutdown = app.runtime.shutdown.clone();
+        crate::background::supervised("reconnect_watcher", async move {
+            let mut ticks = crate::background::Ticks::new(Duration::ZERO, TICK, shutdown);
+            while ticks.next().await {
                 if let Err(error) = service.tick(&app).await {
                     tracing::warn!(%error, "the reconnect watcher failed");
                 }

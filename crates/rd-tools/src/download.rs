@@ -15,12 +15,20 @@
 //! path can be written outside the staging directory, and the bytes an archive expands to are
 //! counted against [`MAX_UNPACKED_BYTES`] as they are written rather than as the archive's own
 //! headers claim them.
+//!
+//! The body goes to a file in the staging directory as it arrives and is unpacked from there
+//! (RD-1560-25): an FFmpeg build held in memory whole was a hundred megabytes and more of
+//! heap for the length of an install, up to the half gigabyte the cap allows.
 
-use std::{io::Read as _, path::Path};
+use std::{
+    io::{Read, Seek},
+    path::Path,
+};
 
 use anyhow::Context;
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
 
 use crate::{
     error::ToolError,
@@ -43,6 +51,12 @@ pub(crate) const DOWNLOAD_TIMEOUT_SECONDS: u64 = 900;
 /// says nothing trustworthy about how much it expands to until it has been expanded.
 pub(crate) const MAX_UNPACKED_BYTES: u64 = MAX_TOOL_BYTES;
 
+/// The name the download is kept under inside the staging directory until it is unpacked.
+///
+/// A leading dot: no archive member can land under it, since [`crate::store::validate_segment`]
+/// refuses such a name, and it is removed before the directory is promoted.
+pub const DOWNLOAD_FILE_NAME: &str = ".download";
+
 /// Downloads `entry`, verifies its hash and lays the executables out in `staging`.
 ///
 /// On any failure the caller discards the staging directory; nothing here promotes anything.
@@ -51,20 +65,33 @@ pub(crate) async fn fetch_into(
     entry: &ToolEntry,
     staging: &Path,
 ) -> Result<(), ToolError> {
-    let payload = tokio::time::timeout(
+    let download = staging.join(DOWNLOAD_FILE_NAME);
+    tokio::time::timeout(
         std::time::Duration::from_secs(DOWNLOAD_TIMEOUT_SECONDS),
-        fetch_bytes(client, entry),
+        fetch_to_file(client, entry, &download),
     )
     .await
     .map_err(|_| ToolError::DownloadFailed {
         name: entry.name.clone(),
         reason: format!("no answer within {DOWNLOAD_TIMEOUT_SECONDS} seconds"),
     })??;
-    unpack(entry, payload, staging).await
+    unpack(entry, &download, staging).await?;
+    // A raw tool was renamed out of it; an archive's file must not become part of the version.
+    match tokio::fs::remove_file(&download).await {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(ToolError::Other(
+            anyhow::Error::new(error).context(format!("remove {}", download.display())),
+        )),
+        _ => Ok(()),
+    }
 }
 
-/// Streams the body, hashing as it goes, and refuses it when the digest does not match.
-async fn fetch_bytes(client: &reqwest::Client, entry: &ToolEntry) -> Result<Vec<u8>, ToolError> {
+/// Streams the body into `destination`, hashing as it goes, and refuses it when the digest
+/// does not match.
+async fn fetch_to_file(
+    client: &reqwest::Client,
+    entry: &ToolEntry,
+    destination: &Path,
+) -> Result<(), ToolError> {
     let limit = entry.size.min(MAX_TOOL_BYTES);
     let response =
         client
@@ -81,29 +108,40 @@ async fn fetch_bytes(client: &reqwest::Client, entry: &ToolEntry) -> Result<Vec<
             reason: format!("the server answered {}", response.status()),
         });
     }
+    let write_error = |error: std::io::Error| {
+        ToolError::Other(
+            anyhow::Error::new(error).context(format!("write {}", destination.display())),
+        )
+    };
+    let mut file = tokio::fs::File::create(destination)
+        .await
+        .map_err(write_error)?;
     let mut hasher = Sha256::new();
-    let mut collected: Vec<u8> = Vec::new();
+    let mut received = 0_u64;
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| ToolError::DownloadFailed {
             name: entry.name.clone(),
             reason: rd_core::error_with_causes(&error),
         })?;
-        if collected.len() as u64 + chunk.len() as u64 > limit {
+        if received + chunk.len() as u64 > limit {
             return Err(ToolError::DownloadFailed {
                 name: entry.name.clone(),
                 reason: format!("the body exceeds the declared {limit} bytes"),
             });
         }
         hasher.update(&chunk);
-        collected.extend_from_slice(&chunk);
+        file.write_all(&chunk).await.map_err(write_error)?;
+        received += chunk.len() as u64;
     }
-    if collected.len() as u64 != entry.size {
+    // Every write handed to the file before it is read again, renamed or unpacked.
+    file.flush().await.map_err(write_error)?;
+    drop(file);
+    if received != entry.size {
         return Err(ToolError::DownloadFailed {
             name: entry.name.clone(),
             reason: format!(
-                "the body is {} bytes, the manifest declares {}",
-                collected.len(),
+                "the body is {received} bytes, the manifest declares {}",
                 entry.size
             ),
         });
@@ -115,15 +153,16 @@ async fn fetch_bytes(client: &reqwest::Client, entry: &ToolEntry) -> Result<Vec<
             version: entry.version.clone(),
         });
     }
-    Ok(collected)
+    Ok(())
 }
 
-/// Writes the verified bytes into the staging directory, unpacking when the entry says so.
-async fn unpack(entry: &ToolEntry, payload: Vec<u8>, staging: &Path) -> Result<(), ToolError> {
+/// Lays the verified download at `payload` out in the staging directory: renamed to the tool's
+/// name, or unpacked when the entry says it is an archive.
+async fn unpack(entry: &ToolEntry, payload: &Path, staging: &Path) -> Result<(), ToolError> {
     match entry.archive {
         ArchiveFormat::Raw => {
             let destination = staging.join(executable_name(&entry.name));
-            tokio::fs::write(&destination, &payload)
+            tokio::fs::rename(payload, &destination)
                 .await
                 .with_context(|| format!("write {}", destination.display()))
                 .map_err(ToolError::Other)?;
@@ -135,11 +174,15 @@ async fn unpack(entry: &ToolEntry, payload: Vec<u8>, staging: &Path) -> Result<(
             let target = staging.to_path_buf();
             let members = entry.members.clone();
             let name = entry.name.clone();
+            let payload = payload.to_path_buf();
             let written = tokio::task::spawn_blocking(move || {
+                let archive = std::io::BufReader::new(
+                    std::fs::File::open(&payload).context("open the downloaded archive")?,
+                );
                 if format == ArchiveFormat::Zip {
-                    extract_zip(&payload, &members, &target)
+                    extract_zip(archive, &members, &target)
                 } else {
-                    extract_tar_xz(&payload, &members, &target)
+                    extract_tar_xz(archive, &members, &target)
                 }
             })
             .await
@@ -179,12 +222,11 @@ async fn unpack(entry: &ToolEntry, payload: Vec<u8>, staging: &Path) -> Result<(
 
 /// Extracts the named members (or every regular file) of a ZIP into one flat directory.
 fn extract_zip(
-    payload: &[u8],
+    payload: impl Read + Seek,
     members: &[String],
     staging: &Path,
 ) -> anyhow::Result<Vec<std::path::PathBuf>> {
-    let mut archive =
-        zip::ZipArchive::new(std::io::Cursor::new(payload)).context("read tool archive")?;
+    let mut archive = zip::ZipArchive::new(payload).context("read tool archive")?;
     let mut written = Vec::new();
     let mut budget = MAX_UNPACKED_BYTES;
     for index in 0..archive.len() {
@@ -210,14 +252,14 @@ fn extract_zip(
 /// directories, and every one of them is a way to make an extraction write somewhere it was
 /// not asked to; none of them is a way to deliver an executable, so none of them is followed.
 fn extract_tar_xz(
-    payload: &[u8],
+    payload: impl Read,
     members: &[String],
     staging: &Path,
 ) -> anyhow::Result<Vec<std::path::PathBuf>> {
     // `false`: a single xz stream. Concatenated streams are legal xz and no tool release
     // uses them, so accepting them would only widen what a release host can append to a
     // build whose hash was published before the bytes were served.
-    let reader = lzma_rust2::XzReader::new(std::io::Cursor::new(payload), false);
+    let reader = lzma_rust2::XzReader::new(payload, false);
     let mut archive = tar::Archive::new(reader);
     let mut written = Vec::new();
     let mut budget = MAX_UNPACKED_BYTES;
@@ -271,7 +313,7 @@ fn wanted_member(full_name: &str, members: &[String]) -> anyhow::Result<Option<S
 /// member expands to: a header is a claim, and the whole point of the limit is the case where
 /// that claim is a lie.
 fn write_member(
-    source: &mut impl std::io::Read,
+    source: &mut impl Read,
     destination: &Path,
     full_name: &str,
     budget: &mut u64,

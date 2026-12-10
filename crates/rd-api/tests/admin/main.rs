@@ -45,6 +45,7 @@ mod plugin_bundled;
 mod plugin_bundled_removal;
 mod plugin_bundled_repository;
 mod plugin_enabled;
+mod plugin_lazy_executions;
 mod plugin_repositories;
 mod plugin_superseded;
 mod plugin_trust;

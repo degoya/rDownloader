@@ -15,7 +15,7 @@ import type { Account } from '@/api/types'
 import en from '@/locales/en/remote_jobs.json'
 import server from '@/locales/en/server.json'
 import { useCollectorStore } from '@/stores/collector'
-import { mountComponent } from '@/test/mount'
+import { mountComponent, passTime } from '@/test/mount'
 
 import SettingsRemoteJobsCard from './SettingsRemoteJobsCard.vue'
 
@@ -99,7 +99,22 @@ vi.mock('@/api/client', () => apiClientMock({
   }),
   responseError: (response: { error?: { code?: string } }) => response.error?.code ?? 'failed'
 }))
-vi.mock('@/composables/useEventStream', () => eventStreamMock())
+/** The handlers of every live subscription, by event name, so a test can send an event. */
+const streamHandlers = vi.hoisted(() => new Map<string, Set<(event: MessageEvent) => void>>())
+vi.mock('@/composables/useEventStream', () => eventStreamMock({
+  subscribeEvents: (named: Record<string, (event: MessageEvent) => void>) => {
+    for (const [name, handler] of Object.entries(named)) {
+      if (!streamHandlers.has(name)) streamHandlers.set(name, new Set())
+      streamHandlers.get(name)?.add(handler)
+    }
+    return () => {
+      for (const [name, handler] of Object.entries(named)) streamHandlers.get(name)?.delete(handler)
+    }
+  }
+}))
+function sendEvent(name: string): void {
+  for (const handler of streamHandlers.get(name) ?? []) handler(new MessageEvent(name, { data: '{}' }))
+}
 /** The route the filter reads and writes (`useRemoteJobsFilter`, RD-1200-01), reactive like the real one. */
 const router = vi.hoisted(() => ({
   route: null as unknown as { path: string, hash: string, query: Record<string, string | undefined> },
@@ -268,6 +283,20 @@ describe('SettingsRemoteJobsCard', () => {
     mount([ACCOUNT], null)
     await waitFor(() => expect(screen.getByText(en.accounts_unavailable)).toBeTruthy())
     expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByText(en.no_remote_job_accounts)).toBeNull()
+  })
+
+  /** RD-1560-43: a plugin installed while the card is open changes the picker without a new mount. */
+  it('offers the account of a provider whose plugin arrived after the form opened', async () => {
+    jobs.value = []
+    mount([ACCOUNT, PREMIUMIZE], ['realdebrid'])
+    await fireEvent.click(await waitFor(() => screen.getByRole('combobox')))
+    await waitFor(() => expect(screen.getByText('Real-Debrid · realdebrid')).toBeTruthy())
+    expect(screen.queryByText('Premiumize · premiumize')).toBeNull()
+
+    providers.value = ['realdebrid', 'premiumize']
+    await passTime(300, () => sendEvent('plugin_catalog.changed'))
+    await waitFor(() => expect(screen.getByText('Premiumize · premiumize')).toBeTruthy())
   })
 
   /**

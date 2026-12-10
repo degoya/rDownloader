@@ -7,7 +7,7 @@ use axum::{
 };
 use utoipa::OpenApi;
 
-use crate::{AppState, restore_handlers, restore_uploads};
+use crate::{AppState, container_upload::upload_limit, restore_handlers, restore_uploads};
 
 /// Session-authenticated routes of this area.
 pub(crate) fn routes() -> Router<AppState> {
@@ -33,7 +33,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/api/v1/backups/restore/uploads/{id}",
             put(restore_uploads::append_restore_upload)
-                .delete(restore_uploads::delete_restore_upload),
+                .delete(restore_uploads::delete_restore_upload)
+                .layer(upload_limit()),
         )
 }
 

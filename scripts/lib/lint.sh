@@ -244,7 +244,7 @@ rd_lint_full() {
     local -a lines=() args=()
     plan="$(rd_lint_bridge_plan "$ROOT" "$tree")"
     if [[ -z "$plan" ]]; then
-        skip "clippy" "no recorded clippy green is within reach of a lint per crate; scripts/check.sh --gate (integrate.sh) and CI's rust job lint the workspace, --clippy-all here"
+        skip "clippy" "no recorded clippy green is within reach of a lint per crate; scripts/check.sh --gate (integrate.sh) and CI's platform job lint the workspace, --clippy-all here"
         return 0
     fi
     mapfile -t lines <<< "$plan"

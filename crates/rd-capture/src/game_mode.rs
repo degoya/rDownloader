@@ -166,19 +166,26 @@ pub(crate) fn spawn(
         cancellation.clone(),
         notice,
         async move {
-            watch_desktop(client, task_cancellation, settings).await;
+            watch_desktop(
+                client,
+                task_cancellation,
+                settings,
+                detect::Detector::default(),
+            )
+            .await;
             Ok(())
         },
     ));
 }
 
-/// Looks every five seconds while game mode is on, and holds while a trigger does.
+/// Looks every five seconds while game mode is on, and holds while a trigger does. `detector` is
+/// the desktop's; a test hands in one that sees a game on any host.
 async fn watch_desktop(
     client: CaptureClient,
     cancellation: CancellationToken,
     mut settings: watch::Receiver<CaptureAgentSettings>,
+    mut detector: detect::Detector,
 ) {
-    let mut detector = detect::Detector::default();
     let mut guard = Guard::default();
     let mut last: Option<Trigger> = None;
     let mut failing = false;

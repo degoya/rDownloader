@@ -352,6 +352,8 @@ pub fn register_providers() {
             .filter_map(Result::ok)
             .map(|entry| entry.path().join("manifest.toml"))
             .filter_map(|path| std::fs::read_to_string(path).ok())
+            // As packaged: a source may leave its domains to the packager (RD-1560-39).
+            .filter_map(|text| rd_plugin_host::complete_manifest(&text, None, None).ok())
             .filter_map(|text| toml::from_str(&text).ok())
             .collect();
         let rows: Vec<_> = manifests

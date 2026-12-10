@@ -3,7 +3,7 @@
 use axum::{
     Extension,
     extract::State,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use rd_api_core::extract::{Json, Path};
@@ -83,7 +83,11 @@ pub async fn setup(
 /// `reason` names the *stage* that refused, never the value that was wrong: "password",
 /// "password+totp", "locked_out". An audit log of failed sign-ins that quoted the attempts
 /// would be a dictionary of near-miss passwords, which is the one thing it must not become.
-async fn note_failed_login_audit(state: &AppState, client: std::net::IpAddr, reason: &str) {
+pub(crate) async fn note_failed_login_audit(
+    state: &AppState,
+    client: std::net::IpAddr,
+    reason: &str,
+) {
     crate::audit::record(
         state,
         crate::audit::AuditEvent::failure(rd_core::AuditAction::LoginFailed)
@@ -132,10 +136,6 @@ pub async fn login(
             "Signing in with the password is switched off; sign in through the identity provider",
         ));
     }
-    let user_agent = headers
-        .get(header::USER_AGENT)
-        .and_then(|value| value.to_str().ok())
-        .and_then(rd_core::truncate_user_agent);
 
     // The password is checked first and its result held, so a wrong password and a wrong code
     // take the same path and the same time. Refusing early on the password would make the two
@@ -202,7 +202,7 @@ pub async fn login(
     let opened = state
         .access
         .auth
-        .open_session(&state, client.0, user_agent)
+        .open_session(&state, client.0, &headers)
         .await?;
     crate::audit::record(
         &state,
@@ -221,27 +221,16 @@ pub async fn login(
     )
     .await;
     let mut response = Json(MessageResponse::new("auth.logged_in", "Logged in")).into_response();
-    response.headers_mut().insert(
-        header::SET_COOKIE,
-        HeaderValue::from_str(&{
-            let proxy = state.access.proxy.read().await;
-            crate::AuthService::cookie(
-                &opened.token,
-                proxy.cookie_is_secure(),
-                proxy.base_path(),
-                opened.max_age_seconds,
-            )
-        })
-        .map_err(|_| {
-            ApiError::bad_request("auth.session_create_failed", "Session could not be created")
-        })?,
-    );
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, opened.cookie);
     Ok(response)
 }
 
 #[utoipa::path(post, path = "/api/v1/capture/pair", tag = "capture", request_body = CapturePairRequest, responses((status = 201, body = CapturePairResponse)))]
 pub async fn pair_capture(
     State(state): State<AppState>,
+    audit: crate::audit::AuditContext,
     granted: Option<Extension<Granted>>,
     Json(request): Json<CapturePairRequest>,
 ) -> Result<(StatusCode, Json<CapturePairResponse>), ApiError> {
@@ -257,11 +246,22 @@ pub async fn pair_capture(
         &state,
         &request.label,
         scopes,
-        request.expires_in_days,
+        crate::api_tokens::expiry(request.expires_in_days)?,
         None,
         "capture.label_length",
     )
     .await?;
+    // Recorded like an API token (RD-1560-16): a capture token with `capture:server_update` can
+    // replace the service, so pairing one is as much a new way in as minting. Never the bearer.
+    let mut event = crate::audit::AuditEvent::success(rd_core::AuditAction::TokenCreated)
+        .by(&audit)
+        .target("token", response.token.id)
+        .named(response.token.label.clone())
+        .detail("scopes", response.token.scopes.join(" "));
+    if let Some(expires_at) = response.token.expires_at {
+        event = event.detail("expires_at", expires_at.to_rfc3339());
+    }
+    crate::audit::record(&state, event).await;
     Ok((StatusCode::CREATED, Json(response)))
 }
 
@@ -308,19 +308,39 @@ pub async fn list_capture_agents(
 #[utoipa::path(delete, path = "/api/v1/capture/agents/{id}", tag = "capture", params(("id" = rd_core::CaptureTokenId, Path)), responses((status = 200, body = MessageResponse), (status = 404)))]
 pub async fn revoke_capture_agent(
     State(state): State<AppState>,
+    audit: crate::audit::AuditContext,
     Path(id): Path<rd_core::CaptureTokenId>,
 ) -> Result<Json<MessageResponse>, ApiError> {
+    // Read before the revocation, which takes the row out of the list (RD-1560-16).
+    let label = state
+        .database
+        .list_capture_tokens(&[rd_core::CAPTURE_SCOPE])
+        .await
+        .ok()
+        .and_then(|tokens| {
+            tokens
+                .into_iter()
+                .find(|token| token.id == id)
+                .map(|token| token.label)
+        });
     state
         .database
         .revoke_capture_token(id)
         .await
         .map_err(|error| {
             crate::error_codes::store_not_found(
-                &error,
+                error,
                 "capture.not_found",
                 "Capture token not found",
             )
         })?;
+    let mut event = crate::audit::AuditEvent::success(rd_core::AuditAction::TokenRevoked)
+        .by(&audit)
+        .target("token", id);
+    if let Some(label) = label {
+        event = event.named(label);
+    }
+    crate::audit::record(&state, event).await;
     Ok(Json(MessageResponse::new(
         "capture.revoked",
         "Capture token revoked",

@@ -68,23 +68,6 @@ impl TransferBackend {
         self
     }
 
-    /// Times one call and files what became of it.
-    async fn recorded<T, F>(&self, operation: &'static str, call: F) -> Result<T, rd_core::Failure>
-    where
-        F: std::future::Future<Output = Result<T, rd_core::Failure>>,
-    {
-        let invocation = self.log.begin(
-            &self.manifest.id.to_string(),
-            &self.manifest.name,
-            &self.manifest.version,
-            self.manifest.plugin_type.as_str(),
-            operation,
-        );
-        let result = call.await;
-        self.log.finish(invocation, &result);
-        result
-    }
-
     /// The manifest this instance is pinned to.
     #[must_use]
     pub fn manifest(&self) -> &PluginManifest {
@@ -112,7 +95,11 @@ impl TransferBackend {
         if crate::foreign_address::carries_marker(&url) {
             return Err(crate::foreign_address::refused());
         }
-        self.recorded("probe", self.probe_inner(state, url, credential_ref))
+        self.log
+            .recorded(
+                self.log.begin_for(&self.manifest, "probe"),
+                self.probe_inner(state, url, credential_ref),
+            )
             .await
     }
 
@@ -125,7 +112,12 @@ impl TransferBackend {
         if crate::foreign_address::carries_marker(&job.url) {
             return Err(crate::foreign_address::refused());
         }
-        self.recorded("run", self.run_inner(state, job)).await
+        self.log
+            .recorded(
+                self.log.begin_for(&self.manifest, "run"),
+                self.run_inner(state, job),
+            )
+            .await
     }
 
     async fn probe_inner(

@@ -4,9 +4,9 @@ name: CI warm cache
 # are saved from main only and every ci/* run restores main's; a release pushes to main a tree
 # that is green already, `rust` then does not run there, and nothing would renew the cache after
 # a toolchain or Cargo.lock change — the next wave's run would start cold (Linux 45 min against
-# 31 with main's cache, 2026-10-04). This builds what `rust` builds, clippy and every test
-# executable through scripts/ci-rust-tests.sh, runs nothing, and saves. Linux and Windows only:
-# macOS is checked at a release candidate and keeps no cache.
+# 31 with main's cache, 2026-10-04). This builds what `rust` and `platform` build, clippy and
+# every test executable through scripts/ci-rust-tests.sh, runs nothing, and saves. Linux and
+# Windows only: macOS is checked at a release candidate and keeps no cache.
 #
 # Sizes against the repository's 10 GB (RD-1120-07, measured 2026-10-06 at 10.6 GB): the
 # `rust-tests` cache 2.4 GB on Linux and 2.0 GB on Windows, `components` ~1 GB, the component and

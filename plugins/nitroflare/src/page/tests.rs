@@ -159,8 +159,7 @@ fn file_names_come_from_the_disposition_then_the_url() {
         file_name_from_disposition("attachment; filename=\"a; b.rar\"").as_deref(),
         Some("a; b.rar")
     );
-    let url: url::Url = "https://cdn7.nitroflare.com/d/tok/release.rar"
-        .parse()
+    let url = plugin_common::address::Parts::of("https://cdn7.nitroflare.com/d/tok/release.rar")
         .expect("URL");
     assert_eq!(url_file_name(&url).as_deref(), Some("release.rar"));
 }

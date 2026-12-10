@@ -15,10 +15,10 @@
 //! domains and referer. KatFile's retry loop returned the rejection from inside where the others
 //! left the loop and returned it after: the same failure, so there is one loop.
 
+use plugin_common::address::Parts;
 use plugin_common::{
     Failure, FailureKind, Header, HttpResponse, PluginHost, Resolved, file_name_from_disposition,
 };
-use url::Url;
 
 use super::{FreeWords, WidgetMarker, challenge_for, is_wrong_captcha, with_captcha_token};
 use crate::glue::{coded, is_html, range_probe};
@@ -56,10 +56,10 @@ pub struct FreeFlow {
     pub wait_seconds: fn(&str) -> Option<u64>,
     /// The direct link on the last page: its HTML, the link being resolved and the hints (the
     /// link's file name and code) a matching link carries.
-    pub direct_link: fn(&str, &Url, &[&str]) -> Option<String>,
+    pub direct_link: fn(&str, &Parts<'_>, &[&str]) -> Option<String>,
     /// The `Referer` the transfer carries, for the link being resolved: the hoster rejects a
     /// direct link fetched without the page it came from.
-    pub referer: fn(&Url) -> Header,
+    pub referer: fn(&Parts<'_>) -> Header,
 }
 
 /// What a response turned out to be.
@@ -82,7 +82,7 @@ impl FreeFlow {
         &self,
         host: &H,
         url: &str,
-        parsed: &Url,
+        parsed: &Parts<'_>,
         code: &str,
     ) -> Result<Resolved, Failure> {
         let url_name = second_path_segment(parsed);
@@ -110,7 +110,7 @@ impl FreeFlow {
         &self,
         host: &H,
         url: &str,
-        parsed: &Url,
+        parsed: &Parts<'_>,
         code: &str,
         url_name: Option<&str>,
     ) -> Result<HttpResponse, Failure> {
@@ -150,7 +150,7 @@ impl FreeFlow {
         let Some(link) = (self.direct_link)(&final_body, parsed, &hints) else {
             return Err(self.words.no_free_link(&final_body));
         };
-        Url::parse(&link).map_err(|error| {
+        Parts::require(&link).map_err(|error| {
             Failure::from(plugin_common::failure::invalid_url(
                 self.invalid_url,
                 &error,

@@ -9,7 +9,9 @@ use rd_core::{
 };
 
 use super::super::tests::{paused_package, paused_package_of};
-use super::{Payload, plain_name, stored_name};
+use rd_files::plain_name;
+
+use super::{Payload, stored_name};
 use crate::SchedulerHandle;
 
 /// Finishes the paused row under `name`, the way a runner's completion is written.

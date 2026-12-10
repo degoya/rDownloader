@@ -146,11 +146,17 @@ rd_integrate_merge_drivers "$tree" "$ROOT"
 echo "==> merging ${#branches[@]} branch(es)"
 for branch in "${branches[@]}"; do
     rd_integrate_merge "$tree" "$branch" || exit 1
-    if ! problems="$(rd_integrate_duplicates "$tree")"; then
+    duplicates=0
+    problems="$(rd_integrate_duplicates "$tree")" || duplicates=$?
+    if [[ "$duplicates" -ne 0 ]]; then
         echo "!! after merging $branch:" >&2
         printf '     %s\n' "$problems" >&2
-        echo "   The merge is committed. Renumber on the branch that took the number second, then" >&2
-        echo "   'git -C $tree reset --hard HEAD^' and run this again." >&2
+        if [[ "$duplicates" -eq 2 ]]; then
+            echo "   The duplicate check could not read the tree; nothing is known about duplicates." >&2
+        else
+            echo "   The merge is committed. Renumber on the branch that took the number second, then" >&2
+            echo "   'git -C $tree reset --hard HEAD^' and run this again." >&2
+        fi
         exit 1
     fi
 done

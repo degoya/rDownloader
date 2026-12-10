@@ -114,10 +114,11 @@ async fn answered<H: PluginHost>(
 
 /// A non-HTML answer: the file, when it came from a delivery host.
 fn delivered(final_url: &str) -> Result<String, Failure> {
-    let parsed = url::Url::parse(final_url).map_err(|error| super::api::invalid_url(&error))?;
-    let host = parsed.host_str().unwrap_or_default();
-    if address::is_download_host(host) {
-        return Ok(parsed.to_string());
+    let parsed = plugin_common::address::Parts::require(final_url)
+        .map_err(|error| super::api::invalid_url(&error))?;
+    let host = parsed.host_lower();
+    if address::is_download_host(&host) {
+        return Ok(final_url.trim().to_owned());
     }
     let diagnosis = format!("a non-HTML answer from {host}");
     Err(Failure::coded(

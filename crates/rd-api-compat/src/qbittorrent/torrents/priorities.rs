@@ -18,13 +18,12 @@ pub(crate) async fn file_priority(
         .hash
         .clone()
         .or_else(|| form.get("hash").cloned())
-        .map(|value| map::normalize_hash(&value))
         .unwrap_or_default();
-    let views = match views(&state).await {
+    let views = match views(&state, &Wanted::one(&hash)).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
-    let Some(view) = views.iter().find(|view| view.hash == hash) else {
+    let Some(view) = views.first() else {
         return not_found();
     };
     let Some(indices) = form.get("id") else {
@@ -67,11 +66,10 @@ pub(crate) async fn set_share_limits(
     body: String,
 ) -> Response {
     let form = form(&body);
-    let views = match views(&state).await {
+    let views = match views(&state, &wanted(&query, &form)).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
-    let hashes = requested(&query, &form, &views);
     let ratio = form
         .get("ratioLimit")
         .and_then(|value| value.trim().parse::<f64>().ok());
@@ -98,7 +96,7 @@ pub(crate) async fn set_share_limits(
             .and_then(|value| u32::try_from(value).ok()),
         time_unlimited: (minutes == Some(-2)).then_some(true),
     };
-    for view in views.iter().filter(|view| hashes.contains(&view.hash)) {
+    for view in &views {
         let request = crate::torrent_control::SeedingPolicyRequest {
             enabled: request.enabled,
             ratio: request.ratio,

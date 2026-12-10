@@ -14,7 +14,10 @@ use tracing::{
     span::{Attributes, Id, Record},
 };
 
+use rd_db::StoreErrorKind;
+
 use super::ApiError;
+use crate::error_codes::{store_duplicate, store_error, store_not_found};
 
 /// Collects the fields of every event as `name=value` text; no tracing-subscriber needed.
 #[derive(Clone, Default)]
@@ -74,10 +77,8 @@ fn an_internal_error_logs_its_whole_cause_chain_and_answers_none_of_it() {
     );
 }
 
-/// RD-1240-36: a stored credential the vault master key cannot open answers its own code, `409`
-/// -- through every context a caller added -- and never `internal.error`.
-#[tokio::test]
-async fn an_unreadable_secret_answers_its_code_not_an_internal_error() {
+/// A vault entry the master key cannot open, read under a caller's context.
+async fn unreadable_secret_failure() -> anyhow::Error {
     let directory = tempfile::tempdir().expect("tempdir");
     let vault = rd_secrets::SecretStore::open(directory.path().to_owned())
         .await
@@ -91,16 +92,94 @@ async fn an_unreadable_secret_answers_its_code_not_an_internal_error() {
         b"sealed elsewhere",
     )
     .expect("entry");
-    let failure = vault
+    vault
         .get(&reference)
         .await
         .context("load the NNTP server")
-        .expect_err("unreadable");
-    let error = ApiError::from(failure);
+        .expect_err("unreadable")
+}
+
+/// RD-1240-36: a stored credential the vault master key cannot open answers its own code, `409`
+/// -- through every context a caller added -- and never `internal.error`.
+#[tokio::test]
+async fn an_unreadable_secret_answers_its_code_not_an_internal_error() {
+    let error = ApiError::from(unreadable_secret_failure().await);
 
     assert_eq!(error.status, StatusCode::CONFLICT);
     assert_eq!(error.code(), rd_secrets::SECRET_UNREADABLE);
     assert!(!error.message().contains("vault://"), "{}", error.message());
+}
+
+/// RD-1560-17: a `500` the store helpers answer logs the inner cause, not only the outermost
+/// context -- the helpers rebuilt the error from its `to_string()` and lost the chain.
+#[test]
+fn a_store_helper_internal_error_logs_the_inner_cause() {
+    let failure = || {
+        Err::<(), _>(std::io::Error::other("the disk is full"))
+            .context("read the subscription row")
+            .expect_err("a failure")
+    };
+    let recorder = Recorder::default();
+    let errors = tracing::subscriber::with_default(recorder.clone(), || {
+        [
+            store_not_found(
+                failure(),
+                "subscription.not_found",
+                "Subscription not found",
+            ),
+            store_error(
+                failure(),
+                "category.not_found",
+                "Category not found",
+                StoreErrorKind::InUse,
+                "category.in_use",
+                "The category is still used",
+            ),
+            store_duplicate(failure(), "notification.name_taken", "Name taken"),
+        ]
+    });
+    let lines = recorder.0.lock().expect("recorder").clone();
+
+    let logged = lines
+        .iter()
+        .filter(|line| line.contains("read the subscription row: the disk is full"))
+        .count();
+    assert_eq!(
+        logged, 3,
+        "the inner cause is missing from the log: {lines:?}"
+    );
+    for error in errors {
+        assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code(), crate::error_codes::INTERNAL_ERROR);
+    }
+}
+
+/// RD-1560-17: an unreadable vault entry behind a store helper is still recognised by
+/// `rd_secrets::is_unreadable` and answers its own code, not `internal.error`.
+#[tokio::test]
+async fn an_unreadable_secret_behind_a_store_helper_answers_its_code() {
+    let failure = unreadable_secret_failure().await;
+    assert!(rd_secrets::is_unreadable(&failure));
+    let errors = [
+        store_not_found(failure, "usenet.server_not_found", "NNTP server not found"),
+        store_error(
+            unreadable_secret_failure().await,
+            "usenet.server_not_found",
+            "NNTP server not found",
+            StoreErrorKind::Duplicate,
+            "usenet.server_name_taken",
+            "Name taken",
+        ),
+        store_duplicate(
+            unreadable_secret_failure().await,
+            "usenet.server_name_taken",
+            "Name taken",
+        ),
+    ];
+    for error in errors {
+        assert_eq!(error.status, StatusCode::CONFLICT);
+        assert_eq!(error.code(), rd_secrets::SECRET_UNREADABLE);
+    }
 }
 
 /// A `429` that names its wait says it in `Retry-After` as well; nothing else does (RD-1480-08).

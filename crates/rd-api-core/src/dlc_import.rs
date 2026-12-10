@@ -161,7 +161,7 @@ pub async fn import_document(
         ));
     }
     if total > rd_core::MAX_CAPTURE_LINKS {
-        return Err(crate::capture_sanitize::links_limit(
+        return Err(crate::collector_intake::links_limit(
             rd_core::MAX_CAPTURE_LINKS,
         ));
     }

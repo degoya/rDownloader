@@ -25,7 +25,7 @@ pub const MAX_CRAWLED_LINKS: usize = 1_000;
 
 /// A compiled crawler, pinned to one installed manifest version.
 pub struct FolderCrawler {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: crawler::CrawlerPluginPre<PluginStoreState>,
 }
 
@@ -96,11 +96,19 @@ impl FolderCrawler {
             return Ok(false);
         }
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        Ok(instance
-            .rdownloader_plugin_crawler()
-            .call_claims_url(&mut store, url)
-            .await?)
+        self.runtime
+            .invoke(
+                "claims_url",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_crawler()
+                        .call_claims_url(store, url)
+                        .await
+                },
+            )
+            .await
     }
 
     /// Enumerates what lies behind an address, for one account.
@@ -121,10 +129,19 @@ impl FolderCrawler {
         let mut store =
             self.runtime
                 .store_for(account, None, self.runtime.crawl_host(url).as_deref())?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let answer = instance
-            .rdownloader_plugin_crawler()
-            .call_crawl(&mut store, url)
+        let answer = self
+            .runtime
+            .invoke(
+                "crawl",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_crawler()
+                        .call_crawl(store, url)
+                        .await
+                },
+            )
             .await?;
         Ok(match answer {
             Ok(links) => Ok(links

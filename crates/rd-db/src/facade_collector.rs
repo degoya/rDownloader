@@ -11,7 +11,10 @@ use crate::{
     archive_password::PasswordTable,
     collector_packages::{self, CollectorPackageChange, MoveTarget},
     collector_store::NewCollectorBatch,
-    commands::{CollectorCommand, PackagesCommand},
+    commands::{
+        CandidateFieldsCommand, CollectorCheckCommand, CollectorEnqueueCommand,
+        CollectorIntakeCommand, CollectorOrderCommand, PackagesCommand,
+    },
     writer,
 };
 
@@ -34,11 +37,13 @@ impl Database {
     ) -> Result<(CollectorBatch, Vec<CollectorPackage>, Vec<LinkCandidate>)> {
         let secret_fragment_refs = self.vault_fragments(&intake.urls).await;
         let (batch, mut packages, candidates, passwords, orphaned) =
-            writer::request(&self.writer, |reply| CollectorCommand::AddCollectorBatch {
-                intake,
-                secret_fragment_refs,
-                by_extension: crate::intake_notice::by_extension(),
-                reply,
+            writer::request(&self.writer, |reply| {
+                CollectorIntakeCommand::AddCollectorBatch {
+                    intake,
+                    secret_fragment_refs,
+                    by_extension: crate::intake_notice::by_extension(),
+                    reply,
+                }
             })
             .await?;
         // The links a deleting LinkFilter rule kept out leave no secret behind (RD-1310-01).
@@ -156,7 +161,7 @@ impl Database {
         let password = change.password.take();
         let ids_for_password = password.as_ref().map(|_| ids.clone());
         let mut updated = writer::request(&self.writer, |reply| {
-            CollectorCommand::UpdateCollectorPackages { ids, change, reply }
+            CollectorOrderCommand::UpdateCollectorPackages { ids, change, reply }
         })
         .await?;
         if let (Some(password), Some(ids)) = (password, ids_for_password) {
@@ -178,7 +183,7 @@ impl Database {
 
     pub async fn reorder_collector_packages(&self, ids: Vec<CollectorPackageId>) -> Result<()> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::ReorderCollectorPackages { ids, reply }
+            CollectorOrderCommand::ReorderCollectorPackages { ids, reply }
         })
         .await
     }
@@ -194,7 +199,7 @@ impl Database {
         after: Option<GrabberEntryRef>,
     ) -> Result<()> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::ReorderGrabberEntries {
+            CollectorOrderCommand::ReorderGrabberEntries {
                 entries,
                 after,
                 reply,
@@ -208,10 +213,12 @@ impl Database {
         package_id: CollectorPackageId,
         ids: Vec<CandidateId>,
     ) -> Result<()> {
-        writer::request(&self.writer, |reply| CollectorCommand::ReorderCandidates {
-            package_id,
-            ids,
-            reply,
+        writer::request(&self.writer, |reply| {
+            CollectorOrderCommand::ReorderCandidates {
+                package_id,
+                ids,
+                reply,
+            }
         })
         .await
     }
@@ -221,10 +228,8 @@ impl Database {
         ids: Vec<CandidateId>,
         target: MoveTarget,
     ) -> Result<CollectorPackage> {
-        let mut package = writer::request(&self.writer, |reply| CollectorCommand::MoveCandidates {
-            ids,
-            target,
-            reply,
+        let mut package = writer::request(&self.writer, |reply| {
+            CollectorOrderCommand::MoveCandidates { ids, target, reply }
         })
         .await?;
         // A package the move emptied is gone, and its password with it (RD-190-04).
@@ -243,7 +248,7 @@ impl Database {
             .await
             .unwrap_or_default();
         writer::request(&self.writer, |reply| {
-            CollectorCommand::DeleteCollectorPackage { id, reply }
+            CollectorIntakeCommand::DeleteCollectorPackage { id, reply }
         })
         .await?;
         self.forget_secrets(orphaned).await;
@@ -254,9 +259,8 @@ impl Database {
 
     /// Re-derives automatically named packages after an online check learned file names.
     pub async fn regroup_collector_batches(&self, batch_ids: Vec<BatchId>) -> Result<()> {
-        writer::request(&self.writer, |reply| CollectorCommand::RegroupBatches {
-            batch_ids,
-            reply,
+        writer::request(&self.writer, |reply| {
+            CollectorIntakeCommand::RegroupBatches { batch_ids, reply }
         })
         .await?;
         self.sweep_archive_passwords().await;
@@ -268,7 +272,7 @@ impl Database {
         ids: Vec<CandidateId>,
     ) -> Result<Vec<LinkCandidate>> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::ClaimCandidatesForCheck { ids, reply }
+            CollectorCheckCommand::ClaimCandidatesForCheck { ids, reply }
         })
         .await
     }
@@ -284,7 +288,7 @@ impl Database {
         cached_by: Option<String>,
     ) -> Result<()> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::MarkCandidateUnsupported {
+            CollectorCheckCommand::MarkCandidateUnsupported {
                 id,
                 message,
                 cached_by,
@@ -300,10 +304,12 @@ impl Database {
         package_id: CollectorPackageId,
         entries: Vec<rd_core::MediaCandidate>,
     ) -> Result<Vec<LinkCandidate>> {
-        writer::request(&self.writer, |reply| CollectorCommand::AddMediaCandidates {
-            package_id,
-            entries,
-            reply,
+        writer::request(&self.writer, |reply| {
+            CandidateFieldsCommand::AddMediaCandidates {
+                package_id,
+                entries,
+                reply,
+            }
         })
         .await
     }
@@ -315,7 +321,7 @@ impl Database {
         variant_id: String,
     ) -> Result<LinkCandidate> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::SetCandidateMediaVariant {
+            CandidateFieldsCommand::SetCandidateMediaVariant {
                 id,
                 variant_id,
                 reply,
@@ -331,7 +337,7 @@ impl Database {
         provider: String,
     ) -> Result<rd_core::LinkCandidate> {
         crate::writer::request(&self.writer, |reply| {
-            crate::commands::CollectorCommand::SetCandidateProvider {
+            crate::commands::CandidateFieldsCommand::SetCandidateProvider {
                 id,
                 provider,
                 reply,
@@ -347,7 +353,7 @@ impl Database {
         selection: rd_core::AuthProfileSelection,
     ) -> Result<rd_core::LinkCandidate> {
         crate::writer::request(&self.writer, |reply| {
-            crate::commands::CollectorCommand::SetCandidateAuthProfile {
+            crate::commands::CandidateFieldsCommand::SetCandidateAuthProfile {
                 id,
                 selection,
                 reply,
@@ -363,7 +369,7 @@ impl Database {
         fields: Vec<rd_core::EnrichmentField>,
     ) -> Result<()> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::SetCandidateEnrichment { id, fields, reply }
+            CandidateFieldsCommand::SetCandidateEnrichment { id, fields, reply }
         })
         .await
     }
@@ -406,7 +412,7 @@ impl Database {
         state: rd_core::MediaCandidateState,
     ) -> Result<()> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::SetCandidateMediaInventory {
+            CandidateFieldsCommand::SetCandidateMediaInventory {
                 id,
                 state: Box::new(state),
                 reply,
@@ -422,7 +428,7 @@ impl Database {
         update: rd_core::MediaSelectionUpdate,
     ) -> Result<LinkCandidate> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::SetCandidateMediaSelection {
+            CandidateFieldsCommand::SetCandidateMediaSelection {
                 id,
                 update: Box::new(update),
                 reply,
@@ -446,7 +452,7 @@ impl Database {
         file_name: String,
     ) -> Result<LinkCandidate> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::SetCandidateFileName {
+            CollectorCheckCommand::SetCandidateFileName {
                 id,
                 file_name,
                 reply,
@@ -463,7 +469,7 @@ impl Database {
         only: Option<Vec<CandidateId>>,
     ) -> Result<Vec<(LinkCandidate, LinkCandidateState)>> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::ClaimPackageForEnqueue { id, only, reply }
+            CollectorEnqueueCommand::ClaimPackageForEnqueue { id, only, reply }
         })
         .await
     }
@@ -475,7 +481,7 @@ impl Database {
         restore: Vec<(CandidateId, LinkCandidateState)>,
     ) -> Result<()> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::FinishPackageEnqueue {
+            CollectorEnqueueCommand::FinishPackageEnqueue {
                 id,
                 success,
                 restore,

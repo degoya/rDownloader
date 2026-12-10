@@ -10,6 +10,7 @@
 //! The helpers at the bottom ([`matches`], [`second_path_segment`], [`premium_until`],
 //! [`referer`]) need no API at all, so `filejoker` and `xfs-generic` use them too.
 
+use plugin_common::address::Parts;
 use plugin_common::failure::HttpError;
 use plugin_common::{
     Failure, FailureKind, Header, HttpRequest, HttpResponse, LinkCheck, LinkStatus, PluginHost,
@@ -17,7 +18,6 @@ use plugin_common::{
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use url::Url;
 
 use crate::api::{ApiEnvelope, DirectLinkSkip, FlexibleU64};
 use crate::glue::{ApiMessages, coded};
@@ -169,22 +169,16 @@ impl ApiSite {
         let link = envelope
             .into_result()
             .map_err(|_| DirectLinkSkip::ApiError)?;
-        let url = Url::parse(&link.url).map_err(|_| DirectLinkSkip::UnparsableUrl)?;
-        let domain = self.primary_domain;
-        if !url
-            .host_str()
-            .is_some_and(|host| host == domain || host.ends_with(&format!(".{domain}")))
-        {
+        let url = Parts::http(&link.url).ok_or(DirectLinkSkip::UnparsableUrl)?;
+        if !url.host_within(self.primary_domain) {
             return Err(DirectLinkSkip::ForeignHost);
         }
         Ok(Resolved {
-            file_name: url
-                .path_segments()
-                .and_then(|mut segments| segments.next_back())
-                .filter(|name| !name.is_empty())
-                .map(str::to_owned),
+            // The last segment as written, as it was read before; a path with a dot segment
+            // names no file.
+            file_name: url.last_segment().map(str::to_owned),
             size: link.size.and_then(FlexibleU64::into_u64),
-            url: url.to_string(),
+            url: link.url.trim().to_owned(),
             headers: Vec::new(),
             checksum: None,
         })
@@ -208,15 +202,16 @@ impl ApiSite {
         &self,
         host: &H,
         urls: &[String],
-        file_code: fn(&Url) -> Option<&str>,
+        file_code: for<'a, 'b> fn(&'b Parts<'a>) -> Option<&'a str>,
         request: impl Fn(&str, &[(&str, String)]) -> HttpRequest,
     ) -> Result<Vec<LinkCheck>, Failure> {
         let coded: Vec<(String, Option<String>)> = urls
             .iter()
             .map(|url| {
-                let code = Url::parse(url)
-                    .ok()
-                    .and_then(|parsed| file_code(&parsed).map(str::to_owned));
+                let code = Parts::http(url)
+                    .as_ref()
+                    .and_then(file_code)
+                    .map(str::to_owned);
                 (url.clone(), code)
             })
             .collect();
@@ -270,8 +265,7 @@ fn link_check(url: &str, info: Option<FileInfo>) -> LinkCheck {
 /// Whether a link is on one of `hosts` and carries an XFS file code.
 #[must_use]
 pub fn matches(url: &str, hosts: &[&str]) -> bool {
-    Url::parse(url)
-        .ok()
+    Parts::http(url)
         .as_ref()
         .and_then(|url| crate::api::file_code(url, hosts))
         .is_some()
@@ -279,10 +273,8 @@ pub fn matches(url: &str, hosts: &[&str]) -> bool {
 
 /// The file name segment of a `/<code>/<name>` link.
 #[must_use]
-pub fn second_path_segment(url: &Url) -> Option<String> {
-    url.path_segments()
-        .and_then(|segments| segments.filter(|segment| !segment.is_empty()).nth(1))
-        .map(str::to_owned)
+pub fn second_path_segment(url: &Parts<'_>) -> Option<String> {
+    url.segments()?.get(1).map(|segment| (*segment).to_owned())
 }
 
 /// Whether the account's premium period is still running.

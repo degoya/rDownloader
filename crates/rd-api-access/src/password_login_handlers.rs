@@ -8,7 +8,7 @@
 //! token can turn it back on, so a provider that is down or deleted locks out nobody who can
 //! reach the machine (O-LOCK). The password stays the step-up credential while the form is off.
 
-use axum::{extract::State, http::HeaderMap};
+use axum::extract::State;
 use rd_api_core::extract::Json;
 use rd_api_core::oidc_client;
 
@@ -33,7 +33,6 @@ pub async fn switch_password_login_off(
     audit: AuditContext,
     crate::client::ThisMachine(this_machine): crate::client::ThisMachine,
     client: crate::client::ClientAddress,
-    headers: HeaderMap,
     Json(request): Json<crate::oidc_settings_handlers::OidcStepUpRequest>,
 ) -> Result<Json<MessageResponse>, ApiError> {
     crate::step_up::require_step_up(
@@ -49,12 +48,7 @@ pub async fn switch_password_login_off(
         Some(config) => oidc_client::identity(&state, &config).await?,
         None => None,
     };
-    let current = state
-        .access
-        .auth
-        .current_session(&state, &headers)
-        .await
-        .map(|session| session.id.to_string());
+    let current = audit.session_id().map(|id| id.to_string());
     let proven = oidc_client::proven_session(&state).await?;
     // Proof that the round trip works: this very session came back from the provider.
     if linked.is_none() || current.is_none() || current != proven {

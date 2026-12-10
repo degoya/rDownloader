@@ -201,14 +201,15 @@ pub async fn extract_downloads(
     Json(request): Json<DownloadExtractRequest>,
 ) -> Result<(StatusCode, Json<MessageResponse>), ApiError> {
     validate_bulk(request.ids.len())?;
-    let downloads = state.database.list_downloads().await?;
-    let mut packages: Vec<rd_core::PackageId> = downloads
-        .iter()
-        .filter(|file| {
-            request.ids.contains(&file.id) && file.state == rd_core::DownloadState::Completed
-        })
-        .map(|file| file.package_id)
-        .collect();
+    // The named rows, not the table (RD-1560-22); an id nobody has is passed over, as before.
+    let mut packages: Vec<rd_core::PackageId> = Vec::new();
+    for &id in &request.ids {
+        if let Some(file) = state.database.get_download(id).await?
+            && file.state == rd_core::DownloadState::Completed
+        {
+            packages.push(file.package_id);
+        }
+    }
     packages.sort();
     packages.dedup();
     if packages.is_empty() {

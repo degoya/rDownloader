@@ -113,7 +113,7 @@ impl SubscriptionService {
                 clock,
             }),
         };
-        tokio::spawn(service.clone().run());
+        crate::background::supervised("subscription_poll", service.clone().run());
         service
     }
 
@@ -149,7 +149,8 @@ impl SubscriptionService {
     }
 
     /// Falls back to defaults rather than refusing, including on a database error: this runs
-    /// the poll loop, which must keep ticking. The accessor reports a malformed blob.
+    /// the poll loop, which must keep ticking. The accessor reports a malformed blob. A poll
+    /// reads them again for its own timeout (`poll`).
     async fn settings(&self) -> SubscriptionSettings {
         self.inner
             .database
@@ -159,14 +160,32 @@ impl SubscriptionService {
     }
 
     async fn run(self) {
+        // Read at the start and on `settings.changed` only (RD-1560-23); subscribed first, so a
+        // change in between is not missed.
+        let mut watch = rd_db::settings_watch::SettingsWatch::new(&self.inner.database);
+        let mut settings = SubscriptionSettings::default();
+        let mut loaded = false;
         loop {
-            let settings = self.settings().await;
+            // A read that failed runs this round on the defaults and is tried again next round.
+            if !loaded || watch.changed() {
+                (settings, loaded) = match self
+                    .inner
+                    .database
+                    .service_settings_or_default::<SubscriptionSettings>()
+                    .await
+                {
+                    Ok(read) => (read, true),
+                    Err(error) => {
+                        tracing::warn!(%error, "subscription settings could not be read");
+                        (SubscriptionSettings::default(), false)
+                    }
+                };
+            }
             let tick = std::time::Duration::from_secs(u64::from(
                 settings.subscription_tick_seconds.clamp(10, 3_600),
             ));
-            tokio::select! {
-                () = self.inner.shutdown.cancelled() => return,
-                () = tokio::time::sleep(tick) => {}
+            if !crate::background::pause(&self.inner.shutdown, tick).await {
+                return;
             }
             if !settings.subscription_enabled {
                 continue;

@@ -160,7 +160,7 @@ pub async fn reset_automation_versions(
         .map(Json)
         .map_err(|error| {
             crate::error_codes::store_error(
-                &error,
+                error,
                 "automation.not_found",
                 "Automation not found",
                 rd_db::StoreErrorKind::WrongState,
@@ -264,5 +264,5 @@ pub async fn automation_vocabulary() -> Json<AutomationVocabulary> {
 }
 
 fn not_found(error: anyhow::Error) -> ApiError {
-    crate::error_codes::store_not_found(&error, "automation.not_found", "Automation not found")
+    crate::error_codes::store_not_found(error, "automation.not_found", "Automation not found")
 }

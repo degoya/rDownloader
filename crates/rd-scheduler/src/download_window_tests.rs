@@ -11,7 +11,8 @@ use rd_limits::ManualEnd;
 use tokio_util::sync::CancellationToken;
 
 use super::ScheduleHold;
-use crate::{BlockReason, FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle, StopReason};
+use crate::common::{ftp_file as file, state as state_of};
+use crate::{BlockReason, PackageSpec, SchedulerConfig, SchedulerHandle, StopReason};
 
 async fn scheduler_over(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
     let database = rd_db::Database::open(directory.join("window.sqlite3"))
@@ -47,26 +48,6 @@ fn spec(directory: &Path) -> PackageSpec {
     }
 }
 
-fn file(name: &str, kind: DownloadKind) -> FileSpec {
-    FileSpec {
-        source: format!("ftp://files.example/{name}").parse().expect("url"),
-        file_name: name.to_owned(),
-        size: None,
-        account_id: None,
-        proxy_profile_id: None,
-        auth_profile: rd_core::AuthProfileSelection::default(),
-        kind,
-        media: None,
-        remote_credential_id: None,
-        replay: None,
-        mirror_group: None,
-        skipped: false,
-        enrichment: Vec::new(),
-        secret_fragment: None,
-        source_set: None,
-    }
-}
-
 /// A window that is closed (`open == false`) or open right now, an hour clear of either edge,
 /// in the timezone the scheduler reads windows in.
 async fn window_now(scheduler: &SchedulerHandle, open: bool) -> DownloadWindow {
@@ -94,15 +75,6 @@ async fn looked_at(database: &rd_db::Database, id: rd_core::DownloadId) -> bool 
         .await
         .expect("blocked")
         .contains(&id)
-}
-
-async fn state_of(database: &rd_db::Database, id: rd_core::DownloadId) -> DownloadState {
-    database
-        .get_download(id)
-        .await
-        .expect("read")
-        .expect("there")
-        .state
 }
 
 /// Switches on, by hand, a profile that pauses downloads.

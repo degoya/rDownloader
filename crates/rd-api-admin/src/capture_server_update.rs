@@ -4,7 +4,7 @@
 //! install stands, which is what the tray's "Install server update X" needs and nothing of the
 //! administration around it -- no channel, no schedule, no download address. Installing is only
 //! for an agent paired with `capture:server_update` (`rd_api_core::auth::
-//! require_capture_server_update`), and it is the install the web interface starts
+//! require_capture_scope`), and it is the install the web interface starts
 //! ([`crate::update_install_service::start`]): the same checks, the same refusals with their
 //! codes, the same audit record, with the agent's token as its actor. An installation that does
 //! not install itself -- a package manager's, a container's -- is refused there with

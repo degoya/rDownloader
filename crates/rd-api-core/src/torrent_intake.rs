@@ -42,39 +42,26 @@ pub async fn enqueue_torrent(
 }
 
 /// What one torrent enqueue needs besides the service components.
-struct TorrentEntry {
-    source: Url,
-    name: TorrentName,
-    size: Option<u64>,
-    category_id: Option<rd_core::CategoryId>,
-    priority: rd_core::DownloadPriority,
-    start_paused: bool,
+pub struct TorrentEntry {
+    pub source: Url,
+    pub name: TorrentName,
+    pub size: Option<u64>,
+    pub category_id: Option<rd_core::CategoryId>,
+    pub priority: rd_core::DownloadPriority,
+    /// Writes the row paused instead of queued (API-09); the qBittorrent adapter's `paused`
+    /// and `stopped` reach it for a magnet as for a file (RD-1560-14).
+    pub start_paused: bool,
 }
 
 /// Enqueues a torrent using explicit service components. Hotfolders use this in direct-enqueue
-/// mode, where a complete [`AppState`] is deliberately not available.
+/// mode, where a complete [`AppState`] is deliberately not available, and so does the
+/// qBittorrent adapter for a magnet.
 pub async fn enqueue_torrent_with(
     database: &rd_db::Database,
     scheduler: &rd_scheduler::SchedulerHandle,
-    source: Url,
-    name: String,
-    size: Option<u64>,
-    category_id: Option<rd_core::CategoryId>,
-    priority: rd_core::DownloadPriority,
+    entry: TorrentEntry,
 ) -> Result<rd_core::DownloadPackage, ApiError> {
-    enqueue_torrent_package(
-        database,
-        scheduler,
-        TorrentEntry {
-            source,
-            name: TorrentName::Derived(name),
-            size,
-            category_id,
-            priority,
-            start_paused: false,
-        },
-    )
-    .await
+    enqueue_torrent_package(database, scheduler, entry).await
 }
 
 async fn enqueue_torrent_package(

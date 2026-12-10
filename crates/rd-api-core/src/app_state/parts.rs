@@ -178,10 +178,14 @@ pub struct RuntimeState {
     /// how this installation restarts, and the exit code a supervised restart ends with.
     pub restart: restart_state::RestartState,
     /// How often an open event stream checks that its credential still stands
-    /// (`stream_standing`); see
+    /// (`rd-api`'s `stream_standing`); see
     /// [`AppState::with_stream_recheck`](crate::AppState::with_stream_recheck).
     pub stream_recheck: std::time::Duration,
 }
+
+/// How often an open stream checks its credential by default: well inside a minute, and rare
+/// enough to cost nothing next to the events it carries.
+const STREAM_RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
 
 impl RuntimeState {
     /// No build information, no control token, nothing stopped or pending.
@@ -191,7 +195,7 @@ impl RuntimeState {
             local_control: local_control::LocalControl::default(),
             shutdown: tokio_util::sync::CancellationToken::new(),
             restart: restart_state::RestartState::default(),
-            stream_recheck: crate::stream_standing::STREAM_RECHECK,
+            stream_recheck: STREAM_RECHECK,
         }
     }
 }

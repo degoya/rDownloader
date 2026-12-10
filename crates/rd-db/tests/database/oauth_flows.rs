@@ -6,25 +6,10 @@
 //! this" are answered by a query, and these tests are those queries.
 
 use rd_core::{AccountId, AuthFlowState, SignedDuration, Timestamp};
-use rd_db::{Database, NewAccount, UpsertAuthFlow};
+use rd_db::UpsertAuthFlow;
 use tempfile::TempDir;
 
-async fn account(database: &Database) -> AccountId {
-    database
-        .create_account(NewAccount {
-            provider: "demo".to_owned(),
-            label: "Demo".to_owned(),
-            username: None,
-            credential_mode: None,
-            secret_ref: None,
-            cookie_ref: None,
-            proxy_profile_id: None,
-            enabled: true,
-        })
-        .await
-        .expect("account")
-        .id
-}
+use crate::fixtures::account;
 
 /// A flow with every field a redirect sign-in fills in.
 fn flow(account_id: AccountId) -> UpsertAuthFlow {

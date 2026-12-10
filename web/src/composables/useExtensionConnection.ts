@@ -1,6 +1,7 @@
 import { computed, onUnmounted, watch } from 'vue'
 
 import { useCaptchasStore } from '@/stores/captchas'
+import { whileVisible } from '@/utils/visiblePoll'
 
 /** How often the service is asked whether a browser extension checked in, in milliseconds. */
 export const EXTENSION_POLL_MS = 3000
@@ -23,7 +24,7 @@ export function useExtensionConnection(active: (connected: boolean) => boolean =
   function start(): void {
     if (timer !== null) return
     void captchas.refreshAnswerers()
-    timer = window.setInterval(() => void captchas.refreshAnswerers(), EXTENSION_POLL_MS)
+    timer = window.setInterval(whileVisible(() => captchas.refreshAnswerers()), EXTENSION_POLL_MS)
   }
 
   function stop(): void {

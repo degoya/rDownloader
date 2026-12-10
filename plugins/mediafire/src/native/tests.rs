@@ -4,10 +4,8 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    ClientIdentity, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver, ResolverHost,
-};
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, guest_request as resolve_request};
+use rd_plugin_api::{HostHttpResponse, ResolvedHeader, Resolver, ResolverHost};
 use rd_plugin_types::AccountId;
 use url::Url;
 
@@ -71,18 +69,6 @@ pub(crate) fn html(body: &str) -> HostHttpResponse {
 
 pub(crate) fn resolver(host: &Arc<MockHost>) -> MediafireResolver {
     MediafireResolver::new(Arc::clone(host) as Arc<dyn ResolverHost>)
-}
-
-/// An account-less request, which is the only kind this provider serves.
-pub(crate) fn resolve_request(url: &str) -> ResolveRequest {
-    ResolveRequest {
-        url: url.parse().expect("URL"),
-        client: ClientIdentity {
-            account_id: None,
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
 }
 
 // --- URL recognition -----------------------------------------------------------------------

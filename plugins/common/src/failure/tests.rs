@@ -1,6 +1,6 @@
 use super::{
-    ApiFailure, ErrorKind, HttpError, HttpWords, SecretSlot, call, coded, diagnosed, free_limit,
-    invalid_url, require_account, require_secret,
+    ApiFailure, ErrorKind, HttpError, HttpWords, SecretSlot, call, coded, diagnosed,
+    download_address, free_limit, invalid_url, require_account, require_secret,
 };
 use crate::{
     CaptchaAnswer, CaptchaChallenge, CaptchaSolution, Failure, FailureKind, HttpRequest,
@@ -313,6 +313,29 @@ fn an_unparsable_address_names_the_parsers_words() {
         "Invalid provider URL: relative URL without a base"
     );
     assert_eq!(failure.param("error"), Some("relative URL without a base"));
+}
+
+/// A download address is followed as sent; one with credentials or another scheme is refused
+/// like one that is no address at all.
+#[test]
+fn a_download_address_is_checked_and_kept_as_sent() {
+    assert_eq!(
+        download_address(
+            "example.invalid_url",
+            " https://cdn.example.test/d/a%20b.rar \n"
+        ),
+        Ok("https://cdn.example.test/d/a%20b.rar".to_owned())
+    );
+    for raw in [
+        "not a url",
+        "https://u:p@cdn.example.test/d",
+        "ftp://cdn.example.test/d",
+    ] {
+        let failure = download_address("example.invalid_url", raw).expect_err(raw);
+        assert_eq!(failure.kind, ErrorKind::Permanent, "{raw}");
+        assert_eq!(failure.code, "example.invalid_url", "{raw}");
+        assert!(failure.param("error").is_some(), "{raw}");
+    }
 }
 
 const ACCOUNT_MISSING: (&str, &str) = ("example.account_missing", "No account");

@@ -55,7 +55,7 @@ export const POLL_MESSAGE = 'rdownloader:handover-poll'
 export const MESSAGE_TYPES = [CONSENT_MESSAGE, DELIVER_MESSAGE, DECLINE_MESSAGE, POLL_MESSAGE]
 
 /** The session-state keys this module owns. */
-export const STATE_KEYS = ['handoverConsents', 'handoverAnnounced', 'handoverNotifications']
+const STATE_KEYS = ['handoverConsents', 'handoverAnnounced', 'handoverNotifications']
 
 /** `https://<host>/*` for an https scope; null for anything else, which is never read. */
 export function scopeOrigin(scope, manifest) {

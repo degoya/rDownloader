@@ -54,7 +54,6 @@
 
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 use serde::Deserialize;
-use url::form_urlencoded;
 
 use crate::messages;
 
@@ -70,18 +69,15 @@ pub(crate) fn matches(scheme: &str) -> bool {
 
 /// `application/x-www-form-urlencoded` body for `POST /downloader/add`.
 pub(crate) fn add_body(link: &str) -> Vec<u8> {
-    let mut serializer = form_urlencoded::Serializer::new(String::new());
-    serializer.append_pair("url", link);
-    serializer.finish().into_bytes()
+    plugin_common::encode::form([("url", link)]).into_bytes()
 }
 
 /// Validates the raw download URL string `downloader/add`'s `value.downloadUrl` carries. Shared
 /// so a malformed URL from the API produces the exact same `debridlink.invalid_url` failure on
 /// both the native and guest adapters instead of one erroring and the other silently forwarding a
 /// URL that later fails to parse deeper in the pipeline.
-pub(crate) fn parse_download_url(raw: &str) -> Result<url::Url, ApiFailure> {
-    url::Url::parse(raw)
-        .map_err(|error| plugin_common::failure::invalid_url(messages::INVALID_URL, &error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// Generic `{"success": bool, "error": "<key>"|null, "value": {...}|null}` envelope every

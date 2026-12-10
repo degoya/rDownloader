@@ -146,14 +146,11 @@ pub(crate) fn diagnose(html: &str) -> String {
     }
 }
 
-/// Encodes form fields as `application/x-www-form-urlencoded`, with the `url` crate's encoder
-/// every other form-posting plugin uses.
+/// Encodes form fields as `application/x-www-form-urlencoded`, with the encoder every other
+/// form-posting plugin uses.
 #[must_use]
 pub(crate) fn encode_form(fields: &[(String, String)]) -> Vec<u8> {
-    url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(fields.iter().map(|(name, value)| (name, value)))
-        .finish()
-        .into_bytes()
+    plugin_common::encode::form(fields.iter().map(|(name, value)| (name, value))).into_bytes()
 }
 
 /// The site key of a reCAPTCHA v2 widget inside `block`.
@@ -175,12 +172,10 @@ fn delivery_url(candidate: &str) -> Option<String> {
         Some(rest) => format!("https://{rest}"),
         None => candidate.to_owned(),
     };
-    let parsed = url::Url::parse(&absolute).ok()?;
-    (parsed.scheme() == "https"
-        && parsed
-            .host_str()
-            .is_some_and(mediafire_common::address::is_download_host))
-    .then(|| parsed.to_string())
+    let delivers = plugin_common::address::Parts::http(&absolute).is_some_and(|parsed| {
+        parsed.is_https() && mediafire_common::address::is_download_host(&parsed.host_lower())
+    });
+    delivers.then_some(absolute)
 }
 
 /// The text after the first occurrence of `marker`.

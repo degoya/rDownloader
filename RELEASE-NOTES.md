@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.56.0
+## 1.57.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.56.0
+
+- A server that stops answering no longer holds a download for good: HTTP downloads retry after two minutes of silence, and a silent Usenet server is given up after 30 seconds.
+- Stored .gz archives now arrive exactly as the server holds them, and FTP, SFTP, bucket and plugin downloads resume after a power cut without empty or stale bytes in the file.
+- Stopping a download or reaching a time limit now also ends the programs a tool started, such as ffmpeg behind yt-dlp or the children of your own scripts.
+- When the master key file cannot be read or the port is taken, rDownloader stops with a clear message instead of making a new key that locks your saved passwords away.
+- Plugin signatures are checked strictly, an API token can no longer raise its own limits, and every agent pairing, ended session and refused passkey sign-in is written to the audit log.
+- While idle, rDownloader no longer runs a system check every few seconds unless you pause on battery or metered networks, and the web interface opens faster and asks nothing while hidden.
+- A network drive that hangs no longer holds the whole queue, and pasting more than 10,000 links at once is refused with a clear message.
+- Every plugin now shows its run history, and the e-mail and SFTP libraries are updated for newly reported security issues.
 
 ## 1.55.0
 

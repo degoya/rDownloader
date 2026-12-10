@@ -1,8 +1,7 @@
-//! The native adapter's contract, and what an empty domain list means for it.
+//! The native adapter's contract: it claims exactly the hosts in `HOSTERS` and nothing else.
 //!
-//! While `match_domains` is empty this plugin claims nothing — which is the state to assert, not
-//! to work around. The free flow itself is tested in `src/resolver/free/tests.rs`, which drives
-//! it directly and therefore keeps working the moment a verified clone is added.
+//! The free flow itself is tested in `src/resolver/free/tests.rs`, which drives it directly,
+//! independent of which clones the list carries.
 
 use std::sync::Arc;
 
@@ -131,4 +130,18 @@ async fn checking_a_link_is_unsupported() {
         .expect_err("no link check");
     assert_eq!(failure.category, FailureKind::Unsupported);
     assert_eq!(failure.code.as_deref(), Some("link.check_unsupported"));
+}
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27: what that parser
+/// mapped onto a generic XFS link — credentials, a `\`, a dot segment — is not claimed.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    let own = "https://1uploadflix.net/abc123xyz/release.rar";
+    assert!(crate::resolver::matches(own));
+    for link in plugin_common::foreign::around(own)
+        .into_iter()
+        .chain(plugin_common::foreign::mapped(own))
+    {
+        assert!(!crate::resolver::matches(&link), "{link}");
+    }
 }

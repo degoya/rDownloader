@@ -114,3 +114,43 @@ async fn an_unknown_agent_is_not_found() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["code"], "capture.not_found", "{body}");
 }
+
+/// The records of one action on one token, newest first.
+async fn records_of(
+    database: &rd_db::Database,
+    action: rd_core::AuditAction,
+    id: &str,
+) -> Vec<rd_db::AuditRecord> {
+    database
+        .query_audit_records(&rd_db::AuditQuery {
+            action: Some(action),
+            target_id: Some(id.to_owned()),
+            limit: 10,
+            ..rd_db::AuditQuery::default()
+        })
+        .await
+        .expect("audit")
+}
+
+/// Pairing an agent and taking its token back leave one record each, like an API token
+/// (RD-1560-16): a capture token with `capture:server_update` is a way in too.
+#[tokio::test]
+async fn pairing_and_revoking_an_agent_are_audited_once_each() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = auth_harness(directory.path()).await;
+    let (_, id) = pair(&harness.router, "audited laptop").await;
+
+    let created = records_of(&harness.database, rd_core::AuditAction::TokenCreated, &id).await;
+    assert_eq!(created.len(), 1, "{created:?}");
+    assert_eq!(created[0].actor_kind, rd_core::AuditActorKind::Token);
+    assert_eq!(created[0].target_name.as_deref(), Some("audited laptop"));
+    assert_eq!(created[0].details["scopes"], rd_core::CAPTURE_SCOPE);
+
+    let uri = format!("/api/v1/capture/agents/{id}");
+    let (status, body) =
+        common::request_with_bearer(&harness.router, "DELETE", &uri, API_BEARER).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let revoked = records_of(&harness.database, rd_core::AuditAction::TokenRevoked, &id).await;
+    assert_eq!(revoked.len(), 1, "{revoked:?}");
+    assert_eq!(revoked[0].target_name.as_deref(), Some("audited laptop"));
+}

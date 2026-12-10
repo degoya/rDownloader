@@ -116,13 +116,14 @@ impl PowerAdapter for LinuxAdapter {
 
     /// Holds a logind inhibitor for as long as the helper process lives.
     ///
-    /// The helper blocks on a pipe this process owns, so the inhibition ends when the child is
-    /// killed *and* if the service dies without killing it: the pipe closes either way. That is
+    /// The helper blocks on a pipe this process owns, so the inhibition ends when the tree is
+    /// dropped *and* if the service dies without ending it: the pipe closes either way. That is
     /// the reason for the shell loop rather than `sleep infinity`.
     async fn inhibit(&self, display: bool) -> anyhow::Result<Inhibition> {
         anyhow::ensure!(self.inhibit, "systemd-inhibit is not available");
         let what = if display { "sleep:idle" } else { "sleep" };
-        let child = tokio::process::Command::new("systemd-inhibit")
+        let mut command = tokio::process::Command::new("systemd-inhibit");
+        command
             .args([
                 &format!("--what={what}"),
                 "--who=rDownloader",
@@ -134,9 +135,9 @@ impl PowerAdapter for LinuxAdapter {
             ])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .spawn()?;
-        Ok(Inhibition::holding(child))
+            .stderr(std::process::Stdio::null());
+        // The tree takes the shell with the helper when it is dropped (RD-1560-05).
+        let tree = rd_files::ProcessTree::spawn(&mut command)?;
+        Ok(Inhibition::holding(tree))
     }
 }

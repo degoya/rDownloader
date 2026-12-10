@@ -5,17 +5,15 @@
  * page; the list component is unchanged and still saves each folder and the interval itself.
  */
 import { onMounted, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 import { api, responseError } from '@/api/client'
 import type { HotFolder, Settings } from '@/api/types'
 import RoutingHotfolders from '@/components/routing/RoutingHotfolders.vue'
-import SectionHeader from '@/components/SectionHeader.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 import { useFetchState } from '@/composables/useFetchState'
 import { useCategories } from '@/stores/categories'
 
 const settings = defineModel<Settings>({ required: true })
-const { t } = useI18n()
 const hotfolders = ref<HotFolder[]>([])
 const { categories, fetchCategories } = useCategories()
 /** One fetch feeds the list and its category names, so one state describes both (RD-104-07). */
@@ -35,15 +33,7 @@ async function refresh(): Promise<string | null> {
 </script>
 
 <template>
-  <div class="w-full space-y-6">
-    <header>
-      <SectionHeader
-        :eyebrow="t('settings.headers.hotfolders.eyebrow')"
-        :title="t('settings.headers.hotfolders.title')"
-        :description="t('settings.headers.hotfolders.description')"
-        level="page"
-      />
-    </header>
+  <SettingsPage section="hotfolders">
     <RoutingHotfolders v-model="hotfolders" v-model:settings="settings" :categories="categories" :loading="loading" :load-error="loadError" />
-  </div>
+  </SettingsPage>
 </template>

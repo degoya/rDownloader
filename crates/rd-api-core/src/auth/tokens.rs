@@ -5,20 +5,21 @@ use rd_core::AuditChannel;
 
 use super::*;
 
-/// What opening a session produced: the bearer to hand back, and the id to audit under.
+/// What opening a session produced: the `Set-Cookie` value that hands it to the browser, and
+/// the id to audit under.
 ///
 /// The id is returned rather than looked up again because the audit record of a sign-in has
 /// to name the session that sign-in created, and a second lookup by digest would be a second
-/// answer to the same question (RD-110-03).
+/// answer to the same question (RD-110-03). The bearer itself travels only inside the cookie.
 pub struct OpenedSession {
-    pub token: String,
     pub id: rd_core::SessionId,
-    /// How long the browser keeps the cookie: the maximum lifetime at sign-in (RD-130-09).
-    pub max_age_seconds: u64,
+    /// The session cookie, kept by the browser for the maximum lifetime at sign-in
+    /// (RD-130-09).
+    pub cookie: header::HeaderValue,
 }
 
 /// The stored form of a bearer: hex SHA-256, never the value itself.
-pub(crate) fn digest_of(token: &str) -> String {
+pub fn digest_of(token: &str) -> String {
     rd_authn::sha256_hex(token)
 }
 
@@ -31,7 +32,7 @@ pub fn session_digest(headers: &HeaderMap) -> Option<String> {
 ///
 /// Bearer wins, as it did before: a command-line client that sets both should get the one it
 /// chose deliberately rather than a cookie a browser left behind.
-pub(crate) fn session_token(headers: &HeaderMap) -> Option<&str> {
+pub fn session_token(headers: &HeaderMap) -> Option<&str> {
     bearer_token(headers).or_else(|| cookie_token(headers))
 }
 
@@ -314,7 +315,7 @@ pub(super) async fn refusal_reason(state: &AppState, headers: &HeaderMap) -> Str
 ///
 /// The scopes it resolved travel on with the request as [`Granted`], the way `require_session`
 /// hands them to a handler: the summary reads from them whether the agent may control the queue,
-/// and [`require_capture_queue`] whether this request may (RD-1100-06).
+/// and [`require_capture_scope`] whether this request may (RD-1100-06).
 pub async fn require_capture(
     State(state): State<AppState>,
     mut request: Request,
@@ -363,48 +364,32 @@ pub async fn require_capture(
     Ok(next.run(request).await)
 }
 
-/// The tray's queue control (RD-1100-06, RD-1240-07): a capture token that was paired with
-/// `capture:queue`.
+/// The tray's rights beyond intake: a capture token that was paired with `scope` on top of
+/// `capture:*` -- `capture:queue` for queue control (RD-1100-06, RD-1240-07),
+/// `capture:server_update` for installing the service's update (RD-1240-25). Neither stands in
+/// for the other: installing replaces the service's program.
 ///
 /// Runs inside [`require_capture`], which established the token and left its scopes on the
-/// request. A capture token without the right is refused with the `403` the scope policy gives
-/// every other route a credential does not cover, and the scope it lacks, so the agent can tell
-/// "not allowed" from "not paired".
-pub async fn require_capture_queue(request: Request, next: Next) -> Result<Response, ApiError> {
-    let holds = request
-        .extensions()
-        .get::<Granted>()
-        .is_some_and(|granted| granted.holds(rd_core::Scope::CaptureQueue));
-    if !holds {
-        return Err(ApiError::forbidden(
-            "auth.scope_insufficient",
-            "This token does not hold the scope this route requires",
-        )
-        .with_param("scope", rd_core::CAPTURE_QUEUE_SCOPE));
-    }
-    Ok(next.run(request).await)
-}
-
-/// The tray's "Install server update" (RD-1240-25): a capture token that was paired with
-/// `capture:server_update`.
-///
-/// Runs inside [`require_capture`] like [`require_capture_queue`], and refuses the same way, with
-/// the scope it lacks, so the agent can tell "not allowed" from "not paired". Queue control does
-/// not stand in for it: installing replaces the service's program.
-pub async fn require_capture_server_update(
+/// request; the route hands the scope in as the layer's state
+/// (`from_fn_with_state(Scope::CaptureQueue, require_capture_scope)`), one guard for every
+/// right (RD-1560-26). A capture token without the right is refused with the `403` the scope
+/// policy gives every other route a credential does not cover, and the scope it lacks, so the
+/// agent can tell "not allowed" from "not paired".
+pub async fn require_capture_scope(
+    State(scope): State<rd_core::Scope>,
     request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
     let holds = request
         .extensions()
         .get::<Granted>()
-        .is_some_and(|granted| granted.holds(rd_core::Scope::CaptureServerUpdate));
+        .is_some_and(|granted| granted.holds(scope));
     if !holds {
         return Err(ApiError::forbidden(
             "auth.scope_insufficient",
             "This token does not hold the scope this route requires",
         )
-        .with_param("scope", rd_core::CAPTURE_SERVER_UPDATE_SCOPE));
+        .with_param("scope", scope.as_str()));
     }
     Ok(next.run(request).await)
 }

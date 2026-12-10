@@ -35,7 +35,7 @@ use crate::{BlockReason, SchedulerHandle};
 mod outcomes;
 
 pub(crate) use outcomes::index_finished;
-use outcomes::{adopt_after, adopt_before, compare_before, same_content, skip};
+use outcomes::{adopt_after, adopt_before, compare_before, skip};
 
 /// The stored word of the only algorithm the content index keys on.
 pub(crate) const INDEX_ALGORITHM: &str = "sha256";
@@ -256,7 +256,8 @@ pub(crate) async fn after_transfer(
             Ok(ControlFlow::Break(()))
         }
         CollisionPolicy::Compare => {
-            if same_content(part_path, &final_path, computed).await? {
+            // The part's own digest is reused when there is one.
+            if rd_files::same_content(part_path, &final_path, computed).await? {
                 adopt_after(scheduler, file, &final_path, &name, part_path, computed).await?;
                 return Ok(ControlFlow::Break(()));
             }

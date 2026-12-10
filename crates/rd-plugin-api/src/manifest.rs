@@ -32,6 +32,10 @@ struct BundledCapabilities {
 
 #[derive(Deserialize)]
 struct BundledNetHttp {
+    /// Absent in a source that leaves it to `rd-pack plugin package`, which derives it from
+    /// `match_domains` (RD-1560-39); read here only when `match_domains` is empty, and then a
+    /// derivation cannot have happened.
+    #[serde(default)]
     domains: Vec<String>,
 }
 

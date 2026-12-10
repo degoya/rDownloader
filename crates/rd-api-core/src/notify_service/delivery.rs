@@ -3,18 +3,21 @@
 use super::*;
 
 impl NotificationService {
-    /// Works the delivery queue.
-    pub(super) async fn deliver_loop(self) {
-        let mut ticker = tokio::time::interval(SWEEP);
-        loop {
-            tokio::select! {
-                () = self.inner.shutdown.cancelled() => return,
-                _ = ticker.tick() => {
-                    if let Err(error) = self.sweep().await {
-                        tracing::warn!(%error, "notification delivery sweep failed");
-                    }
-                }
-            }
+    /// Works the delivery queue every [`SWEEP`] until the service's stop (RD-1560-08).
+    pub(super) fn start_delivering(&self) {
+        let service = self.clone();
+        crate::background::periodic(
+            "notification_delivery",
+            Duration::ZERO,
+            SWEEP,
+            self.inner.shutdown.clone(),
+            move || service.clone().delivery_round(),
+        );
+    }
+
+    async fn delivery_round(self) {
+        if let Err(error) = self.sweep().await {
+            tracing::warn!(%error, "notification delivery sweep failed");
         }
     }
 

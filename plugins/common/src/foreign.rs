@@ -44,9 +44,56 @@ pub fn around(own: &str) -> Vec<String> {
         .collect()
 }
 
+/// The spellings of `own` a URL parser maps back onto it, which a plugin reading addresses with
+/// [`crate::address::Parts`] refuses instead (RD-1560-27): a `\` for the first `/` of the path,
+/// and a dot segment in front of the path, plain and percent-encoded.
+///
+/// # Panics
+///
+/// When `own` is not an absolute address; it is a test's own constant.
+#[must_use]
+pub fn mapped(own: &str) -> Vec<String> {
+    let (scheme, rest) = own.split_once("://").expect("an absolute address");
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(end);
+    let path = path.strip_prefix('/').unwrap_or(path);
+    vec![
+        format!("{scheme}://{authority}\\{path}"),
+        format!("{scheme}://{authority}/x/../{path}"),
+        format!("{scheme}://{authority}/x/%2E%2E/{path}"),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{FOREIGN_LINKS, around};
+    use super::{FOREIGN_LINKS, around, mapped};
+
+    #[test]
+    fn a_mapped_spelling_reads_as_the_address_to_a_parser() {
+        let own = "https://rapidgator.net/file/abc123/name.rar";
+        let links = mapped(own);
+        assert_eq!(
+            links,
+            vec![
+                "https://rapidgator.net\\file/abc123/name.rar".to_owned(),
+                "https://rapidgator.net/x/../file/abc123/name.rar".to_owned(),
+                "https://rapidgator.net/x/%2E%2E/file/abc123/name.rar".to_owned(),
+            ]
+        );
+        for link in &links {
+            assert_eq!(
+                url::Url::parse(link).map(String::from).as_deref(),
+                Ok(own),
+                "{link}"
+            );
+            assert!(
+                crate::address::Parts::http(link)
+                    .and_then(|parts| parts.segments())
+                    .is_none(),
+                "{link}"
+            );
+        }
+    }
 
     #[test]
     fn the_disguises_keep_everything_but_what_they_disguise() {

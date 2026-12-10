@@ -243,7 +243,7 @@ pub async fn delete_account(
 ) -> Result<Json<crate::dto::MessageResponse>, ApiError> {
     let references = state.database.delete_account(id).await.map_err(|error| {
         store_error(
-            &error,
+            error,
             "account.not_found",
             "Provider account not found",
             StoreErrorKind::InUse,

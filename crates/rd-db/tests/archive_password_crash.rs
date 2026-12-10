@@ -12,14 +12,9 @@ use rd_core::{DownloadPriority, PackageId, failpoint::FailpointGuard};
 use rd_db::{Database, NewPackage, PackageChange};
 use sqlx::{Connection, SqliteConnection};
 
-async fn open(directory: &Path) -> Database {
-    let database = rd_testkit::temp_database(directory).await;
-    database
-        .install_file_vault(directory.join("secrets"))
-        .await
-        .expect("vault");
-    database
-}
+#[path = "database/fixtures.rs"]
+mod fixtures;
+use fixtures::{open, vault_entries};
 
 async fn connect(directory: &Path) -> SqliteConnection {
     let mut connection = SqliteConnection::connect(&format!(
@@ -43,16 +38,6 @@ async fn count(directory: &Path, statement: &'static str) -> i64 {
         .expect("count");
     connection.close().await.expect("close");
     value
-}
-
-/// Encrypted entries in the vault, the master key not counted.
-fn vault_entries(directory: &Path) -> usize {
-    std::fs::read_dir(directory.join("secrets")).map_or(0, |entries| {
-        entries
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".secret"))
-            .count()
-    })
 }
 
 async fn package(database: &Database, directory: &Path, name: &str) -> PackageId {

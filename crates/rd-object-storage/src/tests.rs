@@ -318,13 +318,9 @@ impl Harness {
     /// Leaves the first `bytes` of the object behind as an earlier attempt would, with the
     /// validators that attempt recorded.
     async fn partial(&self, file: &rd_core::DownloadFile, body: &[u8], etag: Option<String>) {
-        let root = rd_files::StorageRoot::create(
-            rd_core::StorageRootId::new(),
-            "download destination".to_owned(),
-            self.destination(),
-        )
-        .await
-        .expect("root");
+        let root = rd_files::StorageRoot::download_destination(self.destination())
+            .await
+            .expect("root");
         tokio::fs::create_dir_all(root.path()).await.expect("dir");
         let part = rd_files::part_path(&root, file.id).await.expect("part");
         tokio::fs::write(&part, body).await.expect("partial");
@@ -332,6 +328,11 @@ impl Harness {
             .prepare_transfer(file.id, Some(body.len() as u64 * 4), etag, None, Vec::new())
             .await
             .expect("validators");
+        // And its checkpoint: a run resumes at the row's progress, never past it (RD-1560-18).
+        self.database
+            .set_download_progress(file.id, body.len() as u64, None)
+            .await
+            .expect("checkpoint");
     }
 }
 

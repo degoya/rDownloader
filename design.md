@@ -604,7 +604,11 @@ prevent columns from shifting during live updates.
   shape is the routing page's since RD-170-15: `UTabs` in `pill` variant, `:unmount-on-hide="false"`
   so every tab's data loads once and the search's anchors exist, the tab's name in the address as
   `?tab=` (none for the first tab, so the plain address stays plain; an unknown name shows the
-  first tab), a push per change so back and forward walk the tabs. A bar wider than its page
+  first tab), a push per change so back and forward walk the tabs. Every settings page, with
+  sub-tabs or without, is drawn by `components/settings/SettingsPage.vue` (RD-1560-36): the
+  header, the one `UTabs` block, 24 px between them, and slots for the header's buttons
+  (`#actions`), a line under the header text (`#intro`) and alerts above the tabs (`#notices`);
+  a page does not write its own tab bar. A bar wider than its page
   scrolls sideways with every tab at its full name (RD-1240-33, the `tabs` entry of
   `web/src/uiTheme.ts`, so every pill bar does it): squeezed to share a phone's width the names
   became "E", "Re…" and "Status & Li…", which tell nobody where a tab leads. A count that should not wait

@@ -7,13 +7,15 @@ use std::{
 };
 
 use anyhow::Result;
-use rd_core::{DownloadId, DownloadState, Failure, FailureKind, PackageId, Timestamp};
+use rd_core::{DownloadId, DownloadState, PackageId, Timestamp};
 use tokio_util::sync::CancellationToken;
 
-use crate::{BlockReason, ExternalRunner, SchedulerHandle, rates, worker};
+use crate::{BlockReason, SchedulerHandle, rates};
 
 #[path = "dispatch_admission.rs"]
 mod admission;
+#[path = "dispatch_attempt.rs"]
+mod attempt;
 #[path = "dispatch_order.rs"]
 mod order;
 #[path = "dispatch_selection.rs"]
@@ -22,9 +24,23 @@ mod selection;
 use admission::{Claim, Slots};
 use selection::Turn;
 
+/// How far a dispatch pass looked (RD-1560-20).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Pass {
+    /// It went through the files that may start; what it found waiting for a host or an
+    /// account is the current answer.
+    Looked,
+    /// Every counted place was taken, so it looked at no file that needs one: a file of a kind
+    /// that runs beside the limit at most. What the last full pass found waiting stands.
+    Full,
+}
+
 impl SchedulerHandle {
     pub(crate) async fn supervise(self) {
         let mut ticker = tokio::time::interval(Duration::from_millis(500));
+        // A round that ran long (a slow probe, a busy database) is not made up for with a burst
+        // of passes back to back; the next one comes on the next whole tick (RD-1560-06).
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut capacity_tick: u64 = 0;
         loop {
             tokio::select! {
@@ -91,9 +107,10 @@ impl SchedulerHandle {
     /// a budget, a hold or post-processing keeps the queue back, and a rate frozen at whatever
     /// it was when the hold began would be worse than one that decays to nothing.
     ///
-    /// Only the files that hold a slot are read, one row each: only those move bytes, and the
-    /// whole table once a second was most of what an idle queue cost (audit 1.9.1, TR-08).
-    async fn supervise_rates(&self) -> Result<()> {
+    /// Only the files that hold a slot are read, state and bytes in one query: only those move
+    /// bytes, and the whole table once a second was most of what an idle queue cost (audit
+    /// 1.9.1, TR-08); a row each was one query per running file (RD-1560-20).
+    pub(crate) async fn supervise_rates(&self) -> Result<()> {
         let running = self
             .active
             .lock()
@@ -102,19 +119,21 @@ impl SchedulerHandle {
             .keys()
             .copied()
             .collect::<Vec<_>>();
-        let mut observations = Vec::with_capacity(running.len());
-        for id in running {
-            let Some(file) = self.database.get_download(id).await? else {
-                continue;
-            };
-            observations.push(rates::RateObservation {
-                id: file.id,
-                committed_bytes: file.committed_bytes.get(),
-                // Only a running transfer moves bytes. Verifying, repairing, extracting and
-                // seeding do not, and neither does anything that is waiting.
-                transferring: file.state == DownloadState::Downloading,
-            });
-        }
+        let observations: Vec<rates::RateObservation> = if running.is_empty() {
+            Vec::new()
+        } else {
+            self.running_figures(&running)
+                .await?
+                .into_iter()
+                .map(|figures| rates::RateObservation {
+                    id: figures.id,
+                    committed_bytes: figures.committed_bytes.get(),
+                    // Only a running transfer moves bytes. Verifying, repairing, extracting and
+                    // seeding do not, and neither does anything that is waiting.
+                    transferring: figures.state == DownloadState::Downloading,
+                })
+                .collect()
+        };
         self.rates.observe(std::time::Instant::now(), &observations);
         Ok(())
     }
@@ -129,22 +148,25 @@ impl SchedulerHandle {
     }
 
     pub(crate) async fn schedule_runnable(&self) -> Result<()> {
-        // Rebuilt by every pass, so a file that was paused, removed or started meanwhile stops
-        // being listed as waiting for its host, and a held queue lists none.
+        // Rebuilt by every pass that looked, so a file that was paused, removed or started
+        // meanwhile stops being listed as waiting for its host, and a held queue lists none.
         let mut host_waits = HashMap::new();
         let result = if self.dispatch_held().await {
             // A held queue holds no file back for its accounts either.
             self.settle_account_waits(HashMap::new());
-            Ok(())
+            Ok(Pass::Looked)
         } else {
             self.dispatch_pass(Timestamp::now(), &mut host_waits).await
         };
-        self.active
-            .lock()
-            .await
-            .host
-            .settle(host_waits, std::time::Instant::now());
-        result
+        let now = std::time::Instant::now();
+        let mut active = self.active.lock().await;
+        if matches!(result, Ok(Pass::Full)) {
+            // Nothing that waits for a host was looked at: the last answer stands.
+            active.host.expire(now);
+        } else {
+            active.host.settle(host_waits, now);
+        }
+        result.map(|_| ())
     }
 
     /// One pass over the startable files in list order as of `now`, the queue not held;
@@ -155,11 +177,14 @@ impl SchedulerHandle {
         &self,
         now: Timestamp,
         host_waits: &mut HashMap<DownloadId, String>,
-    ) -> Result<()> {
+    ) -> Result<Pass> {
         // Rebuilt by every pass like the host waits (RD-1540-01): `account_route.rs`.
         let mut routes = crate::account_route::RoutePass::default();
         let result = self.dispatch_files(now, host_waits, &mut routes).await;
-        self.settle_account_waits(routes.waits);
+        // A full pass routed no file to an account; what the last one found waiting stands.
+        if !matches!(result, Ok(Pass::Full)) {
+            self.settle_account_waits(routes.waits);
+        }
         result
     }
 
@@ -169,18 +194,32 @@ impl SchedulerHandle {
         now: Timestamp,
         host_waits: &mut HashMap<DownloadId, String>,
         routes: &mut crate::account_route::RoutePass,
-    ) -> Result<()> {
+    ) -> Result<Pass> {
         let active_limit = self.active_limit().await;
         // Only the rows that can start, through the state index: an idle queue of finished
         // downloads used to be loaded whole, JSON and all, twice a second (audit 1.9.1, TR-08).
-        let files = self.startable_downloads().await?;
+        // With every counted place taken, only the kinds that run beside the limit, and none at
+        // all when there is no such kind (RD-1560-20).
+        let (files, pass) = match self.beside_a_full_limit(active_limit).await {
+            None => (self.startable_downloads().await?, Pass::Looked),
+            Some(kinds) if kinds.is_empty() => return Ok(Pass::Full),
+            Some(kinds) => (self.startable_beside_the_limit(&kinds).await?, Pass::Full),
+        };
         if !files
             .iter()
             .any(|file| selection::turn(file, now) == Turn::Offered)
         {
-            return Ok(());
+            return Ok(pass);
         }
-        let packages = self.database.list_packages().await?;
+        // The packages of these rows only, in one narrow read: every package, finished ones and
+        // their JSON included, and then every category used to be read here (RD-1560-20).
+        let package_ids: Vec<PackageId> = files
+            .iter()
+            .map(|file| file.package_id)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let packages = self.package_gates(&package_ids).await?;
         // A package whose "not before" lies ahead keeps its waiting files out of this pass; once
         // the moment has passed it holds nothing (RD-1240-14).
         let not_due: HashSet<PackageId> = packages
@@ -190,7 +229,7 @@ impl SchedulerHandle {
             .collect();
         // A package held by its download window or by the schedule's pause keeps its waiting
         // files out of this pass as well (RD-1240-30).
-        let gate = self.download_gate(&packages, now).await?;
+        let gate = self.download_gate(&packages, now).await;
         let destinations = crate::capacity::destinations_of(&packages);
         // A mirror group's members, read once per package and pass: the check below needs a
         // file's siblings in every state, not only the startable ones.
@@ -264,7 +303,7 @@ impl SchedulerHandle {
                 )
                 .await
             {
-                Claim::ShuttingDown => return Ok(()),
+                Claim::ShuttingDown => return Ok(pass),
                 Claim::Refused => continue,
                 Claim::HostBusy(host) => {
                     host_waits.insert(file.id, host);
@@ -283,7 +322,7 @@ impl SchedulerHandle {
                 scheduler.run_file(file, cancellation, runner).await;
             });
         }
-        Ok(())
+        Ok(pass)
     }
 
     /// Whether the queue holds back new starts this pass.
@@ -346,132 +385,5 @@ impl SchedulerHandle {
                 tracing::warn!(%error, download = %file.id, "could not block a disabled kind");
             }
         }
-    }
-
-    /// The rows a dispatch pass may start, read through the state index.
-    async fn startable_downloads(&self) -> Result<Vec<rd_core::DownloadFile>> {
-        #[cfg(test)]
-        self.queue_reads.fetch_add(1, Ordering::AcqRel);
-        self.database.startable_downloads().await
-    }
-
-    /// One attempt on `file` and everything that has to follow it, whatever the attempt did.
-    ///
-    /// The attempt runs in a task of its own, so a panic in a worker or a runner ends that task
-    /// and nothing else: the slot below is given back and the row is recorded as a failed
-    /// attempt, where it used to keep its place in `active` and sit in `Downloading` until the
-    /// next start (audit 1.9.1, TR-05).
-    async fn run_file(
-        &self,
-        file: rd_core::DownloadFile,
-        cancellation: CancellationToken,
-        runner: Option<Arc<dyn ExternalRunner>>,
-    ) {
-        let attempt = {
-            let scheduler = self.clone();
-            let file = file.clone();
-            tokio::spawn(async move { scheduler.attempt(&file, cancellation, runner).await })
-        };
-        let (result, panicked) = match attempt.await {
-            Ok(result) => (result, false),
-            Err(error) => (
-                Err(anyhow::anyhow!(
-                    "the download attempt ended abnormally: {error}"
-                )),
-                true,
-            ),
-        };
-        if let Err(error) = &result {
-            // With its causes: the top line of a request error is "error sending request",
-            // and what went wrong sits further down (audit 1.9.1, TR-12).
-            let message = format!("{error:#}");
-            tracing::warn!(download_id = %file.id, error = %message, "download attempt failed");
-            if let Ok(Some(current)) = self.database.get_download(file.id).await
-                && (current.state.is_working()
-                    || (panicked
-                    // A panic before the first transition left the row startable; without a
-                    // recorded attempt the next pass would run into the same panic at once.
-                    && matches!(
-                        current.state,
-                        DownloadState::Queued | DownloadState::RetryWait
-                    )))
-            {
-                let failure = crate::failures::unreadable_secret(error).unwrap_or_else(|| {
-                    Failure::new(
-                        FailureKind::Transient {
-                            retry_after_seconds: None,
-                        },
-                        message,
-                    )
-                });
-                // The same way as a failure the runner reported: a mirror group hands its turn
-                // on once the attempts are spent, where `record_failure` alone left the waiting
-                // members `Skipped` until the next start (re-audit 1.9.1, RA-TR-01) — a missing
-                // `yt-dlp` is an `Err`, not a `RunOutcome::Failed`.
-                if let Err(error) = crate::failures::record_error(self, &current, failure).await {
-                    // The token is dropped just below either way, so a lost write leaves the
-                    // row in `Downloading`/`Resolving` with nothing running behind it, and
-                    // `schedule_runnable` only ever looks at `Queued`/`RetryWait`. The entry
-                    // is then dead until the next `recover_interrupted`; say so.
-                    tracing::warn!(
-                        %error,
-                        download_id = %file.id,
-                        "could not record the failure of a crashed attempt"
-                    );
-                }
-            }
-        }
-        {
-            let mut active = self.active.lock().await;
-            active.tokens.remove(&file.id);
-            active.reasons.remove(&file.id);
-            active.exempt.remove(&file.id);
-            active.pooled.remove(&file.id);
-            active.host.finished(&file.id);
-        }
-        // A category change that had to leave this file behind can carry on now that it is no
-        // longer running; the last file of the package sweeps the former directory. Cheap and
-        // silent when the package has no outstanding move, which is the normal case.
-        if let Err(error) = self.relocate_package(file.package_id).await {
-            tracing::warn!(
-                package_id = %file.package_id,
-                %error,
-                "outstanding category move was not completed"
-            );
-        }
-    }
-
-    /// The attempt itself: the external runner, or the built-in HTTP worker.
-    async fn attempt(
-        &self,
-        file: &rd_core::DownloadFile,
-        cancellation: CancellationToken,
-        runner: Option<Arc<dyn ExternalRunner>>,
-    ) -> Result<()> {
-        // The trace every attempt on this download belongs to (RD-110-03).
-        //
-        // Derived from the download id rather than inherited from whoever enqueued it: queued
-        // work outlives the request that queued it — this runs minutes later, in another
-        // task, possibly after a restart — so there is no request context left to inherit.
-        // Deriving means the resolver call, the transfer and post-processing all land in one
-        // trace for download `42` without a single function growing a parameter, because
-        // `rd_diagnostics` copies an open span's `trace_id` onto everything inside it.
-        let trace = rd_core::TraceContext::for_job("download", &file.id.to_string());
-        let span = tracing::info_span!(
-            "download.run",
-            trace_id = %trace.trace_id_hex(),
-            download_id = %file.id,
-            kind = ?file.kind,
-        );
-        tracing::Instrument::instrument(
-            async {
-                match runner {
-                    Some(runner) => self.run_external(runner, file, cancellation).await,
-                    None => worker::run(self, file, cancellation).await,
-                }
-            },
-            span,
-        )
-        .await
     }
 }

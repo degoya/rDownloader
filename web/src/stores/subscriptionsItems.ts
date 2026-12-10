@@ -2,6 +2,7 @@ import { ref } from 'vue'
 
 import { api, errorMessage, responseError } from '@/api/client'
 import type { SubscriptionItem, SubscriptionItemPage, SubscriptionReviewSummary } from '@/api/types'
+import { type LatestTicket, useLatestTicket } from '@/composables/useLatestFetch'
 
 import { mergeUnderHand } from './heldHits'
 import {
@@ -48,8 +49,7 @@ export function useSubscriptionItems() {
    * Two reads of the same list can be in flight at once — one from a click, one from the event
    * stream — and without this the last answer to arrive won, even when it was the older read.
    */
-  const latestItemRequest = new Map<string, number>()
-  let itemRequestSeq = 0
+  const itemTickets = new Map<string, LatestTicket>()
   /** The subscriptions whose carousel is reading its next page (`loadMoreItems`). */
   const moreInFlight = new Set<string>()
   /**
@@ -73,7 +73,7 @@ export function useSubscriptionItems() {
   /** The pending count per subscription as the summary last reported it; `null` before the first read. */
   let reportedPending: Map<string, number> | null = null
   /** The newest summary request, so an older answer cannot move the counts backwards. */
-  let latestSummaryRequest = 0
+  const summaryTicket = useLatestTicket()
   /**
    * True once a view has asked for the review summary, which is what makes the counts worth
    * re-reading on an event.
@@ -147,8 +147,9 @@ export function useSubscriptionItems() {
     const safePages = Math.max(1, pages)
     wantedItems.set(id, { state, page: safePage, pages: safePages })
     itemReadGeneration.set(id, changeGeneration)
-    const token = ++itemRequestSeq
-    latestItemRequest.set(id, token)
+    const tickets = itemTickets.get(id) ?? useLatestTicket()
+    itemTickets.set(id, tickets)
+    const newest = tickets.begin()
     const offset = (safePage - 1) * ITEM_PAGE_SIZE
     const wanted = safePages * ITEM_PAGE_SIZE
     const collected: SubscriptionItem[] = []
@@ -169,7 +170,7 @@ export function useSubscriptionItems() {
       }).catch(() => null)
       // A newer read of the same list went out while this one was on its way; that one owns the
       // outcome, error included, and this answer is by definition the older state.
-      if (latestItemRequest.get(id) !== token) return null
+      if (!newest()) return null
       if (!response?.data) {
         // Untranslated browser prose has no place on screen, so a rejection becomes the generic
         // failure; what matters is that the group says it could not read rather than showing none.
@@ -375,10 +376,10 @@ export function useSubscriptionItems() {
   async function loadReviewSummary(): Promise<string | null> {
     reviewSummaryWanted = true
     const generation = changeGeneration
-    const token = ++latestSummaryRequest
+    const newest = summaryTicket.begin()
     const response = await api.GET('/api/v1/subscriptions/review-summary')
     // A newer read went out while this one was on its way; its answer is the older state.
-    if (latestSummaryRequest !== token) return null
+    if (!newest()) return null
     if (!response.data) return responseError(response)
     reviewSummary.value = response.data
     noteReportedPending(generation)

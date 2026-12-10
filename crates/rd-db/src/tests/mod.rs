@@ -13,6 +13,7 @@ mod category_name_target;
 mod collector;
 mod collector_hand_over;
 mod diagnostics;
+mod dispatch_reads;
 mod download_batches;
 mod download_figures;
 mod downloads;
@@ -49,6 +50,27 @@ pub(crate) async fn temp_database(directory: &std::path::Path) -> Database {
     Database::open(directory.join(DATABASE_FILE))
         .await
         .expect("open the test database")
+}
+
+/// A download window open every night from 22:00 to 06:00.
+pub(crate) fn nightly(ignore_schedule_pause: bool) -> rd_core::DownloadWindow {
+    rd_core::DownloadWindow {
+        windows: vec![rd_core::WeeklyWindow {
+            days: 0b0111_1111,
+            start_minute: 22 * 60,
+            end_minute: 6 * 60,
+        }],
+        ignore_schedule_pause,
+    }
+}
+
+/// The row of `id` as the database holds it now.
+async fn state_of(database: &Database, id: rd_core::DownloadId) -> rd_core::DownloadFile {
+    database
+        .get_download(id)
+        .await
+        .expect("row")
+        .expect("row exists")
 }
 
 /// Default selection for tests that only care about proxy/account precedence.

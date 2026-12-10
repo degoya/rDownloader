@@ -3,7 +3,8 @@
 # scripts/release-candidate-run.sh against a stub `gh` that applies the script's own --jq to
 # fixture answers (RD-1520-08): the newest green run of release-candidate.yml on exactly the
 # tag's commit with all five archives is taken; a run on another commit, a red run, a run with an
-# expired or missing archive and an API that fails are no candidate, and release.yml builds. Also:
+# expired or missing archive, a trial of the release profile (RD-1560-30) and an API that fails
+# are no candidate, and release.yml builds. Also:
 # its archive list is release-binaries.yml's matrix, the release and the candidate both build with
 # release-binaries.yml, and no workflow starts on a push of a `ci/` branch, whose candidate commit
 # carries no `[skip ci]`.
@@ -90,6 +91,17 @@ rm -f "$FAKE/runs.json"
 pick
 expect_status "a run list that fails" 0
 expect_output "builds as before" "the runs of release-candidate.yml could not be read"
+
+# A trial of the release profile (RD-1560-30) is passed over, though green and complete.
+trial() { printf '{"id":%s,"head_sha":"%s","conclusion":"success","display_title":"Release candidate (trial, codegen-units 16)"}' "$1" "$2"; }
+runs "$(trial 60 "$SHA")" "$(run 59 "$SHA" success)"
+artifacts 60
+artifacts 59
+pick
+expect_output "a trial run is no candidate; the run before it is" "run-id=59"
+runs "$(trial 60 "$SHA")"
+pick
+expect_output "a trial alone: none" "no green release-candidate.yml run on aaaaaaaaaaaa"
 
 run_status "$ROOT/scripts/release-candidate-run.sh" degoya/rDownloader v1.2.3
 expect_status "a tag instead of a commit" 2

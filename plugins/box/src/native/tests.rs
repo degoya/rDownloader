@@ -11,6 +11,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use rd_plugin_api::test_support::revised_client as client;
 use rd_plugin_api::{
     ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest, Resolver, ResolverHost,
 };
@@ -151,14 +152,6 @@ impl ResolverHost for MockBox {
 
 fn resolver(host: Arc<MockBox>) -> BoxResolver {
     BoxResolver::new(host)
-}
-
-fn client(account: AccountId) -> ClientIdentity {
-    ClientIdentity {
-        account_id: Some(account),
-        proxy_profile_id: None,
-        tls_revision: 7,
-    }
 }
 
 async fn resolve(

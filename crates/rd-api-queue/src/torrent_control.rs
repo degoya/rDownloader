@@ -312,7 +312,7 @@ pub async fn resolve_candidate_torrent(
         state.database.get_candidate(id).await?.ok_or_else(|| {
             ApiError::not_found("collector.candidate_not_found", "Link not found")
         })?;
-    match rd_api_core::torrent_candidate::resolve_torrent_candidate(&state, &candidate).await {
+    match crate::torrent_candidate::resolve_torrent_candidate(&state, &candidate).await {
         Ok(metadata) => {
             stored.metadata_state = TorrentMetadataState::Ready;
             stored.metadata_error = None;

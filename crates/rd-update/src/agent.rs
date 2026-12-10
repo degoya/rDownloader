@@ -23,7 +23,8 @@ use crate::{InstallKind, UpdateAction, install_kind, manifest::Channel};
 pub mod apply;
 pub mod report;
 
-/// The agent's executable, as every release names it.
+/// The agent's executable, as every release names it. Only the tests ask for it (RD-1560-33).
+#[cfg(test)]
 #[must_use]
 pub fn agent_executable() -> &'static str {
     if cfg!(windows) {

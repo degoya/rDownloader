@@ -8,8 +8,8 @@
 //! cleared; the captcha scan starts at the form; the countdown is `dk2CountdownNum`; and the
 //! direct link may sit on the CDN. See `crate::page`'s module doc for the full IMPL-VERIFY record.
 
+use plugin_common::address::Parts;
 use plugin_common::{Failure, PluginHost, ResolveInput, Resolved};
-use url::Url;
 use xfs_common::free::FreeFlow;
 
 use super::api::{FREE, SITE};
@@ -37,7 +37,7 @@ const FLOW: FreeFlow = FreeFlow {
 pub(super) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
-    parsed: &Url,
+    parsed: &Parts<'_>,
     code: &str,
 ) -> Result<Resolved, Failure> {
     FLOW.resolve(host, &request.url, parsed, code).await

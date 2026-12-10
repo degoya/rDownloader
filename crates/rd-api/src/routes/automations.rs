@@ -6,7 +6,7 @@ use axum::{
 };
 use utoipa::OpenApi;
 
-use crate::{AppState, automation_handlers, automation_input};
+use crate::{AppState, automation_handlers, automation_input, container_upload::upload_limit};
 
 /// Session-authenticated routes of this area.
 pub(crate) fn routes() -> Router<AppState> {
@@ -29,7 +29,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/automations/import",
-            post(crate::area_backup::import_automations),
+            post(crate::area_backup::import_automations).layer(upload_limit()),
         )
         .route(
             "/api/v1/automations/dry-run",

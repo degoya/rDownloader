@@ -60,32 +60,9 @@ pub fn plain(value: &str) -> String {
     out
 }
 
-/// Escapes a Rust string into a JSON string body.
-#[must_use]
-pub fn escape(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 8);
-    for character in value.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            control if control.is_control() => {
-                out.push_str(&format!("\\u{:04x}", control as u32));
-            }
-            other => out.push(other),
-        }
-    }
-    out
-}
-
-fn truncate(value: &str, limit: usize) -> String {
-    if value.chars().count() <= limit {
-        return value.to_owned();
-    }
-    value.chars().take(limit).collect()
-}
+/// Escapes a Rust string into a JSON string body: the escaper every plugin shares.
+pub use plugin_guest_notifier::text::escape;
+use plugin_guest_notifier::text::truncate_chars as truncate;
 
 #[cfg(test)]
 mod tests {

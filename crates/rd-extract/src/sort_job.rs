@@ -255,7 +255,11 @@ async fn place(
             rd_files::move_file(from, &target).await?;
             Ok(Placed::Replaced)
         }
-        CollisionPolicy::Compare if existing.is_file() && same_content(from, &target).await => {
+        // A file that cannot be read is this file's error, reported with the sort's others, and
+        // it stays in the package (RD-1560-32: it used to count as "different").
+        CollisionPolicy::Compare
+            if existing.is_file() && rd_files::same_content(from, &target, None).await? =>
+        {
             tokio::fs::remove_file(from).await?;
             Ok(Placed::Identical)
         }
@@ -264,25 +268,6 @@ async fn place(
             rd_files::move_file(from, &free).await?;
             Ok(Placed::Moved)
         }
-    }
-}
-
-/// Same size and the same SHA-256; a file that cannot be read is not the same.
-async fn same_content(left: &Path, right: &Path) -> bool {
-    let sizes = (
-        tokio::fs::metadata(left).await.map(|meta| meta.len()),
-        tokio::fs::metadata(right).await.map(|meta| meta.len()),
-    );
-    if !matches!(sizes, (Ok(a), Ok(b)) if a == b) {
-        return false;
-    }
-    let algorithm = rd_core::ChecksumAlgorithm::Sha256;
-    match (
-        rd_files::compute_checksum(left, algorithm).await,
-        rd_files::compute_checksum(right, algorithm).await,
-    ) {
-        (Ok(a), Ok(b)) => a.value == b.value,
-        _ => false,
     }
 }
 

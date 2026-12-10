@@ -15,7 +15,7 @@ use crate::{PluginManifest, SettingManifest, runtime::PluginStoreState};
 
 /// A compiled notification destination.
 pub struct NotifierPlugin {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: notifier::NotifierPluginPre<PluginStoreState>,
 }
 
@@ -91,7 +91,6 @@ impl NotifierPlugin {
         );
         store.data_mut().destination_settings =
             resolve_settings(self.declared_settings(), message.settings);
-        let instance = self.pre.instantiate_async(&mut store).await?;
         // Everything but the destination is text the plugin will copy into its request, and
         // much of it was written by somebody else — a release name from a feed. The host would
         // expand a vault marker inside it like one the plugin wrote, so its braces are made
@@ -109,9 +108,18 @@ impl NotifierPlugin {
             // Its last segments are a package name, so foreign like the title (RD-1250-01).
             package_path: message.package_path.map(foreign),
         };
-        instance
-            .rdownloader_plugin_notifier()
-            .call_deliver(&mut store, &message)
+        self.runtime
+            .invoke(
+                "deliver",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_notifier()
+                        .call_deliver(store, &message)
+                        .await
+                },
+            )
             .await?
             .map_err(|failure| anyhow::Error::new(crate::component::from_wit_failure(failure)))
     }

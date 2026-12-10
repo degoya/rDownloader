@@ -7,8 +7,8 @@ use axum::{
 use utoipa::OpenApi;
 
 use crate::{
-    AppState, indexer_handlers, indexer_search, stream_handlers, stream_schedule_handlers,
-    subscription_handlers,
+    AppState, container_upload::upload_limit, indexer_handlers, indexer_search, stream_handlers,
+    stream_schedule_handlers, subscription_handlers,
 };
 
 /// Session-authenticated routes of this area.
@@ -75,7 +75,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/subscriptions/import",
-            post(crate::area_backup::import_subscriptions),
+            post(crate::area_backup::import_subscriptions).layer(upload_limit()),
         )
         .route(
             "/api/v1/streams/export",
@@ -83,7 +83,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/streams/import",
-            post(crate::area_backup::import_streams),
+            post(crate::area_backup::import_streams).layer(upload_limit()),
         )
         .route(
             "/api/v1/subscriptions/{id}/poll",

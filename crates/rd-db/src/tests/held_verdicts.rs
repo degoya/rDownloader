@@ -2,7 +2,7 @@
 
 use rd_core::{ImportMode, IngressSource};
 
-use super::nzb_file;
+use super::{nzb_file, state_of};
 use crate::{Database, NewNzbImport};
 
 /// Two obfuscated rows of one package, ready for a verdict to be held open on the first.
@@ -78,14 +78,6 @@ fn row_of(rows: &[rd_core::DownloadFile], name: &str) -> rd_core::DownloadFile {
         .find(|file| file.file_name == name)
         .cloned()
         .unwrap_or_else(|| panic!("no row for {name}"))
-}
-
-async fn state_of(database: &Database, id: rd_core::DownloadId) -> rd_core::DownloadFile {
-    database
-        .get_download(id)
-        .await
-        .expect("row")
-        .expect("row exists")
 }
 
 /// RD-108-24: the verdict waits for the set and then sends the file to repair.

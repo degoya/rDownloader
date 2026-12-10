@@ -10,7 +10,7 @@ use anyhow::Result;
 use rd_core::{CandidateId, EventEnvelope, EventKind, RemoteJobId};
 use sqlx::{Connection, SqliteConnection};
 
-use crate::{Database, collector_store, commands::CollectorCommand, writer};
+use crate::{Database, collector_store, commands::CollectorIntakeCommand, writer};
 
 /// What becomes of the links that reached a provider; the setting decides, never the request.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -95,7 +95,7 @@ impl Database {
             }
         }
         let changed = writer::request(&self.writer, |reply| {
-            CollectorCommand::SettleHandedOverCandidates {
+            CollectorIntakeCommand::SettleHandedOverCandidates {
                 handed,
                 links,
                 reply,

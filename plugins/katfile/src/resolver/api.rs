@@ -40,16 +40,24 @@ pub(crate) const MATCH_HOSTS: &[&str] = &[
 /// KatFile's main domain has moved five times in a year, and a link on yesterday's alias has to
 /// be browsed on today's.
 pub(crate) fn canonicalize_host(url: &str) -> String {
-    let Ok(mut parsed) = url::Url::parse(url) else {
+    let Some(parts) = plugin_common::address::Parts::http(url) else {
         return url.to_owned();
     };
-    if parsed
-        .host_str()
-        .is_some_and(|host| MATCH_HOSTS.contains(&host))
+    if !MATCH_HOSTS
+        .iter()
+        .any(|host| host.eq_ignore_ascii_case(parts.host))
     {
-        let _ = parsed.set_host(Some(PRIMARY_DOMAIN));
+        return url.to_owned();
     }
-    parsed.to_string()
+    // Without credentials the host is the first thing after `://`: it is replaced where it
+    // stands, and the port, the path and the query stay as written.
+    let Some((scheme, rest)) = url.trim().split_once("://") else {
+        return url.to_owned();
+    };
+    match rest.get(parts.host.len()..) {
+        Some(after) => format!("{scheme}://{PRIMARY_DOMAIN}{after}"),
+        None => url.to_owned(),
+    }
 }
 
 pub(crate) use xfs_common::glue::{coded, is_html, range_probe};
@@ -64,7 +72,7 @@ pub(crate) fn api_request(path: &str, extra: &[(&str, String)]) -> HttpRequest {
     request
 }
 
-pub(crate) fn file_code(url: &url::Url) -> Option<&str> {
+pub(crate) fn file_code<'a>(url: &plugin_common::address::Parts<'a>) -> Option<&'a str> {
     xfs_common::api::file_code(url, MATCH_HOSTS)
 }
 
@@ -104,6 +112,6 @@ pub(crate) const SITE: xfs_common::site::ApiSite = xfs_common::site::ApiSite {
     file_unavailable: messages::FILE_UNAVAILABLE,
 };
 
-pub(crate) fn invalid_url(error: &url::ParseError) -> Failure {
+pub(crate) fn invalid_url(error: &plugin_common::address::NotAnAddress) -> Failure {
     plugin_common::failure::invalid_url(messages::INVALID_URL, error).into()
 }

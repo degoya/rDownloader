@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.55.0"
+    "version": "1.56.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -1482,7 +1482,7 @@
           "api-tokens"
         ],
         "summary": "Sets or clears an existing token's call limit per minute (RD-1200-04), keeping its bearer\nvalue and its areas.",
-        "description": "Only a token the API token list shows, as for re-scoping, and recorded with both sides of\nthe change: lifting a limit is the kind of change the audit log is asked about afterwards.",
+        "description": "Only a token the API token list shows, as for re-scoping, and recorded with both sides of\nthe change: lifting a limit is the kind of change the audit log is asked about afterwards.\nA token caller may tighten a limit but never loosen one, its own included; that takes a\nsession (`ceiling::may_change_limit`, RD-1560-02).",
         "operationId": "update_api_token_limits",
         "parameters": [
           {
@@ -1529,7 +1529,14 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found",
@@ -7231,7 +7238,7 @@
         "tags": [
           "capture"
         ],
-        "summary": "The agent's poll: what it is set to.",
+        "summary": "What the agent is set to. The agent of RD-1560-23 on reads it from the capture summary; this\nroute stays for the agents before it, and for a client of its own.",
         "description": "It carries the agent's own update report on the way in and the service's update channel on\nthe way out (RD-1210-03, `rd_update::agent::report`): an agent installed without the service\nreads the channel the service reads, and the update status shows what the agent offers itself.",
         "operationId": "read_capture_agent_settings",
         "responses": {
@@ -7389,7 +7396,7 @@
         "tags": [
           "capture"
         ],
-        "summary": "A capture batch with `enqueue` needs `capture:queue` as well (RD-1540-04): queueing is what\nthat right grants the tray's \"Add all from LinkGrabber\", and a hand-over that queues by itself\nis the same act. Refused before anything is stored, with the code and the scope\n`require_capture_queue` names.",
+        "summary": "A capture batch with `enqueue` needs `capture:queue` as well (RD-1540-04): queueing is what\nthat right grants the tray's \"Add all from LinkGrabber\", and a hand-over that queues by itself\nis the same act. Refused before anything is stored, with the code and the scope\n`require_capture_scope` names.",
         "operationId": "capture_intake",
         "requestBody": {
           "content": {
@@ -9107,11 +9114,19 @@
           "capture"
         ],
         "summary": "Figures the tray needs to say whether anything is running.",
-        "description": "Same reasoning as the capture event stream (`event_stream::capture_events`): a capture token\nis a narrow credential, so this answers with counts and byte totals and nothing that names a\nfile, a folder or an account.",
+        "description": "Same reasoning as the capture event stream (`event_stream::capture_events`): a capture token\nis a narrow credential, so this answers with counts and byte totals and nothing that names a\nfile, a folder or an account.\n\nIt is the agent's one poll (RD-1560-23): it answers with the agent's settings as well, and like\nthe settings poll before it carries the agent's update report on the way in and the service's\nupdate channel on the way out (RD-1210-03, `rd_update::agent::report`).",
         "operationId": "capture_summary",
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "x-rdownloader-update-channel": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The service's update channel, stable or beta"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -23013,7 +23028,7 @@
             }
           },
           "400": {
-            "description": "Nothing selected or nothing exportable, too many links, a file over 48 MiB, a passphrase too short, or a passphrase for a crawljob",
+            "description": "Nothing selected or nothing exportable, more than 500 package or download ids, too many links, a file over 48 MiB, a passphrase too short, or a passphrase for a crawljob",
             "content": {
               "application/json": {
                 "schema": {
@@ -37386,7 +37401,8 @@
           "remote_credential_changed",
           "site_rules_cleared",
           "system_cleanup",
-          "mcp_code"
+          "mcp_code",
+          "session_revoked"
         ]
       },
       "AuditActorKind": {
@@ -41981,13 +41997,18 @@
           "bytes_per_second",
           "paused",
           "queue_control",
-          "traffic_held_accounts"
+          "traffic_held_accounts",
+          "agent_settings"
         ],
         "properties": {
           "active": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "agent_settings": {
+            "$ref": "#/components/schemas/CaptureAgentSettings",
+            "description": "What the agent is set to (`GET /api/v1/capture/agent-settings` answers the same): the\nclipboard pause, the shortcuts and the game mode. Here so the agent's one poll every five\nseconds is this one, not this and a second for its settings (RD-1560-23)."
           },
           "bytes_per_second": {
             "type": "integer",
@@ -54406,7 +54427,8 @@
             "format": "date-time"
           },
           "state": {
-            "$ref": "#/components/schemas/PowerState"
+            "$ref": "#/components/schemas/PowerState",
+            "description": "The battery and metered context as last read, at most [`STATE_REFRESH`] old; both\n`null` while neither pause setting is on, because nothing reads it then."
           }
         }
       },
@@ -56053,21 +56075,14 @@
       },
       "ReplayBlockReason": {
         "type": "string",
-        "description": "Why a captured request cannot be replayed.\n\nEvery variant has a translated explanation in the web UI: a capture that cannot be\nreproduced must say why, not disappear.",
+        "description": "Why a captured request cannot be replayed.\n\nEvery variant has a translated explanation in the web UI: a capture that cannot be\nreproduced must say why, not disappear. Every variant also has a place in the service that\nproduces it (RD-1560-33): a reason nothing sets is a translation nobody reads.",
         "enum": [
-          "method_unsupported",
           "body_too_large",
           "file_upload",
           "multipart_unsupported",
           "content_type_unsupported",
-          "streamed_body",
-          "body_missing",
           "expired",
-          "origin_not_approved",
-          "refresh_unavailable",
-          "consent_revoked",
-          "contract_downgrade",
-          "post_resume_unsupported"
+          "refresh_unavailable"
         ]
       },
       "ReplayBodyKind": {

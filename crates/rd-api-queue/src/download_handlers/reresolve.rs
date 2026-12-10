@@ -101,6 +101,9 @@ async fn selected(
     state: &AppState,
     request: ReresolveRequest,
 ) -> Result<Vec<DownloadId>, ApiError> {
+    // Before the reads, not only after them: a package is two reads, and an unbounded list of
+    // them ran them all before the answer was a refusal (RD-1560-22).
+    validate_bulk(request.ids.len() + request.package_ids.len())?;
     let mut ids = request.ids;
     for package_id in request.package_ids {
         if state.database.get_package(package_id).await?.is_none() {

@@ -21,10 +21,10 @@ mod automation_schedule;
 pub mod automation_service;
 #[cfg(test)]
 mod automation_test_support;
+pub mod background;
 pub mod browser_session;
 pub mod build_info;
 pub mod capture_agents;
-pub mod capture_sanitize;
 pub mod client;
 pub mod collector_exclusions;
 pub mod collector_intake;
@@ -73,12 +73,9 @@ pub mod single_read;
 pub mod step_up;
 pub mod storage_capacity;
 pub mod stream_monitor;
-pub mod stream_standing;
 pub mod subscription_hosts;
 pub mod subscription_service;
-pub mod torrent_candidate;
 pub mod torrent_intake;
-pub mod trace_context;
 pub mod update_service;
 pub mod web_push;
 

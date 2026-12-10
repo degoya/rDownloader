@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, guest_client, guest_request};
 use rd_plugin_api::{
     CheckRequest, ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest,
     ResolvedHeader, Resolver, ResolverHost,
@@ -72,19 +72,8 @@ fn resolver(host: &Arc<MockHost>) -> PixeldrainResolver {
     PixeldrainResolver::new(Arc::clone(host) as Arc<dyn ResolverHost>)
 }
 
-fn client() -> ClientIdentity {
-    ClientIdentity {
-        account_id: None,
-        proxy_profile_id: None,
-        tls_revision: 0,
-    }
-}
-
 fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: FILE_URL.parse().expect("URL"),
-        client: client(),
-    }
+    guest_request(FILE_URL)
 }
 
 #[tokio::test]
@@ -253,7 +242,7 @@ async fn an_address_this_plugin_does_not_serve_is_walked_past() {
     let failure = resolver(&host)
         .resolve(ResolveRequest {
             url: "https://pixeldrain.com/l/Ab3xY9Zq".parse().expect("URL"),
-            client: client(),
+            client: guest_client(),
         })
         .await
         .expect_err("refused");
@@ -302,7 +291,7 @@ async fn a_link_check_reads_the_metadata_and_collapses_availability_deliberately
                 // Not this plugin's address: unknown, and the batch carries on.
                 "https://example.invalid/f/abc".parse().expect("URL"),
             ],
-            client: client(),
+            client: guest_client(),
         })
         .await
         .expect("checks");

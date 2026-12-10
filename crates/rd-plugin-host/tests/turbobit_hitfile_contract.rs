@@ -81,16 +81,16 @@ impl Brand {
     }
 
     fn component(&self, host: Arc<dyn ResolverHost>) -> Arc<dyn Resolver> {
-        let manifest: PluginManifest = toml::from_str(
-            &std::fs::read_to_string(
-                root()
-                    .join("plugins")
-                    .join(self.directory)
-                    .join("manifest.toml"),
-            )
-            .expect("manifest"),
+        let text = std::fs::read_to_string(
+            root()
+                .join("plugins")
+                .join(self.directory)
+                .join("manifest.toml"),
         )
-        .expect("parse manifest");
+        .expect("manifest");
+        // As packaged: a source may leave its domains to the packager (RD-1560-39).
+        let text = rd_plugin_host::complete_manifest(&text, None, None).expect("complete");
+        let manifest: PluginManifest = toml::from_str(&text).expect("parse manifest");
         let component = rd_plugin_host::artifact::component(self.package);
         Arc::new(ComponentResolver::new(manifest, &component, host).expect("component loads"))
     }

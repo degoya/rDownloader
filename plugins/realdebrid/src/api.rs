@@ -36,7 +36,6 @@ use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 pub(crate) use realdebrid_common::ErrorEnvelope;
 use realdebrid_common::Words;
 use serde::Deserialize;
-use url::form_urlencoded;
 
 use crate::messages;
 
@@ -64,18 +63,15 @@ pub(crate) fn matches(scheme: &str) -> bool {
 
 /// `application/x-www-form-urlencoded` body for `POST /unrestrict/link`.
 pub(crate) fn link_body(link: &str) -> Vec<u8> {
-    let mut serializer = form_urlencoded::Serializer::new(String::new());
-    serializer.append_pair("link", link);
-    serializer.finish().into_bytes()
+    plugin_common::encode::form([("link", link)]).into_bytes()
 }
 
 /// Validates the raw address `unrestrict/link`'s `download` field carries. Shared so a
 /// malformed URL from the API produces the exact same `realdebrid.invalid_url` failure on both
 /// adapters instead of one erroring and the other forwarding an address that fails deeper in
 /// the pipeline.
-pub(crate) fn parse_download_url(raw: &str) -> Result<url::Url, ApiFailure> {
-    url::Url::parse(raw)
-        .map_err(|error| plugin_common::failure::invalid_url(messages::INVALID_URL, &error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// `POST /unrestrict/link`.
@@ -112,10 +108,7 @@ pub(crate) struct UserInfo {
 /// the host's own catalogue match applies (`rd-api`'s `hosters::supports`), so the check and
 /// the LinkGrabber's routing agree on what Real-Debrid covers.
 pub(crate) fn covers(hosters: &[String], url: &str) -> bool {
-    let Some(host) = url::Url::parse(url)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
-    else {
+    let Some(host) = plugin_common::address::Parts::http(url).map(|url| url.host_lower()) else {
         return false;
     };
     let host = host.strip_prefix("www.").unwrap_or(&host);

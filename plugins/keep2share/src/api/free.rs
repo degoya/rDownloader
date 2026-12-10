@@ -36,9 +36,9 @@
 //! - **The image's media type** is taken from the response's `Content-Type` and, when that is
 //!   missing or not an `image/*` type, sniffed from the leading bytes ([`image_mime`]).
 
+use plugin_common::address::{NotAnAddress, join};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use url::Url;
 
 use super::{API_BASE, ApiFailure, ErrorKind, invalid_url};
 use crate::messages;
@@ -241,7 +241,9 @@ pub(crate) fn no_free_link_failure(diagnosis: &str) -> ApiFailure {
 /// The challenge id and the absolute image URL `/requestcaptcha` answered with. Either one
 /// empty is a failure; a relative or `http://` URL is repaired, as the login captcha's is,
 /// rather than rejected.
-pub(crate) fn captcha_request(result: &RequestCaptchaResult) -> Result<(String, Url), ApiFailure> {
+pub(crate) fn captcha_request(
+    result: &RequestCaptchaResult,
+) -> Result<(String, String), ApiFailure> {
     let challenge = non_empty(result.challenge.as_deref())
         .ok_or_else(|| ApiFailure::new(ErrorKind::Permanent, messages::CAPTCHA_UNAVAILABLE))?;
     let raw = non_empty(result.captcha_url.as_deref())
@@ -250,8 +252,7 @@ pub(crate) fn captcha_request(result: &RequestCaptchaResult) -> Result<(String, 
         Some(rest) => format!("https://{rest}"),
         None => raw.to_owned(),
     };
-    let base = Url::parse(API_BASE).map_err(|error| invalid_url(&error))?;
-    let image = base.join(&raw).map_err(|error| invalid_url(&error))?;
+    let image = join(API_BASE, &raw).ok_or_else(|| invalid_url(&NotAnAddress))?;
     Ok((challenge.to_owned(), image))
 }
 

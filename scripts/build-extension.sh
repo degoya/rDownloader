@@ -4,9 +4,9 @@
 # files go below artifacts/browser-extensions, alongside the other release build outputs.
 #
 # Usage:
-#   scripts/build-extension.sh               # tests, then builds both targets
+#   scripts/build-extension.sh               # lint and tests, then builds both targets
 #   scripts/build-extension.sh --skip-tests  # builds only
-#   scripts/build-extension.sh --test-only   # tests only
+#   scripts/build-extension.sh --test-only   # lint and tests only
 #
 set -euo pipefail
 
@@ -44,6 +44,17 @@ if [[ "$mode" != "test" ]]; then
 fi
 
 if [[ "$mode" != "build" ]]; then
+    # oxlint's default rules over extension/src, every warning an error, the one exception in
+    # extension/.oxlintrc.json (RD-1560-37). oxlint is web/'s dev dependency — the extension keeps
+    # none — so a checkout without web/node_modules (release.yml's `extensions` job, which builds
+    # a tree CI linted) says so and goes on to the tests.
+    oxlint="$ROOT/web/node_modules/.bin/oxlint"
+    if [[ -x "$oxlint" ]]; then
+        echo "==> linting the browser extension"
+        "$oxlint" -c extension/.oxlintrc.json --deny-warnings extension/src
+    else
+        echo "==> linting the browser extension: skipped, oxlint is not installed (pnpm --dir web install)"
+    fi
     echo "==> testing the browser extension"
     node --test extension/test/*.test.mjs
 fi

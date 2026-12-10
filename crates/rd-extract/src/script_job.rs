@@ -4,7 +4,6 @@
 
 use std::{
     path::{Path, PathBuf},
-    process::Stdio,
     time::Duration,
 };
 
@@ -12,7 +11,7 @@ use anyhow::{Context, Result, bail};
 use rd_core::{PostprocessKind, PostprocessState};
 #[cfg(windows)]
 use rd_files::NoConsoleWindow as _;
-use tokio::io::AsyncReadExt;
+use rd_tools::Keep;
 
 use crate::{
     Inner,
@@ -205,37 +204,19 @@ pub(crate) async fn execute(
     command
         .args(arguments(context))
         .envs(environment(context, scripts_dir))
-        .current_dir(&context.final_dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = command
-        .spawn()
-        .map_err(|error| spawn_error(script, error, "spawn post-processing script"))?;
-    let stdout = child.stdout.take().context("script stdout")?;
-    let stderr = child.stderr.take().context("script stderr")?;
+        .current_dir(&context.final_dir);
     // Only the tail is shown, so only the tail is kept - one byte past the limit, so the cut
     // below still knows it has to mark one. Reading everything first let a script that logs
-    // without end grow the service with it.
-    let capture = async {
-        tokio::join!(
-            rd_files::read_tail(stdout, OUTPUT_LIMIT + 1),
-            rd_files::read_tail(stderr, OUTPUT_LIMIT + 1)
-        )
-    };
-    let result = tokio::time::timeout(timeout, async {
-        let (out, err) = capture.await;
-        let status = child.wait().await?;
-        Ok::<_, anyhow::Error>((status, out, err))
-    })
-    .await;
+    // without end grow the service with it. At the time limit the script ends with everything
+    // it started (RD-1560-05).
+    let result =
+        rd_tools::run_captured(&mut command, Keep::Tail(OUTPUT_LIMIT + 1), Some(timeout)).await;
     match result {
-        Ok(Ok((status, out, err))) => {
-            let mut text = String::from_utf8_lossy(&out).into_owned();
-            if !err.is_empty() {
+        Ok(Ok(output)) => {
+            let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+            if !output.stderr.is_empty() {
                 text.push_str("\n[stderr]\n");
-                text.push_str(&String::from_utf8_lossy(&err));
+                text.push_str(&String::from_utf8_lossy(&output.stderr));
             }
             let tail: String = if text.len() > OUTPUT_LIMIT {
                 let start = text.len() - OUTPUT_LIMIT;
@@ -244,19 +225,16 @@ pub(crate) async fn execute(
             } else {
                 text
             };
-            let ok = status.success();
+            let ok = output.status.success();
             let summary = if ok {
                 tail
             } else {
-                format!("exit status {}\n{tail}", status.code().unwrap_or(-1))
+                format!("exit status {}\n{tail}", output.status.code().unwrap_or(-1))
             };
             Ok((ok, summary))
         }
-        Ok(Err(error)) => Err(error),
-        Err(_) => {
-            let _ = child.kill().await;
-            bail!("script timed out after {} seconds", timeout.as_secs())
-        }
+        Ok(Err(error)) => Err(spawn_error(script, error, "spawn post-processing script")),
+        Err(_) => bail!("script timed out after {} seconds", timeout.as_secs()),
     }
 }
 
@@ -272,7 +250,7 @@ const REASON_LIMIT: usize = 300;
 /// here -- one byte more than [`OUTPUT_LIMIT`] fails the run, and the script is killed rather
 /// than drained -- and a non-zero exit fails it too, with the end of its standard error as the
 /// reason. Standard error is read on its own task, bounded, so a script that fills it can
-/// neither block on a full pipe nor grow this process without limit.
+/// neither block on a full pipe nor grow this process without limit (`rd_tools::run_captured`).
 pub(crate) async fn execute_for_output(
     script: &Path,
     scripts_dir: &Path,
@@ -284,56 +262,26 @@ pub(crate) async fn execute_for_output(
     command
         .args(arguments)
         .envs(environment)
-        .current_dir(scripts_dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = command
-        .spawn()
-        .map_err(|error| spawn_error(script, error, "spawn script"))?;
-    let stdout = child.stdout.take().context("script stdout")?;
-    let stderr = child.stderr.take().context("script stderr")?;
-    let errors = tokio::spawn(async move {
-        let mut kept = Vec::new();
-        let mut limited = stderr.take(OUTPUT_LIMIT as u64);
-        let _ = limited.read_to_end(&mut kept).await;
-        // Whatever is left is read and dropped, so the script never blocks on a full pipe.
-        let _ = tokio::io::copy(&mut limited.into_inner(), &mut tokio::io::sink()).await;
-        kept
-    });
-    let result = tokio::time::timeout(timeout, async {
-        let mut out = Vec::new();
-        // One byte past the limit is all it takes to know the limit was passed.
-        stdout
-            .take(OUTPUT_LIMIT as u64 + 1)
-            .read_to_end(&mut out)
-            .await
-            .context("read script output")?;
-        if out.len() > OUTPUT_LIMIT {
-            let _ = child.kill().await;
-            bail!("script printed more than {OUTPUT_LIMIT} bytes");
-        }
-        let status = child.wait().await?;
-        Ok::<_, anyhow::Error>((status, out))
-    })
-    .await;
+        .current_dir(scripts_dir);
+    let result =
+        rd_tools::run_captured(&mut command, Keep::Whole(OUTPUT_LIMIT), Some(timeout)).await;
     match result {
-        Ok(Ok((status, out))) if status.success() => Ok(String::from_utf8_lossy(&out).into_owned()),
-        Ok(Ok((status, _))) => {
-            let errors = errors.await.unwrap_or_default();
-            let reason = failure_reason(&String::from_utf8_lossy(&errors));
-            match status.code() {
+        Ok(Ok(output)) if output.status.success() => {
+            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        }
+        Ok(Ok(output)) => {
+            let reason = failure_reason(&String::from_utf8_lossy(&output.stderr));
+            match output.status.code() {
                 Some(code) if reason.is_empty() => bail!("script exited with status {code}"),
                 Some(code) => bail!("script exited with status {code}: {reason}"),
                 None => bail!("script was terminated before it finished"),
             }
         }
-        Ok(Err(error)) => Err(error),
-        Err(_) => {
-            let _ = child.kill().await;
-            bail!("script timed out after {} seconds", timeout.as_secs())
+        Ok(Err(error)) if error.kind() == std::io::ErrorKind::FileTooLarge => {
+            bail!("script printed more than {OUTPUT_LIMIT} bytes")
         }
+        Ok(Err(error)) => Err(spawn_error(script, error, "spawn script")),
+        Err(_) => bail!("script timed out after {} seconds", timeout.as_secs()),
     }
 }
 

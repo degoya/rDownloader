@@ -26,10 +26,10 @@ pub const DEFAULT_HISTORY: u32 = 100;
 /// The definition in force of each of `automations`, keyed by automation (audit 1.9.1, API-11).
 ///
 /// The list routes and the area export used to ask for every automation's whole version history
-/// in turn. The enabled ones now come from one query, the engine's own; a disabled automation,
-/// or one changed between the two reads, still costs one lookup of its versions, because the
-/// store has no unfiltered form of that join. An automation without a stored definition is
-/// absent from the map.
+/// in turn. Every automation's definition, enabled or not, now comes from one query (RD-1560-15;
+/// before it only the enabled ones did, and each disabled one cost a lookup); only one changed
+/// between the two reads still costs a lookup of its versions. An automation without a stored
+/// definition is absent from the map.
 ///
 /// # Errors
 ///
@@ -39,7 +39,7 @@ pub async fn current_definitions(
     automations: &[Automation],
 ) -> anyhow::Result<HashMap<AutomationId, AutomationVersion>> {
     let mut definitions: HashMap<AutomationId, AutomationVersion> = database
-        .active_automation_versions()
+        .current_automation_versions()
         .await?
         .into_iter()
         .map(|version| (version.automation_id, version))
@@ -103,9 +103,24 @@ impl AutomationService {
         // Subscribed here, before the recovery the loop starts with: an event sent while that
         // waits for the writer is then buffered for the loop instead of lost.
         let events = service.inner.context.database.subscribe();
-        tokio::spawn(service.clone().watch_events(events));
-        tokio::spawn(service.clone().run_loop());
-        tokio::spawn(service.clone().schedule_loop());
+        let shutdown = service.inner.shutdown.clone();
+        crate::background::supervised("automation_events", service.clone().watch_events(events));
+        let sweeping = service.clone();
+        crate::background::periodic(
+            "automation_sweep",
+            Duration::ZERO,
+            SWEEP,
+            shutdown.clone(),
+            move || sweeping.clone().sweep_round(),
+        );
+        let scheduling = service.clone();
+        crate::background::periodic(
+            "automation_schedule",
+            Duration::ZERO,
+            crate::automation_schedule::TICK,
+            shutdown,
+            move || scheduling.clone().schedule_round(),
+        );
         service
     }
 
@@ -252,38 +267,22 @@ impl AutomationService {
     }
 
     /// Queues the runs of the time trigger whose slot is due, in the service's own zone.
-    async fn schedule_loop(self) {
-        let mut ticker = tokio::time::interval(crate::automation_schedule::TICK);
-        loop {
-            tokio::select! {
-                () = self.inner.shutdown.cancelled() => return,
-                _ = ticker.tick() => {
-                    let database = &self.inner.context.database;
-                    if let Err(error) = crate::automation_schedule::queue_due(
-                        database,
-                        rd_core::Timestamp::now(),
-                        &jiff::tz::TimeZone::system(),
-                    )
-                    .await
-                    {
-                        tracing::warn!(%error, "automation schedule check failed");
-                    }
-                }
-            }
+    async fn schedule_round(self) {
+        let database = &self.inner.context.database;
+        if let Err(error) = crate::automation_schedule::queue_due(
+            database,
+            rd_core::Timestamp::now(),
+            &jiff::tz::TimeZone::system(),
+        )
+        .await
+        {
+            tracing::warn!(%error, "automation schedule check failed");
         }
     }
 
-    async fn run_loop(self) {
-        let mut ticker = tokio::time::interval(SWEEP);
-        loop {
-            tokio::select! {
-                () = self.inner.shutdown.cancelled() => return,
-                _ = ticker.tick() => {
-                    if let Err(error) = self.sweep().await {
-                        tracing::warn!(%error, "automation sweep failed");
-                    }
-                }
-            }
+    async fn sweep_round(self) {
+        if let Err(error) = self.sweep().await {
+            tracing::warn!(%error, "automation sweep failed");
         }
     }
 

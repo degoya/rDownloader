@@ -174,7 +174,8 @@ impl Controls {
 }
 
 /// Starts following the agent's settings and, for a tray, forwarding them to it. Returns the
-/// receiver the clipboard loop and the shortcuts read.
+/// receiver the clipboard loop and the shortcuts read. `readings`: what the tray's summary poll
+/// reads of them (RD-1560-23), so the follower does not poll on its own.
 pub(crate) fn follow_settings(
     background: &mut tokio::task::JoinSet<()>,
     client: &CaptureClient,
@@ -182,6 +183,7 @@ pub(crate) fn follow_settings(
     notice: Option<NoticeSink>,
     requests: mpsc::UnboundedReceiver<SettingsRequest>,
     sink: Option<SettingsSink>,
+    readings: Option<mpsc::UnboundedReceiver<agent_settings::Reading>>,
 ) -> watch::Receiver<CaptureAgentSettings> {
     let cache = crate::config::config_directory().ok();
     let (sender, receiver) = watch::channel(agent_settings::load_cached(cache.as_deref()));
@@ -191,7 +193,15 @@ pub(crate) fn follow_settings(
         cancellation.clone(),
         notice,
         async move {
-            agent_settings::follow(task_client, task_cancellation, sender, requests, cache).await;
+            agent_settings::follow(
+                task_client,
+                task_cancellation,
+                sender,
+                requests,
+                cache,
+                readings,
+            )
+            .await;
             Ok(())
         },
     ));

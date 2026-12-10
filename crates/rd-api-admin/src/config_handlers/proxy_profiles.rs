@@ -153,7 +153,7 @@ pub async fn update_proxy_profile(
                 cleanup_secrets(&state.secrets, [new_secret_ref]).await;
             }
             return Err(store_error(
-                &error,
+                error,
                 "proxy.not_found",
                 "Proxy profile not found",
                 StoreErrorKind::InUse,
@@ -162,7 +162,7 @@ pub async fn update_proxy_profile(
             ));
         }
     };
-    let fields = changed_fields(&existing, &value);
+    let fields = proxy_changes(&existing, &value);
     cleanup_replaced_secret(&state.secrets, existing.secret_ref, &new_secret_ref).await;
     record(&state, &audit, &value, "updated", Some(&fields)).await;
     Ok(Json(value))
@@ -193,7 +193,7 @@ pub async fn delete_proxy_profile(
         .ok_or_else(|| ApiError::not_found("proxy.not_found", "Proxy profile not found"))?;
     let secret_ref = state.database.delete_proxy_profile(id).await.map_err(|error| {
         store_error(
-            &error,
+            error,
             "proxy.not_found",
             "Proxy profile not found",
             StoreErrorKind::InUse,
@@ -225,8 +225,8 @@ fn password_host_changed() -> ApiError {
 }
 
 /// The names of the fields an update changed, `password` among them; never a value.
-fn changed_fields(before: &rd_core::ProxyProfile, after: &rd_core::ProxyProfile) -> String {
-    [
+fn proxy_changes(before: &rd_core::ProxyProfile, after: &rd_core::ProxyProfile) -> String {
+    crate::audit::changed_fields([
         ("name", before.name != after.name),
         ("kind", before.kind != after.kind),
         ("endpoint", before.endpoint != after.endpoint),
@@ -236,11 +236,7 @@ fn changed_fields(before: &rd_core::ProxyProfile, after: &rd_core::ProxyProfile)
             "resolves_names",
             before.resolves_names != after.resolves_names,
         ),
-    ]
-    .into_iter()
-    .filter_map(|(name, changed)| changed.then_some(name))
-    .collect::<Vec<_>>()
-    .join(" ")
+    ])
 }
 
 /// One audit record per profile change: who, which profile, what kind of change, the names of

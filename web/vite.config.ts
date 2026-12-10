@@ -53,18 +53,35 @@ export default defineConfig({
   // Chunks, preloads, fonts and pictures under the mount point the server injects (RD-1250-09).
   experimental: { renderBuiltUrl },
   build: {
+    // The libraries the first paint needs are one chunk of about 860 kB (RD-1560-24); split, they
+    // were the same bytes in sixty requests.
+    chunkSizeWarningLimit: 1000,
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
             {
               // One chunk per language rather than one per catalogue file, so switching language
-              // is a single request; English stays in the main chunk as the fallback (RD-140-27).
-              // Any directory, so a language added to `languages.json` needs no change here.
+              // is a single request (RD-140-27); English too, fetched before the first paint only
+              // where it is needed then (RD-1560-24, `src/i18n/index.ts`). Any directory, so a
+              // language added to `languages.json` needs no change here.
               name(id) {
                 const locale = /\/src\/locales\/([a-z]{2})\//.exec(id)?.[1]
-                return locale && locale !== 'en' ? `locale-${locale}` : null
+                return locale ? `locale-${locale}` : null
               }
+            },
+            {
+              // What the entry loads before the first paint, in two chunks rather than in sixty
+              // shared pieces each preloaded on its own, a third of them under 2 kB (RD-1560-24):
+              // the libraries, which change with a dependency update, and the app's own code, which
+              // the entry takes in and which changes with every release.
+              name: 'start-libs',
+              test: /[\\/]node_modules[\\/]/,
+              tags: ['$initial']
+            },
+            {
+              name: 'start',
+              tags: ['$initial']
             }
           ]
         }

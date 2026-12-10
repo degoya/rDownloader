@@ -438,19 +438,12 @@
     },
     "blocked": {
       "title": "Cannot be reproduced",
-      "method_unsupported": "This request uses an HTTP method that cannot be reproduced.",
       "body_too_large": "This request sends more data than can be stored.",
       "file_upload": "This request uploads a file, which cannot be reproduced.",
       "multipart_unsupported": "This request sends a multi-part form, which cannot be reproduced.",
       "content_type_unsupported": "This request sends a data type that cannot be reproduced.",
-      "streamed_body": "The data of this request could not be read.",
-      "body_missing": "The data of this request is no longer available.",
       "expired": "The address has expired and could not be renewed.",
-      "origin_not_approved": "The download was redirected to an address that was not approved.",
-      "refresh_unavailable": "The address expired and nothing can renew it.",
-      "consent_revoked": "The approval was withdrawn.",
-      "contract_downgrade": "This rDownloader version cannot reproduce the request.",
-      "post_resume_unsupported": "The server does not support resuming this download."
+      "refresh_unavailable": "The address expired and nothing can renew it."
     }
   },
   "notifications": {

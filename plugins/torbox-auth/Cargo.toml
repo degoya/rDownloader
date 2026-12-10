@@ -6,13 +6,20 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-plugin-common = { path = "../common" }
-plugin-guest-auth = { path = "../guest-auth" }
 serde.workspace = true
 serde_json.workspace = true
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-common = { path = "../common" }
+plugin-guest-auth = { path = "../guest-auth" }
+
 [lib]
 crate-type = ["rlib"]
+
+[dev-dependencies]
+# `flow/tests.rs` reads `retry_after_seconds` (RD-1560-46).
+plugin-common = { path = "../common" }
 
 [lints]
 workspace = true

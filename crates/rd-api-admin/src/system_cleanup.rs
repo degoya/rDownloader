@@ -132,36 +132,43 @@ pub async fn run_cleanup(
     Ok(Json(summary))
 }
 
-/// Starts the start's pass, [`START_DELAY`] from now, and one every [`INTERVAL`] after it.
+/// Starts the start's pass, [`START_DELAY`] from now, and one every [`INTERVAL`] after it, until
+/// the stop (RD-1560-08).
 pub fn start(state: &AppState) {
     let state = state.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(START_DELAY).await;
-        loop {
-            match clean_up(&state, Pass::Automatic).await {
-                Ok(summary)
-                    if summary.removable_bytes() > 0
-                        || summary.database.removable_bytes > 0
-                        || summary.database.compactable_items > 0 =>
-                {
-                    tracing::info!(
-                        removed_bytes = summary.removable_bytes(),
-                        pre_update = summary.pre_update.removable_files,
-                        pre_migration = summary.pre_migration.removable_files,
-                        plugin_cache = summary.plugin_cache.removable_files,
-                        compacted_items = summary.database.compactable_items,
-                        database_bytes = summary.database.removable_bytes,
-                        "old update backups, unused compiled plugin code and database pages removed"
-                    );
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    tracing::warn!(error = %error.message(), "the data directory was not cleaned up; the next pass tries again");
-                }
-            }
-            tokio::time::sleep(INTERVAL).await;
+    let shutdown = state.runtime.shutdown.clone();
+    rd_api_core::background::periodic(
+        "system_cleanup",
+        START_DELAY,
+        INTERVAL,
+        shutdown,
+        move || automatic_pass(state.clone()),
+    );
+}
+
+/// One automatic pass, said in the log when it removed something.
+async fn automatic_pass(state: AppState) {
+    match clean_up(&state, Pass::Automatic).await {
+        Ok(summary)
+            if summary.removable_bytes() > 0
+                || summary.database.removable_bytes > 0
+                || summary.database.compactable_items > 0 =>
+        {
+            tracing::info!(
+                removed_bytes = summary.removable_bytes(),
+                pre_update = summary.pre_update.removable_files,
+                pre_migration = summary.pre_migration.removable_files,
+                plugin_cache = summary.plugin_cache.removable_files,
+                compacted_items = summary.database.compactable_items,
+                database_bytes = summary.database.removable_bytes,
+                "old update backups, unused compiled plugin code and database pages removed"
+            );
         }
-    });
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(error = %error.message(), "the data directory was not cleaned up; the next pass tries again");
+        }
+    }
 }
 
 /// One pass over every store; [`Pass::Preview`] only measures.

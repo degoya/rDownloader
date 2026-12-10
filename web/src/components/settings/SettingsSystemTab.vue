@@ -4,19 +4,19 @@ import { useI18n } from 'vue-i18n'
 
 import { api } from '@/api/client'
 import type { CaptureToken, Settings, UsenetServer } from '@/api/types'
-import SectionHeader from '@/components/SectionHeader.vue'
 import StatTiles from '@/components/StatTiles.vue'
 import SettingsCleanupCard from '@/components/settings/SettingsCleanupCard.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 import SettingsDataResetButton from '@/components/settings/SettingsDataResetButton.vue'
 import SettingsLogLevel from '@/components/settings/SettingsLogLevel.vue'
 import SettingsReadinessCard from '@/components/settings/SettingsReadinessCard.vue'
 import SettingsUpdateCard from '@/components/settings/SettingsUpdateCard.vue'
 import { useAppTour } from '@/composables/useAppTour'
-import { subTabItems } from '@/composables/useSettingsSubTab'
 import { useSessionStore } from '@/stores/session'
 import NumberWithUnit from '@/components/NumberWithUnit.vue'
 import { WHOLE } from '@/utils/numberInput'
 import { unitName } from '@/utils/units'
+import { useCaptureAgentsStore } from '@/stores/sharedResources'
 
 const settings = defineModel<Settings>({ required: true })
 /**
@@ -30,7 +30,6 @@ const emit = defineEmits<{ reset: [] }>()
 const { t } = useI18n()
 const session = useSessionStore()
 const { startTour } = useAppTour()
-const tabItems = computed(() => subTabItems('system', t))
 // Only for the status card below; pairing itself lives in the desktop client section.
 const agents = ref<CaptureToken[]>([])
 const usenetServers = ref<UsenetServer[]>([])
@@ -59,7 +58,7 @@ async function loadDataCounts(): Promise<void> {
 }
 
 async function loadAgents(): Promise<void> {
-  const response = await api.GET('/api/v1/capture/agents')
+  const response = await useCaptureAgentsStore().fetchAgents()
   if (response.data) agents.value = response.data
 }
 
@@ -130,16 +129,8 @@ const systems = computed(() => [
 </script>
 
 <template>
-  <div class="w-full">
-    <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <SectionHeader
-          :eyebrow="t('settings.headers.system.eyebrow')"
-          :title="t('settings.headers.system.title')"
-          :description="t('settings.headers.system.description')"
-          level="page"
-        />
-      </div>
+  <SettingsPage v-model:sub-tab="activeTab" section="system">
+    <template #actions>
       <!--
         Not `shrink-0` (RD-1430-03): on a line of their own at 390 px the three buttons must be
         allowed to wrap; held at their one-line width they ran past the window.
@@ -168,159 +159,151 @@ const systems = computed(() => [
           @click="startTour()"
         />
       </div>
-    </header>
-    <UTabs
-      v-model="activeTab"
-      :items="tabItems"
-      :unmount-on-hide="false"
-      variant="pill"
-      class="w-full"
-    >
-      <template #status>
-        <div>
-          <div class="grid gap-3 lg:grid-cols-3">
-            <UCard v-for="system in systems" :key="system.icon" as="article" class="relative">
-              <div class="mb-8 flex items-start justify-between">
-                <UAvatar :icon="system.icon" color="primary" size="xl" />
-                <UBadge :color="system.color" variant="subtle">{{ system.status }}</UBadge>
-              </div>
-              <SectionHeader :eyebrow="system.eyebrow" :title="system.title" :description="system.description" />
-              <div class="transfer-stripe absolute inset-x-0 bottom-0 h-1 opacity-50" />
-            </UCard>
+    </template>
+    <template #status>
+      <div>
+        <div class="grid gap-3 lg:grid-cols-3">
+          <UCard v-for="system in systems" :key="system.icon" as="article" class="relative">
+            <div class="mb-8 flex items-start justify-between">
+              <UAvatar :icon="system.icon" color="primary" size="xl" />
+              <UBadge :color="system.color" variant="subtle">{{ system.status }}</UBadge>
+            </div>
+            <SectionHeader :eyebrow="system.eyebrow" :title="system.title" :description="system.description" />
+            <div class="transfer-stripe absolute inset-x-0 bottom-0 h-1 opacity-50" />
+          </UCard>
+        </div>
+
+        <SettingsReadinessCard class="mt-6" />
+
+        <StatTiles as="section" surface="default" :tiles="facts" class="mt-6 md:grid-cols-3 lg:grid-cols-5" data-testid="system-facts">
+          <template #value="{ tile }">
+            <template v-if="tile.key === 'about'">rDownloader <span class="numeric text-sm text-muted">{{ serviceVersion || '…' }}</span></template>
+            <template v-else>{{ tile.value }}</template>
+          </template>
+        </StatTiles>
+      </div>
+    </template>
+    <template #updates>
+      <SettingsUpdateCard v-model="settings" />
+    </template>
+    <template #retention>
+      <div>
+        <UCard as="section" data-settings-anchor="system.logs" data-testid="log-retention">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <SectionHeader
+              :eyebrow="t('settings.logs.eyebrow')"
+              :title="t('settings.logs.title')"
+              :description="t('settings.logs.description')"
+            />
+            <UButton
+              icon="i-lucide-scroll-text"
+              color="neutral"
+              variant="subtle"
+              :label="t('settings.logs.open')"
+              to="/logs"
+            />
           </div>
-
-          <SettingsReadinessCard class="mt-6" />
-
-          <StatTiles as="section" surface="default" :tiles="facts" class="mt-6 md:grid-cols-3 lg:grid-cols-5" data-testid="system-facts">
-            <template #value="{ tile }">
-              <template v-if="tile.key === 'about'">rDownloader <span class="numeric text-sm text-muted">{{ serviceVersion || '…' }}</span></template>
-              <template v-else>{{ tile.value }}</template>
-            </template>
-          </StatTiles>
-        </div>
-      </template>
-      <template #updates>
-        <SettingsUpdateCard v-model="settings" />
-      </template>
-      <template #retention>
-        <div>
-          <UCard as="section" data-settings-anchor="system.logs" data-testid="log-retention">
-            <div class="flex flex-wrap items-start justify-between gap-4">
-              <SectionHeader
-                :eyebrow="t('settings.logs.eyebrow')"
-                :title="t('settings.logs.title')"
-                :description="t('settings.logs.description')"
-              />
-              <UButton
-                icon="i-lucide-scroll-text"
-                color="neutral"
-                variant="subtle"
-                :label="t('settings.logs.open')"
-                to="/logs"
-              />
-            </div>
-            <SettingsDataResetButton class="mt-4" target="logs" :count="dataCounts.logs" @cleared="loadDataCounts()" />
-            <SettingsLogLevel v-model="settings" class="mt-4" />
-            <div class="mt-4 grid gap-4">
-              <UFormField :label="t('settings.logs.records_label')" :description="t('settings.logs.records_description')">
-                <UInputNumber v-model="settings.log_retention_records" required :min="1000" :max="500000" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-              <UFormField :label="t('settings.logs.days_label')" :description="t('settings.logs.days_description')">
-                <UInputNumber v-model="settings.log_retention_days" required :min="1" :max="365" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-            </div>
-          </UCard>
-
-          <UCard as="section" data-settings-anchor="system.audit" class="mt-6" data-testid="audit-retention">
-            <div class="flex flex-wrap items-start justify-between gap-4">
-              <SectionHeader
-                :eyebrow="t('settings.audit.eyebrow')"
-                :title="t('settings.audit.title')"
-                :description="t('settings.audit.description')"
-              />
-              <UButton
-                icon="i-lucide-shield-check"
-                color="neutral"
-                variant="subtle"
-                :label="t('settings.audit.open')"
-                to="/audit"
-              />
-            </div>
-            <div class="mt-4 grid gap-4">
-              <UFormField :label="t('settings.audit.records_label')" :description="t('settings.audit.records_description')">
-                <UInputNumber v-model="settings.audit_retention_records" required :min="10000" :max="2000000" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-              <UFormField :label="t('settings.audit.days_label')" :description="t('settings.audit.days_description')">
-                <UInputNumber v-model="settings.audit_retention_days" required :min="30" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-            </div>
-            <USeparator class="my-4" />
-            <div>
-              <UFormField :label="t('settings.audit.otlp_enabled_label')" :description="t('settings.audit.otlp_enabled_description')" orientation="horizontal">
-                <USwitch v-model="settings.otlp_enabled" data-testid="otlp-enabled" />
-              </UFormField>
-              <div class="mt-4 grid gap-4">
-                <UFormField :label="t('settings.audit.otlp_endpoint_label')" :description="t('settings.audit.otlp_endpoint_description')">
-                  <UInput v-model="settings.otlp_endpoint" placeholder="http://127.0.0.1:4318/v1/traces" icon="i-lucide-waypoints" class="mt-2 w-full" data-testid="otlp-endpoint" />
-                </UFormField>
-                <UFormField :label="t('settings.audit.otlp_timeout_label')" :description="t('settings.audit.otlp_timeout_description')">
-                  <NumberWithUnit v-model="settings.otlp_timeout_seconds" unit="s" required :min="1" :max="60" :format-options="WHOLE" class="mt-2 w-full" />
-                </UFormField>
-              </div>
-            </div>
-            <SettingsDataResetButton class="mt-4" target="audit" :count="dataCounts.audit" @cleared="loadDataCounts()" />
-          </UCard>
-
-          <UCard as="section" data-settings-anchor="system.history" class="mt-6" data-testid="history-retention">
-            <div class="flex flex-wrap items-start justify-between gap-4">
-              <SectionHeader
-                :eyebrow="t('settings.history.eyebrow')"
-                :title="t('settings.history.title')"
-                :description="t('settings.history.description')"
-              />
-              <UButton
-                icon="i-lucide-history"
-                color="neutral"
-                variant="subtle"
-                :label="t('settings.history.open')"
-                to="/stats?tab=history"
-              />
-            </div>
-            <div class="mt-4 grid gap-4">
-              <UFormField :label="t('settings.history.entries_label')" :description="t('settings.history.entries_description')">
-                <UInputNumber v-model="settings.history_retention_entries" required :min="100" :max="100000" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-              <UFormField :label="t('settings.history.days_label')" :description="t('settings.history.days_description')">
-                <UInputNumber v-model="settings.history_retention_days" required :min="1" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-            </div>
-          </UCard>
-
-          <UCard as="section" data-settings-anchor="system.stats_retention" class="mt-6" data-testid="stats-retention">
-            <SectionHeader :eyebrow="t('stats.retention.eyebrow')" :title="t('stats.retention.title')" :description="t('stats.retention.description')" />
-            <div class="mt-4 grid gap-4">
-              <UFormField :label="t('stats.retention.hourly_label')" :description="t('stats.retention.hourly_description')">
-                <NumberWithUnit v-model="settings.stats_hourly_days" unit="d" required :min="1" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-              <UFormField :label="t('stats.retention.retention_label')" :description="t('stats.retention.retention_description')">
-                <NumberWithUnit v-model="settings.stats_retention_days" unit="d" required :min="7" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
-              </UFormField>
-            </div>
-            <SettingsDataResetButton class="mt-4" target="stats" :count="dataCounts.stats" @cleared="loadDataCounts()" />
-          </UCard>
-
-          <!-- The copies kept for taking updates back and the plugin cache (RD-1240-34). -->
-          <SettingsCleanupCard v-model="settings" class="mt-6" />
-
-          <!-- With the other retention rules since RD-1120-23; it was a switch on General. -->
-          <UCard as="section" class="mt-6" data-testid="import-history-retention">
-            <SectionHeader :eyebrow="t('settings.import_history.eyebrow')" :title="t('settings.import_history.title')" />
-            <UFormField data-settings-anchor="system.import_history" :label="t('settings.import_history.label')" :description="t('settings.import_history.description')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
-              <USwitch v-model="settings.keep_import_history" />
+          <SettingsDataResetButton class="mt-4" target="logs" :count="dataCounts.logs" @cleared="loadDataCounts()" />
+          <SettingsLogLevel v-model="settings" class="mt-4" />
+          <div class="mt-4 grid gap-4">
+            <UFormField :label="t('settings.logs.records_label')" :description="t('settings.logs.records_description')">
+              <UInputNumber v-model="settings.log_retention_records" required :min="1000" :max="500000" :format-options="WHOLE" class="mt-2 w-full" />
             </UFormField>
-          </UCard>
-        </div>
-      </template>
-    </UTabs>
-  </div>
+            <UFormField :label="t('settings.logs.days_label')" :description="t('settings.logs.days_description')">
+              <UInputNumber v-model="settings.log_retention_days" required :min="1" :max="365" :format-options="WHOLE" class="mt-2 w-full" />
+            </UFormField>
+          </div>
+        </UCard>
+
+        <UCard as="section" data-settings-anchor="system.audit" class="mt-6" data-testid="audit-retention">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <SectionHeader
+              :eyebrow="t('settings.audit.eyebrow')"
+              :title="t('settings.audit.title')"
+              :description="t('settings.audit.description')"
+            />
+            <UButton
+              icon="i-lucide-shield-check"
+              color="neutral"
+              variant="subtle"
+              :label="t('settings.audit.open')"
+              to="/audit"
+            />
+          </div>
+          <div class="mt-4 grid gap-4">
+            <UFormField :label="t('settings.audit.records_label')" :description="t('settings.audit.records_description')">
+              <UInputNumber v-model="settings.audit_retention_records" required :min="10000" :max="2000000" :format-options="WHOLE" class="mt-2 w-full" />
+            </UFormField>
+            <UFormField :label="t('settings.audit.days_label')" :description="t('settings.audit.days_description')">
+              <UInputNumber v-model="settings.audit_retention_days" required :min="30" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
+            </UFormField>
+          </div>
+          <USeparator class="my-4" />
+          <div>
+            <UFormField :label="t('settings.audit.otlp_enabled_label')" :description="t('settings.audit.otlp_enabled_description')" orientation="horizontal">
+              <USwitch v-model="settings.otlp_enabled" data-testid="otlp-enabled" />
+            </UFormField>
+            <div class="mt-4 grid gap-4">
+              <UFormField :label="t('settings.audit.otlp_endpoint_label')" :description="t('settings.audit.otlp_endpoint_description')">
+                <UInput v-model="settings.otlp_endpoint" placeholder="http://127.0.0.1:4318/v1/traces" icon="i-lucide-waypoints" class="mt-2 w-full" data-testid="otlp-endpoint" />
+              </UFormField>
+              <UFormField :label="t('settings.audit.otlp_timeout_label')" :description="t('settings.audit.otlp_timeout_description')">
+                <NumberWithUnit v-model="settings.otlp_timeout_seconds" unit="s" required :min="1" :max="60" :format-options="WHOLE" class="mt-2 w-full" />
+              </UFormField>
+            </div>
+          </div>
+          <SettingsDataResetButton class="mt-4" target="audit" :count="dataCounts.audit" @cleared="loadDataCounts()" />
+        </UCard>
+
+        <UCard as="section" data-settings-anchor="system.history" class="mt-6" data-testid="history-retention">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <SectionHeader
+              :eyebrow="t('settings.history.eyebrow')"
+              :title="t('settings.history.title')"
+              :description="t('settings.history.description')"
+            />
+            <UButton
+              icon="i-lucide-history"
+              color="neutral"
+              variant="subtle"
+              :label="t('settings.history.open')"
+              to="/stats?tab=history"
+            />
+          </div>
+          <div class="mt-4 grid gap-4">
+            <UFormField :label="t('settings.history.entries_label')" :description="t('settings.history.entries_description')">
+              <UInputNumber v-model="settings.history_retention_entries" required :min="100" :max="100000" :format-options="WHOLE" class="mt-2 w-full" />
+            </UFormField>
+            <UFormField :label="t('settings.history.days_label')" :description="t('settings.history.days_description')">
+              <UInputNumber v-model="settings.history_retention_days" required :min="1" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
+            </UFormField>
+          </div>
+        </UCard>
+
+        <UCard as="section" data-settings-anchor="system.stats_retention" class="mt-6" data-testid="stats-retention">
+          <SectionHeader :eyebrow="t('stats.retention.eyebrow')" :title="t('stats.retention.title')" :description="t('stats.retention.description')" />
+          <div class="mt-4 grid gap-4">
+            <UFormField :label="t('stats.retention.hourly_label')" :description="t('stats.retention.hourly_description')">
+              <NumberWithUnit v-model="settings.stats_hourly_days" unit="d" required :min="1" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
+            </UFormField>
+            <UFormField :label="t('stats.retention.retention_label')" :description="t('stats.retention.retention_description')">
+              <NumberWithUnit v-model="settings.stats_retention_days" unit="d" required :min="7" :max="3650" :format-options="WHOLE" class="mt-2 w-full" />
+            </UFormField>
+          </div>
+          <SettingsDataResetButton class="mt-4" target="stats" :count="dataCounts.stats" @cleared="loadDataCounts()" />
+        </UCard>
+
+        <!-- The copies kept for taking updates back and the plugin cache (RD-1240-34). -->
+        <SettingsCleanupCard v-model="settings" class="mt-6" />
+
+        <!-- With the other retention rules since RD-1120-23; it was a switch on General. -->
+        <UCard as="section" class="mt-6" data-testid="import-history-retention">
+          <SectionHeader :eyebrow="t('settings.import_history.eyebrow')" :title="t('settings.import_history.title')" />
+          <UFormField data-settings-anchor="system.import_history" :label="t('settings.import_history.label')" :description="t('settings.import_history.description')" orientation="horizontal" class="mt-4 border-t border-muted pt-4">
+            <USwitch v-model="settings.keep_import_history" />
+          </UFormField>
+        </UCard>
+      </div>
+    </template>
+  </SettingsPage>
 </template>

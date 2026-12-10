@@ -10,6 +10,7 @@ mod free;
 
 use std::collections::HashMap;
 
+use plugin_common::address::Parts;
 pub(crate) use plugin_common::failure::coded;
 use plugin_common::failure::{SecretSlot, require_secret};
 use plugin_common::{
@@ -17,7 +18,6 @@ use plugin_common::{
     PluginHost, ResolveInput, Resolved,
 };
 use serde::Deserialize;
-use url::Url;
 
 use crate::{api, messages};
 
@@ -33,11 +33,7 @@ const FILE_INFO_BATCH_SIZE: usize = 100;
 /// Whether this plugin claims `url`.
 #[must_use]
 pub(crate) fn matches(url: &str) -> bool {
-    Url::parse(url)
-        .ok()
-        .as_ref()
-        .and_then(api::file_id)
-        .is_some()
+    Parts::of(url).as_ref().and_then(api::file_id).is_some()
 }
 
 /// The hoster this account can download from.
@@ -81,7 +77,7 @@ pub(crate) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
 ) -> Result<Resolved, Failure> {
-    let parsed = Url::parse(&request.url).map_err(|error| invalid_url(&error))?;
+    let parsed = Parts::require(&request.url).map_err(|error| invalid_url(&error))?;
     let file_id = api::file_id(&parsed)
         .ok_or_else(|| coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK))?
         .to_owned();
@@ -93,7 +89,7 @@ pub(crate) async fn resolve<H: PluginHost>(
     let raw_url = download_link(host, &file_id).await?;
     let url = api::parse_download_url(&raw_url)?;
     Ok(Resolved {
-        url: url.to_string(),
+        url,
         file_name: metadata.name,
         size: metadata.size.and_then(api::FlexibleU64::into_u64),
         headers: Vec::new(),
@@ -110,8 +106,7 @@ pub(crate) async fn check<H: PluginHost>(
         .urls
         .iter()
         .map(|url| {
-            let id = Url::parse(url)
-                .ok()
+            let id = Parts::of(url)
                 .as_ref()
                 .and_then(api::file_id)
                 .map(str::to_owned);
@@ -248,6 +243,6 @@ fn invalid_response() -> Failure {
     coded(FailureKind::Transient(None), messages::INVALID_RESPONSE)
 }
 
-pub(crate) fn invalid_url(error: &url::ParseError) -> Failure {
+pub(crate) fn invalid_url(error: &plugin_common::address::NotAnAddress) -> Failure {
     plugin_common::failure::invalid_url(messages::INVALID_URL, error).into()
 }

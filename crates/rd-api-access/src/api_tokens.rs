@@ -17,6 +17,9 @@
 //! it, and the ladder would end at the credentials area (security audit 2026-09-30, finding 1).
 //! Every area a request names, with everything it implies, has to be one the caller's own
 //! credential holds. A session holds every area, so the administrator is not limited by this.
+//! The call limit and the expiry have the same ceiling (`ceiling`, RD-1560-02).
+
+mod ceiling;
 
 use axum::{Extension, extract::State, http::StatusCode};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -43,13 +46,14 @@ const MAX_CALLS_PER_MINUTE: u32 = 6000;
 
 /// Validates the label, mints a one-time bearer holding `scopes` and persists only its digest.
 ///
-/// `expires_in_days` is the optional expiry (RD-1110-07); `None` never expires.
-/// `calls_per_minute` is the optional call limit (RD-1200-04); `None` is no limit.
+/// `expires_at` is the optional expiry, from [`expiry`] (RD-1110-07); `None` never expires.
+/// `calls_per_minute` is the optional call limit, from [`call_limit`] (RD-1200-04); `None` is
+/// no limit. Both are taken checked, so the value the ceiling compared is the value stored.
 pub(crate) async fn pair_with_scopes(
     state: &AppState,
     label: &str,
     scopes: Vec<String>,
-    expires_in_days: Option<u32>,
+    expires_at: Option<rd_core::Timestamp>,
     calls_per_minute: Option<u32>,
     label_error_code: &'static str,
 ) -> Result<CapturePairResponse, ApiError> {
@@ -59,8 +63,6 @@ pub(crate) async fn pair_with_scopes(
         label_error_code,
         "Token label must be between 1 and 100 characters",
     )?;
-    let expires_at = expiry(expires_in_days)?;
-    let calls_per_minute = call_limit(calls_per_minute)?;
     let mut random = [0_u8; 32];
     rand::rng().fill_bytes(&mut random);
     let bearer = URL_SAFE_NO_PAD.encode(random);
@@ -81,7 +83,7 @@ pub(crate) async fn pair_with_scopes(
 /// The moment a token asked to expire after `days` stops being accepted, or `None` for one
 /// that never expires. Out of range is refused, not clamped: a token that silently lives
 /// shorter or longer than its caller asked is the surprise this check exists to prevent.
-fn expiry(days: Option<u32>) -> Result<Option<rd_core::Timestamp>, ApiError> {
+pub(crate) fn expiry(days: Option<u32>) -> Result<Option<rd_core::Timestamp>, ApiError> {
     let Some(days) = days else {
         return Ok(None);
     };
@@ -119,12 +121,17 @@ pub async fn pair_api_token(
 ) -> Result<(StatusCode, Json<CapturePairResponse>), ApiError> {
     let scopes = requested_scopes(&request)?;
     within_grant(granted.as_ref().map(|Extension(granted)| granted), &scopes)?;
+    let expires_at = expiry(request.expires_in_days)?;
+    let calls_per_minute = call_limit(request.calls_per_minute)?;
+    // A token's successor lives no longer and calls no more often than it (RD-1560-02).
+    let issuer = ceiling::acting_token(&state, &audit.actor).await?;
+    ceiling::within_issuer(issuer.as_ref(), calls_per_minute, expires_at)?;
     let response = pair_with_scopes(
         &state,
         &request.label,
         scopes.clone(),
-        request.expires_in_days,
-        request.calls_per_minute,
+        expires_at,
+        calls_per_minute,
         "api.label_length",
     )
     .await?;
@@ -308,31 +315,23 @@ pub async fn update_api_token_scopes(
     // The same ceiling as minting, and the reason a token cannot re-scope itself upwards: its
     // own grant is the one compared against.
     within_grant(granted.as_ref().map(|Extension(granted)| granted), &scopes)?;
-    let tokens = state
+    let Some(previous) = state
         .database
-        .list_capture_tokens(&api_token_scopes())
-        .await?;
-    if !tokens.iter().any(|token| token.id == id) {
+        .capture_token(id, &api_token_scopes())
+        .await?
+    else {
         return Err(ApiError::not_found(
             "api.token_not_found",
             "API token not found",
         ));
-    }
-    let previous = tokens
-        .iter()
-        .find(|token| token.id == id)
-        .map(|token| token.scopes.join(" "))
-        .unwrap_or_default();
+    };
+    let previous = previous.scopes.join(" ");
     let token = state
         .database
         .update_capture_token_scopes(id, scopes)
         .await
         .map_err(|error| {
-            crate::error_codes::store_not_found(
-                &error,
-                "api.token_not_found",
-                "API token not found",
-            )
+            crate::error_codes::store_not_found(error, "api.token_not_found", "API token not found")
         })?;
     // The one route that can *widen* a credential, so both sides of the change are recorded.
     crate::audit::record(
@@ -353,13 +352,15 @@ pub async fn update_api_token_scopes(
 ///
 /// Only a token the API token list shows, as for re-scoping, and recorded with both sides of
 /// the change: lifting a limit is the kind of change the audit log is asked about afterwards.
+/// A token caller may tighten a limit but never loosen one, its own included; that takes a
+/// session (`ceiling::may_change_limit`, RD-1560-02).
 #[utoipa::path(
     put,
     path = "/api/v1/api-tokens/{id}/limits",
     tag = "api-tokens",
     request_body = ApiTokenLimitsRequest,
     params(("id" = rd_core::CaptureTokenId, Path)),
-    responses((status = 200, body = rd_core::CaptureToken), (status = 400), (status = 404))
+    responses((status = 200, body = rd_core::CaptureToken), (status = 400), (status = 403), (status = 404))
 )]
 pub async fn update_api_token_limits(
     State(state): State<AppState>,
@@ -368,27 +369,24 @@ pub async fn update_api_token_limits(
     Json(request): Json<ApiTokenLimitsRequest>,
 ) -> Result<Json<rd_core::CaptureToken>, ApiError> {
     let calls_per_minute = call_limit(request.calls_per_minute)?;
-    let tokens = state
+    let Some(previous) = state
         .database
-        .list_capture_tokens(&api_token_scopes())
-        .await?;
-    let Some(previous) = tokens.iter().find(|token| token.id == id) else {
+        .capture_token(id, &api_token_scopes())
+        .await?
+    else {
         return Err(ApiError::not_found(
             "api.token_not_found",
             "API token not found",
         ));
     };
     let before = previous.calls_per_minute;
+    ceiling::may_change_limit(&audit.actor, before, calls_per_minute)?;
     let token = state
         .database
         .update_capture_token_limits(id, calls_per_minute)
         .await
         .map_err(|error| {
-            crate::error_codes::store_not_found(
-                &error,
-                "api.token_not_found",
-                "API token not found",
-            )
+            crate::error_codes::store_not_found(error, "api.token_not_found", "API token not found")
         })?;
     let spelled =
         |limit: Option<u32>| limit.map_or_else(|| "none".to_owned(), |limit| limit.to_string());
@@ -413,25 +411,17 @@ pub async fn revoke_api_token(
 ) -> Result<Json<MessageResponse>, ApiError> {
     let label = state
         .database
-        .list_capture_tokens(&api_token_scopes())
+        .capture_token(id, &api_token_scopes())
         .await
         .ok()
-        .and_then(|tokens| {
-            tokens
-                .into_iter()
-                .find(|token| token.id == id)
-                .map(|token| token.label)
-        });
+        .flatten()
+        .map(|token| token.label);
     state
         .database
         .revoke_capture_token(id)
         .await
         .map_err(|error| {
-            crate::error_codes::store_not_found(
-                &error,
-                "api.token_not_found",
-                "API token not found",
-            )
+            crate::error_codes::store_not_found(error, "api.token_not_found", "API token not found")
         })?;
     let mut event = crate::audit::AuditEvent::success(rd_core::AuditAction::TokenRevoked)
         .by(&audit)

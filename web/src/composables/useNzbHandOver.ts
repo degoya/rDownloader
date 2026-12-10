@@ -2,17 +2,17 @@ import { useToast } from '@nuxt/ui/composables'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { api } from '@/api/client'
 import type { Account, DownloadPackage, NzbImport } from '@/api/types'
 import { useAccountProviders } from '@/composables/useAccountProviders'
 import { debouncedEventRefresh } from '@/composables/useDebouncedEventRefresh'
 import { useErrorToast } from '@/composables/useErrorToast'
 import { useAccountsStore } from '@/stores/accounts'
 import { useNzbImportsStore } from '@/stores/nzbImports'
+import { useRemoteJobProvidersStore } from '@/stores/sharedResources'
 import { showNzbHandOver, type NzbHandOverPlace } from '@/utils/nzbHandOver'
 
 /** What one hand-over came to, whatever was handed over: an import, a package, a hit. */
-export type HandOverOutcome = { ok: true, alreadyRunning: boolean } | { ok: false, message: string }
+type HandOverOutcome = { ok: true, alreadyRunning: boolean } | { ok: false, message: string }
 
 /** One account an NZB import can be handed to. */
 export interface NzbHandOverTarget {
@@ -35,7 +35,7 @@ let loaded = false
 async function refresh(): Promise<void> {
   const [accountsResponse, providersResponse] = await Promise.all([
     useAccountsStore().fetchAccounts(),
-    api.GET('/api/v1/remote-jobs/providers', { params: { query: { container: 'nzb' } } })
+    useRemoteJobProvidersStore().fetchProviders('nzb')
   ])
   accounts.value = accountsResponse.data ?? []
   nzbProviders.value = new Set((providersResponse.data ?? []).map(slug => slug.toLowerCase()))

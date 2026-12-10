@@ -24,17 +24,25 @@
 //! `<tool> --version` — that is asked under a timeout and answered in seconds. They share the
 //! stdin, `kill_on_drop` and console-window wiring and nothing else, so they are two functions
 //! over one set of rules rather than one function with a mode flag.
+//!
+//! Both start the tool as a [`ProcessTree`] (RD-1560-05): a stop, a time limit and a drop end
+//! the processes the tool started - yt-dlp's and streamlink's ffmpeg - with it, not the tool
+//! alone. The post-processing steps run ffmpeg, rclone and the user's scripts through
+//! [`run_captured`], the archive tools as a [`ProcessTree`] of their own.
 
 use std::{future::Future, path::PathBuf, process::Output, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result};
 use rd_core::{Failure, FailureKind, ToolLease};
-use rd_files::NoConsoleWindow as _;
+pub use rd_files::ProcessTree;
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
-    process::{Child, ChildStdout, Command},
+    process::{ChildStdout, Command},
     time::{Instant, error::Elapsed},
 };
+
+use crate::captured::Drain;
+pub use crate::captured::{Keep, PIPE_GRACE, run_captured};
 
 /// How often a running external tool's progress is written to the queue row.
 ///
@@ -124,13 +132,14 @@ pub enum Stdout {
 /// A spawned external tool, with its stderr already being drained.
 ///
 /// stdin is always the null device — a tool that decides to prompt must fail rather than wait
-/// for a keystroke nobody will type — and `kill_on_drop` is always on, so an aborted task takes
-/// the process with it instead of leaving an orphan writing into the download folder.
+/// for a keystroke nobody will type — and the tool is a [`ProcessTree`], so an aborted task
+/// takes it and every process it started with it instead of leaving an orphan writing into the
+/// download folder.
 pub struct ToolProcess {
-    child: Child,
+    tree: ProcessTree,
     stdout: Option<ChildStdout>,
     lines: Option<BufReader<ChildStdout>>,
-    stderr: tokio::task::JoinHandle<String>,
+    stderr: Drain,
     deadline: Option<Instant>,
     silence: Option<Duration>,
 }
@@ -185,23 +194,18 @@ impl ToolProcess {
                 Stdout::Read => Stdio::piped(),
                 Stdout::Discarded => Stdio::null(),
             })
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .no_console_window();
-        let mut child = command.spawn().with_context(|| format!("spawn {name}"))?;
-        let stdout = child.stdout.take();
-        let handle = child
-            .stderr
-            .take()
+            .stderr(Stdio::piped());
+        let mut tree = ProcessTree::spawn(command).with_context(|| format!("spawn {name}"))?;
+        let stdout = tree.take_stdout();
+        let handle = tree
+            .take_stderr()
             .with_context(|| format!("{name} stderr"))?;
         // Bounded: a recording that runs for hours can warn about every segment it retries, and
         // a buffer that kept all of it grew the service with it. The errors the runners look
         // for are the last thing a tool prints.
-        let stderr = tokio::spawn(async move {
-            String::from_utf8_lossy(&rd_files::read_tail(handle, STDERR_TAIL).await).into_owned()
-        });
+        let stderr = Drain::start(Some(handle), Keep::Tail(STDERR_TAIL));
         Ok(Self {
-            child,
+            tree,
             stdout,
             lines: None,
             stderr,
@@ -234,7 +238,8 @@ impl ToolProcess {
     ///
     /// `stop` is typically `cancellation.cancelled()`; whichever of the line, `stop`, the
     /// deadline and the silence limit comes first decides, and all but the line kill the process
-    /// before answering. Errors when stdout was [`Stdout::Discarded`].
+    /// and the processes it started before answering. Errors when stdout was
+    /// [`Stdout::Discarded`].
     pub async fn next_line(&mut self, stop: impl Future<Output = ()>) -> Result<ToolLine> {
         if self.lines.is_none() {
             let stdout = self
@@ -254,11 +259,11 @@ impl ToolProcess {
         };
         tokio::select! {
             () = stop => {
-                let _ = self.child.kill().await;
+                let _ = self.tree.kill().await;
                 Ok(ToolLine::Stopped)
             }
             () = expiry(deadline) => {
-                let _ = self.child.kill().await;
+                let _ = self.tree.kill().await;
                 Ok(ToolLine::TimedOut)
             }
             line = read_line_lossy(lines) => Ok(line?.map_or(ToolLine::End, ToolLine::Line)),
@@ -271,37 +276,41 @@ impl ToolProcess {
         let deadline = self.deadline;
         tokio::select! {
             () = stop => {
-                let _ = self.child.kill().await;
+                let _ = self.tree.kill().await;
                 Ok(ToolEnd::Stopped)
             }
             () = expiry(deadline) => {
-                let _ = self.child.kill().await;
+                let _ = self.tree.kill().await;
                 Ok(ToolEnd::TimedOut)
             }
-            status = self.child.wait() => Ok(ToolEnd::Exited(status?)),
+            status = self.tree.wait() => Ok(ToolEnd::Exited(status?)),
         }
     }
 
     /// Waits for the process to end.
     pub async fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
-        self.child.wait().await
+        self.tree.wait().await
     }
 
-    /// Kills the process, best effort.
+    /// Kills the process and the processes it started, best effort.
     ///
     /// The result is dropped on purpose: the only reasons to call this are a cancellation and a
     /// deliberate split, and in both the caller has already decided the outcome. A kill that
     /// fails because the process had just exited by itself must not turn either into an error.
     pub async fn kill(&mut self) {
-        let _ = self.child.kill().await;
+        let _ = self.tree.kill().await;
     }
 
     /// The end of what the process wrote to stderr, after it has ended.
     ///
+    /// The pipe is read for at most [`PIPE_GRACE`] more: a process the tool left behind that
+    /// still holds it - one that escaped its group, or outlived a tool that ended by itself -
+    /// made this wait for that process's end (RD-1560-05). What was read by then is returned.
+    ///
     /// Empty when the drain task itself was cancelled or panicked — a lost diagnostic must not
     /// change how the run is reported, which is why this returns a `String` and not a `Result`.
     pub async fn stderr(self) -> String {
-        self.stderr.await.unwrap_or_default()
+        String::from_utf8_lossy(&self.stderr.finish(PIPE_GRACE).await.bytes).into_owned()
     }
 }
 
@@ -364,16 +373,18 @@ async fn expiry(deadline: Option<Instant>) {
 /// code that owns them; this costs one `?` at each call site and moves nothing.
 ///
 /// stdin is the null device, because a tool that decides to prompt must fail rather than wait
-/// for a keystroke nobody will type, and `kill_on_drop` is on so a run abandoned at the timeout
-/// does not leave a process behind still doing the work nobody is waiting for any more. The
+/// for a keystroke nobody will type, and the tool is a [`ProcessTree`], so a run abandoned at the
+/// timeout leaves no process behind still doing the work nobody is waiting for any more. The
 /// environment and the working directory (`crate::workdir`) are those of [`ToolProcess::spawn`].
 ///
-/// **There is no stdout/stderr argument, and that is not an omission.**
-/// `tokio::process::Command::output` configures both as pipes *unconditionally*, overriding
-/// whatever the caller set. `rd-stream`'s probe asked for `Stdio::null()` on stderr and had it
-/// captured anyway for as long as it has existed: the line read as a guarantee and was not one,
-/// and offering the choice here would reproduce that lie behind a nicer name. A caller that
-/// genuinely must discard a stream has to spawn the process itself — that is [`ToolProcess`].
+/// stdout is kept whole up to [`ANSWER_LIMIT`] and the run fails with `FileTooLarge` past it -
+/// `Command::output`, which this used before, kept whatever a tool printed (RD-1560-05) - and
+/// stderr's last 64 KiB are kept, where a tool's error is.
+///
+/// **There is no stdout/stderr argument, and that is not an omission.** Both are always
+/// captured, whatever the caller set on the command: `rd-stream`'s probe once asked for
+/// `Stdio::null()` on stderr and, under `Command::output`, had it captured anyway. A caller that
+/// genuinely must discard a stream spawns the process itself — that is [`ToolProcess`].
 pub async fn run_to_output(
     command: &mut Command,
     timeout: Duration,
@@ -381,12 +392,12 @@ pub async fn run_to_output(
     rd_files::restrict_environment(command, rd_files::TOOL_VARIABLES);
     speak_utf8(command);
     crate::workdir::isolate(command);
-    command
-        .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .no_console_window();
-    tokio::time::timeout(timeout, command.output()).await
+    run_captured(command, Keep::Whole(ANSWER_LIMIT), Some(timeout)).await
 }
+
+/// The most a short tool question may print on stdout: `yt-dlp -J` of a playlist is listed
+/// flat and stops at its entry limit, and the rest answer in a few lines.
+pub const ANSWER_LIMIT: usize = 64 * 1024 * 1024;
 
 /// Rate limit for progress writes.
 ///

@@ -30,7 +30,7 @@ pub enum AuthProgress {
 
 /// A compiled authentication provider.
 pub struct AuthProvider {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: auth::AuthPluginPre<PluginStoreState>,
 }
 
@@ -62,10 +62,19 @@ impl AuthProvider {
         credential_ref: Option<&str>,
     ) -> Result<AuthProgress> {
         let mut store = self.runtime.store(Some(account_id))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let state = instance
-            .rdownloader_plugin_auth()
-            .call_begin(&mut store, &account_id.to_string(), credential_ref)
+        let state = self
+            .runtime
+            .invoke(
+                "begin",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_auth()
+                        .call_begin(store, &account_id.to_string(), credential_ref)
+                        .await
+                },
+            )
             .await??;
         Ok(progress(state))
     }
@@ -77,10 +86,19 @@ impl AuthProvider {
         flow_state: Option<&str>,
     ) -> Result<AuthProgress> {
         let mut store = self.runtime.store(Some(account_id))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let state = instance
-            .rdownloader_plugin_auth()
-            .call_poll(&mut store, &account_id.to_string(), flow_state)
+        let state = self
+            .runtime
+            .invoke(
+                "poll",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_auth()
+                        .call_poll(store, &account_id.to_string(), flow_state)
+                        .await
+                },
+            )
             .await??;
         Ok(progress(state))
     }

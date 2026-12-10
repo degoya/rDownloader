@@ -10,7 +10,7 @@
 //! Two doors to it. The settings page and MCP read and patch it with `api:config`; the agent
 //! reads it, switches the pause and reports its shortcut registrations with its capture token,
 //! which reaches nothing else of the configuration. The agent follows the row on its five-second
-//! poll, so a change made here reaches it without a restart.
+//! summary poll (RD-1560-23), so a change made here reaches it without a restart.
 
 use axum::{
     extract::State,
@@ -27,8 +27,9 @@ use crate::{
     audit::{AuditContext, AuditEvent},
 };
 
-/// The settings row the agent's settings live in.
-pub(crate) const CAPTURE_AGENT_SETTINGS_KEY: &str = "capture.agent";
+/// The agent's settings row and its reader live in `rd-api-core`, because the capture summary
+/// answers with them as well (RD-1560-23).
+pub use rd_api_core::capture_agents::{CAPTURE_AGENT_SETTINGS_KEY, stored_capture_agent_settings};
 /// The row holding what an agent last said about its shortcut registrations.
 const SHORTCUT_REPORT_KEY: &str = "capture.agent.shortcut_report";
 
@@ -68,22 +69,6 @@ pub struct CaptureAgentSettingsPatch {
 pub struct CaptureClipboardRequest {
     /// Whether to leave the clipboard alone from now on.
     pub paused: bool,
-}
-
-/// The stored settings, or the defaults when nothing was ever stored.
-///
-/// A row that does not read is the defaults with a warning rather than a refusal: the agent
-/// polls this every five seconds, and a broken row must not leave it without an answer.
-pub async fn stored_capture_agent_settings(
-    database: &rd_db::Database,
-) -> Result<CaptureAgentSettings, ApiError> {
-    let Some(value) = database.get_setting(CAPTURE_AGENT_SETTINGS_KEY).await? else {
-        return Ok(CaptureAgentSettings::default());
-    };
-    Ok(serde_json::from_value(value).unwrap_or_else(|error| {
-        tracing::warn!(%error, "the capture agent's stored settings do not read; using the defaults");
-        CaptureAgentSettings::default()
-    }))
 }
 
 /// The agent's last shortcut report; one that does not read is no report, with a warning
@@ -242,7 +227,8 @@ pub async fn update_capture_agent_settings(
     Ok(Json(response(&state, settings).await?))
 }
 
-/// The agent's poll: what it is set to.
+/// What the agent is set to. The agent of RD-1560-23 on reads it from the capture summary; this
+/// route stays for the agents before it, and for a client of its own.
 ///
 /// It carries the agent's own update report on the way in and the service's update channel on
 /// the way out (RD-1210-03, `rd_update::agent::report`): an agent installed without the service
@@ -252,10 +238,9 @@ pub async fn read_capture_agent_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
-    state.admin.capture_agents.note_report(&headers);
-    let channel = state.admin.updates.settings().await.channel();
+    let update = rd_api_core::capture_agents::update_exchange(&state, &headers).await;
     Ok((
-        [(rd_update::agent::report::CHANNEL_HEADER, channel.as_str())],
+        update,
         Json(stored_capture_agent_settings(&state.database).await?),
     ))
 }

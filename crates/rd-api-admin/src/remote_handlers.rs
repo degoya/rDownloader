@@ -89,7 +89,7 @@ pub async fn create_remote_credential(
         }
         Err(error) => {
             cleanup_secrets(&state.secrets, [secret_ref, key_ref, passphrase_ref]).await;
-            Err(map_store_error(&error))
+            Err(map_store_error(error))
         }
     }
 }
@@ -190,7 +190,7 @@ pub async fn update_remote_credential(
     match result {
         Ok((credential, orphaned)) => {
             cleanup_secrets(&state.secrets, orphaned.into_iter().map(Some)).await;
-            let fields = remote_audit::changed_fields(&stored, &credential);
+            let fields = remote_audit::login_changes(&stored, &credential);
             remote_audit::record(&state, &audit, &credential, "updated", Some(&fields)).await;
             Ok(Json(credential))
         }
@@ -203,7 +203,7 @@ pub async fn update_remote_credential(
                 passphrase_ref.filter(|value| Some(value) != stored.passphrase_ref.as_ref()),
             ];
             cleanup_secrets(&state.secrets, minted).await;
-            Err(map_store_error(&error))
+            Err(map_store_error(error))
         }
     }
 }
@@ -453,14 +453,14 @@ fn not_found() -> ApiError {
 }
 
 /// The unique index turns a duplicate endpoint into a conflict rather than a 500.
-fn map_store_error(error: &anyhow::Error) -> ApiError {
-    if rd_db::store_kind(error) == Some(StoreErrorKind::Duplicate) {
+fn map_store_error(error: anyhow::Error) -> ApiError {
+    if rd_db::store_kind(&error) == Some(StoreErrorKind::Duplicate) {
         return ApiError::conflict(
             "remote.credential_duplicate",
             "A login for this server, port and user already exists",
         );
     }
-    ApiError::from(anyhow::anyhow!(error.to_string()))
+    ApiError::from(error)
 }
 
 #[path = "remote_audit.rs"]

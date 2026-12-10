@@ -86,8 +86,8 @@ impl NotificationService {
                 shutdown: CancellationToken::new(),
             }),
         };
-        tokio::spawn(service.clone().watch_events());
-        tokio::spawn(service.clone().deliver_loop());
+        crate::background::supervised("notification_events", service.clone().watch_events());
+        service.start_delivering();
         service
     }
 
@@ -107,6 +107,7 @@ impl NotificationService {
                     match rd_plugin_ext::NotifierPlugins::load(
                         &self.inner.plugins,
                         Some(Arc::clone(&self.inner.plugin_host)),
+                        rd_plugin_host::ExecutionLog::new(self.inner.database.clone()),
                     )
                     .await
                     {

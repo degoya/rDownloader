@@ -26,6 +26,10 @@ mod handle;
 #[cfg(all(test, windows))]
 mod handle_tests;
 #[cfg(windows)]
+mod job;
+#[cfg(all(test, windows))]
+mod job_tests;
+#[cfg(windows)]
 mod power;
 #[cfg(windows)]
 mod security;
@@ -38,6 +42,8 @@ mod stdio;
 
 #[cfg(windows)]
 pub use desktop::{process_names, user_notification_state};
+#[cfg(windows)]
+pub use job::KillJob;
 #[cfg(windows)]
 pub use power::{ExecutionStateHold, suspend};
 #[cfg(windows)]

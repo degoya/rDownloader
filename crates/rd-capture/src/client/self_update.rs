@@ -1,6 +1,6 @@
-//! The agent's own update on its settings poll (RD-1210-03, `rd_update::agent::report`): the
-//! report goes out as a header, the service's channel and a request to install come back as
-//! headers.
+//! The agent's own update on its summary and settings polls (RD-1210-03, RD-1560-23,
+//! `rd_update::agent::report`): the report goes out as a header, the service's channel and a
+//! request to install come back as headers.
 
 use super::CaptureClient;
 

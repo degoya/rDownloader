@@ -7,6 +7,7 @@ import { debouncedEventRefresh } from '@/composables/useDebouncedEventRefresh'
 import { useLatestFetch } from '@/composables/useLatestFetch'
 import type { StatsRange, TransferStats, UsenetServerTraffic } from '@/api/types'
 import { isUsenetTransfer, payloadOf } from '@/utils/eventPayload'
+import { whileVisible } from '@/utils/visiblePoll'
 
 /** A finished transfer changes the figures; a burst of them should cost one read, not one each. */
 const EVENT_DEBOUNCE_MS = 2_000
@@ -70,7 +71,7 @@ export const useStatsStore = defineStore('stats', () => {
   function start(): void {
     void refresh()
     events.connect()
-    pollTimer ??= window.setInterval(() => void refresh(), POLL_MS)
+    pollTimer ??= window.setInterval(whileVisible(refresh), POLL_MS)
   }
 
   function stop(): void {

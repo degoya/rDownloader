@@ -1044,7 +1044,6 @@
     "collector.auth_profile_scope_mismatch": "Dieses Profil gilt für {host}, nicht für die Adresse dieses Links",
     "collector.candidate_missing": "Link nicht gefunden",
     "collector.check_target_missing": "Gib candidate_ids oder batch_id an",
-    "collector.enqueue_failed": "Keiner der Links konnte in die Warteschlange gestellt werden: {reason}",
     "collector.no_links": "Keine Links zum Übermitteln",
     "collector.nzb_client_unavailable": "Für den Abruf der NZB steht keine Verbindung bereit: {reason}",
     "collector.nzb_empty": "Diese NZB enthält keine Dateien",
@@ -1363,7 +1362,16 @@
     "settings.host_order_host_empty": "Eine Zeile der Reihenfolge je Hoster hat keinen Hoster.",
     "mcp.code_mode_read_only": "Ein Programm (MCP Code Mode) erreicht nur Werkzeuge, die lesen; dieses Werkzeug rufst du direkt auf",
     "mcp.code_mode_limit": "Das Programm (MCP Code Mode) wurde an seiner Grenze für {limit} angehalten ({max})",
-    "mcp.code_mode_error": "Das Programm (MCP Code Mode) ist fehlgeschlagen: ein Syntaxfehler oder eine Ausnahme, die es nicht abgefangen hat"
+    "mcp.code_mode_error": "Das Programm (MCP Code Mode) ist fehlgeschlagen: ein Syntaxfehler oder eine Ausnahme, die es nicht abgefangen hat",
+    "api.token_rate_exceeds_grant": "Ein Token kann keine höhere Aufrufgrenze vergeben als seine eigene",
+    "api.token_expiry_exceeds_grant": "Ein Token kann kein Token ausstellen, das später abläuft als es selbst",
+    "api.token_limit_needs_session": "Nur eine angemeldete Sitzung kann die Aufrufgrenze eines Tokens erhöhen oder aufheben",
+    "plugin.sink_write_out_of_range": "Das Plugin hat außerhalb des Bereichs der Datei geschrieben, den es beschreiben darf",
+    "plugin.transfer_length_mismatch": "Die übertragene Datei ist länger, als die Übertragung gemeldet hat",
+    "plugin.checkpoint_too_large": "Der Fortsetzungspunkt des Plugins ist größer, als der Host speichert",
+    "plugin.headers_too_large": "Das Plugin hat mehr oder größere Anfrage-Header geliefert, als der Host annimmt",
+    "plugin.check_results_too_many": "Das Plugin hat mehr Linkergebnisse gemeldet, als Links geprüft wurden",
+    "collector.too_many_links": "Füge höchstens {max} Links auf einmal ein"
   },
   "capabilities": {
     "media_download": "Mediendownloads",

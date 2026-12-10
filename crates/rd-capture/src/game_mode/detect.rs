@@ -51,11 +51,28 @@ fn keys<'a>(names: impl Iterator<Item = &'a str>) -> HashSet<String> {
 pub(crate) struct Detector {
     /// Logged once: Linux has no game mode, or a look failed.
     told: bool,
+    /// What every look sees instead of the desktop: a game in front on any host, for the tests
+    /// that need a hold (RD-1560-41).
+    #[cfg(test)]
+    scene: Option<Seen>,
 }
 
 impl Detector {
+    /// A detector whose every look sees `seen`.
+    #[cfg(test)]
+    pub(crate) fn seeing(seen: Seen) -> Self {
+        Self {
+            told: false,
+            scene: Some(seen),
+        }
+    }
+
     /// What the desktop shows now. A look that fails sees nothing, so nothing is held for it.
     pub(crate) async fn look(&mut self, processes_wanted: bool) -> Seen {
+        #[cfg(test)]
+        if let Some(seen) = &self.scene {
+            return seen.clone();
+        }
         match self.platform_look(processes_wanted).await {
             Ok(seen) => {
                 self.told = false;

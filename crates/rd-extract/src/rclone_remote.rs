@@ -11,10 +11,10 @@
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
-    process::Stdio,
 };
 
 use rd_files::NoConsoleWindow as _;
+use rd_tools::Keep;
 
 use crate::rclone_job::bwlimit;
 
@@ -24,10 +24,16 @@ const TAIL_LINES: usize = 20;
 /// How long a call that moves no file data — a listing, a rename, a delete — may take.
 ///
 /// The copies have no such limit: an archive of many gigabytes over a slow line takes as long
-/// as it takes, and the backup that asked stops them by dropping the call (`kill_on_drop`). A
+/// as it takes, and the backup that asked stops them by dropping the call, which ends rclone and
+/// whatever it started (`rd_tools::run_captured`, RD-1560-05). A
 /// listing that has not answered in ten minutes is a hung remote, and before this it held the
 /// backup run for good (audit 1.9.1, INTAKE-05).
 const METADATA_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// The most rclone may print on standard output: an `lsjson` answer without MIME types and
+/// times is about a hundred bytes a file, so this is a folder of well over a hundred thousand
+/// files. More fails the listing instead of growing the service with it (RD-1560-05).
+const ANSWER_LIMIT: usize = 16 * 1024 * 1024;
 
 /// Why an rclone call did not do what it was asked.
 #[derive(Debug)]
@@ -207,36 +213,42 @@ impl RcloneRemote {
         arguments
     }
 
+    /// The rclone invocation for `arguments`: the allowlist plus what rclone reads for itself
+    /// (security review 2026-09-28, finding 7), the same as the upload in `rclone_job`.
+    fn command(&self, arguments: Vec<OsString>) -> tokio::process::Command {
+        let mut command = tokio::process::Command::new(&self.tool);
+        command.args(arguments).no_console_window();
+        rd_postprocess::restrict_environment(&mut command, rd_postprocess::RCLONE_VARIABLES);
+        command
+    }
+
     /// Runs rclone and returns what it wrote to standard output; `limit` bounds a call that
     /// moves no file data.
+    ///
+    /// Both pipes are drained together, so rclone never blocks on a full one; a limit that runs
+    /// out, or a dropped call, ends rclone and whatever it started.
     async fn run(
         &self,
         arguments: Vec<OsString>,
         limit: Option<std::time::Duration>,
     ) -> Result<Vec<u8>, RcloneFailure> {
-        let mut command = tokio::process::Command::new(&self.tool);
-        command
-            .args(arguments)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .no_console_window();
-        // The allowlist plus what rclone reads for itself (security review 2026-09-28,
-        // finding 7), the same as the upload in `rclone_job`.
-        rd_postprocess::restrict_environment(&mut command, rd_postprocess::RCLONE_VARIABLES);
-        // `output()` drains both pipes together, so rclone never blocks on a full one; a limit
-        // that runs out drops the child, which `kill_on_drop` ends.
-        let output = match limit {
-            Some(limit) => tokio::time::timeout(limit, command.output())
-                .await
-                .map_err(|_| RcloneFailure::Failed {
-                    status: None,
-                    output: format!("rclone timed out after {} seconds", limit.as_secs()),
-                })?,
-            None => command.output().await,
-        }
-        .map_err(|error| RcloneFailure::Spawn(error.to_string()))?;
+        let mut command = self.command(arguments);
+        let output = rd_tools::run_captured(&mut command, Keep::Whole(ANSWER_LIMIT), limit)
+            .await
+            .map_err(|_| RcloneFailure::Failed {
+                status: None,
+                output: format!(
+                    "rclone timed out after {} seconds",
+                    limit.map_or(0, |limit| limit.as_secs())
+                ),
+            })?
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::FileTooLarge {
+                    RcloneFailure::Unreadable(error.to_string())
+                } else {
+                    RcloneFailure::Spawn(error.to_string())
+                }
+            })?;
         match output.status.code() {
             Some(0) => Ok(output.stdout),
             // rclone's exit statuses: 3 is a directory, 4 a file that is not there.

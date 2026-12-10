@@ -278,4 +278,9 @@ fn the_expiry_format_the_site_uses_is_read_as_utc() {
     assert_eq!(parse_expiry_unix(""), None);
     assert_eq!(parse_expiry_unix("soon"), None);
     assert_eq!(parse_expiry_unix("2026-13-01 00:00:00"), None);
+    // A year this large would overflow the day arithmetic; it is refused instead (RD-1560-13).
+    assert_eq!(
+        parse_expiry_unix("9223372036854775807-01-01 00:00:00"),
+        None
+    );
 }

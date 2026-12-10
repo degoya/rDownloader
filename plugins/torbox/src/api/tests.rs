@@ -175,3 +175,19 @@ fn a_paid_plan_is_read_from_the_plan_number_and_the_subscription_together() {
     let blank: UserInfo = serde_json::from_value(json!({"email": "   "})).expect("a user");
     assert_eq!(blank.display_name(), None);
 }
+
+/// Stricter than the URL parser the plugin read addresses with before RD-1560-27: what that
+/// parser mapped onto a `requestdl` address — credentials, a `\`, a dot segment — is no ticket.
+#[test]
+fn a_disguised_ticket_is_not_claimed() {
+    assert!(matches(TORRENT));
+    assert!(matches(
+        "HTTPS://API.TorBox.app/v1/api/torrents/requestdl?torrent_id=4711&file_id=3"
+    ));
+    for link in plugin_common::foreign::around(TORRENT)
+        .into_iter()
+        .chain(plugin_common::foreign::mapped(TORRENT))
+    {
+        assert!(!matches(&link), "{link}");
+    }
+}

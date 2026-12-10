@@ -379,14 +379,13 @@ pub fn rate_limits_url() -> String {
 /// answers with exactly one download.
 #[must_use]
 pub fn file_id(url: &str) -> Option<String> {
-    let parsed = url::Url::parse(url).ok()?;
-    if !is_pixeldrain_host(parsed.host_str()?) {
+    // Credentials, a `\` or a dot segment are refused rather than mapped onto the provider's host
+    // or another path, as the URL parser read before RD-1560-27 did.
+    let parsed = plugin_common::address::Parts::http(url)?;
+    if !is_pixeldrain_host(parsed.host) {
         return None;
     }
-    let segments: Vec<&str> = parsed
-        .path_segments()?
-        .filter(|segment| !segment.is_empty())
-        .collect();
+    let segments = parsed.segments()?;
     let id = match segments.as_slice() {
         ["u", id] => *id,
         ["api", "file", id] | ["api", "file", id, "info"] => *id,
@@ -409,12 +408,9 @@ pub fn is_pixeldrain_host(host: &str) -> bool {
 /// that would catch a future version following a redirect off the provider's own hosts.
 #[must_use]
 pub fn is_download_target(url: &str) -> bool {
-    url::Url::parse(url).is_ok_and(|parsed| {
-        parsed.scheme() == "https"
-            && parsed.host_str().is_some_and(|host| {
-                let host = host.trim_end_matches('.').to_ascii_lowercase();
-                is_pixeldrain_host(&host) || host.ends_with(&format!(".{HOST}"))
-            })
+    plugin_common::address::Parts::http(url).is_some_and(|parsed| {
+        let host = parsed.host.trim_end_matches('.').to_ascii_lowercase();
+        parsed.is_https() && (is_pixeldrain_host(&host) || host.ends_with(&format!(".{HOST}")))
     })
 }
 

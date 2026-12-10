@@ -1,6 +1,10 @@
+import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { api, responseError, resultMessage } from '@/api/client'
+import type { ConfirmOptions } from '@/composables/useConfirm'
+import { useEditableList } from '@/composables/useEditableList'
+import { useAuthProfilesStore } from '@/stores/sharedResources'
 import { trimmed } from '@/utils/values'
 import type {
   AuthMethod,
@@ -141,75 +145,83 @@ export function matchFor(profiles: AuthProfile[], url: string, now: Date = new D
   }, null)
 }
 
+/** What one save sends: the form, and on an edit whether the stored certificate goes. */
+interface AuthProfileSave {
+  form: AuthProfileForm
+  clearCertificate: boolean
+}
+
 /**
  * CRUD state for the auth profile settings card. Kept out of the component so the rules
  * above stay testable on their own.
+ *
+ * The list is the shared copy (RD-1560-19), edited in place through `useEditableList`
+ * (RD-1560-36): a profile saved here is offered by every selector at once, and the form is left
+ * the moment the profile it shows is deleted. The card keeps its form; it hands over how to clear
+ * it and how to ask before a delete. A refused save stands at the form (`formError`); every other
+ * failure and every success goes out through `emit`.
  */
-export function useAuthProfiles(emit: (event: 'message' | 'error', text: string) => void) {
-  const profiles = ref<AuthProfile[]>([])
+export function useAuthProfiles(
+  emit: (event: 'message' | 'error', text: string) => void,
+  card: { resetForm: () => void, confirmDelete: (profile: AuthProfile) => ConfirmOptions }
+) {
+  const store = useAuthProfilesStore()
+  const { authProfiles: profiles } = storeToRefs(store)
   const loading = ref(true)
-  const pending = ref(false)
   const busyId = ref<string | null>(null)
-  /**
-   * Why the last save was refused, shown at the form rather than at the foot of the page: a
-   * refused cookie row (RD-120-54) is only fixable while its text is still in view.
-   */
-  const formError = ref<string | null>(null)
+
+  /** Clears the form and the refusal that stood at it. */
+  function resetForm(): void {
+    list.error.value = null
+    card.resetForm()
+  }
+
+  const list = useEditableList<AuthProfile, AuthProfileSave>({
+    list: profiles,
+    create: ({ form }) => api.POST('/api/v1/auth-profiles', { body: toCreateBody(form) }),
+    update: (id, { form, clearCertificate }) => api.PUT('/api/v1/auth-profiles/{id}', {
+      params: { path: { id } },
+      body: toUpdateBody(form, clearCertificate)
+    }),
+    destroy: id => busyWith(id, () => api.DELETE('/api/v1/auth-profiles/{id}', { params: { path: { id } } })),
+    reset: resetForm,
+    confirmDelete: card.confirmDelete
+  })
 
   /** Captured sessions arrive disabled and need an explicit approval click. */
   const awaitingApproval = computed(() =>
     profiles.value.filter(profile => profile.origin === 'browser_capture' && !profile.enabled)
   )
 
+  async function busyWith<T>(id: string, request: () => Promise<T>): Promise<T> {
+    busyId.value = id
+    try {
+      return await request()
+    } finally {
+      busyId.value = null
+    }
+  }
+
   async function refresh(): Promise<void> {
-    const response = await api.GET('/api/v1/auth-profiles')
+    const response = await store.fetchAuthProfiles()
     loading.value = false
-    if (!response.data) return void emit('error', responseError(response))
-    profiles.value = response.data
+    if (!response.data) emit('error', responseError(response))
   }
 
-  async function create(form: AuthProfileForm): Promise<boolean> {
-    pending.value = true
-    formError.value = null
-    const response = await api.POST('/api/v1/auth-profiles', { body: toCreateBody(form) })
-    pending.value = false
-    if (!response.data) {
-      formError.value = responseError(response)
-      return false
-    }
-    profiles.value = [...profiles.value, response.data]
-    return true
-  }
-
-  async function update(id: string, form: AuthProfileForm, clearCertificate = false): Promise<boolean> {
-    pending.value = true
-    formError.value = null
-    const response = await api.PUT('/api/v1/auth-profiles/{id}', {
-      params: { path: { id } },
-      body: toUpdateBody(form, clearCertificate)
-    })
-    pending.value = false
-    if (!response.data) {
-      formError.value = responseError(response)
-      return false
-    }
-    replace(response.data)
-    return true
+  /** Creates or, while one is being edited, updates; the saved profile, or `null` when refused. */
+  function save(form: AuthProfileForm, clearCertificate = false): Promise<AuthProfile | null> {
+    return list.submit({ form, clearCertificate })
   }
 
   async function setEnabled(id: string, enabled: boolean): Promise<void> {
-    busyId.value = id
     const path = enabled ? '/api/v1/auth-profiles/{id}/enable' : '/api/v1/auth-profiles/{id}/disable'
-    const response = await api.POST(path, { params: { path: { id } } })
-    busyId.value = null
+    const response = await busyWith(id, () => api.POST(path, { params: { path: { id } } }))
     if (!response.data) return void emit('error', responseError(response))
     replace(response.data)
   }
 
   async function test(id: string): Promise<void> {
-    busyId.value = id
-    const response = await api.POST('/api/v1/auth-profiles/{id}/test', { params: { path: { id } } })
-    busyId.value = null
+    const response = await busyWith(id, () => api.POST('/api/v1/auth-profiles/{id}/test', { params: { path: { id } } }))
     if (!response.data) return void emit('error', responseError(response))
     // Reachable but unauthenticated is a real answer, not an error: the scope responded,
     // it just did not accept the credential.
@@ -218,41 +230,51 @@ export function useAuthProfiles(emit: (event: 'message' | 'error', text: string)
       : String(response.data.status ?? ''))
   }
 
-  async function remove(id: string): Promise<void> {
-    busyId.value = id
-    const response = await api.DELETE('/api/v1/auth-profiles/{id}', { params: { path: { id } } })
-    busyId.value = null
-    if (!response.data) return void emit('error', responseError(response))
-    profiles.value = profiles.value.filter(profile => profile.id !== id)
-    emit('message', resultMessage(response.data))
+  /** Asks, deletes and reports; a refused delete is reported through `emit`, not at the form. */
+  async function remove(profile: AuthProfile): Promise<void> {
+    const { removed, body } = await list.remove(profile)
+    if (removed) return void emit('message', resultMessage(body))
+    const refused = list.error.value
+    if (refused === null) return
+    list.error.value = null
+    emit('error', refused)
   }
 
   function replace(profile: AuthProfile): void {
     profiles.value = profiles.value.map(existing => (existing.id === profile.id ? profile : existing))
   }
 
-  return { profiles, loading, pending, busyId, formError, awaitingApproval, refresh, create, update, setEnabled, test, remove }
-}
-
-/** Shared, lazily loaded profile list for the per-job selector. */
-const options = ref<AuthProfile[]>([])
-let optionsLoaded = false
-
-async function loadOptions(): Promise<void> {
-  const response = await api.GET('/api/v1/auth-profiles')
-  options.value = response.data ?? []
+  return {
+    profiles,
+    loading,
+    pending: list.pending,
+    busyId,
+    formError: list.error,
+    editingId: list.editingId,
+    awaitingApproval,
+    refresh,
+    edit: list.edit,
+    reset: list.reset,
+    save,
+    setEnabled,
+    test,
+    remove
+  }
 }
 
 /**
  * The per-job auth profile selector: "auto" lets the scope decide, "none" deliberately
  * sends nothing, and a profile id pins one. Expired profiles are offered but flagged,
  * because the server refuses a pinned profile that has expired.
+ *
+ * The list is the shared copy (RD-1560-19), followed on `auth_profile.changed` while a selector
+ * lives: a profile created after the page opened is offered without a reload, and a failed first
+ * read is filled by the next event or the next selector that mounts.
  */
 export function useAuthProfileSelector() {
-  if (!optionsLoaded) {
-    optionsLoaded = true
-    void loadOptions()
-  }
+  const store = useAuthProfilesStore()
+  store.keepCurrent()
+  const { authProfiles: options } = storeToRefs(store)
 
   const usable = computed(() => options.value.filter(profile => isUsable(profile)))
 
@@ -276,5 +298,5 @@ export function useAuthProfileSelector() {
     return response.data != null
   }
 
-  return { options, usable, toSelection, fromSelection, assign, refresh: loadOptions }
+  return { options, usable, toSelection, fromSelection, assign }
 }

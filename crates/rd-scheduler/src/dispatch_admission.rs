@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::Result;
-use rd_core::{DownloadState, PackageId, Timestamp};
+use rd_core::{DownloadKind, DownloadState, PackageId, Timestamp};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio_util::sync::CancellationToken;
 
@@ -36,6 +36,40 @@ pub(super) enum Claim {
 }
 
 impl SchedulerHandle {
+    /// The kinds whose files may still start while every counted place is taken, `None` while a
+    /// place is free (RD-1560-20).
+    ///
+    /// Two kinds of file start beside a full limit, as `ActiveState::admits` lets them: one whose
+    /// runner does not count against `max_active_files` (a live recording), and one of a pooled
+    /// kind that runs already, which joins the place its kind holds (Usenet, RD-130-22). HTTP
+    /// files and every other runner's need a place of their own, so with none free the pass
+    /// need not read them at all.
+    pub(super) async fn beside_a_full_limit(
+        &self,
+        active_limit: usize,
+    ) -> Option<Vec<DownloadKind>> {
+        let mut kinds: Vec<DownloadKind> = {
+            let active = self.active.lock().await;
+            if active.counted() < active_limit {
+                return None;
+            }
+            active.pooled.values().copied().collect()
+        };
+        kinds.extend(
+            self.runners
+                .all()
+                .filter(|runner| !runner.counts_against_global_limit())
+                .map(|runner| runner.kind()),
+        );
+        let mut unique = Vec::with_capacity(kinds.len());
+        for kind in kinds {
+            if !unique.contains(&kind) {
+                unique.push(kind);
+            }
+        }
+        Some(unique)
+    }
+
     /// Whether nothing holds `file` back in this pass: its hoster's limit, its mirror group,
     /// its storage root or its switched-off kind.
     pub(super) async fn may_start(

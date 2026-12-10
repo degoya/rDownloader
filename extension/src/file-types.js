@@ -9,7 +9,7 @@
 import { BROWSER_ONLY_EXTENSIONS, CONTAINER_TYPES, bareType, downloadNames } from './intercept.js'
 
 /** `all` takes every download (the default, the behaviour before RD-1440-08). */
-export const CAPTURE_MODES = ['all', 'only', 'except']
+const CAPTURE_MODES = ['all', 'only', 'except']
 export const DEFAULT_CAPTURE_MODE = 'all'
 
 /** Longest entry, its dot included. `.crawljob` has nine characters. */
@@ -28,7 +28,7 @@ const SEPARATORS = /[\s,;]+/
  * The extension a content type stands for, where it says more than the name may: the types
  * `staysInBrowser` already reads, link containers among them (`CONTAINER_TYPES`).
  */
-export const TYPE_BY_MIME = {
+const TYPE_BY_MIME = {
   'application/x-nzb': '.nzb',
   'application/x-bittorrent': '.torrent',
   'application/zip': '.zip',

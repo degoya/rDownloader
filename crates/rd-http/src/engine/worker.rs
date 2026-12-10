@@ -1,6 +1,6 @@
 //! One connection fetching one chunk: request, resume position, then the body.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use rd_files::PartFile;
 use rd_limits::ScopedLimiter;
@@ -11,7 +11,8 @@ use url::Url;
 use crate::{ChunkSpec, hostlimit::HostLimits, transform::StreamTransform};
 
 use super::{
-    CheckpointSink, DownloadOutcome, HttpDownloadError, ReplayPayload, failure::network_failure,
+    CheckpointSink, DownloadOutcome, HttpDownloadError, ReplayPayload,
+    failure::{network_failure, stalled},
 };
 
 pub(super) struct Worker {
@@ -39,6 +40,9 @@ pub(super) struct Worker {
     pub(super) transform: Option<Arc<StreamTransform>>,
     /// Finished provider-chunk MACs, shared with every other worker of this file.
     pub(super) macs: Arc<std::sync::Mutex<std::collections::BTreeMap<usize, [u8; 16]>>>,
+    /// How long the server may send nothing, before its answer and within the body
+    /// ([`super::STALL_TIMEOUT`]).
+    pub(super) stall: Duration,
 }
 
 impl Worker {
@@ -55,7 +59,15 @@ impl Worker {
             () = self.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
             slot = self.hosts.acquire(&self.url) => slot,
         };
-        let response = builder.send().await.map_err(network_failure)?;
+        // A server that accepted the connection and never answers held the file and this
+        // host slot for good, and a pause waited for that answer (RD-1560-04).
+        let response = tokio::select! {
+            () = self.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
+            sent = tokio::time::timeout(self.stall, builder.send()) => match sent {
+                Ok(sent) => sent.map_err(network_failure)?,
+                Err(_) => return Err(stalled("the server sent no answer")),
+            },
+        };
         self.check_response(&response)?;
         let position = self.start_position(&chunk, &response)?;
         self.write_body(&chunk, response, position).await

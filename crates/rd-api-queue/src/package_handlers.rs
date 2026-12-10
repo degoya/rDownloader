@@ -28,17 +28,9 @@ pub use removal::*;
 pub use reset::*;
 pub use start_after::*;
 
-/// The one place a package name is checked, so the folder rename cannot drift from the label.
-fn package_name(value: &str) -> Result<String, ApiError> {
-    rd_api_core::input_checks::required_text(
-        value,
-        rd_api_core::input_checks::TextLimit::Chars(MAX_PACKAGE_NAME),
-        "package.name_length",
-        "Package name must be between 1 and 200 characters",
-    )
-}
-
-const MAX_PACKAGE_NAME: usize = 200;
+// The one place a package name is checked, so the folder rename cannot drift from the label --
+// nor from the name a package is created with (RD-1560-09).
+use rd_api_core::input_checks::{package_name, package_password};
 
 #[utoipa::path(patch, path = "/api/v1/packages/{id}", tag = "downloads", params(("id" = rd_core::PackageId, Path)), request_body = PackageUpdateRequest, responses((status = 200, body = rd_core::DownloadPackage), (status = 404), (status = 409)))]
 pub async fn update_package(
@@ -49,20 +41,7 @@ pub async fn update_package(
     let name = request.name.as_deref().map(package_name).transpose()?;
     let password = match (request.password, request.clear_password) {
         (_, true) => Some(None),
-        (Some(value), false) => {
-            let trimmed = value.trim();
-            if trimmed.is_empty()
-                || trimmed.chars().count() > 1024
-                || trimmed.contains(['\n', '\r'])
-            {
-                return Err(ApiError::bad_request(
-                    "package.password_length",
-                    "Archive password must be between 1 and 1024 characters",
-                )
-                .with_param("max", 1024));
-            }
-            Some(Some(trimmed.to_owned()))
-        }
+        (Some(value), false) => Some(Some(package_password(&value)?)),
         (None, false) => None,
     };
     let postprocess = crate::postprocess_handlers::postprocess_change(

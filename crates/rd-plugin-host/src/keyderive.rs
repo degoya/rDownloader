@@ -251,6 +251,25 @@ pub fn run(secret: &[u8], steps: &[DerivationStep]) -> Result<Vec<u8>, Failure> 
     Ok(current.to_vec())
 }
 
+/// [`run`] on the blocking pool, the way the host calls it (RD-1560-11).
+///
+/// A chain at the floor is 100 000 HMAC-SHA512 rounds, tens of milliseconds natively and more
+/// on a slow machine; on an async worker every other task on it waited that long. The secret
+/// is moved in as [`Zeroizing`], so the copy the blocking thread holds is overwritten too.
+pub async fn run_blocking(
+    secret: Zeroizing<Vec<u8>>,
+    steps: Vec<DerivationStep>,
+) -> Result<Vec<u8>, Failure> {
+    tokio::task::spawn_blocking(move || run(&secret, &steps))
+        .await
+        .map_err(|error| {
+            Failure::new(
+                FailureKind::Permanent,
+                format!("key derivation did not complete: {error}"),
+            )
+        })?
+}
+
 /// PBKDF2-HMAC-SHA512 for a derived key of at most one hash block.
 ///
 /// Written out rather than pulled from a crate, because the measurement this module's price

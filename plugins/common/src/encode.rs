@@ -27,6 +27,50 @@ pub fn percent_encode(value: &str) -> String {
     out
 }
 
+/// One value as `application/x-www-form-urlencoded` writes it: letters, digits and `*-._` as
+/// they are, a space as `+`, every other byte as `%XX` — byte for byte what a browser sends in a
+/// form body, and what the `url` crate's serializer the resolvers used before RD-1560-27 wrote.
+#[must_use]
+pub fn form_component(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
+                out.push(char::from(byte));
+            }
+            b' ' => out.push('+'),
+            // Writing into a String cannot fail; the result is discarded rather than unwrapped.
+            other => {
+                let _ = write!(out, "%{other:02X}");
+            }
+        }
+    }
+    out
+}
+
+/// A form body of `name=value` pairs in the order given, each side [`form_component`]: what a
+/// `POST` with `Content-Type: application/x-www-form-urlencoded` carries, or a query built from
+/// values a plugin does not control.
+#[must_use]
+pub fn form<N: AsRef<str>, V: AsRef<str>>(pairs: impl IntoIterator<Item = (N, V)>) -> String {
+    let mut out = String::new();
+    for (name, value) in pairs {
+        if !out.is_empty() {
+            out.push('&');
+        }
+        out.push_str(&form_component(name.as_ref()));
+        out.push('=');
+        out.push_str(&form_component(value.as_ref()));
+    }
+    out
+}
+
+/// One form field read back: `+` is a space, then [`percent_decode_lossy`].
+#[must_use]
+pub fn form_decode(value: &str) -> String {
+    percent_decode_lossy(&value.replace('+', " "))
+}
+
 /// Decodes `%XX` escapes into bytes; a `%` that is not followed by two hex digits is kept as
 /// it stands. `+` is left alone: it means a space only in a form body, never in a header.
 #[must_use]
@@ -80,6 +124,28 @@ pub fn percent_decode_strict(value: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// base64url without padding, as RFC 4648 section 5 spells it: what a PKCE verifier and its
+/// challenge are (RFC 7636) and what Microsoft Graph's share id carries. One copy where the PKCE
+/// module and `onedrive-common` each kept their own (RD-1560-27).
+#[must_use]
+pub fn base64_url(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let bytes = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let bits = (u32::from(bytes[0]) << 16) | (u32::from(bytes[1]) << 8) | u32::from(bytes[2]);
+        for index in 0..=chunk.len() {
+            let shift = 18 - 6 * index;
+            out.push(char::from(ALPHABET[((bits >> shift) & 0x3F) as usize]));
+        }
+    }
+    out
+}
+
 /// Lower-case hex of `bytes`, two digits each: how a digest is written down and compared.
 #[must_use]
 pub fn to_hex(bytes: &[u8]) -> String {
@@ -103,8 +169,31 @@ const fn hex_value(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        percent_decode, percent_decode_lossy, percent_decode_strict, percent_encode, to_hex,
+        base64_url, form, form_component, form_decode, percent_decode, percent_decode_lossy,
+        percent_decode_strict, percent_encode, to_hex,
     };
+
+    #[test]
+    fn base64url_is_unpadded_and_uses_the_url_alphabet() {
+        assert_eq!(base64_url(b""), "");
+        assert_eq!(base64_url(b"f"), "Zg");
+        assert_eq!(base64_url(b"fo"), "Zm8");
+        assert_eq!(base64_url(b"foo"), "Zm9v");
+        assert_eq!(base64_url(b"foob"), "Zm9vYg");
+        assert_eq!(base64_url(&[0xFB, 0xFF]), "-_8");
+    }
+
+    #[test]
+    fn a_form_body_is_written_the_way_a_browser_writes_one() {
+        assert_eq!(form_component("a b&c=d/e~*-._"), "a+b%26c%3Dd%2Fe%7E*-._");
+        assert_eq!(form_component("\u{fc}"), "%C3%BC");
+        assert_eq!(
+            form([("link", "https://example.test/f?a=1"), ("pass", "")]),
+            "link=https%3A%2F%2Fexample.test%2Ff%3Fa%3D1&pass="
+        );
+        assert_eq!(form(Vec::<(String, String)>::new()), "");
+        assert_eq!(form_decode("a+b%2Fc%"), "a b/c%");
+    }
 
     #[test]
     fn a_value_cannot_break_out_of_the_query_it_sits_in() {

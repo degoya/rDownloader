@@ -13,7 +13,8 @@
 # --release-workflows the release workflows are dispatched beside ci.yml, each only while no green
 # covers it, and recorded under their file names, and a red job or run ends the wait at once,
 # naming it, while the other runs go on (RD-1270-10); runs an earlier attempt left on the same
-# commit are not waited for (RD-1550-01) — not GitHub.
+# commit are not waited for (RD-1550-01); the release workflows follow ci.yml once its `rust` jobs
+# have runners, or at the limit (RD-1560-30) — not GitHub.
 #
 #   scripts/tests/public-ci.sh
 set -euo pipefail
@@ -30,6 +31,8 @@ export RD_PUBLIC_DIR="$SCRATCH/public"
 export RD_PUBLIC_REPO="owner/repo"
 export RD_PUBLIC_CI_POLL=0
 export RD_PUBLIC_CI_TIMEOUT=30
+# The release workflows follow ci.yml at once but in the cases of rd_public_ci_head_start's own.
+export RD_PUBLIC_CI_HEAD_START=0
 export FAKE="$SCRATCH/fake"
 mkdir -p "$FAKE" "$SCRATCH/bin"
 
@@ -248,6 +251,41 @@ expect_output "at once, naming it, while ci.yml still runs" \
 expect "after one look" "1" "$(grep -c "^run list" "$FAKE/gh.calls")"
 expect_true "the public branch is deleted all the same" '! remote_has ci/integration-1.4-w4'
 expect_true "and nothing is recorded" '[[ ! -s "$RECORD" ]]'
+
+# --- ci.yml first, the release workflows once its platform jobs have runners (RD-1560-30) -------
+# How many looks at ci.yml's jobs came before the first release workflow was dispatched.
+looks_before_workflows() {
+    awk '/^run view 14 .*--json jobs/ { looks++ } /^workflow run e2e.yml/ { print looks + 0; exit }' "$FAKE/gh.calls"
+}
+echo "14 in_progress - https://example.invalid/runs/14 CI" > "$FAKE/runs"
+printf '%s\n' "completed success https://example.invalid/jobs/140 web" \
+    "queued - https://example.invalid/jobs/141 rust (windows-2025)" > "$FAKE/jobs-14"
+printf '%s\n' "completed success https://example.invalid/jobs/140 web" \
+    "in_progress - https://example.invalid/jobs/141 rust (windows-2025)" > "$FAKE/jobs-14.next"
+printf '%s\n' "14 completed success https://example.invalid/runs/14 CI" \
+    "14 completed success https://example.invalid/runs/14 CI" > "$FAKE/view-14"
+RD_PUBLIC_CI_HEAD_START=600 public_ci integration/1.4-w4 --platforms windows --release-workflows
+expect_status "ci.yml with a head start, then the workflows: green" 0
+expect_output "saying why they follow" "ci.yml's platform jobs have their runners; the release workflows follow"
+expect "dispatched after the look that saw rust (windows-2025) on its runner, not before" "2" "$(looks_before_workflows)"
+expect_true "ci.yml dispatched first" '[[ "$(grep -m1 "^workflow run" "$FAKE/gh.calls")" == "workflow run ci.yml "* ]]'
+expect "every workflow still dispatched" "e2e.yml|recovery.yml|self-update.yml|installers.yml" "$(dispatched_workflows)"
+
+echo "queued - https://example.invalid/jobs/141 rust (windows-2025)" > "$FAKE/jobs-14"
+printf '%s\n' "14 completed success https://example.invalid/runs/14 CI" \
+    "14 completed success https://example.invalid/runs/14 CI" > "$FAKE/view-14"
+echo 0 > "$FAKE/clock"
+RD_PUBLIC_CI_CLOCK="$FAKE/clock" RD_PUBLIC_CI_HEAD_START=2 public_ci integration/1.4-w4 --platforms windows --release-workflows
+expect_status "a Windows job that never gets a runner holds nothing" 0
+expect_output "the workflows follow at the limit" "are not all on a runner after 2s; the release workflows follow anyway"
+expect "after two looks on the stand-in clock" "2" "$(looks_before_workflows)"
+rm -f "$FAKE/jobs-14" "$FAKE/view-14"
+
+echo "15 completed failure https://example.invalid/runs/15 CI" > "$FAKE/runs"
+RD_PUBLIC_CI_HEAD_START=600 public_ci integration/1.4-w4 --platforms windows --release-workflows
+expect_status "a ci.yml run that ended before its platform jobs: red" 1
+expect_output "the workflows follow at once" "ci.yml's run 15 has ended; the release workflows follow"
+expect "dispatched all the same" "e2e.yml|recovery.yml|self-update.yml|installers.yml" "$(dispatched_workflows)"
 
 # --- red, and a run that never finishes ----------------------------------------------------------
 printf '%s\n' "2 completed success https://example.invalid/runs/2 web" \

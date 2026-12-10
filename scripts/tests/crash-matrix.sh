@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# scripts/lib/crash-matrix.sh (RD-191-09): the nextest runs and the trigger crates it derives from
-# scripts/lib/crash-matrix.list, on a scratch tree, then the real list against the workspace —
-# every listed crate has a `failpoints` feature, and every crate with one is listed or reached
-# through a listed crate's feature, so a new owning crate cannot be forgotten — and every test
-# behind the feature in the shared run carries `crash`, so its filter cannot miss one (RD-1120-08).
+# scripts/lib/crash-matrix.sh (RD-191-09): the one nextest run (RD-1560-29), the binaries it builds
+# and the trigger crates it derives from scripts/lib/crash-matrix.list, on a scratch tree, then
+# the real list against the workspace — every listed crate has a `failpoints` feature, and every
+# crate with one is listed or reached through a listed crate's feature, so a new owning crate
+# cannot be forgotten — and every test behind the feature in the shared run carries `crash`, so
+# its filter cannot miss one (RD-1120-08).
 #
 # Pure bash, no cargo. check.sh runs it when scripts/ change, and under --full.
 #
@@ -35,10 +36,13 @@ rd-b     --test b_crash
 EOF2
 export RD_CRASH_MATRIX_LIST=list
 
-expect "the shared run first, filtered, then each run with a selection alone" \
-    "--features rd-core/failpoints,rd-a/failpoints -p rd-core -p rd-a -E $RD_CRASH_MATRIX_FILTER
---features rd-api/failpoints -p rd-api --test admin stopped_updates
---features rd-b/failpoints -p rd-b --test b_crash" "$(rd_crash_matrix_runs)"
+shared="((package(=rd-core)|package(=rd-a))&($RD_CRASH_MATRIX_FILTER))"
+admin="(package(=rd-api)&(binary(=admin))&(test(~stopped_updates)))"
+expect "one run: every feature and package, the libraries and the named binaries, each row its tests" \
+    "--features rd-core/failpoints,rd-a/failpoints,rd-api/failpoints,rd-b/failpoints -p rd-core -p rd-a -p rd-api -p rd-b --lib --test admin --test b_crash -E $shared|$admin|(package(=rd-b)&(binary(=b_crash)))" \
+    "$(rd_crash_matrix_runs)"
+expect "named packages: their rows alone" \
+    "--features rd-api/failpoints -p rd-api --lib --test admin -E $admin" "$(rd_crash_matrix_runs rd-api)"
 expect "owners trigger; a driver's forwarded crate does, the driver does not" \
     "rd-a rd-api-admin rd-b rd-core" "$(rd_crash_matrix_triggers | paste -sd' ' -)"
 mkdir -p crates/rd-a/src crates/rd-a/tests
@@ -68,9 +72,31 @@ expect "a gated test the filter misses is named, one that carries crash is not" 
 crates/rd-a/src/queue_tests.rs: a_stop_before_the_write
 crates/rd-a/tests/plain.rs: the whole file" "$(rd_crash_matrix_unfiltered)"
 
+# The binaries the shared filter can reach: a name with crash, a file with crash or failpoint, in
+# the binary's root or its own directory; shared test code that carries either word counts for all.
+mkdir -p crates/rd-a/tests/suite crates/rd-a/tests/support
+printf 'fn quiet() {}\n' | tee crates/rd-a/tests/quiet.rs crates/rd-a/tests/support/mod.rs > crates/rd-a/tests/suite/main.rs
+printf 'fn a_crash_case() {}\n' > crates/rd-a/tests/suite/cases.rs
+expect "the binaries a crash test can sit in, and no other" "b_crash plain suite" \
+    "$(rd_crash_matrix_binaries rd-a | paste -sd' ' -)"
+expect "and in the shared run's line" "--lib --test b_crash --test plain --test suite --test admin" \
+    "$(rd_crash_matrix_runs | grep -oE -- '--lib( --test [a-z_]+)*' | paste -sd' ' -)"
+printf 'fn failpoint_fixture() {}\n' > crates/rd-a/tests/support/mod.rs
+expect "shared test code with a crash word: every binary" "b_crash plain quiet suite" \
+    "$(rd_crash_matrix_binaries rd-a | paste -sd' ' -)"
+expect "a package without tests/: none" "" "$(rd_crash_matrix_binaries rd-b)"
+
 printf 'rd-a --test only\n' > list
-expect "no shared run without a package for it" "--features rd-a/failpoints -p rd-a --test only" \
+expect "no shared run without a package for it" \
+    "--features rd-a/failpoints -p rd-a --lib --test only -E (package(=rd-a)&(binary(=only)))" \
     "$(rd_crash_matrix_runs)"
+printf 'rd-a one_name\n' > list
+expect "a selection without --test: the library's tests" \
+    "--features rd-a/failpoints -p rd-a --lib -E (package(=rd-a)&(kind(=lib))&(test(~one_name)))" \
+    "$(rd_crash_matrix_runs)"
+printf 'rd-a --lib\n' > list
+expect "anything else in a selection is refused" "refused" \
+    "$(rd_crash_matrix_runs 2> /dev/null || echo refused)"
 
 # --- the real list ---------------------------------------------------------------------------------
 
@@ -92,5 +118,11 @@ done
 expect "every crate with a failpoints feature is in the matrix" "" "$unlisted"
 expect "every test behind failpoints in the shared run is in its filter" "" \
     "$(rd_crash_matrix_unfiltered)"
+expect "the real list is one run" "1" "$(rd_crash_matrix_runs | wc -l | tr -d ' ')"
+declared=""
+while read -r package _; do
+    grep -q '^\[\[test\]\]' "crates/$package/Cargo.toml" && declared+=" $package"
+done < <(rd_crash_matrix_rows)
+expect "no listed crate declares a [[test]] the binaries' rule would not see" "" "$declared"
 
 finish_tests "crash-matrix"

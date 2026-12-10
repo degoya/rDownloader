@@ -13,7 +13,6 @@ import FormActions from '@/components/FormActions.vue'
 import type { ObjectStorageProfile } from '@/api/types'
 import FormListLayout from '@/components/FormListLayout.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
-import { useConfirm } from '@/composables/useConfirm'
 import { useFormFocus } from '@/composables/useFormFocus'
 import ProfileListRow from '@/components/settings/ProfileListRow.vue'
 import FormFeedback from '@/components/FormFeedback.vue'
@@ -36,17 +35,23 @@ import {
 } from '@/composables/useObjectStorageProfiles'
 
 const { t } = useI18n()
-const confirm = useConfirm()
 const formElement = ref<HTMLFormElement | null>(null)
 const focusForm = useFormFocus(formElement)
 
-const {
-  profiles, loading, pending, busyId, error, message,
-  clearFeedback, refresh, create, update, remove, test
-} = useObjectStorageProfiles()
-
 const form = reactive<ObjectStorageForm>(emptyForm())
-const editingId = ref<string | null>(null)
+const {
+  profiles, loading, pending, busyId, error, message, editingId,
+  clearFeedback, refresh, edit, reset, save, remove, test
+} = useObjectStorageProfiles({
+  resetForm: () => Object.assign(form, emptyForm()),
+  confirmDelete: profile => ({
+    title: t('remote.object_storage.delete_title'),
+    description: t('remote.object_storage.delete_description', { name: profile.name }),
+    confirmLabel: t('common.actions.delete'),
+    confirmIcon: 'i-lucide-trash-2',
+    destructive: true
+  })
+})
 const editing = computed(() => profiles.value.find(profile => profile.id === editingId.value) ?? null)
 const isS3 = computed(() => form.provider === 's3')
 const isAzure = computed(() => form.provider === 'azure')
@@ -115,26 +120,19 @@ const examples = {
 
 onMounted(() => void refresh())
 
-function reset(): void {
-  Object.assign(form, emptyForm())
-  editingId.value = null
-}
-
 function startEdit(profile: ObjectStorageProfile): void {
   clearFeedback()
+  edit(profile)
   Object.assign(form, formFor(profile))
-  editingId.value = profile.id
   void focusForm()
 }
 
 async function submit(): Promise<void> {
   if (!canSubmit.value) return
-  const id = editingId.value
+  const updating = editingId.value !== null
   // A failed save keeps the form filled; the error stands above it.
-  const saved = id ? await update(id, form) : await create(form)
-  if (!saved) return
-  reset()
-  message.value = t(id ? 'remote.object_storage.saved' : 'remote.object_storage.created')
+  if (!await save(form)) return
+  message.value = t(updating ? 'remote.object_storage.saved' : 'remote.object_storage.created')
 }
 
 async function runTest(profile: ObjectStorageProfile): Promise<void> {
@@ -142,19 +140,6 @@ async function runTest(profile: ObjectStorageProfile): Promise<void> {
   if (!outcome) return
   if (outcome.ok) message.value = t('remote.object_storage.test_ok', { name: profile.name })
   else error.value = t(`server.codes.${outcome.code}`, outcome.params)
-}
-
-async function confirmRemove(profile: ObjectStorageProfile): Promise<void> {
-  const confirmed = await confirm({
-    title: t('remote.object_storage.delete_title'),
-    description: t('remote.object_storage.delete_description', { name: profile.name }),
-    confirmLabel: t('common.actions.delete'),
-    confirmIcon: 'i-lucide-trash-2',
-    destructive: true
-  })
-  if (!confirmed) return
-  // The form must not stay pointed at a profile the server no longer has.
-  if (await remove(profile.id) && editingId.value === profile.id) reset()
 }
 </script>
 
@@ -273,7 +258,7 @@ async function confirmRemove(profile: ObjectStorageProfile): Promise<void> {
             data-testid="object-storage-row"
             @test="runTest(profile)"
             @edit="startEdit(profile)"
-            @remove="confirmRemove(profile)"
+            @remove="remove(profile)"
           >
             <template #badges>
               <UBadge color="neutral" variant="outline">{{ t(`remote.object_storage.sources.${profile.credential_source}`) }}</UBadge>

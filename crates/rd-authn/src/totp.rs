@@ -128,6 +128,29 @@ pub fn base32_encode(bytes: &[u8]) -> String {
     out
 }
 
+/// The inverse of [`base32_encode`]: surrounding whitespace and `=` padding are ignored, any
+/// other character outside the alphabet makes the value unreadable (`None`).
+///
+/// Next to the encoder so the pair cannot drift apart; a stored secret that does not decode
+/// would silently stop the factor accepting every code (RD-1560-26).
+#[must_use]
+pub fn base32_decode(value: &str) -> Option<Vec<u8>> {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let mut bits = 0_u32;
+    let mut accumulated = 0_u64;
+    let mut out = Vec::new();
+    for character in value.trim().bytes().filter(|byte| *byte != b'=') {
+        let index = ALPHABET.iter().position(|entry| *entry == character)? as u64;
+        accumulated = (accumulated << 5) | index;
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((accumulated >> bits) & 0xFF) as u8);
+        }
+    }
+    Some(out)
+}
+
 /// The `otpauth://` URL an authenticator app scans.
 ///
 /// The issuer appears twice — once as a label prefix and once as a parameter — because older
@@ -326,5 +349,29 @@ mod tests {
         let first = generate_secret();
         assert_eq!(first.len(), SECRET_BYTES);
         assert_ne!(first, generate_secret());
+    }
+
+    /// The pair has to round-trip, or a secret written to the vault cannot be read back and
+    /// the factor silently stops accepting every code.
+    #[test]
+    fn base32_round_trips_through_the_encoder() {
+        for length in 0..40 {
+            let bytes: Vec<u8> = (0..length).map(|index| (index * 7 + 3) as u8).collect();
+            let encoded = base32_encode(&bytes);
+            assert_eq!(
+                base32_decode(&encoded).as_deref(),
+                Some(bytes.as_slice()),
+                "length {length} did not survive the round trip"
+            );
+        }
+    }
+
+    #[test]
+    fn a_secret_that_is_not_base32_is_refused_rather_than_guessed_at() {
+        assert_eq!(base32_decode("not base32!"), None);
+        assert_eq!(
+            base32_decode(" GEZDGNBV== ").as_deref(),
+            Some(&b"12345"[..])
+        );
     }
 }

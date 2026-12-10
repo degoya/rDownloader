@@ -22,6 +22,9 @@ use super::{
 };
 use crate::ApiError;
 
+/// How many runs of each automation `list_automations` shows with `with_runs`, newest first.
+const RECENT_RUNS: usize = 20;
+
 #[tool_router(router = config_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
@@ -144,46 +147,38 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List configuration entries: categories, storage_roots, accounts (credentials redacted), proxy_profiles, providers (supported hosters) or plugins. The plugins section answers with the whole inventory -- `installed` and `incompatible` -- each installed row carrying whether it is the version in force (`active`) and how often it has run."
+        description = "List configuration entries: categories, storage_roots, accounts (credentials redacted), proxy_profiles, providers (supported hosters) or plugins. Each section answers what its REST route answers (GET /api/v1/categories, /storage-roots, /accounts, /proxy-profiles, /providers, /plugins): storage roots with their persistence verdict, providers with device_flow (whether an installed sign-in plugin can sign the provider in instead of a typed credential). The plugins section answers with the whole inventory -- `installed` and `incompatible` -- each installed row carrying whether it is the version in force (`active`) and how often it has run."
     )]
     pub async fn list_configuration(
         &self,
         Parameters(params): Parameters<ListConfigurationParams>,
     ) -> McpToolResult {
         let result: Result<serde_json::Value, ApiError> = async {
+            let state = || State(self.state.clone());
+            // Every section asks its route (RD-1560-15). Rebuilt here, providers answered
+            // `device_flow: false` whatever was installed -- `ProviderResponse::from` sees the
+            // registry row only, the route asks the sign-in plugins -- the class of mistake
+            // RD-120-29 fixed for plugins.
             let value = match params.section {
                 ConfigSection::Categories => {
-                    serde_json::to_value(self.state.database.list_categories().await?)
+                    serde_json::to_value(crate::config_handlers::list_categories(state()).await?.0)
                 }
-                ConfigSection::StorageRoots => {
-                    // Carries the persistence verdict too: an assistant asked why downloads
-                    // vanished should be able to see the same thing the routing view shows.
-                    let probe = rd_files::PersistenceProbe::detect();
-                    let roots: Vec<_> = self
-                        .state
-                        .database
-                        .list_storage_roots()
-                        .await?
-                        .into_iter()
-                        .map(|root| crate::dto::StorageRootResponse {
-                            persistence: probe.classify(std::path::Path::new(&root.path)).into(),
-                            root,
-                        })
-                        .collect();
-                    serde_json::to_value(roots)
-                }
-                ConfigSection::Accounts => {
-                    serde_json::to_value(self.state.database.list_accounts().await?)
-                }
-                ConfigSection::ProxyProfiles => {
-                    serde_json::to_value(self.state.database.list_proxy_profiles().await?)
-                }
-                ConfigSection::Providers => serde_json::to_value(
-                    rd_provider_registry::all()
-                        .iter()
-                        .map(crate::dto::ProviderResponse::from)
-                        .collect::<Vec<_>>(),
+                // The persistence verdict comes with each root, as in the routing view: an
+                // assistant asked why downloads vanished should see the same thing.
+                ConfigSection::StorageRoots => serde_json::to_value(
+                    crate::config_handlers::list_storage_roots(state()).await?.0,
                 ),
+                ConfigSection::Accounts => {
+                    serde_json::to_value(crate::config_handlers::list_accounts(state()).await?.0)
+                }
+                ConfigSection::ProxyProfiles => serde_json::to_value(
+                    crate::config_handlers::list_proxy_profiles(state())
+                        .await?
+                        .0,
+                ),
+                ConfigSection::Providers => {
+                    serde_json::to_value(crate::providers_handlers::list_providers(state()).await.0)
+                }
                 // Delegated rather than rebuilt from the manifests, which is what this
                 // section used to do (RD-120-29). `InstalledPluginResponse::from` sees a
                 // manifest and nothing else, so it reported `active: false` for every plugin
@@ -193,11 +188,9 @@ impl RdMcpServer {
                 // missing one here: a model reading `0` concludes the plugin never ran. The
                 // route computes both; this asks the route. The answer is therefore the whole
                 // inventory, incompatible plugins included, where the tool used to drop them.
-                ConfigSection::Plugins => serde_json::to_value(
-                    crate::plugin_handlers::list_plugins(State(self.state.clone()))
-                        .await?
-                        .0,
-                ),
+                ConfigSection::Plugins => {
+                    serde_json::to_value(crate::plugin_handlers::list_plugins(state()).await?.0)
+                }
             };
             value.map_err(|error| anyhow::Error::new(error).into())
         }
@@ -222,19 +215,29 @@ impl RdMcpServer {
                 &automations,
             )
             .await?;
+            // One read of the run history for every automation together, grouped here: one
+            // query per automation made the call's cost grow with their number (RD-1560-15).
+            // The store keeps at most 200 runs per automation, so the read is bounded.
+            let mut runs = if params.with_runs.unwrap_or(false) {
+                let mut grouped: std::collections::HashMap<_, Vec<_>> =
+                    std::collections::HashMap::new();
+                for run in self.state.database.automation_runs(None, u32::MAX).await? {
+                    let recent = grouped.entry(run.automation_id).or_default();
+                    // Newest first, as the store answers; the first twenty are the recent ones.
+                    if recent.len() < RECENT_RUNS {
+                        recent.push(run);
+                    }
+                }
+                Some(grouped)
+            } else {
+                None
+            };
             let mut rows = Vec::with_capacity(automations.len());
             for automation in automations {
                 let definition = definitions.remove(&automation.id);
-                let runs = if params.with_runs.unwrap_or(false) {
-                    Some(
-                        self.state
-                            .database
-                            .automation_runs(Some(automation.id), 20)
-                            .await?,
-                    )
-                } else {
-                    None
-                };
+                let runs = runs
+                    .as_mut()
+                    .map(|runs| runs.remove(&automation.id).unwrap_or_default());
                 rows.push(serde_json::json!({
                     "automation": automation,
                     "definition": definition,

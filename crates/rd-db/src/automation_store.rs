@@ -106,6 +106,23 @@ pub(crate) async fn active_versions(pool: &SqlitePool) -> Result<Vec<AutomationV
     .collect()
 }
 
+/// The definition currently in force for every automation, enabled or not: the join of
+/// [`active_versions`] without its filter, so a list of automations costs one read whatever their
+/// number (RD-1560-15).
+pub(crate) async fn current_versions(pool: &SqlitePool) -> Result<Vec<AutomationVersion>> {
+    sqlx::query_as::<_, VersionRow>(
+        "SELECT v.id, v.automation_id, v.version, v.trigger_kind, v.schedule_json, \
+                v.condition_json, v.actions_json, v.created_at \
+         FROM automation_versions v \
+         JOIN automations a ON a.id = v.automation_id AND a.version = v.version",
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(TryInto::try_into)
+    .collect()
+}
+
 pub(crate) async fn version(
     pool: &SqlitePool,
     id: AutomationVersionId,

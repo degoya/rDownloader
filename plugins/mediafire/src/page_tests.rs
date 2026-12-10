@@ -62,6 +62,12 @@ fn the_fallback_markers_are_read_and_a_foreign_host_is_refused() {
         direct_link(r#"<a id="downloadButton" href="http://download1.mediafire.com/x">"#),
         None
     );
+    // Stricter than the URL parser read before RD-1560-27, which took the host behind the
+    // credentials for the delivery host.
+    assert_eq!(
+        direct_link(r#"<a id="downloadButton" href="https://x@download1.mediafire.com/t/k/n">"#),
+        None
+    );
     assert_eq!(
         direct_link(r#"<a id="downloadButton" href="https://www.mediafire.com/file/k">"#),
         None

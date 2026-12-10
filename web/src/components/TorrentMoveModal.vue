@@ -2,10 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { api } from '@/api/client'
 import type { StorageRoot } from '@/api/types'
 import SearchableSelect from '@/components/SearchableSelect.vue'
 import { useTorrentsStore } from '@/stores/torrents'
+import { useStorageRootsStore } from '@/stores/sharedResources'
 
 /**
  * "Change location" of a torrent (RD-1100-10): a storage root and a folder below it, the same two
@@ -26,7 +26,7 @@ const error = ref<string | null>(null)
 const rootItems = computed(() => roots.value.map(root => ({ label: `${root.name} — ${root.path}`, value: root.id })))
 
 onMounted(async () => {
-  const response = await api.GET('/api/v1/storage-roots')
+  const response = await useStorageRootsStore().fetchRoots()
   roots.value = response.data ?? []
   rootId.value = (roots.value.find(root => root.is_default) ?? roots.value[0])?.id ?? ''
 })

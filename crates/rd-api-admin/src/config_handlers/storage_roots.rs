@@ -81,7 +81,7 @@ pub async fn create_storage_root(
         .database
         .create_storage_root(id, input)
         .await
-        .map_err(|error| store_duplicate(&error, ROOT_TAKEN, ROOT_TAKEN_MESSAGE))?;
+        .map_err(|error| store_duplicate(error, ROOT_TAKEN, ROOT_TAKEN_MESSAGE))?;
     state.scheduler.reload_capacity_config().await?;
     let probe = rd_files::PersistenceProbe::detect();
     Ok((StatusCode::CREATED, Json(with_persistence(&probe, value))))
@@ -100,7 +100,7 @@ pub async fn update_storage_root(
         .await
         .map_err(|error| {
             store_error(
-                &error,
+                error,
                 "storage_root.not_found",
                 "Storage root not found",
                 StoreErrorKind::Duplicate,
@@ -138,7 +138,7 @@ pub async fn delete_storage_root(
         .await
         .map_err(|error| {
             store_error(
-                &error,
+                error,
                 "storage_root.not_found",
                 "Storage root not found",
                 StoreErrorKind::InUse,

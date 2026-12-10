@@ -21,17 +21,19 @@ use crate::{AppState, dto::SettingsResponse};
 /// often, and a pass that finds the feature switched off costs one settings read.
 const TICK: Duration = Duration::from_secs(60);
 
-/// Starts the removal loop. Ends with the application state, like the auto-queue watcher.
+/// Starts the removal loop, which ends with the stop (RD-1560-08).
 pub fn start(state: AppState) {
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(TICK);
-        loop {
-            ticker.tick().await;
-            if let Err(error) = run_once(&state).await {
-                tracing::warn!(%error, "finished packages could not be removed");
-            }
-        }
+    let shutdown = state.runtime.shutdown.clone();
+    rd_api_core::background::periodic("auto_remove", Duration::ZERO, TICK, shutdown, move || {
+        pass(state.clone())
     });
+}
+
+/// One pass, said in the log when it failed.
+async fn pass(state: AppState) {
+    if let Err(error) = run_once(&state).await {
+        tracing::warn!(%error, "finished packages could not be removed");
+    }
 }
 
 /// One pass over the queue.

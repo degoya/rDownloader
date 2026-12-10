@@ -1,6 +1,6 @@
 // Shared client for the rDownloader capture API (works in service workers and pages).
 
-export const DEFAULT_SERVER = 'http://127.0.0.1:8710'
+const DEFAULT_SERVER = 'http://127.0.0.1:8710'
 
 /** Normalises a user-entered server URL: scheme required, trailing slashes removed. */
 export function normalizeServer(input) {

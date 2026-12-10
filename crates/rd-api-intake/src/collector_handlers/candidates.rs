@@ -70,7 +70,12 @@ pub async fn check_candidates(
     Json(request): Json<CandidateCheckRequest>,
 ) -> Result<(StatusCode, Json<MessageResponse>), ApiError> {
     let ids = match request.ids {
-        Some(ids) if !ids.is_empty() => ids,
+        // Named ids are bounded like every other bulk request (RD-1560-09); without any, the
+        // check takes what the LinkGrabber holds, which the service bounds itself.
+        Some(ids) if !ids.is_empty() => {
+            rd_api_core::list_bounds::validate_bulk(ids.len())?;
+            ids
+        }
         _ => state
             .database
             .list_candidates()
@@ -147,7 +152,7 @@ pub async fn rename_candidate(
         .map(Json)
         .map_err(|error| {
             crate::error_codes::store_not_found(
-                &error,
+                error,
                 "collector.candidate_not_found",
                 "Link not found",
             )

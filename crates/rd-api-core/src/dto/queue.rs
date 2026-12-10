@@ -205,6 +205,10 @@ pub struct CaptureSummaryResponse {
     pub traffic_held_accounts: u32,
     /// The soonest of those accounts' next traffic checks; the tray says "next check" with it.
     pub traffic_next_check: Option<rd_core::Timestamp>,
+    /// What the agent is set to (`GET /api/v1/capture/agent-settings` answers the same): the
+    /// clipboard pause, the shortcuts and the game mode. Here so the agent's one poll every five
+    /// seconds is this one, not this and a second for its settings (RD-1560-23).
+    pub agent_settings: rd_core::CaptureAgentSettings,
 }
 
 /// New name for a package **and** for the folder its files live in (RD-106-13).

@@ -329,6 +329,33 @@ credentials = "api_key"
         );
     }
 
+    /// A package declaring the identity point as its `public_key`, with the signature that
+    /// point "verifies" for any content, is refused outright — not offered as a key to trust on
+    /// first use (RD-1560-10).
+    #[test]
+    fn a_package_with_the_identity_point_as_its_key_is_refused() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+
+        let mut identity = [0_u8; 32];
+        identity[0] = 1;
+        let manifest = manifest("release", &STANDARD.encode(identity));
+        let mut forged = [0_u8; 64];
+        forged[0] = 1;
+        let Err(error) = PluginVerifier::new(false).verify_parts(
+            manifest,
+            EMPTY_COMPONENT.to_vec(),
+            Some(STANDARD.encode(forged).into_bytes()),
+            Vec::new(),
+        ) else {
+            panic!("a small-order key must not verify anything");
+        };
+        assert!(
+            !matches!(error, VerifyError::UntrustedKey { .. }),
+            "a weak key must not reach the trust prompt"
+        );
+        assert!(format!("{error:?}").contains("weak"), "{error:?}");
+    }
+
     #[test]
     fn unsigned_development_package_needs_development_mode() {
         let generated = generate_signing_key();

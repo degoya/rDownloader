@@ -1,25 +1,12 @@
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver,
-    ResolverHost,
+use rd_plugin_api::test_support::{
+    ScriptedHost as MockHost, account_client, account_request, json_response, query_value,
 };
+use rd_plugin_api::{HostHttpResponse, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, FailureKind};
 
 use super::LinkSnappyResolver;
-
-fn json_response(status: u16, url: &str, body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "application/json".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
 
 fn linkgen_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://linksnappy.com/api/linkgen", body)
@@ -36,29 +23,6 @@ fn filehosts_response(body: &str) -> HostHttpResponse {
 const RESOLVE_URL: &str = "https://rapidgator.net/file/123456/release.rar";
 const EXPECTED_GEN_LINKS: &str = r#"{"link":"https://rapidgator.net/file/123456/release.rar","type":"","username":"{{username}}","password":"{{secret:linksnappy_password}}"}"#;
 
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: RESOLVE_URL.parse().expect("URL"),
-        client: client_identity(),
-    }
-}
-
-fn client_identity() -> ClientIdentity {
-    ClientIdentity {
-        account_id: Some(AccountId::new()),
-        proxy_profile_id: None,
-        tls_revision: 0,
-    }
-}
-
-fn query_value<'a>(request: &'a HostHttpRequest, name: &str) -> Option<&'a str> {
-    request
-        .query
-        .iter()
-        .find(|value| value.name == name)
-        .map(|value| value.value_template.as_str())
-}
-
 #[tokio::test]
 async fn happy_path_resolve_sends_gen_links_with_templates_and_url_encoding() {
     let host = MockHost::new(
@@ -68,7 +32,10 @@ async fn happy_path_resolve_sends_gen_links_with_templates_and_url_encoding() {
         true,
     );
     let resolver = LinkSnappyResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver.resolve(resolve_request()).await.expect("resolved");
+    let resolved = resolver
+        .resolve(account_request(RESOLVE_URL))
+        .await
+        .expect("resolved");
 
     assert_eq!(
         resolved.url.as_str(),
@@ -99,7 +66,7 @@ async fn resolve_without_password_reports_password_missing_and_sends_no_request(
     let host = MockHost::with_responses(Vec::new(), false);
     let resolver = LinkSnappyResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(RESOLVE_URL))
         .await
         .expect_err("missing password");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -115,7 +82,7 @@ async fn resolve_with_bad_credentials_reports_account_invalid() {
     );
     let resolver = LinkSnappyResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(RESOLVE_URL))
         .await
         .expect_err("bad credentials");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -132,7 +99,7 @@ async fn resolve_file_not_found_reports_offline() {
     );
     let resolver = LinkSnappyResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(RESOLVE_URL))
         .await
         .expect_err("offline");
     assert_eq!(failure.category, FailureKind::Offline);
@@ -147,7 +114,7 @@ async fn resolve_daily_limit_reports_rate_limited_with_300s_retry() {
     );
     let resolver = LinkSnappyResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(RESOLVE_URL))
         .await
         .expect_err("daily limit");
     assert_eq!(
@@ -169,7 +136,7 @@ async fn resolve_per_link_limit_reports_rate_limited_with_60s_retry() {
     );
     let resolver = LinkSnappyResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(RESOLVE_URL))
         .await
         .expect_err("per-link limit");
     assert_eq!(
@@ -186,7 +153,7 @@ async fn resolve_without_links_array_reports_no_download_url_as_transient() {
     let host = MockHost::new(linkgen_response(r#"{"status":"OK"}"#), true);
     let resolver = LinkSnappyResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(RESOLVE_URL))
         .await
         .expect_err("no links");
     assert_eq!(
@@ -328,7 +295,7 @@ async fn check_defaults_to_unsupported() {
     let failure = resolver
         .check(rd_plugin_api::CheckRequest {
             urls: vec!["https://example.test/f/abc".parse().expect("URL")],
-            client: client_identity(),
+            client: account_client(),
         })
         .await
         .expect_err("unsupported");
@@ -338,4 +305,21 @@ async fn check_defaults_to_unsupported() {
         Some(crate::messages::CHECK_UNSUPPORTED.0)
     );
     assert_eq!(failure.message, crate::messages::CHECK_UNSUPPORTED.1);
+}
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27, which took these
+/// for the address behind them: a link with credentials or a `\` is not handed to the service.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    assert!(crate::resolver::matches("https://example.test/f/abc"));
+    assert!(crate::resolver::matches("HTTP://Example.TEST/f/abc"));
+    for link in [
+        "https://x@example.test/f/abc",
+        "https://:@example.test/f/abc",
+        "https://example.test\\f/abc",
+        "ftp://example.test/f/abc",
+        "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    ] {
+        assert!(!crate::resolver::matches(link), "{link}");
+    }
 }

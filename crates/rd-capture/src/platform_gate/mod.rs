@@ -134,6 +134,11 @@ const LINUX_TOOLING: &[(&str, &str)] = &[
         "workspace crate, a dev-dependency only: the CNL tests' one-shot server (RD-1280-04). \
          Without its default feature `db` it links axum and tokio alone, no window or tray stack",
     ),
+    (
+        "rd-update",
+        "workspace crate, headless, linked anyway; as a dev-dependency only for its feature \
+         `test-support` (`MemoryFetcher`, RD-1560-33), which the self-update tests read from",
+    ),
     ("toml", "reads this crate's manifest for the checks below"),
 ];
 

@@ -46,13 +46,15 @@ pub struct AutoInstaller {
     announced: Option<String>,
 }
 
-/// Starts the loop. Returns at once; the first look is a [`TICK`] after the start.
+/// Starts the loop. Returns at once; the first look is a [`TICK`] after the start, the last one
+/// before the stop (RD-1560-08).
 pub fn start(state: &AppState) {
     let state = state.clone();
-    tokio::spawn(async move {
+    rd_api_core::background::supervised("update_auto_install", async move {
+        let shutdown = state.runtime.shutdown.clone();
+        let mut ticks = rd_api_core::background::Ticks::new(TICK, TICK, shutdown);
         let mut installer = AutoInstaller::default();
-        loop {
-            tokio::time::sleep(TICK).await;
+        while ticks.next().await {
             installer.tick(&state, Timestamp::now()).await;
         }
     });

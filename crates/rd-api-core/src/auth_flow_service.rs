@@ -109,7 +109,7 @@ impl AuthFlowService {
                 shutdown: CancellationToken::new(),
             }),
         };
-        tokio::spawn(service.clone().sweep_loop());
+        service.start_sweeping();
         service
     }
 

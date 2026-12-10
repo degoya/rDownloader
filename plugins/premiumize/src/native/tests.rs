@@ -65,3 +65,20 @@ async fn direct_download_keeps_client_identity() {
     assert_eq!(resolved.size.map(|size| size.get()), Some(42));
     assert_eq!(resolved.client.tls_revision, 7);
 }
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27, which took these
+/// for the address behind them: a link with credentials or a `\` is not handed to the service.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    assert!(crate::resolver::matches("https://example.test/f/abc"));
+    assert!(crate::resolver::matches("HTTP://Example.TEST/f/abc"));
+    for link in [
+        "https://x@example.test/f/abc",
+        "https://:@example.test/f/abc",
+        "https://example.test\\f/abc",
+        "ftp://example.test/f/abc",
+        "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    ] {
+        assert!(!crate::resolver::matches(link), "{link}");
+    }
+}

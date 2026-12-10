@@ -33,7 +33,10 @@ fn manifest(plugin: &str) -> PluginManifest {
         .join("../../plugins")
         .join(plugin)
         .join("manifest.toml");
-    toml::from_str(&std::fs::read_to_string(path).expect("manifest")).expect("parse manifest")
+    let text = std::fs::read_to_string(path).expect("manifest");
+    // As packaged: a source may leave its domains to the packager (RD-1560-39).
+    let text = rd_plugin_host::complete_manifest(&text, None, None).expect("complete");
+    toml::from_str(&text).expect("parse manifest")
 }
 
 fn anonymous() -> ClientIdentity {

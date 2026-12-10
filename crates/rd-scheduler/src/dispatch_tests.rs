@@ -1,10 +1,11 @@
 //! Audit 1.9.1 — what one dispatch pass reads and does (TR-08, TR-18, RA-TR-07).
 
-use std::{path::Path, sync::atomic::Ordering};
+use std::path::Path;
 
 use rd_core::{DownloadKind, DownloadState, SignedDuration, Timestamp};
 
-use crate::{BlockReason, FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
+use crate::common::ftp_file as file;
+use crate::{BlockReason, PackageSpec, SchedulerConfig, SchedulerHandle, queue_reads::QueueRead};
 
 async fn scheduler_over(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
     let database = rd_db::Database::open(directory.join("dispatch.sqlite3"))
@@ -36,26 +37,6 @@ fn spec(directory: &Path, start_paused: bool) -> PackageSpec {
         postprocess_level: None,
         script: None,
         enrichment: Vec::new(),
-    }
-}
-
-fn file(name: &str, kind: DownloadKind) -> FileSpec {
-    FileSpec {
-        source: format!("ftp://files.example/{name}").parse().expect("url"),
-        file_name: name.to_owned(),
-        size: None,
-        account_id: None,
-        proxy_profile_id: None,
-        auth_profile: rd_core::AuthProfileSelection::default(),
-        kind,
-        media: None,
-        remote_credential_id: None,
-        replay: None,
-        mirror_group: None,
-        skipped: false,
-        enrichment: Vec::new(),
-        secret_fragment: None,
-        source_set: None,
     }
 }
 
@@ -100,10 +81,10 @@ async fn the_dispatcher_reads_only_what_can_start() {
     // And the pass itself reads through that query, once. The supervisor is stopped first so
     // the count is this pass's alone; its token check comes after the read.
     scheduler.shutdown().await.expect("shutdown");
-    let before = scheduler.queue_reads.load(Ordering::Acquire);
+    scheduler.reads.take();
     scheduler.schedule_runnable().await.expect("pass");
     assert_eq!(
-        scheduler.queue_reads.load(Ordering::Acquire) - before,
+        scheduler.reads.count(QueueRead::Startable),
         1,
         "a dispatch pass reads the startable rows once and nothing else of the queue"
     );
@@ -135,10 +116,10 @@ async fn a_disabled_kind_is_blocked_in_one_pass() {
         .await
         .expect("enqueue");
 
-    let before = scheduler.queue_reads.load(Ordering::Acquire);
+    scheduler.reads.take();
     scheduler.schedule_runnable().await.expect("pass");
     assert_eq!(
-        scheduler.queue_reads.load(Ordering::Acquire) - before,
+        scheduler.reads.count(QueueRead::Startable),
         2,
         "the pass's own read and one for the switched-off kind, not one per waiting file"
     );

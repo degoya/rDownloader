@@ -5,7 +5,7 @@
  */
 import { fireEvent, screen, within } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiClientMock, toastMock } from '@/test/mocks'
+import { apiClientMock, eventStreamMock, toastMock } from '@/test/mocks'
 import { nextTick } from 'vue'
 
 vi.mock('@/api/client', () => apiClientMock({
@@ -15,6 +15,8 @@ vi.mock('@/api/client', () => apiClientMock({
 }))
 const toastAdd = vi.hoisted(() => vi.fn())
 vi.mock('@nuxt/ui/composables', () => toastMock({ add: toastAdd, answer: null }))
+// The auth profile selector follows `auth_profile.changed` (RD-1560-19).
+vi.mock('@/composables/useEventStream', () => eventStreamMock())
 vi.mock('@/composables/useStagedResolvers', () => ({
   useStagedResolvers: () => ({ stagedFor: () => null, trial: vi.fn() })
 }))

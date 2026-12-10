@@ -316,30 +316,10 @@ async fn setup_still_refuses_its_second_call_after_a_change() {
     assert!(log_in(&harness, REPLACEMENT).await.is_some());
 }
 
-/// The inverse of the TOTP encoder, so a test can produce the code an app would show.
-fn base32_decode(value: &str) -> Vec<u8> {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    let mut bits = 0_u32;
-    let mut accumulated = 0_u64;
-    let mut out = Vec::new();
-    for character in value.bytes() {
-        let index = ALPHABET
-            .iter()
-            .position(|entry| *entry == character)
-            .expect("base32") as u64;
-        accumulated = (accumulated << 5) | index;
-        bits += 5;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((accumulated >> bits) & 0xFF) as u8);
-        }
-    }
-    out
-}
-
 fn current_code(secret_base32: &str) -> String {
     let now = rd_core::Timestamp::now().unix_seconds().max(0) as u64;
-    rd_authn::totp::code_at(&base32_decode(secret_base32), now)
+    let secret = rd_authn::totp::base32_decode(secret_base32).expect("base32");
+    rd_authn::totp::code_at(&secret, now)
 }
 
 /// A configured second factor is not asked for again here, and is not touched by the change.

@@ -1,6 +1,8 @@
 import { computed, ref } from 'vue'
 
 import { api, responseError, resultMessage } from '@/api/client'
+import type { ConfirmOptions } from '@/composables/useConfirm'
+import { useEditableList } from '@/composables/useEditableList'
 import { trimmed } from '@/utils/values'
 import type {
   CreateRemoteCredential,
@@ -156,13 +158,41 @@ export function hostKeyId(key: SshHostKey): string {
   return `${key.host}:${key.port}:${key.algorithm}`
 }
 
-/** CRUD state for the remote logins settings card. */
-export function useRemoteCredentials(emit: (event: 'message' | 'error', text: string) => void) {
+/** What one save sends: the form, and on an edit whether the stored private key goes. */
+interface RemoteCredentialSave {
+  form: RemoteCredentialForm
+  clearPrivateKey: boolean
+}
+
+/**
+ * CRUD state for the remote logins settings card, the list edited through `useEditableList`
+ * (RD-1560-36) so the form is left the moment the login it shows is deleted. The card keeps its
+ * form; it hands over how to clear it and how to ask before a delete. Every failure and every
+ * success goes out through `emit`, a refused save included.
+ */
+export function useRemoteCredentials(
+  emit: (event: 'message' | 'error', text: string) => void,
+  card: { resetForm: () => void, confirmDelete: (credential: RemoteCredential) => ConfirmOptions }
+) {
   const credentials = ref<RemoteCredential[]>([])
   const hostKeys = ref<SshHostKey[]>([])
   const loading = ref(true)
-  const pending = ref(false)
+  const trusting = ref(false)
   const busyId = ref<string | null>(null)
+
+  const list = useEditableList<RemoteCredential, RemoteCredentialSave>({
+    list: credentials,
+    create: ({ form }) => api.POST('/api/v1/remote-credentials', { body: toCreateBody(form) }),
+    update: (id, { form, clearPrivateKey }) => api.PUT('/api/v1/remote-credentials/{id}', {
+      params: { path: { id } },
+      body: toUpdateBody(form, clearPrivateKey)
+    }),
+    destroy: id => busyWith(id, () => api.DELETE('/api/v1/remote-credentials/{id}', { params: { path: { id } } })),
+    reset: card.resetForm,
+    confirmDelete: card.confirmDelete
+  })
+  /** A save, a delete or a host key confirmation on its way. */
+  const pending = computed(() => list.pending.value || trusting.value)
 
   /** Logins that cannot be used until something is supplied or fixed. */
   const incomplete = computed(() =>
@@ -173,48 +203,39 @@ export function useRemoteCredentials(emit: (event: 'message' | 'error', text: st
     )
   )
 
+  async function busyWith<T>(id: string, request: () => Promise<T>): Promise<T> {
+    busyId.value = id
+    try {
+      return await request()
+    } finally {
+      busyId.value = null
+    }
+  }
+
+  /** Hands the failure `useEditableList` kept over to the card's one channel. */
+  function relayError(): void {
+    const failure = list.error.value
+    if (failure === null) return
+    list.error.value = null
+    emit('error', failure)
+  }
+
   async function refresh(): Promise<void> {
-    const [list, keys] = await Promise.all([
+    const [listed, keys] = await Promise.all([
       api.GET('/api/v1/remote-credentials'),
       api.GET('/api/v1/remote-credentials/ssh-hosts')
     ])
     loading.value = false
-    if (!list.data) return void emit('error', responseError(list))
-    credentials.value = list.data
+    if (!listed.data) return void emit('error', responseError(listed))
+    credentials.value = listed.data
     hostKeys.value = keys.data ?? []
   }
 
-  async function create(form: RemoteCredentialForm): Promise<boolean> {
-    pending.value = true
-    const response = await api.POST('/api/v1/remote-credentials', { body: toCreateBody(form) })
-    pending.value = false
-    if (!response.data) {
-      emit('error', responseError(response))
-      return false
-    }
-    credentials.value = [...credentials.value, response.data]
-    return true
-  }
-
-  async function update(
-    id: string,
-    form: RemoteCredentialForm,
-    clearPrivateKey = false
-  ): Promise<boolean> {
-    pending.value = true
-    const response = await api.PUT('/api/v1/remote-credentials/{id}', {
-      params: { path: { id } },
-      body: toUpdateBody(form, clearPrivateKey)
-    })
-    pending.value = false
-    if (!response.data) {
-      emit('error', responseError(response))
-      return false
-    }
-    credentials.value = credentials.value.map(existing =>
-      existing.id === id ? response.data : existing
-    )
-    return true
+  /** Creates or, while one is being edited, updates; `false` when refused. */
+  async function save(form: RemoteCredentialForm, clearPrivateKey = false): Promise<boolean> {
+    const saved = await list.submit({ form, clearPrivateKey })
+    if (!saved) relayError()
+    return saved !== null
   }
 
   /**
@@ -223,11 +244,9 @@ export function useRemoteCredentials(emit: (event: 'message' | 'error', text: st
    * the caller gets the code and parameters rather than a flattened string.
    */
   async function test(id: string): Promise<{ code: string; params: Record<string, string> } | null> {
-    busyId.value = id
-    const response = await api.POST('/api/v1/remote-credentials/{id}/test', {
+    const response = await busyWith(id, () => api.POST('/api/v1/remote-credentials/{id}/test', {
       params: { path: { id } }
-    })
-    busyId.value = null
+    }))
     if (!response.data) {
       emit('error', responseError(response))
       return null
@@ -239,15 +258,11 @@ export function useRemoteCredentials(emit: (event: 'message' | 'error', text: st
     return { code: response.data.code ?? '', params: response.data.params ?? {} }
   }
 
-  async function remove(id: string): Promise<void> {
-    busyId.value = id
-    const response = await api.DELETE('/api/v1/remote-credentials/{id}', {
-      params: { path: { id } }
-    })
-    busyId.value = null
-    if (!response.data) return void emit('error', responseError(response))
-    credentials.value = credentials.value.filter(credential => credential.id !== id)
-    emit('message', resultMessage(response.data))
+  /** Asks, deletes and reports. */
+  async function remove(credential: RemoteCredential): Promise<void> {
+    const { removed, body } = await list.remove(credential)
+    if (removed) emit('message', resultMessage(body))
+    else relayError()
   }
 
   /** Confirms one host key. The fingerprint is required, never inferred. */
@@ -257,9 +272,9 @@ export function useRemoteCredentials(emit: (event: 'message' | 'error', text: st
     algorithm: string
     fingerprint: string
   }): Promise<boolean> {
-    pending.value = true
+    trusting.value = true
     const response = await api.POST('/api/v1/remote-credentials/ssh-hosts', { body: key })
-    pending.value = false
+    trusting.value = false
     if (!response.data) {
       emit('error', responseError(response))
       return false
@@ -288,9 +303,11 @@ export function useRemoteCredentials(emit: (event: 'message' | 'error', text: st
     pending,
     busyId,
     incomplete,
+    editingId: list.editingId,
     refresh,
-    create,
-    update,
+    edit: list.edit,
+    reset: list.reset,
+    save,
     test,
     remove,
     trustHostKey,

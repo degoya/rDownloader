@@ -13,6 +13,9 @@ use crate::{PluginInstaller, PluginType, VerifiedPackage, VersionRole};
 /// The installed packages of one core, grouped by what they are.
 pub struct PluginTypeRegistry {
     packages: Vec<(Arc<VerifiedPackage>, VersionRole)>,
+    /// Where every plugin built from here files its invocations (RD-1560-12). Records nothing
+    /// until the service hands its own over with [`Self::with_execution_log`].
+    log: Arc<crate::ExecutionLog>,
 }
 
 impl PluginTypeRegistry {
@@ -28,6 +31,21 @@ impl PluginTypeRegistry {
     pub async fn load(installer: &PluginInstaller) -> anyhow::Result<Self> {
         Ok(Self::with_roles(
             installer.load_verified_with_roles().await?,
+        ))
+    }
+
+    /// Re-verifies and loads the installed packages of one type only (RD-1560-21).
+    ///
+    /// For an adapter built on its own on first use, which needs nothing else: a package of
+    /// another type is passed over before its component is read, verified or compiled
+    /// (`PluginInstaller::load_verified_of_type`). Startup, which builds every adapter at once,
+    /// keeps [`Self::load`] and shares it.
+    pub async fn load_of_type(
+        installer: &PluginInstaller,
+        plugin_type: &PluginType,
+    ) -> anyhow::Result<Self> {
+        Ok(Self::with_roles(
+            installer.load_verified_of_type(plugin_type).await?,
         ))
     }
 
@@ -50,6 +68,7 @@ impl PluginTypeRegistry {
                     (Arc::new(package), role)
                 })
                 .collect(),
+            log: crate::ExecutionLog::disabled(),
         }
     }
 
@@ -61,7 +80,24 @@ impl PluginTypeRegistry {
                 .into_iter()
                 .map(|(package, role)| (Arc::new(package), role))
                 .collect(),
+            log: crate::ExecutionLog::disabled(),
         }
+    }
+
+    /// Files the invocations of every plugin built from this registry in `log`.
+    ///
+    /// The adapters pass [`Self::execution_log`] to each plugin they build, so the history
+    /// `GET /plugins/{id}/executions` reads covers every type, not only the resolvers.
+    #[must_use]
+    pub fn with_execution_log(mut self, log: Arc<crate::ExecutionLog>) -> Self {
+        self.log = log;
+        self
+    }
+
+    /// The execution log the plugins built from this registry record into.
+    #[must_use]
+    pub fn execution_log(&self) -> Arc<crate::ExecutionLog> {
+        Arc::clone(&self.log)
     }
 
     /// Packages declaring one type, the default version of each plugin first.

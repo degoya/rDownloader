@@ -153,7 +153,7 @@ jobs:
       # 0-24 % of its compiles and held 1.9 GB of the repository's 10 GB.
       - uses: ./.github/actions/rust-tests-cache
         with:
-          components: rustfmt, clippy
+          components: rustfmt
           save: true
       - run: cargo fmt --all --check
       # The capture agent stays headless on Linux. The manifest gate in
@@ -163,7 +163,6 @@ jobs:
       - name: Check the headless Linux tree of the capture agent
         if: runner.os == 'Linux'
         run: scripts/check-capture-linux-tree.sh --locked
-      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       # -P ci: the `no-components` selection — this job has no wasm toolchain, so the plugin
       # contract tests have no components to drive. Since RD-108-16 they fail rather than
       # returning early, so the profile leaves them out of the selection by name — and the
@@ -173,15 +172,16 @@ jobs:
       #
       # On Linux in groups, each group's executables deleted once it ran, every group to its end
       # (RD-120-67); on Windows, which has the disk, in one (RD-1120-07): scripts/ci-rust-tests.sh,
-      # which `warm-cache` runs with --no-run. Two build jobs and mold keep the links' memory down.
-      # macOS is linted (clippy above), not tested: the owner's decision (2026-09-25, kept on
-      # 2026-10-06 — the runners are free, so it is no question of cost). release.yml still
-      # builds the macOS binaries.
+      # which `warm-cache` runs with --no-run. Two build jobs and mold keep the links' memory down
+      # on Linux; Windows builds with four (RD-1560-29: 26 of its 37 test minutes were the build
+      # with two), rust-lld and the runner's 16 GB. macOS is linted (`platform`), not tested: the
+      # owner's decision (2026-09-25, kept on 2026-10-06 — the runners are free, so it is no
+      # question of cost). release.yml still builds the macOS binaries.
       - name: Tests
         if: runner.os != 'macOS'
         shell: bash
         env:
-          CARGO_BUILD_JOBS: 2
+          CARGO_BUILD_JOBS: ${{ runner.os == 'Windows' && 4 || 2 }}
         run: scripts/ci-rust-tests.sh
       # The JUnit reports of every group, failing or not: the slow and flaky tests of a green
       # run are in there too.
@@ -215,23 +215,6 @@ jobs:
       - name: Object storage without the optional connectors
         if: runner.os == 'Linux'
         run: cargo nextest run --no-fail-fast -p rd-object-storage --no-default-features
-      - name: Platform smoke tests
-        uses: ./.github/actions/platform-smoke
-      # RD-1400-07: Microsoft Defender over the debug executables the smoke tests just built
-      # (failing), then, report only, over the Windows zips and MSIs of the releases before it.
-      # The image switches real-time, behaviour and cloud protection off; scripts/defender-scan.ps1
-      # prints that state, turns the cloud on for this throwaway runner and proves itself on EICAR.
-      - name: Defender scan of this build's executables
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./scripts/defender-scan.ps1 -SelfTest -EnableCloud target/debug/rdownloader.exe target/debug/rdownloader-capture.exe
-      - name: Defender scan of the last releases (report only)
-        if: runner.os == 'Windows'
-        continue-on-error: true
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/defender-scan.ps1 -Report -SkipUpdate -Release v1.38.0,v1.39.1,v1.40.0
       # A prebuilt binary instead of a source build in every run: install-action hands sqlx-cli to
       # cargo-binstall, which takes the signed build from cargo-quickinstall.
       - name: Install SQLx CLI
@@ -247,6 +230,20 @@ jobs:
           SQLX_OFFLINE: "true"
           DATABASE_URL: "sqlite::memory:"
         run: cargo sqlx prepare --check --workspace
+
+  # Clippy and the platform smoke tests with the Defender scan of their build, beside `rust`'s
+  # tests (RD-1560-29): ci-platform.yml, one call per image.
+  platform:
+    needs: [gate, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.gate.outputs.platforms) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci-platform.yml
+    with:
+      os: ${{ matrix.os }}
 
   # The crash and restart matrix, beside `rust`: ci-crash-matrix.yml. Linux and Windows of the
   # `platforms` input; macOS is not tested, as in `rust`.

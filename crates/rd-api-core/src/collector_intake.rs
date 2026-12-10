@@ -9,6 +9,16 @@ use rd_db::NewCollectorBatch;
 
 use crate::ApiError;
 
+/// `400` when a client sends more links than one batch may carry: a capture batch, a DLC.
+#[must_use]
+pub fn links_limit(max: usize) -> ApiError {
+    ApiError::bad_request(
+        "capture.links_limit",
+        format!("Provide at most {max} links per capture batch"),
+    )
+    .with_param("max", max)
+}
+
 /// Hands a list of plain URLs to the ordinary intake pipeline.
 ///
 /// The same `add_collector_batch` + online-check path a pasted link takes, so routing rules,

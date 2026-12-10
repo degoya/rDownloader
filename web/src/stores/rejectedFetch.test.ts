@@ -71,7 +71,8 @@ describe('a store after a rejected fetch', () => {
     expect(store.error).toBe('The service did not answer')
     get.mockClear()
     event('collector.changed')
-    await vi.advanceTimersByTimeAsync(300)
+    // Off the LinkGrabber the reads are spaced (RD-1560-24); the event is followed after the span.
+    await vi.advanceTimersByTimeAsync(5_300)
     expect(get).toHaveBeenCalledWith('/api/v1/collector/packages')
   })
 

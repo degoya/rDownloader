@@ -8,8 +8,6 @@
 //! table, import, and check that the children of a named parent survive with their vault
 //! entries, and that the children of a dropped parent go with theirs.
 
-use std::path::Path;
-
 use rd_core::{
     AccountId, AuthFlowState, RemoteJobSourceKind, ScheduleKind, SignedDuration, StreamChannelId,
     StreamScheduleId, Timestamp,
@@ -20,24 +18,7 @@ use rd_db::{
     ReplacementStreamChannel, ReplacementSubscription, UpsertAuthFlow,
 };
 
-async fn open(directory: &Path) -> Database {
-    let database = rd_testkit::temp_database(directory).await;
-    database
-        .install_file_vault(directory.join("secrets"))
-        .await
-        .expect("vault");
-    database
-}
-
-/// Encrypted entries in the vault, the master key not counted.
-fn vault_entries(directory: &Path) -> usize {
-    std::fs::read_dir(directory.join("secrets")).map_or(0, |entries| {
-        entries
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".secret"))
-            .count()
-    })
-}
+use crate::fixtures::{open, vault_entries};
 
 /// What one seeded account holds besides its own row.
 struct SignedIn {

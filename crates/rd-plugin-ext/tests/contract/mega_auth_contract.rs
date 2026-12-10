@@ -162,20 +162,9 @@ fn manifest_from(text: &str) -> PluginManifest {
 /// has nothing to check against. MEGA's own row arrived with RD-120-20, on
 /// `plugins/mega/manifest.toml`.
 fn register_bundled_providers() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins")
-        .canonicalize()
-        .expect("plugins directory");
-    let rows: Vec<_> = std::fs::read_dir(root)
-        .expect("read plugins")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.join("manifest.toml").is_file())
-        .map(|path| {
-            let text = std::fs::read_to_string(path.join("manifest.toml")).expect("manifest");
-            toml::from_str::<PluginManifest>(&text).expect("parse manifest")
-        })
-        .filter_map(|manifest| rd_plugin_host::provider_spec_from_manifest(&manifest))
+    let rows: Vec<_> = crate::support::bundled_manifests()
+        .iter()
+        .filter_map(rd_plugin_host::provider_spec_from_manifest)
         .collect();
     let rejected = rd_provider_registry::replace_dynamic(rows);
     assert!(rejected.is_empty(), "rejected rows: {rejected:?}");

@@ -61,12 +61,7 @@ pub fn escape(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn truncate(value: &str, limit: usize) -> String {
-    if value.chars().count() <= limit {
-        return value.to_owned();
-    }
-    value.chars().take(limit).collect()
-}
+use plugin_guest_notifier::text::truncate_chars as truncate;
 
 #[cfg(test)]
 mod tests {

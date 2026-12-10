@@ -176,6 +176,28 @@ pub(crate) async fn startable_downloads(pool: &SqlitePool) -> Result<Vec<Downloa
     .collect()
 }
 
+/// The startable rows of `kinds` only, in queue order (RD-1560-20): what a dispatch pass may
+/// still start while every counted place is taken. Through `downloads_state_kind_idx`, so a full
+/// queue of other kinds costs an index probe, not its rows.
+pub(crate) async fn startable_downloads_of_kinds(
+    pool: &SqlitePool,
+    kinds: &[rd_core::DownloadKind],
+) -> Result<Vec<DownloadFile>> {
+    sqlx::query_as::<_, DownloadRow>(sqlx::AssertSqlSafe(format!(
+        "{DOWNLOAD_COLUMNS} WHERE downloads.state IN (?, ?) \
+         AND downloads.kind IN (SELECT value FROM json_each(?)) \
+         {PACKAGE_ORDER}, downloads.position ASC, downloads.created_at ASC"
+    )))
+    .bind(DownloadState::Queued.to_string())
+    .bind(DownloadState::RetryWait.to_string())
+    .bind(serde_json::to_string(kinds)?)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(TryInto::try_into)
+    .collect()
+}
+
 /// The `failed` rows in queue order, for the automatic retry (RD-191-12); through the same
 /// state index as [`startable_downloads`].
 pub(crate) async fn failed_downloads(pool: &SqlitePool) -> Result<Vec<DownloadFile>> {

@@ -304,28 +304,18 @@ fn write_public_config(directory: &std::path::Path, service: &Url) -> Result<()>
     write_atomically(directory, "capture.json", &body)
 }
 
-/// Replaces `name` in `directory` so a reader sees either the old content or the new one; the
-/// agent's settings cache (RD-1180-01) is written the same way.
-pub(crate) fn write_atomically(directory: &std::path::Path, name: &str, body: &[u8]) -> Result<()> {
-    use std::io::Write;
+/// How long replacing one of the agent's files waits for a handle somebody else still holds on
+/// Windows -- a virus scanner looking at the new file, a second agent reading it -- before it
+/// fails (`rd_files::durable::rename`).
+const RELEASE_WAIT: Duration = Duration::from_secs(5);
 
-    let path = directory.join(name);
-    let temporary = directory.join(format!("{name}.new"));
-    let write = || -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&temporary)?;
-        file.write_all(body)?;
-        // Before the rename, so the rename cannot publish a name whose content is still in a
-        // buffer somewhere.
-        file.sync_all()
-    };
-    write().with_context(|| format!("write {}", temporary.display()))?;
-    std::fs::rename(&temporary, &path).with_context(|| format!("replace {}", path.display()))?;
-    // Best effort: without it the rename itself may not have reached the disk yet. A file
-    // system that refuses to open a directory is not a reason to fail a pairing that worked.
-    if let Ok(handle) = std::fs::File::open(directory) {
-        let _ = handle.sync_all();
-    }
-    Ok(())
+/// Replaces `name` in `directory` so a reader sees either the old content or the new one: written
+/// and synced beside it as `<name>.tmp`, renamed over it and the folder synced, by
+/// `rd_files::durable` like the update's and the restore's files (RD-1560-32; this was a copy
+/// without the Windows wait). The agent's settings cache (RD-1180-01) and its update files are
+/// written the same way.
+pub(crate) fn write_atomically(directory: &std::path::Path, name: &str, body: &[u8]) -> Result<()> {
+    rd_files::durable::write_atomically(&directory.join(name), body, RELEASE_WAIT)
 }
 
 /// Reads `capture.json`, telling "there is none" apart from "it cannot be read".

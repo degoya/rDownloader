@@ -7,14 +7,13 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use rd_plugin_api::{ClientIdentity, ResolverHost};
-use wasmtime::{
-    Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline, component::Component,
-};
+use wasmtime::{Engine, Store, StoreLimits, StoreLimitsBuilder, component::Component};
 
 use crate::{PluginLimits, engine::SharedEngine};
 
 mod host_requests;
 mod imports;
+mod waits;
 
 use imports::{allowed_imports, import_matches};
 
@@ -85,17 +84,6 @@ pub struct PluginStoreState {
 }
 
 impl PluginStoreState {
-    /// Grants the plugin a hoster countdown: the waited time is taken off the wait budget
-    /// and added to the execution deadline. `None` means the budget is exhausted.
-    pub(crate) fn claim_wait(&mut self, requested: Duration) -> Option<Duration> {
-        if requested > self.wait_budget {
-            return None;
-        }
-        self.wait_budget -= requested;
-        self.execution_deadline += requested;
-        Some(requested)
-    }
-
     /// Names the plugin, version and operation this invocation's log lines belong to.
     pub(crate) fn set_log_origin(
         &mut self,
@@ -110,22 +98,6 @@ impl PluginStoreState {
             kind: kind.to_owned(),
             operation: operation.to_owned(),
         });
-    }
-
-    /// Remaining waiting time, for diagnostics and tests.
-    #[must_use]
-    pub(crate) fn wait_budget(&self) -> Duration {
-        self.wait_budget
-    }
-
-    /// Credits time spent inside a host call back to the execution deadline.
-    ///
-    /// The epoch counter runs while the guest is parked in a socket read, so without this a
-    /// slow server would trip the *compute* timeout. The guest's own instruction budget is
-    /// untouched — fuel still runs out on a spinning plugin — but waiting on the network no
-    /// longer counts as thinking.
-    pub(crate) fn credit_host_time(&mut self, elapsed: Duration) {
-        self.execution_deadline += elapsed;
     }
 }
 
@@ -254,6 +226,17 @@ impl PluginStoreState {
     }
 }
 
+/// The identity of an invocation that runs for `account_id`, or for no account, without a
+/// proxy profile or a TLS revision of its own. One place rather than five copies of the
+/// literal (RD-1560-12).
+pub(crate) fn client_identity(account_id: Option<rd_core::AccountId>) -> ClientIdentity {
+    ClientIdentity {
+        account_id,
+        proxy_profile_id: None,
+        tls_revision: 0,
+    }
+}
+
 /// Compiles Components and creates resource-limited stores.
 ///
 /// Cheap to create: the engine behind it is the process's one shared engine (`crate::engine`),
@@ -298,15 +281,7 @@ impl SandboxEngine {
     /// Creates a fresh store without a resolver host, for the sandbox tests.
     #[cfg(test)]
     pub fn create_store(&self, allowed_domains: Vec<String>) -> Result<Store<PluginStoreState>> {
-        self.create_store_inner(
-            allowed_domains,
-            None,
-            ClientIdentity {
-                account_id: None,
-                proxy_profile_id: None,
-                tls_revision: 0,
-            },
-        )
+        self.create_store_inner(allowed_domains, None, client_identity(None))
     }
 
     /// Creates a fresh store connected only to the controlled resolver host capabilities.
@@ -363,21 +338,11 @@ impl SandboxEngine {
         store
             .set_fuel(self.limits.fuel)
             .map_err(|error| anyhow::anyhow!("configure plugin fuel: {error}"))?;
-        store.set_epoch_deadline(timeout_ticks(self.limits.timeout_milliseconds));
-        // The epoch counter keeps ticking while the guest is parked in a host call, so a
-        // hoster countdown would trip the plain timeout trap. Consult the wall-clock
-        // deadline instead, which waits push forward: compute time stays bounded, waiting
-        // does not count against it.
-        store.epoch_deadline_callback(|context| {
-            let deadline = context.data().execution_deadline;
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Ok(UpdateDeadline::Interrupt);
-            }
-            Ok(UpdateDeadline::Continue(timeout_ticks(
-                u64::try_from(remaining.as_millis()).unwrap_or(u64::MAX),
-            )))
-        });
+        // The callback runs on every tick rather than once at the timeout: it is where a guest
+        // that computes hands its worker back (`waits::on_epoch`, RD-1560-11), and where the
+        // wall-clock deadline -- which waits push forward -- is consulted.
+        store.set_epoch_deadline(waits::YIELD_TICKS);
+        store.epoch_deadline_callback(|context| Ok(waits::on_epoch(context.data())));
         Ok(store)
     }
 
@@ -386,15 +351,7 @@ impl SandboxEngine {
         &self,
         transfer: crate::transfer::TransferState,
     ) -> Result<Store<PluginStoreState>> {
-        let mut store = self.create_store_inner(
-            Vec::new(),
-            None,
-            ClientIdentity {
-                account_id: None,
-                proxy_profile_id: None,
-                tls_revision: 0,
-            },
-        )?;
+        let mut store = self.create_store_inner(Vec::new(), None, client_identity(None))?;
         store.data_mut().transfer = Some(transfer);
         Ok(store)
     }
@@ -454,14 +411,6 @@ fn validate_limits(limits: PluginLimits) -> Result<()> {
         bail!("plugin limits must be non-zero");
     }
     Ok(())
-}
-
-fn timeout_ticks(milliseconds: u64) -> u64 {
-    milliseconds
-        .saturating_add(EPOCH_TICK.as_millis() as u64 - 1)
-        .checked_div(EPOCH_TICK.as_millis() as u64)
-        .unwrap_or(1)
-        .max(1)
 }
 
 #[cfg(test)]

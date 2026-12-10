@@ -219,8 +219,12 @@ impl PluginStoreState {
             ));
         };
         // The host answers within the time it was granted, so the resolver behind it stays
-        // inside the execution deadline that reservation just bought.
-        host.solve_captcha(&identity, challenge, granted).await
+        // inside the execution deadline that reservation just bought. What answering did not
+        // use goes back, to the budget and off the deadline (RD-1560-11).
+        let started = Instant::now();
+        let answer = host.solve_captcha(&identity, challenge, granted).await;
+        self.return_unused_wait(granted, started.elapsed());
+        answer
     }
 
     async fn controlled_http_request(

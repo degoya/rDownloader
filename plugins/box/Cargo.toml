@@ -9,9 +9,12 @@ license.workspace = true
 box-common = { path = "../box-common" }
 plugin-common = { path = "../common" }
 plugin-flexible = { path = "../flexible" }
-plugin-guest = { path = "../guest" }
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest = { path = "../guest" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 async-trait.workspace = true
@@ -23,6 +26,8 @@ url.workspace = true
 crate-type = ["rlib"]
 
 [dev-dependencies]
+# The shared request identities (`test_support`, RD-1560-35).
+rd-plugin-api = { path = "../../crates/rd-plugin-api", features = ["test-support"] }
 plugin-common = { path = "../common", features = ["test-support"] }
 tokio.workspace = true
 

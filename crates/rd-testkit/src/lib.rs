@@ -6,6 +6,9 @@
 //!   when it drops, so a test keeps it bound for as long as the server has to answer.
 //! - [`lock`], [`respond`], [`payload`]: the helpers the fake object-storage, backup and
 //!   transfer servers of several crates each carried a copy of.
+//! - [`url`], [`hex`]: a literal of the test's own, parsed or decoded.
+//! - [`crate_sources`]: the text of the calling crate's sources, which the crash cases search
+//!   for the crash points they cover.
 //!
 //! A dev-dependency only. `rd-db`'s own unit tests cannot use it — their `Database` is a
 //! different crate instance from the one this crate links — and share
@@ -90,6 +93,56 @@ pub fn respond(status: StatusCode, headers: &[(&str, String)], body: impl Into<B
 /// or block boundary lines up with it and a misplaced range shows in the content.
 pub fn payload(length: usize) -> Vec<u8> {
     (0..length).map(|index| (index % 251) as u8).collect()
+}
+
+/// `text`, a URL literal of the test's own, parsed.
+///
+/// # Panics
+///
+/// When `text` is no URL.
+pub fn url(text: &str) -> url::Url {
+    text.parse().expect("a URL literal of the test")
+}
+
+/// `value`, a hex literal of the test's own, decoded.
+///
+/// # Panics
+///
+/// When `value` is no hex.
+pub fn hex(value: &str) -> Vec<u8> {
+    hex::decode(value).expect("a hex literal of the test")
+}
+
+/// Every `.rs` file under the tested crate's `src/` and `tests/`, read at run time (RD-1100-13):
+/// a case may live in any test file, and a new one is found without a list naming it.
+///
+/// The crate is the one whose tests run: cargo sets `CARGO_MANIFEST_DIR` for the test process,
+/// and it is read then, never at this crate's compile time (RD-1560-35; four crates carried a
+/// copy of this function).
+///
+/// # Panics
+///
+/// Outside a cargo test run, or when a source file cannot be read.
+pub fn crate_sources() -> String {
+    let root = std::path::PathBuf::from(
+        std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"),
+    );
+    let mut pending = vec![root.join("src"), root.join("tests")];
+    let mut source = String::new();
+    while let Some(directory) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry.expect("read a source directory entry").path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                source.push_str(&std::fs::read_to_string(&path).expect("read a source file"));
+            }
+        }
+    }
+    source
 }
 
 #[cfg(test)]

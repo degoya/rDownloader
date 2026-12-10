@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
+use rd_plugin_api::test_support::account_client;
 use rd_plugin_api::{CheckRequest, ClientIdentity, HostHttpRequest, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, LinkStatus};
 use url::Url;
 
 use super::super::Keep2ShareResolver;
-use super::{
-    FILE_ID, FILE_URL, MockHost, OFFLINE_ID, body_str, client_identity, getfilesinfo_response,
-};
+
+use super::{FILE_ID, FILE_URL, MockHost, OFFLINE_ID, body_str, getfilesinfo_response};
 
 #[tokio::test]
 async fn check_maps_online_offline_and_unparseable_batch() {
@@ -35,7 +35,7 @@ async fn check_maps_online_offline_and_unparseable_batch() {
                     .parse::<Url>()
                     .expect("URL"),
             ],
-            client: client_identity(),
+            client: account_client(),
         })
         .await
         .expect("results");
@@ -105,7 +105,7 @@ async fn check_chunks_at_100_ids_preserves_order_and_isolates_a_failed_chunk() {
     let results = resolver
         .check(CheckRequest {
             urls: urls.clone(),
-            client: client_identity(),
+            client: account_client(),
         })
         .await
         .expect("results");

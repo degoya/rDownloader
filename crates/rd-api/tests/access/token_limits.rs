@@ -1,11 +1,18 @@
 //! A call limit per API token (RD-1200-04, `docs/security/mcp.md` finding 8): minted with the
 //! token or set later, the call above it is refused with `429 api.token_rate_limited` and a
 //! `Retry-After`, a raised or cleared limit admits again at once, and every change is audited.
+//!
+//! A token holding `api:secrets` cannot loosen a limit, nor mint a successor with a higher limit
+//! or a later expiry than its own; a session can do both (RD-1560-02).
 
 use crate::common;
 
 use axum::http::StatusCode;
-use common::{API_BEARER, auth_harness, get_with_bearer, post_with_bearer, put_with_bearer};
+use common::{
+    API_BEARER, auth_harness, get_with_bearer, post_json_with_cookie, post_with_bearer,
+    put_json_with_cookie, put_with_bearer,
+};
+use sha2::{Digest, Sha256};
 
 const ADMIN_PASSWORD: &str = "correct-horse-battery";
 
@@ -38,7 +45,8 @@ async fn mint(router: &axum::Router, label: &str, calls_per_minute: u32) -> (Str
 async fn the_call_above_the_limit_is_refused_and_a_raised_limit_admits_again() {
     let directory = tempfile::tempdir().expect("tempdir");
     let harness = auth_harness(directory.path()).await;
-    common::sign_in(&harness.router, ADMIN_PASSWORD).await;
+    // Raising and lifting a limit takes a session (RD-1560-02).
+    let session = common::sign_in(&harness.router, ADMIN_PASSWORD).await;
     let (bearer, id) = mint(&harness.router, "limited-three", 3).await;
 
     for call in 1..=3 {
@@ -70,10 +78,10 @@ async fn the_call_above_the_limit_is_refused_and_a_raised_limit_admits_again() {
     assert_eq!(status, StatusCode::OK);
 
     // Raised within the same minute: the window keeps its three calls, the fourth is admitted.
-    let (status, updated) = put_with_bearer(
+    let (status, updated) = put_json_with_cookie(
         &harness.router,
         &format!("/api/v1/api-tokens/{id}/limits"),
-        API_BEARER,
+        &session,
         serde_json::json!({ "calls_per_minute": 4 }),
     )
     .await;
@@ -85,10 +93,10 @@ async fn the_call_above_the_limit_is_refused_and_a_raised_limit_admits_again() {
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
 
     // Cleared: no limit at all.
-    let (status, cleared) = put_with_bearer(
+    let (status, cleared) = put_json_with_cookie(
         &harness.router,
         &format!("/api/v1/api-tokens/{id}/limits"),
-        API_BEARER,
+        &session,
         serde_json::json!({ "calls_per_minute": null }),
     )
     .await;
@@ -164,4 +172,133 @@ async fn a_rest_call_is_audited_as_rest() {
     assert_eq!(created.actor_kind, rd_core::AuditActorKind::Token);
     assert_eq!(created.via, rd_core::AuditChannel::Rest);
     assert_eq!(created.details["calls_per_minute"], "100");
+}
+
+/// A limited `api:secrets` token, straight into the store: 30 calls a minute, three days left.
+/// Answers its bearer and its id.
+async fn limited_secrets_token(harness: &common::Harness) -> (String, String) {
+    let bearer = "token-limits-limited-secrets".to_owned();
+    let token = harness
+        .database
+        .create_limited_capture_token(
+            rd_core::CaptureTokenId::new(),
+            "limited secrets".to_owned(),
+            hex::encode(Sha256::digest(bearer.as_bytes())),
+            vec!["api:secrets".to_owned()],
+            Some(rd_core::Timestamp::now() + rd_core::SignedDuration::from_hours(72)),
+            Some(30),
+        )
+        .await
+        .expect("token");
+    (bearer, token.id.to_string())
+}
+
+/// A token never loosens a limit -- its own, or one a session set on another token -- but may
+/// tighten one; the refusal is a stable `403` and changes nothing (RD-1560-02).
+#[tokio::test]
+async fn a_token_cannot_lift_or_raise_a_limit() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = auth_harness(directory.path()).await;
+    let session = common::sign_in(&harness.router, ADMIN_PASSWORD).await;
+    let (bearer, own) = limited_secrets_token(&harness).await;
+    let (_, other) = mint(&harness.router, "limited-other", 5).await;
+
+    for (id, limit) in [
+        (&own, serde_json::Value::Null),
+        (&own, serde_json::json!(31)),
+        (&other, serde_json::Value::Null),
+        (&other, serde_json::json!(6)),
+    ] {
+        let (status, body) = put_with_bearer(
+            &harness.router,
+            &format!("/api/v1/api-tokens/{id}/limits"),
+            &bearer,
+            serde_json::json!({ "calls_per_minute": limit }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{id} {limit}: {body}");
+        assert_eq!(body["code"], "api.token_limit_needs_session", "{body}");
+    }
+    let (status, tightened) = put_with_bearer(
+        &harness.router,
+        &format!("/api/v1/api-tokens/{own}/limits"),
+        &bearer,
+        serde_json::json!({ "calls_per_minute": 20 }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "tightening stays open: {tightened}");
+    assert_eq!(tightened["calls_per_minute"], 20, "{tightened}");
+
+    // From a session, lifting is allowed.
+    let (status, lifted) = put_json_with_cookie(
+        &harness.router,
+        &format!("/api/v1/api-tokens/{own}/limits"),
+        &session,
+        serde_json::json!({ "calls_per_minute": null }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{lifted}");
+    assert!(lifted["calls_per_minute"].is_null(), "{lifted}");
+}
+
+/// A successor a limited token mints has at most its call limit and expires no later; without
+/// either, or above either, the mint is a stable `403`. A session mints without limits.
+#[tokio::test]
+async fn a_token_mints_no_successor_beyond_its_own_limits() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = auth_harness(directory.path()).await;
+    let session = common::sign_in(&harness.router, ADMIN_PASSWORD).await;
+    let (bearer, _) = limited_secrets_token(&harness).await;
+
+    for (request, code) in [
+        (
+            serde_json::json!({ "label": "unlimited", "scopes": ["api:secrets"] }),
+            "api.token_rate_exceeds_grant",
+        ),
+        (
+            serde_json::json!({ "label": "faster", "scopes": ["api:secrets"], "calls_per_minute": 31, "expires_in_days": 1 }),
+            "api.token_rate_exceeds_grant",
+        ),
+        (
+            serde_json::json!({ "label": "forever", "scopes": ["api:secrets"], "calls_per_minute": 30 }),
+            "api.token_expiry_exceeds_grant",
+        ),
+        (
+            serde_json::json!({ "label": "later", "scopes": ["api:secrets"], "calls_per_minute": 30, "expires_in_days": 4 }),
+            "api.token_expiry_exceeds_grant",
+        ),
+    ] {
+        let (status, body) = post_with_bearer(
+            &harness.router,
+            "/api/v1/api-tokens",
+            &bearer,
+            request.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{request}: {body}");
+        assert_eq!(body["code"], code, "{request}: {body}");
+    }
+    let (status, body) = post_with_bearer(
+        &harness.router,
+        "/api/v1/api-tokens",
+        &bearer,
+        serde_json::json!({ "label": "within", "scopes": ["api:secrets"], "calls_per_minute": 30, "expires_in_days": 2 }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "within both limits: {body}");
+
+    let (status, body) = post_json_with_cookie(
+        &harness.router,
+        "/api/v1/api-tokens",
+        &session,
+        serde_json::json!({ "label": "admin's", "scopes": ["api:secrets"] }),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "a session mints without limits: {body}"
+    );
+    assert!(body["token"]["calls_per_minute"].is_null(), "{body}");
+    assert!(body["token"]["expires_at"].is_null(), "{body}");
 }

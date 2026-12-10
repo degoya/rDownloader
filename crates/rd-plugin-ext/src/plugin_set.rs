@@ -10,7 +10,7 @@ use std::{
 use anyhow::Result;
 use rd_plugin_api::ResolverHost;
 use rd_plugin_host::{
-    PluginInstaller, PluginManifest, PluginType, PluginTypeRegistry, VerifiedPackage,
+    ExecutionLog, PluginInstaller, PluginManifest, PluginType, PluginTypeRegistry, VerifiedPackage,
     extension::{
         AuthProvider, IntakeParser, MetadataEnricher, NotifierPlugin, OAuthProvider,
         PostprocessPlugin, StoragePlugin,
@@ -24,8 +24,13 @@ pub trait ExtensionPlugin: Sized {
     /// The plugin type whose packages build it.
     const PLUGIN_TYPE: PluginType;
 
-    /// Builds the instance for one verified package.
-    fn build(package: &VerifiedPackage, host: Option<Arc<dyn ResolverHost>>) -> Result<Self>;
+    /// Builds the instance for one verified package, recording its invocations in `log`
+    /// (RD-1560-12).
+    fn build(
+        package: &VerifiedPackage,
+        host: Option<Arc<dyn ResolverHost>>,
+        log: Arc<ExecutionLog>,
+    ) -> Result<Self>;
 }
 
 /// An extension that signs in to a provider and is looked up by the slug it claims.
@@ -42,8 +47,10 @@ macro_rules! extension_plugin {
             fn build(
                 package: &VerifiedPackage,
                 host: Option<Arc<dyn ResolverHost>>,
+                log: Arc<ExecutionLog>,
             ) -> Result<Self> {
                 Self::new(package.manifest.clone(), &package.component, host)
+                    .map(|plugin| plugin.with_execution_log(log))
             }
         }
     };
@@ -83,7 +90,7 @@ fn every_version<P: ExtensionPlugin>(
     host: Option<Arc<dyn ResolverHost>>,
 ) -> Vec<Installed<P>> {
     registry.instantiate(&P::PLUGIN_TYPE, |package| {
-        P::build(package, host.clone()).map(|plugin| Installed {
+        P::build(package, host.clone(), registry.execution_log()).map(|plugin| Installed {
             manifest: package.manifest.clone(),
             plugin,
         })
@@ -94,13 +101,18 @@ impl<P: ExtensionPlugin> PluginSet<P> {
     /// Loads every installed plugin of this type, skipping any that fails to build.
     ///
     /// A broken plugin costs its own feature and nothing else, and the failure is logged
-    /// rather than taking down what the plugin type plugs into.
+    /// rather than taking down what the plugin type plugs into. Every plugin built here files
+    /// its invocations in `log`: a set loaded on first use is no exception to the execution
+    /// history (RD-1560-42).
     pub async fn load(
         installer: &PluginInstaller,
         host: Option<Arc<dyn ResolverHost>>,
+        log: Arc<ExecutionLog>,
     ) -> Result<Self> {
         Ok(Self::from_registry(
-            &PluginTypeRegistry::load(installer).await?,
+            &PluginTypeRegistry::load_of_type(installer, &P::PLUGIN_TYPE)
+                .await?
+                .with_execution_log(log),
             host,
         ))
     }
@@ -180,13 +192,17 @@ pub struct ClaimedPlugins<P> {
 }
 
 impl<P: ClaimingPlugin> ClaimedPlugins<P> {
-    /// Loads every installed provider of this type, skipping any that fails to build.
+    /// Loads every installed provider of this type, skipping any that fails to build; each
+    /// files its invocations in `log` (RD-1560-42).
     pub async fn load(
         installer: &PluginInstaller,
         host: Option<Arc<dyn ResolverHost>>,
+        log: Arc<ExecutionLog>,
     ) -> Result<Self> {
         Ok(Self::from_registry(
-            &PluginTypeRegistry::load(installer).await?,
+            &PluginTypeRegistry::load_of_type(installer, &P::PLUGIN_TYPE)
+                .await?
+                .with_execution_log(log),
             host,
         ))
     }

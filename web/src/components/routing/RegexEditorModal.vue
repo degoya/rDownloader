@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import type { TestRegexResponse, TestRegexSampleResult } from '@/api/types'
 import RegexDiagram from '@/components/routing/RegexDiagram.vue'
+import { useLatestTicket } from '@/composables/useLatestFetch'
 import type { RegexTarget } from '@/composables/useRegexEditor'
 import type { RegexConditionKind } from '@/utils/regexBuilder'
 import { allowedKinds, buildPattern, parsePattern } from '@/utils/regexBuilder'
@@ -37,7 +38,7 @@ const samplePlaceholder = computed(() => t(target === 'package' ? 'routing.rule.
 /** Last backend evaluation with the inputs it was computed for, so stale results never render. */
 interface Evaluation { pattern: string, samples: string[], response: TestRegexResponse }
 const evaluation = ref<Evaluation | null>(null)
-let sequence = 0
+const latest = useLatestTicket()
 
 const current = computed(() => pattern.value.trim())
 const upToDate = computed(() => !current.value || evaluation.value?.pattern === current.value)
@@ -105,13 +106,13 @@ function removeSample(index: number): void {
 async function evaluate(): Promise<void> {
   const requested = current.value
   if (!requested) return void (evaluation.value = null)
-  const id = ++sequence
+  const newest = latest.begin()
   const requestedSamples = [...samples.value]
   const requestedReplacement = replacing ? replaceWith.value : null
   const response = await api.POST('/api/v1/category-rules/test-regex', {
     body: { pattern: requested, samples: requestedSamples, ...(replacing ? { replacement: requestedReplacement } : {}) }
   })
-  if (id !== sequence || !response.data) return
+  if (!newest() || !response.data) return
   evaluation.value = { pattern: requested, samples: requestedSamples, response: response.data }
   replacedWith.value = requestedReplacement
 }

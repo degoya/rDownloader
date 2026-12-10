@@ -163,6 +163,15 @@ impl Database {
         session_store::list_sessions(&self.readers, limits).await
     }
 
+    /// The live session with this id under `limits`, or `None`: one row, not the list.
+    pub async fn session_by_id(
+        &self,
+        id: rd_core::SessionId,
+        limits: rd_core::SessionLimits,
+    ) -> Result<Option<rd_core::Session>> {
+        session_store::session_by_id(&self.readers, id, limits).await
+    }
+
     /// The session limits stored in the service settings (RD-130-09).
     ///
     /// Read here rather than by each caller so the service start, which only holds a

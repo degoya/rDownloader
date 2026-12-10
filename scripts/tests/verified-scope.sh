@@ -389,6 +389,55 @@ git commit -qm "docs: the verification note"
 rd_record_ci "$repo" "$candidate" macos-15
 expect "only documentation after the green: the same content" "$candidate" "$(rd_ci_covering "$repo" "$(git rev-parse 'HEAD^{tree}')" macos-15)"
 
+# --- the release's migration baselines (RD-1560-28) -----------------------------------------------
+# scripts/migration-baselines.sh writes one line in each of two files before the chain; their tests
+# run locally on Linux (version-tests.list), so the candidate's tree stays covered by the
+# integration tree's greens. Any other line there, any other file, or the lines without a bump: not.
+suite=crates/rd-db/tests/database
+mkdir -p "$suite/migration_forward"
+printf '/// The table.\nconst BASELINES: &[(&str, i64)] = &[("0.9.0", 1), ("1.0.0", 2)];\n\nfn helper() {}\n' > "$suite/migration_forward.rs"
+printf 'every_release_baseline! {\n    the_0_9_0_baseline_upgrades_with_its_queue_intact => "0.9.0",\n    the_1_0_0_baseline_upgrades_with_its_queue_intact => "1.0.0",\n}\n' > "$suite/migration_forward/baselines.rs"
+git add -A
+git commit -qm "the suite"
+integration="$(git rev-parse 'HEAD^{tree}')"
+rd_record_ci "$repo" "$integration" ubuntu-24.04
+release_baselines() {
+    sed -i 's/("0\.9\.0", 1), ("1\.0\.0", 2)/("1.0.0", 2), ("1.2.0", 2)/' "$suite/migration_forward.rs"
+    sed -i '/the_0_9_0_baseline/d; s/^\(    the_1_0_0_baseline.*\)$/\1\n    the_1_2_0_baseline_upgrades_with_its_queue_intact => "1.2.0",/' \
+        "$suite/migration_forward/baselines.rs"
+}
+covering_after() {
+    git add -A
+    git commit -qm "$1"
+    rd_ci_covering "$repo" "$(git rev-parse 'HEAD^{tree}')" ubuntu-24.04
+    git reset -q --hard HEAD~1
+}
+# The tree is at 1.1.0 here; the next release is 1.2.0.
+bump_again() {
+    sed -i 's/^version = "1\.1\.0"/version = "1.2.0"/' Cargo.toml Cargo.lock
+    sed -i 's/"version": "1\.1\.0"/"version": "1.2.0"/' web/package.json extension/manifest.base.json web/openapi.json
+    sed -i 's/RDOWNLOADER_VERSION: 1\.1\.0/RDOWNLOADER_VERSION: 1.2.0/' sdk/ci/plugin.yml sdk/ci/repository.yml
+    sed -i 's/^min_app_version = "1\.1\.0"/min_app_version = "1.2.0"/' sdk/templates/demo/manifest.toml
+}
+release_baselines
+bump_again
+echo "## [1.2.0]" > CHANGELOG.md
+expect "documentation, version lines and the two baseline files: covered" "$integration" "$(covering_after release)"
+release_baselines
+bump_again
+echo change >> file-c1
+expect "and one more changed file: not covered" "" "$(covering_after "release and a code change")"
+release_baselines
+bump_again
+sed -i 's/^fn helper() {}$/fn helper() { let _ = 1; }/' "$suite/migration_forward.rs"
+expect "another line of a baseline file: not covered" "" "$(covering_after "release and a code line")"
+release_baselines
+expect "the baselines without a version bump: not covered" "" "$(covering_after "baselines alone")"
+while read -r own; do
+    expect_true "$own is in the release's local run (version-tests.list)" \
+        "grep -q '^${own//./\\.} ' '$ROOT/scripts/lib/version-tests.list'"
+done < <(printf '%s\n' "${RD_CI_RELEASE_OWN_FILES[@]}")
+
 # --- a source file moved into docs/ is not documentation ------------------------------------------
 # git's rename detection names only the new path of a move: without --no-renames a source file moved
 # under docs/ read as a documentation-only change and kept a green as covering the code it removed.

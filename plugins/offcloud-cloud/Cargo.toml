@@ -8,10 +8,13 @@ license.workspace = true
 [dependencies]
 offcloud-common = { path = "../offcloud-common" }
 plugin-common = { path = "../common" }
-plugin-guest-remote-job = { path = "../guest-remote-job" }
 serde.workspace = true
 serde_json.workspace = true
 torrent-common = { path = "../torrent-common" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest-remote-job = { path = "../guest-remote-job" }
 
 [lib]
 crate-type = ["rlib"]

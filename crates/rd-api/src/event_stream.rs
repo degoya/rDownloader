@@ -14,7 +14,7 @@
 //! Every stream opens with the `retry:` the service wants its clients to reconnect at.
 //!
 //! Both streams end when the credential they were opened with stops standing -- signed out,
-//! revoked, expired, narrowed (`rd_api_core::stream_standing`, security audit 2026-09-30). The
+//! revoked, expired, narrowed (`crate::stream_standing`, security audit 2026-09-30). The
 //! client reconnects as it would after any drop, and the reconnect is authorised afresh.
 //!
 //! Both streams also end when the service stops (`AppState::shutdown`). The graceful stop waits
@@ -94,7 +94,7 @@ pub(crate) async fn events(
     // the stream. The scope set is fixed for that life, which is why the stream ends rather
     // than widening or narrowing once the credential behind it changes.
     let granted = Arc::new(granted.map_or_else(Granted::default, |Extension(granted)| granted));
-    let lapsed = rd_api_core::stream_standing::api_lapsed(
+    let lapsed = crate::stream_standing::api_lapsed(
         state.clone(),
         headers.clone(),
         from_this_machine,
@@ -135,7 +135,7 @@ pub(crate) async fn capture_events(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let lapsed = rd_api_core::stream_standing::capture_lapsed(state.clone(), headers.clone());
+    let lapsed = crate::stream_standing::capture_lapsed(state.clone(), headers.clone());
     let stopping = state.runtime.shutdown.clone().cancelled_owned();
     let connection = rd_api_core::capture_agents::connect(&state, &headers).await;
     let power = state.queue.power.clone();

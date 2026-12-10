@@ -512,7 +512,7 @@ fn every_scheduler_crash_point_is_exercised_by_a_case() {
     // test can reach, so their cases are unit tests beside the code they interrupt (the mirror
     // fallback, and the auto-retry sweep, RD-191-12); the timed pause's case lives with the
     // other timed-pause tests (RD-190-20).
-    let source = crate_sources();
+    let source = rd_testkit::crate_sources();
     for point in rd_crash_points::CRASH_POINTS
         .iter()
         .filter(|point| point.owner == "rd-scheduler")
@@ -523,28 +523,4 @@ fn every_scheduler_crash_point_is_exercised_by_a_case() {
             point.name
         );
     }
-}
-
-/// Every `.rs` file under this crate's `src/` and `tests/`, read at run time (RD-1100-13): a case
-/// may live in any test file, and a new one is found without a list naming it.
-fn crate_sources() -> String {
-    let root = std::path::PathBuf::from(
-        std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"),
-    );
-    let mut pending = vec![root.join("src"), root.join("tests")];
-    let mut source = String::new();
-    while let Some(directory) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else {
-            continue;
-        };
-        for entry in entries {
-            let path = entry.expect("read a source directory entry").path();
-            if path.is_dir() {
-                pending.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "rs") {
-                source.push_str(&std::fs::read_to_string(&path).expect("read a source file"));
-            }
-        }
-    }
-    source
 }

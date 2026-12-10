@@ -12,7 +12,6 @@ use plugin_common::{
 use premiumize_common::cache::{self, CacheCheckResponse, Holding};
 use premiumize_common::listing::Flexible;
 use serde::Deserialize;
-use url::form_urlencoded;
 
 use crate::messages;
 
@@ -37,7 +36,7 @@ const HTTP_ERROR: HttpError = HttpError {
 /// host, so anything fetchable over http(s) is a candidate.
 #[must_use]
 pub(crate) fn matches(url: &str) -> bool {
-    url::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+    plugin_common::address::Parts::http(url).is_some()
 }
 
 /// What the account is worth, from `account/info`.
@@ -79,10 +78,7 @@ pub(crate) async fn resolve<H: PluginHost>(
         .as_deref()
         .ok_or_else(|| coded(FailureKind::AuthRequired, messages::ACCOUNT_MISSING))?;
     require_secret(host, account_id, ACCOUNT_SECRET).await?;
-    let body = form_urlencoded::Serializer::new(String::new())
-        .append_pair("src", &input.url)
-        .finish()
-        .into_bytes();
+    let body = plugin_common::encode::form([("src", input.url.as_str())]).into_bytes();
     let response = request(host, "POST", "/api/transfer/directdl", body).await?;
     let direct: DirectResponse = parse_json(&response)?;
     ensure_success(

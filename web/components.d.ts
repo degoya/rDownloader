@@ -187,6 +187,7 @@ declare module 'vue' {
     SettingsObjectStorageCard: typeof import('./src/components/settings/SettingsObjectStorageCard.vue')['default']
     SettingsOidcCard: typeof import('./src/components/settings/SettingsOidcCard.vue')['default']
     SettingsPackageNameRules: typeof import('./src/components/SettingsPackageNameRules.vue')['default']
+    SettingsPage: typeof import('./src/components/settings/SettingsPage.vue')['default']
     SettingsPasskeysCard: typeof import('./src/components/settings/SettingsPasskeysCard.vue')['default']
     SettingsPasswordCard: typeof import('./src/components/settings/SettingsPasswordCard.vue')['default']
     SettingsPluginRepositories: typeof import('./src/components/settings/SettingsPluginRepositories.vue')['default']

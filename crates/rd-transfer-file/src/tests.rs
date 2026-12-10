@@ -1,12 +1,15 @@
 //! The shared staging half against a real database and a real disk.
 
-use rd_core::{DownloadFile, DownloadKind, DownloadState, StorageRootId};
+use rd_core::{DownloadFile, DownloadKind, DownloadState};
 use rd_db::{Database, NewDownload, NewPackage};
 use rd_files::StorageRoot;
 use rd_scheduler::RunOutcome;
 use tokio::io::AsyncWriteExt;
 
 use super::{Labels, Resume, Staging, TransferEnd};
+
+/// Where a run continues: the row's checkpoint, never past it (RD-1560-18).
+mod resume;
 
 /// The labels are the caller's; any pair of constants exercises the shared code.
 const LABELS: Labels = Labels {
@@ -33,13 +36,9 @@ impl Fixture {
             .expect("database");
         let destination = directory.path().join("downloads");
         tokio::fs::create_dir_all(&destination).await.expect("dir");
-        let root = StorageRoot::create(
-            StorageRootId::new(),
-            "download destination".to_owned(),
-            destination,
-        )
-        .await
-        .expect("root");
+        let root = StorageRoot::download_destination(destination)
+            .await
+            .expect("root");
         let package_id = rd_core::PackageId::new();
         database
             .create_package(NewPackage {
@@ -98,6 +97,15 @@ impl Fixture {
             LABELS,
         )
         .await
+        .expect("staging")
+    }
+
+    /// The row's checkpoint, as a run records it once the bytes are synced.
+    async fn checkpoint(&self, committed: u64, size: u64) {
+        self.database
+            .set_download_progress(self.file.id, committed, Some(size))
+            .await
+            .expect("checkpoint");
     }
 
     fn final_path(&self) -> std::path::PathBuf {
@@ -107,8 +115,7 @@ impl Fixture {
 
 /// Writes `bytes` into the staging file and hands back the open handle, the way a
 /// finished read loop leaves it.
-async fn part_with(fixture: &Fixture, bytes: &[u8]) -> tokio::fs::File {
-    let staging = fixture.staging(0).await;
+async fn part_with(staging: &Staging<'_>, bytes: &[u8]) -> tokio::fs::File {
     let mut sink = staging.open_part().await.expect("open part");
     sink.write_all(bytes).await.expect("write");
     sink
@@ -125,8 +132,9 @@ async fn a_different_version_refuses_the_resume() {
             .expect("plan"),
         Resume::Fresh
     ));
-    let sink = part_with(&fixture, &[7u8; 500]).await;
+    let sink = part_with(&fresh, &[7u8; 500]).await;
     sink.sync_all().await.expect("sync");
+    fixture.checkpoint(500, 1000).await;
 
     // Same size, same time, another object behind the same key: appending its bytes to
     // the old ones would publish a file that is neither.
@@ -161,8 +169,9 @@ async fn a_recorded_timestamp_the_server_no_longer_reports_refuses_the_resume() 
             .expect("plan"),
         Resume::Fresh
     ));
-    let sink = part_with(&fixture, &[7u8; 500]).await;
+    let sink = part_with(&fresh, &[7u8; 500]).await;
     sink.sync_all().await.expect("sync");
+    fixture.checkpoint(500, 1000).await;
 
     let staging = fixture.staging(1000).await;
     assert!(matches!(
@@ -181,9 +190,8 @@ async fn a_recorded_timestamp_the_server_no_longer_reports_refuses_the_resume() 
 #[tokio::test]
 async fn a_short_delivery_is_refused_and_the_partial_file_is_kept() {
     let fixture = Fixture::start().await;
-    let sink = part_with(&fixture, &[7u8; 900]).await;
-
     let staging = fixture.staging(1000).await;
+    let sink = part_with(&staging, &[7u8; 900]).await;
     let outcome = staging
         .finish(sink, TransferEnd::Complete)
         .await
@@ -206,9 +214,8 @@ async fn a_long_delivery_is_refused_rather_than_promoted() {
     // The defect this pins: a server that acknowledges a resume offset and then streams
     // from byte zero appends a second copy behind the part already on disk. Accepting
     // anything that merely reaches the announced size publishes that as the payload.
-    let sink = part_with(&fixture, &[7u8; 1400]).await;
-
     let staging = fixture.staging(1000).await;
+    let sink = part_with(&staging, &[7u8; 1400]).await;
     let outcome = staging
         .finish(sink, TransferEnd::Complete)
         .await
@@ -231,9 +238,8 @@ async fn a_complete_delivery_is_synced_before_it_is_promoted() {
     // Deliberately not flushed here: `finish` owns the sync, and the rename that
     // publishes the file must not happen before it. Renaming first would publish a
     // file whose tail is still in a buffer this process has not handed to the kernel.
-    let sink = part_with(&fixture, &payload).await;
-
     let staging = fixture.staging(1000).await;
+    let sink = part_with(&staging, &payload).await;
     let outcome = staging
         .finish(sink, TransferEnd::Complete)
         .await
@@ -254,9 +260,8 @@ async fn a_complete_delivery_is_synced_before_it_is_promoted() {
 #[tokio::test]
 async fn a_stop_records_what_is_on_disk() {
     let fixture = Fixture::start().await;
-    let sink = part_with(&fixture, &[7u8; 700]).await;
-
     let staging = fixture.staging(1000).await;
+    let sink = part_with(&staging, &[7u8; 700]).await;
     let outcome = staging
         .finish(sink, TransferEnd::Stopped)
         .await
@@ -275,98 +280,10 @@ async fn a_stop_records_what_is_on_disk() {
     assert!(!fixture.final_path().exists());
 }
 
-/// Axis A of the recovery matrix for `transfer_file.before_progress_recorded` (TR-17): bytes
-/// synced to the part file but not yet in the row. The next run resumes at the part file's
-/// length and fetches nothing twice.
-#[cfg(feature = "failpoints")]
-#[tokio::test]
-async fn a_crash_before_the_progress_is_recorded_resumes_at_the_part_file() {
-    use std::time::Duration;
-
-    let fixture = Fixture::start().await;
-    let payload: Vec<u8> = (0..9 * 1024 * 1024 + 4321_u32)
-        .map(|index| (index % 251) as u8)
-        .collect();
-    let size = payload.len() as u64;
-    let limiter = rd_limits::ScopedLimiter::unlimited();
-    let cancellation = tokio_util::sync::CancellationToken::new();
-
-    let first = fixture.staging(size).await;
-    assert!(matches!(
-        first.plan_resume(None).await.expect("plan"),
-        Resume::Fresh
-    ));
-    let mut sink = first.open_part().await.expect("open");
-    let guard = rd_core::failpoint::FailpointGuard::once("transfer_file.before_progress_recorded");
-    let mut source: &[u8] = &payload;
-    assert!(
-        first
-            .stream(
-                &mut source,
-                &mut sink,
-                &limiter,
-                &cancellation,
-                Duration::from_secs(30)
-            )
-            .await
-            .is_err(),
-        "the crash point did not stop the transfer"
-    );
-    assert!(guard.fired(), "the crash point was never reached");
-    drop(guard);
-    drop(sink);
-
-    // The state a restart finds, asserted rather than assumed: the row knows less than the
-    // part file holds (invariant 1 is about the row, and it claims nothing unsynced).
-    let on_disk = rd_files::existing_bytes(&fixture.part_path).await;
-    assert!(
-        on_disk > 0 && on_disk < size,
-        "{on_disk} of {size} bytes on disk"
-    );
-    let row = fixture
-        .database
-        .get_download(fixture.file.id)
-        .await
-        .expect("read")
-        .expect("row");
-    assert!(row.committed_bytes.get() < on_disk);
-
-    let second = fixture.staging(size).await;
-    assert_eq!(second.committed(), on_disk);
-    assert!(matches!(
-        second.plan_resume(None).await.expect("plan"),
-        Resume::Continue
-    ));
-    let mut sink = second.open_part().await.expect("open");
-    let mut rest: &[u8] = &payload[usize::try_from(on_disk).expect("fits")..];
-    let end = second
-        .stream(
-            &mut rest,
-            &mut sink,
-            &limiter,
-            &cancellation,
-            Duration::from_secs(30),
-        )
-        .await
-        .expect("stream");
-    let outcome = second.finish(sink, end).await.expect("finish");
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    // Invariants 2 and 3: nothing before the resume point was rewritten, and the file is the
-    // source byte for byte. Invariant 4: no part file is left.
-    assert_eq!(
-        tokio::fs::read(fixture.final_path()).await.expect("final"),
-        payload
-    );
-    assert!(!fixture.part_path.exists());
-}
-
 /// Every crash point this crate owns has a case in the crate that arms it.
 #[test]
 fn every_transfer_file_crash_point_is_exercised_by_a_case() {
-    let source = crate_sources();
+    let source = rd_testkit::crate_sources();
     for point in rd_crash_points::CRASH_POINTS
         .iter()
         .filter(|point| point.owner == "rd-transfer-file")
@@ -377,28 +294,4 @@ fn every_transfer_file_crash_point_is_exercised_by_a_case() {
             point.name
         );
     }
-}
-
-/// Every `.rs` file under this crate's `src/` and `tests/`, read at run time (RD-1100-13): a case
-/// may live in any test file, and a new one is found without a list naming it.
-fn crate_sources() -> String {
-    let root = std::path::PathBuf::from(
-        std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"),
-    );
-    let mut pending = vec![root.join("src"), root.join("tests")];
-    let mut source = String::new();
-    while let Some(directory) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else {
-            continue;
-        };
-        for entry in entries {
-            let path = entry.expect("read a source directory entry").path();
-            if path.is_dir() {
-                pending.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "rs") {
-                source.push_str(&std::fs::read_to_string(&path).expect("read a source file"));
-            }
-        }
-    }
-    source
 }

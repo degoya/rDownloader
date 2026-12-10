@@ -92,6 +92,14 @@ fn the_countdown_is_read_from_the_usual_markers() {
     assert_eq!(countdown_seconds(&distant), None);
 }
 
+/// The 400-byte window after the countdown marker ends inside a three-byte character: the
+/// window shrinks to the last character boundary instead of trapping (RD-1560-13).
+#[test]
+fn a_multibyte_character_on_the_countdown_window_edge_does_not_trap() {
+    let page = format!("countdown_str{}\u{20ac}45", "x".repeat(398));
+    assert_eq!(countdown_seconds(&page), None);
+}
+
 #[test]
 fn a_stated_wait_is_summed_across_its_units() {
     assert_eq!(
@@ -102,6 +110,14 @@ fn a_stated_wait_is_summed_across_its_units() {
         ip_block_seconds("You have to wait 45 minutes till next download"),
         Some(45 * 60)
     );
+}
+
+/// The 160-byte window after "You have to wait" ends inside a three-byte character: the
+/// duration before it is still read (RD-1560-13).
+#[test]
+fn a_multibyte_character_on_the_wait_window_edge_does_not_trap() {
+    let page = format!("You have to wait 2 minutes{}\u{20ac} more", "x".repeat(149));
+    assert_eq!(ip_block_seconds(&page), Some(2 * 60));
 }
 
 /// A limit without a duration must still register, so the hoster is held back with the
@@ -133,6 +149,15 @@ fn unit_sum_seconds_adds_hours_minutes_and_seconds_and_stops_at_an_unknown_unit(
         unit_sum_seconds(" 5 minutes and 3 files"),
         Some(300),
         "a number whose unit is not a duration ends the run"
+    );
+}
+
+/// An absurd stated wait saturates instead of overflowing the sum (RD-1560-13).
+#[test]
+fn unit_sum_seconds_saturates() {
+    assert_eq!(
+        unit_sum_seconds(" 18446744073709551615 hours, 1 seconds"),
+        Some(u64::MAX)
     );
 }
 

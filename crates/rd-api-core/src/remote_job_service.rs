@@ -219,7 +219,7 @@ impl RemoteJobService {
                 shutdown: CancellationToken::new(),
             }),
         };
-        tokio::spawn(service.clone().sweep_loop());
+        service.start_sweeping();
         service
     }
 
@@ -342,6 +342,7 @@ impl RemoteJobService {
         let runners = RemoteJobRunners::load(
             &self.inner.plugins,
             Some(Arc::clone(&self.inner.plugin_host)),
+            rd_plugin_host::ExecutionLog::new(self.inner.database.clone()),
         )
         .await?;
         if !runners.is_empty() {

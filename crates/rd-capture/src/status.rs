@@ -26,10 +26,10 @@ pub(crate) enum ServerStatus {
 /// What one health probe saw, as far as the state rule cares.
 ///
 /// Telling "nothing answered" apart from "something answered badly" is the whole point of this
-/// enum. The service binds its listener only once the database is open, the migrations are
-/// applied and every plugin is loaded (`rd_api::serve`), so a refused connection is exactly what
-/// a service that is still coming up looks like — while a reply that is not a success came from
-/// something that is already listening on that address.
+/// enum. The service binds its listener once the database is open and its settings are read,
+/// and answers only once every plugin is loaded (RD-1560-07), so a refused connection or one
+/// left unanswered is exactly what a service that is still coming up looks like — while a reply
+/// that is not a success came from something that is already serving on that address.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum HealthProbe {
     /// The service answered with a success status.
@@ -46,7 +46,7 @@ pub(crate) enum HealthProbe {
 ///
 /// Ninety seconds, because that is what the service's own start now costs: it opens the
 /// database, applies the migrations and verifies, compiles and installs **more than forty signed
-/// plugin components** before `rd_api::serve` binds the listener, and a cold machine was
+/// plugin components** before it answers on its listener, and a cold machine was
 /// reported still working at it after a full minute. The twenty seconds this replaces were set
 /// when there were a handful of plugins.
 ///

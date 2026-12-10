@@ -88,7 +88,8 @@
     "site_rules_cleared": "Alle Seitenregeln gelöscht",
     "system_cleanup": "Datenordner aufgeräumt",
     "mfa_recovery_codes_reissued": "Wiederherstellungscodes neu ausgestellt",
-    "mcp_code": "Programm über MCP (Code Mode)"
+    "mcp_code": "Programm über MCP (Code Mode)",
+    "session_revoked": "Sitzung beendet"
   },
   "list": {
     "title": "Einträge",

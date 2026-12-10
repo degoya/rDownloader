@@ -41,7 +41,7 @@ pub struct StepWarning {
 
 /// A compiled post-processing step.
 pub struct PostprocessPlugin {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: postprocess::PostprocessPluginPre<PluginStoreState>,
 }
 
@@ -77,16 +77,20 @@ impl PostprocessPlugin {
         let handle = source.handle().to_owned();
         let files = source.files().to_vec();
         let mut store = self.runtime.source_store(None, None, None, source)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
         let input = postprocess::exports::rdownloader::plugin::postprocess::StepInput {
             handle,
             files,
             removed,
             checkpoint,
         };
-        let end = instance
-            .rdownloader_plugin_postprocess()
-            .call_run(&mut store, &input)
+        let end = self
+            .runtime
+            .invoke("run", &mut store, &self.pre, |store, instance| async move {
+                instance
+                    .rdownloader_plugin_postprocess()
+                    .call_run(store, &input)
+                    .await
+            })
             .await?;
         use postprocess::exports::rdownloader::plugin::postprocess::StepEnd;
         Ok(match end {

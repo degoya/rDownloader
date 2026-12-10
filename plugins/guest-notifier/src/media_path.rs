@@ -88,27 +88,8 @@ fn windows_path(path: &str) -> bool {
 }
 
 /// `text` as a JSON string literal, quotes included: what a media server's update request
-/// carries a folder in.
-#[must_use]
-pub fn json_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            control if control.is_control() => {
-                out.push_str(&format!("\\u{:04x}", u32::from(control)));
-            }
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
-}
+/// carries a folder in. The shared escaper (RD-1560-27).
+pub use plugin_common::json::quoted as json_string;
 
 #[cfg(test)]
 #[path = "media_path_tests.rs"]

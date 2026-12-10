@@ -16,12 +16,12 @@ permissions:
 env:
   # Name of the built artefact: your crate name with dashes turned into underscores.
   COMPONENT: myhoster
-  # The rDownloader release whose `plugin package`, `verify` and `conformance` run here: the
-  # release this SDK was published with, which accepts the `api_version` its templates declare
+  # The rDownloader release whose `rd-pack plugin package`, `verify` and `conformance` run here:
+  # the release this SDK was published with, which accepts the `api_version` its templates declare
   # (`scripts/set-version.sh` writes it). Bump it when you build against a newer contract; the
   # version must be one that supports the `api_version` in your manifest, or conformance refuses
   # the package.
-  RDOWNLOADER_VERSION: 1.55.0
+  RDOWNLOADER_VERSION: 1.56.0
 
 jobs:
   plugin:
@@ -46,20 +46,21 @@ jobs:
         with:
           tool: wasm-tools@1.261.0
 
-      - name: Install the rDownloader release binary
-        # The binary embeds the built web interface, so it cannot be `cargo install`ed from the
-        # git repository; the release archive is the supported way to obtain it. It reads the
-        # signing key, so the archive has to be the one the release lists in its SHA256SUMS
-        # (entries named `./<file>`).
+      - name: Install rd-pack
+        # `rd-pack` is the publishing half of rDownloader's command line -- `plugin package`,
+        # `verify`, `conformance` and `index` with the same arguments -- as a release file of its
+        # own (from 1.56.0), so this job needs neither the service nor its web interface. It
+        # reads the signing key, so the archive has to be the one the release lists in its
+        # SHA256SUMS (entries named `./<file>`).
         run: |
           release="https://github.com/degoya/rDownloader/releases/download/v${RDOWNLOADER_VERSION}"
           curl --fail --silent --show-error --location --remote-name \
-            "${release}/rdownloader-linux-x86_64.tar.gz"
+            "${release}/rd-pack-linux-x86_64.tar.gz"
           curl --fail --silent --show-error --location --remote-name "${release}/SHA256SUMS"
-          grep '  \./rdownloader-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum --check --strict -
-          tar --extract --gzip --file rdownloader-linux-x86_64.tar.gz ./rdownloader
-          sudo install --mode 0755 rdownloader /usr/local/bin/rdownloader
-          rdownloader --version
+          grep '  \./rd-pack-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum --check --strict -
+          tar --extract --gzip --file rd-pack-linux-x86_64.tar.gz ./rd-pack
+          sudo install --mode 0755 rd-pack /usr/local/bin/rd-pack
+          rd-pack --version
 
       - name: Build the component
         # A core module first; its `wit_bindgen::generate!` embeds the world, and wasm-tools
@@ -94,16 +95,16 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' manifest.toml | head -n 1)
           key_id=$(sed -n 's/^key_id = "\(.*\)"/\1/p' manifest.toml)
           public_key=$(sed -n 's/^public_key = "\(.*\)"/\1/p' manifest.toml)
-          rdownloader plugin package \
+          rd-pack plugin package \
             --manifest manifest.toml \
             --component "target/${COMPONENT}.wasm" \
             --locales locales \
             --output "${COMPONENT}-${version}.rdplug"
-          rdownloader plugin verify \
+          rd-pack plugin verify \
             --trusted-key "${key_id}=${public_key}" \
             --no-default-plugin-key \
             "${COMPONENT}-${version}.rdplug"
-          rdownloader plugin conformance --json \
+          rd-pack plugin conformance --json \
             --trusted-key "${key_id}=${public_key}" \
             --no-default-plugin-key \
             "${COMPONENT}-${version}.rdplug"
@@ -114,13 +115,13 @@ jobs:
         # signature, so a pull request is checked before anything is signed.
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' manifest.toml | head -n 1)
-          rdownloader plugin package --development \
+          rd-pack plugin package --development \
             --manifest manifest.toml \
             --component "target/${COMPONENT}.wasm" \
             --locales locales \
             --output "${COMPONENT}-${version}.rdplug"
-          rdownloader plugin verify --development-mode "${COMPONENT}-${version}.rdplug"
-          rdownloader plugin conformance --json --development-mode "${COMPONENT}-${version}.rdplug"
+          rd-pack plugin verify --development-mode "${COMPONENT}-${version}.rdplug"
+          rd-pack plugin conformance --json --development-mode "${COMPONENT}-${version}.rdplug"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

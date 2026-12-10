@@ -45,8 +45,8 @@ pub(super) fn secret_host_changed() -> ApiError {
 }
 
 /// The names of the fields an update changed, the credentials among them; never a value.
-pub(super) fn changed_fields(before: &RemoteCredential, after: &RemoteCredential) -> String {
-    [
+pub(super) fn login_changes(before: &RemoteCredential, after: &RemoteCredential) -> String {
+    crate::audit::changed_fields([
         ("name", before.name != after.name),
         ("protocol", before.protocol != after.protocol),
         ("host", before.host != after.host),
@@ -58,11 +58,7 @@ pub(super) fn changed_fields(before: &RemoteCredential, after: &RemoteCredential
         ("password", before.secret_ref != after.secret_ref),
         ("private_key", before.key_ref != after.key_ref),
         ("passphrase", before.passphrase_ref != after.passphrase_ref),
-    ]
-    .into_iter()
-    .filter_map(|(name, changed)| changed.then_some(name))
-    .collect::<Vec<_>>()
-    .join(" ")
+    ])
 }
 
 /// One audit record per login change: who, which login, what kind of change, the names of the

@@ -2,6 +2,7 @@
 //! marker and the direct link.
 
 use super::*;
+use plugin_common::fixtures::url;
 
 /// A trimmed-down version of the real free download page: a first form with the hidden fields the
 /// site carries (`adz` among them) plus the `save` checkbox the submission drops.
@@ -26,10 +27,6 @@ const PASSWORD_PAGE: &str = r#"<html><body>
 const LINK_PAGE: &str = r#"<html><body><div style="vertical-align:middle">
 <a href="https://a-7.1fichier.com/p123456789" class="ok btn-general btn-orange">Click here to download</a>
 </div></body></html>"#;
-
-fn url(value: &str) -> Url {
-    value.parse().expect("URL")
-}
 
 #[test]
 fn the_content_url_keeps_the_uploader_domain_and_forces_english() {
@@ -122,6 +119,23 @@ fn a_stated_wait_is_parsed_in_minutes() {
     assert_eq!(
         page_error("<span>You must wait 3 minutes before downloading again</span>"),
         Some(PageError::IpBlocked(180))
+    );
+}
+
+/// The 48-byte window after "you must wait" ends inside a three-byte character: the minutes
+/// before it are still read (RD-1560-13).
+#[test]
+fn a_multibyte_character_on_the_wait_window_edge_does_not_trap() {
+    let page = format!("you must wait 12 minutes{}\u{20ac} more", "x".repeat(35));
+    assert_eq!(page_error(&page), Some(PageError::IpBlocked(12 * 60)));
+}
+
+/// An absurd stated wait saturates instead of overflowing (RD-1560-13).
+#[test]
+fn an_absurd_stated_wait_saturates() {
+    assert_eq!(
+        page_error("you must wait 18446744073709551615 minutes"),
+        Some(PageError::IpBlocked(u64::MAX))
     );
 }
 

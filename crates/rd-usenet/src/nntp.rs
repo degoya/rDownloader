@@ -8,12 +8,34 @@ use tokio::{
         AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf,
         WriteHalf,
     },
-    net::TcpStream,
+    time::Instant,
 };
 use tokio_rustls::TlsConnector;
 
+use crate::error::NntpConnectTimeout;
+
+mod socks;
+
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_STATUS_LINE: usize = 16 * 1024;
+
+/// How long opening a connection may take, from the TCP connect through the SOCKS5 hop, the TLS
+/// handshake and the greeting to the last `AUTHINFO` answer (RD-1560-18).
+///
+/// One deadline for all of it, in the client: a server that accepts and then says nothing held
+/// the TLS handshake, and with it the pool's place for that connection, for as long as the
+/// operating system kept the socket open. Only the connection test had a deadline around it.
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+// A silent server has to be a counted fault within 30 s (RD-1560-18).
+const _: () = assert!(CONNECT_TIMEOUT.as_secs() <= 30);
+
+/// How often the deadline of a body that keeps arriving is pushed out. A silent line is given
+/// up between `COMMAND_TIMEOUT` minus this and `COMMAND_TIMEOUT` after its last line.
+const DEADLINE_STEP: Duration = Duration::from_secs(1);
+
+/// The line buffer a connection keeps between lines. A yEnc line is 128 to a few hundred
+/// bytes; one overlong line must not keep its buffer for the connection's lifetime.
+const KEPT_LINE_CAPACITY: usize = 4 * 1024;
 
 trait AsyncTransport: AsyncRead + AsyncWrite {}
 impl<T: AsyncRead + AsyncWrite + ?Sized> AsyncTransport for T {}
@@ -98,6 +120,12 @@ pub(crate) struct NntpWriter {
 pub(crate) struct NntpReader {
     stream: BufReader<ReadHalf<Transport>>,
     max_article_bytes: usize,
+    /// The buffer every line of every body is read into, reused rather than allocated per
+    /// line (RD-1560-25).
+    line: Vec<u8>,
+    /// The length of the last body this connection read. Articles of one post are all about
+    /// the same size, so the next body is allocated once at that size instead of grown.
+    last_body: usize,
 }
 
 /// A body, with the message-id the server put on its `222` line.
@@ -166,9 +194,29 @@ impl From<BodyError> for anyhow::Error {
 }
 
 impl NntpClient {
-    /// Connects through direct TCP or SOCKS5, negotiates TLS and authenticates.
+    /// Connects through direct TCP or SOCKS5, negotiates TLS and authenticates, all of it
+    /// within [`CONNECT_TIMEOUT`]; past it the error carries an [`NntpConnectTimeout`].
     pub async fn connect(config: &NntpServerConfig) -> Result<Self> {
-        let tcp = connect_tcp(config).await?;
+        Self::connect_within(config, CONNECT_TIMEOUT).await
+    }
+
+    /// [`Self::connect`] with another deadline: the pool's, which its tests shorten.
+    pub(crate) async fn connect_within(
+        config: &NntpServerConfig,
+        deadline: Duration,
+    ) -> Result<Self> {
+        tokio::time::timeout(deadline, Self::open(config))
+            .await
+            .map_err(|_| {
+                anyhow::Error::new(NntpConnectTimeout::new(deadline)).context(format!(
+                    "connect NNTP server {}:{}",
+                    config.host, config.port
+                ))
+            })?
+    }
+
+    async fn open(config: &NntpServerConfig) -> Result<Self> {
+        let tcp = socks::connect_tcp(config).await?;
         let transport: Transport = if config.tls {
             let server_name = ServerName::try_from(config.host.clone())
                 .context("invalid NNTP TLS server name")?;
@@ -186,6 +234,8 @@ impl NntpClient {
             reader: NntpReader {
                 stream: BufReader::new(read),
                 max_article_bytes: config.max_article_bytes,
+                line: Vec::new(),
+                last_body: 0,
             },
         };
         let greeting = client.reader.read_status().await?;
@@ -281,20 +331,29 @@ impl NntpReader {
     }
 
     async fn read_lines(&mut self) -> Result<Vec<u8>> {
-        let mut body = Vec::new();
+        let mut body = Vec::with_capacity(self.last_body.min(self.max_article_bytes));
+        // One deadline per article, pushed out while lines keep arriving, rather than a timer
+        // per line (RD-1560-25): a server that stops sending is still given up about
+        // `COMMAND_TIMEOUT` after its last line.
+        let deadline = tokio::time::sleep(COMMAND_TIMEOUT);
+        tokio::pin!(deadline);
+        let mut armed = Instant::now();
         loop {
-            let mut line = Vec::new();
+            self.line.clear();
             // Bounded before the read, not after it (RD-1101-16, audit S19): a line that never
             // ends would otherwise be buffered whole until the timeout. What is left of the
             // budget, plus a stuffed dot and the line ending, so the terminator still fits.
             let budget = self.max_article_bytes.saturating_sub(body.len()) as u64 + 3;
             let mut bounded = (&mut self.stream).take(budget);
-            let read = tokio::time::timeout(COMMAND_TIMEOUT, bounded.read_until(b'\n', &mut line))
-                .await
-                .context("NNTP body timeout")??;
+            let read = tokio::select! {
+                biased;
+                read = bounded.read_until(b'\n', &mut self.line) => read?,
+                () = &mut deadline => bail!("NNTP body timeout"),
+            };
             if read == 0 {
                 bail!("NNTP connection closed during article");
             }
+            let line = self.line.as_slice();
             // The budget ran out before the line ended. Its rest must never be read as a line
             // of its own - a leading `..` would be unstuffed, a lone `.` taken for the end.
             if read as u64 == budget && !line.ends_with(b"\n") {
@@ -303,14 +362,23 @@ impl NntpReader {
             if line == b".\r\n" || line == b".\n" {
                 break;
             }
-            if line.starts_with(b"..") {
-                line.remove(0);
-            }
+            let line = if line.starts_with(b"..") {
+                &line[1..]
+            } else {
+                line
+            };
             if body.len().saturating_add(line.len()) > self.max_article_bytes {
                 bail!("NNTP article exceeds configured size limit");
             }
-            body.extend_from_slice(&line);
+            body.extend_from_slice(line);
+            let now = Instant::now();
+            if now.duration_since(armed) >= DEADLINE_STEP {
+                deadline.as_mut().reset(now + COMMAND_TIMEOUT);
+                armed = now;
+            }
         }
+        self.line.shrink_to(KEPT_LINE_CAPACITY);
+        self.last_body = body.len();
         Ok(body)
     }
 
@@ -329,93 +397,6 @@ impl NntpReader {
         }
         Ok(line)
     }
-}
-
-async fn connect_tcp(config: &NntpServerConfig) -> Result<TcpStream> {
-    if let Some(proxy) = &config.proxy {
-        let mut stream = TcpStream::connect((&*proxy.host, proxy.port)).await?;
-        socks_handshake(&mut stream, proxy, &config.host, config.port).await?;
-        Ok(stream)
-    } else {
-        TcpStream::connect((&*config.host, config.port))
-            .await
-            .with_context(|| format!("connect NNTP server {}:{}", config.host, config.port))
-    }
-}
-
-async fn socks_handshake(
-    stream: &mut TcpStream,
-    proxy: &Socks5Proxy,
-    target: &str,
-    port: u16,
-) -> Result<()> {
-    let authenticated = proxy.username.is_some();
-    stream
-        .write_all(if authenticated {
-            &[5, 1, 2]
-        } else {
-            &[5, 1, 0]
-        })
-        .await?;
-    let mut selection = [0_u8; 2];
-    stream.read_exact(&mut selection).await?;
-    if selection != [5, if authenticated { 2 } else { 0 }] {
-        bail!("SOCKS5 proxy rejected authentication method");
-    }
-    if authenticated {
-        socks_authenticate(stream, proxy).await?;
-    }
-    let host = target.as_bytes();
-    let host_length = u8::try_from(host.len()).context("SOCKS5 hostname is too long")?;
-    let mut request = vec![5, 1, 0, 3, host_length];
-    request.extend_from_slice(host);
-    request.extend_from_slice(&port.to_be_bytes());
-    stream.write_all(&request).await?;
-    let mut header = [0_u8; 4];
-    stream.read_exact(&mut header).await?;
-    if header[0] != 5 || header[1] != 0 {
-        bail!("SOCKS5 proxy connect failed with code {}", header[1]);
-    }
-    consume_socks_address(stream, header[3]).await?;
-    Ok(())
-}
-
-async fn socks_authenticate(stream: &mut TcpStream, proxy: &Socks5Proxy) -> Result<()> {
-    let username = proxy.username.as_deref().unwrap_or_default().as_bytes();
-    let password = proxy
-        .password
-        .as_ref()
-        .map(ExposeSecret::expose_secret)
-        .map_or(b"".as_slice(), str::as_bytes);
-    let username_length = u8::try_from(username.len()).context("SOCKS5 username is too long")?;
-    let password_length = u8::try_from(password.len()).context("SOCKS5 password is too long")?;
-    let mut request = vec![1, username_length];
-    request.extend_from_slice(username);
-    request.push(password_length);
-    request.extend_from_slice(password);
-    stream.write_all(&request).await?;
-    let mut response = [0_u8; 2];
-    stream.read_exact(&mut response).await?;
-    if response != [1, 0] {
-        bail!("SOCKS5 authentication failed");
-    }
-    Ok(())
-}
-
-async fn consume_socks_address(stream: &mut TcpStream, kind: u8) -> Result<()> {
-    let address_bytes = match kind {
-        1 => 4,
-        3 => {
-            let mut length = [0_u8; 1];
-            stream.read_exact(&mut length).await?;
-            usize::from(length[0])
-        }
-        4 => 16,
-        _ => bail!("invalid SOCKS5 address kind"),
-    };
-    let mut remainder = vec![0_u8; address_bytes + 2];
-    stream.read_exact(&mut remainder).await?;
-    Ok(())
 }
 
 fn expect_status(line: &str, expected: &[u16]) -> Result<()> {
@@ -445,4 +426,4 @@ fn status_code(line: &str) -> Result<u16> {
 
 #[cfg(test)]
 #[path = "nntp_tests.rs"]
-mod tests;
+pub(crate) mod tests;

@@ -7,11 +7,12 @@
 # expect the working directory at the checkout root.
 #
 #   source scripts/lib/crash-matrix.sh
-#   rd_crash_matrix_runs [pkg…] # one line of nextest arguments per run, the shared run first,
-#                               # filtered to the feature's tests; only the named packages' rows
+#   rd_crash_matrix_runs [pkg…] # the one run's nextest arguments, one line (RD-1560-29): every
+#                               # row's feature, package and tests; only the named packages' rows
 #                               # when some are named (check.sh --full per crate, RD-1150-06)
+#   rd_crash_matrix_binaries pkg # the integration binaries of pkg the shared filter can reach
 #   rd_crash_matrix_triggers    # the crates that own crash points, one per line, sorted
-#   rd_crash_matrix_ci          # ci.yml's `crash-matrix` step: every run, each to its end
+#   rd_crash_matrix_ci          # ci-crash-matrix.yml's step: the run, to its end
 
 RD_CRASH_MATRIX_LIST="${RD_CRASH_MATRIX_LIST:-scripts/lib/crash-matrix.list}"
 
@@ -27,29 +28,94 @@ rd_crash_matrix_rows() {
 # space and no quote: the callers split the line on blanks.
 RD_CRASH_MATRIX_FILTER='binary(/crash/)|test(/crash|failpoint/)'
 
-# Three feature sets, three builds, on purpose (RD-1270-13, measured with `cargo tree -e features`
-# on 2026-10-12). An unarmed crash point is inert — `failpoint!` returns only for a point a test
-# armed in its own process (rd_core::failpoint) — so one union of the features would be sound, but
-# it buys nothing: cargo refuses `<pkg>/failpoints` for a package that is neither selected nor a
-# direct dependency (`rd-db` does not contain `rd-http/failpoints`), and what rebuilds the crates
-# is the selection itself — the rd-api run unifies 14 third-party crates differently from the
-# shared one (tokio, serde_json, time, …) and `test-support` on rd-api-core, rd-authn and
-# rd-plugin-host, the rd-db run 49 (libc, hyper, …). One run over all packages would build every
-# rd-api integration binary.
+# One run, one build (RD-1560-29). Three runs built the graph three times for 65 tests — on
+# Windows 14m42 + 10m47 + 1m53 against 22 s of testing — because each selection unifies the
+# third-party features differently (RD-1270-13: the rd-api run 14 crates, the rd-db run 49). The
+# union of the features is sound: every `failpoints` feature only forwards to rd-core's (rd-api's
+# through rd-api-admin's), and an unarmed crash point is inert — `failpoint!` returns only for a
+# point a test armed in its own process (rd_core::failpoint); rd-core's was on in all three runs
+# already. The `test-support` features the dev-dependencies switch on (rd-api-core, rd-authn,
+# rd-plugin-host, rd-db) only add hooks, and no code is behind `not(feature = …)` of either but
+# failpoint.rs's empty macro. Every row's package is selected, so cargo accepts each
+# `<pkg>/failpoints`.
+#
+# What is built is held to what can run: the libraries' own tests (`--lib`) and, by `--test`,
+# the integration binaries a row names or, for a row without a selection, those of its package the
+# shared filter can reach (rd_crash_matrix_binaries) — not rd-api's other five suites. The
+# filterset keeps each row to its own tests: the shared filter in the packages without a
+# selection; a row's `--test` binaries (none: its library) and its test-name words in its own
+# package. A selection holds `--test <binary>` and test-name words, nothing else.
 # shellcheck disable=SC2120 # lib/check-tests.sh names the packages, ci.yml and the tests none
 rd_crash_matrix_runs() {
-    local package selection features="" packages="" alone=() only=" $* "
+    local package selection word features="" packages="" shared="" rows="" filter scope names
+    local only=" $* " i
+    local -a words targets=()
     while read -r package selection; do
         [[ $# -eq 0 || "$only" == *" $package "* ]] || continue
+        features+="${features:+,}$package/failpoints"
+        packages+="${packages:+ }-p $package"
         if [[ -z "$selection" ]]; then
-            features+="${features:+,}$package/failpoints"
-            packages+="${packages:+ }-p $package"
-        else
-            alone+=("--features $package/failpoints -p $package $selection")
+            shared+="${shared:+|}package(=$package)"
+            mapfile -t -O "${#targets[@]}" targets < <(rd_crash_matrix_binaries "$package")
+            continue
         fi
+        scope="" names=""
+        read -r -a words <<< "$selection"
+        for ((i = 0; i < ${#words[@]}; i++)); do
+            word="${words[i]}"
+            if [[ "$word" == --test && -n "${words[i + 1]:-}" ]]; then
+                i=$((i + 1))
+                scope+="${scope:+|}binary(=${words[i]})"
+                targets+=("${words[i]}")
+            elif [[ "$word" == -* ]]; then
+                echo "crash-matrix.list: $package: '$word' is no selection (--test <binary> or a test name)" >&2
+                return 1
+            else
+                names+="${names:+|}test(~$word)"
+            fi
+        done
+        rows+="${rows:+|}(package(=$package)&(${scope:-kind(=lib)})${names:+&($names)})"
     done < <(rd_crash_matrix_rows)
-    [[ -z "$packages" ]] || printf '%s\n' "--features $features $packages -E $RD_CRASH_MATRIX_FILTER"
-    [[ ${#alone[@]} -eq 0 ]] || printf '%s\n' "${alone[@]}"
+    [[ -n "$packages" ]] || return 0
+    filter="$rows"
+    [[ -z "$shared" ]] || filter="(($shared)&($RD_CRASH_MATRIX_FILTER))${rows:+|$rows}"
+    mapfile -t targets < <(printf '%s\n' ${targets[@]+"${targets[@]}"} | awk 'NF && !seen[$0]++')
+    printf '%s' "--features $features $packages --lib"
+    [[ ${#targets[@]} -eq 0 ]] || printf ' --test %s' "${targets[@]}"
+    printf '%s\n' " -E $filter"
+}
+
+# The integration binaries of package $1 the shared filter can reach, one name per line: each
+# whose name carries `crash`, or one of whose files carries `crash` or `failpoint` — a test's name
+# and every module on its path stand in its sources, so the filter selects no test that is not
+# built. Rust code under tests/ outside every binary (support/, common/) that carries either word
+# makes every binary of the package count. Binaries are `tests/<name>.rs` and
+# `tests/<name>/main.rs`, cargo's defaults: scripts/tests/crash-matrix.sh holds that no listed
+# crate declares a `[[test]]` of its own.
+rd_crash_matrix_binaries() {
+    local dir="crates/$1/tests" entry name every=0
+    local -a names=() files
+    [[ -d "$dir" ]] || return 0
+    for entry in "$dir"/*; do
+        name="${entry##*/}"
+        if [[ -f "$entry" && "$name" == *.rs ]]; then
+            names+=("${name%.rs}")
+        elif [[ -f "$entry/main.rs" && ! -f "$entry.rs" ]]; then
+            names+=("$name")
+        elif [[ -d "$entry" && ! -f "$entry.rs" ]] \
+            && grep -rqE --include='*.rs' 'crash|failpoint' "$entry"; then
+            every=1
+        fi
+    done
+    for name in ${names[@]+"${names[@]}"}; do
+        files=()
+        [[ ! -f "$dir/$name.rs" ]] || files+=("$dir/$name.rs")
+        [[ ! -d "$dir/$name" ]] || files+=("$dir/$name")
+        if ((every)) || [[ "$name" == *crash* ]] \
+            || grep -rqE --include='*.rs' 'crash|failpoint' "${files[@]}"; then
+            printf '%s\n' "$name"
+        fi
+    done
 }
 
 # The tests behind `failpoints` in the shared run's crates that RD_CRASH_MATRIX_FILTER would not
@@ -116,20 +182,18 @@ rd_crash_matrix_triggers() {
     done < <(rd_crash_matrix_rows) | LC_ALL=C sort -u
 }
 
-# Every run under nextest's `ci` profile, as the `crash-matrix` job of ci.yml runs them: `-P ci`
-# like `rust`'s tests, since that job builds no components either, every run to its end, and the
-# flaky cases of each run's JUnit report as warnings (RD-191-09). Fails when any run failed.
+# The run under nextest's `ci` profile, as the `crash-matrix` job of ci-crash-matrix.yml runs it:
+# `-P ci` like `rust`'s tests, since that job builds no components either, to its end, and the
+# flaky cases of its JUnit report as warnings (RD-191-09). Fails when the run failed.
 rd_crash_matrix_ci() {
     local line python failed=0
-    local -a runs run
-    mapfile -t runs < <(rd_crash_matrix_runs)
+    local -a run
+    line="$(rd_crash_matrix_runs)" || return 1
+    read -r -a run <<< "${line}"
     python="$(command -v python3 || command -v python)"
-    for line in "${runs[@]}"; do
-        read -r -a run <<< "${line}"
-        # A run that fails before writing its report must not leave the previous run's.
-        rm -f target/nextest/ci/junit.xml
-        cargo nextest run -P ci --no-fail-fast "${run[@]}" || failed=1
-        "${python}" scripts/lib/junit-flaky.py target/nextest/ci/junit.xml
-    done
+    # A run that fails before writing its report must not leave a restored one.
+    rm -f target/nextest/ci/junit.xml
+    cargo nextest run -P ci --no-fail-fast "${run[@]}" || failed=1
+    "${python}" scripts/lib/junit-flaky.py target/nextest/ci/junit.xml
     return "${failed}"
 }

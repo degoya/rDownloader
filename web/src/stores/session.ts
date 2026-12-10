@@ -6,6 +6,7 @@ import { currentLocale } from '@/i18n'
 import { loadPluginMessages, setPluginMessagesAvailable } from '@/i18n/plugins'
 import { leaveFor, startUrl } from '@/utils/identityProvider'
 import { PasskeyAbort, getAssertion, passkeysSupported, publicKeyOptions } from '@/webauthn'
+import { useSetupStatusStore } from '@/stores/sharedResources'
 
 export const useSessionStore = defineStore('session', () => {
   const initialized = ref(false)
@@ -69,7 +70,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Reads derived wizard completion; opens the wizard when setup is still outstanding. */
   async function loadSetupStatus(): Promise<void> {
-    const response = await api.GET('/api/v1/setup/status')
+    const response = await useSetupStatusStore().fetchStatus()
     if (!response.data) return
     wizardCompleted.value = response.data.wizard_completed
     if (!response.data.wizard_completed) wizardActive.value = true

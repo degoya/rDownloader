@@ -13,25 +13,8 @@ use rd_core::{
 };
 
 use super::{TRAFFIC_CHECK_INTERVAL_MINUTES, TrafficHolds};
-use crate::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
-
-async fn start(directory: &Path, database: &rd_db::Database) -> SchedulerHandle {
-    let secrets = rd_secrets::SecretStore::open(directory.join("secrets"))
-        .await
-        .expect("secrets");
-    SchedulerHandle::start(
-        database.clone(),
-        SchedulerConfig {
-            max_active_files: 0,
-            ..SchedulerConfig::for_directory(directory.join("downloads"))
-        },
-        secrets,
-        None,
-        Vec::new(),
-    )
-    .await
-    .expect("scheduler")
-}
+use crate::common::{row, start};
+use crate::{FileSpec, PackageSpec, SchedulerHandle};
 
 async fn account(database: &rd_db::Database) -> AccountId {
     database
@@ -97,10 +80,6 @@ fn traffic_exhausted() -> Failure {
         "ddownload.traffic_exhausted",
         "DDownload account traffic is used up",
     )
-}
-
-async fn row(database: &rd_db::Database, id: rd_core::DownloadId) -> DownloadFile {
-    database.get_download(id).await.expect("read").expect("row")
 }
 
 fn configure(scheduler: &SchedulerHandle, action: AccountTrafficAction) {
@@ -180,7 +159,7 @@ async fn used_up_traffic_waits_instead_of_blocking_and_holds_the_accounts_other_
     let database = rd_db::Database::open(directory.path().join("traffic.sqlite3"))
         .await
         .expect("database");
-    let scheduler = start(directory.path(), &database).await;
+    let scheduler = start(directory.path(), &database, 0).await;
     let (limited, other) = (account(&database).await, account(&database).await);
     let first = file(&scheduler, directory.path(), limited).await;
     let second = file(&scheduler, directory.path(), limited).await;
@@ -224,7 +203,7 @@ async fn a_check_with_traffic_queues_the_waiting_files_and_leaves_a_paused_one_a
     let database = rd_db::Database::open(directory.path().join("traffic.sqlite3"))
         .await
         .expect("database");
-    let scheduler = start(directory.path(), &database).await;
+    let scheduler = start(directory.path(), &database, 0).await;
     let limited = account(&database).await;
     let waiting = file(&scheduler, directory.path(), limited).await;
     let paused = file(&scheduler, directory.path(), limited).await;
@@ -279,7 +258,7 @@ async fn pausing_the_queue_for_traffic_never_lifts_a_pause_somebody_set() {
     let database = rd_db::Database::open(directory.path().join("traffic.sqlite3"))
         .await
         .expect("database");
-    let scheduler = start(directory.path(), &database).await;
+    let scheduler = start(directory.path(), &database, 0).await;
     configure(&scheduler, AccountTrafficAction::PauseQueue);
     let limited = account(&database).await;
     let waiting = file(&scheduler, directory.path(), limited).await;
@@ -318,7 +297,7 @@ async fn a_start_rebuilds_the_hold_from_the_files_still_waiting() {
     let database = rd_db::Database::open(directory.path().join("traffic.sqlite3"))
         .await
         .expect("database");
-    let scheduler = start(directory.path(), &database).await;
+    let scheduler = start(directory.path(), &database, 0).await;
     let limited = account(&database).await;
     let waiting = file(&scheduler, directory.path(), limited).await;
     crate::failures::record_error(&scheduler, &waiting, traffic_exhausted())
@@ -326,7 +305,7 @@ async fn a_start_rebuilds_the_hold_from_the_files_still_waiting() {
         .expect("record");
     scheduler.shutdown().await.expect("shutdown");
 
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
     let holds = restarted.account_traffic();
     assert_eq!(holds.len(), 1, "{holds:?}");
     assert_eq!(holds[0].account_id, limited);

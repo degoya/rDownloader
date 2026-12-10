@@ -175,11 +175,14 @@ async fn act(state: &AppState, query: &SabQuery, action: DownloadBulkAction) -> 
 
 /// Whether `id` names a Usenet package. One of another kind -- a torrent the qBittorrent
 /// adapter added -- is no job of this client's, whatever id it sends (RD-1490-13).
-async fn usenet_job(state: &AppState, id: rd_core::PackageId) -> anyhow::Result<bool> {
-    let packages = state.database.list_packages().await?;
-    Ok(packages
-        .iter()
-        .any(|package| package.id == id && map::is_usenet(package)))
+///
+/// The one row, not the package table (RD-1560-22).
+pub(super) async fn usenet_job(state: &AppState, id: rd_core::PackageId) -> anyhow::Result<bool> {
+    Ok(state
+        .database
+        .get_package(id)
+        .await?
+        .is_some_and(|package| map::is_usenet(&package)))
 }
 
 async fn delete(state: &AppState, query: &SabQuery) -> Response {
@@ -220,13 +223,19 @@ async fn delete(state: &AppState, query: &SabQuery) -> Response {
     }
 }
 
-/// Applies a bulk action to every download of the given packages.
+/// Applies a bulk action to every download of the given packages: one package's files read by
+/// themselves, more than one from one read of the download list (RD-1560-22).
 async fn apply_to_package(
     state: &AppState,
     ids: &[rd_core::PackageId],
     action: DownloadBulkAction,
 ) -> Response {
-    let Ok(downloads) = state.database.list_downloads().await else {
+    let downloads = match ids {
+        [] => return ok(),
+        [one] => state.database.downloads_for_package(*one).await,
+        _ => state.database.list_downloads().await,
+    };
+    let Ok(downloads) = downloads else {
         return error("queue unavailable");
     };
     let ids: HashSet<rd_core::PackageId> = ids.iter().copied().collect();

@@ -44,17 +44,14 @@ fn bundle_directory() -> Result<PathBuf, ApiError> {
         })
 }
 
-fn parse_moment(value: Option<&str>, name: &str) -> Result<Option<Timestamp>, ApiError> {
-    let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
-        return Ok(None);
-    };
-    Timestamp::parse_rfc3339(text).map(Some).map_err(|_| {
-        ApiError::bad_request(
-            "diagnostics.invalid_query",
-            "A log filter value could not be read",
-        )
-        .with_param("field", name)
-    })
+/// A `since` or `until` filter; `None` when it is not set.
+fn moment(value: Option<&str>, name: &str) -> Result<Option<Timestamp>, ApiError> {
+    rd_api_core::input_checks::parse_moment(
+        value,
+        name,
+        "diagnostics.invalid_query",
+        "A log filter value could not be read",
+    )
 }
 
 /// Turns the query string into the store's query, refusing what it cannot mean.
@@ -85,8 +82,8 @@ fn to_query(params: &LogQueryParams) -> Result<LogQuery, ApiError> {
         code: params.code.clone(),
         correlation_id: params.correlation_id.clone(),
         search: params.search.clone(),
-        since: parse_moment(params.since.as_deref(), "since")?,
-        until: parse_moment(params.until.as_deref(), "until")?,
+        since: moment(params.since.as_deref(), "since")?,
+        until: moment(params.until.as_deref(), "until")?,
         before_id: params.before_id,
         limit,
     })

@@ -11,31 +11,14 @@ use rd_core::{
     DownloadFile, DownloadId, DownloadState, Failure, FailureKind, SignedDuration, Timestamp,
 };
 
-use crate::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
+use crate::common::{daily_limit, row, start};
+use crate::{FileSpec, PackageSpec, SchedulerHandle};
 
 async fn installation(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
     let database = rd_db::Database::open(directory.join("auto-retry.sqlite3"))
         .await
         .expect("database");
-    (start(directory, &database).await, database)
-}
-
-async fn start(directory: &Path, database: &rd_db::Database) -> SchedulerHandle {
-    let secrets = rd_secrets::SecretStore::open(directory.join("secrets"))
-        .await
-        .expect("secrets");
-    SchedulerHandle::start(
-        database.clone(),
-        SchedulerConfig {
-            max_active_files: 0,
-            ..SchedulerConfig::for_directory(directory.join("downloads"))
-        },
-        secrets,
-        None,
-        Vec::new(),
-    )
-    .await
-    .expect("scheduler")
+    (start(directory, &database, 0).await, database)
 }
 
 /// The settings switch, set on the handle directly: `update_runtime_settings` would refuse the
@@ -105,10 +88,6 @@ async fn failed(
         .expect("record the failure")
 }
 
-async fn row(database: &rd_db::Database, id: DownloadId) -> DownloadFile {
-    database.get_download(id).await.expect("read").expect("row")
-}
-
 async fn counters(database: &rd_db::Database, id: DownloadId) -> rd_db::RetryCounters {
     database
         .retry_counters(id)
@@ -120,15 +99,6 @@ async fn counters(database: &rd_db::Database, id: DownloadId) -> rd_db::RetryCou
 /// The present to the second, so a due time reads back from the database exactly as written.
 fn clock() -> Timestamp {
     Timestamp::from_unix(Timestamp::now().unix_seconds(), 0).expect("a valid time")
-}
-
-fn daily_limit() -> Failure {
-    Failure::new(
-        FailureKind::RateLimited {
-            retry_after_seconds: None,
-        },
-        "daily limit reached",
-    )
 }
 
 fn transient() -> Failure {
@@ -458,7 +428,7 @@ async fn a_crash_before_the_requeue_leaves_the_round_to_the_next_start() {
     assert_eq!(stopped.next_retry_at, Some(due));
     assert_eq!(counters(&database, file.id).await.auto_retry_rounds, 0);
 
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
     switch(&restarted, true, 1, 3);
     assert_eq!(restarted.auto_retry_pass(due).await.expect("pass"), 1);
     assert_eq!(restarted.auto_retry_pass(due).await.expect("pass"), 0);

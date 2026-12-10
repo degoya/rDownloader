@@ -42,6 +42,7 @@ import { usePostprocessStore } from '@/stores/postprocess'
 import AreaBackupButtons from '@/components/AreaBackupButtons.vue'
 import { describeAction } from '@/utils/automationText'
 import { formatMoment } from '@/utils/format'
+import { useStorageRootsStore } from '@/stores/sharedResources'
 
 /** Fields that hold a number; the operator list narrows on these. */
 const NUMERIC_FIELDS = ['size_bytes']
@@ -115,7 +116,7 @@ async function loadReferences(): Promise<void> {
     fetchCategories(),
     api.GET('/api/v1/packages'),
     api.GET('/api/v1/notifications/targets'),
-    api.GET('/api/v1/storage-roots')
+    useStorageRootsStore().fetchRoots()
   ])
   if (packageResponse.data) packages.value = packageResponse.data
   if (targetResponse.data) targets.value = targetResponse.data

@@ -71,7 +71,8 @@ impl Timestamp {
         Self::from_unix(seconds, 0)
     }
 
-    /// Milliseconds after the epoch (`DateTime::from_timestamp_millis`).
+    /// Milliseconds after the epoch (`DateTime::from_timestamp_millis`). Tests only (RD-1560-33).
+    #[cfg(test)]
     #[must_use]
     pub fn from_unix_millis(millis: i64) -> Option<Self> {
         jiff::Timestamp::from_nanosecond(i128::from(millis) * 1_000_000)
@@ -93,7 +94,8 @@ impl Timestamp {
         i64::try_from(floor).unwrap_or(if floor < 0 { i64::MIN } else { i64::MAX })
     }
 
-    /// Nanoseconds after the epoch.
+    /// Nanoseconds after the epoch. Tests only (RD-1560-33).
+    #[cfg(test)]
     #[must_use]
     pub fn unix_nanos(self) -> i128 {
         self.0.as_nanosecond()
@@ -106,7 +108,9 @@ impl Timestamp {
         u32::try_from(fraction).unwrap_or(0)
     }
 
-    /// The fraction in whole milliseconds (chrono's `timestamp_subsec_millis()`).
+    /// The fraction in whole milliseconds (chrono's `timestamp_subsec_millis()`). Tests only
+    /// (RD-1560-33).
+    #[cfg(test)]
     #[must_use]
     pub fn subsec_millis(self) -> u32 {
         self.subsec_nanos() / 1_000_000

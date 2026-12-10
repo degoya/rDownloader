@@ -77,6 +77,7 @@ mod tests {
     use rd_core::{DownloadFile, DownloadState, Failure, FailureKind, SignedDuration, Timestamp};
 
     use super::{PLACE_KEPT_FOR, Turn, turn};
+    use crate::common::transient;
 
     /// A fixed clock: 2026-10-11 12:00:00 UTC.
     fn now() -> Timestamp {
@@ -111,12 +112,6 @@ mod tests {
             enrichment: Vec::new(),
             created_at: now(),
             updated_at: now(),
-        }
-    }
-
-    fn transient() -> FailureKind {
-        FailureKind::Transient {
-            retry_after_seconds: None,
         }
     }
 

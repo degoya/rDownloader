@@ -31,6 +31,7 @@
 #![warn(unreachable_pub)]
 
 pub mod activation;
+mod captured;
 pub mod compat;
 pub mod download;
 mod error;
@@ -52,8 +53,8 @@ pub use manifest::{
     ToolManifest, is_managed_tool,
 };
 pub use process::{
-    PROGRESS_INTERVAL, PreparedTool, ProgressThrottle, SILENCE_LIMIT, Stdout, ToolEnd, ToolLine,
-    ToolProcess, prepare, run_to_output,
+    ANSWER_LIMIT, Keep, PIPE_GRACE, PROGRESS_INTERVAL, PreparedTool, ProcessTree, ProgressThrottle,
+    SILENCE_LIMIT, Stdout, ToolEnd, ToolLine, ToolProcess, prepare, run_captured, run_to_output,
 };
 pub use runner::{LiveSlots, parallel_files, stderr_tail, tool_failed};
 pub use service::{ManagedToolService, ManagedToolStatus};

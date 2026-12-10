@@ -37,10 +37,10 @@ export const SITES_KEY = 'fileSites'
 export const MAX_FILE_BYTES = 64 * 1024 * 1024
 
 /** How long a download waits for the copy of its response to be delivered or refused. */
-export const OUTCOME_WAIT_MS = 30_000
+const OUTCOME_WAIT_MS = 30_000
 
 /** How long a finished copy is remembered for a download the browser announces late. */
-export const CAPTURE_TTL_MS = 60_000
+const CAPTURE_TTL_MS = 60_000
 
 /** Response types a download starts from; a page's own fetches are never taken. */
 export const FILTERED_TYPES = ['main_frame', 'sub_frame']
@@ -68,7 +68,7 @@ export function sitePattern(host) {
  * What the browser is asked for when a site is allowed: `cookies`, the one host, and in Firefox
  * the `authenticationInfo` data consent the cookies leave under (RD-1270-02).
  */
-export function sitePermissions(host, api) {
+function sitePermissions(host, api) {
   return withCookieData(api, { permissions: ['cookies'], origins: [sitePattern(host)] })
 }
 

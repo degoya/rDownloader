@@ -25,7 +25,7 @@ fn exports_mirror_sets(pre: &InstancePre<PluginStoreState>) -> bool {
 
 /// A compiled intake parser, pinned to one installed manifest version.
 pub struct IntakeParser {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: intake::IntakePluginPre<PluginStoreState>,
     /// The same component seen through `intake-mirrors-plugin`, when it exports
     /// `mirror-sets` (RD-150-03). `None` for every parser that states no sources.
@@ -72,12 +72,26 @@ impl IntakeParser {
     /// it: an intake parser for one site should not be handed every paste in full.
     pub async fn parse(&self, input: &str) -> Result<Vec<IntakeProposal>> {
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let guest = instance.rdownloader_plugin_intake();
-        if !guest.call_claims(&mut store, input).await? {
+        // `None` for input the plugin does not claim, which it is then never handed in full.
+        let answer = self
+            .runtime
+            .invoke(
+                "parse",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    let guest = instance.rdownloader_plugin_intake();
+                    if !guest.call_claims(&mut *store, input).await? {
+                        return Ok(None);
+                    }
+                    guest.call_parse(store, input).await.map(Some)
+                },
+            )
+            .await?;
+        let Some(answer) = answer else {
             return Ok(Vec::new());
-        }
-        match guest.call_parse(&mut store, input).await? {
+        };
+        match answer {
             Ok(candidates) => Ok(candidates
                 .into_iter()
                 .map(|candidate| IntakeProposal {
@@ -107,19 +121,27 @@ impl IntakeParser {
             return Ok(Vec::new());
         };
         let mut store = self.runtime.store(None)?;
-        let instance = pre.instantiate_async(&mut store).await?;
-        if !instance
-            .rdownloader_plugin_intake()
-            .call_claims(&mut store, input)
-            .await?
-        {
+        let answer = self
+            .runtime
+            .invoke("sets", &mut store, pre, |store, instance| async move {
+                if !instance
+                    .rdownloader_plugin_intake()
+                    .call_claims(&mut *store, input)
+                    .await?
+                {
+                    return Ok(None);
+                }
+                instance
+                    .rdownloader_plugin_mirror_sets()
+                    .call_sets(store, input)
+                    .await
+                    .map(Some)
+            })
+            .await?;
+        let Some(answer) = answer else {
             return Ok(Vec::new());
-        }
-        match instance
-            .rdownloader_plugin_mirror_sets()
-            .call_sets(&mut store, input)
-            .await?
-        {
+        };
+        match answer {
             Ok(sets) => Ok(sets
                 .into_iter()
                 .map(|set| SourceSetProposal {
@@ -152,10 +174,19 @@ impl IntakeParser {
             return Ok(None);
         }
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        match instance
-            .rdownloader_plugin_intake()
-            .call_normalize(&mut store, url)
+        match self
+            .runtime
+            .invoke(
+                "normalize",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_intake()
+                        .call_normalize(store, url)
+                        .await
+                },
+            )
             .await?
         {
             Ok(rewritten) => Ok(rewritten),

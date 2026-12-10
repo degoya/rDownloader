@@ -359,15 +359,14 @@ impl CaptureClient {
         }
     }
 
-    /// Figures for the tray: how much is running, and how far along.
-    ///
-    /// Counts, byte totals and the queue's rate — the capture token is a narrow credential, and
-    /// the service answers this one accordingly. Nothing here names a file, a folder or an
-    /// account.
-    pub(crate) async fn summary(&self) -> anyhow::Result<crate::activity::Summary> {
+    /// Figures for the tray and what the agent is set to (RD-1560-23), with the update exchange
+    /// of [`CaptureClient::agent_settings`]. Counts, byte totals and the queue's rate: nothing
+    /// here names a file, a folder or an account.
+    pub(crate) async fn summary(&self) -> anyhow::Result<crate::activity::Polled> {
         let url = self.service.join("api/v1/capture/summary")?;
-        let response = self.send(self.http.get(url)).await?;
+        let response = self.send(self.with_report(self.http.get(url))).await?;
         let response = ensure_success(response, "transfer summary").await?;
+        self.self_update.learn(response.headers());
         Ok(response.json().await?)
     }
 
@@ -393,7 +392,7 @@ impl CaptureClient {
     }
 
     /// What the service has this agent set to: the clipboard pause and the shortcuts
-    /// (RD-1180-01, RD-1180-03). Read on the same five-second cadence as the summary.
+    /// (RD-1180-01, RD-1180-03); with a tray the summary carries them (RD-1560-23).
     /// It carries the agent's own update report and reads the service's channel (RD-1210-03).
     pub(crate) async fn agent_settings(&self) -> Result<rd_core::CaptureAgentSettings> {
         let url = self.service.join("api/v1/capture/agent-settings")?;

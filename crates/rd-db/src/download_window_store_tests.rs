@@ -1,19 +1,9 @@
 //! The download window of a package and of a category, stored and read back (RD-1240-30).
 
-use rd_core::{DownloadPriority, DownloadWindow, PackageId, StorageRootId, WeeklyWindow};
+use rd_core::{DownloadPriority, PackageId, StorageRootId};
 
+use crate::tests::nightly;
 use crate::{Database, NewCategory, NewPackage, NewStorageRoot};
-
-fn nightly(ignore_schedule_pause: bool) -> DownloadWindow {
-    DownloadWindow {
-        windows: vec![WeeklyWindow {
-            days: 0b0111_1111,
-            start_minute: 22 * 60,
-            end_minute: 6 * 60,
-        }],
-        ignore_schedule_pause,
-    }
-}
 
 #[tokio::test]
 async fn a_package_window_survives_a_reopen_and_can_be_removed() {

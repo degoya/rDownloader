@@ -70,20 +70,21 @@ pub fn address_key(address: &str) -> Option<String> {
 /// info hash — `urn:sha1:` and `urn:ed2k:` are legal in a magnet and mean something else.
 #[must_use]
 pub fn magnet_info_hash(address: &str) -> Option<String> {
-    let rest = address
-        .strip_prefix("magnet:?")
-        .or_else(|| address.strip_prefix("MAGNET:?"))?;
+    // Schemes and URN namespaces are case-insensitive, and a pasted address brings spaces
+    // along: `Magnet:?XT=URN:BTIH:…` names the same torrent.
+    let rest = strip_prefix_ignore_case(address.trim(), "magnet:?")?;
     for pair in rest.split('&') {
         let Some((name, value)) = pair.split_once('=') else {
             continue;
         };
         // `xt.1` and friends: a magnet may name several topics, and each is a candidate.
-        if name != "xt" && !name.starts_with("xt.") {
+        let name = name.trim();
+        if !name.eq_ignore_ascii_case("xt") && !starts_with_ignore_case(name, "xt.") {
             continue;
         }
-        let Some(raw) = value
-            .strip_prefix("urn:btih:")
-            .or_else(|| value.strip_prefix("urn%3Abtih%3A"))
+        let value = value.trim();
+        let Some(raw) = strip_prefix_ignore_case(value, "urn:btih:")
+            .or_else(|| strip_prefix_ignore_case(value, "urn%3Abtih%3A"))
         else {
             continue;
         };
@@ -92,6 +93,16 @@ pub fn magnet_info_hash(address: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn strip_prefix_ignore_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    starts_with_ignore_case(text, prefix).then(|| &text[prefix.len()..])
+}
+
+fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
+    text.len() >= prefix.len()
+        && text.is_char_boundary(prefix.len())
+        && text[..prefix.len()].eq_ignore_ascii_case(prefix)
 }
 
 /// Accepts a 40-character hex or a 32-character base32 info hash and answers lower-case hex.
@@ -286,5 +297,21 @@ mod tests {
             container_info_hash(&vec![b'd'; super::MAX_CONTAINER_BYTES + 1]),
             None
         );
+    }
+
+    /// Scheme, topic and namespace are read in any case, and a pasted address may carry spaces.
+    #[test]
+    fn a_magnet_is_read_in_any_case() {
+        let hash = "c12fe1c06bba254a9dc9f519b335aa7c1367a88a";
+        for address in [
+            format!("Magnet:?XT=URN:BTIH:{hash}"),
+            format!("  magnet:?dn=x&xt.1=urn:btih:{} ", hash.to_uppercase()),
+        ] {
+            assert_eq!(
+                magnet_info_hash(&address).as_deref(),
+                Some(hash),
+                "{address}"
+            );
+        }
     }
 }

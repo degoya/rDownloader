@@ -28,6 +28,8 @@ mod routes;
 mod scope_policy_tests;
 mod security_headers;
 mod static_assets;
+mod stream_standing;
+mod trace_context;
 #[cfg(test)]
 mod untested_routes_tests;
 
@@ -35,9 +37,7 @@ use std::net::SocketAddr;
 
 use anyhow::Result;
 use axum::{
-    Router,
-    extract::DefaultBodyLimit,
-    middleware,
+    Router, middleware,
     routing::{get, post},
 };
 use tower_http::{cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLayer};
@@ -51,7 +51,7 @@ pub use rd_api_core::{
     AccessState, AdminState, ApiError, AppState, AppStateBuilder, AuthService, BuildInfo,
     HotFolderService, IntakeState, LinkCheckService, QueueState, RUNTIME_FIELDS, RefusedSetting,
     RemoteJobChoiceOutcome, RemoteJobDiscardOutcome, RemoteJobRefused, RemoteJobService,
-    RemoteJobSubmitOutcome, RemoteServices, RuntimeState, audit, diagnosed_settings,
+    RemoteJobSubmitOutcome, RemoteServices, RuntimeState, audit, background, diagnosed_settings,
     dto::SettingsResponse, local_control, oidc_client, password_reset, policy_rows, required_scope,
     runtime_settings, service_switches, startup_settings,
 };
@@ -78,7 +78,7 @@ use rd_api_admin::{
 use rd_api_compat as compat;
 use rd_api_core::{
     auth, automation_input, automation_service, client, container_upload, dto, error, hosters,
-    postprocess_handlers, reconnect_service, storage_capacity, trace_context,
+    postprocess_handlers, reconnect_service, storage_capacity,
 };
 use rd_api_intake::{
     area_backup, candidate_handlers, captcha_handlers, capture_click_and_load, capture_file,
@@ -154,8 +154,8 @@ pub fn router(state: AppState) -> Router {
         // Nobody signed in reaches these, so nobody may send them the 65 MiB the upload routes
         // need: a sign-in is a few hundred bytes and a passkey assertion a few kilobytes
         // (security audit 2026-09-30, finding 8). Set closer to the handlers than the
-        // service-wide limit below, so it is the one the body extractors read.
-        .layer(DefaultBodyLimit::max(PUBLIC_BODY_LIMIT_BYTES));
+        // default below, so it is the one the body extractors read.
+        .layer(container_upload::body_limit(PUBLIC_BODY_LIMIT_BYTES));
 
     let protected = routes::protected()
         .route_layer(middleware::from_fn_with_state(
@@ -181,9 +181,12 @@ pub fn router(state: AppState) -> Router {
             axum::http::header::CONTENT_TYPE,
         ]);
     let capture = Router::new()
+        // A batch of links each with its request body: its own limit, past the default.
         .route(
             "/api/v1/capture/batches",
-            post(collector_handlers::capture_intake),
+            post(collector_handlers::capture_intake).layer(container_upload::body_limit(
+                container_upload::CAPTURE_BATCH_BODY_LIMIT_BYTES,
+            )),
         )
         .route(
             "/api/v1/capture/cookies",
@@ -211,27 +214,36 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/capture/browser-sessions/{id}",
-            post(browser_session_handlers::deliver_capture_browser_session),
+            post(browser_session_handlers::deliver_capture_browser_session).layer(
+                container_upload::body_limit(container_upload::COOKIE_SET_BODY_LIMIT_BYTES),
+            ),
         )
         .route(
             "/api/v1/capture/browser-sessions/{id}/decline",
             post(browser_session_handlers::decline_capture_browser_session),
         )
-        .route("/api/v1/capture/file", post(capture_file::capture_file))
+        .route(
+            "/api/v1/capture/file",
+            post(capture_file::capture_file).layer(container_upload::upload_limit()),
+        )
         // Click'n'Load the browser extension took in place of the agent (RD-1260-10): `jk` is
         // evaluated here, in the agent's sandbox, never in the browser. Its limit sits closer to
-        // the handler than the service-wide one, so it is the one the JSON extractor reads.
+        // the handler than the default one, so it is the one the JSON extractor reads.
         .route(
             "/api/v1/capture/click-and-load",
-            post(capture_click_and_load::capture_click_and_load).layer(DefaultBodyLimit::max(
-                capture_click_and_load::BODY_LIMIT_BYTES,
-            )),
+            post(capture_click_and_load::capture_click_and_load).layer(
+                container_upload::body_limit(capture_click_and_load::BODY_LIMIT_BYTES),
+            ),
         )
-        .route("/api/v1/capture/nzb", post(nzb_handlers::capture_nzb))
+        .route(
+            "/api/v1/capture/nzb",
+            post(nzb_handlers::capture_nzb).layer(container_upload::upload_limit()),
+        )
         .route("/api/v1/capture/ping", get(handlers::capture_ping))
         .route("/api/v1/capture/events", get(event_stream::capture_events))
-        // What the agent is set to from the service (RD-1180-01, RD-1180-03): it polls this,
-        // switches the clipboard pause from its tray and reports its shortcut registrations.
+        // What the agent is set to from the service (RD-1180-01, RD-1180-03): it reads this (with
+        // a tray, the summary below carries it, RD-1560-23), switches the clipboard pause from
+        // its tray and reports its shortcut registrations.
         .route(
             "/api/v1/capture/agent-settings",
             get(capture_agent_handlers::read_capture_agent_settings),
@@ -252,30 +264,46 @@ pub fn router(state: AppState) -> Router {
         // only for a token paired with queue control on top of that.
         .route(
             "/api/v1/capture/queue/pause",
-            post(capture_queue::pause_capture_queue)
-                .route_layer(middleware::from_fn(auth::require_capture_queue)),
+            post(capture_queue::pause_capture_queue).route_layer(middleware::from_fn_with_state(
+                rd_core::Scope::CaptureQueue,
+                auth::require_capture_scope,
+            )),
         )
         .route(
             "/api/v1/capture/queue/resume",
-            post(capture_queue::resume_capture_queue)
-                .route_layer(middleware::from_fn(auth::require_capture_queue)),
+            post(capture_queue::resume_capture_queue).route_layer(middleware::from_fn_with_state(
+                rd_core::Scope::CaptureQueue,
+                auth::require_capture_scope,
+            )),
         )
         // The agent's game mode (RD-1240-19), behind the same right: it pauses the queue too.
         // The tray's switch of it (RD-1240-23) as well.
         .route(
             "/api/v1/capture/game-mode",
-            post(capture_game_mode::switch_capture_game_mode)
-                .route_layer(middleware::from_fn(auth::require_capture_queue)),
+            post(capture_game_mode::switch_capture_game_mode).route_layer(
+                middleware::from_fn_with_state(
+                    rd_core::Scope::CaptureQueue,
+                    auth::require_capture_scope,
+                ),
+            ),
         )
         .route(
             "/api/v1/capture/game-mode/hold",
-            post(capture_game_mode::hold_capture_game_mode)
-                .route_layer(middleware::from_fn(auth::require_capture_queue)),
+            post(capture_game_mode::hold_capture_game_mode).route_layer(
+                middleware::from_fn_with_state(
+                    rd_core::Scope::CaptureQueue,
+                    auth::require_capture_scope,
+                ),
+            ),
         )
         .route(
             "/api/v1/capture/game-mode/release",
-            post(capture_game_mode::release_capture_game_mode)
-                .route_layer(middleware::from_fn(auth::require_capture_queue)),
+            post(capture_game_mode::release_capture_game_mode).route_layer(
+                middleware::from_fn_with_state(
+                    rd_core::Scope::CaptureQueue,
+                    auth::require_capture_scope,
+                ),
+            ),
         )
         // The service's update in the tray (RD-1240-25): every agent reads whether there is one;
         // installing it takes a right of its own, not queue control.
@@ -285,21 +313,33 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/capture/server-update/install",
-            post(capture_server_update::install_capture_server_update)
-                .route_layer(middleware::from_fn(auth::require_capture_server_update)),
+            post(capture_server_update::install_capture_server_update).route_layer(
+                middleware::from_fn_with_state(
+                    rd_core::Scope::CaptureServerUpdate,
+                    auth::require_capture_scope,
+                ),
+            ),
         )
         // Restarting the service from the tray for what waits for the next start (RD-1240-32),
         // behind the same right as installing its update.
         .route(
             "/api/v1/capture/server-update/restart",
-            post(capture_server_update::restart_capture_server)
-                .route_layer(middleware::from_fn(auth::require_capture_server_update)),
+            post(capture_server_update::restart_capture_server).route_layer(
+                middleware::from_fn_with_state(
+                    rd_core::Scope::CaptureServerUpdate,
+                    auth::require_capture_scope,
+                ),
+            ),
         )
         // The tray's "Add all from LinkGrabber" (RD-1240-07), behind the same right.
         .route(
             "/api/v1/capture/linkgrabber/enqueue",
-            post(capture_linkgrabber::enqueue_capture_linkgrabber)
-                .route_layer(middleware::from_fn(auth::require_capture_queue)),
+            post(capture_linkgrabber::enqueue_capture_linkgrabber).route_layer(
+                middleware::from_fn_with_state(
+                    rd_core::Scope::CaptureQueue,
+                    auth::require_capture_scope,
+                ),
+            ),
         )
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -322,10 +362,12 @@ pub fn router(state: AppState) -> Router {
         .merge(mcp_routes)
         .merge(compat::routes(&state))
         .fallback(static_assets::serve)
-        // Leave room for multipart framing; the NZB handler enforces the exact 64 MiB file limit.
-        // Axum's Multipart extractor otherwise caps bodies at its 2 MiB default, which broke
-        // every larger NZB upload despite the tower-http layer below.
-        .layer(DefaultBodyLimit::max(container_upload::BODY_LIMIT_BYTES))
+        // What every body extractor reads unless its route says otherwise (RD-1560-09): the
+        // upload routes carry `upload_limit` and the public ones their own, both closer to the
+        // handler, so they win. The transport's ceiling below is the upload routes' limit.
+        .layer(container_upload::body_limit(
+            container_upload::DEFAULT_BODY_LIMIT_BYTES,
+        ))
         .layer(RequestBodyLimitLayer::new(
             container_upload::BODY_LIMIT_BYTES,
         ))
@@ -373,12 +415,6 @@ pub fn router(state: AppState) -> Router {
 /// a large file being served, a client that stopped reading -- so the stop never waits on a
 /// peer. A cut-off response is what a client sees of a service that went away anyway.
 pub const CONNECTION_DRAIN: std::time::Duration = std::time::Duration::from_secs(10);
-
-/// Runs the service on `address` until `state.runtime.shutdown` is cancelled.
-pub async fn serve(state: AppState, address: SocketAddr) -> Result<()> {
-    let listener = tokio::net::TcpListener::bind(address).await?;
-    serve_on(state, listener).await
-}
 
 /// Runs the service on a bound `listener` until `state.runtime.shutdown` is cancelled -- by a signal,
 /// by `POST /api/v1/system/shutdown`, or by the updater through that route (RD-180-02).

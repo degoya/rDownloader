@@ -4,8 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
-[dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 # See the resolver template: a guest needs only the contract, which ships in `wit/`.
+# Only `guest`, which exists only on wasm32, uses it: a host build (`cargo test`) does not link it.
 wit-bindgen = "0.64"
 
 [lib]

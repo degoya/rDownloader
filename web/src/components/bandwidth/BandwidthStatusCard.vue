@@ -7,6 +7,7 @@ import type { BandwidthCapability, BandwidthProfile, BandwidthStatus, ManualProf
 import SearchableSelect from '@/components/SearchableSelect.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { formatBytes, formatLongMoment, formatPauseEnd } from '@/utils/format'
+import { whileVisible } from '@/utils/visiblePoll'
 
 const props = withDefaults(defineProps<{
   /** The profiles the switch offers; the tab has them loaded already. */
@@ -108,7 +109,7 @@ function usage(used: string, limit: string | null | undefined): string {
 onMounted(async () => {
   // Armed before the first await: an unmount while the first answers are still on their way
   // runs `onUnmounted` before a later assignment, and the interval would then poll for good.
-  timer = setInterval(() => void load(), 10_000)
+  timer = setInterval(whileVisible(load), 10_000)
   await load()
   const response = await api.GET('/api/v1/bandwidth/capabilities')
   if (response.data) capabilities.value = response.data

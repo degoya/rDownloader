@@ -72,6 +72,21 @@ pub(crate) fn network_failure(error: reqwest::Error) -> HttpDownloadError {
         .into()
 }
 
+/// A server that sent nothing for [`super::STALL_TIMEOUT`] (RD-1560-04): transient, like
+/// any other connection that broke, with the code and wording a mirror that stops sending
+/// already reports (`range_source`).
+pub(super) fn stalled(detail: &str) -> HttpDownloadError {
+    Failure::coded(
+        FailureKind::Transient {
+            retry_after_seconds: None,
+        },
+        "download.network_failed",
+        detail,
+    )
+    .with_param("detail", detail)
+    .into()
+}
+
 pub(crate) fn status_failure(status: StatusCode, headers: &header::HeaderMap) -> HttpDownloadError {
     let retry_after_seconds = headers
         .get(header::RETRY_AFTER)

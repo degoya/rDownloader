@@ -37,6 +37,12 @@ impl sink::Host for PluginStoreState {
         let written = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         let started = Instant::now();
         let transfer = self.transfer_mut().map_err(to_wit_failure)?;
+        if let Err(failure) = write_in_range(&transfer.target, offset, written) {
+            // Remembered like a failed write: a completion after it would promote a file
+            // with a gap in it or a tail nobody announced (RD-1560-03).
+            transfer.note_sink_refusal(failure.clone());
+            return Err(to_wit_failure(failure));
+        }
         let part = transfer.target.part.clone();
         let result = part.write_at(offset, bytes).await;
         let transfer = self.transfer_mut().map_err(to_wit_failure)?;
@@ -91,7 +97,9 @@ impl sink::Host for PluginStoreState {
 
     async fn progress(&mut self, committed: u64, total: Option<u64>) {
         if let Some(transfer) = self.transfer.as_mut() {
-            if total.is_some() {
+            // A total the probe reported is the bound every write is held to; the backend may
+            // name one the probe did not know, never move it (RD-1560-03).
+            if transfer.target.total.is_none() {
                 transfer.target.total = total;
             }
             (transfer.progress)(transfer.target.committed.max(committed), total);
@@ -234,6 +242,32 @@ impl net::Host for PluginStoreState {
     }
 }
 
+/// Whether a write of `len` bytes at `offset` keeps the staging file a gap-free prefix of the
+/// remote file (RD-1560-03).
+///
+/// `committed` is the high-water mark the runner trusts as the file's length; a write past it
+/// would leave a hole that still counted, so one byte at the end of the file made the whole
+/// file look complete. A write past the reported total is a file other than the one probed.
+/// Rewriting bytes below `committed` stays allowed — a backend repeats a chunk it is unsure of.
+fn write_in_range(target: &super::TransferTarget, offset: u64, len: u64) -> Result<(), Failure> {
+    let end = offset.checked_add(len);
+    let past_total = match (end, target.total) {
+        (None, _) => true,
+        (Some(end), Some(total)) => end > total,
+        (Some(_), None) => false,
+    };
+    if offset > target.committed || past_total {
+        return Err(Failure::coded(
+            FailureKind::Permanent,
+            "plugin.sink_write_out_of_range",
+            "The plugin wrote outside the part of the file it may write",
+        )
+        .with_param("offset", offset)
+        .with_param("committed", target.committed));
+    }
+    Ok(())
+}
+
 /// Reuses the HTTP allowlist's pattern language, so one manifest reads one way throughout.
 fn host_allowed(host: &str, patterns: &[String]) -> bool {
     let Ok(url) = url::Url::parse(&format!("https://{host}/")) else {
@@ -249,3 +283,7 @@ fn refused(capability: &str) -> Failure {
         format!("This plugin does not declare the {capability} capability"),
     )
 }
+
+#[cfg(test)]
+#[path = "sink_tests.rs"]
+mod tests;

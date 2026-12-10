@@ -12,13 +12,13 @@
 //! stops or restarts resolves again, and a second `resolve` of the same file yields a fresh
 //! link, never the previous one.
 
+use plugin_common::address::Parts;
 use plugin_common::{
     CaptchaAnswer, CaptchaChallenge, Failure, FailureKind, Header, PluginHost, Resolved,
     WidgetChallenge,
 };
 use serde::Deserialize;
 use serde_json::json;
-use url::Url;
 
 use crate::api::{self, Count};
 use crate::brand::Brand;
@@ -256,8 +256,8 @@ pub fn ensure_free_allowed(brand: &Brand, info: &DownloadInfo) -> Result<(), Fai
 ///
 /// See [`resolved`].
 pub fn direct_link(brand: &Brand, raw: &str) -> Result<String, Failure> {
-    let escaped = raw.trim().replace('%', "%25");
-    let url = Url::parse(&escaped).map_err(|error| {
+    let escaped = escape_unsafe(&raw.trim().replace('%', "%25"));
+    let url = Parts::require(&escaped).map_err(|error| {
         coded(
             brand,
             FailureKind::Permanent,
@@ -266,7 +266,7 @@ pub fn direct_link(brand: &Brand, raw: &str) -> Result<String, Failure> {
         )
         .with_param("error", error.to_string())
     })?;
-    let owned = url.scheme() == "https" && url.host_str().is_some_and(|host| brand.owns_host(host));
+    let owned = url.is_https() && brand.owns_host(url.host);
     if !owned {
         return Err(coded(
             brand,
@@ -275,7 +275,22 @@ pub fn direct_link(brand: &Brand, raw: &str) -> Result<String, Failure> {
             "the download link points outside the site",
         ));
     }
-    Ok(url.to_string())
+    Ok(escaped)
+}
+
+/// `%XX` for what a browser escapes in an address it is handed with a raw file name: control
+/// characters, the space, `"`, `<`, `>`, `` ` ``, `{`, `}` and every byte beyond ASCII. The
+/// address's own structure — `/`, `?`, `&`, `=`, `#` — stays as written.
+fn escape_unsafe(url: &str) -> String {
+    let mut out = String::with_capacity(url.len());
+    for byte in url.bytes() {
+        if byte <= b' ' || byte >= 0x7F || matches!(byte, b'"' | b'<' | b'>' | b'`' | b'{' | b'}') {
+            out.push_str(&format!("%{byte:02X}"));
+        } else {
+            out.push(char::from(byte));
+        }
+    }
+    out
 }
 
 /// One or two Turnstile rounds, ending in the countdown the site states.

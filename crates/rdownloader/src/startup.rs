@@ -80,13 +80,12 @@ pub(crate) async fn open_store(paths: &CommonPaths, telemetry: Telemetry) -> Res
     // The log sink starts as soon as there is a store to write to; the records from the
     // lines above are waiting in its channel.
     let log_sink = rd_diagnostics::sink::spawn(telemetry.logs, database.clone());
-    // The trace exporter reads the settings on every batch, so switching the export on or
-    // pointing it elsewhere takes effect without a restart. Nothing is sent until it does.
-    rd_diagnostics::otlp::spawn(
-        telemetry.spans,
-        database.clone(),
-        env!("CARGO_PKG_VERSION").to_owned(),
-    );
+    // The trace exporter reads the settings at its start and on `settings.changed`, so switching
+    // the export on or pointing it elsewhere takes effect without a restart. Nothing is sent
+    // until it does.
+    let version = env!("CARGO_PKG_VERSION").to_owned();
+    let export = rd_diagnostics::otlp::exporter(telemetry.spans, database.clone(), version);
+    rd_api::background::supervised("trace_export", export);
     // A keychain that would hand the master key out only after a prompt nobody sees ends the
     // start, said in the log with the way out, instead of waiting for ever (RD-1200-02).
     let secrets =
@@ -302,12 +301,12 @@ pub(crate) async fn native_runners(
     // Its own flag, not development mode: relaxing the target check lets *every* installed
     // backend reach the loopback interface and the private ranges around this host, which has
     // nothing to do with accepting an unsigned package and must be asked for separately.
-    // Verified once, here, and handed to every adapter below. Each of them used to call
-    // `load_verified` for itself, and that is an Ed25519 check plus a full wasmparser
-    // validation plus a fresh `SandboxEngine` — epoch-ticker thread and all — plus a compile,
-    // for *every* installed package rather than the type being asked for. Five adapters times
-    // thirty plugins is three hundred of those on every start.
-    let plugin_registry = rd_plugin_host::PluginTypeRegistry::load(plugins).await?;
+    // Verified once, here, and handed to every adapter below (each used to repeat the Ed25519
+    // check, validation, `SandboxEngine` and compile for every package); every plugin built
+    // from it files its invocations in the execution history (RD-1560-12).
+    let plugin_registry = rd_plugin_host::PluginTypeRegistry::load(plugins)
+        .await?
+        .with_execution_log(rd_plugin_host::ExecutionLog::new(database.clone()));
     let transfer_backends =
         rd_plugin_transfer::TransferBackends::from_registry(&plugin_registry, allow_local_targets);
     let plugin_transfer_schemes = transfer_backends.schemes();
@@ -485,7 +484,7 @@ pub(crate) async fn prepare_state(state: &AppState) -> Result<()> {
     rd_api::prepare_plugin_repositories(state).await;
     // The application update check (RD-180-01): spawned, its first run minutes after the start,
     // so it never holds the start up.
-    state.admin.updates.start();
+    state.admin.updates.start(state.runtime.shutdown.clone());
     // The automatic install (RD-1240-27): a look a minute, which does nothing while the
     // setting is off or this installation does not install itself.
     rd_api::update_auto_install::start(state);

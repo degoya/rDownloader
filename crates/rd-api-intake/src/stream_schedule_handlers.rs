@@ -207,5 +207,5 @@ pub async fn list_stream_runs(
 }
 
 fn not_found(error: anyhow::Error) -> ApiError {
-    crate::error_codes::store_not_found(&error, "stream.schedule_not_found", "Schedule not found")
+    crate::error_codes::store_not_found(error, "stream.schedule_not_found", "Schedule not found")
 }

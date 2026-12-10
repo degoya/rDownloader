@@ -10,7 +10,7 @@ use crate::{PluginManifest, runtime::PluginStoreState};
 
 /// A compiled metadata enricher.
 pub struct MetadataEnricher {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: enricher::EnricherPluginPre<PluginStoreState>,
 }
 
@@ -40,15 +40,24 @@ impl MetadataEnricher {
         known: Option<&str>,
     ) -> Result<Vec<(String, String)>> {
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
         let subject = enricher::exports::rdownloader::plugin::enricher::EnrichSubject {
             url: url.to_owned(),
             file_name: file_name.map(str::to_owned),
             known: known.map(str::to_owned),
         };
-        let fields = instance
-            .rdownloader_plugin_enricher()
-            .call_enrich(&mut store, &subject)
+        let fields = self
+            .runtime
+            .invoke(
+                "enrich",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_enricher()
+                        .call_enrich(store, &subject)
+                        .await
+                },
+            )
             .await??;
         Ok(fields
             .into_iter()

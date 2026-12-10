@@ -2,7 +2,7 @@
 //! URL, the download form, the error markers the page can carry and the direct link it ends with.
 //! Shared verbatim by `native/free.rs` and `guest/free.rs` so both adapters parse the same page the
 //! same way and report byte-identical failures; like [`crate::api`] this module depends only on
-//! `url`, which is available on every target.
+//! `url` and `plugin_common::html`, both available on every target.
 //!
 //! IMPL-VERIFY against the known website flow:
 //!
@@ -31,7 +31,8 @@
 //! `no_free_form`/`no_free_link` failure carrying the page's own wording as a diagnosis, rather
 //! than being silently mis-read.
 
-use url::Url;
+use plugin_common::address::Parts;
+use plugin_common::html::clamp;
 
 /// Default cooldown for a limit the page states without a duration: 5 minutes.
 const DEFAULT_IP_BLOCK_SECONDS: u64 = 300;
@@ -81,7 +82,7 @@ pub(crate) enum PageError {
 
 /// The URL the free flow fetches: the uploader's own domain, the file id, and `&lg=en` to force
 /// English wording.
-pub(crate) fn content_url(url: &Url) -> Option<String> {
+pub(crate) fn content_url(url: &Parts<'_>) -> Option<String> {
     Some(format!("{}&lg=en", crate::api::canonical_link(url)?))
 }
 
@@ -134,10 +135,7 @@ pub(crate) fn free_form(form: &DownloadForm) -> Vec<(String, String)> {
 
 /// Encodes form fields as `application/x-www-form-urlencoded`.
 pub(crate) fn encode_form(fields: &[(String, String)]) -> Vec<u8> {
-    url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(fields.iter().map(|(name, value)| (name, value)))
-        .finish()
-        .into_bytes()
+    plugin_common::encode::form(fields.iter().map(|(name, value)| (name, value))).into_bytes()
 }
 
 /// What the page says instead of handing over a download, in the known precedence order.
@@ -179,7 +177,7 @@ fn ip_block_seconds(lower: &str) -> Option<u64> {
         return Some(HOUR_SECONDS);
     }
     if let Some(minutes) = minutes_after(lower, "you must wait") {
-        return Some(minutes * 60);
+        return Some(minutes.saturating_mul(60));
     }
     IP_BLOCK_MARKERS
         .iter()
@@ -196,7 +194,7 @@ fn minutes_after(lower: &str, marker: &str) -> Option<u64> {
         let start = cursor + offset + marker.len();
         cursor = start;
         // Look only a little way past the marker: the qualifier is at most a couple of words.
-        let head = &lower[start..lower.len().min(start + 48)];
+        let head = clamp(&lower[start..], 48);
         let Some(digits_at) = head.find(|character: char| character.is_ascii_digit()) else {
             continue;
         };
@@ -280,13 +278,11 @@ fn quoted_value(rest: &str) -> Option<String> {
 
 /// Whether a link points at one of the hoster's own content domains, the accepted fallback.
 fn is_content_host(link: &str) -> bool {
-    let Ok(parsed) = Url::parse(link) else {
+    let Some(parsed) = Parts::http(link) else {
         return false;
     };
-    parsed.host_str().is_some_and(|host| {
-        let host = host.to_ascii_lowercase();
-        host.ends_with(".1fichier.com") || host.ends_with(".desfichiers.com")
-    })
+    let host = parsed.host_lower();
+    host.ends_with(".1fichier.com") || host.ends_with(".desfichiers.com")
 }
 
 /// What the link page itself states about the file, before any download is attempted.

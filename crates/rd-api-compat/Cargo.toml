@@ -13,6 +13,7 @@ rd-api-intake = { path = "../rd-api-intake" }
 rd-api-queue = { path = "../rd-api-queue" }
 rd-collector = { path = "../rd-collector" }
 rd-core = { path = "../rd-core" }
+rd-files = { path = "../rd-files" }
 serde.workspace = true
 serde_json.workspace = true
 tower-http.workspace = true

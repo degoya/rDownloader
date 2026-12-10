@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { useLatestFetch } from './useLatestFetch'
+import { useLatestFetch, useLatestTicket } from './useLatestFetch'
 
 /** A request the test answers by hand, in whatever order it likes. */
 function held<T>(): { promise: Promise<T>, answer: (value: T) => void, fail: (reason: Error) => void } {
@@ -45,5 +45,20 @@ describe('the latest fetch', () => {
     await expect(pending).rejects.toThrow('offline')
     expect(fetching.value).toBe(false)
     expect(settled.value).toBe(true)
+  })
+})
+
+/** The counter alone (RD-1560-36): a read of several requests asks after each. */
+describe('the latest ticket', () => {
+  it('holds for the newest read only, and each counter counts on its own', () => {
+    const latest = useLatestTicket()
+    const other = useLatestTicket()
+    const first = latest.begin()
+    expect(first()).toBe(true)
+    const second = latest.begin()
+    const elsewhere = other.begin()
+    expect(first()).toBe(false)
+    expect(second()).toBe(true)
+    expect(elsewhere()).toBe(true)
   })
 })

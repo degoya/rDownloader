@@ -34,11 +34,8 @@ mod gates;
 
 pub(crate) use gates::{AddClaim, Gates};
 
-#[cfg(test)]
-use files::relative_path;
 use files::{
-    create_parent, discard, exists, folder_is_free, place_all, remove_empty_folders, same_content,
-    torrent_files,
+    create_parent, discard, exists, folder_is_free, place_all, remove_empty_folders, torrent_files,
 };
 
 /// A move that is journalled.
@@ -312,7 +309,7 @@ impl TorrentService {
             if exists(&source).await? {
                 // A copy beside the original that stayed: the original is the file. Only a
                 // true copy goes; anything else under that name is left as it is.
-                if same_content(&source, &target).await? {
+                if rd_files::same_content(&source, &target, None).await? {
                     discard(&target).await?;
                 } else {
                     tracing::warn!(path = %target.display(), "a file that is not the torrent's copy was left in the move's target folder");

@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
+use rd_plugin_api::test_support::{
+    ScriptedHost as MockHost, account_request, file_response as file, html_response,
+};
 use rd_plugin_api::{
     ClientIdentity, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver, ResolverHost,
 };
@@ -109,17 +111,7 @@ fn account(
 }
 
 fn html(body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status: 200,
-        final_url: "https://ddownload.com/abc123xyz/release.rar"
-            .parse()
-            .expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "text/html; charset=UTF-8".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
+    html_response("https://ddownload.com/abc123xyz/release.rar", body)
 }
 
 fn json(body: &str) -> HostHttpResponse {
@@ -130,18 +122,6 @@ fn json(body: &str) -> HostHttpResponse {
             .expect("URL"),
         headers: Vec::new(),
         body: body.as_bytes().to_vec(),
-    }
-}
-
-fn file(final_url: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status: 206,
-        final_url: final_url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Disposition".to_owned(),
-            value: "attachment; filename=release.rar".to_owned(),
-        }],
-        body: vec![0],
     }
 }
 
@@ -268,16 +248,7 @@ async fn cookie_probe_returns_final_transfer_url() {
 }
 
 fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://ddownload.com/abc123xyz/release.rar"
-            .parse()
-            .expect("URL"),
-        client: ClientIdentity {
-            account_id: Some(AccountId::new()),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
+    account_request("https://ddownload.com/abc123xyz/release.rar")
 }
 
 #[tokio::test]
@@ -411,3 +382,17 @@ mod premium_tests;
 
 #[path = "login_tests.rs"]
 mod login_tests;
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27: what that parser
+/// mapped onto a ddownload link — credentials, a `\`, a dot segment — is not claimed.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    let own = "https://ddownload.com/abc123xyz/release.rar";
+    assert!(crate::resolver::matches(own));
+    for link in plugin_common::foreign::around(own)
+        .into_iter()
+        .chain(plugin_common::foreign::mapped(own))
+    {
+        assert!(!crate::resolver::matches(&link), "{link}");
+    }
+}

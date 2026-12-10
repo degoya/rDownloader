@@ -19,7 +19,8 @@ use super::parse::parse_date;
 pub struct Date(CivilDate);
 
 impl Date {
-    /// `NaiveDate::from_ymd_opt`.
+    /// `NaiveDate::from_ymd_opt`. Only the tests build dates from fields (RD-1560-33).
+    #[cfg(test)]
     #[must_use]
     pub fn from_ymd(year: i32, month: u32, day: u32) -> Option<Self> {
         CivilDate::new(

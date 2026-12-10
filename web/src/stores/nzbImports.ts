@@ -37,7 +37,7 @@ export type NzbImportResult =
  * What handing one import to a provider produced (RD-191-13). `alreadyRunning` is the server's
  * duplicate guard: the account already had a job for this NZB, and nothing was sent.
  */
-export type NzbHandOverResult =
+type NzbHandOverResult =
   | { ok: true, item: NzbImport, alreadyRunning: boolean }
   | { ok: false, message: string }
 

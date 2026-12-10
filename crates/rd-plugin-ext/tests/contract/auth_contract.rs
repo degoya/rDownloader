@@ -37,20 +37,9 @@ async fn each_plugin_compiles_against_the_auth_world() {
 /// *claims* a slug — the plugin that *defines* it is the matching resolver — so the whole
 /// bundled set has to be registered before the claim below can be checked against it.
 fn register_bundled_providers() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins")
-        .canonicalize()
-        .expect("plugins directory");
-    let rows: Vec<_> = std::fs::read_dir(root)
-        .expect("read plugins")
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.join("manifest.toml").is_file())
-        .map(|path| {
-            let text = std::fs::read_to_string(path.join("manifest.toml")).expect("manifest");
-            toml::from_str::<PluginManifest>(&text).expect("parse manifest")
-        })
-        .filter_map(|manifest| rd_plugin_host::provider_spec_from_manifest(&manifest))
+    let rows: Vec<_> = crate::support::bundled_manifests()
+        .iter()
+        .filter_map(rd_plugin_host::provider_spec_from_manifest)
         .collect();
     assert!(
         rows.len() >= 12,

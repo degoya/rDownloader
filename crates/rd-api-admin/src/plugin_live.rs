@@ -71,7 +71,8 @@ async fn join(state: &AppState, installed: &InstalledPackage) -> bool {
             return false;
         }
     };
-    let registry = PluginTypeRegistry::new(vec![package]);
+    let registry = PluginTypeRegistry::new(vec![package])
+        .with_execution_log(rd_plugin_host::ExecutionLog::new(state.database.clone()));
     if manifest.plugin_type == PluginType::Resolver {
         let resolvers = state.scheduler.resolvers();
         // Compiling is blocking work; the running chain is swapped once it is done.

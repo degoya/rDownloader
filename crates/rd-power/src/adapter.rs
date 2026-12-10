@@ -5,7 +5,6 @@
 //! will silently fail to honour. This mirrors how the torrent interface binding is handled.
 
 use async_trait::async_trait;
-use rd_files::NoConsoleWindow as _;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -44,8 +43,8 @@ impl<T: Send + Sync + std::fmt::Debug> Held for T {}
 
 /// Holds a platform sleep inhibition for exactly as long as it is alive.
 ///
-/// Linux and macOS hold a helper process spawned with `kill_on_drop`, whose death releases the
-/// inhibition, also when the service is killed outright. Windows holds a thread of this process
+/// Linux and macOS hold a helper process started as a [`rd_files::ProcessTree`] (RD-1560-05),
+/// whose end releases the inhibition, also when the service is killed outright. Windows holds a thread of this process
 /// (`rd_win32::ExecutionStateHold`): its flag is per thread and ends with the process.
 #[derive(Debug)]
 pub struct Inhibition {
@@ -110,34 +109,61 @@ const COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Runs a command and turns a non-zero exit into an error carrying its stderr.
 ///
-/// Bounded, because `metered()` runs this on every supervision tick: a NetworkManager whose
+/// Bounded, because `metered()` runs this while a pause setting is on: a NetworkManager whose
 /// D-Bus never answers used to make `PowerService::refresh_state` await forever, which stops
 /// power and quiet-hours supervision outright with nothing in the log to say why. A timeout
 /// is reported as a failed probe, the same as any other error, so a caller that cannot tell
 /// reports "cannot tell" rather than hanging.
+///
+/// Started as a [`rd_files::ProcessTree`] (RD-1560-05): the timed-out future drops the tree, and
+/// with it the helper and whatever it started, instead of the helper alone.
 pub(crate) async fn run(program: &str, args: &[&str]) -> anyhow::Result<String> {
-    let output = tokio::process::Command::new(program)
+    let mut command = tokio::process::Command::new(program);
+    command
         .args(args)
         .stdin(std::process::Stdio::null())
-        // Dropping the timed-out future has to take the wedged child with it; without this
-        // every tick would leave another orphan behind.
-        .kill_on_drop(true)
-        .no_console_window()
-        .output();
-    let Ok(output) = tokio::time::timeout(COMMAND_TIMEOUT, output).await else {
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut tree = rd_files::ProcessTree::spawn(&mut command)?;
+    let Ok(output) = tokio::time::timeout(COMMAND_TIMEOUT, collect(&mut tree)).await else {
         let seconds = COMMAND_TIMEOUT.as_secs();
         tracing::warn!(program, seconds, "a platform helper did not answer in time");
         anyhow::bail!("{program} did not answer within {seconds} seconds");
     };
-    let output = output?;
-    if !output.status.success() {
+    let (status, stdout, stderr) = output?;
+    if !status.success() {
         anyhow::bail!(
-            "{program} exited with {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
+            "{program} exited with {status}: {}",
+            String::from_utf8_lossy(&stderr).trim()
         );
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&stdout).into_owned())
+}
+
+/// Reads both pipes to their end beside the wait, so a helper never blocks on a full one.
+async fn collect(
+    tree: &mut rd_files::ProcessTree,
+) -> std::io::Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>)> {
+    use tokio::io::AsyncReadExt as _;
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let mut out = tree.take_stdout();
+    let mut err = tree.take_stderr();
+    let read_out = async {
+        match out.as_mut() {
+            Some(pipe) => pipe.read_to_end(&mut stdout).await.map(|_| ()),
+            None => Ok(()),
+        }
+    };
+    let read_err = async {
+        match err.as_mut() {
+            Some(pipe) => pipe.read_to_end(&mut stderr).await.map(|_| ()),
+            None => Ok(()),
+        }
+    };
+    let (status, read_out, read_err) = tokio::join!(tree.wait(), read_out, read_err);
+    read_out?;
+    read_err?;
+    Ok((status?, stdout, stderr))
 }
 
 /// The adapter for the platform this build runs on.

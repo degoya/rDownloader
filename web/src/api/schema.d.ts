@@ -257,6 +257,8 @@ export interface paths {
          *     value and its areas.
          * @description Only a token the API token list shows, as for re-scoping, and recorded with both sides of
          *     the change: lifting a limit is the kind of change the audit log is asked about afterwards.
+         *     A token caller may tighten a limit but never loosen one, its own included; that takes a
+         *     session (`ceiling::may_change_limit`, RD-1560-02).
          */
         put: operations["update_api_token_limits"];
         post?: never;
@@ -1330,7 +1332,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The agent's poll: what it is set to.
+         * What the agent is set to. The agent of RD-1560-23 on reads it from the capture summary; this
+         *     route stays for the agents before it, and for a client of its own.
          * @description It carries the agent's own update report on the way in and the service's update channel on
          *     the way out (RD-1210-03, `rd_update::agent::report`): an agent installed without the service
          *     reads the channel the service reads, and the update status shows what the agent offers itself.
@@ -1389,7 +1392,7 @@ export interface paths {
          * A capture batch with `enqueue` needs `capture:queue` as well (RD-1540-04): queueing is what
          *     that right grants the tray's "Add all from LinkGrabber", and a hand-over that queues by itself
          *     is the same act. Refused before anything is stored, with the code and the scope
-         *     `require_capture_queue` names.
+         *     `require_capture_scope` names.
          */
         post: operations["capture_intake"];
         delete?: never;
@@ -1895,6 +1898,10 @@ export interface paths {
          * @description Same reasoning as the capture event stream (`event_stream::capture_events`): a capture token
          *     is a narrow credential, so this answers with counts and byte totals and nothing that names a
          *     file, a folder or an account.
+         *
+         *     It is the agent's one poll (RD-1560-23): it answers with the agent's settings as well, and like
+         *     the settings poll before it carries the agent's update report on the way in and the service's
+         *     update channel on the way out (RD-1210-03, `rd_update::agent::report`).
          */
         get: operations["capture_summary"];
         put?: never;
@@ -7792,7 +7799,7 @@ export interface components {
          *     can write a filter against.
          * @enum {string}
          */
-        AuditAction: "login_succeeded" | "login_failed" | "logout" | "token_used" | "token_created" | "token_revoked" | "token_rescoped" | "settings_changed" | "settings_reset" | "plugin_installed" | "plugin_removed" | "plugin_key_revoked" | "plugin_digest_revoked" | "plugin_digest_unrevoked" | "plugin_repository_added" | "plugin_repository_changed" | "plugin_repository_removed" | "plugin_version_chosen" | "download_deleted" | "package_deleted" | "category_deleted" | "storage_root_deleted" | "backup_restored" | "password_changed" | "logs_cleared" | "audit_cleared" | "stats_cleared" | "notifications_cleared" | "notifications_discarded" | "storage_history_cleared" | "content_index_cleared" | "script_subscription_changed" | "file_overwritten" | "collision_decided" | "duplicate_linked" | "backup_configured" | "backup_key_changed" | "backup_created" | "backup_verified" | "service_stop_requested" | "update_prepared" | "update_install_started" | "setup_completed" | "mfa_enrolled" | "mfa_removed" | "mfa_recovery_codes_reissued" | "malware_detected" | "identity_linked" | "identity_unlinked" | "password_login_changed" | "password_reset_local" | "history_cleared" | "subscription_item_requeued" | "object_storage_profile_changed" | "remote_jobs_cleared" | "token_limits_changed" | "proxy_profile_changed" | "remote_credential_changed" | "site_rules_cleared" | "system_cleanup" | "mcp_code";
+        AuditAction: "login_succeeded" | "login_failed" | "logout" | "token_used" | "token_created" | "token_revoked" | "token_rescoped" | "settings_changed" | "settings_reset" | "plugin_installed" | "plugin_removed" | "plugin_key_revoked" | "plugin_digest_revoked" | "plugin_digest_unrevoked" | "plugin_repository_added" | "plugin_repository_changed" | "plugin_repository_removed" | "plugin_version_chosen" | "download_deleted" | "package_deleted" | "category_deleted" | "storage_root_deleted" | "backup_restored" | "password_changed" | "logs_cleared" | "audit_cleared" | "stats_cleared" | "notifications_cleared" | "notifications_discarded" | "storage_history_cleared" | "content_index_cleared" | "script_subscription_changed" | "file_overwritten" | "collision_decided" | "duplicate_linked" | "backup_configured" | "backup_key_changed" | "backup_created" | "backup_verified" | "service_stop_requested" | "update_prepared" | "update_install_started" | "setup_completed" | "mfa_enrolled" | "mfa_removed" | "mfa_recovery_codes_reissued" | "malware_detected" | "identity_linked" | "identity_unlinked" | "password_login_changed" | "password_reset_local" | "history_cleared" | "subscription_item_requeued" | "object_storage_profile_changed" | "remote_jobs_cleared" | "token_limits_changed" | "proxy_profile_changed" | "remote_credential_changed" | "site_rules_cleared" | "system_cleanup" | "mcp_code" | "session_revoked";
         /**
          * @description Who acted, by kind. The id beside it is opaque and never a credential.
          * @enum {string}
@@ -9506,6 +9513,12 @@ export interface components {
         CaptureSummaryResponse: {
             /** Format: int32 */
             active: number;
+            /**
+             * @description What the agent is set to (`GET /api/v1/capture/agent-settings` answers the same): the
+             *     clipboard pause, the shortcuts and the game mode. Here so the agent's one poll every five
+             *     seconds is this one, not this and a second for its settings (RD-1560-23).
+             */
+            agent_settings: components["schemas"]["CaptureAgentSettings"];
             /**
              * Format: int64
              * @description The queue's smoothed transfer rate, in bytes per second.
@@ -14480,6 +14493,10 @@ export interface components {
             quiet: boolean;
             /** Format: date-time */
             quiet_until?: string | null;
+            /**
+             * @description The battery and metered context as last read, at most [`STATE_REFRESH`] old; both
+             *     `null` while neither pause setting is on, because nothing reads it then.
+             */
             state: components["schemas"]["PowerState"];
         };
         /** @description The checked encrypted full backup. */
@@ -15148,10 +15165,11 @@ export interface components {
          * @description Why a captured request cannot be replayed.
          *
          *     Every variant has a translated explanation in the web UI: a capture that cannot be
-         *     reproduced must say why, not disappear.
+         *     reproduced must say why, not disappear. Every variant also has a place in the service that
+         *     produces it (RD-1560-33): a reason nothing sets is a translation nobody reads.
          * @enum {string}
          */
-        ReplayBlockReason: "method_unsupported" | "body_too_large" | "file_upload" | "multipart_unsupported" | "content_type_unsupported" | "streamed_body" | "body_missing" | "expired" | "origin_not_approved" | "refresh_unavailable" | "consent_revoked" | "contract_downgrade" | "post_resume_unsupported";
+        ReplayBlockReason: "body_too_large" | "file_upload" | "multipart_unsupported" | "content_type_unsupported" | "expired" | "refresh_unavailable";
         /**
          * @description Body shapes a replay can reproduce safely.
          *
@@ -20495,7 +20513,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -24881,6 +24907,8 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description The service's update channel, stable or beta */
+                    "x-rdownloader-update-channel"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -32326,7 +32354,7 @@ export interface operations {
                     "text/plain": string;
                 };
             };
-            /** @description Nothing selected or nothing exportable, too many links, a file over 48 MiB, a passphrase too short, or a passphrase for a crawljob */
+            /** @description Nothing selected or nothing exportable, more than 500 package or download ids, too many links, a file over 48 MiB, a passphrase too short, or a passphrase for a crawljob */
             400: {
                 headers: {
                     [name: string]: unknown;

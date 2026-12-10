@@ -77,7 +77,6 @@
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 use serde::Deserialize;
 use serde_json::Value;
-use url::Url;
 
 use crate::messages;
 
@@ -99,28 +98,9 @@ pub(crate) fn matches(scheme: &str) -> bool {
 pub(crate) fn gen_links_json(link: &str) -> String {
     format!(
         r#"{{"link":"{}","type":"","username":"{{{{username}}}}","password":"{{{{secret:{}}}}}"}}"#,
-        json_escape(link),
+        plugin_common::json::escape(link),
         PASSWORD_REFERENCE
     )
-}
-
-/// Escapes `"`, `\` and control characters so a value can be embedded in a JSON string literal.
-fn json_escape(value: &str) -> String {
-    let mut escaped = String::with_capacity(value.len());
-    for ch in value.chars() {
-        match ch {
-            '"' => escaped.push_str("\\\""),
-            '\\' => escaped.push_str("\\\\"),
-            '\n' => escaped.push_str("\\n"),
-            '\r' => escaped.push_str("\\r"),
-            '\t' => escaped.push_str("\\t"),
-            control if (control as u32) < 0x20 => {
-                escaped.push_str(&format!("\\u{:04x}", control as u32));
-            }
-            other => escaped.push(other),
-        }
-    }
-    escaped
 }
 
 /// Generic `{"status": "OK"|"ERROR", "error": <string|any>, "return": T}` envelope every
@@ -259,9 +239,8 @@ pub(crate) fn traffic_left(trafficleft: Option<&Value>) -> Option<u64> {
 /// Shared so a malformed URL from the API produces the exact same `linksnappy.invalid_url`
 /// failure on both the native and guest adapters instead of one erroring and the other silently
 /// forwarding a URL that later fails to parse deeper in the pipeline.
-pub(crate) fn parse_download_url(raw: &str) -> Result<Url, ApiFailure> {
-    Url::parse(raw)
-        .map_err(|error| plugin_common::failure::invalid_url(messages::INVALID_URL, &error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// Classifies a non-`OK` `status`/`error` message, its branches in a fixed order — see

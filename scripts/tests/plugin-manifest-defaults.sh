@@ -4,7 +4,8 @@
 # scratch plugin (RD-1280-18): the conversion removes a shared field and a default limit, takes a
 # comment with the line it explained and leaves one that introduces the next field, drops a
 # [limits] table left empty, changes nothing on a second run, and --check names a stated default;
-# completion writes the shared fields back where the Rust side does.
+# completion writes the shared fields back where the Rust side does, and the grant lists a
+# `[capabilities.net_http]` without `domains` leaves to `match_domains` (RD-1560-39).
 #
 #   scripts/tests/plugin-manifest-defaults.sh
 set -euo pipefail
@@ -16,7 +17,8 @@ trap 'rm -rf "$SCRATCH"' EXIT
 source "$ROOT/scripts/tests/lib/expect.sh"
 
 TREE="$SCRATCH/tree"
-mkdir -p "$TREE/scripts/lib" "$TREE/crates/rd-plugin-host/src" "$TREE/plugins/demo" "$TREE/plugins/quiet"
+mkdir -p "$TREE/scripts/lib" "$TREE/crates/rd-plugin-host/src" "$TREE/plugins/demo" "$TREE/plugins/quiet" \
+    "$TREE/plugins/derived"
 cp "$ROOT/scripts/plugin-manifest-defaults.sh" "$TREE/scripts/"
 cp "$ROOT/scripts/lib/plugin-manifest-defaults.py" "$TREE/scripts/lib/"
 cp "$ROOT/crates/rd-plugin-host/src/lib.rs" "$TREE/crates/rd-plugin-host/src/"
@@ -124,5 +126,47 @@ timeout_milliseconds = 30000' "$completed"
 rm "$TREE/plugins/metadata.toml"
 completed="$(cd "$TREE" && bash -c "source '$ROOT/scripts/lib/plugin-drift.sh'; completed_manifest quiet")"
 expect "without the shared file a manifest stays as it is" "$(cat "$TREE/plugins/quiet/manifest.toml")" "$completed"
+
+# RD-1560-39: an empty [capabilities.net_http] takes each match_domains host and its subdomains,
+# and so does a download_domains the manifest leaves out; a list line stops at 100 columns.
+cat > "$TREE/plugins/derived/manifest.toml" <<'EOF'
+name = "Derived"
+match_domains = [
+  "first-host-with-a-long-name.example",
+  "second-host-with-a-long-name.example", # wraps
+]
+max_concurrent_downloads = 1
+
+[capabilities.net_http]
+
+[metadata]
+description = "Hosts once."
+EOF
+completed="$(cd "$TREE" && bash -c "source '$ROOT/scripts/lib/plugin-drift.sh'; completed_manifest derived")"
+expect "both grant lists are derived from match_domains, below the lines that ask for them" 'name = "Derived"
+match_domains = [
+  "first-host-with-a-long-name.example",
+  "second-host-with-a-long-name.example", # wraps
+]
+download_domains = [
+  "first-host-with-a-long-name.example", "*.first-host-with-a-long-name.example",
+  "second-host-with-a-long-name.example", "*.second-host-with-a-long-name.example"
+]
+max_concurrent_downloads = 1
+
+[capabilities.net_http]
+domains = [
+  "first-host-with-a-long-name.example", "*.first-host-with-a-long-name.example",
+  "second-host-with-a-long-name.example", "*.second-host-with-a-long-name.example"
+]
+
+[metadata]
+description = "Hosts once."' "$completed"
+
+sed -i 's/^\[capabilities\.net_http\]$/&\ndomains = ["first-host-with-a-long-name.example"]/' \
+    "$TREE/plugins/derived/manifest.toml"
+completed="$(cd "$TREE" && bash -c "source '$ROOT/scripts/lib/plugin-drift.sh'; completed_manifest derived")"
+expect "a manifest that lists its domains keeps them and gets no download list" \
+    "$(cat "$TREE/plugins/derived/manifest.toml")" "$completed"
 
 finish_tests plugin-manifest-defaults

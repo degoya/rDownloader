@@ -6,6 +6,7 @@
 
 mod free;
 
+use plugin_common::address::Parts;
 pub(crate) use plugin_common::failure::coded;
 use plugin_common::failure::{SecretSlot, require_secret};
 use plugin_common::{
@@ -13,7 +14,6 @@ use plugin_common::{
     ResolveInput, Resolved,
 };
 use serde::de::DeserializeOwned;
-use url::Url;
 
 use crate::{api, messages};
 
@@ -56,11 +56,7 @@ impl From<CallError> for Failure {
 /// Whether this plugin claims `url`.
 #[must_use]
 pub(crate) fn matches(url: &str) -> bool {
-    Url::parse(url)
-        .ok()
-        .as_ref()
-        .and_then(api::file_id)
-        .is_some()
+    Parts::of(url).as_ref().and_then(api::file_id).is_some()
 }
 
 /// The hoster domains this plugin serves.
@@ -68,10 +64,7 @@ pub(crate) async fn hosters<H: PluginHost>(
     _host: &H,
     _account_id: &str,
 ) -> Result<Vec<String>, Failure> {
-    Ok(api::MATCH_HOSTS
-        .iter()
-        .map(|host| (*host).to_owned())
-        .collect())
+    Ok(plugin_common::own_hosters(api::MATCH_HOSTS))
 }
 
 /// What the account is worth, from `accountinfo`.
@@ -100,7 +93,7 @@ pub(crate) async fn resolve<H: PluginHost>(
     request: &ResolveInput,
 ) -> Result<Resolved, Failure> {
     let parsed =
-        Url::parse(&request.url).map_err(|error| Failure::from(api::invalid_url(&error)))?;
+        Parts::require(&request.url).map_err(|error| Failure::from(api::invalid_url(&error)))?;
     let file_id = api::file_id(&parsed)
         .ok_or_else(|| coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK))?
         .to_owned();
@@ -116,7 +109,7 @@ pub(crate) async fn resolve<H: PluginHost>(
         .ok_or_else(|| coded(FailureKind::Permanent, messages::NO_DOWNLOAD_URL))?;
     let url = api::parse_download_url(&raw_url)?;
     Ok(Resolved {
-        url: url.to_string(),
+        url,
         // `/geturl` never returns a filename or size on any path; the caller learns those from a
         // separate `check()` call.
         file_name: None,
@@ -149,8 +142,7 @@ pub(crate) async fn check<H: PluginHost>(
         .iter()
         .enumerate()
         .filter_map(|(index, url)| {
-            Url::parse(url)
-                .ok()
+            Parts::of(url)
                 .as_ref()
                 .and_then(api::file_id)
                 .map(|fuid| (index, fuid.to_owned()))

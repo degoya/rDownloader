@@ -97,17 +97,14 @@ pub async fn create_download_as(
     let url = Url::parse(&request.url)
         .map(rd_collector::canonical_url)
         .map_err(|error| ApiError::bad_request("download.url_invalid", error.to_string()))?;
+    // Bounded as a rename is (RD-1560-09); blank is no name, as it always was for a magnet.
+    let stated_name = rd_api_core::input_checks::stated_package_name(request.package_name.clone())?;
     if url.scheme() == "magnet" {
         // A name the request stated stays; the magnet's own is tidied (RD-1140-05).
-        let name = request
-            .package_name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map_or_else(
-                || TorrentName::Derived(crate::torrent_intake::magnet_name(&url)),
-                |name| TorrentName::Stated(name.to_owned()),
-            );
+        let name = stated_name.map_or_else(
+            || TorrentName::Derived(crate::torrent_intake::magnet_name(&url)),
+            TorrentName::Stated,
+        );
         let package = crate::torrent_intake::enqueue_torrent(
             state,
             url,
@@ -157,7 +154,7 @@ pub async fn create_download_as(
         );
     // A URL-derived package name doubles as the folder name; extensions are stripped, and the
     // package-name rules of its category apply. A name the request stated stays (RD-1140-05).
-    let package_name = match request.package_name {
+    let package_name = match stated_name {
         Some(name) => name,
         None => {
             state

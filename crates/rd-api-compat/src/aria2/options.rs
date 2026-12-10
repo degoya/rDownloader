@@ -8,7 +8,7 @@
 
 use serde_json::{Value, json};
 
-use super::{methods::Snapshot, rpc::RpcError, status};
+use super::{rpc::RpcError, snapshot::Snapshot, status};
 use crate::AppState;
 
 /// `aria2.getFiles(gid)`: the `files` array of the status struct.

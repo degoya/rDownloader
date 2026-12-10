@@ -1044,7 +1044,6 @@
     "collector.auth_profile_scope_mismatch": "That profile covers {host}, not this link's address",
     "collector.candidate_missing": "Link not found",
     "collector.check_target_missing": "Provide candidate_ids or batch_id",
-    "collector.enqueue_failed": "None of the links could be queued: {reason}",
     "collector.no_links": "No links to submit",
     "collector.nzb_client_unavailable": "No connection is available to fetch the NZB: {reason}",
     "collector.nzb_empty": "That NZB contains no files",
@@ -1363,7 +1362,16 @@
     "settings.host_order_host_empty": "A row of the order per hoster names no hoster.",
     "mcp.code_mode_read_only": "A program (MCP Code Mode) reaches only tools that read; call this tool directly",
     "mcp.code_mode_limit": "The program (MCP Code Mode) was stopped at its {limit} limit ({max})",
-    "mcp.code_mode_error": "The program (MCP Code Mode) failed: a syntax error or an exception it did not catch"
+    "mcp.code_mode_error": "The program (MCP Code Mode) failed: a syntax error or an exception it did not catch",
+    "api.token_rate_exceeds_grant": "A token cannot hand out a higher call limit than its own",
+    "api.token_expiry_exceeds_grant": "A token cannot hand out a token that expires later than itself",
+    "api.token_limit_needs_session": "Only a signed-in session can raise or lift a token's call limit",
+    "plugin.sink_write_out_of_range": "The plugin wrote outside the part of the file it may write",
+    "plugin.transfer_length_mismatch": "The transferred file is longer than the transfer reported",
+    "plugin.checkpoint_too_large": "The plugin’s resume checkpoint is larger than the host stores",
+    "plugin.headers_too_large": "Plugin returned more or larger request headers than the host accepts",
+    "plugin.check_results_too_many": "Plugin reported more link results than links were checked",
+    "collector.too_many_links": "Paste at most {max} links at once"
   },
   "capabilities": {
     "media_download": "media downloads",

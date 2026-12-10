@@ -2,7 +2,6 @@ import { useToast } from '@nuxt/ui/composables'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { api } from '@/api/client'
 import { handOverCollectorPackage, type CandidateHandOverMark } from '@/api/packageHandOver'
 import type { Account, CollectorPackage, LinkCandidate } from '@/api/types'
 import { useAccountProviders } from '@/composables/useAccountProviders'
@@ -11,6 +10,7 @@ import { useErrorToast } from '@/composables/useErrorToast'
 import { translateServerMessage } from '@/i18n/server'
 import { useAccountsStore } from '@/stores/accounts'
 import { useCollectorStore } from '@/stores/collector'
+import { useRemoteJobProvidersStore } from '@/stores/sharedResources'
 import { showPackageHandOver } from '@/utils/packageHandOver'
 
 /** One account a LinkGrabber package can be handed to. */
@@ -36,11 +36,12 @@ let loaded = false
 const lowered = (slugs: string[] | undefined) => new Set((slugs ?? []).map(slug => slug.toLowerCase()))
 
 async function refresh(): Promise<void> {
+  const remoteJobs = useRemoteJobProvidersStore()
   const [accountsResponse, providersResponse, torrentResponse, nzbResponse] = await Promise.all([
     useAccountsStore().fetchAccounts(),
-    api.GET('/api/v1/remote-jobs/providers'),
-    api.GET('/api/v1/remote-jobs/providers', { params: { query: { container: 'torrent' } } }),
-    api.GET('/api/v1/remote-jobs/providers', { params: { query: { container: 'nzb' } } })
+    remoteJobs.fetchProviders(),
+    remoteJobs.fetchProviders('torrent'),
+    remoteJobs.fetchProviders('nzb')
   ])
   accounts.value = accountsResponse.data ?? []
   linkProviders.value = lowered(providersResponse.data)

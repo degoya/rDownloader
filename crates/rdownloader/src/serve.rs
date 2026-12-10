@@ -1,7 +1,7 @@
 //! `rdownloader serve`: the start of the service in named steps, the stop, and the deadline
 //! that bounds the stop.
 
-use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
+use std::{future::Future, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use rd_api::AppState;
@@ -22,6 +22,9 @@ const LOG_SINK_FINISH: Duration = Duration::from_secs(5);
 /// the post-processing, then the HTTP surface; the stop in the reverse order. Answers the exit
 /// code a restart left to a supervisor ends with (RD-1240-32), `None` for an ordinary stop.
 pub(crate) async fn run(args: ServeArgs, telemetry: Telemetry) -> Result<Option<i32>> {
+    // A panic is a line in the log store from here on (RD-1560-08), not only on a standard
+    // error a service started without a console does not have.
+    rd_api::background::install_panic_hook();
     // An update the journal records ends before the database opens (RD-180-02): taken back when
     // it was interrupted, and when the files are the previous version again but this process is
     // the newer one, that previous program starts in its place.
@@ -57,7 +60,12 @@ async fn run_on_store(
     restore: rd_backup::restore::cutover::Cutover,
 ) -> Result<Option<i32>> {
     let (stored, runtime) = load_stored_settings(&database, &args.paths.database).await?;
-    let listen = listen_address(args.listen, &stored);
+    // Bound before anything runs (RD-1560-07): a port another program holds ends the start
+    // here, before the queue starts a transfer or the control file says the service runs.
+    let listener = bind(listen_address(args.listen, &stored)).await?;
+    let listen = listener
+        .local_addr()
+        .context("read the address the service listens on")?;
     let controls = queue_controls();
     let mut scheduler_config = scheduler_config_for(args, &runtime, listen, &controls);
     // Behind a reverse proxy its port is the service's own too (RD-1420-01); read at start.
@@ -116,12 +124,19 @@ async fn run_on_store(
         args,
         &data_directory,
         &restore,
-        listen,
+        (listener, listen),
         shutdown,
         running,
         &control_file,
     )
     .await
+}
+
+/// Binds the address the service answers on.
+async fn bind(listen: SocketAddr) -> Result<tokio::net::TcpListener> {
+    tokio::net::TcpListener::bind(listen)
+        .await
+        .with_context(|| format!("listen on {listen}; is another program using this port?"))
 }
 
 /// The stored port only applies when neither --listen nor RDOWNLOADER_LISTEN is given, so
@@ -291,7 +306,7 @@ async fn serve_until_stopped(
     args: &ServeArgs,
     data_directory: &Path,
     restore: &rd_backup::restore::cutover::Cutover,
-    listen: SocketAddr,
+    (listener, listen): (tokio::net::TcpListener, SocketAddr),
     shutdown: CancellationToken,
     running: Running,
     control_file: &ControlFile,
@@ -336,7 +351,7 @@ async fn serve_until_stopped(
         Ok(()) => {
             startup::finish_restore(&args.paths, restore);
             updater_cli::confirm_when_answering(&args.paths.database, listen);
-            rd_api::serve(state, listen).await
+            stop_on_error(rd_api::serve_on(state, listener), &shutdown).await
         }
         Err(error) => {
             // The start ends here; what already runs stops in the usual order below.
@@ -356,6 +371,19 @@ async fn serve_until_stopped(
     stopped?;
     result?;
     Ok(restart.exit_code())
+}
+
+/// Runs `serving` and cancels `shutdown` when it fails (RD-1560-07): otherwise the loops on
+/// the token never hear of the end, and the deadline that bounds the stop is never armed.
+async fn stop_on_error(
+    serving: impl Future<Output = Result<()>>,
+    shutdown: &CancellationToken,
+) -> Result<()> {
+    let served = serving.await;
+    if served.is_err() {
+        shutdown.cancel();
+    }
+    served
 }
 
 /// Resumes the post-processing and the seeding a stop interrupted.
@@ -389,3 +417,49 @@ fn sweep_abandoned_uploads(sweeper: rd_object_storage::ObjectStorageService) {
 
 /// Default address when neither `--listen` nor the `ui_port` setting says otherwise.
 const DEFAULT_LISTEN_PORT: u16 = 8710;
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio_util::sync::CancellationToken;
+
+    use super::stop_on_error;
+    use crate::serve_stop::after_deadline;
+
+    /// A failure of the HTTP surface after the start cancels the stop token (RD-1560-07), and
+    /// the deadline armed on that token ends the process: here a deadline of moments.
+    #[tokio::test]
+    async fn a_failure_after_the_start_stops_the_service_within_the_deadline() {
+        let shutdown = CancellationToken::new();
+        let (ended, ending) = tokio::sync::oneshot::channel();
+        after_deadline(shutdown.clone(), Duration::from_millis(50), move || {
+            let _ = ended.send(());
+        });
+
+        let served = stop_on_error(
+            async { Err(anyhow::anyhow!("the listener failed")) },
+            &shutdown,
+        )
+        .await;
+
+        assert!(served.is_err(), "the failure is reported, not swallowed");
+        assert!(
+            shutdown.is_cancelled(),
+            "the failure cancels the stop token"
+        );
+        tokio::time::timeout(Duration::from_secs(5), ending)
+            .await
+            .expect("the deadline ends the process")
+            .expect("the deadline ran");
+    }
+
+    #[tokio::test]
+    async fn an_ordinary_end_leaves_the_token_to_whoever_stops() {
+        let shutdown = CancellationToken::new();
+        stop_on_error(async { Ok(()) }, &shutdown)
+            .await
+            .expect("an ordinary end");
+        assert!(!shutdown.is_cancelled());
+    }
+}

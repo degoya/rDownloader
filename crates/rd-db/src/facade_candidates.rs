@@ -7,7 +7,7 @@ use crate::{
     Database,
     archive_password::PasswordTable,
     collector_store,
-    commands::{CollectorCommand, NetworkCommand, PackagesCommand},
+    commands::{CollectorIntakeCommand, NetworkCommand, PackagesCommand},
     writer,
 };
 
@@ -198,9 +198,8 @@ impl Database {
         let orphaned = crate::collector_store::candidate_vault_refs(&self.readers, id)
             .await
             .unwrap_or_default();
-        writer::request(&self.writer, |reply| CollectorCommand::DeleteCandidate {
-            id,
-            reply,
+        writer::request(&self.writer, |reply| {
+            CollectorIntakeCommand::DeleteCandidate { id, reply }
         })
         .await?;
         self.forget_secrets(orphaned).await;
@@ -217,8 +216,8 @@ impl Database {
         let orphaned = crate::collector_store::deletable_vault_refs(&self.readers)
             .await
             .unwrap_or_default();
-        let removed = writer::request(&self.writer, |reply| CollectorCommand::DeleteCandidates {
-            reply,
+        let removed = writer::request(&self.writer, |reply| {
+            CollectorIntakeCommand::DeleteCandidates { reply }
         })
         .await?;
         self.forget_secrets(orphaned).await;

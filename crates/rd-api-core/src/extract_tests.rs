@@ -3,7 +3,6 @@
 use axum::{
     Router,
     body::{Body, to_bytes},
-    extract::DefaultBodyLimit,
     http::{Request, StatusCode, header},
     routing::{get, post},
 };
@@ -28,7 +27,7 @@ fn router() -> Router {
         .route(
             "/body",
             post(|Json(body): Json<Named>| async move { Json(body) })
-                .layer(DefaultBodyLimit::max(64)),
+                .layer(crate::container_upload::body_limit(64)),
         )
         .route(
             "/optional",
@@ -106,6 +105,9 @@ async fn a_refused_body_keeps_its_status_and_gains_a_code() {
     let (status, refusal) = send(posted("/body", JSON, &long)).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{refusal}");
     assert_eq!(refusal["code"], "request.body_too_large", "{refusal}");
+    // The refusal names the limit the route's extractor read, not the upload routes' one.
+    assert_eq!(refusal["params"]["max_bytes"], "64", "{refusal}");
+    assert_eq!(refusal["params"]["max_mib"], "1", "{refusal}");
 
     let (_, refusal) = send(posted("/body", None, "{}")).await;
     assert_eq!(refusal["params"]["expected"], "application/json");

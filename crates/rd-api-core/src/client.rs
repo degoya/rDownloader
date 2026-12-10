@@ -60,7 +60,7 @@ fn header_lines(headers: &HeaderMap, name: &str) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join(", "))
 }
 
-/// The address the service's listener is bound to, attached to every request by `rd_api::serve`.
+/// The address the service's listener is bound to, attached to every request by `rd_api::serve_on`.
 ///
 /// Bound to one address of a network interface rather than to loopback or every interface, a
 /// client on this machine that connects to that address — the local control file names it —

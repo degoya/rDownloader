@@ -102,12 +102,11 @@ impl ReplayBodyKind {
 /// Why a captured request cannot be replayed.
 ///
 /// Every variant has a translated explanation in the web UI: a capture that cannot be
-/// reproduced must say why, not disappear.
+/// reproduced must say why, not disappear. Every variant also has a place in the service that
+/// produces it (RD-1560-33): a reason nothing sets is a translation nobody reads.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReplayBlockReason {
-    /// Method other than GET or POST.
-    MethodUnsupported,
     /// Decoded body above [`MAX_REPLAY_BODY_BYTES`].
     BodyTooLarge,
     /// The request carried a file part.
@@ -116,22 +115,10 @@ pub enum ReplayBlockReason {
     MultipartUnsupported,
     /// A body whose `Content-Type` is none of the reproducible ones.
     ContentTypeUnsupported,
-    /// The client could not read the body before it was streamed away.
-    StreamedBody,
-    /// A POST whose body was lost before hand-off.
-    BodyMissing,
     /// The signed URL's deadline has passed and no refresh source is available.
     Expired,
-    /// The transfer was redirected outside the approved origins.
-    OriginNotApproved,
     /// Nothing can renew this URL: no resolver claims it and re-requesting failed.
     RefreshUnavailable,
-    /// A person withdrew consent.
-    ConsentRevoked,
-    /// The server speaks an older capture contract than the client.
-    ContractDowngrade,
-    /// The endpoint ignored `Range`, so the partial cannot be continued.
-    PostResumeUnsupported,
 }
 
 /// A category of credential a replay would send. Never a value.

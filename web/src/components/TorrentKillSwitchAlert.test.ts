@@ -1,12 +1,14 @@
 /**
  * The downloads view's kill-switch warning (RD-190-22): there exactly while the kill switch holds
- * the torrents, naming the interface that went, with the way to the network status.
+ * the torrents, naming the interface that went, with the way to the network status. Asked only
+ * while the queue holds a torrent and the tab is shown (RD-1560-24).
  */
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiClientMock } from '@/test/mocks'
 
-import type { TorrentNetworkStatus } from '@/api/types'
+import type { Download, TorrentNetworkStatus } from '@/api/types'
 import downloads from '@/locales/en/downloads.json'
 import { mountComponent } from '@/test/mount'
 
@@ -18,6 +20,7 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/utils/revealAnchor', () => ({ revealAnchor: (...args: unknown[]) => reveal(...args) }))
 
 const { default: TorrentKillSwitchAlert } = await import('./TorrentKillSwitchAlert.vue')
+const { useTransfersStore } = await import('@/stores/transfers')
 
 function status(engaged: boolean): TorrentNetworkStatus {
   return {
@@ -38,13 +41,21 @@ const UAlert = {
   template: '<div v-bind="$attrs">{{ title }}{{ description }}<slot name="actions" /></div>'
 }
 
-function mount() {
-  return mountComponent(TorrentKillSwitchAlert, { messages: { downloads }, stubs: { UAlert } })
+/** Mounted over a queue that holds one row of `kind`. */
+function mount(kind = 'torrent') {
+  setActivePinia(createPinia())
+  useTransfersStore().downloads = [{ id: 'd-1', kind, state: 'paused' } as unknown as Download]
+  return mountComponent(TorrentKillSwitchAlert, { messages: { downloads }, stubs: { UAlert }, keepPinia: true })
+}
+
+function setVisibility(state: DocumentVisibilityState): void {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
 }
 
 describe('TorrentKillSwitchAlert', () => {
   afterEach(() => {
     get.mockReset()
+    setVisibility('visible')
     vi.useRealTimers()
   })
 
@@ -74,5 +85,29 @@ describe('TorrentKillSwitchAlert', () => {
 
     await vi.advanceTimersByTimeAsync(10_000)
     await vi.waitFor(() => expect(screen.queryByTestId('kill-switch-alert')).toBeNull())
+  })
+
+  it('asks nothing while the queue holds no torrent', async () => {
+    vi.useFakeTimers()
+    get.mockResolvedValue({ data: status(true) })
+    mount('http')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('asks nothing on its timer while the tab is hidden', async () => {
+    vi.useFakeTimers()
+    get.mockResolvedValue({ data: status(false) })
+    mount()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(get).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(get).toHaveBeenCalledTimes(1)
+
+    setVisibility('visible')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(get).toHaveBeenCalledTimes(2)
   })
 })

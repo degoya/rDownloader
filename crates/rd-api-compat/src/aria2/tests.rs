@@ -303,3 +303,39 @@ fn list_methods_names_what_the_dispatcher_answers() {
         assert!(METHODS.contains(&method), "{method}");
     }
 }
+
+/// A multicall of `calls` reads, the secret inside each, as AriaNg sends its poll.
+fn multicall_of(calls: usize) -> String {
+    let entries: Vec<Value> = (0..calls)
+        .map(|_| json!({ "methodName": "aria2.getGlobalStat", "params": ["token:s3cret"] }))
+        .collect();
+    json!({ "jsonrpc": "2.0", "method": "system.multicall", "id": "m", "params": [entries] })
+        .to_string()
+}
+
+#[test]
+fn a_request_counts_every_call_a_batch_or_a_multicall_carries() {
+    assert_eq!(rpc::call_count(&parsed(GET_VERSION)), 1);
+    assert_eq!(rpc::call_count(&parsed(MULTICALL_PAUSE)), 2);
+    assert_eq!(rpc::call_count(&parsed(BATCH_ADD)), 2);
+    assert_eq!(rpc::call_count(&parsed(&multicall_of(rpc::MAX_CALLS))), 100);
+    // A batch of multicalls counts what is inside them, and a bad element counts as one.
+    let batch = format!("[{},{},{{\"id\":9}}]", multicall_of(60), multicall_of(40));
+    assert_eq!(rpc::call_count(&parsed(&batch)), 101);
+}
+
+#[test]
+fn a_request_over_the_cap_is_refused_with_an_error_object_in_every_slot() {
+    let error = rpc::RpcError::too_many_calls();
+    let Request::Single(call) = parsed(&multicall_of(101)) else {
+        panic!("one call");
+    };
+    let response = rpc::refused(&Request::Single(call), &error);
+    assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+    assert_eq!(error.code, -32600);
+    assert!(error.message.contains("100"), "{}", error.message);
+    // In a batch the refusal is an answer per slot, under the slot's own id.
+    let batch = parsed(&format!("[{},{}]", multicall_of(60), multicall_of(41)));
+    let response = rpc::refused(&batch, &error);
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+}

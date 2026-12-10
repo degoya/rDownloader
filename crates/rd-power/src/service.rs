@@ -4,7 +4,7 @@
 
 use jiff::tz::TimeZone;
 use rd_core::{SignedDuration, Timestamp};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration, time::Instant};
 
 use serde::Serialize;
 use tokio::sync::RwLock;
@@ -24,9 +24,16 @@ pub struct PendingAction {
     pub cycle: u64,
 }
 
+/// How long a reading of the battery and the metered flag stays good (RD-1560-23). Asking means
+/// starting `nmcli` or `pmset`, and a pause on battery that starts half a minute late costs
+/// nothing a person notices.
+pub const STATE_REFRESH: Duration = Duration::from_secs(30);
+
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct PowerStatus {
     pub capabilities: PowerCapabilities,
+    /// The battery and metered context as last read, at most [`STATE_REFRESH`] old; both
+    /// `null` while neither pause setting is on, because nothing reads it then.
     pub state: PowerState,
     pub action: CompletionAction,
     /// Set while a power action is configured but has no local approval, so the UI can say
@@ -49,6 +56,8 @@ struct ServiceState {
     settings: PowerSettings,
     timezone: TimeZone,
     state: PowerState,
+    /// When `state` was last asked of the platform; `None` while no setting needs it.
+    probed_at: Option<Instant>,
     /// Increments whenever the queue goes from idle to busy; the action fires once per
     /// cycle, which is what makes it exactly-once across restarts and queue flicker.
     cycle: u64,
@@ -76,6 +85,7 @@ impl Default for ServiceState {
             settings: PowerSettings::default(),
             timezone: TimeZone::UTC,
             state: PowerState::default(),
+            probed_at: None,
             cycle: 0,
             completed_cycle: 0,
             busy: false,
@@ -191,10 +201,41 @@ impl PowerService {
         (state.cycle, state.completed_cycle)
     }
 
-    /// Re-reads the platform context. Cheap enough for the supervision tick.
+    /// Re-reads the platform context when a setting needs it and the last reading is older than
+    /// [`STATE_REFRESH`]; called on every supervision tick.
+    ///
+    /// The only readers are `pause_on_battery` and `pause_on_metered`, both off by default, and
+    /// asking starts `nmcli` or `pmset`: probed every five seconds regardless, that was some
+    /// 17 000 processes a day nothing depended on (RD-1560-23). The web interface shows only the
+    /// pause reason those two settings produce, not the context itself.
     pub async fn refresh_state(&self) {
-        let state = self.adapter.state().await;
-        self.state.write().await.state = state;
+        self.refresh_state_at(Instant::now()).await;
+    }
+
+    /// [`PowerService::refresh_state`] at `now`, for a test that moves the clock by hand.
+    pub async fn refresh_state_at(&self, now: Instant) {
+        {
+            let mut state = self.state.write().await;
+            if !state.settings.pause_on_battery && !state.settings.pause_on_metered {
+                // Not kept: a reading from when a setting was on would be stale by the time
+                // one is switched on again.
+                state.state = PowerState::default();
+                state.probed_at = None;
+                return;
+            }
+            let fresh = state
+                .probed_at
+                .is_some_and(|at| now.saturating_duration_since(at) < STATE_REFRESH);
+            if fresh {
+                return;
+            }
+        }
+        // Probed with the lock released, as `set_inhibited` takes an inhibition: a helper that
+        // is slow to answer must not park `status` and `hold_reason` behind it.
+        let probed = self.adapter.state().await;
+        let mut state = self.state.write().await;
+        state.state = probed;
+        state.probed_at = Some(now);
     }
 
     /// Whether the network context asks for the queue to hold, and why.

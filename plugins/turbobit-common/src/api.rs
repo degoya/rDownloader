@@ -38,9 +38,7 @@ pub fn get(brand: &Brand, path: &str, page: &str) -> HttpRequest {
 /// The operator's documented link check: `links`, URL-encoded, one link per line.
 #[must_use]
 pub fn links_check(brand: &Brand, links: &[String]) -> HttpRequest {
-    let body = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("links", &links.join("\n"))
-        .finish();
+    let body = plugin_common::encode::form([("links", links.join("\n"))]);
     with_browser_headers(
         brand,
         HttpRequest::post(brand.api_url("links/check"), body.into_bytes())

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use rand::Rng;
-use rd_core::{AccountId, ByteCount, Failure, FailureKind, LinkStatus, PluginLinkCheck};
+use rd_core::{AccountId, ByteCount, Failure, FailureKind, PluginLinkCheck};
 use rd_plugin_api::{
     AccountStatus, CheckRequest, ClientIdentity, ResolvedDownload, Resolver, ResolverHost,
     ResolverMetadata,
@@ -12,7 +12,10 @@ use rd_plugin_api::{
 use url::Url;
 use wasmtime::component::Linker;
 
-use crate::{PluginManifest, SandboxEngine, domain_allowed, runtime::PluginStoreState};
+use crate::{
+    PluginManifest, SandboxEngine, domain_allowed,
+    runtime::{PluginStoreState, client_identity},
+};
 
 wasmtime::component::bindgen!({
     path: "../rd-plugin-api/wit",
@@ -34,7 +37,8 @@ mod redaction_tests;
 
 use convert::permanent;
 pub(crate) use convert::{
-    component_failure, from_wit_download, from_wit_failure, to_wit_failure, to_wit_identity,
+    component_failure, component_failure_of, from_wit_download, from_wit_failure, to_wit_failure,
+    to_wit_identity,
 };
 pub(crate) use link::link_granted;
 
@@ -123,12 +127,7 @@ impl ComponentResolver {
         if crate::foreign_address::carries_marker(url) {
             return Ok(false);
         }
-        let identity = ClientIdentity {
-            account_id: None,
-            proxy_profile_id: None,
-            tls_revision: 0,
-        };
-        let mut store = self.store(identity, "match_url")?;
+        let mut store = self.store(client_identity(None), "match_url")?;
         let bindings = self.bindings(&mut store).await?;
         bindings
             .rdownloader_plugin_resolver()
@@ -149,9 +148,7 @@ impl ComponentResolver {
             "resolver",
             operation,
         );
-        let result = call.await;
-        self.log.finish(invocation, &result);
-        result
+        self.log.recorded(invocation, call).await
     }
 
     async fn bindings(
@@ -226,11 +223,7 @@ impl Resolver for ComponentResolver {
 /// trait method above rather than by remembering to do it in each.
 impl ComponentResolver {
     async fn check_account_inner(&self, account_id: AccountId) -> Result<AccountStatus, Failure> {
-        let identity = ClientIdentity {
-            account_id: Some(account_id),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        };
+        let identity = client_identity(Some(account_id));
         let mut store = self.store(identity, "check_account")?;
         let bindings = self.bindings(&mut store).await?;
         let result = bindings
@@ -294,11 +287,7 @@ impl ComponentResolver {
     }
 
     async fn hosters_inner(&self, account_id: AccountId) -> Result<Vec<String>, Failure> {
-        let identity = ClientIdentity {
-            account_id: Some(account_id),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        };
+        let identity = client_identity(Some(account_id));
         let mut store = self.store(identity, "hosters")?;
         let bindings = self.bindings(&mut store).await?;
         let hosters = bindings
@@ -332,33 +321,7 @@ impl ComponentResolver {
             .await
             .map_err(component_failure)?
             .map_err(from_wit_failure)?;
-        let mut checked = results
-            .into_iter()
-            .map(|result| {
-                if !requested.contains(&result.url) {
-                    return Err(Failure::coded(
-                        FailureKind::Permanent,
-                        "plugin.unexpected_url",
-                        "Plugin reported a URL that was not requested",
-                    ));
-                }
-                Ok(PluginLinkCheck {
-                    url: Url::parse(&result.url).map_err(permanent)?,
-                    status: match result.status {
-                        wit_types::LinkStatus::Online => LinkStatus::Online,
-                        wit_types::LinkStatus::Offline => LinkStatus::Offline,
-                        wit_types::LinkStatus::Unknown => LinkStatus::Unknown,
-                        wit_types::LinkStatus::Cached => LinkStatus::Cached,
-                    },
-                    file_name: result.file_name,
-                    size: result
-                        .size
-                        .map(ByteCount::new)
-                        .transpose()
-                        .map_err(permanent)?,
-                })
-            })
-            .collect::<Result<Vec<_>, Failure>>()?;
+        let mut checked = convert::from_wit_checks(results, &requested)?;
         checked.append(&mut unknown);
         Ok(checked)
     }

@@ -36,10 +36,10 @@ export const RESOURCES = {
 export const MAX_HANDOVER_BYTES = 20 * 1024 * 1024
 
 /** The fields a page sends, under their Click'n'Load names; anything else is dropped. */
-export const FIELDS = ['crypted', 'jk', 'key', 'urls', 'url', 'passwords', 'package', 'source']
+const FIELDS = ['crypted', 'jk', 'key', 'urls', 'url', 'passwords', 'package', 'source']
 
 /** Codes the service refuses a hand-over with, and the message that explains each one. */
-export const REFUSAL_MESSAGES = {
+const REFUSAL_MESSAGES = {
   'cnl.invalid_payload': 'cnlInvalidPayload',
   'cnl.jk_refused': 'cnlJkRefused',
   'cnl.no_links': 'cnlNoLinks',

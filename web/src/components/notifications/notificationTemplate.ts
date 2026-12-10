@@ -46,7 +46,7 @@ export function fillTemplate(
 }
 
 /** The placeholders the chosen events fill, in the table's order, and whether one of them arrives in bursts. */
-export interface OfferedPlaceholders {
+interface OfferedPlaceholders {
   names: string[]
   /**
    * True when a chosen event arrives in bursts (RD-1291-01): worded once per burst, its `{file}`,

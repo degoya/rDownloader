@@ -41,8 +41,10 @@ pub(crate) fn content_paths(view: &TorrentView) -> ContentPaths {
 /// [`content_paths`] of a package folder and the sole file's path inside it.
 fn paths_below(destination: &str, single_file: Option<&[String]>) -> ContentPaths {
     let folder = std::path::Path::new(destination);
+    // The engine's refusal of a file list (`rd_files::relative_path`): a path that would leave
+    // the package folder reports the folder instead.
     let content = single_file
-        .and_then(relative_path)
+        .and_then(rd_files::relative_path)
         .map_or_else(|| folder.to_path_buf(), |file| folder.join(file));
     let save = content
         .parent()
@@ -59,27 +61,6 @@ fn paths_below(destination: &str, single_file: Option<&[String]>) -> ContentPath
 pub(crate) struct ContentPaths {
     pub content_path: String,
     pub save_path: String,
-}
-
-/// Joins path components that are each one plain name, the same refusal the engine applies
-/// to a file list (`rd_torrent`'s `relative_path`); `None` for anything else, which reports the
-/// package folder rather than a path outside it.
-fn relative_path(components: &[String]) -> Option<std::path::PathBuf> {
-    if components.is_empty() {
-        return None;
-    }
-    let mut path = std::path::PathBuf::new();
-    for component in components {
-        let mut parts = std::path::Path::new(component).components();
-        if !matches!(
-            (parts.next(), parts.next()),
-            (Some(std::path::Component::Normal(_)), None)
-        ) {
-            return None;
-        }
-        path.push(component);
-    }
-    Some(path)
 }
 
 /// qBittorrent's `state` word for one of our downloads.

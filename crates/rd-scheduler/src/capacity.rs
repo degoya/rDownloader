@@ -10,7 +10,8 @@ use std::{
 };
 
 use anyhow::Result;
-use rd_core::{DownloadFile, DownloadState, StorageSettings};
+use rd_core::{DownloadFigures, DownloadFile, DownloadState, StorageSettings};
+use rd_db::dispatch_reads::PackageGate;
 use rd_files::{CapacityService, CapacityShortfall, StorageTarget};
 
 use crate::{BlockReason, SchedulerHandle};
@@ -78,14 +79,9 @@ impl SchedulerHandle {
         self.reload_capacity_config().await?;
         let capacity = self.capacity();
         for (target, path) in capacity.targets().await {
-            let free = match capacity.probe(&path).await {
-                Ok(free) => free,
-                // An unreadable path (a detached network share) is not a capacity verdict;
-                // the transfers on it fail with their own error instead.
-                Err(error) => {
-                    tracing::debug!(%error, path = %path.display(), "free space could not be probed");
-                    continue;
-                }
+            // Under a deadline (RD-1560-06): `capacity_probe.rs`.
+            let Some(free) = self.probe_free_space(&path).await else {
+                continue;
             };
             self.supervise_target(target, &path, free).await?;
         }
@@ -110,17 +106,14 @@ impl SchedulerHandle {
                 size_known: true,
             };
             if self.record_storage_block(target, path, shortfall).await? {
-                self.block_transfers_of(target).await;
+                self.block_transfers_of(target).await?;
             }
         } else if capacity.settings().await.storage_auto_resume
             && capacity.is_blocked(target).await
             && self.something_could_start(target, path, free).await?
-            && capacity.set_blocked(target, None).await
+            && self.release_storage(target).await?
         {
             tracing::info!(path = %path.display(), free, "storage root released");
-            self.requeue_capacity_blocked_of(target).await;
-            self.persist_capacity_blocks(CapacityChange::Released, target)
-                .await?;
         }
         Ok(())
     }
@@ -134,31 +127,33 @@ impl SchedulerHandle {
     /// blocked the root again on its next start, and the root swung between blocked and
     /// released with every supervision round, an event each time, while nothing downloaded.
     /// A target nothing waits on is released at its threshold, as before.
-    async fn something_could_start(
+    pub(crate) async fn something_could_start(
         &self,
         target: StorageTarget,
         path: &Path,
         free: u64,
     ) -> Result<bool> {
-        let blocked = self
-            .database
-            .downloads_blocked_by(BlockReason::Capacity.as_str())
-            .await?;
+        let blocked = self.blocked_by(BlockReason::Capacity.as_str()).await?;
         // What the block held back: the transfers it stopped, and the files the dispatch pass
         // leaves waiting while the root is blocked.
         let waiting = self
-            .downloads_of(target, |file| {
-                blocked.contains(&file.id)
-                    || matches!(file.state, DownloadState::Queued | DownloadState::RetryWait)
-            })
-            .await;
+            .downloads_of(
+                target,
+                &[
+                    DownloadState::Blocked,
+                    DownloadState::Queued,
+                    DownloadState::RetryWait,
+                ],
+                |file| file.state != DownloadState::Blocked || blocked.contains(&file.id),
+            )
+            .await?;
         if waiting.is_empty() {
             return Ok(true);
         }
         let capacity = self.capacity();
         for file in &waiting {
             if capacity
-                .evaluate(path, free, remaining_bytes(file))
+                .evaluate(path, free, remaining_of(file))
                 .await
                 .is_ok()
             {
@@ -204,10 +199,25 @@ impl SchedulerHandle {
 
     /// Explicitly releases a blocked target; used when automatic resume is switched off.
     pub async fn resume_storage(&self, target: StorageTarget) -> Result<bool> {
+        if !self.config.capacity.is_blocked(target).await {
+            return Ok(false);
+        }
+        self.release_storage(target).await
+    }
+
+    /// Requeues what the block of `target` held back, then lifts it and writes that down;
+    /// `true` when this call released it.
+    ///
+    /// In this order (RD-1560-06): released first, a failed read left the requeue with nothing
+    /// to do and "released" persisted, so no later round looked at the rows again and they
+    /// stayed `Blocked`. Now the read's error leaves the target blocked and the next round tries
+    /// again. Rows requeued before the release wait in `Queued`: the dispatch pass starts nothing
+    /// on a blocked target, and the release check counts them as waiting.
+    async fn release_storage(&self, target: StorageTarget) -> Result<bool> {
+        self.requeue_capacity_blocked_of(target).await?;
         if !self.config.capacity.set_blocked(target, None).await {
             return Ok(false);
         }
-        self.requeue_capacity_blocked_of(target).await;
         self.persist_capacity_blocks(CapacityChange::Released, target)
             .await?;
         Ok(true)
@@ -280,20 +290,20 @@ impl SchedulerHandle {
     /// whose ETag changed mid-flight lands, and restarting that one writes a different file's
     /// bytes over confirmed ones. Free disk space says nothing about either that or a kind the
     /// operator switched off.
-    async fn requeue_capacity_blocked_of(&self, target: StorageTarget) {
-        let Ok(blocked) = self
-            .database
-            .downloads_blocked_by(BlockReason::Capacity.as_str())
-            .await
-        else {
-            return;
-        };
+    ///
+    /// A failed read is an error, not an empty list (RD-1560-06): the caller keeps the target
+    /// blocked. A row whose own requeue fails is logged and left; it must not hold the root.
+    async fn requeue_capacity_blocked_of(&self, target: StorageTarget) -> Result<()> {
+        #[cfg(test)]
+        self.capacity_probes.seam.release_read()?;
+        let blocked = self.blocked_by(BlockReason::Capacity.as_str()).await?;
         self.for_each_download_of(
             target,
+            &[DownloadState::Blocked],
             |file| blocked.contains(&file.id),
             |scheduler, id| Box::pin(async move { scheduler.resume(id).await }),
         )
-        .await;
+        .await
     }
 
     /// Blocks the running transfers of a target that just ran out of space.
@@ -301,26 +311,29 @@ impl SchedulerHandle {
     /// Blocked rather than paused: the partial files are kept either way, but only a block
     /// records why the transfer stopped, and only a recorded reason lets the release restart
     /// these and not somebody else's. Cancelling would throw away work the user can finish.
-    async fn block_transfers_of(&self, target: StorageTarget) {
+    async fn block_transfers_of(&self, target: StorageTarget) -> Result<()> {
         self.for_each_download_of(
             target,
-            |file| {
-                matches!(
-                    file.state,
-                    DownloadState::Downloading | DownloadState::Resolving
-                )
-            },
+            &[DownloadState::Downloading, DownloadState::Resolving],
+            |_| true,
             |scheduler, id| {
                 Box::pin(async move { scheduler.block(id, BlockReason::Capacity).await })
             },
         )
-        .await;
+        .await
     }
 
-    /// Applies `action` to every download of `target` that `matches` selects.
-    async fn for_each_download_of<P, F>(&self, target: StorageTarget, matches: P, action: F)
+    /// Applies `action` to every download of `target` in `states` that `matches` selects; a
+    /// failed read is the error, a failed action is logged and the next download is taken.
+    async fn for_each_download_of<P, F>(
+        &self,
+        target: StorageTarget,
+        states: &[DownloadState],
+        matches: P,
+        action: F,
+    ) -> Result<()>
     where
-        P: Fn(&DownloadFile) -> bool,
+        P: Fn(&DownloadFigures) -> bool,
         F: for<'a> Fn(
             &'a SchedulerHandle,
             rd_core::DownloadId,
@@ -328,50 +341,54 @@ impl SchedulerHandle {
             Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>,
         >,
     {
-        for file in self.downloads_of(target, matches).await {
+        for file in self.downloads_of(target, states, matches).await? {
             if let Err(error) = action(self, file.id).await {
                 tracing::warn!(download_id = %file.id, %error, "capacity action failed");
             }
         }
+        Ok(())
     }
 
-    /// The downloads of `target` that `matches` selects.
-    async fn downloads_of<P>(&self, target: StorageTarget, matches: P) -> Vec<DownloadFile>
+    /// The downloads of `target` in `states` that `matches` selects, state and bytes. A failed
+    /// read is an error, never an empty list that reads as "nothing there" (RD-1560-06).
+    ///
+    /// Two queries however many packages and files there are (RD-1560-20): the destinations,
+    /// mapped onto the roots here, and the files of the ones on `target`, joined over the
+    /// destination. It used to read every package whole and then each package's files, every
+    /// two seconds while a root was blocked.
+    async fn downloads_of<P>(
+        &self,
+        target: StorageTarget,
+        states: &[DownloadState],
+        matches: P,
+    ) -> Result<Vec<DownloadFigures>>
     where
-        P: Fn(&DownloadFile) -> bool,
+        P: Fn(&DownloadFigures) -> bool,
     {
-        let Ok(destinations) = self.package_destinations().await else {
-            return Vec::new();
-        };
-        let mut selected = Vec::new();
-        // Package by package: only the packages on `target` have their files read.
-        for (package_id, destination) in destinations {
-            if self.config.capacity.target_for(&destination).await != target {
-                continue;
-            }
-            match self.database.downloads_for_package(package_id).await {
-                Ok(files) => selected.extend(files.into_iter().filter(&matches)),
-                Err(error) => {
-                    tracing::warn!(%package_id, %error, "a package's downloads were not read");
-                }
+        let mut on_target = Vec::new();
+        for destination in self.package_destination_list().await? {
+            if self
+                .config
+                .capacity
+                .target_for(Path::new(&destination))
+                .await
+                == target
+            {
+                on_target.push(destination);
             }
         }
-        selected
-    }
-
-    /// Destination directory of every package, for mapping downloads onto storage targets.
-    pub(crate) async fn package_destinations(
-        &self,
-    ) -> Result<HashMap<rd_core::PackageId, PathBuf>> {
-        Ok(destinations_of(&self.database.list_packages().await?))
+        if on_target.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut files = self.figures_at(&on_target, states).await?;
+        files.retain(matches);
+        Ok(files)
     }
 }
 
 /// The destination directory of each package that has one; the dispatch pass reads the
-/// packages once for this and for their "not before" (RD-1240-14).
-pub(crate) fn destinations_of(
-    packages: &[rd_core::DownloadPackage],
-) -> HashMap<rd_core::PackageId, PathBuf> {
+/// packages' gates once for this and for their "not before" (RD-1240-14).
+pub(crate) fn destinations_of(packages: &[PackageGate]) -> HashMap<rd_core::PackageId, PathBuf> {
     packages
         .iter()
         .filter(|package| !package.destination.is_empty())
@@ -382,8 +399,14 @@ pub(crate) fn destinations_of(
 /// The bytes a download still has to write, `None` while its size is unknown: the size the
 /// start check is asked with.
 pub(crate) fn remaining_bytes(file: &DownloadFile) -> Option<u64> {
-    file.total_bytes
-        .map(|total| total.get().saturating_sub(file.committed_bytes.get()))
+    remaining_of(&DownloadFigures::from(file))
+}
+
+/// [`remaining_bytes`] from a row's figures.
+fn remaining_of(figures: &DownloadFigures) -> Option<u64> {
+    figures
+        .total_bytes
+        .map(|total| total.get().saturating_sub(figures.committed_bytes.get()))
 }
 
 /// Which transition a `storage.capacity` event announces.

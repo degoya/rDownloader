@@ -373,3 +373,29 @@ async fn reports_byte_progress_while_hashing() {
     assert_eq!(samples.first(), Some(&0));
     assert_eq!(samples.last(), Some(&100));
 }
+
+/// RD-1560-18: the index comes with the release. One of 64 MiB is refused by its size, before
+/// a byte of it is read - it used to be read whole first. Sparse, so the test writes nothing.
+#[tokio::test]
+async fn an_oversized_sfv_index_is_refused_without_being_read() {
+    let temp = seed_sfv_package(&[("payload.bin", b"safe")], "");
+    let index = std::fs::OpenOptions::new()
+        .write(true)
+        .open(temp.path().join("release.sfv"))
+        .expect("open SFV");
+    index.set_len(64 * 1024 * 1024).expect("grow SFV");
+    drop(index);
+    const { assert!(64 * 1024 * 1024 > crate::sfv::MAX_SFV_BYTES) };
+
+    let refused = crate::verify_sfv(
+        temp.path().join("release.sfv"),
+        temp.path().to_owned(),
+        None,
+    )
+    .await
+    .expect_err("an oversized index is refused");
+    assert!(
+        format!("{refused:#}").contains("more than the"),
+        "{refused:#}"
+    );
+}

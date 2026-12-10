@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.26
+
+Links are read without a general address parser now, which makes the plugin smaller. A link carrying a user name or a backslash is no longer sent to the service.
+
 ## 0.7.25
 
 Maintenance release: internal changes only, no change in behaviour.

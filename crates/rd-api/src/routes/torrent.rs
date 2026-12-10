@@ -6,14 +6,17 @@ use axum::{
 };
 use utoipa::OpenApi;
 
-use crate::{AppState, torrent_control, torrent_handlers, torrent_import, torrent_trackers};
+use crate::{
+    AppState, container_upload::upload_limit, torrent_control, torrent_handlers, torrent_import,
+    torrent_trackers,
+};
 
 /// Session-authenticated routes of this area.
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/api/v1/torrents/import",
-            post(torrent_import::import_torrent),
+            post(torrent_import::import_torrent).layer(upload_limit()),
         )
         .route(
             "/api/v1/torrents/capabilities",

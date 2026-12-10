@@ -21,7 +21,8 @@
 #
 # --release-workflows (RD-1270-10) dispatches beside ci.yml the release workflows
 # (RD_PUBLIC_CI_RELEASE_WORKFLOWS: e2e, recovery, self-update, installers, each with its defaults)
-# that no green covers, waits for them with it and records their greens per file name and tree:
+# that no green covers — after ci.yml's platform jobs have their runners (RD-1560-30,
+# RD_PUBLIC_CI_HEAD_START) — waits for them with it and records their greens per file name and tree:
 # `integrate.sh --public-ci` passes it, so the release candidate finds them on record and runs
 # only what is left. A red job or run ends the wait at once, naming it.
 #
@@ -54,7 +55,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --platforms) platforms="${2:?--platforms needs a list}"; shift 2 ;;
         --release-workflows) release_workflows=1; shift ;;
-        -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; usage ;;
         *) [[ -z "$branch" ]] || usage; branch="$1"; shift ;;
     esac
@@ -114,6 +115,8 @@ if [[ ${#RD_PUBLIC_CI_MISSING[@]} -gt 0 ]]; then
 fi
 if [[ -n "$platforms_json" ]]; then
     rd_public_ci_dispatch "$public_branch" "$platforms_json" "$(rd_public_ci_once_jobs "$ROOT" "$tree")"
+    # ci.yml first, its platform jobs on their runners, then the release workflows (RD-1560-30).
+    [[ ${#workflows[@]} -eq 0 ]] || rd_public_ci_head_start "$public_branch" "$sha" "$RD_PUBLIC_CI_AFTER"
 fi
 for workflow in ${workflows[@]+"${workflows[@]}"}; do
     rd_public_ci_dispatch_workflow "$public_branch" "$workflow"

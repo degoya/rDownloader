@@ -151,7 +151,7 @@ skip = [
   { crate = "spin:0.9", reason = "flume 0.12 (sqlx-sqlite), multer 3 (axum), lazy_static 1.5" },
 
   # hashbrown: every line has its own holder.
-  { crate = "hashbrown:0.14", reason = "dashmap 6 (governor, boa_engine, russh-sftp)" },
+  { crate = "hashbrown:0.14", reason = "dashmap 6 (governor, librqbit, russh-sftp)" },
   { crate = "hashbrown:0.15", reason = "petgraph 0.8 via tree_magic_mini, wl-clipboard-rs (arboard)" },
   { crate = "foldhash:0.1", reason = "hashbrown 0.15 via petgraph 0.8 (arboard)" },
   { crate = "hashbrown:0.16", reason = "gimli 0.33 (wasmtime), sqlx-core and hashlink 0.11 (sqlx), governor 0.10" },

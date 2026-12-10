@@ -16,6 +16,7 @@ mod database_growth;
 mod download_history;
 mod download_sources;
 mod event_retention;
+mod fixtures;
 mod full_backup;
 mod indexers;
 mod log_store;

@@ -10,70 +10,11 @@ use crate::{AppState, dto::DownloadBulkAction};
 
 mod adding;
 mod priorities;
+mod views;
 
 pub(crate) use adding::*;
 pub(crate) use priorities::*;
-
-/// Collects every torrent package with its job row and real info hash.
-///
-/// Three reads and one pass (audit 1.9.1, API-03): the job states and the packages are keyed
-/// once, so a list of `n` downloads costs `n` lookups rather than `n` scans of both tables.
-///
-/// A store that cannot be read answers `503` rather than an empty list. An empty list is a
-/// statement -- "you have no torrents" -- and Sonarr and Radarr act on it, marking every one
-/// they are waiting for as gone.
-async fn views(state: &AppState) -> Result<Vec<map::TorrentView>, Box<Response>> {
-    let read = async {
-        anyhow::Ok((
-            state.database.list_packages().await?,
-            state.database.list_downloads().await?,
-            state.database.all_download_torrent_states().await?,
-            state.database.list_categories().await?,
-        ))
-    };
-    let (packages, downloads, torrent_states, categories) =
-        read.await.map_err(|error| Box::new(unavailable(&error)))?;
-    // The hash and, for a torrent of one file, that file's path inside the package folder.
-    type Known = (String, Option<Vec<String>>);
-    let known: std::collections::HashMap<rd_core::DownloadId, Known> = torrent_states
-        .into_iter()
-        .filter_map(|(id, job)| {
-            let metadata = job.metadata?;
-            let single_file = match metadata.files.as_slice() {
-                [file] => Some(file.path.clone()),
-                _ => None,
-            };
-            Some((id, (map::normalize_hash(&metadata.info_hash), single_file)))
-        })
-        .collect();
-    let packages: std::collections::HashMap<rd_core::PackageId, rd_core::DownloadPackage> =
-        packages
-            .into_iter()
-            .map(|package| (package.id, package))
-            .collect();
-    Ok(downloads
-        .into_iter()
-        .filter_map(|download| {
-            let (hash, single_file) = known
-                .get(&download.id)
-                .cloned()
-                .or_else(|| Some((map::hash_from_magnet(&download.source)?, None)))?;
-            let package = packages.get(&download.package_id)?.clone();
-            let category = categories
-                .iter()
-                .find(|category| Some(category.id) == package.category_id)
-                .map(|category| category.name.clone())
-                .unwrap_or_default();
-            Some(map::TorrentView {
-                package,
-                download,
-                hash,
-                category,
-                single_file,
-            })
-        })
-        .collect())
-}
+use views::{Wanted, views, wanted};
 
 /// Form fields of a `POST`, which is where qBittorrent clients put their parameters.
 ///
@@ -86,34 +27,11 @@ pub(crate) fn form(body: &str) -> std::collections::HashMap<String, String> {
         .collect()
 }
 
-/// The hashes named by a request, normalised. `all` means every torrent.
-fn requested(
-    query: &TorrentQuery,
-    form: &std::collections::HashMap<String, String>,
-    views: &[map::TorrentView],
-) -> Vec<String> {
-    let raw = query
-        .hashes
-        .as_deref()
-        .or(query.hash.as_deref())
-        .or_else(|| form.get("hashes").map(String::as_str))
-        .or_else(|| form.get("hash").map(String::as_str))
-        .unwrap_or_default();
-    if raw.trim().eq_ignore_ascii_case("all") {
-        return views.iter().map(|view| view.hash.clone()).collect();
-    }
-    raw.split('|')
-        .flat_map(|part| part.split(','))
-        .map(map::normalize_hash)
-        .filter(|hash| !hash.is_empty())
-        .collect()
-}
-
 pub(crate) async fn info(
     State(state): State<AppState>,
     Query(query): Query<TorrentQuery>,
 ) -> Response {
-    let views = match views(&state).await {
+    let views = match views(&state, &Wanted::All).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
@@ -203,12 +121,11 @@ pub(crate) async fn properties(
     State(state): State<AppState>,
     Query(query): Query<TorrentQuery>,
 ) -> Response {
-    let views = match views(&state).await {
+    let views = match views(&state, &wanted(&query, &form(""))).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
-    let hashes = requested(&query, &form(""), &views);
-    let Some(view) = views.iter().find(|view| hashes.contains(&view.hash)) else {
+    let Some(view) = views.first() else {
         return not_found();
     };
     let total = view.download.total_bytes.map_or(0, rd_core::ByteCount::get);
@@ -238,12 +155,11 @@ pub(crate) async fn files(
     State(state): State<AppState>,
     Query(query): Query<TorrentQuery>,
 ) -> Response {
-    let views = match views(&state).await {
+    let views = match views(&state, &wanted(&query, &form(""))).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
-    let hashes = requested(&query, &form(""), &views);
-    let Some(view) = views.iter().find(|view| hashes.contains(&view.hash)) else {
+    let Some(view) = views.first() else {
         return not_found();
     };
     let job = match state
@@ -345,16 +261,11 @@ async fn act(
     body: &str,
     action: DownloadBulkAction,
 ) -> Response {
-    let views = match views(state).await {
+    let views = match views(state, &wanted(query, &form(body))).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
-    let hashes = requested(query, &form(body), &views);
-    let targets: Vec<rd_core::DownloadId> = views
-        .iter()
-        .filter(|view| hashes.contains(&view.hash))
-        .map(|view| view.download.id)
-        .collect();
+    let targets: Vec<rd_core::DownloadId> = views.iter().map(|view| view.download.id).collect();
     if targets.is_empty() {
         return ok();
     }
@@ -402,16 +313,11 @@ pub(crate) async fn delete(
     Query(query): Query<TorrentQuery>,
     body: String,
 ) -> Response {
-    let views = match views(&state).await {
+    let views = match views(&state, &wanted(&query, &form(&body))).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
-    let hashes = requested(&query, &form(&body), &views);
-    let ids: Vec<rd_core::PackageId> = views
-        .iter()
-        .filter(|view| hashes.contains(&view.hash))
-        .map(|view| view.package.id)
-        .collect();
+    let ids: Vec<rd_core::PackageId> = views.iter().map(|view| view.package.id).collect();
     if ids.is_empty() {
         return ok();
     }

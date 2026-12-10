@@ -110,7 +110,11 @@ async fn confirm_password(
 }
 
 /// One refused change, recorded by the stage that refused it and never by what was typed.
-async fn note_refusal(
+///
+/// `stage` names what refused -- "password", "current_password", "locked_out" -- never the
+/// value that was wrong: an audit log of refused changes that quoted the attempts would be a
+/// dictionary of near-miss passwords. Shared with the password change (RD-1560-26).
+pub async fn note_refusal(
     state: &AppState,
     audit: &AuditContext,
     client: std::net::IpAddr,

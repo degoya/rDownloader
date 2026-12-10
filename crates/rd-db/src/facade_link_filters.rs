@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use crate::{
     Database, LinkFilterOutcome, NewLinkFilterRule,
-    commands::{CollectorCommand, ConfigCommand},
+    commands::{CollectorCheckCommand, CollectorOrderCommand, ConfigCommand},
     link_filter_store, writer,
 };
 
@@ -62,12 +62,13 @@ impl Database {
 
     /// Decides every open LinkGrabber link anew by the rules; nothing in the downloads changes.
     pub async fn apply_link_filters(&self) -> Result<LinkFilterOutcome> {
-        let (outcome, orphaned) =
-            writer::request(&self.writer, |reply| CollectorCommand::ApplyLinkFilters {
+        let (outcome, orphaned) = writer::request(&self.writer, |reply| {
+            CollectorOrderCommand::ApplyLinkFilters {
                 dry_run: false,
                 reply,
-            })
-            .await?;
+            }
+        })
+        .await?;
         self.forget_secrets(orphaned).await;
         // A route or a delete may have emptied a package, and its password goes with it
         // (RD-190-04).
@@ -80,12 +81,13 @@ impl Database {
     /// What [`Self::apply_link_filters`] would change now, written nowhere (RD-1310-01): the
     /// count the interface asks with before a deleting rule deletes.
     pub async fn preview_link_filters(&self) -> Result<LinkFilterOutcome> {
-        let (outcome, _) =
-            writer::request(&self.writer, |reply| CollectorCommand::ApplyLinkFilters {
+        let (outcome, _) = writer::request(&self.writer, |reply| {
+            CollectorOrderCommand::ApplyLinkFilters {
                 dry_run: true,
                 reply,
-            })
-            .await?;
+            }
+        })
+        .await?;
         Ok(outcome)
     }
 
@@ -101,7 +103,7 @@ impl Database {
         cached_by: Option<String>,
     ) -> Result<()> {
         let filtered = writer::request(&self.writer, |reply| {
-            CollectorCommand::RecordCandidateCheck {
+            CollectorCheckCommand::RecordCandidateCheck {
                 id,
                 result,
                 error,
@@ -121,7 +123,7 @@ impl Database {
     /// Shows links a rule hid, until the rules are applied again; answers how many were hidden.
     pub async fn show_filtered_candidates(&self, ids: Vec<rd_core::CandidateId>) -> Result<u64> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::ShowFilteredCandidates { ids, reply }
+            CollectorOrderCommand::ShowFilteredCandidates { ids, reply }
         })
         .await
     }

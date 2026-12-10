@@ -20,6 +20,7 @@
 use rd_core::{AccountId, Failure, FailureKind};
 use rd_plugin_api::{ClientIdentity, DerivationStep};
 use secrecy::ExposeSecret;
+use zeroize::Zeroizing;
 
 use super::{
     expand::{account_missing, reference_active_for_account, secret_target_not_allowed},
@@ -78,7 +79,8 @@ impl NativeHost {
                     .get(&stored)
                     .await
                     .map_err(super::vault_failure)?;
-                keyderive::run(secret.expose_secret().as_bytes(), steps)
+                let secret = Zeroizing::new(secret.expose_secret().as_bytes().to_vec());
+                keyderive::run_blocking(secret, steps.to_vec()).await
             }
             SecretOrigin::SignIn => {
                 // `key_ref`, never `access_ref`: the token beside it is a bearer credential
@@ -96,7 +98,7 @@ impl NativeHost {
                     .await
                     .map_err(super::vault_failure)?;
                 let key = session::decode_key(text.expose_secret())?;
-                keyderive::run(&key, steps)
+                keyderive::run_blocking(key, steps.to_vec()).await
             }
         }
     }

@@ -7,10 +7,10 @@ use serde::Serialize;
 
 use super::{
     RdMcpServer,
-    error::{McpToolResult, api_error, json_result, parse_id, parse_ids, respond},
+    error::{McpToolResult, api_error, parse_id, parse_ids, respond},
     params::{
         CandidateItem, CheckLinksParams, CollectLinksParams, CollectorPackageItem,
-        EnqueueCollectorParams, ListCollectorParams, PackageItem, paginate,
+        EnqueueCollectorParams, ListCollectorParams, PackageItem, page_rows, paged, paginate,
     },
 };
 use crate::{ApiError, dto::CollectorIntakeRequest};
@@ -32,7 +32,17 @@ struct CheckLinksResult {
 #[derive(Serialize)]
 struct EnqueueCollectorResult {
     enqueued: Vec<PackageItem>,
-    errors: Vec<String>,
+    /// Files enqueued without a provider account (a free or direct download attempt).
+    free_download_files: u32,
+    errors: Vec<EnqueueError>,
+}
+
+/// One package that was not enqueued while others were.
+#[derive(Serialize)]
+struct EnqueueError {
+    package_id: String,
+    error: String,
+    code: String,
 }
 
 fn group_packages(
@@ -104,6 +114,8 @@ impl RdMcpServer {
             let target_ids: Vec<rd_core::CandidateId> =
                 match (&params.candidate_ids, &params.batch_id) {
                     (Some(ids), _) if !ids.is_empty() => {
+                        // As many as `POST /collector/candidates/check` takes (RD-1560-09).
+                        rd_api_core::list_bounds::validate_bulk(ids.len())?;
                         let ids = parse_ids(ids)?;
                         self.state.intake.link_check.check(ids.clone()).await;
                         ids
@@ -113,10 +125,9 @@ impl RdMcpServer {
                         self.state.intake.link_check.check_batch(batch_id).await;
                         self.state
                             .database
-                            .list_candidates()
+                            .batch_candidates(batch_id)
                             .await?
                             .into_iter()
-                            .filter(|candidate| candidate.batch_id == batch_id)
                             .map(|candidate| candidate.id)
                             .collect()
                     }
@@ -129,14 +140,9 @@ impl RdMcpServer {
                 };
             let deadline = tokio::time::Instant::now() + wait;
             loop {
-                let candidates: Vec<rd_core::LinkCandidate> = self
-                    .state
-                    .database
-                    .list_candidates()
-                    .await?
-                    .into_iter()
-                    .filter(|candidate| target_ids.contains(&candidate.id))
-                    .collect();
+                // Only these links, every half second: the whole LinkGrabber was read here
+                // before, up to sixty times a call (RD-1560-15).
+                let candidates = self.state.database.candidates_by_ids(&target_ids).await?;
                 let settled = candidates
                     .iter()
                     .all(|candidate| is_settled(candidate.state) && candidate.checked_at.is_some());
@@ -170,13 +176,27 @@ impl RdMcpServer {
             Err(error) => return Ok(api_error(error)),
         };
         let result = async {
-            let mut packages = self.state.database.list_collector_packages().await?;
-            if let Some(batch_id) = batch_id {
-                packages.retain(|package| package.batch_id == batch_id);
-            }
-            let candidates = self.state.database.list_candidates().await?;
-            let page = paginate(packages, params.limit, params.offset, |package| package);
-            Ok(super::params::PagedList {
+            let page = match batch_id {
+                // The whole list is cut in the database, as the route cuts it (RD-1560-15).
+                None => {
+                    let (offset, limit) = page_rows(params.limit, params.offset);
+                    let (packages, total) = self
+                        .state
+                        .database
+                        .collector_packages_page(offset, Some(limit))
+                        .await?;
+                    paged(packages, total, offset, |package| package)
+                }
+                Some(batch_id) => {
+                    let mut packages = self.state.database.list_collector_packages().await?;
+                    packages.retain(|package| package.batch_id == batch_id);
+                    paginate(packages, params.limit, params.offset, |package| package)
+                }
+            };
+            // The links of this page's packages and no others.
+            let ids: Vec<_> = page.items.iter().map(|package| package.id).collect();
+            let candidates = self.state.database.candidates_of_packages(&ids).await?;
+            Ok::<_, ApiError>(super::params::PagedList {
                 items: group_packages(page.items, candidates),
                 total: page.total,
                 truncated: page.truncated,
@@ -187,37 +207,38 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Move collector packages into the download list and start them (or create them paused). Returns the created download packages."
+        description = "Move collector packages into the download list and start them (or create them paused). Answers enqueued (the created download packages), free_download_files (files queued without a provider account, a free or direct attempt) and errors (package_id, error and stable code of each package that failed while others went in). When none could be enqueued the call fails with the first package's own code, as POST /api/v1/collector/packages/enqueue does."
     )]
     pub async fn enqueue_collector(
         &self,
         Parameters(params): Parameters<EnqueueCollectorParams>,
     ) -> McpToolResult {
-        let ids: Vec<rd_core::CollectorPackageId> = match parse_ids(&params.package_ids) {
-            Ok(ids) => ids,
-            Err(error) => return Ok(api_error(error)),
-        };
-        if let Err(error) = rd_api_core::list_bounds::validate_bulk(ids.len()) {
-            return Ok(api_error(error));
+        let result = async {
+            let ids: Vec<rd_core::CollectorPackageId> = parse_ids(&params.package_ids)?;
+            // The route's loop, not a copy of it: the same count of free files, and when nothing
+            // was enqueued the first package's own error rather than a generic one (RD-1560-15).
+            let outcome = crate::collector_handlers::enqueue_packages_inner(
+                &self.state,
+                ids,
+                params.start_paused.unwrap_or(false),
+                None,
+            )
+            .await?;
+            Ok::<_, ApiError>(EnqueueCollectorResult {
+                enqueued: outcome.created.into_iter().map(PackageItem::from).collect(),
+                free_download_files: outcome.free_download_files,
+                errors: outcome
+                    .failures
+                    .into_iter()
+                    .map(|(id, error)| EnqueueError {
+                        package_id: id.to_string(),
+                        error: error.message().to_owned(),
+                        code: error.code().to_owned(),
+                    })
+                    .collect(),
+            })
         }
-        let start_paused = params.start_paused.unwrap_or(false);
-        let mut enqueued = Vec::new();
-        let mut errors = Vec::new();
-        for id in ids {
-            match crate::collector_enqueue::enqueue_package(&self.state, id, start_paused, None)
-                .await
-            {
-                Ok(outcome) => enqueued.push(PackageItem::from(outcome.package)),
-                Err(error) => errors.push(format!("{id}: {}", error.message())),
-            }
-        }
-        if enqueued.is_empty() && !errors.is_empty() {
-            let reason = errors.join("; ");
-            return Ok(api_error(
-                ApiError::conflict("collector.enqueue_failed", reason.clone())
-                    .with_param("reason", reason),
-            ));
-        }
-        json_result(&EnqueueCollectorResult { enqueued, errors })
+        .await;
+        respond(result)
     }
 }

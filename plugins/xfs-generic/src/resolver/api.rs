@@ -18,7 +18,7 @@ pub(crate) use xfs_common::glue::coded;
 /// The host list is consulted exactly, never by suffix. A suffix rule would claim
 /// `xfs.example.org.attacker.test` and, worse, would make `matches()` answer yes for hosts the
 /// sandbox never granted — which is the over-claiming the conformance check exists to catch.
-pub(crate) fn file_code(url: &url::Url) -> Option<&str> {
+pub(crate) fn file_code<'a>(url: &plugin_common::address::Parts<'a>) -> Option<&'a str> {
     xfs_common::api::file_code(url, crate::HOSTERS)
 }
 
@@ -34,6 +34,6 @@ pub(crate) const FREE: xfs_common::free::FreeWords = xfs_common::free::FreeWords
     free_limit_reached: (messages::FREE_LIMIT_REACHED, messages::free_limit_reached),
 };
 
-pub(crate) fn invalid_url(error: &url::ParseError) -> Failure {
+pub(crate) fn invalid_url(error: &plugin_common::address::NotAnAddress) -> Failure {
     plugin_common::failure::invalid_url(messages::INVALID_URL, error).into()
 }

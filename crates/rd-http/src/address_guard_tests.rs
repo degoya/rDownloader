@@ -8,18 +8,14 @@ use std::{
     },
 };
 
+use rd_testkit::url;
 use reqwest::dns::Resolve as _;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
 };
-use url::Url;
 
 use super::*;
-
-fn url(text: &str) -> Url {
-    Url::parse(text).expect("url")
-}
 
 fn ip(text: &str) -> IpAddr {
     text.parse().expect("address")

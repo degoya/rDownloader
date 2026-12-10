@@ -61,7 +61,21 @@ pub(crate) async fn add(
     if files.is_empty() && urls.is_empty() {
         return failure();
     }
-    let category_id = resolve_category(&state, category.as_deref()).await;
+    // Every link is checked before the first file is queued (RD-1560-14): refused half-way, the
+    // files would be queued already, and the client's retry would queue them a second time.
+    let Some(magnets) = urls
+        .iter()
+        .map(String::as_str)
+        .map(magnet)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return failure();
+    };
+    let Ok(category_id) =
+        crate::category::resolve_category(&state, category.as_deref(), "qBittorrent").await
+    else {
+        return failure();
+    };
     for content in &files {
         if add_file(&state, content, category_id, paused)
             .await
@@ -70,8 +84,11 @@ pub(crate) async fn add(
             return failure();
         }
     }
-    for url in &urls {
-        if add_url(&state, url, category_id).await.is_err() {
+    for magnet in magnets {
+        if add_magnet(&state, magnet, category_id, paused)
+            .await
+            .is_err()
+        {
             return failure();
         }
     }
@@ -141,55 +158,40 @@ pub(super) async fn add_file(
     Ok(())
 }
 
-pub(super) async fn add_url(
+/// `url` as a magnet, or `None` for anything else.
+///
+/// Only magnets: an `http(s)` entry here would ask the service to fetch a URL chosen by the
+/// caller, which is the same refusal the SABnzbd adapter makes for `addurl`.
+fn magnet(url: &str) -> Option<url::Url> {
+    url::Url::parse(url)
+        .ok()
+        .filter(|parsed| parsed.scheme() == "magnet")
+}
+
+/// Queues one magnet, paused when the client asked for it (`paused` or `stopped`), as a file
+/// is (RD-1560-14).
+async fn add_magnet(
     state: &AppState,
-    url: &str,
+    magnet: url::Url,
     category_id: Option<rd_core::CategoryId>,
+    paused: bool,
 ) -> anyhow::Result<()> {
-    let parsed = url::Url::parse(url)?;
-    // Only magnets: an `http(s)` entry here would ask the service to fetch a URL chosen by
-    // the caller, which is the same refusal the SABnzbd adapter makes for `addurl`.
-    anyhow::ensure!(
-        parsed.scheme() == "magnet",
-        "only magnet links are accepted"
-    );
-    let name = crate::torrent_intake::magnet_name(&parsed);
+    let name = crate::torrent_intake::magnet_name(&magnet);
     crate::torrent_intake::enqueue_torrent_with(
         &state.database,
         &state.scheduler,
-        parsed,
-        name,
-        None,
-        category_id,
-        rd_core::DownloadPriority::Normal,
+        crate::torrent_intake::TorrentEntry {
+            source: magnet,
+            name: crate::torrent_intake::TorrentName::Derived(name),
+            size: None,
+            category_id,
+            priority: rd_core::DownloadPriority::Normal,
+            start_paused: paused,
+        },
     )
     .await
     .map_err(|error| anyhow::anyhow!("{}", error.message()))?;
     Ok(())
-}
-
-pub(super) async fn resolve_category(
-    state: &AppState,
-    name: Option<&str>,
-) -> Option<rd_core::CategoryId> {
-    let name = name.map(str::trim).filter(|name| !name.is_empty())?;
-    let categories = match state.database.list_categories().await {
-        Ok(categories) => categories,
-        Err(error) => {
-            // Queued without a category rather than refused; said, so a torrent that lands in
-            // the wrong folder is explained (audit 1.9.1, API-13).
-            tracing::warn!(
-                error = %format!("{error:#}"),
-                category = name,
-                "the qBittorrent adapter could not read the categories"
-            );
-            return None;
-        }
-    };
-    categories
-        .into_iter()
-        .find(|category| category.name.eq_ignore_ascii_case(name))
-        .map(|category| category.id)
 }
 
 /// qBittorrent's failure body for `torrents/add`.

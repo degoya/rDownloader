@@ -10,9 +10,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Settings } from '@/api/types'
-import SectionHeader from '@/components/SectionHeader.vue'
 import NumberWithUnit from '@/components/NumberWithUnit.vue'
 import SettingsAccountTrafficCard from '@/components/settings/SettingsAccountTrafficCard.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 import { WHOLE } from '@/utils/numberInput'
 
 const settings = defineModel<Settings>({ required: true })
@@ -27,15 +27,7 @@ const sequentialPackages = computed({
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header>
-      <SectionHeader
-        :eyebrow="t('settings.headers.general.eyebrow')"
-        :title="t('settings.headers.general.title')"
-        :description="t('settings.headers.general.description')"
-        level="page"
-      />
-    </header>
+  <SettingsPage section="general">
     <UCard as="section" :ui="{ body: 'grid gap-4' }">
       <UFormField data-settings-anchor="general.active_files" :label="t('settings.active_files.label')" :description="t('settings.active_files.description')">
         <UInputNumber v-model="settings.max_active_files" required :min="1" :max="32" :format-options="WHOLE" increment decrement class="mt-2 w-full" />
@@ -101,5 +93,5 @@ const sequentialPackages = computed({
         <USwitch v-model="settings.generate_sha256" />
       </UFormField>
     </UCard>
-  </div>
+  </SettingsPage>
 </template>

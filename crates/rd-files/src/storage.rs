@@ -131,6 +131,22 @@ impl StorageRoot {
         Ok(Self { id, name, path })
     }
 
+    /// A package's destination folder as the root a runner writes into, created when it is
+    /// missing (RD-1560-32: the FTP, SFTP, object storage, plugin transfer and Usenet runners
+    /// and the queue each wrote this preparation out).
+    pub async fn download_destination(destination: impl AsRef<Path>) -> Result<Self> {
+        let destination = destination.as_ref();
+        if destination.as_os_str().is_empty() {
+            bail!("the package has no destination directory");
+        }
+        Self::create(
+            StorageRootId::new(),
+            "download destination".to_owned(),
+            destination.to_path_buf(),
+        )
+        .await
+    }
+
     /// Opens an existing directory as a root without creating it; `None` when it is gone.
     ///
     /// Cleanup paths need the allowlist semantics of a root but must not resurrect a
@@ -212,6 +228,21 @@ mod tests {
         .expect("root");
         assert!(root.resolve(Path::new("../escape")).is_err());
         assert!(root.resolve(Path::new("movies/example")).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_download_destination_is_created_and_an_empty_one_refused() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let missing = directory.path().join("downloads").join("package");
+        let root = StorageRoot::download_destination(&missing)
+            .await
+            .expect("root");
+        assert!(missing.is_dir(), "the package folder is created");
+        assert_eq!(
+            root.path(),
+            dunce::canonicalize(&missing).expect("canonical")
+        );
+        assert!(StorageRoot::download_destination("").await.is_err());
     }
 
     #[tokio::test]

@@ -85,3 +85,46 @@ async fn authenticates_and_reads_a_dot_stuffed_body() {
     let body = client.body("message-id@example.test").await.expect("body");
     assert_eq!(body, b"first\r\n.second\r\n");
 }
+
+/// A listener that takes every connection and never sends a byte; its address.
+///
+/// The connections are held, not dropped: a closed socket is an error the client sees at once,
+/// and what has to be shown is a server that keeps the line open and says nothing.
+pub(crate) async fn silent_server() -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("silent listener");
+    let address = listener.local_addr().expect("listener address");
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((stream, _)) = listener.accept().await {
+            held.push(stream);
+        }
+    });
+    address
+}
+
+/// RD-1560-18: the deadline that bounds opening a connection is the client's own and covers
+/// the TLS handshake, which a silent server never answers - the step that had none.
+#[tokio::test]
+async fn a_server_that_accepts_and_stays_silent_is_given_up_at_the_deadline() {
+    let address = silent_server().await;
+    let config = NntpServerConfig {
+        port: address.port(),
+        ..NntpServerConfig::tls(address.ip().to_string())
+    };
+    let deadline = std::time::Duration::from_millis(300);
+    let started = std::time::Instant::now();
+    let outcome = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        NntpClient::connect_within(&config, deadline),
+    )
+    .await
+    .expect("the client gives up by itself");
+    let Err(error) = outcome else {
+        panic!("a server that never speaks is no connection");
+    };
+    assert!(crate::nntp_connect_timed_out(&error), "{error:#}");
+    assert!(format!("{error:#}").contains("timed out"), "{error:#}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+}

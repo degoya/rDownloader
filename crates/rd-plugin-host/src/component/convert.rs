@@ -3,14 +3,30 @@
 //!
 //! Split out of `component.rs` (PLUG-21).
 
-use std::str::FromStr;
+use std::{collections::HashSet, str::FromStr};
 
-use rd_core::{AccountId, ByteCount, ChecksumAlgorithm, Failure, FailureKind, ProxyProfileId};
+use rd_core::{
+    AccountId, ByteCount, ChecksumAlgorithm, Failure, FailureKind, LinkStatus, PluginLinkCheck,
+    ProxyProfileId,
+};
 use rd_plugin_api::{ClientIdentity, ResolvedChecksum, ResolvedDownload, ResolvedHeader};
 use url::Url;
 
 use super::{MAX_CAPTCHA_IMAGE_BYTES, MAX_SITE_KEY_BYTES, wit_captcha, wit_types};
 use crate::domain_allowed;
+
+// What a guest hands back is stored in the queue and shown in the interface, so each free
+// value is bounded here rather than by the guest's memory limit (RD-1560-10).
+
+/// Longest failure message kept from a plugin; the rest is cut at a character boundary.
+pub(crate) const MAX_FAILURE_MESSAGE_BYTES: usize = 2 * 1024;
+/// Longest file name kept from a plugin. Cut rather than refused: the name is fitted to the
+/// file system later anyway, and this bound only keeps it out of the database whole.
+pub(crate) const MAX_FILE_NAME_BYTES: usize = 1024;
+/// Most request headers one resolved download may carry.
+pub(crate) const MAX_RESOLVED_HEADERS: usize = 64;
+/// Longest name and value of one resolved header together.
+pub(crate) const MAX_RESOLVED_HEADER_BYTES: usize = 8 * 1024;
 
 pub(super) fn host_disconnected() -> Failure {
     Failure::coded(
@@ -149,9 +165,23 @@ pub(crate) fn from_wit_download(
             ));
         }
     };
+    let headers_fit = value.headers.len() <= MAX_RESOLVED_HEADERS
+        && value
+            .headers
+            .iter()
+            .all(|header| header.name.len() + header.value.len() <= MAX_RESOLVED_HEADER_BYTES);
+    if !headers_fit {
+        // Refused rather than trimmed: a download sent without one of its headers fails at
+        // the far end for a reason nobody could see.
+        return Err(Failure::coded(
+            FailureKind::Permanent,
+            "plugin.headers_too_large",
+            "Plugin returned more or larger request headers than the host accepts",
+        ));
+    }
     Ok(ResolvedDownload {
         url,
-        file_name: value.file_name,
+        file_name: value.file_name.map(bounded_file_name),
         size: value
             .size
             .map(ByteCount::new)
@@ -168,6 +198,59 @@ pub(crate) fn from_wit_download(
         checksum,
         client: expected_identity,
     })
+}
+
+/// Converts what a `check` call returned: at most one result per requested URL, and each of
+/// them a URL that was asked about (RD-1560-10).
+///
+/// The request's own size is the bound on the result count, since a batch has no fixed size
+/// and a URL answered twice says nothing the first answer did not.
+pub(super) fn from_wit_checks(
+    results: Vec<wit_types::LinkCheckResult>,
+    requested: &[String],
+) -> Result<Vec<PluginLinkCheck>, Failure> {
+    if results.len() > requested.len() {
+        return Err(Failure::coded(
+            FailureKind::Permanent,
+            "plugin.check_results_too_many",
+            "Plugin reported more link results than links were checked",
+        ));
+    }
+    let requested: HashSet<&str> = requested.iter().map(String::as_str).collect();
+    results
+        .into_iter()
+        .map(|result| {
+            if !requested.contains(result.url.as_str()) {
+                return Err(Failure::coded(
+                    FailureKind::Permanent,
+                    "plugin.unexpected_url",
+                    "Plugin reported a URL that was not requested",
+                ));
+            }
+            Ok(PluginLinkCheck {
+                url: Url::parse(&result.url).map_err(permanent)?,
+                status: match result.status {
+                    wit_types::LinkStatus::Online => LinkStatus::Online,
+                    wit_types::LinkStatus::Offline => LinkStatus::Offline,
+                    wit_types::LinkStatus::Unknown => LinkStatus::Unknown,
+                    wit_types::LinkStatus::Cached => LinkStatus::Cached,
+                },
+                file_name: result.file_name.map(bounded_file_name),
+                size: result
+                    .size
+                    .map(ByteCount::new)
+                    .transpose()
+                    .map_err(permanent)?,
+            })
+        })
+        .collect()
+}
+
+/// A plugin's file name, cut to [`MAX_FILE_NAME_BYTES`] at a character boundary.
+fn bounded_file_name(mut name: String) -> String {
+    let end = rd_core::text::truncate(&name, MAX_FILE_NAME_BYTES).len();
+    name.truncate(end);
+    name
 }
 
 pub(crate) fn to_wit_identity(value: &ClientIdentity) -> wit_types::ClientIdentity {
@@ -210,7 +293,13 @@ fn parse_checksum_algorithm(value: &str) -> Result<ChecksumAlgorithm, Failure> {
 }
 
 pub(crate) fn component_failure(error: wasmtime::Error) -> Failure {
-    let (code, reason) = describe_component_error(&error);
+    component_failure_of(&error)
+}
+
+/// [`component_failure`] for an error the caller keeps: the execution history files this,
+/// and the extension wrapper hands the error itself on as it always did (RD-1560-12).
+pub(crate) fn component_failure_of(error: &wasmtime::Error) -> Failure {
+    let (code, reason) = describe_component_error(error);
     // A timeout says how long this attempt took, not that the plugin is broken — the same call
     // routinely succeeds on a retry, which is why users worked around it by starting the
     // download again. Everything else here (panic, exhausted fuel, memory limit) is a genuine
@@ -308,7 +397,7 @@ pub(crate) fn from_wit_failure(value: wit_types::Failure) -> Failure {
             },
             wit_types::FailureKind::CaptchaFailed => FailureKind::CaptchaFailed,
         },
-        value.message,
+        rd_core::text::truncate(&value.message, MAX_FAILURE_MESSAGE_BYTES),
     );
     failure.code = value.code.filter(|code| code.len() <= 128);
     failure.params = value
@@ -319,3 +408,7 @@ pub(crate) fn from_wit_failure(value: wit_types::Failure) -> Failure {
         .collect();
     failure
 }
+
+#[cfg(test)]
+#[path = "convert_tests.rs"]
+mod tests;

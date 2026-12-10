@@ -174,7 +174,7 @@ async fn assemble_client(
     };
     let client = scheduler
         .clients
-        .get_or_create(ClientContext {
+        .get_or_create_transfer(ClientContext {
             key: ClientKey {
                 proxy_profile_id,
                 account_id: config.account_id,

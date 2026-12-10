@@ -6,6 +6,9 @@
 //! what the plugin *did* (which requests, which headers, which captcha, which wait), not only
 //! what it returned.
 
+use rd_plugin_api::test_support::{
+    body_of, file_response as file, header_of, html_response as html,
+};
 use rd_plugin_api::{CaptchaChallenge, ClientIdentity, ResolveRequest, Resolver};
 use rd_plugin_types::FailureKind;
 
@@ -28,30 +31,6 @@ fn free_request() -> ResolveRequest {
     }
 }
 
-fn html(url: &str, body: &str) -> rd_plugin_api::HostHttpResponse {
-    rd_plugin_api::HostHttpResponse {
-        status: 200,
-        final_url: url.parse().expect("URL"),
-        headers: vec![rd_plugin_api::ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "text/html; charset=UTF-8".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
-
-fn file(url: &str) -> rd_plugin_api::HostHttpResponse {
-    rd_plugin_api::HostHttpResponse {
-        status: 206,
-        final_url: url.parse().expect("URL"),
-        headers: vec![rd_plugin_api::ResolvedHeader {
-            name: "Content-Disposition".to_owned(),
-            value: "attachment; filename=release.rar".to_owned(),
-        }],
-        body: vec![0],
-    }
-}
-
 /// The file page: the countdown plus the reCAPTCHA widget.
 const FILE_PAGE: &str = r#"<html><head><title>Nitroflare - release.rar</title></head><body>
 <div id="CountDownTimer" data-timer="45"></div>
@@ -67,18 +46,6 @@ fn happy_path_responses() -> Vec<rd_plugin_api::HostHttpResponse> {
         html(AJAX_URL, LINK_FRAGMENT),
         file(FINAL_URL),
     ]
-}
-
-fn header_of(request: &rd_plugin_api::HostHttpRequest, name: &str) -> Option<String> {
-    request
-        .headers
-        .iter()
-        .find(|header| header.name.eq_ignore_ascii_case(name))
-        .map(|header| header.value_template.clone())
-}
-
-fn body_of(request: &rd_plugin_api::HostHttpRequest) -> String {
-    String::from_utf8_lossy(&request.body).into_owned()
 }
 
 #[tokio::test]

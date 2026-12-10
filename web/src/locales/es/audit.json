@@ -88,7 +88,8 @@
     "site_rules_cleared": "Todas las reglas de sitios eliminadas",
     "system_cleanup": "Carpeta de datos limpiada",
     "mfa_recovery_codes_reissued": "Códigos de recuperación reemitidos",
-    "mcp_code": "Programa a través de MCP (Code Mode)"
+    "mcp_code": "Programa a través de MCP (Code Mode)",
+    "session_revoked": "Sesión finalizada"
   },
   "list": {
     "title": "Registros",

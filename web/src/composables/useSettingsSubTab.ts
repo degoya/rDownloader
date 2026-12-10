@@ -2,7 +2,7 @@ import type { TabsItem } from '@nuxt/ui'
 import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { type SettingsSubTab, type SettingsSubTabSection, SETTINGS_SUB_TABS, settingsSubTab, settingsSubTabs } from '@/settingsSections'
+import { type SettingsSubTab, settingsSubTab, settingsSubTabs } from '@/settingsSections'
 
 /**
  * The sub-tab of a settings page, held in the address as `?tab=` (RD-180-15).
@@ -36,16 +36,16 @@ export function useSettingsSubTab(section: () => string): {
 }
 
 /**
- * The `UTabs` items of a page's sub-tabs: the table's labels translated, each tab rendered by the
- * slot of its own name, and a count where the page has one — a count lives in the badge so that
- * nothing waits unseen behind a tab the user has not opened.
+ * The `UTabs` items of a page's sub-tabs, none for a section without them: the table's labels
+ * translated, each tab rendered by the slot of its own name, and a count where the page has one —
+ * a count lives in the badge so that nothing waits unseen behind a tab the user has not opened.
  */
 export function subTabItems(
-  section: SettingsSubTabSection,
+  section: string,
   t: (key: string) => string,
   badges: Partial<Record<string, number | undefined>> = {}
 ): TabsItem[] {
-  return SETTINGS_SUB_TABS[section].map((tab: SettingsSubTab) => {
+  return settingsSubTabs(section).map((tab: SettingsSubTab) => {
     const item: TabsItem = { value: tab.value, slot: tab.value, label: t(tab.labelKey), icon: tab.icon }
     const badge = badges[tab.value]
     if (badge !== undefined) item.badge = badge

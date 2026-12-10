@@ -12,18 +12,25 @@ pub(crate) type AddedBatch = (
     Vec<String>,
 );
 
-/// The commands `Writer::handle_collector` applies.
+/// The commands `Writer::handle_collector` applies: one enum per handler, so a command is
+/// applied by the handler of its group and a new one does not compile until that handler matches
+/// it (RD-1560-31).
 pub(crate) enum CollectorCommand {
+    CandidateFields(CandidateFieldsCommand),
+    Intake(CollectorIntakeCommand),
+    Order(CollectorOrderCommand),
+    Check(CollectorCheckCommand),
+    Mirrors(CollectorMirrorsCommand),
+    Enqueue(CollectorEnqueueCommand),
+}
+
+/// The fields of one link candidate: its media, enrichment, provider and sign-in profile.
+pub(crate) enum CandidateFieldsCommand {
     /// Appends probed playlist entries to an existing LinkGrabber package.
     AddMediaCandidates {
         package_id: rd_core::CollectorPackageId,
         entries: Vec<rd_core::MediaCandidate>,
         reply: Reply<Vec<rd_core::LinkCandidate>>,
-    },
-    SetCandidateMediaVariant {
-        id: rd_core::CandidateId,
-        variant_id: String,
-        reply: Reply<rd_core::LinkCandidate>,
     },
     /// Stores the fields an enricher plugin contributed to a candidate (RD-090-14).
     SetCandidateEnrichment {
@@ -43,6 +50,11 @@ pub(crate) enum CollectorCommand {
         update: Box<rd_core::MediaSelectionUpdate>,
         reply: Reply<rd_core::LinkCandidate>,
     },
+    SetCandidateMediaVariant {
+        id: rd_core::CandidateId,
+        variant_id: String,
+        reply: Reply<rd_core::LinkCandidate>,
+    },
     /// Re-routes a candidate to another provider after the check learned what it is
     /// (RD-080-06).
     SetCandidateProvider {
@@ -56,6 +68,13 @@ pub(crate) enum CollectorCommand {
         selection: rd_core::AuthProfileSelection,
         reply: Reply<rd_core::LinkCandidate>,
     },
+}
+
+/// Batches coming in, and candidates and packages going away.
+// `AddCollectorBatch` outweighs the rest of the group; every message is as large as the largest
+// command, as it was with one flat enum.
+#[expect(clippy::large_enum_variant)]
+pub(crate) enum CollectorIntakeCommand {
     AddCollectorBatch {
         intake: crate::collector_store::NewCollectorBatch,
         /// `vault://` reference per link, parallel to `intake.urls` (RD-110-38). Filled by
@@ -66,6 +85,31 @@ pub(crate) enum CollectorCommand {
         by_extension: bool,
         reply: Reply<AddedBatch>,
     },
+    DeleteCollectorPackage {
+        id: rd_core::CollectorPackageId,
+        reply: Reply<()>,
+    },
+    RegroupBatches {
+        batch_ids: Vec<rd_core::BatchId>,
+        reply: Reply<()>,
+    },
+    DeleteCandidate {
+        id: rd_core::CandidateId,
+        reply: Reply<()>,
+    },
+    DeleteCandidates {
+        reply: Reply<u64>,
+    },
+    /// Removes or marks the links a hand-over sent to a provider (RD-1440-07).
+    SettleHandedOverCandidates {
+        handed: Vec<(rd_core::CandidateId, rd_core::RemoteJobId)>,
+        links: crate::HandedOverLinks,
+        reply: Reply<u64>,
+    },
+}
+
+/// The packages' settings and the order and grouping of packages and candidates.
+pub(crate) enum CollectorOrderCommand {
     UpdateCollectorPackages {
         ids: Vec<rd_core::CollectorPackageId>,
         change: crate::collector_packages::CollectorPackageChange,
@@ -90,32 +134,25 @@ pub(crate) enum CollectorCommand {
         target: crate::collector_packages::MoveTarget,
         reply: Reply<rd_core::CollectorPackage>,
     },
-    DeleteCollectorPackage {
-        id: rd_core::CollectorPackageId,
-        reply: Reply<()>,
+    /// Decides every open link anew by the LinkFilter rules (RD-1240-09).
+    ApplyLinkFilters {
+        /// Counts what would change and writes nothing (RD-1310-01).
+        dry_run: bool,
+        /// The outcome, and the vault references of the rows a deleting rule removed.
+        reply: Reply<(crate::LinkFilterOutcome, Vec<String>)>,
     },
-    RegroupBatches {
-        batch_ids: Vec<rd_core::BatchId>,
-        reply: Reply<()>,
+    /// Shows links a LinkFilter rule hid; answers how many were hidden.
+    ShowFilteredCandidates {
+        ids: Vec<rd_core::CandidateId>,
+        reply: Reply<u64>,
     },
-    /// Stores the standing mirror preference and re-chooses every group under it (RD-110-19).
-    SetMirrorPreference {
-        preference: rd_core::MirrorPreference,
-        reply: Reply<()>,
-    },
-    /// Pins one candidate as its group's chosen mirror, or releases that pin.
-    ///
-    /// `false` means the link is in no mirror group, which the REST layer refuses.
-    SetMirrorPin {
-        id: rd_core::CandidateId,
-        pinned: bool,
-        reply: Reply<bool>,
-    },
-    /// Takes a proposed mirror group apart and records that its links differ (RD-110-34).
-    DissolveMirrorGroup {
-        id: rd_core::CandidateId,
-        reply: Reply<crate::MirrorDissolve>,
-    },
+}
+
+/// The online check: claiming candidates and recording what it found.
+// `RecordCandidateCheck` outweighs the rest of the group; every message is as large as the largest
+// command, as it was with one flat enum.
+#[expect(clippy::large_enum_variant)]
+pub(crate) enum CollectorCheckCommand {
     ClaimCandidatesForCheck {
         ids: Vec<rd_core::CandidateId>,
         reply: Reply<Vec<rd_core::LinkCandidate>>,
@@ -143,6 +180,32 @@ pub(crate) enum CollectorCommand {
         file_name: String,
         reply: Reply<rd_core::LinkCandidate>,
     },
+}
+
+/// Mirror groups: the preference, a pinned link and a dissolved group.
+pub(crate) enum CollectorMirrorsCommand {
+    /// Stores the standing mirror preference and re-chooses every group under it (RD-110-19).
+    SetMirrorPreference {
+        preference: rd_core::MirrorPreference,
+        reply: Reply<()>,
+    },
+    /// Pins one candidate as its group's chosen mirror, or releases that pin.
+    ///
+    /// `false` means the link is in no mirror group, which the REST layer refuses.
+    SetMirrorPin {
+        id: rd_core::CandidateId,
+        pinned: bool,
+        reply: Reply<bool>,
+    },
+    /// Takes a proposed mirror group apart and records that its links differ (RD-110-34).
+    DissolveMirrorGroup {
+        id: rd_core::CandidateId,
+        reply: Reply<crate::MirrorDissolve>,
+    },
+}
+
+/// Handing a package over to the queue.
+pub(crate) enum CollectorEnqueueCommand {
     ClaimPackageForEnqueue {
         id: rd_core::CollectorPackageId,
         only: Option<Vec<rd_core::CandidateId>>,
@@ -154,29 +217,26 @@ pub(crate) enum CollectorCommand {
         restore: Vec<(rd_core::CandidateId, rd_core::LinkCandidateState)>,
         reply: Reply<()>,
     },
-    DeleteCandidate {
-        id: rd_core::CandidateId,
-        reply: Reply<()>,
-    },
-    DeleteCandidates {
-        reply: Reply<u64>,
-    },
-    /// Removes or marks the links a hand-over sent to a provider (RD-1440-07).
-    SettleHandedOverCandidates {
-        handed: Vec<(rd_core::CandidateId, rd_core::RemoteJobId)>,
-        links: crate::HandedOverLinks,
-        reply: Reply<u64>,
-    },
-    /// Decides every open link anew by the LinkFilter rules (RD-1240-09).
-    ApplyLinkFilters {
-        /// Counts what would change and writes nothing (RD-1310-01).
-        dry_run: bool,
-        /// The outcome, and the vault references of the rows a deleting rule removed.
-        reply: Reply<(crate::LinkFilterOutcome, Vec<String>)>,
-    },
-    /// Shows links a LinkFilter rule hid; answers how many were hidden.
-    ShowFilteredCandidates {
-        ids: Vec<rd_core::CandidateId>,
-        reply: Reply<u64>,
-    },
+}
+
+/// Lets a facade method hand `writer::request` the command of a group as it is.
+macro_rules! wrap_collector_commands {
+    ($($variant:ident($command:ident)),* $(,)?) => {
+        $(
+            impl From<$command> for super::WriterCommand {
+                fn from(command: $command) -> Self {
+                    Self::Collector(CollectorCommand::$variant(command))
+                }
+            }
+        )*
+    };
+}
+
+wrap_collector_commands! {
+    CandidateFields(CandidateFieldsCommand),
+    Intake(CollectorIntakeCommand),
+    Order(CollectorOrderCommand),
+    Check(CollectorCheckCommand),
+    Mirrors(CollectorMirrorsCommand),
+    Enqueue(CollectorEnqueueCommand),
 }

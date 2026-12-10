@@ -467,32 +467,10 @@ async fn matching_step(
     use secrecy::ExposeSecret;
 
     let stored = state.secrets.get(reference).await?;
-    let Some(secret) = base32_decode(stored.expose_secret()) else {
+    let Some(secret) = rd_authn::totp::base32_decode(stored.expose_secret()) else {
         tracing::warn!("a stored second-factor secret is not readable");
         return Ok(None);
     };
     let now = rd_core::Timestamp::now().unix_seconds().max(0) as u64;
     Ok(rd_authn::totp::accepted_step(&secret, code, now))
 }
-
-/// The inverse of `rd_authn::totp::base32_encode`.
-fn base32_decode(value: &str) -> Option<Vec<u8>> {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    let mut bits = 0_u32;
-    let mut accumulated = 0_u64;
-    let mut out = Vec::new();
-    for character in value.trim().bytes().filter(|byte| *byte != b'=') {
-        let index = ALPHABET.iter().position(|entry| *entry == character)? as u64;
-        accumulated = (accumulated << 5) | index;
-        bits += 5;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((accumulated >> bits) & 0xFF) as u8);
-        }
-    }
-    Some(out)
-}
-
-#[cfg(test)]
-#[path = "mfa_handlers_tests.rs"]
-mod tests;

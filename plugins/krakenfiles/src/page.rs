@@ -6,7 +6,7 @@
 //! `class="coin-name"`, the "File size" row, and the 404 page's "File has been deleted or
 //! never existed" notice.
 
-use url::Url;
+use plugin_common::address::Parts;
 
 /// The apex domain every request goes to; `www.` is normalised away.
 pub(crate) const PRIMARY_DOMAIN: &str = "krakenfiles.com";
@@ -30,15 +30,15 @@ const UNAVAILABLE_NOTICE: &str = "File has been deleted or never existed";
 /// site's own player, which embeds the same file. Short forms such as `/view/<id>` or `/<id>`
 /// answer 404 and are refused.
 #[must_use]
-pub(crate) fn file_id(url: &Url) -> Option<String> {
-    let host = url.host_str()?.to_ascii_lowercase();
+pub(crate) fn file_id(url: &Parts<'_>) -> Option<String> {
+    if !url.is_http() || url.credentials {
+        return None;
+    }
+    let host = url.host_lower();
     if !MATCH_HOSTS.contains(&host.as_str()) {
         return None;
     }
-    let segments: Vec<&str> = url
-        .path_segments()?
-        .filter(|segment| !segment.is_empty())
-        .collect();
+    let segments = url.segments()?;
     let id = match segments.as_slice() {
         ["view", id, "file.html"] | ["embed-video", id] => *id,
         _ => return None,
@@ -256,13 +256,13 @@ mod tests {
         content_range_total, diagnose, download_form, file_id, file_name, is_file_unavailable,
         parse_size,
     };
-    use url::Url;
+    use plugin_common::address::Parts;
 
     const FILE_PAGE: &str = include_str!("../tests/fixtures/file-page-2026-09-21.html");
     const ERROR_PAGE: &str = include_str!("../tests/fixtures/error-page-2026-09-21.html");
 
     fn id_of(link: &str) -> Option<String> {
-        file_id(&Url::parse(link).expect("url"))
+        Parts::of(link).as_ref().and_then(file_id)
     }
 
     #[test]
@@ -295,6 +295,11 @@ mod tests {
             "https://krakenfiles.net/view/DP3nGKJNsX/file.html",
             "https://example.com/view/DP3nGKJNsX/file.html",
             "https://hs3.krakenfiles.com/view/DP3nGKJNsX/file.html",
+            // Stricter than the URL parser read before RD-1560-27, which mapped these three
+            // onto the first supported form.
+            "https://x@krakenfiles.com/view/DP3nGKJNsX/file.html",
+            "https://krakenfiles.com\\view/DP3nGKJNsX/file.html",
+            "https://krakenfiles.com/x/../view/DP3nGKJNsX/file.html",
         ] {
             assert_eq!(id_of(link), None, "{link}");
         }

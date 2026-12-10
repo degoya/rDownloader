@@ -1,26 +1,13 @@
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    CheckRequest, ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest,
-    ResolvedHeader, Resolver, ResolverHost,
+use rd_plugin_api::test_support::{
+    ScriptedHost as MockHost, account_client, account_request, json_response, query_value,
 };
+use rd_plugin_api::{CheckRequest, HostHttpResponse, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, FailureKind, LinkStatus};
 use url::Url;
 
 use super::RapidgatorResolver;
-
-fn json_response(status: u16, url: &str, body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "application/json".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
 
 fn login_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://rapidgator.net/api/v2/user/login", body)
@@ -36,29 +23,6 @@ fn file_download_response(body: &str) -> HostHttpResponse {
 
 const FILE_ID: &str = "123456";
 const FILE_URL: &str = "https://rapidgator.net/file/123456/release.html";
-
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: FILE_URL.parse().expect("URL"),
-        client: client_identity(),
-    }
-}
-
-fn client_identity() -> ClientIdentity {
-    ClientIdentity {
-        account_id: Some(AccountId::new()),
-        proxy_profile_id: None,
-        tls_revision: 0,
-    }
-}
-
-fn query_value<'a>(request: &'a HostHttpRequest, name: &str) -> Option<&'a str> {
-    request
-        .query
-        .iter()
-        .find(|value| value.name == name)
-        .map(|value| value.value_template.as_str())
-}
 
 const LOGIN_OK: &str = r#"{"response":{"token":"tok-abc","user":{"is_premium":true,"premium_end_time":1798761600,"traffic":{"left":2048,"total":4096}}},"status":200,"details":null}"#;
 const LOGIN_OK_FREE: &str =
@@ -79,7 +43,10 @@ async fn happy_path_resolve_logs_in_then_gets_file_info_then_download_url() {
         true,
     );
     let resolver = RapidgatorResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver.resolve(resolve_request()).await.expect("resolved");
+    let resolved = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
 
     assert_eq!(
         resolved.url.as_str(),
@@ -134,7 +101,7 @@ async fn resolve_without_password_reports_password_missing_and_sends_no_request(
     let host = MockHost::with_responses(Vec::new(), false);
     let resolver = RapidgatorResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("missing password");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -150,7 +117,7 @@ async fn resolve_with_wrong_password_reports_account_invalid() {
     );
     let resolver = RapidgatorResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("wrong password");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -168,7 +135,7 @@ async fn resolve_offline_file_reports_offline() {
     );
     let resolver = RapidgatorResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("offline");
     assert_eq!(failure.category, FailureKind::Offline);
@@ -192,7 +159,7 @@ async fn resolve_untrusted_404_on_file_download_retries_instead_of_offline() {
     );
     let resolver = RapidgatorResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("untrusted 404");
     assert_eq!(
@@ -223,7 +190,7 @@ async fn resolve_traffic_limit_reports_rate_limited_with_300s_retry() {
     );
     let resolver = RapidgatorResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("traffic limit");
     assert_eq!(
@@ -243,7 +210,7 @@ async fn resolve_login_throttled_reports_rate_limited_with_300s_retry() {
     );
     let resolver = RapidgatorResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("login throttled");
     assert_eq!(
@@ -334,7 +301,7 @@ async fn check_maps_online_offline_and_unparseable_batch() {
                     .parse::<Url>()
                     .expect("URL"),
             ],
-            client: client_identity(),
+            client: account_client(),
         })
         .await
         .expect("results");

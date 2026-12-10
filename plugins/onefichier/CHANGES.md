@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.29
+
+Links are read without a general address parser now, which makes the plugin smaller. A link with a user name or a backslash is no longer taken for one of this hoster's links.
+
+## 0.7.28
+
+A wait notice that sits next to accented or other non-Latin text on 1fichier's page no longer stops the free download with an internal error. An absurd stated wait is capped instead.
+
 ## 0.7.27
 
 Maintenance release: internal changes only, no change in behaviour.

@@ -192,11 +192,26 @@ impl AuditEvent {
 ///
 /// An extractor rather than a lookup, so a handler cannot accidentally attribute an action to
 /// somebody else by asking the database again; both values were established once, by the
-/// authentication middleware and by `crate::trace_context`.
+/// authentication middleware and by `rd-api`'s `trace_context`.
 #[derive(Clone, Debug)]
 pub struct AuditContext {
     pub actor: Actor,
     pub trace: Option<TraceContext>,
+}
+
+impl AuditContext {
+    /// The session this request was signed in with, if it came with one.
+    ///
+    /// The middleware found it already; asking the session store again from a handler was a
+    /// second read for the answer the request carries (RD-1560-26). `None` for a token, for a
+    /// caller the switched-off login lets in, and on a public route no middleware vouched for.
+    #[must_use]
+    pub fn session_id(&self) -> Option<rd_core::SessionId> {
+        if self.actor.kind != AuditActorKind::Session {
+            return None;
+        }
+        self.actor.id.as_deref()?.parse().ok()
+    }
 }
 
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for AuditContext {
@@ -290,6 +305,18 @@ pub fn to_record(event: AuditEvent) -> NewAuditRecord {
     }
 }
 
+/// The `fields` detail of an update's audit record: the names whose flag is set, in the order
+/// given, separated by spaces -- names only, never a value. The object storage profiles, the
+/// proxy profiles, the remote logins and the identity provider each wrote this out (RD-1560-32).
+#[must_use]
+pub fn changed_fields<'a>(fields: impl IntoIterator<Item = (&'a str, bool)>) -> String {
+    fields
+        .into_iter()
+        .filter_map(|(name, changed)| changed.then_some(name))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Writes the event, and says so in the log if it could not be written.
 ///
 /// Returns nothing a caller has to handle. A handler whose action succeeded must not start
@@ -314,7 +341,16 @@ pub async fn record(state: &AppState, event: AuditEvent) {
 mod tests {
     use rd_core::{AuditAction, AuditActorKind, AuditOutcome};
 
-    use super::{Actor, AuditEvent, to_record};
+    use super::{Actor, AuditEvent, changed_fields, to_record};
+
+    #[test]
+    fn the_changed_fields_are_the_flagged_names_in_order() {
+        assert_eq!(
+            changed_fields([("name", true), ("host", false), ("password", true)]),
+            "name password"
+        );
+        assert_eq!(changed_fields([("name", false)]), "");
+    }
 
     #[test]
     fn a_secret_named_detail_is_replaced_whole_and_a_url_is_redacted() {

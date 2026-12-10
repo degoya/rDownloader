@@ -31,6 +31,7 @@ import FormListLayout from '@/components/FormListLayout.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import SiteRuleEditor from '@/components/settings/SiteRuleEditor.vue'
 import SiteRuleImportDialog from '@/components/settings/SiteRuleImportDialog.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useCopyName } from '@/composables/useCopyName'
 import { useErrorToast } from '@/composables/useErrorToast'
@@ -230,14 +231,7 @@ const emptyActions = computed(() => [
 </script>
 
 <template>
-  <div class="space-y-5">
-    <SectionHeader
-      :eyebrow="t('siterules.header.eyebrow')"
-      :title="t('siterules.header.title')"
-      :description="t('siterules.header.description')"
-      level="page"
-    />
-
+  <SettingsPage section="siterules" heading="siterules.header">
     <UAlert
       v-if="rules.error.value"
       color="error"
@@ -418,5 +412,5 @@ const emptyActions = computed(() => [
       :pending="rules.pending.value"
       @import="importRules"
     />
-  </div>
+  </SettingsPage>
 </template>

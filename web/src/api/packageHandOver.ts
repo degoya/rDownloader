@@ -2,30 +2,23 @@
  * A LinkGrabber package handed to a remote-job provider (RD-1440-07):
  * `POST /api/v1/collector/packages/{id}/remote-job`.
  *
- * Through the shared coded `call`, so a refusal keeps its code. The types are written by hand
- * until the schema is regenerated from the service; the path is cast for the same reason.
+ * Through the shared coded `call`, so a refusal keeps its code. The two per-link shapes are the
+ * generated schema's (RD-1560-33); the rest is written by hand until the schema carries it, and
+ * the path is cast for the same reason.
  */
-import type { RemoteJob, Settings } from './types'
+import type { components } from './schema'
+import type { Settings } from './types'
 import { call, type CallPath } from './call'
 
+type Schemas = components['schemas']
+
 /** One link that reached the provider, with its job. */
-export interface CandidateHandedOver {
-  candidate_id: string
-  job: RemoteJob
-  /** The account already had this job, or the link was marked with it: nothing was sent. */
-  already_running: boolean
-}
+type CandidateHandedOver = Schemas['CandidateHandedOver']
 
 /** One link that stayed in the LinkGrabber, and the coded reason. */
-export interface CandidateStayed {
-  candidate_id: string
-  code: string
-  message: string
-  /** What the code's translation names: an indexer's reason, a limit. */
-  params?: Record<string, string>
-}
+type CandidateStayed = Schemas['CandidateStayed']
 
-export interface CollectorPackageHandOver {
+interface CollectorPackageHandOver {
   handed_over: CandidateHandedOver[]
   stayed: CandidateStayed[]
   /** The links handed over left the LinkGrabber (the setting), or stay marked with their job. */

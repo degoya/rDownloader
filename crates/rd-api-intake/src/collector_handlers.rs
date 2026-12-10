@@ -39,7 +39,7 @@ pub async fn collector_intake(
 /// A capture batch with `enqueue` needs `capture:queue` as well (RD-1540-04): queueing is what
 /// that right grants the tray's "Add all from LinkGrabber", and a hand-over that queues by itself
 /// is the same act. Refused before anything is stored, with the code and the scope
-/// `require_capture_queue` names.
+/// `require_capture_scope` names.
 #[utoipa::path(post, path = "/api/v1/capture/batches", tag = "capture", request_body = CollectorIntakeRequest, responses((status = 201, body = CollectorIntakeResponse), (status = 400, description = "Invalid links or request metadata"), (status = 401, description = "Capture token missing or revoked"), (status = 403, description = "`enqueue` without `capture:queue` (`auth.scope_insufficient`)")))]
 pub async fn capture_intake(
     state: State<AppState>,

@@ -151,6 +151,7 @@ impl LinkCheckService {
                     match rd_plugin_ext::MetadataEnrichers::load(
                         &self.inner.plugins,
                         Some(Arc::clone(&self.inner.plugin_host)),
+                        rd_plugin_host::ExecutionLog::new(self.inner.database.clone()),
                     )
                     .await
                     {

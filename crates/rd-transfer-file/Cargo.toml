@@ -26,4 +26,5 @@ workspace = true
 [dev-dependencies]
 # The crash point registry, which the crash cases check their points against (RD-1120-12).
 rd-crash-points = { path = "../rd-crash-points" }
+rd-testkit = { path = "../rd-testkit", default-features = false }
 tempfile.workspace = true

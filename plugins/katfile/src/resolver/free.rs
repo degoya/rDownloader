@@ -5,8 +5,8 @@
 //! (`canonicalize_host`), the countdown is read off its own
 //! `var estimated_time` marker first, and the direct link has to be on `katfile.biz`.
 
+use plugin_common::address::Parts;
 use plugin_common::{Failure, PluginHost, ResolveInput, Resolved};
-use url::Url;
 use xfs_common::free::FreeFlow;
 
 use super::api::{FREE, SITE, canonicalize_host};
@@ -31,7 +31,7 @@ const FLOW: FreeFlow = FreeFlow {
 pub(super) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
-    parsed: &Url,
+    parsed: &Parts<'_>,
     code: &str,
 ) -> Result<Resolved, Failure> {
     FLOW.resolve(host, &request.url, parsed, code).await

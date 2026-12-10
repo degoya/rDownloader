@@ -11,14 +11,7 @@ use rd_core::{
 use rd_db::{Database, NewDownload, NewPackage};
 use tokio::sync::broadcast::error::TryRecvError;
 
-async fn open(directory: &Path) -> Database {
-    let database = rd_testkit::temp_database(directory).await;
-    database
-        .install_file_vault(directory.join("secrets"))
-        .await
-        .expect("vault");
-    database
-}
+use crate::fixtures::open;
 
 async fn package_of(
     database: &Database,

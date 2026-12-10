@@ -63,7 +63,7 @@ pub enum TokenOutcome {
 
 /// A compiled OAuth provider.
 pub struct OAuthProvider {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: oauth::OauthPluginPre<PluginStoreState>,
 }
 
@@ -92,10 +92,19 @@ impl OAuthProvider {
         credential_ref: Option<&str>,
     ) -> Result<AuthorizationRequest> {
         let mut store = self.runtime.store(Some(account_id))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let request = instance
-            .rdownloader_plugin_oauth()
-            .call_begin(&mut store, &account_id.to_string(), credential_ref)
+        let request = self
+            .runtime
+            .invoke(
+                "begin",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_oauth()
+                        .call_begin(store, &account_id.to_string(), credential_ref)
+                        .await
+                },
+            )
             .await??;
         Ok(AuthorizationRequest {
             authorization_url: request.authorization_url,
@@ -113,10 +122,19 @@ impl OAuthProvider {
         flow_state: Option<&str>,
     ) -> Result<TokenOutcome> {
         let mut store = self.runtime.store(Some(account_id))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let outcome = instance
-            .rdownloader_plugin_oauth()
-            .call_poll(&mut store, &account_id.to_string(), code, flow_state)
+        let outcome = self
+            .runtime
+            .invoke(
+                "poll",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_oauth()
+                        .call_poll(store, &account_id.to_string(), code, flow_state)
+                        .await
+                },
+            )
             .await??;
         Ok(token_outcome(outcome))
     }
@@ -128,10 +146,19 @@ impl OAuthProvider {
         credential_ref: Option<&str>,
     ) -> Result<DeviceAuthorization> {
         let mut store = self.runtime.store(Some(account_id))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let authorization = instance
-            .rdownloader_plugin_oauth()
-            .call_device_begin(&mut store, &account_id.to_string(), credential_ref)
+        let authorization = self
+            .runtime
+            .invoke(
+                "device_begin",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_oauth()
+                        .call_device_begin(store, &account_id.to_string(), credential_ref)
+                        .await
+                },
+            )
             .await??;
         Ok(DeviceAuthorization {
             verification_url: authorization.verification_url,
@@ -155,10 +182,19 @@ impl OAuthProvider {
         flow_state: Option<&str>,
     ) -> Result<TokenOutcome> {
         let mut store = self.runtime.store(Some(account_id))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let outcome = instance
-            .rdownloader_plugin_oauth()
-            .call_device_poll(&mut store, &account_id.to_string(), flow_state)
+        let outcome = self
+            .runtime
+            .invoke(
+                "device_poll",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_oauth()
+                        .call_device_poll(store, &account_id.to_string(), flow_state)
+                        .await
+                },
+            )
             .await??;
         Ok(token_outcome(outcome))
     }
@@ -173,10 +209,19 @@ impl OAuthProvider {
         credential_ref: Option<&str>,
     ) -> Result<TokenOutcome> {
         let mut store = self.runtime.store(Some(account_id))?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        let outcome = instance
-            .rdownloader_plugin_oauth()
-            .call_refresh(&mut store, &account_id.to_string(), credential_ref)
+        let outcome = self
+            .runtime
+            .invoke(
+                "refresh",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_oauth()
+                        .call_refresh(store, &account_id.to_string(), credential_ref)
+                        .await
+                },
+            )
             .await??;
         Ok(token_outcome(outcome))
     }

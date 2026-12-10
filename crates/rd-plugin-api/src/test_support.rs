@@ -11,6 +11,10 @@
 //! suite needs beyond that — an XFS cookie session, a second credential slot — it builds from
 //! [`ScriptedHost::scripted`] in a few lines of its own.
 //!
+//! Beside it, the answers, requests and request readers every suite built for itself
+//! (RD-1560-35): [`json_response`], [`html_response`], [`account_request`], [`query_value`] and
+//! the rest of `fixtures`.
+//!
 //! Behind the `test-support` feature, which only the plugins' dev-dependencies switch on: the
 //! service never carries it.
 
@@ -27,6 +31,12 @@ use url::Url;
 use crate::{
     CaptchaAnswer, CaptchaChallenge, ClientIdentity, HostHttpRequest, HostHttpResponse,
     ResolverHost,
+};
+
+mod fixtures;
+pub use fixtures::{
+    account_client, account_request, body_of, file_response, guest_client, guest_request,
+    header_of, html_response, json_response, query_value, revised_client, status_response,
 };
 
 /// Decides, per vault reference, whether the account holds a credential there.

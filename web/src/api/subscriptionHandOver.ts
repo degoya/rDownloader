@@ -8,7 +8,7 @@
 import type { RemoteJob, SubscriptionItemState } from './types'
 import { call, type CallPath } from './call'
 
-export interface SubscriptionItemHandOver {
+interface SubscriptionItemHandOver {
   item_id: string
   /** `queued`: the hit is decided as after "queue". */
   state: SubscriptionItemState

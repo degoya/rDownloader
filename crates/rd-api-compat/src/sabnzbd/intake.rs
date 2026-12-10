@@ -88,7 +88,9 @@ async fn queue_nzb(
     query: &SabQuery,
     priority: Option<&str>,
 ) -> Response {
-    let Ok(category_id) = resolve_category(state, query.cat.as_deref()).await else {
+    let Ok(category_id) =
+        crate::category::resolve_category(state, query.cat.as_deref(), "SABnzbd").await
+    else {
         return error("categories unavailable");
     };
     let import = match crate::nzb_handlers::store_nzb_import(
@@ -140,31 +142,6 @@ async fn queue_nzb(
             error("the NZB could not be queued")
         }
     }
-}
-
-/// Maps a SABnzbd category name onto one of ours.
-///
-/// `*` and an unknown name both yield no category rather than failing: a client configured
-/// with a category the user later renamed should keep importing. What the import then gets is
-/// what any other uncategorised intake gets - the category of a matching routing rule, or the
-/// default one - because `add_nzb_import` resolves it (RD-107-08).
-async fn resolve_category(
-    state: &AppState,
-    name: Option<&str>,
-) -> anyhow::Result<Option<rd_core::CategoryId>> {
-    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
-        return Ok(None);
-    };
-    if name == "*" {
-        return Ok(None);
-    }
-    Ok(state
-        .database
-        .list_categories()
-        .await?
-        .into_iter()
-        .find(|category| category.name.eq_ignore_ascii_case(name))
-        .map(|category| category.id))
 }
 
 /// Where a multipart part stands among those that may carry the NZB, `0` first; `None` for a

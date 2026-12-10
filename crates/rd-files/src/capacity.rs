@@ -207,6 +207,9 @@ impl CapacityService {
     }
 
     /// Free space on a target's filesystem, for the periodic growth check.
+    ///
+    /// Unbounded: on a share that stopped answering the blocking call can take as long as the
+    /// share does. The scheduler's supervision puts it under a deadline (RD-1560-06).
     pub async fn probe(&self, path: &Path) -> Result<u64> {
         available_space(path).await
     }

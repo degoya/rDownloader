@@ -5,12 +5,12 @@
 //! the site key is only authoritatively known after the countdown, and a token minted against a
 //! stale key would be rejected.
 
+use plugin_common::address::{NotAnAddress, Parts, join};
 use plugin_common::failure::{ErrorKind, diagnosed, free_limit};
 use plugin_common::{
     CaptchaChallenge, Failure, FailureKind, Header, HttpRequest, HttpResponse, PluginHost,
     Resolved, WidgetChallenge, is_html,
 };
-use url::Url;
 
 use super::{coded, invalid_url};
 use crate::{messages, page};
@@ -25,7 +25,7 @@ const XML_HTTP_REQUEST: (&str, &str) = ("X-Requested-With", "XMLHttpRequest");
 /// Runs the account-less website flow and turns its result into a transfer.
 pub(super) async fn resolve<H: PluginHost>(
     host: &H,
-    url: &Url,
+    url: &Parts<'_>,
     file_id: &str,
 ) -> Result<Resolved, Failure> {
     let url_name = page::url_file_name(url);
@@ -72,27 +72,28 @@ async fn free_transfer<H: PluginHost>(host: &H, file_id: &str) -> Result<HttpRes
             page::diagnose(&body),
         ));
     };
-    let page_url = Url::parse(&file_page.final_url).map_err(|error| invalid_url(&error))?;
+    let page_url = file_page.final_url.trim();
+    Parts::require(page_url).map_err(|error| invalid_url(&error))?;
     let site_key = page::recaptcha_site_key(&body)
         .unwrap_or_else(|| page::RECAPTCHA_SITE_KEY_FALLBACK.to_owned());
 
-    let sid = start_timer(host, &markers, &page_url).await?;
+    let sid = start_timer(host, &markers, page_url).await?;
     // Solve first, wait second: the countdown runs server-side either way, and a token minted
     // before the wait would be closer to expiry when the form is finally posted.
     let token = host
-        .solve_captcha(challenge(&site_key, page_url.as_str()))
+        .solve_captcha(challenge(&site_key, page_url))
         .await?
         .token;
     host.wait(clamp_seconds(markers.wait_seconds)).await?;
-    fetch_download_link(host, &sid, &page_url).await?;
+    fetch_download_link(host, &sid, page_url).await?;
 
-    let answer = submit_captcha(host, &page_url, &site_key, token).await?;
+    let answer = submit_captcha(host, page_url, &site_key, token).await?;
     let Some(link) = page::final_download_link(&answer) else {
         return Err(no_free_link(&answer));
     };
-    let parsed = Url::parse(&link).map_err(|error| invalid_url(&error))?;
-    if !parsed.host_str().is_some_and(page::is_provider_host) {
-        let host_name = parsed.host_str().unwrap_or_default().to_owned();
+    let parsed = Parts::require(&link).map_err(|error| invalid_url(&error))?;
+    let host_name = parsed.host_lower();
+    if !page::is_provider_host(&host_name) {
         return Err(Failure::coded(
             FailureKind::Permanent,
             messages::FREE_LINK_HOST_MISMATCH,
@@ -100,25 +101,24 @@ async fn free_transfer<H: PluginHost>(host: &H, file_id: &str) -> Result<HttpRes
         )
         .with_param("host", host_name));
     }
-    range_probe(host, &link, Some(page_url.as_str())).await
+    range_probe(host, &link, Some(page_url)).await
 }
 
 /// Step 3: starts the server-side countdown and returns its session id.
 async fn start_timer<H: PluginHost>(
     host: &H,
     markers: &page::TimerMarkers,
-    page_url: &Url,
+    page_url: &str,
 ) -> Result<String, Failure> {
     // `startTimerUrl` is page-relative in every observed page; `join` handles an absolute one
     // just as well.
-    let timer_url = page_url
-        .join(&markers.start_timer_url)
-        .map_err(|error| invalid_url(&error))?;
+    let timer_url =
+        join(page_url, &markers.start_timer_url).ok_or_else(|| invalid_url(&NotAnAddress))?;
     let response = xhr_get(
         host,
-        timer_url.as_str(),
+        &timer_url,
         vec![Header::new("fid", markers.fid.to_string())],
-        page_url.as_str(),
+        page_url,
     )
     .await?;
     let state = page::timer_state(&response.body).unwrap_or_default();
@@ -136,10 +136,10 @@ async fn start_timer<H: PluginHost>(
 async fn fetch_download_link<H: PluginHost>(
     host: &H,
     sid: &str,
-    page_url: &Url,
+    page_url: &str,
 ) -> Result<(), Failure> {
     let url = base_url(page_url, "/download/AjaxGetDownloadLink")?;
-    let response = xhr_get(host, &url, vec![Header::new("sid", sid)], page_url.as_str()).await?;
+    let response = xhr_get(host, &url, vec![Header::new("sid", sid)], page_url).await?;
     let state = page::timer_state(&response.body).unwrap_or_default();
     if state.is_state("done") {
         return Ok(());
@@ -156,12 +156,12 @@ async fn fetch_download_link<H: PluginHost>(
 /// then looked for in — the posted answer, or the captcha page itself when it asks for none.
 async fn submit_captcha<H: PluginHost>(
     host: &H,
-    page_url: &Url,
+    page_url: &str,
     site_key: &str,
     token: String,
 ) -> Result<String, Failure> {
     let captcha_url = base_url(page_url, "/download/captcha")?;
-    let captcha_page = get(host, &captcha_url, Some(page_url.as_str())).await?;
+    let captcha_page = get(host, &captcha_url, Some(page_url)).await?;
     let body = captcha_page.text().into_owned();
     ip_block_failure(&body)?;
     // No `captchaform` means no captcha is needed — the page is used as it is.
@@ -176,10 +176,7 @@ async fn submit_captcha<H: PluginHost>(
         _ => token,
     };
     let action = match form.action.as_deref() {
-        Some(action) => Url::parse(&referer)
-            .and_then(|base| base.join(action))
-            .map_err(|error| invalid_url(&error))?
-            .to_string(),
+        Some(action) => join(&referer, action).ok_or_else(|| invalid_url(&NotAnAddress))?,
         None => referer.clone(),
     };
     let posted = post_form(
@@ -324,11 +321,8 @@ fn challenge(site_key: &str, page_url: &str) -> CaptchaChallenge {
 
 /// `path` on the page's own origin, so the flow follows a redirect to a mirror host rather than
 /// pinning every later request back to [`PRIMARY_DOMAIN`].
-fn base_url(page_url: &Url, path: &str) -> Result<String, Failure> {
-    page_url
-        .join(path)
-        .map(|url| url.to_string())
-        .map_err(|error| invalid_url(&error))
+fn base_url(page_url: &str, path: &str) -> Result<String, Failure> {
+    join(page_url, path).ok_or_else(|| invalid_url(&NotAnAddress))
 }
 
 fn clamp_seconds(seconds: u64) -> u32 {

@@ -288,7 +288,7 @@ pub async fn dedupe_download(
             digest: linked.digest,
             freed_bytes: linked.size_bytes,
         })),
-        Err(error) => Err(link_refusal(&error)),
+        Err(error) => Err(link_refusal(error)),
     }
 }
 
@@ -321,7 +321,7 @@ async fn finished_entry(
         })
 }
 
-fn link_refusal(error: &LinkError) -> ApiError {
+fn link_refusal(error: LinkError) -> ApiError {
     match error {
         LinkError::ContentDiffers(..) => ApiError::conflict(
             "storage.dedupe_content_differs",
@@ -335,6 +335,9 @@ fn link_refusal(error: &LinkError) -> ApiError {
             "storage.dedupe_link_unsupported",
             "The file system cannot link these two files",
         ),
-        LinkError::Failed(..) => ApiError::from(anyhow::anyhow!(error.to_string())),
+        // The cause as a value, so the log keeps its whole chain (RD-1560-17).
+        LinkError::Failed(path, cause) => {
+            ApiError::from(cause.context(format!("link {}", path.display())))
+        }
     }
 }

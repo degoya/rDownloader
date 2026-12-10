@@ -36,6 +36,7 @@ impl AuthFlowService {
                     match rd_plugin_ext::AuthProviders::load(
                         &self.inner.plugins,
                         Some(Arc::clone(&self.inner.plugin_host)),
+                        rd_plugin_host::ExecutionLog::new(self.inner.database.clone()),
                     )
                     .await
                     {
@@ -58,6 +59,7 @@ impl AuthFlowService {
                     match rd_plugin_ext::OAuthProviders::load(
                         &self.inner.plugins,
                         Some(Arc::clone(&self.inner.plugin_host)),
+                        rd_plugin_host::ExecutionLog::new(self.inner.database.clone()),
                     )
                     .await
                     {

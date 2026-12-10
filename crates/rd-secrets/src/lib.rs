@@ -23,9 +23,11 @@ pub use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod master_key;
 mod os_keyring;
 mod unreadable;
 
+pub use master_key::{MASTER_KEY_UNREADABLE, MasterKeyUnreadable};
 pub use os_keyring::{KEYRING_INTERACTION_REFUSED, KeyringInteractionRefused};
 pub use unreadable::{
     SECRET_UNREADABLE, SecretUnreadable, UnreadableReason, VaultReadability, find_unreadable,
@@ -331,28 +333,37 @@ fn parse_reference(reference: &str) -> Result<Uuid> {
 /// Reads the master key from the OS keyring: `None` when it holds none yet.
 type KeyringRead = fn() -> Result<Option<[u8; 32]>>;
 
-async fn load_or_create_master_key(root: &std::path::Path, os_keyring: bool) -> Result<[u8; 32]> {
-    master_key_from(root, os_keyring.then_some(load_keyring_key as KeyringRead)).await
+/// Stores a newly minted master key, base64, in the OS keyring: whether it was stored.
+type KeyringWrite = fn(&str) -> bool;
+
+/// The OS keyring as the master key uses it; a test passes its own, never the real entry.
+#[derive(Clone, Copy)]
+struct Keyring {
+    read: KeyringRead,
+    write: KeyringWrite,
 }
 
-/// The master key from `read_keyring` when given, else from the file beside the vault; a new one
-/// only when neither holds one. Any failure of the keyring read ends here, before a key is
-/// minted (RD-1200-02).
-async fn master_key_from(
-    root: &std::path::Path,
-    read_keyring: Option<KeyringRead>,
-) -> Result<[u8; 32]> {
-    if let Some(key) = existing_master_key(root, read_keyring).await? {
+const OS_KEYRING: Keyring = Keyring {
+    read: load_keyring_key,
+    write: store_keyring_key,
+};
+
+async fn load_or_create_master_key(root: &std::path::Path, os_keyring: bool) -> Result<[u8; 32]> {
+    master_key_from(root, os_keyring.then_some(OS_KEYRING)).await
+}
+
+/// The master key from `keyring` when given, else from the file beside the vault; a new one
+/// only when neither holds one. Any failure of the keyring read (RD-1200-02) or of the file read
+/// other than a missing file (RD-1560-01) ends here, before a key is minted.
+async fn master_key_from(root: &std::path::Path, keyring: Option<Keyring>) -> Result<[u8; 32]> {
+    if let Some(key) = existing_master_key(root, keyring.map(|keyring| keyring.read)).await? {
         return Ok(key);
     }
     let fallback = root.join("master.key");
     let mut key = [0_u8; 32];
     rand::rng().fill_bytes(&mut key);
     let encoded = STANDARD.encode(key);
-    let stored_in_keyring = read_keyring.is_some()
-        && keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
-            .and_then(|entry| entry.set_password(&encoded))
-            .is_ok();
+    let stored_in_keyring = keyring.is_some_and(|keyring| (keyring.write)(&encoded));
     if !stored_in_keyring {
         write_private(&fallback, &key).await?;
         // A key file that vanished with a power loss after secrets were written under it would
@@ -363,7 +374,8 @@ async fn master_key_from(
 }
 
 /// The master key from `read_keyring` when given, else from the file beside the vault; `None`
-/// when neither holds one. Mints nothing.
+/// when neither holds one, and only a missing file counts as none ([`MasterKeyUnreadable`]
+/// otherwise). Mints nothing.
 async fn existing_master_key(
     root: &std::path::Path,
     read_keyring: Option<KeyringRead>,
@@ -373,13 +385,7 @@ async fn existing_master_key(
     {
         return Ok(Some(key));
     }
-    match tokio::fs::read(root.join("master.key")).await {
-        Ok(bytes) => bytes
-            .try_into()
-            .map(Some)
-            .map_err(|_| anyhow::anyhow!("invalid fallback master key length")),
-        Err(_) => Ok(None),
-    }
+    master_key::read_master_key_file(&root.join("master.key")).await
 }
 
 /// Makes a new or renamed entry in `directory` durable ([`rd_files::durable::sync_directory`]),
@@ -388,6 +394,12 @@ async fn sync_directory(directory: &std::path::Path) {
     let directory = directory.to_path_buf();
     let _ =
         tokio::task::spawn_blocking(move || rd_files::durable::sync_directory(&directory)).await;
+}
+
+fn store_keyring_key(encoded: &str) -> bool {
+    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+        .and_then(|entry| entry.set_password(encoded))
+        .is_ok()
 }
 
 fn load_keyring_key() -> Result<Option<[u8; 32]>> {

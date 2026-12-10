@@ -83,10 +83,7 @@
 //!   `*.rapidgator.net`, which covers any subdomain the API might return.
 
 use super::*;
-
-fn url(value: &str) -> Url {
-    value.parse().expect("URL")
-}
+use plugin_common::fixtures::url;
 
 #[test]
 fn file_id_accepts_32_char_and_numeric_ids_across_hosts() {
@@ -132,6 +129,24 @@ fn file_id_rejects_unsupported_shapes() {
         None
     );
     assert_eq!(file_id(&url("https://evil.example/file/123456")), None);
+}
+
+/// Stricter than the URL parser read before RD-1560-27: what that parser mapped onto a file
+/// link — credentials, a `\`, a dot segment — has no file id.
+#[test]
+fn a_disguised_link_has_no_file_id() {
+    let own = "https://rapidgator.net/file/123456/movie-name.html";
+    assert_eq!(file_id(&url(own)), Some("123456"));
+    assert_eq!(
+        file_id(&url("https://WWW.RapidGator.net/file/123456")),
+        Some("123456")
+    );
+    for link in plugin_common::foreign::around(own)
+        .into_iter()
+        .chain(plugin_common::foreign::mapped(own))
+    {
+        assert!(!crate::resolver::matches(&link), "{link}");
+    }
 }
 
 #[test]

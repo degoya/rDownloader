@@ -436,13 +436,9 @@ async fn a_resume_asks_for_the_rest_of_the_same_version_only() {
     let (file, package) = harness.queue("shows/e03.mkv", "e03.mkv").await;
 
     // An earlier attempt left 20 000 bytes and the object's validators behind.
-    let root = rd_files::StorageRoot::create(
-        rd_core::StorageRootId::new(),
-        "download destination".to_owned(),
-        harness.destination(),
-    )
-    .await
-    .expect("root");
+    let root = rd_files::StorageRoot::download_destination(harness.destination())
+        .await
+        .expect("root");
     tokio::fs::create_dir_all(root.path()).await.expect("dir");
     let part = rd_files::part_path(&root, file.id).await.expect("part");
     tokio::fs::write(&part, &body[..20_000])
@@ -459,6 +455,11 @@ async fn a_resume_asks_for_the_rest_of_the_same_version_only() {
         )
         .await
         .expect("validators");
+    harness
+        .database
+        .set_download_progress(file.id, 20_000, None)
+        .await
+        .expect("checkpoint");
 
     let outcome = harness.run(&file, &package).await;
     assert!(

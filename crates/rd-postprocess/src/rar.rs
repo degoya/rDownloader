@@ -208,7 +208,8 @@ fn tree_exceeds(root: &Path, limit: u64) -> bool {
 
 /// A started RAR tool, its output taken, and the arguments it was started with for the log.
 pub(crate) struct RarProcess {
-    pub(crate) child: tokio::process::Child,
+    /// Killing it - or dropping it - ends whatever the tool started too (RD-1560-05).
+    pub(crate) child: rd_files::ProcessTree,
     pub(crate) stdout: tokio::process::ChildStdout,
     pub(crate) stderr: tokio::process::ChildStderr,
     /// Only for [`RarAction::Follow`], which is answered on it; every other action gets none.
@@ -217,9 +218,9 @@ pub(crate) struct RarProcess {
     pub(crate) arguments: RarArguments,
 }
 
-/// Starts the RAR tool for `action` the one way both the unpack and the integrity test do: no
-/// shell, no console window, the tool environment, no stdin, piped output, killed when dropped
-/// (audit 1.9.1, INTAKE-15). Direct unpack's [`RarAction::Follow`] is the one action that keeps
+/// Starts the RAR tool for `action` the one way both the unpack and the integrity test do
+/// ([`rar_command`]), as a process tree that a kill or a drop ends whole (audit 1.9.1,
+/// INTAKE-15; RD-1560-05). Direct unpack's [`RarAction::Follow`] is the one action that keeps
 /// a stdin, because its volume questions are answered there (RD-1100-07). A password `unrar`
 /// reads from its standard input is written there first (RD-1420-03); for every other action the
 /// pipe is closed right after it, so a question the tool still asks reads the end of input.
@@ -234,28 +235,19 @@ pub(crate) async fn spawn_rar(
             "configured RAR executable does not exist"
         )));
     }
-    let mut command = tokio::process::Command::new(&tool.executable);
     let answered = matches!(action, RarAction::Follow { .. });
     let arguments = rar_arguments(tool.kind, action, first_volume, password);
-    command
-        .kill_on_drop(true)
-        .stdin(if answered || arguments.password_on_stdin {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .no_console_window();
-    apply_tool_environment(&mut command);
-    arguments
-        .apply_to(tool.kind, &mut command)
-        .inspect_err(|error| log_refused(tool, &arguments, error))?;
+    let stdin = if answered || arguments.password_on_stdin {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
+    let mut command = rar_command(tool, &arguments, stdin)?;
     log_started(tool, &arguments);
-    let mut child = command.spawn().context("spawn RAR tool")?;
-    let stdout = child.stdout.take().context("RAR tool stdout")?;
-    let stderr = child.stderr.take().context("RAR tool stderr")?;
-    let mut stdin = child.stdin.take();
+    let mut child = rd_files::ProcessTree::spawn(&mut command).context("spawn RAR tool")?;
+    let stdout = child.take_stdout().context("RAR tool stdout")?;
+    let stderr = child.take_stderr().context("RAR tool stderr")?;
+    let mut stdin = child.take_stdin();
     if arguments.password_on_stdin
         && let (Some(pipe), Some(secret)) = (stdin.as_mut(), password)
     {
@@ -269,6 +261,27 @@ pub(crate) async fn spawn_rar(
         stdin,
         arguments,
     })
+}
+
+/// The RAR tool's invocation: no shell, no console window, the tool environment, `stdin` and
+/// piped output. An argument list the command line cannot carry is refused here, before
+/// anything starts.
+fn rar_command(
+    tool: &ExternalRarTool,
+    arguments: &RarArguments,
+    stdin: Stdio,
+) -> Result<tokio::process::Command, ExtractionError> {
+    let mut command = tokio::process::Command::new(&tool.executable);
+    command
+        .stdin(stdin)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .no_console_window();
+    apply_tool_environment(&mut command);
+    arguments
+        .apply_to(tool.kind, &mut command)
+        .inspect_err(|error| log_refused(tool, arguments, error))?;
+    Ok(command)
 }
 
 /// Writes `secret` as the first line of the tool's standard input (RD-1420-03).

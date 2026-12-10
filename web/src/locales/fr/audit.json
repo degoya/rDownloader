@@ -88,7 +88,8 @@
     "site_rules_cleared": "Toutes les règles de site supprimées",
     "system_cleanup": "Dossier de données nettoyé",
     "mfa_recovery_codes_reissued": "Codes de récupération réémis",
-    "mcp_code": "Programme via MCP (Code Mode)"
+    "mcp_code": "Programme via MCP (Code Mode)",
+    "session_revoked": "Session terminée"
   },
   "list": {
     "title": "Entrées",

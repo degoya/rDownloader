@@ -12,14 +12,15 @@ use super::*;
 pub async fn prepare_plugin_repositories(state: &AppState) {
     state.admin.plugin_repositories.load().await;
     let state = state.clone();
-    tokio::spawn(async move {
+    rd_api_core::background::supervised("plugin_repository_refresh", async move {
         use rd_plugin_host::repository::STARTUP_DELAY;
         // Checked every ten minutes rather than slept for the whole interval, so a shorter
         // interval set in the meantime applies without a restart.
         const TICK: std::time::Duration = std::time::Duration::from_secs(600);
-        tokio::time::sleep(STARTUP_DELAY).await;
+        let shutdown = state.runtime.shutdown.clone();
+        let mut ticks = rd_api_core::background::Ticks::new(STARTUP_DELAY, TICK, shutdown);
         let mut last = None::<std::time::Instant>;
-        loop {
+        while ticks.next().await {
             let hours = u64::from(state.admin.plugin_repositories.refresh_hours().await);
             let due = last
                 .is_none_or(|last| last.elapsed() >= std::time::Duration::from_secs(hours * 3600));
@@ -27,7 +28,6 @@ pub async fn prepare_plugin_repositories(state: &AppState) {
                 refresh_and_update(&state, Actor::system()).await;
                 last = Some(std::time::Instant::now());
             }
-            tokio::time::sleep(TICK).await;
         }
     });
 }

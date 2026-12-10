@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { api, responseError } from '@/api/client'
 import type { CreateCategory, StorageRoot } from '@/api/types'
 import RoutingStorageRoots from '@/components/routing/RoutingStorageRoots.vue'
+import { useSetupStatusStore, useStorageRootsStore } from '@/stores/sharedResources'
 
 const { t } = useI18n()
 const roots = ref<StorageRoot[]>([])
@@ -16,11 +17,11 @@ const complete = computed(() => roots.value.length > 0)
 onMounted(() => void load())
 
 async function load(): Promise<void> {
-  const response = await api.GET('/api/v1/storage-roots')
+  const response = await useStorageRootsStore().fetchRoots()
   if (response.data) roots.value = response.data
   // The service knows the directory it writes to; offering that beats a guess the user has to
   // correct, and beats the container path the form used to start on.
-  const status = await api.GET('/api/v1/setup/status')
+  const status = await useSetupStatusStore().fetchStatus()
   if (status.data) suggestedPath.value = status.data.suggested_storage_path
 }
 

@@ -90,9 +90,10 @@ async fn the_manifests_name_the_providers_the_runners_route_by() {
     let installer = PluginInstaller::new(installed.path().to_owned(), PluginVerifier::new(true));
 
     let started = Instant::now();
-    let runners = RemoteJobRunners::load(&installer, None)
-        .await
-        .expect("the runners");
+    let runners =
+        RemoteJobRunners::load(&installer, None, rd_plugin_host::ExecutionLog::disabled())
+            .await
+            .expect("the runners");
     let compiled = started.elapsed();
     let started = Instant::now();
     let manifests = installer
@@ -137,9 +138,10 @@ async fn only_torbox_and_premiumize_name_cache_kinds() {
         install(installed.path(), &directory);
     }
     let installer = PluginInstaller::new(installed.path().to_owned(), PluginVerifier::new(true));
-    let runners = RemoteJobRunners::load(&installer, None)
-        .await
-        .expect("the runners");
+    let runners =
+        RemoteJobRunners::load(&installer, None, rd_plugin_host::ExecutionLog::disabled())
+            .await
+            .expect("the runners");
     assert_eq!(
         runners.cache_providers().await,
         vec![
@@ -173,9 +175,10 @@ async fn the_declared_nzb_providers_are_the_ones_that_identify_an_nzb() {
         BTreeSet::from(["premiumize", "torbox"].map(str::to_owned))
     );
 
-    let runners = RemoteJobRunners::load(&installer, None)
-        .await
-        .expect("the runners");
+    let runners =
+        RemoteJobRunners::load(&installer, None, rd_plugin_host::ExecutionLog::disabled())
+            .await
+            .expect("the runners");
     let nzb = br#"<?xml version="1.0" encoding="UTF-8"?>
 <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
  <head><meta type="name">Show.S01E01</meta></head>

@@ -141,6 +141,34 @@ impl ExecutionLog {
         }
     }
 
+    /// [`Self::begin`] for an installed package, named by its manifest.
+    #[must_use]
+    pub(crate) fn begin_for(
+        &self,
+        manifest: &crate::PluginManifest,
+        operation: &'static str,
+    ) -> Invocation {
+        self.begin(
+            &manifest.id.to_string(),
+            &manifest.name,
+            &manifest.version,
+            manifest.plugin_type.as_str(),
+            operation,
+        )
+    }
+
+    /// Runs `call` and files what became of it: the one place a resolver and a transfer
+    /// backend record an invocation (RD-1560-12).
+    pub async fn recorded<T>(
+        self: &Arc<Self>,
+        invocation: Invocation,
+        call: impl std::future::Future<Output = Result<T, Failure>>,
+    ) -> Result<T, Failure> {
+        let result = call.await;
+        self.finish(invocation, &result);
+        result
+    }
+
     /// Files a finished invocation. Never blocks the caller and never fails it.
     pub fn finish<T>(self: &Arc<Self>, invocation: Invocation, result: &Result<T, Failure>) {
         let (outcome, error_class, message) = match result {

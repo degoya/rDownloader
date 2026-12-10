@@ -6,6 +6,7 @@
 //! real resolver against queued mock responses and asserts what the plugin *did* (which
 //! requests, which captcha, which wait), not just what it returned.
 
+use rd_plugin_api::test_support::body_of;
 use rd_plugin_api::{CaptchaChallenge, ClientIdentity, ResolveRequest, Resolver};
 use rd_plugin_types::FailureKind;
 
@@ -52,10 +53,6 @@ const DOWNLOAD2_PAGE: &str = r#"<form name="F1" method="POST" action="">
 
 /// The final page carrying the direct link.
 const LINK_PAGE: &str = r#"<a href="https://fs7.ddownload.com/d/tok3n/release.rar">Download</a>"#;
-
-fn body_of(request: &rd_plugin_api::HostHttpRequest) -> String {
-    String::from_utf8_lossy(&request.body).into_owned()
-}
 
 #[tokio::test]
 async fn the_free_flow_solves_the_captcha_waits_and_posts_both_forms() {

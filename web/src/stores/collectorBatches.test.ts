@@ -70,6 +70,18 @@ describe('collector store: selections larger than one request', () => {
     expect(bodies()[1]).toMatchObject({ priority: 'high' })
   })
 
+  // RD-1560-09: the check route refuses more than 500 named ids, like every bulk route.
+  it('checks 733 visible links in two requests, and everything in one without ids', async () => {
+    vi.mocked(api.POST).mockResolvedValue({ data: { message: 'ok' } } as never)
+    const store = useCollectorStore()
+
+    expect(await store.checkLinks(ids(733))).toBe(true)
+    expect(await store.checkLinks()).toBe(true)
+
+    expect(bodies().map(body => body.ids?.length ?? null)).toEqual([500, 233, null])
+    expect(bodies()[1]).toEqual({ ids: ids(733).slice(500) })
+  })
+
   it('counts the links that went with the enqueued packages, not the packages', async () => {
     const store = useCollectorStore()
     store.candidates = ['a', 'b', 'c'].flatMap(pkg => [1, 2].map(n => ({ id: `${pkg}${n}`, package_id: pkg }))) as never

@@ -59,7 +59,7 @@ impl PowerSupervisor {
                 shutdown: CancellationToken::new(),
             }),
         };
-        tokio::spawn(supervisor.clone().run());
+        crate::background::supervised("power_supervisor", supervisor.clone().run());
         supervisor
     }
 
@@ -80,15 +80,26 @@ impl PowerSupervisor {
         if let Err(error) = self.restore().await {
             tracing::warn!(%error, "completion cycle state could not be restored");
         }
-        let mut ticker = tokio::time::interval(TICK);
-        loop {
-            tokio::select! {
-                () = self.inner.shutdown.cancelled() => return,
-                _ = ticker.tick() => {
-                    if let Err(error) = self.tick().await {
-                        tracing::warn!(%error, "power supervision failed");
+        // Subscribed before the first read, so a change in between is not missed (RD-1560-23).
+        let mut settings = rd_db::settings_watch::SettingsWatch::new(&self.inner.database);
+        let mut loaded = false;
+        let shutdown = self.inner.shutdown.clone();
+        let mut ticks = crate::background::Ticks::new(Duration::ZERO, TICK, shutdown);
+        while ticks.next().await {
+            // Read at the start and again on `settings.changed`, not on every tick: the settings
+            // page applies its save directly, and the plugin and bandwidth writers announce
+            // theirs. A read that failed is tried again on the next tick.
+            if !loaded || settings.changed() {
+                loaded = match self.reload_settings().await {
+                    Ok(()) => true,
+                    Err(error) => {
+                        tracing::warn!(%error, "power settings could not be read");
+                        false
                     }
-                }
+                };
+            }
+            if let Err(error) = self.tick().await {
+                tracing::warn!(%error, "power supervision failed");
             }
         }
     }
@@ -103,12 +114,12 @@ impl PowerSupervisor {
         Ok(())
     }
 
-    /// Re-reads the power settings from the shared blob, so a change applies without a
-    /// restart and a direct write is picked up the same way the other services do it.
+    /// Re-reads the power settings from the shared blob, so a change written by another door
+    /// than the settings page (the plugin and bandwidth writers) applies without a restart.
     async fn reload_settings(&self) -> anyhow::Result<()> {
-        // Falls back to defaults rather than refusing: this runs on every tick and must keep
-        // the quiet-hours and network holds supervised. The blob is read once and both slices
-        // come out of the same value, so a tick sees one consistent configuration.
+        // Falls back to defaults rather than refusing: the quiet-hours and network holds must
+        // stay supervised. The blob is read once and both slices come out of the same value,
+        // so a tick sees one consistent configuration.
         let Some(blob) = self
             .inner
             .database
@@ -127,7 +138,6 @@ impl PowerSupervisor {
     }
 
     async fn tick(&self) -> anyhow::Result<()> {
-        self.reload_settings().await?;
         let power = &self.inner.power;
         power.refresh_state().await;
         self.apply_quiet_hold().await;

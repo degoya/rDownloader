@@ -20,6 +20,7 @@ wit_bindgen::generate!({
 });
 
 pub mod media_path;
+pub mod text;
 
 pub use exports::rdownloader::plugin::notifier::{Guest, Notification};
 pub use rdownloader::plugin::{destination_settings, host, http, types};

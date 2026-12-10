@@ -14,13 +14,13 @@
 //! held back at all — a live stream does not wait for a window. Seeding and post-processing are
 //! no download and are not touched; uploads keep their own limit.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use rd_core::{
-    CategoryId, DownloadFile, DownloadId, DownloadKind, DownloadPackage, DownloadState,
-    DownloadWindow, PackageId, Timestamp,
+    DownloadFile, DownloadId, DownloadKind, DownloadPackage, DownloadState, PackageId, Timestamp,
 };
+use rd_db::dispatch_reads::{PackageGate, WindowFile};
 use rd_limits::{DownloadHold, package_hold};
 use serde::{Deserialize, Serialize};
 
@@ -46,43 +46,37 @@ impl DownloadGate {
     /// Whether `file` may not start or keep downloading now. A recording is never held: a live
     /// stream does not wait for a window.
     pub(crate) fn holds(&self, file: &DownloadFile) -> bool {
-        file.kind != DownloadKind::Record && self.held.contains_key(&file.package_id)
+        self.holds_kind(file.kind, file.package_id)
+    }
+
+    /// [`Self::holds`] for a file of `kind` in `package`.
+    fn holds_kind(&self, kind: DownloadKind, package: PackageId) -> bool {
+        kind != DownloadKind::Record && self.held.contains_key(&package)
     }
 }
 
 impl SchedulerHandle {
     /// The gate at `now` over `packages`: the profile in force and each package's window — its
-    /// own, otherwise its category's.
+    /// own, otherwise its category's, which the gate's read joined in (RD-1560-20).
     pub(crate) async fn download_gate(
         &self,
-        packages: &[DownloadPackage],
+        packages: &[PackageGate],
         now: Timestamp,
-    ) -> Result<DownloadGate> {
+    ) -> DownloadGate {
         let (schedule_pauses, timezone) = self.config.bandwidth.download_pause_policy().await;
-        // The categories are read only when a package may inherit a window from one.
-        let categories: HashMap<CategoryId, DownloadWindow> = if packages
-            .iter()
-            .any(|package| package.download_window.is_none() && package.category_id.is_some())
-        {
-            self.database
-                .list_categories()
-                .await?
-                .into_iter()
-                .filter_map(|category| category.download_window.map(|window| (category.id, window)))
-                .collect()
-        } else {
-            HashMap::new()
-        };
         let held = packages
             .iter()
             .filter_map(|package| {
-                let category = package.category_id.and_then(|id| categories.get(&id));
-                let window = DownloadWindow::effective(package.download_window.as_ref(), category);
-                package_hold(window, schedule_pauses, timezone.as_jiff(), now)
-                    .map(|hold| (package.id, hold))
+                package_hold(
+                    package.download_window.as_ref(),
+                    schedule_pauses,
+                    timezone.as_jiff(),
+                    now,
+                )
+                .map(|hold| (package.id, hold))
             })
             .collect();
-        Ok(DownloadGate { held })
+        DownloadGate { held }
     }
 
     /// What holds `package` back right now, if anything (RD-1240-30); for the REST layer.
@@ -90,9 +84,10 @@ impl SchedulerHandle {
         &self,
         package: &DownloadPackage,
     ) -> Result<Option<DownloadHold>> {
-        let gate = self
-            .download_gate(std::slice::from_ref(package), Timestamp::now())
+        let gates = self
+            .package_gates(std::slice::from_ref(&package.id))
             .await?;
+        let gate = self.download_gate(&gates, Timestamp::now()).await;
         Ok(gate.held.get(&package.id).copied())
     }
 
@@ -104,17 +99,41 @@ impl SchedulerHandle {
         if stored.files.is_empty() && running.is_empty() {
             return Ok(());
         }
-        let packages = self.database.list_packages().await?;
-        let gate = self.download_gate(&packages, Timestamp::now()).await?;
+        // The recorded and the running files in one read, and their packages' gates in one more,
+        // however many there are (RD-1560-20): the step used to read every package and then
+        // each file whole, one query per file.
+        let asked: Vec<DownloadId> = stored
+            .files
+            .iter()
+            .chain(&running)
+            .copied()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let files: HashMap<DownloadId, WindowFile> = self
+            .window_files(&asked)
+            .await?
+            .into_iter()
+            .map(|file| (file.id, file))
+            .collect();
+        let package_ids: Vec<PackageId> = files
+            .values()
+            .map(|file| file.package_id)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let packages = self.package_gates(&package_ids).await?;
+        let gate = self.download_gate(&packages, Timestamp::now()).await;
         let mut kept = Vec::new();
         let mut released = Vec::new();
         for id in &stored.files {
-            let Some(file) = self.database.get_download(*id).await? else {
+            let Some(file) = files.get(id) else {
                 continue;
             };
             let stopping = self.active.lock().await.reasons.get(id) == Some(&StopReason::Paused);
+            let held = gate.holds_kind(file.kind, file.package_id);
             match file.state {
-                DownloadState::Paused if !gate.holds(&file) => released.push(*id),
+                DownloadState::Paused if !held => released.push(*id),
                 DownloadState::Paused => kept.push(*id),
                 // Asked to pause and not there yet; the next step finds it paused.
                 state if state.is_working() && stopping => kept.push(*id),
@@ -124,10 +143,13 @@ impl SchedulerHandle {
         }
         let mut stopping = Vec::new();
         for id in running {
-            let Some(file) = self.database.get_download(id).await? else {
+            let Some(file) = files.get(&id) else {
                 continue;
             };
-            if !gate.holds(&file) || !self.can_resume(&file) || kept.contains(&id) {
+            if !gate.holds_kind(file.kind, file.package_id)
+                || !self.can_resume(file)
+                || kept.contains(&id)
+            {
                 continue;
             }
             // A stop already asked for — a pause, a cancel, a block — is its asker's.
@@ -174,7 +196,7 @@ impl SchedulerHandle {
     }
 
     /// Whether a running transfer can be paused now and pick up where it stopped later.
-    fn can_resume(&self, file: &DownloadFile) -> bool {
+    fn can_resume(&self, file: &WindowFile) -> bool {
         if !matches!(
             file.state,
             DownloadState::Resolving | DownloadState::Downloading
@@ -202,7 +224,7 @@ impl SchedulerHandle {
     }
 
     async fn load_schedule_hold(&self) -> Result<ScheduleHold> {
-        let Some(stored) = self.database.get_setting(SCHEDULE_HOLD_KEY).await? else {
+        let Some(stored) = self.window_record(SCHEDULE_HOLD_KEY).await? else {
             return Ok(ScheduleHold::default());
         };
         Ok(serde_json::from_value(stored).unwrap_or_else(|error| {

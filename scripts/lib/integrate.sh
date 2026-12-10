@@ -89,11 +89,22 @@ rd_integrate_merge() {
 
 # What two branches can each get right and still get wrong together, because neither sees the
 # other: the same migration number, the same plugin id. Prints each duplicate; fails on one.
+# A tree without the directories it reads, or one they cannot be read in, fails with status 2,
+# saying so (RD-1560-40): until then it read as "no duplicates".
 rd_integrate_duplicates() {
-    local tree="$1" migrations ids number line
-    migrations="$(find "$tree/crates/rd-db/migrations" -maxdepth 1 -name '*.sql' -printf '%f\n' 2> /dev/null \
-        | cut -d_ -f1 | sort | uniq -d || true)"
-    ids="$(cat "$tree"/plugins/*/manifest.toml 2> /dev/null | grep '^id = ' | sort | uniq -d || true)"
+    local tree="$1" migrations ids number line dir
+    local -a manifests
+    for dir in crates/rd-db/migrations plugins; do
+        [[ -d "$tree/$dir" ]] || { echo "$tree has no $dir: no tree to check for duplicates"; return 2; }
+    done
+    migrations="$(set -o pipefail
+        find "$tree/crates/rd-db/migrations" -maxdepth 1 -name '*.sql' -printf '%f\n' | cut -d_ -f1 | sort | uniq -d)" \
+        || { echo "the migrations of $tree could not be listed"; return 2; }
+    manifests=("$tree"/plugins/*/manifest.toml)
+    [[ -f "${manifests[0]}" ]] || { echo "$tree has no plugins/*/manifest.toml: no tree to check for duplicates"; return 2; }
+    ids="$(set -o pipefail
+        cat "${manifests[@]}" | { grep '^id = ' || true; } | sort | uniq -d)" \
+        || { echo "the plugin manifests of $tree could not be read"; return 2; }
     [[ -z "$migrations" ]] || while read -r number; do
         echo "duplicate migration number $number:" \
             "$(cd "$tree/crates/rd-db/migrations" && printf '%s ' "$number"_*.sql)"

@@ -10,20 +10,9 @@ use std::{path::Path, time::Duration};
 
 use rd_core::{DownloadFile, DownloadId, DownloadState};
 use rd_scheduler::{FileSpec, PackageSpec, RuntimeSettings, SchedulerConfig, SchedulerHandle};
-use tokio::net::TcpListener;
 
-/// Accepts every connection and holds it open without a byte of answer.
-async fn silent_listener() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let port = listener.local_addr().expect("address").port();
-    tokio::spawn(async move {
-        let mut held = Vec::new();
-        while let Ok((stream, _)) = listener.accept().await {
-            held.push(stream);
-        }
-    });
-    port
-}
+mod common;
+use common::{silent_listener, state};
 
 async fn installation(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
     let database = rd_db::Database::open(directory.join("active-limit.sqlite3"))
@@ -83,15 +72,6 @@ async fn file(scheduler: &SchedulerHandle, directory: &Path, port: u16) -> Downl
         .await
         .expect("enqueue");
     files.into_iter().next().expect("one file")
-}
-
-async fn state(database: &rd_db::Database, id: DownloadId) -> DownloadState {
-    database
-        .get_download(id)
-        .await
-        .expect("read")
-        .expect("row")
-        .state
 }
 
 /// How many of the files the dispatch pass has started.

@@ -24,6 +24,12 @@ It asks for `secrets` (the account's password slot) and `net_http` (the hoster's
 exactly what you use: the plugin manager shows the grants to the person deciding whether to install
 it.
 
+A resolver for many sites that fetches from each claimed host and its subdomains, and from nothing
+else, can write its hosts once: leave `download_domains` out and write `[capabilities.net_http]`
+without `domains`. `rd-pack plugin package` (1.56.0 or later) then writes both lists into the
+package it signs, each `match_domains` host followed by `*.<host>`; `match_domains` must hold plain
+host names for that.
+
 ## Two rules worth knowing first
 
 - Answer `premium: true` only where the check read a subscription.

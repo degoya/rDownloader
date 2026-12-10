@@ -126,7 +126,7 @@ pub async fn delete_target(
         .database
         .delete_notification_target(id)
         .await
-        .map_err(|error| not_found(&error, "notification.target_not_found"))?;
+        .map_err(|error| not_found(error, "notification.target_not_found"))?;
     // The vault entry goes with the target; leaving it would keep a credential nobody can
     // reach any more.
     if let Some(reference) = secret_ref
@@ -201,7 +201,7 @@ pub async fn delete_rule(
         .database
         .delete_notification_rule(id)
         .await
-        .map_err(|error| not_found(&error, "notification.rule_not_found"))?;
+        .map_err(|error| not_found(error, "notification.rule_not_found"))?;
     Ok(Json(crate::dto::MessageResponse::new(
         "notification.rule_deleted",
         "Notification rule deleted",
@@ -405,7 +405,7 @@ async fn store_target(
                 tracing::warn!(%cleanup, "orphaned target secret could not be removed");
             }
             Err(crate::error_codes::store_error(
-                &error,
+                error,
                 "notification.target_not_found",
                 "Not found",
                 rd_db::StoreErrorKind::Duplicate,
@@ -452,9 +452,9 @@ async fn save_rule(
             },
         )
         .await
-        .map_err(|error| not_found(&error, "notification.rule_not_found"))
+        .map_err(|error| not_found(error, "notification.rule_not_found"))
 }
 
-fn not_found(error: &anyhow::Error, code: &'static str) -> ApiError {
+fn not_found(error: anyhow::Error, code: &'static str) -> ApiError {
     crate::error_codes::store_not_found(error, code, "Not found")
 }

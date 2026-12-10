@@ -56,7 +56,7 @@ pub(crate) fn account_page_request() -> HttpRequest {
     ))
 }
 
-pub(crate) fn file_code(url: &url::Url) -> Option<&str> {
+pub(crate) fn file_code<'a>(url: &plugin_common::address::Parts<'a>) -> Option<&'a str> {
     xfs_common::api::file_code(url, MATCH_HOSTS)
 }
 
@@ -98,6 +98,6 @@ pub(crate) const SITE: xfs_common::site::ApiSite = xfs_common::site::ApiSite {
     file_unavailable: messages::FILE_UNAVAILABLE,
 };
 
-pub(crate) fn invalid_url(error: &url::ParseError) -> Failure {
+pub(crate) fn invalid_url(error: &plugin_common::address::NotAnAddress) -> Failure {
     plugin_common::failure::invalid_url(messages::INVALID_URL, error).into()
 }

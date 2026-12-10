@@ -14,6 +14,13 @@ interface SharedRead<T, R> {
   load: () => Promise<R>
   /** From a component's setup: keeps `value` current from the event stream while it lives. */
   follow: () => void
+  /**
+   * From the setup of a component that many rows mount (RD-1560-19): `follow()`, and a read
+   * unless another live follower already keeps an answered copy current — a hundred rows share
+   * one read instead of asking once each as they scroll in. A failed first read is asked again
+   * by the next row that mounts, and by the next event.
+   */
+  keepCurrent: () => void
 }
 
 /**
@@ -37,6 +44,7 @@ export function sharedRead<T, R extends ApiResult<T>>(
   const value = ref(initial) as Ref<T>
   let inflight: Promise<R> | null = null
   let followers = 0
+  let answered = false
   // A failed re-read keeps the copy as it was; the next event or load asks again.
   const refresher = debouncedEventRefresh(events, () => load().catch(() => undefined), {
     busy: () => inflight !== null
@@ -51,7 +59,9 @@ export function sharedRead<T, R extends ApiResult<T>>(
     const settle = () => { inflight = null }
     request.then((response) => {
       settle()
-      if (response.data !== undefined) value.value = response.data
+      if (response.data === undefined) return
+      value.value = response.data
+      answered = true
     }, settle)
     return request
   }
@@ -66,5 +76,11 @@ export function sharedRead<T, R extends ApiResult<T>>(
     })
   }
 
-  return { value, load, follow }
+  function keepCurrent(): void {
+    const current = answered && followers > 0
+    follow()
+    if (!current) void load().catch(() => undefined)
+  }
+
+  return { value, load, follow, keepCurrent }
 }

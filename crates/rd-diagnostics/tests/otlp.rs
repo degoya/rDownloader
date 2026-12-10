@@ -236,3 +236,58 @@ async fn a_collector_that_answers_with_an_error_is_not_retried() {
     let requests = served.await.expect("server task");
     assert_eq!(requests, 1, "the batch was sent more than once");
 }
+
+/// Waits up to five seconds for `condition`.
+async fn eventually(what: &str, condition: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !condition() {
+        assert!(std::time::Instant::now() < deadline, "{what}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// RD-1560-23: idle with the export off -- the default -- the exporter reads the settings once at
+/// its start and not again on its own. Thirty batch intervals pass without a read, at the
+/// service's two seconds a minute; it used to read the whole settings document on every one.
+/// A `settings.changed` is what makes it read again.
+#[tokio::test]
+async fn an_idle_exporter_with_the_export_off_reads_no_settings() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = rd_testkit::temp_database(directory.path()).await;
+    let (sink, stream) = otlp::channel();
+    let before = otlp::settings_reads();
+    let interval = Duration::from_millis(10);
+    let exporter = tokio::spawn(otlp::exporter_with_interval(
+        stream,
+        database.clone(),
+        "1.1.0".to_owned(),
+        interval,
+    ));
+    eventually("the exporter never read its settings", || {
+        otlp::settings_reads() == before + 1
+    })
+    .await;
+    assert!(!otlp::is_active(), "the export is off by default");
+
+    tokio::time::sleep(interval * 30).await;
+    assert_eq!(
+        otlp::settings_reads(),
+        before + 1,
+        "an idle exporter read its settings again"
+    );
+
+    database.broadcast(rd_core::EventEnvelope::new(
+        rd_core::EventKind::SettingsChanged,
+        serde_json::json!({ "fields": ["otlp_enabled"] }),
+    ));
+    eventually("a settings change was not read", || {
+        otlp::settings_reads() == before + 2
+    })
+    .await;
+
+    drop(sink);
+    tokio::time::timeout(Duration::from_secs(5), exporter)
+        .await
+        .expect("the exporter ends with its last sender")
+        .expect("the exporter task");
+}

@@ -2,7 +2,7 @@
 
 use std::{
     collections::BTreeSet,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result};
@@ -38,30 +38,11 @@ pub(super) fn torrent_files(state: &TorrentJobState) -> Result<Vec<PathBuf>> {
         .files
         .iter()
         .map(|file| {
-            relative_path(&file.path).with_context(|| {
+            rd_files::relative_path(&file.path).with_context(|| {
                 format!("unsafe file path in the torrent: {}", file.display_path())
             })
         })
         .collect()
-}
-
-/// Joins path components that are each one plain name; `None` for anything else.
-pub(super) fn relative_path(components: &[String]) -> Option<PathBuf> {
-    if components.is_empty() {
-        return None;
-    }
-    let mut path = PathBuf::new();
-    for component in components {
-        let mut parts = Path::new(component).components();
-        if !matches!(
-            (parts.next(), parts.next()),
-            (Some(Component::Normal(_)), None)
-        ) {
-            return None;
-        }
-        path.push(component);
-    }
-    Some(path)
 }
 
 /// Removes the folders the torrent's files lived in, deepest first, and `root` itself — each
@@ -86,20 +67,6 @@ pub(super) async fn folder_is_free(path: &Path) -> bool {
         Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
         Err(_) => true,
     }
-}
-
-/// Whether two files hold the same bytes: the length first, the SHA-256 only when it matches.
-pub(super) async fn same_content(first: &Path, second: &Path) -> Result<bool> {
-    let (left, right) = (
-        tokio::fs::metadata(first).await?,
-        tokio::fs::metadata(second).await?,
-    );
-    if left.len() != right.len() {
-        return Ok(false);
-    }
-    let algorithm = rd_core::ChecksumAlgorithm::Sha256;
-    Ok(rd_files::compute_checksum(first, algorithm).await?.value
-        == rd_files::compute_checksum(second, algorithm).await?.value)
 }
 
 /// Whether a file is there. A path below something that is not a folder holds nothing either.

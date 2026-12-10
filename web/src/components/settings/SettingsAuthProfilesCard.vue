@@ -7,7 +7,6 @@ import DateField from '@/components/DateField.vue'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
-import { useConfirm } from '@/composables/useConfirm'
 import { useFormFocus } from '@/composables/useFormFocus'
 import ProfileListRow from '@/components/settings/ProfileListRow.vue'
 import FormFeedback from '@/components/FormFeedback.vue'
@@ -21,7 +20,6 @@ import {
 } from '@/composables/useAuthProfiles'
 
 const { t } = useI18n()
-const confirm = useConfirm()
 
 /**
  * The card's own feedback, shown above its form (RD-150-11). It used to travel up to the
@@ -31,21 +29,31 @@ const confirm = useConfirm()
 const message = ref<string | null>(null)
 const error = ref<string | null>(null)
 
+const form = reactive<AuthProfileForm>(emptyForm())
+const clearCertificate = ref(false)
+
 const {
-  profiles, loading, pending, busyId, formError, awaitingApproval,
-  refresh, create, update, setEnabled, test, remove
+  profiles, loading, pending, busyId, formError, editingId, awaitingApproval,
+  refresh, edit, reset, save, setEnabled, test, remove
 } = useAuthProfiles((event, text) => {
   message.value = event === 'message' ? text : null
   error.value = event === 'error' ? text : null
+}, {
+  resetForm: () => {
+    Object.assign(form, emptyForm())
+    clearCertificate.value = false
+  },
+  confirmDelete: () => ({
+    title: t('settings.auth_profiles.delete_title'),
+    description: t('settings.auth_profiles.delete_description'),
+    confirmLabel: t('common.actions.delete'),
+    destructive: true
+  })
 })
 /** A refused save and any other failure share one place; the refused save is the newer one. */
 const shownError = computed(() => formError.value ?? error.value)
 const formElement = ref<HTMLFormElement | null>(null)
 const focusForm = useFormFocus(formElement)
-
-const form = reactive<AuthProfileForm>(emptyForm())
-const editingId = ref<string | null>(null)
-const clearCertificate = ref(false)
 
 const methodItems = computed(() => [
   { label: t('settings.auth_profiles.method_cookies'), value: 'cookies' satisfies AuthMethod },
@@ -61,18 +69,10 @@ const canSubmit = computed(() =>
 
 onMounted(() => void refresh())
 
-function reset(): void {
-  Object.assign(form, emptyForm())
-  editingId.value = null
-  clearCertificate.value = false
-  formError.value = null
-}
-
 function startEdit(profile: AuthProfile): void {
+  edit(profile)
   Object.assign(form, formFor(profile))
-  editingId.value = profile.id
   clearCertificate.value = false
-  formError.value = null
   message.value = null
   void focusForm()
 }
@@ -81,23 +81,9 @@ async function submit(): Promise<void> {
   if (!canSubmit.value) return
   message.value = null
   error.value = null
-  const id = editingId.value
-  const ok = id ? await update(id, form, clearCertificate.value) : await create(form)
-  if (!ok) return
-  message.value = t(id ? 'settings.auth_profiles.saved' : 'settings.auth_profiles.created')
-  reset()
-}
-
-async function confirmRemove(profile: AuthProfile): Promise<void> {
-  const confirmed = await confirm({
-    title: t('settings.auth_profiles.delete_title'),
-    description: t('settings.auth_profiles.delete_description'),
-    confirmLabel: t('common.actions.delete'),
-    destructive: true
-  })
-  if (!confirmed) return
-  if (editingId.value === profile.id) reset()
-  await remove(profile.id)
+  const updating = editingId.value !== null
+  if (!await save(form, clearCertificate.value)) return
+  message.value = t(updating ? 'settings.auth_profiles.saved' : 'settings.auth_profiles.created')
 }
 </script>
 
@@ -186,7 +172,7 @@ async function confirmRemove(profile: AuthProfile): Promise<void> {
             data-profile-row
             @test="test(profile.id)"
             @edit="startEdit(profile)"
-            @remove="confirmRemove(profile)"
+            @remove="remove(profile)"
           >
             <template #badges>
               <UBadge color="neutral" variant="subtle">{{ profile.method }}</UBadge>

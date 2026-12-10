@@ -92,7 +92,7 @@ pub async fn update_usenet_server(
                 cleanup_secret(&state.secrets, password_ref).await;
             }
             return Err(crate::error_codes::store_error(
-                &error,
+                error,
                 "usenet.server_not_found",
                 "NNTP server not found",
                 StoreErrorKind::Duplicate,
@@ -292,7 +292,7 @@ pub async fn create_usenet_server(
                 tracing::warn!(%cleanup_error, "failed to clean up orphaned NNTP secret");
             }
             Err(crate::error_codes::store_duplicate(
-                &error,
+                error,
                 SERVER_NAME_TAKEN,
                 SERVER_NAME_TAKEN_MESSAGE,
             ))
@@ -329,13 +329,10 @@ pub async fn test_usenet_server(
         rd_usenet::server_config_with_ca(&state.database, &state.secrets, id, &custom_ca_pem)
             .await?
             .ok_or_else(crate::error_codes::usenet_server_not_found)?;
-    tokio::time::timeout(
-        std::time::Duration::from_secs(35),
-        rd_usenet::NntpClient::connect(&config),
-    )
-    .await
-    .map_err(|_| ApiError::bad_gateway("usenet.connection_timeout", "NNTP connection timed out"))?
-    .map_err(|error| nntp_test_error(&error))?;
+    // The client bounds the whole opening itself (RD-1560-18), as it does for every download.
+    rd_usenet::NntpClient::connect(&config)
+        .await
+        .map_err(|error| nntp_test_error(&error))?;
     let name = stored.server.name;
     Ok(Json(
         MessageResponse::new(
@@ -352,6 +349,9 @@ pub async fn test_usenet_server(
 /// phrase after it stays a text match on purpose: it is the *provider's* wording, not ours, and
 /// there is nothing to type on this side of it.
 fn nntp_test_error(error: &anyhow::Error) -> ApiError {
+    if rd_usenet::nntp_connect_timed_out(error) {
+        return ApiError::bad_gateway("usenet.connection_timeout", "NNTP connection timed out");
+    }
     let message = error.to_string();
     let denied = rd_usenet::nntp_status(error).is_some_and(|status| {
         status.code() == 502

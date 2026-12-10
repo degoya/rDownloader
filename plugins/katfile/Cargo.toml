@@ -6,16 +6,18 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-serde.workspace = true
-url.workspace = true
 plugin-common = { path = "../common" }
-plugin-guest = { path = "../guest" }
 xfs-common = { path = "../xfs-common" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest = { path = "../guest" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 async-trait.workspace = true
 rd-plugin-api = { path = "../../crates/rd-plugin-api" }
 rd-plugin-types = { path = "../../crates/rd-plugin-types" }
+url.workspace = true
 
 [lib]
 crate-type = ["rlib"]

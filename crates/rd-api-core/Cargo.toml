@@ -63,6 +63,9 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+# The body limit layers the router and the upload routes share (RD-1560-09); the tests use
+# `ServiceExt` from `util` as well.
+tower = { workspace = true, features = ["util"] }
 tracing.workspace = true
 url.workspace = true
 utoipa.workspace = true
@@ -76,8 +79,12 @@ workspace = true
 # The fixtures of a test behind a proxy: a recording proxy, a rebinding lookup (RD-1330-01).
 rd-http = { path = "../rd-http", features = ["test-support"] }
 rd-testkit = { path = "../rd-testkit" }
+# A watched task's panic is read back from the log store (RD-1560-08).
+rd-diagnostics = { path = "../rd-diagnostics", features = ["test-support"] }
+# Counts the components a provider listing reads (RD-1560-21).
+rd-plugin-host = { path = "../rd-plugin-host", features = ["test-support"] }
+tracing-subscriber.workspace = true
 dunce.workspace = true
 # The lib tests read and write the database behind the service's back.
 sqlx.workspace = true
 tempfile.workspace = true
-tower = { workspace = true, features = ["util"] }

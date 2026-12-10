@@ -10,6 +10,11 @@
 # One file per line: its path, its cargo package, its test target (`lib`, `bin:<name>` or
 # `test:<name>`) and the nextest filterset of its tests, the rest of the line. Each line is one
 # nextest run, which must run at least one test.
+#
+# The release's own files (RD_CI_RELEASE_OWN_FILES in scripts/lib/verified-ci.sh, RD-1560-28) are
+# here too, because the public CI does not run them again for the release: migration_forward.rs
+# holds the BASELINES table and reads no version itself; its line runs the tests of the table,
+# the ones in migration_forward/baselines.rs.
 crates/rd-api/tests/access/public_surface.rs                rd-api      test:access              test(/^public_surface::/)
 crates/rd-api/tests/admin/restart.rs                        rd-api      test:admin               test(/^restart::/)
 crates/rd-api/tests/admin/service_lifecycle.rs              rd-api      test:admin               test(/^service_lifecycle::/)
@@ -19,6 +24,7 @@ crates/rd-capture/src/client_tests.rs                       rd-capture  bin:rdow
 crates/rd-capture/src/status.rs                             rd-capture  bin:rdownloader-capture  test(/^status::tests::/)
 crates/rd-capture/src/tray_menu.rs                          rd-capture  bin:rdownloader-capture  test(/^tray_menu::tests::/)
 crates/rd-capture/src/tray_state_server_tests.rs            rd-capture  bin:rdownloader-capture  test(/^tray_state::server_tests::/)
+crates/rd-db/tests/database/migration_forward.rs            rd-db       test:database            test(/^migration_forward::baselines::/)
 crates/rd-db/tests/database/migration_forward/baselines.rs  rd-db       test:database            test(/^migration_forward::baselines::/)
 crates/rd-tools/src/manifest_tests.rs                       rd-tools    lib                      test(/^manifest::tests::/)
 crates/rd-update/src/settings.rs                            rd-update   lib                      test(/^settings::tests::/)

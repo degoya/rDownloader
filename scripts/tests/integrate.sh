@@ -3,6 +3,7 @@
 # The merge half of scripts/integrate.sh against a scratch repository (RD-140-22), with
 # --merge-only: nothing here compiles. The integration worktree is created from the base, each
 # branch merged once, a duplicate migration number or plugin id stops the run naming the files,
+# a tree without the directories the duplicate check reads is an error, not "no duplicates",
 # a conflict only in generated files takes our side, and any other conflict stops the run with
 # the merge left for a person — and a second run refuses until it is committed. The merge drivers
 # (RD-1100-13): CHANGELOG.md with both entries, the migration pins as their sorted union,
@@ -51,6 +52,8 @@ printf 'node_modules/\ndist/\n' > "$MAIN/web/.gitignore"
 echo '{"version": "base"}' > "$MAIN/web/openapi.json"
 echo 'base' > "$MAIN/shared.txt"
 echo 'CREATE TABLE a (id INTEGER);' > "$MAIN/crates/rd-db/migrations/0001_a.sql"
+mkdir -p "$MAIN/plugins/base"
+echo 'id = "019d-0001"' > "$MAIN/plugins/base/manifest.toml"
 printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n## [1.0.0]\n' > "$MAIN/CHANGELOG.md"
 echo 'aaa  0001_a.sql' > "$MAIN/crates/rd-db/migrations.sha384"
 mkdir -p "$MAIN/web/src/locales/de" "$MAIN/docs/roadmap/jobs"
@@ -148,6 +151,24 @@ integrate integration/w1 feat/plugin-a feat/plugin-b
 expect_status "a second plugin with the same id stops the run" 1
 expect_output "naming both manifests" 'duplicate plugin id = "019d-0160": plugins/a/manifest.toml plugins/b/manifest.toml'
 git -C "$TREE" reset -q --hard HEAD^
+
+# A tree without a directory the check reads is no tree without duplicates (RD-1560-40).
+duplicates() {
+    run_status bash -c 'source "$1/scripts/lib/integrate.sh" && rd_integrate_duplicates "$2"' _ "$MAIN" "$1"
+}
+duplicates "$TREE"
+expect_status "the duplicate check over the integration tree" 0
+WRONG="$SCRATCH/wrong-tree"
+mkdir -p "$WRONG/plugins/base"
+cp "$MAIN/plugins/base/manifest.toml" "$WRONG/plugins/base/"
+duplicates "$WRONG"
+expect_status "a tree without crates/rd-db/migrations: an error, not \"no duplicates\"" 2
+expect_output "naming the directory" "has no crates/rd-db/migrations"
+rm -rf "$WRONG/plugins"
+mkdir -p "$WRONG/crates/rd-db/migrations"
+duplicates "$WRONG"
+expect_status "a tree without plugins/: an error" 2
+expect_output "naming it" "has no plugins"
 
 integrate integration/w1 feat/api-one feat/api-two
 expect_status "a conflict only in a generated file is resolved" 0

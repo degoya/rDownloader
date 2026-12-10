@@ -14,10 +14,10 @@
 //! arm this implements lives in `api/tests.rs`'s module doc, next to the tests that assert each
 //! one.
 
+use plugin_common::address::Parts;
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 use plugin_common::label::civil_date;
 use serde::Deserialize;
-use url::Url;
 
 use crate::messages;
 
@@ -33,13 +33,15 @@ pub(crate) const API_BASE: &str = "https://rapidgator.net/api/v2";
 /// of [`MATCH_HOSTS`], the path must start with `/file/`, and the id is the first path segment
 /// after it, accepted only if it is exactly 32 ASCII alphanumeric characters or one-or-more ASCII
 /// digits (`[a-z0-9]{32}` is case-insensitive, so any letter, not just hex digits).
-pub(crate) fn file_id(url: &Url) -> Option<&str> {
-    let host_str = url.host_str()?;
-    let host = host_str.strip_prefix("www.").unwrap_or(host_str);
-    if !MATCH_HOSTS.contains(&host) {
+///
+/// Read from [`Parts`] (RD-1560-27): credentials, a `\` or a dot segment refuse the link rather
+/// than being mapped onto the provider's host or another path.
+pub(crate) fn file_id<'a>(url: &Parts<'a>) -> Option<&'a str> {
+    if !url.is_http() || url.credentials || !MATCH_HOSTS.contains(&url.site().as_str()) {
         return None;
     }
-    let rest = url.path().strip_prefix("/file/")?;
+    url.segments()?;
+    let rest = url.path.strip_prefix("/file/")?;
     let segment = rest.split('/').next().unwrap_or("");
     let is_32_char_id = segment.len() == 32 && segment.chars().all(|c| c.is_ascii_alphanumeric());
     let is_numeric_id = !segment.is_empty() && segment.chars().all(|c| c.is_ascii_digit());
@@ -51,9 +53,8 @@ pub(crate) fn file_id(url: &Url) -> Option<&str> {
 /// failure on both the native and guest adapters instead of one erroring and the other silently
 /// forwarding a URL that later fails to parse deeper in the pipeline (or not at all, on the guest
 /// side, where `ResolvedDownload.url` is a bare `String`).
-pub(crate) fn parse_download_url(raw: &str) -> Result<Url, ApiFailure> {
-    Url::parse(raw)
-        .map_err(|error| plugin_common::failure::invalid_url(messages::INVALID_URL, &error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// Generic `{"response": T|null, "status": <int>, "details": "..."}` envelope every Rapidgator

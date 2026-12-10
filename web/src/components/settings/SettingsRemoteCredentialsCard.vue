@@ -41,16 +41,26 @@ function report(event: 'message' | 'error', text: string): void {
   error.value = event === 'error' ? text : null
 }
 
+const form = reactive<RemoteCredentialForm>(emptyForm())
+const clearPrivateKey = ref(false)
+
 const {
-  credentials, hostKeys, loading, pending, busyId, incomplete,
-  refresh, create, update, test, remove, trustHostKey, forgetHostKey
-} = useRemoteCredentials(report)
+  credentials, hostKeys, loading, pending, busyId, incomplete, editingId,
+  refresh, edit, reset, save, test, remove, trustHostKey, forgetHostKey
+} = useRemoteCredentials(report, {
+  resetForm: () => {
+    Object.assign(form, emptyForm())
+    clearPrivateKey.value = false
+  },
+  confirmDelete: () => ({
+    title: t('common.actions.delete'),
+    description: t('remote.credentials.delete_confirm'),
+    confirmLabel: t('common.actions.delete'),
+    destructive: true
+  })
+})
 const formElement = ref<HTMLFormElement | null>(null)
 const focusForm = useFormFocus(formElement)
-
-const form = reactive<RemoteCredentialForm>(emptyForm())
-const editingId = ref<string | null>(null)
-const clearPrivateKey = ref(false)
 
 /** A host key the last test reported; confirming it is an explicit, separate decision. */
 const pendingKey = ref<{
@@ -113,15 +123,9 @@ function onProtocolChange(): void {
   }
 }
 
-function reset(): void {
-  Object.assign(form, emptyForm())
-  editingId.value = null
-  clearPrivateKey.value = false
-}
-
 function startEdit(credential: RemoteCredential): void {
+  edit(credential)
   Object.assign(form, formFor(credential))
-  editingId.value = credential.id
   clearPrivateKey.value = false
   message.value = null
   void focusForm()
@@ -131,11 +135,9 @@ async function submit(): Promise<void> {
   if (!canSubmit.value) return
   message.value = null
   error.value = null
-  const id = editingId.value
-  const ok = id ? await update(id, form, clearPrivateKey.value) : await create(form)
-  if (!ok) return
-  report('message', t(id ? 'remote.credentials.saved' : 'remote.credentials.created'))
-  reset()
+  const updating = editingId.value !== null
+  if (!await save(form, clearPrivateKey.value)) return
+  report('message', t(updating ? 'remote.credentials.saved' : 'remote.credentials.created'))
 }
 
 async function runTest(credential: RemoteCredential): Promise<void> {
@@ -169,18 +171,6 @@ async function confirmPendingKey(): Promise<void> {
     fingerprint: key.fingerprint
   })
   if (ok) pendingKey.value = null
-}
-
-async function confirmRemove(credential: RemoteCredential): Promise<void> {
-  const confirmed = await confirm({
-    title: t('common.actions.delete'),
-    description: t('remote.credentials.delete_confirm'),
-    confirmLabel: t('common.actions.delete'),
-    destructive: true
-  })
-  if (!confirmed) return
-  if (editingId.value === credential.id) reset()
-  await remove(credential.id)
 }
 
 async function confirmForget(key: SshHostKey): Promise<void> {
@@ -317,7 +307,7 @@ async function confirmForget(key: SshHostKey): Promise<void> {
             :edit-label="t('remote.credentials.edit_title')"
             @test="runTest(credential)"
             @edit="startEdit(credential)"
-            @remove="confirmRemove(credential)"
+            @remove="remove(credential)"
           >
             <template #badges>
               <UBadge color="neutral" variant="subtle">{{ t(`remote.protocols.${credential.protocol}`) }}</UBadge>

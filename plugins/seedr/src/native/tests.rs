@@ -11,10 +11,8 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    CheckRequest, ClientIdentity, HostHttpResponse, ResolveRequest, Resolver, ResolverHost,
-};
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, account_client};
+use rd_plugin_api::{CheckRequest, HostHttpResponse, ResolveRequest, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, LinkStatus};
 
 use super::SeedrResolver;
@@ -46,14 +44,6 @@ fn answer(status: u16, body: &str) -> HostHttpResponse {
 
 fn resolver(host: &Arc<MockHost>) -> SeedrResolver {
     SeedrResolver::new(Arc::clone(host) as Arc<dyn ResolverHost>)
-}
-
-fn client() -> ClientIdentity {
-    ClientIdentity {
-        account_id: Some(AccountId::new()),
-        proxy_profile_id: None,
-        tls_revision: 0,
-    }
 }
 
 /// The whole point of the marker: the plugin names a vault reference and never holds either
@@ -119,7 +109,7 @@ async fn a_resolve_reaches_nothing_and_answers_with_the_stable_address() {
     let resolved = resolver(&host)
         .resolve(ResolveRequest {
             url: format!("{FILE_URL}?download=1").parse().expect("URL"),
-            client: client(),
+            client: account_client(),
         })
         .await
         .expect("a download");
@@ -136,7 +126,7 @@ async fn an_address_that_is_not_a_seedr_file_is_refused() {
     let failure = resolver(&host)
         .resolve(ResolveRequest {
             url: "https://www.seedr.cc/rest/folder/42".parse().expect("URL"),
-            client: client(),
+            client: account_client(),
         })
         .await
         .expect_err("a refusal");
@@ -151,7 +141,7 @@ async fn a_link_check_says_it_does_not_know_rather_than_guessing() {
     let results = resolver(&host)
         .check(CheckRequest {
             urls: vec![FILE_URL.parse().expect("URL")],
-            client: client(),
+            client: account_client(),
         })
         .await
         .expect("results");

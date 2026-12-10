@@ -1,12 +1,12 @@
 //! Target-independent 1fichier API logic: URL matching, request bodies, response shapes and
 //! error classification. Shared verbatim by the native (`native.rs`) and WebAssembly
 //! (`guest.rs`) adapters so both report byte-identical failure codes and messages; neither
-//! `rd-core` nor `wit-bindgen`'s generated types are used here, only `serde`/`serde_json`/`url`,
-//! which are available on every target.
+//! `rd-core` nor `wit-bindgen`'s generated types are used here, only `serde`/`serde_json` and
+//! `plugin_common`, which are available on every target.
 
+use plugin_common::address::Parts;
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 use serde::Deserialize;
-use url::Url;
 
 use crate::messages;
 
@@ -33,16 +33,17 @@ pub(crate) const MATCH_HOSTS: &[&str] = &[
 /// [`MATCH_HOSTS`], the path must be exactly `/`, and the query must start with 5-20 lowercase
 /// alphanumeric characters (a trailing `&lg=en` or similar is tolerated, as an
 /// unanchored pattern would).
-pub(crate) fn file_id(url: &Url) -> Option<&str> {
-    let host_str = url.host_str()?;
-    let host = host_str.strip_prefix("www.").unwrap_or(host_str);
-    if !MATCH_HOSTS.contains(&host) {
+///
+/// Read from [`Parts`] (RD-1560-27): credentials or a `\` refuse the link rather than being
+/// mapped onto the provider's host, and the path is `/` or empty as written.
+pub(crate) fn file_id<'a>(url: &Parts<'a>) -> Option<&'a str> {
+    if !url.is_http() || url.credentials || !MATCH_HOSTS.contains(&url.site().as_str()) {
         return None;
     }
-    if url.path() != "/" {
+    if !matches!(url.path, "" | "/") {
         return None;
     }
-    let query = url.query()?;
+    let query = url.query?;
     let end = query
         .char_indices()
         .find(|(_, character)| !(character.is_ascii_lowercase() || character.is_ascii_digit()))
@@ -54,10 +55,9 @@ pub(crate) fn file_id(url: &Url) -> Option<&str> {
 /// Reconstructs the canonical `https://<host>/?<id>` link 1fichier's API expects, preserving
 /// the original (possibly aliased, possibly `www.`-prefixed) host — uploaders may restrict a
 /// file to one specific domain, so normalizing away from it would make the link offline.
-pub(crate) fn canonical_link(url: &Url) -> Option<String> {
+pub(crate) fn canonical_link(url: &Parts<'_>) -> Option<String> {
     let id = file_id(url)?;
-    let host = url.host_str()?;
-    Some(format!("https://{host}/?{id}"))
+    Some(format!("https://{}/?{id}", url.host_lower()))
 }
 
 /// JSON body `{"url": "<link>"}` used by `file/info.cgi` and `download/get_token.cgi`.
@@ -70,9 +70,8 @@ pub(crate) fn link_body(link: &str) -> Vec<u8> {
 /// the native and guest adapters instead of one erroring and the other silently forwarding a
 /// URL that later fails to parse deeper in the pipeline (or not at all, on the guest side,
 /// where `ResolvedDownload.url` is a bare `String`).
-pub(crate) fn parse_download_url(raw: &str) -> Result<Url, ApiFailure> {
-    Url::parse(raw)
-        .map_err(|error| plugin_common::failure::invalid_url(messages::INVALID_URL, &error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// `POST /v1/download/get_token.cgi` response.
@@ -165,10 +164,7 @@ pub(crate) const HTTP: HttpWords = HttpWords {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn url(value: &str) -> Url {
-        value.parse().expect("URL")
-    }
+    use plugin_common::fixtures::url;
 
     #[test]
     fn file_id_accepts_supported_hosts_and_aliases() {
@@ -204,6 +200,24 @@ mod tests {
         assert_eq!(file_id(&url("https://evil.example/?abc12defg3")), None);
         // Too short to be a real id (the pattern requires 5-20 chars).
         assert_eq!(file_id(&url("https://1fichier.com/?abcd")), None);
+    }
+
+    /// Stricter than the URL parser read before RD-1560-27: what that parser mapped onto a file
+    /// link — credentials, a `\`, a dot segment — has no file id.
+    #[test]
+    fn a_disguised_link_has_no_file_id() {
+        let own = "https://1fichier.com/?abc12defg3";
+        assert_eq!(file_id(&url(own)), Some("abc12defg3"));
+        assert_eq!(
+            file_id(&url("https://WWW.1Fichier.com?abc12defg3")),
+            Some("abc12defg3")
+        );
+        for link in plugin_common::foreign::around(own)
+            .into_iter()
+            .chain(plugin_common::foreign::mapped(own))
+        {
+            assert!(!crate::resolver::matches(&link), "{link}");
+        }
     }
 
     #[test]

@@ -29,6 +29,9 @@ fn plugin_manifests() -> Vec<(String, rd_plugin_host::PluginManifest)> {
                 .expect("plugin directory name")
                 .to_owned();
             let text = std::fs::read_to_string(path.join("manifest.toml")).expect("manifest");
+            // The domains as the package carries them: a source may leave them to the packager,
+            // which derives them from `match_domains` (RD-1560-39).
+            let text = rd_plugin_host::complete_manifest(&text, None, None).expect("complete");
             (name, toml::from_str(&text).expect("parse manifest"))
         })
         .collect();

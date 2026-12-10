@@ -14,8 +14,11 @@ mod moves;
 mod names;
 mod part_file;
 mod persistence;
+mod plain_path;
 mod private_dir;
+mod process_tree;
 mod protected;
+mod shutdown_signal;
 mod sort_name;
 mod sort_plan;
 mod sort_template;
@@ -38,7 +41,9 @@ pub use capacity::{
     CapacityService, CapacityShortfall, CapacityVerdict, RootLimit, StorageTarget, available_space,
 };
 pub use capped_read::read_text_capped;
-pub use checksum::{ComputedChecksum, checksum_range, compute_checksum, has_par2_magic};
+pub use checksum::{
+    ComputedChecksum, checksum_range, compute_checksum, has_par2_magic, same_content,
+};
 pub use child_process::{
     CREATE_NO_WINDOW, NoConsoleWindow, RCLONE_VARIABLES, TOOL_VARIABLES,
     keep_standard_handles_from_children, kept_variables, read_tail, restrict_environment,
@@ -55,11 +60,14 @@ pub use names::{
 };
 pub use part_file::{PartFile, existing_bytes, part_path};
 pub use persistence::{PathPersistence, PersistenceProbe};
+pub use plain_path::{plain_name, relative_path};
 pub use private_dir::{
     create_private_dir_all, private_dir_exposure, protect_private_dir, restrict_to_owner,
     unix_exposure, windows_exposure,
 };
+pub use process_tree::ProcessTree;
 pub use protected::{ProtectedDirectory, protected_collision};
+pub use shutdown_signal::wait_for_shutdown_signal;
 pub use sort_name::{
     SORT_COMPANION_EXTENSIONS, SORT_VIDEO_EXTENSIONS, SortMatch, recognize_release, sort_extension,
     sort_values,

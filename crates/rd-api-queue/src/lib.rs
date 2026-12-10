@@ -33,6 +33,7 @@ pub mod replay_handlers;
 pub mod single_reads;
 pub mod stop_mark_handlers;
 pub mod storage_handlers;
+pub mod torrent_candidate;
 pub mod torrent_control;
 pub mod torrent_handlers;
 pub mod torrent_trackers;

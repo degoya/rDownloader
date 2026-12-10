@@ -438,19 +438,12 @@
     },
     "blocked": {
       "title": "No reproducible",
-      "method_unsupported": "Esta solicitud usa un método HTTP que no se puede reproducir.",
       "body_too_large": "Esta solicitud envía más datos de los que se pueden guardar.",
       "file_upload": "Esta solicitud sube un archivo y no se puede reproducir.",
       "multipart_unsupported": "Esta solicitud envía un formulario multiparte, no reproducible.",
       "content_type_unsupported": "Esta solicitud envía un tipo de datos no reproducible.",
-      "streamed_body": "No se pudieron leer los datos de esta solicitud.",
-      "body_missing": "Los datos de esta solicitud ya no están disponibles.",
       "expired": "La dirección caducó y no se pudo renovar.",
-      "origin_not_approved": "La descarga se redirigió a una dirección no autorizada.",
-      "refresh_unavailable": "La dirección caducó y nada puede renovarla.",
-      "consent_revoked": "Se retiró la autorización.",
-      "contract_downgrade": "Esta versión de rDownloader no puede reproducir la solicitud.",
-      "post_resume_unsupported": "El servidor no permite reanudar esta descarga."
+      "refresh_unavailable": "La dirección caducó y nada puede renovarla."
     }
   },
   "notifications": {

@@ -3,16 +3,21 @@
 use super::*;
 
 impl RemoteJobService {
-    pub(super) async fn sweep_loop(self) {
-        let mut ticker = tokio::time::interval(SWEEP);
-        loop {
-            tokio::select! {
-                () = self.inner.shutdown.cancelled() => return,
-                _ = ticker.tick() => {}
-            }
-            if let Err(error) = self.sweep_once(Timestamp::now()).await {
-                tracing::warn!(%error, "remote jobs could not be swept");
-            }
+    /// Sweeps every [`SWEEP`] until the service's stop (RD-1560-08).
+    pub(super) fn start_sweeping(&self) {
+        let service = self.clone();
+        crate::background::periodic(
+            "remote_job_sweep",
+            Duration::ZERO,
+            SWEEP,
+            self.inner.shutdown.clone(),
+            move || service.clone().sweep_round(),
+        );
+    }
+
+    async fn sweep_round(self) {
+        if let Err(error) = self.sweep_once(Timestamp::now()).await {
+            tracing::warn!(%error, "remote jobs could not be swept");
         }
     }
 

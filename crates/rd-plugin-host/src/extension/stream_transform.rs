@@ -20,9 +20,7 @@ use rd_core::{ContentTransform, Failure, FailureKind, TransformKey, redact_text}
 use rd_plugin_api::{ClientIdentity, ResolveRequest, ResolvedDownload, ResolverHost};
 
 use super::{ExtensionRuntime, bindings::stream_transform};
-use crate::{
-    PluginInstaller, PluginManifest, PluginType, PluginTypeRegistry, runtime::PluginStoreState,
-};
+use crate::{PluginManifest, PluginType, PluginTypeRegistry, runtime::PluginStoreState};
 
 /// The most chunk boundaries a plugin's answer may carry before it is refused outright.
 ///
@@ -32,7 +30,7 @@ pub const MAX_TRANSFORM_BOUNDARIES: usize = rd_core::MAX_BOUNDARIES;
 
 /// A compiled stream-transform plugin, pinned to one installed manifest version.
 pub struct StreamTransformProvider {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: stream_transform::StreamTransformPluginPre<PluginStoreState>,
 }
 
@@ -74,11 +72,19 @@ impl StreamTransformProvider {
             return Ok(false);
         }
         let mut store = self.runtime.store(None)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        Ok(instance
-            .rdownloader_plugin_stream_transform()
-            .call_claims_url(&mut store, url)
-            .await?)
+        self.runtime
+            .invoke(
+                "claims_url",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_stream_transform()
+                        .call_claims_url(store, url)
+                        .await
+                },
+            )
+            .await
     }
 
     /// Asks for the address and the transform description behind it.
@@ -94,14 +100,23 @@ impl StreamTransformProvider {
             return Ok(Err(crate::foreign_address::refused()));
         }
         let mut store = self.runtime.store(request.client.account_id)?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
         let wit_request = stream_transform::rdownloader::plugin::types::ResolveRequest {
             url: request.url.to_string(),
             client: crate::component::to_wit_identity(&request.client),
         };
-        let answer = instance
-            .rdownloader_plugin_stream_transform()
-            .call_resolve(&mut store, &wit_request)
+        let answer = self
+            .runtime
+            .invoke(
+                "resolve",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_stream_transform()
+                        .call_resolve(store, &wit_request)
+                        .await
+                },
+            )
             .await?;
         let answer = match answer {
             Ok(answer) => answer,
@@ -181,18 +196,8 @@ pub struct StreamTransformInfo {
 }
 
 impl StreamTransformProviders {
-    /// Loads every installed stream-transform plugin, skipping any that fails to build.
-    pub async fn load(
-        installer: &PluginInstaller,
-        host: Option<Arc<dyn ResolverHost>>,
-    ) -> Result<Self> {
-        Ok(Self::from_registry(
-            &PluginTypeRegistry::load(installer).await?,
-            host,
-        ))
-    }
-
-    /// The same, from a registry the adapters share.
+    /// Every installed stream-transform plugin, from the registry the adapters share, skipping
+    /// any that fails to build.
     #[must_use]
     pub fn from_registry(
         registry: &PluginTypeRegistry,
@@ -202,7 +207,7 @@ impl StreamTransformProviders {
             StreamTransformProvider::new(package.manifest.clone(), &package.component, host.clone())
                 .map(|plugin| Loaded {
                     manifest: package.manifest.clone(),
-                    plugin,
+                    plugin: plugin.with_execution_log(registry.execution_log()),
                 })
         });
         // The registry yields the newest version of each plugin first, so the first entry

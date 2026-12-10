@@ -25,11 +25,11 @@ mod login;
 #[cfg(test)]
 mod direct_link_tests;
 
+use plugin_common::address::Parts;
 use plugin_common::{
     Account, CheckInput, Failure, FailureKind, HttpRequest, HttpResponse, Label, LabelPart,
     LinkCheck, PluginHost, ResolveInput, Resolved, file_name_from_disposition,
 };
-use url::Url;
 use xfs_common::site::{premium_until, second_path_segment};
 
 use self::api::{
@@ -273,8 +273,8 @@ pub(crate) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
 ) -> Result<Resolved, Failure> {
-    let parsed = Url::parse(&request.url)
-        .map_err(|_| coded(FailureKind::Permanent, messages::INVALID_LINK))?;
+    let parsed = Parts::http(&request.url)
+        .ok_or_else(|| coded(FailureKind::Permanent, messages::INVALID_LINK))?;
     let code = file_code(&parsed)
         .ok_or_else(|| coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK))?
         .to_owned();
@@ -450,7 +450,7 @@ async fn premium_transfer<H: PluginHost>(
     let Some(link) = page::direct_link(&posted.text(), &hints) else {
         return Ok(posted);
     };
-    Url::parse(&link).map_err(|error| invalid_url(&error))?;
+    Parts::require(&link).map_err(|error| invalid_url(&error))?;
     let transfer = host.http(range_probe(link)).await?;
     ensure_http_status(&transfer)?;
     Ok(transfer)

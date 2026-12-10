@@ -1,25 +1,12 @@
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver,
-    ResolverHost,
-};
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, account_request, json_response};
+use rd_plugin_api::{ClientIdentity, HostHttpRequest, HostHttpResponse, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, FailureKind};
 
 use super::AllDebridResolver;
 
-fn json_response(status: u16, url: &str, body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "application/json".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
+const FILE_URL: &str = "https://example.test/f/abc123";
 
 fn unlock_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://api.alldebrid.com/v4.1/link/unlock", body)
@@ -35,17 +22,6 @@ fn user_response(body: &str) -> HostHttpResponse {
 
 fn hosts_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://api.alldebrid.com/v4.1/user/hosts", body)
-}
-
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://example.test/f/abc123".parse().expect("URL"),
-        client: ClientIdentity {
-            account_id: Some(AccountId::new()),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
 }
 
 fn assert_bearer_and_form_headers(request: &HostHttpRequest) {
@@ -68,7 +44,10 @@ async fn happy_path_resolve_posts_link_unlock() {
         true,
     );
     let resolver = AllDebridResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver.resolve(resolve_request()).await.expect("resolved");
+    let resolved = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
 
     assert_eq!(
         resolved.url.as_str(),
@@ -97,7 +76,7 @@ async fn resolve_without_api_key_reports_api_key_missing() {
     let host = MockHost::with_responses(Vec::new(), false);
     let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("missing key");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -114,7 +93,7 @@ async fn resolve_with_bad_api_key_reports_account_invalid() {
     );
     let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("bad key");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -135,7 +114,7 @@ async fn resolve_link_down_reports_offline() {
     );
     let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("offline");
     assert_eq!(failure.category, FailureKind::Offline);
@@ -152,7 +131,7 @@ async fn resolve_unsupported_host_reports_unsupported() {
     );
     let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("unsupported");
     assert_eq!(failure.category, FailureKind::Unsupported);
@@ -172,7 +151,7 @@ async fn resolve_delayed_still_processing_reports_transient_with_retry_after_10(
     );
     let resolver = AllDebridResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("still processing");
     assert_eq!(
@@ -205,7 +184,10 @@ async fn resolve_delayed_available_completes_with_the_unlock_link() {
         true,
     );
     let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
-    let resolved = resolver.resolve(resolve_request()).await.expect("resolved");
+    let resolved = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
     assert_eq!(
         resolved.url.as_str(),
         "https://cdn.alldebrid.com/dl/tok/release.rar"
@@ -226,7 +208,7 @@ async fn resolve_delayed_error_reports_transient_with_retry_after_300() {
     );
     let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("delayed error");
     assert_eq!(
@@ -251,7 +233,7 @@ async fn resolve_maintenance_reports_transient_with_retry_after_300() {
     );
     let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("maintenance");
     assert_eq!(
@@ -408,4 +390,21 @@ async fn check_defaults_to_unsupported() {
         Some(crate::messages::CHECK_UNSUPPORTED.0)
     );
     assert_eq!(failure.message, crate::messages::CHECK_UNSUPPORTED.1);
+}
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27, which took these
+/// for the address behind them: a link with credentials or a `\` is not handed to the service.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    assert!(crate::resolver::matches("https://example.test/f/abc"));
+    assert!(crate::resolver::matches("HTTP://Example.TEST/f/abc"));
+    for link in [
+        "https://x@example.test/f/abc",
+        "https://:@example.test/f/abc",
+        "https://example.test\\f/abc",
+        "ftp://example.test/f/abc",
+        "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    ] {
+        assert!(!crate::resolver::matches(link), "{link}");
+    }
 }

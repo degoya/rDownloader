@@ -15,18 +15,21 @@
 //!
 //! ## The size limit
 //!
-//! The whole request body is capped at [`BODY_LIMIT_BYTES`] (65 MiB), and base64 turns three
+//! An upload route's body is capped at [`BODY_LIMIT_BYTES`] (65 MiB), and base64 turns three
 //! bytes into four. A JSON body may therefore carry a file of at most
 //! [`MAX_JSON_CONTAINER_BYTES`], 48 MiB: its encoding is exactly 64 MiB, which leaves one MiB
 //! for the rest of the body. A larger file is refused under `container.too_large` before it
-//! is decoded, and a body over the service-wide limit is refused by [`code_oversized_json`]
-//! under `request.body_too_large` — never truncated. The multipart form keeps its own limits:
-//! an NZB of up to 64 MiB still arrives that way, and a torrent is capped at 16 MiB either way,
-//! by the same check.
+//! is decoded, and a body over the limit is refused under `request.body_too_large` — never
+//! truncated. The multipart form keeps its own limits: an NZB of up to 64 MiB still arrives
+//! that way, and a torrent is capped at 16 MiB either way, by the same check.
+//!
+//! Every other route reads at most [`DEFAULT_BODY_LIMIT_BYTES`] (RD-1560-09): the upload
+//! routes carry [`upload_limit`], everything else the small default the router sets, so a
+//! token that may only read or capture cannot make the service hold 65 MiB per request.
 
 use axum::{
     Json,
-    extract::{FromRequest, Multipart, Request, rejection::JsonRejection},
+    extract::{DefaultBodyLimit, FromRequest, Multipart, Request, rejection::JsonRejection},
     http::{HeaderMap, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -36,16 +39,71 @@ use base64::{
     engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
 };
 use serde::{Deserialize, de::DeserializeOwned};
+use tower::layer::util::Stack;
 use utoipa::ToSchema;
 
 use crate::ApiError;
 
 const MIB: usize = 1024 * 1024;
 
-/// The service-wide request body limit, for every route.
+/// The body limit of the upload routes, and the transport's ceiling in front of every route.
 ///
 /// Leaves room for multipart framing around the NZB handler's exact 64 MiB file limit.
 pub const BODY_LIMIT_BYTES: usize = 65 * MIB;
+
+/// The body limit of every route that takes no upload (RD-1560-09): a settings change, a list
+/// of links or a bulk action is a few kilobytes, and two MiB leaves a long paste room.
+pub const DEFAULT_BODY_LIMIT_BYTES: usize = 2 * MIB;
+
+/// The largest cookie set a route takes: a mirror of `MAX_COOKIE_BYTES` in
+/// `rd-api-access/src/browser_session_handlers.rs` (private there) and of the literal bound in
+/// `rd-api-admin/src/config_handlers/accounts.rs`. Change all three together.
+pub const MAX_COOKIE_SET_BYTES: usize = 4 * MIB;
+
+/// The body limit of the routes that take a cookie set (RD-1560-09): the account form and the
+/// browser session's delivery. JSON writes a tab or a line break of a Netscape cookie file as two
+/// bytes, so the set may take twice its length; the rest of the body fits in the 64 KiB beside it.
+pub const COOKIE_SET_BODY_LIMIT_BYTES: usize = 2 * MAX_COOKIE_SET_BYTES + 64 * 1024;
+
+/// What one link of a capture batch may carry besides its request body: its address, file name,
+/// referrer, user agent and headers as a browser sends them.
+const CAPTURE_LINK_FRAMING_BYTES: usize = 16 * 1024;
+
+/// The body limit of `capture/batches` (RD-1560-09): the most links a batch takes, each with the
+/// base64 of the largest replayable request body and its framing, and 64 KiB for the rest.
+pub const CAPTURE_BATCH_BODY_LIMIT_BYTES: usize = rd_core::MAX_CAPTURE_LINKS
+    * (rd_core::MAX_REPLAY_BODY_B64 + CAPTURE_LINK_FRAMING_BYTES)
+    + 64 * 1024;
+
+// Both stay between the default and the upload routes' limit; past the latter the transport
+// would refuse first and the route's own number would be a lie.
+const _: () = assert!(COOKIE_SET_BODY_LIMIT_BYTES < BODY_LIMIT_BYTES);
+const _: () = assert!(CAPTURE_BATCH_BODY_LIMIT_BYTES < BODY_LIMIT_BYTES);
+
+/// The body limit the matched route's extractors read, so a refusal names the right number.
+///
+/// Set beside axum's `DefaultBodyLimit` by [`body_limit`], which is how every router and route
+/// of the service sets either: the closer to the handler, the later it is inserted, and the later
+/// one wins for both. A request without one is read against [`DEFAULT_BODY_LIMIT_BYTES`].
+#[derive(Clone, Copy, Debug)]
+pub struct BodyLimit(pub usize);
+
+/// The layer that bounds a router's or a route's body extractors to `bytes`.
+#[must_use]
+pub fn body_limit(bytes: usize) -> Stack<axum::Extension<BodyLimit>, DefaultBodyLimit> {
+    Stack::new(
+        axum::Extension(BodyLimit(bytes)),
+        DefaultBodyLimit::max(bytes),
+    )
+}
+
+/// The layer of an upload route: a container, an NZB, a torrent, a plugin package, a restore
+/// chunk or an exported document to import. Each of them has its case in rd-api's
+/// `intake::input_limits` or `sources::compat_upload_limits` suite (RD-1560-09).
+#[must_use]
+pub fn upload_limit() -> Stack<axum::Extension<BodyLimit>, DefaultBodyLimit> {
+    body_limit(BODY_LIMIT_BYTES)
+}
 
 /// The body limit of the routes reachable without a credential: sign-in, setup, passkeys, and
 /// the qBittorrent adapter's login (audit 1.9.1, API-05).
@@ -142,9 +200,10 @@ impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequest<S> for JsonOrMultip
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         if is_json(request.headers()) {
+            let limit = limit_of(&request);
             return match Json::<T>::from_request(request, state).await {
                 Ok(Json(body)) => Ok(Self::Json(body)),
-                Err(rejection) => Err(json_rejection(&rejection).into_response()),
+                Err(rejection) => Err(json_rejection(&rejection, limit).into_response()),
             };
         }
         Multipart::from_request(request, state)
@@ -246,19 +305,33 @@ fn too_large(max_bytes: usize) -> ApiError {
     .with_param("max_mib", max_mib)
 }
 
-pub(crate) fn body_too_large() -> ApiError {
-    let max_mib = BODY_LIMIT_BYTES / MIB;
+/// The limit the route's extractors read: the [`BodyLimit`] beside it, or the default when no
+/// layer set one.
+pub(crate) fn limit_of(request: &Request) -> usize {
+    request
+        .extensions()
+        .get::<BodyLimit>()
+        .map_or(DEFAULT_BODY_LIMIT_BYTES, |limit| limit.0)
+}
+
+/// `413 request.body_too_large` for a body over `limit` bytes.
+///
+/// `max_mib` is the limit rounded up to whole MiB, which is what the interface says; `max_bytes`
+/// is exact, for the public routes' 64 KiB.
+pub(crate) fn body_too_large(limit: usize) -> ApiError {
+    let max_mib = limit.div_ceil(MIB);
     ApiError::payload_too_large(
         "request.body_too_large",
         format!("The request body exceeds the {max_mib} MiB the service accepts"),
     )
     .with_param("max_mib", max_mib)
+    .with_param("max_bytes", limit)
 }
 
 /// Shared with `capture/file`, whose JSON body is a different document read the same way.
-pub(crate) fn json_rejection(rejection: &JsonRejection) -> ApiError {
+pub(crate) fn json_rejection(rejection: &JsonRejection, limit: usize) -> ApiError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        return body_too_large();
+        return body_too_large(limit);
     }
     ApiError::bad_request("request.body_invalid", rejection.body_text())
 }
@@ -271,7 +344,8 @@ pub(crate) fn is_json(headers: &HeaderMap) -> bool {
         .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("application/json"))
 }
 
-/// Gives the service-wide body limit a stable code when a JSON request runs into it.
+/// Gives the transport's body ceiling, [`BODY_LIMIT_BYTES`], a stable code when a JSON request
+/// runs into it.
 ///
 /// `RequestBodyLimitLayer` answers a declared length over the limit before any route runs, with
 /// a bare `413` and English text. A JSON client — a tool call, a script — reads codes, and a
@@ -281,7 +355,7 @@ pub async fn code_oversized_json(request: Request, next: Next) -> Response {
     let json = is_json(request.headers());
     let response = next.run(request).await;
     if json && response.status() == StatusCode::PAYLOAD_TOO_LARGE && !is_json(response.headers()) {
-        return body_too_large().into_response();
+        return body_too_large(BODY_LIMIT_BYTES).into_response();
     }
     response
 }

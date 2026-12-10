@@ -17,6 +17,9 @@ export default defineConfig({
   plugins: [vue()],
   resolve: {
     alias: {
+      // English in the global i18n instance from the first import, as the app has it once mounted;
+      // the build fetches it as a chunk (RD-1560-24). Before `@`, which would match it first.
+      '@/i18n/englishAtStart': new URL('./src/test/englishAtStart.ts', import.meta.url).pathname,
       '@': new URL('./src', import.meta.url).pathname,
       // The Nuxt UI build modules, for the tests that mount a real Nuxt UI component
       // (`src/test/inputNumber.test.ts`, `src/components/SearchableSelect.test.ts`); every other

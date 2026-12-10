@@ -6,9 +6,10 @@
 //! login switched on, a parked scheduler, a token with a narrower scope, the state itself — is
 //! an [`Options`] now, so the next difference is one more option rather than an eighth copy.
 //!
-//! The request helpers live in `requests`, the waiting in `wait`, fixtures in `fixtures`; all of
-//! it is re-exported here, so a test file names `common::…` and nothing deeper. The stand-in
-//! identity provider is `common::idp`, by name: two suites in two binaries need it.
+//! The request helpers live in `requests`, the waiting in `wait`, fixtures in `fixtures`, the
+//! statements of one request in `table_reads`; all of it is re-exported here, so a test file
+//! names `common::…` and nothing deeper. The stand-in identity provider is `common::idp`, by
+//! name: two suites in two binaries need it.
 
 #![allow(
     dead_code,
@@ -19,10 +20,12 @@
 mod fixtures;
 pub mod idp;
 mod requests;
+mod table_reads;
 mod wait;
 
 pub use fixtures::*;
 pub use requests::*;
+pub use table_reads::*;
 pub use wait::*;
 
 use sha2::{Digest, Sha256};

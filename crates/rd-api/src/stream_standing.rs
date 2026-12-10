@@ -19,57 +19,24 @@ use rd_core::Scope;
 
 use crate::{AppState, auth};
 
-/// How often an open stream checks its credential by default: well inside a minute, and rare
-/// enough to cost nothing next to the events it carries.
-pub(crate) const STREAM_RECHECK: Duration = Duration::from_secs(30);
-
 /// The API scopes the credential on `headers` carries now.
 ///
-/// The same answer `auth::credential` gives, read without touching the session, the token's
-/// last use or the audit log. A store that cannot be read answers "nothing": the stream ends
-/// and its reconnect meets the ordinary check.
+/// The same reading `auth::credential` takes (`auth::identify`, RD-1560-26), as a re-check:
+/// without touching the session, the token's last use or the audit log. A store that cannot be
+/// read answers "nothing": the stream ends and its reconnect meets the ordinary check.
 pub(crate) async fn standing_scopes(
     state: &AppState,
     headers: &HeaderMap,
     from_this_machine: bool,
 ) -> Vec<Scope> {
-    if state.access.auth.disabled_for(from_this_machine) {
-        return Scope::API.to_vec();
-    }
-    if let Some(token) = auth::session_token(headers) {
-        match state
-            .database
-            .session_for_digest(&auth::digest_of(token), state.access.auth.session_limits())
-            .await
-        {
-            Ok(Some(_)) => return Scope::API.to_vec(),
-            Ok(None) => {}
-            Err(error) => {
-                tracing::warn!(error = %error, "could not re-check an event stream's session");
-                return Vec::new();
-            }
-        }
-    }
-    let Some(token) = auth::bearer_token(headers) else {
-        return Vec::new();
-    };
-    match state
-        .database
-        .capture_token_scopes(&auth::digest_of(token))
+    auth::identify(state, headers, from_this_machine, auth::Reading::Recheck)
         .await
-    {
-        Ok(Some(scopes)) => rd_core::granted_scopes(scopes.iter().map(String::as_str)),
-        Ok(None) => Vec::new(),
-        Err(error) => {
-            tracing::warn!(error = %error, "could not re-check an event stream's token");
-            Vec::new()
-        }
-    }
+        .scopes()
 }
 
 /// Completes once the credential on `headers` no longer carries every scope in `opened_with`:
 /// signed out, revoked, expired, or narrowed below what the stream filters for.
-pub async fn api_lapsed(
+pub(crate) async fn api_lapsed(
     state: AppState,
     headers: HeaderMap,
     from_this_machine: bool,
@@ -85,7 +52,7 @@ pub async fn api_lapsed(
 }
 
 /// Completes once the capture token on `headers` is no longer a live capture token.
-pub async fn capture_lapsed(state: AppState, headers: HeaderMap) {
+pub(crate) async fn capture_lapsed(state: AppState, headers: HeaderMap) {
     let (state, headers) = (&state, &headers);
     until_lapsed(state.runtime.stream_recheck, move || async move {
         let Some(token) = auth::bearer_token(headers) else {

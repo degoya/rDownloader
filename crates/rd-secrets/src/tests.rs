@@ -1,7 +1,7 @@
 //! The vault's own tests: references, envelopes, the master key file.
 
 use super::{
-    KeyringInteractionRefused, SecretStore, master_key_from, references_in, write_private,
+    Keyring, KeyringInteractionRefused, SecretStore, master_key_from, references_in, write_private,
 };
 
 #[test]
@@ -299,8 +299,16 @@ async fn a_refused_keyring_read_mints_no_new_master_key() {
     fn refused() -> anyhow::Result<Option<[u8; 32]>> {
         Err(anyhow::Error::new(KeyringInteractionRefused))
     }
+    // Refuses, so a key minted anyway would show as a fallback file.
+    fn not_stored(_encoded: &str) -> bool {
+        false
+    }
+    let keyring = Keyring {
+        read: refused,
+        write: not_stored,
+    };
     let directory = tempfile::tempdir().expect("tempdir");
-    let error = master_key_from(directory.path(), Some(refused))
+    let error = master_key_from(directory.path(), Some(keyring))
         .await
         .expect_err("the open fails");
     assert!(error.downcast_ref::<KeyringInteractionRefused>().is_some());

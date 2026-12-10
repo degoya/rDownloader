@@ -134,21 +134,14 @@ pub fn import_into(jar: &Jar, content: &str, scope: &CookieScope) -> Result<()> 
 
 /// Earliest expiry across the Netscape rows, used to give an imported browser session the
 /// same lifetime the browser gave it. Header-format imports carry no expiry at all.
+///
+/// The rows are read by `rd_core`'s cookie file reader, the one the managed tools' cookie files
+/// come from too (RD-1560-32): this was a second Netscape row splitter.
 #[must_use]
 pub fn earliest_expiry(content: &str) -> Option<Timestamp> {
-    content
-        .lines()
-        .filter_map(|line| {
-            // Only the line ending: a trailing tab is an empty cookie value.
-            let line = line.trim_end_matches('\r');
-            let line = line.strip_prefix("#HttpOnly_").unwrap_or(line);
-            let fields = line.split('\t').collect::<Vec<_>>();
-            (fields.len() == 7).then(|| fields[4].parse::<i64>().ok())?
-        })
-        // A zero expiry marks a session cookie, which has no wall-clock lifetime.
-        .filter(|seconds| *seconds > 0)
-        .filter_map(Timestamp::from_unix_seconds)
-        .min()
+    // No header host: a `Cookie:` header has no expiry to give either way.
+    let rows = rd_core::parse_cookie_file(content, "").ok()?;
+    rd_core::cookie_earliest_expiry(&rows).and_then(Timestamp::from_unix_seconds)
 }
 
 fn import_netscape(jar: &Jar, content: &str, scope: &CookieScope) -> Result<()> {

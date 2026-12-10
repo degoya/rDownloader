@@ -25,7 +25,7 @@ pub enum UploadOutcome {
 
 /// A compiled storage destination.
 pub struct StoragePlugin {
-    runtime: ExtensionRuntime,
+    pub(super) runtime: ExtensionRuntime,
     pre: storage::StoragePluginPre<PluginStoreState>,
 }
 
@@ -58,7 +58,6 @@ impl StoragePlugin {
             host_of(upload.destination).as_deref(),
             source,
         )?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
         let job = storage::exports::rdownloader::plugin::storage::UploadJob {
             handle,
             file_name: upload.file_name.to_owned(),
@@ -68,9 +67,14 @@ impl StoragePlugin {
             credential_ref: upload.secret_ref.map(str::to_owned),
             checkpoint: upload.checkpoint,
         };
-        let end = instance
-            .rdownloader_plugin_storage()
-            .call_put(&mut store, &job)
+        let end = self
+            .runtime
+            .invoke("put", &mut store, &self.pre, |store, instance| async move {
+                instance
+                    .rdownloader_plugin_storage()
+                    .call_put(store, &job)
+                    .await
+            })
             .await?;
         use storage::exports::rdownloader::plugin::storage::UploadEnd;
         Ok(match end {
@@ -97,10 +101,18 @@ impl StoragePlugin {
             secret_ref.map(str::to_owned),
             host_of(remote_id).as_deref(),
         )?;
-        let instance = self.pre.instantiate_async(&mut store).await?;
-        instance
-            .rdownloader_plugin_storage()
-            .call_verify(&mut store, handle, remote_id)
+        self.runtime
+            .invoke(
+                "verify",
+                &mut store,
+                &self.pre,
+                |store, instance| async move {
+                    instance
+                        .rdownloader_plugin_storage()
+                        .call_verify(store, handle, remote_id)
+                        .await
+                },
+            )
             .await?
             .map_err(|failure| anyhow::anyhow!("{}", failure.message))
     }

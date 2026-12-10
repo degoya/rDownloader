@@ -247,7 +247,7 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
     CrashPoint {
         name: "transfer_file.before_progress_recorded",
         owner: "rd-transfer-file",
-        invariant: "bytes an FTP, SFTP or bucket transfer synced to its part file before the row recorded them are continued by the next run from the part file's length, after the remote file was checked against what the first run saw; nothing is fetched twice, and the finished file matches the source byte for byte",
+        invariant: "bytes an FTP, SFTP or bucket transfer synced to its part file before the row recorded them are cut off by the next run, which continues at the row's checkpoint after the remote file was checked against what the first run saw; only the bytes past the checkpoint are fetched again, and the finished file matches the source byte for byte",
     },
     CrashPoint {
         name: "update.after_leftover_set_aside",

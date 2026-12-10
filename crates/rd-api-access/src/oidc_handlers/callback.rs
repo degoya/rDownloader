@@ -4,7 +4,7 @@
 use super::*;
 
 pub(super) enum Finished {
-    SignedIn { session_cookie: String },
+    SignedIn { session_cookie: HeaderValue },
     Linked,
 }
 
@@ -28,9 +28,12 @@ pub(super) async fn finish(
     };
     let deny = |stage: &'static str, code: &'static str| refuse(state, client, action, stage, code);
 
-    if let rd_authn::Decision::Locked { .. } = state.access.auth.throttle_check(client).await {
-        return Err(deny("locked_out", "auth.too_many_attempts").await);
-    }
+    // The same gate as every other sign-in door (RD-1560-16): the lockout, the global slow-down
+    // and the attempt counted while it is in flight, held until the verdict below.
+    let _attempt = match state.access.auth.gate(client).await {
+        Ok(attempt) => attempt,
+        Err(_) => return Err(deny("locked_out", "auth.too_many_attempts").await),
+    };
     // Cancelled at the provider: a decision, not an attack. Nothing recorded, nothing counted.
     if query.error.as_deref() == Some("access_denied") {
         return Err(Refusal {
@@ -165,12 +168,17 @@ pub(super) async fn requester_signed_in(state: &AppState, session: &str) -> bool
     if session == THIS_MACHINE {
         return state.access.auth.disabled();
     }
+    // An id that does not parse names no session; one row by id, not the whole list
+    // (RD-1560-26).
+    let Ok(id) = session.parse::<rd_core::SessionId>() else {
+        return false;
+    };
     match state
         .database
-        .list_sessions(state.access.auth.session_limits())
+        .session_by_id(id, state.access.auth.session_limits())
         .await
     {
-        Ok(open) => open.iter().any(|open| open.id.to_string() == session),
+        Ok(open) => open.is_some(),
         Err(error) => {
             tracing::warn!(%error, "could not read the sessions for an identity link");
             false
@@ -231,14 +239,10 @@ pub(super) async fn open_session(
         code: "auth.session_create_failed",
         name: None,
     };
-    let user_agent = headers
-        .get(header::USER_AGENT)
-        .and_then(|value| value.to_str().ok())
-        .and_then(rd_core::truncate_user_agent);
     let opened = state
         .access
         .auth
-        .open_session(state, client, user_agent)
+        .open_session(state, client, headers)
         .await
         .map_err(|_| failed())?;
     // The session that may switch the password sign-in off (D3): the latest one the provider
@@ -261,14 +265,8 @@ pub(super) async fn open_session(
             .detail("method", "oidc"),
     )
     .await;
-    let proxy = state.access.proxy.read().await;
     Ok(Finished::SignedIn {
-        session_cookie: crate::AuthService::cookie(
-            &opened.token,
-            proxy.cookie_is_secure(),
-            proxy.base_path(),
-            opened.max_age_seconds,
-        ),
+        session_cookie: opened.cookie,
     })
 }
 

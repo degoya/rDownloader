@@ -11,7 +11,7 @@ name: Reproducibility
 # development repository (not part of the public export; the job summary and the diffoscope
 # report below stand on their own).
 #
-# The build is release-binaries.yml's `binaries` job — the web interface built (there by its
+# The build is release-binaries.yml's `binaries-linux` job — the web interface built (there by its
 # `web` job) and embedded through rust-embed, the toolchain pinned through RUSTUP_TOOLCHAIN, the
 # environment from the tag's own scripts/release-build-env.sh, `cargo build --locked --release
 # --target x86_64-unknown-linux-gnu -p rdownloader -p rd-capture` — without the pnpm store

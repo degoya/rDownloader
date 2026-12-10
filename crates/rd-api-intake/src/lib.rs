@@ -12,6 +12,7 @@ pub mod capture_fetch;
 pub mod capture_file;
 pub mod capture_linkgrabber;
 mod capture_notice;
+pub mod capture_sanitize;
 pub mod collector_crawl_verdict;
 pub mod collector_enqueue;
 pub mod collector_handlers;
@@ -42,8 +43,8 @@ pub mod torrent_import;
 // The modules of the crates below, at this crate's root, so that a module here names them as
 // `crate::…` exactly as it did while the HTTP surface was one crate (RD-160-06).
 use rd_api_core::{
-    ApiError, AppState, audit, auth, automation_input, capture_sanitize, collector_exclusions,
-    collector_intake, config_fields, container_upload, destination, dlc_import, dto, error,
-    error_codes, hosters, link_check_probe, postprocess_handlers, settings_store, stream_monitor,
-    subscription_service, torrent_intake,
+    ApiError, AppState, audit, auth, automation_input, collector_exclusions, collector_intake,
+    config_fields, container_upload, destination, dlc_import, dto, error, error_codes, hosters,
+    link_check_probe, postprocess_handlers, settings_store, stream_monitor, subscription_service,
+    torrent_intake,
 };

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.10.35
+
+Links are read without a general address parser now, which makes the plugin smaller. A link with a user name, a backslash or a parent-folder step in its path is no longer taken for one of this hoster's links.
+
+## 0.10.34
+
+A countdown or wait notice that sits next to accented or other non-Latin text on the hoster's page no longer stops the download with an internal error. An absurd stated wait or account expiry date is capped or ignored instead.
+
 ## 0.10.33
 
 Maintenance release: internal changes only, no change in behaviour.

@@ -5,11 +5,10 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    CaptchaChallenge, CheckRequest, ClientIdentity, HostHttpResponse, ResolveRequest,
-    ResolvedHeader, Resolver,
+use rd_plugin_api::test_support::{
+    ScriptedHost as MockHost, guest_request as guest, json_response,
 };
+use rd_plugin_api::{CaptchaChallenge, CheckRequest, ClientIdentity, HostHttpResponse, Resolver};
 use rd_plugin_types::{AccountId, FailureKind};
 use url::Url;
 
@@ -34,26 +33,7 @@ impl TurnstileHost for MockHost {
 }
 
 fn json(status: u16, body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: "https://app.hitfile.net/api".parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "application/json".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
-
-fn guest(url: &str) -> ResolveRequest {
-    ResolveRequest {
-        url: url.parse().expect("URL"),
-        client: ClientIdentity {
-            account_id: None,
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
+    json_response(status, "https://app.hitfile.net/api", body)
 }
 
 #[test]

@@ -53,6 +53,21 @@ fn a_list_address_is_left_to_the_crawler_and_a_foreign_host_is_not_claimed() {
     assert_eq!(file_id("not an address at all"), None);
 }
 
+/// Stricter than the URL parser the plugin read addresses with before RD-1560-27: what that
+/// parser mapped onto a share address — credentials, a `\`, a dot segment — is not claimed.
+#[test]
+fn a_disguised_address_is_not_claimed() {
+    let own = "https://pixeldrain.com/u/Ab3xY9Zq";
+    assert_eq!(file_id(own).as_deref(), Some("Ab3xY9Zq"));
+    for url in plugin_common::foreign::around(own)
+        .into_iter()
+        .chain(plugin_common::foreign::mapped(own))
+    {
+        assert_eq!(file_id(&url), None, "{url}");
+    }
+    assert!(!is_download_target("https://x@pixeldrain.com/api/file/a"));
+}
+
 #[test]
 fn the_download_address_carries_no_signature_and_no_deadline() {
     // The whole reason a Pixeldrain job may wait an hour in the queue and still work: the

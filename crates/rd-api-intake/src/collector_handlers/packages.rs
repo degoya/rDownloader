@@ -150,7 +150,7 @@ pub async fn reorder_grabber_entries(
         .await
         .map_err(|error| {
             crate::error_codes::store_error(
-                &error,
+                error,
                 "collector.entry_not_found",
                 "LinkGrabber entry not found",
                 rd_db::StoreErrorKind::Duplicate,
@@ -192,7 +192,7 @@ pub async fn delete_collector_package(
         .await
         .map_err(|error| {
             crate::error_codes::store_error(
-                &error,
+                error,
                 "package.not_found",
                 "Package not found",
                 StoreErrorKind::Busy,
@@ -221,39 +221,65 @@ pub async fn enqueue_collector_packages(
     State(state): State<AppState>,
     Json(request): Json<CollectorPackageEnqueueRequest>,
 ) -> Result<(StatusCode, Json<crate::dto::CollectorEnqueueBatchResponse>), ApiError> {
-    validate_bulk(request.ids.len())?;
-    let mut created = Vec::with_capacity(request.ids.len());
-    let mut free_download_files = 0u32;
-    let mut failed = 0u32;
-    let mut first_error: Option<ApiError> = None;
-    for id in request.ids {
-        let only = request.candidate_ids.clone();
-        match crate::collector_enqueue::enqueue_package(&state, id, request.paused, only).await {
-            Ok(outcome) => {
-                created.push(outcome.package);
-                free_download_files += outcome.free_download_files;
-            }
-            Err(error) => {
-                tracing::warn!(package_id = %id, message = error.message(), "enqueue failed");
-                failed += 1;
-                first_error.get_or_insert(error);
-            }
-        }
-    }
-    if created.is_empty()
-        && let Some(error) = first_error
-    {
-        return Err(error);
-    }
+    let outcome =
+        enqueue_packages_inner(&state, request.ids, request.paused, request.candidate_ids).await?;
     Ok((
         StatusCode::CREATED,
         Json(crate::dto::CollectorEnqueueBatchResponse {
-            first_error: first_error.map(|error| error.message().to_owned()),
-            created,
-            failed,
-            free_download_files,
+            first_error: outcome
+                .failures
+                .first()
+                .map(|(_, error)| error.message().to_owned()),
+            failed: u32::try_from(outcome.failures.len()).unwrap_or(u32::MAX),
+            created: outcome.created,
+            free_download_files: outcome.free_download_files,
         }),
     ))
+}
+
+/// What enqueueing several LinkGrabber packages came to, when at least one of them made it.
+pub struct EnqueuedPackages {
+    /// The download packages created, in the order their LinkGrabber packages were named.
+    pub created: Vec<rd_core::DownloadPackage>,
+    /// Files enqueued without a provider account (a free or direct download attempt).
+    pub free_download_files: u32,
+    /// Each package that could not be enqueued, with the error that says why.
+    pub failures: Vec<(CollectorPackageId, ApiError)>,
+}
+
+/// Enqueues the packages one by one: `POST /api/v1/collector/packages/enqueue` and the
+/// `enqueue_collector` tool, so both count, report and fail alike (RD-1560-15).
+///
+/// A partial failure is part of the answer; when nothing was enqueued, the first package's error
+/// is the answer, with its own code -- the tool used to replace it with a generic one.
+pub async fn enqueue_packages_inner(
+    state: &AppState,
+    ids: Vec<CollectorPackageId>,
+    paused: bool,
+    only: Option<Vec<rd_core::CandidateId>>,
+) -> Result<EnqueuedPackages, ApiError> {
+    validate_bulk(ids.len())?;
+    let mut outcome = EnqueuedPackages {
+        created: Vec::with_capacity(ids.len()),
+        free_download_files: 0,
+        failures: Vec::new(),
+    };
+    for id in ids {
+        match crate::collector_enqueue::enqueue_package(state, id, paused, only.clone()).await {
+            Ok(enqueued) => {
+                outcome.created.push(enqueued.package);
+                outcome.free_download_files += enqueued.free_download_files;
+            }
+            Err(error) => {
+                tracing::warn!(package_id = %id, message = error.message(), "enqueue failed");
+                outcome.failures.push((id, error));
+            }
+        }
+    }
+    if outcome.created.is_empty() && !outcome.failures.is_empty() {
+        return Err(outcome.failures.swap_remove(0).1);
+    }
+    Ok(outcome)
 }
 
 #[expect(clippy::too_many_arguments)]
@@ -267,15 +293,11 @@ async fn package_change(
     clear_password: bool,
     postprocess: crate::postprocess_handlers::PostprocessChange,
 ) -> Result<CollectorPackageChange, ApiError> {
-    let name = match name {
-        Some(value) => Some(rd_api_core::input_checks::required_text(
-            &value,
-            rd_api_core::input_checks::TextLimit::Chars(200),
-            "package.name_length",
-            "Package name must be between 1 and 200 characters",
-        )?),
-        None => None,
-    };
+    // The checks a package is created with, too (RD-1560-09).
+    let name = name
+        .as_deref()
+        .map(rd_api_core::input_checks::package_name)
+        .transpose()?;
     if let Some(id) = category_id
         && !state
             .database
@@ -296,12 +318,7 @@ async fn package_change(
     };
     let password = match (password, clear_password) {
         (_, true) => Some(None),
-        (Some(value), false) => Some(Some(rd_api_core::input_checks::required_text(
-            &value,
-            rd_api_core::input_checks::TextLimit::Chars(1024),
-            "package.password_length",
-            "Archive password must be between 1 and 1024 characters",
-        )?)),
+        (Some(value), false) => Some(Some(rd_api_core::input_checks::package_password(&value)?)),
         (None, false) => None,
     };
     if name.is_none()

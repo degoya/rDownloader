@@ -8,11 +8,11 @@
 pub(crate) mod api;
 mod free;
 
+use plugin_common::address::Parts;
 use plugin_common::{
     Account, CheckInput, Failure, FailureKind, Header, LinkCheck, PluginHost, ResolveInput,
     Resolved,
 };
-use url::Url;
 
 use self::api::coded;
 use crate::messages;
@@ -61,7 +61,7 @@ pub(crate) async fn resolve<H: PluginHost>(
     host: &H,
     request: &ResolveInput,
 ) -> Result<Resolved, Failure> {
-    let parsed = Url::parse(&request.url).map_err(|error| api::invalid_url(&error))?;
+    let parsed = Parts::require(&request.url).map_err(|error| api::invalid_url(&error))?;
     let code = api::file_code(&parsed)
         .ok_or_else(|| coded(FailureKind::Unsupported, messages::UNSUPPORTED_LINK))?
         .to_owned();
@@ -72,14 +72,15 @@ pub(crate) async fn resolve<H: PluginHost>(
 ///
 /// Taken from the link rather than from a constant: which site this is, is only known once a URL
 /// has arrived.
-pub(super) fn referer_header(page_url: &Url) -> Header {
+pub(super) fn referer_header(page_url: &Parts<'_>) -> Header {
     Header::new("Referer", origin_of(page_url))
 }
 
 /// `https://host/` for a link, the form XFS installations expect as a referer.
-pub(super) fn origin_of(url: &Url) -> String {
-    match url.host_str() {
-        Some(host) => format!("{}://{host}/", url.scheme()),
-        None => url.as_str().to_owned(),
-    }
+pub(super) fn origin_of(url: &Parts<'_>) -> String {
+    format!(
+        "{}://{}/",
+        url.scheme.to_ascii_lowercase(),
+        url.host_lower()
+    )
 }

@@ -270,8 +270,18 @@ impl SchedulerHandle {
     /// Failure to promote is logged rather than propagated: it must not turn a cancel or a
     /// removal that already happened into an error the caller has to undo.
     async fn promote_mirror_of(&self, id: DownloadId) {
-        let Ok(Some(file)) = self.database.get_download(id).await else {
-            return;
+        let file = match self.database.get_download(id).await {
+            Ok(Some(file)) => file,
+            Ok(None) => return,
+            Err(error) => {
+                // Said rather than swallowed (RD-1560-06): the group's mirrors keep waiting.
+                tracing::warn!(
+                    %error,
+                    download_id = %id,
+                    "the download was not read; no mirror takes over"
+                );
+                return;
+            }
         };
         if file.mirror_group.is_none() {
             return;

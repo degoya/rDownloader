@@ -2,7 +2,8 @@
 //! the plugin catalogues, plugin paths read at run time, the `no-components` profile, plugin crate
 //! versions and licences, the notifications' catalogues against the code that says their sentences,
 //! at most 500 lines per Rust source, the area graph of the eight HTTP crates, the release chain's
-//! set of tests that read the version, `unsafe` code in `rd-win32` only.
+//! set of tests that read the version, `unsafe` code in `rd-win32` only, the HTTP crates' loops
+//! waiting only in their helper.
 //!
 //! One test binary, each rule a module of it (RD-1120-08): every one was a binary of its own that
 //! linked for a test reading a few files.
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+mod background_loops;
 mod file_length;
 mod french_spanish_address;
 mod german_address;

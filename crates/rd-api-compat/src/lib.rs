@@ -9,6 +9,7 @@
 #![warn(unreachable_pub)]
 
 pub(crate) mod aria2;
+mod category;
 pub(crate) mod qbittorrent;
 pub(crate) mod sabnzbd;
 

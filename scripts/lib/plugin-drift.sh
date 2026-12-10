@@ -15,17 +15,19 @@ manifest_version() {
 # The manifest `rd-pack plugin package --defaults plugins/metadata.toml` packages for plugin $1
 # (RD-1280-18): every shared field the plugin's manifest leaves out, taken from
 # plugins/metadata.toml as its line stands there -- the top-level ones above the manifest under
-# the marker line, the [metadata] ones directly below its own `[metadata]` line. The same rule as
-# `complete_manifest` in crates/rd-plugin-host/src/manifest/complete.rs, whose test compares the
-# two over every plugin (`--completed-manifest`). Without plugins/metadata.toml, the manifest as
-# it is.
+# the marker line, the [metadata] ones directly below its own `[metadata]` line. A
+# `[capabilities.net_http]` table without `domains` gets them, and a manifest without
+# `download_domains` that list too, derived from `match_domains`: each host and `*.<host>`, as
+# many quoted entries a line as fit into 100 columns, below the table's line and below the line
+# that closes `match_domains` (RD-1560-39). The same rule as `complete_manifest` in
+# crates/rd-plugin-host/src/manifest/complete.rs and derived_domains.rs, whose test compares the
+# two over every plugin (`--completed-manifest`). Without plugins/metadata.toml, the manifest
+# with its derived domains only.
 completed_manifest() {
     local manifest="plugins/$1/manifest.toml" defaults="plugins/metadata.toml"
-    if [[ ! -f "$defaults" ]]; then
-        cat "$manifest"
-        return
-    fi
-    awk -v marker="# Completed from the shared plugin fields by \`rd-pack plugin package\` (RD-1280-18)." '
+    local -a files=("$manifest")
+    [[ -f "$defaults" ]] && files=("$defaults" "$manifest")
+    awk -v manifest="$manifest" -v marker="# Completed from the shared plugin fields by \`rd-pack plugin package\` (RD-1280-18)." '
         function trim(text) { sub(/^[ \t]+/, "", text); sub(/[ \t\r]+$/, "", text); return text }
         function header(text) {
             if (text !~ /^\[[A-Za-z0-9_.-]+\][ \t]*(#.*)?$/) return ""
@@ -35,7 +37,18 @@ completed_manifest() {
             if (text !~ /^[A-Za-z0-9_-]+[ \t]*=/) return ""
             sub(/[ \t]*=.*$/, "", text); return text
         }
-        FNR == NR {
+        # `key = [` and the grants, as many to a line as fit into 100 columns, then `]`.
+        function render(name,   text, row, i, item) {
+            text = name " = ["; row = ""
+            for (i = 1; i <= grants; i++) {
+                item = "\"" grant[i] "\"" (i < grants ? "," : "")
+                if (row != "" && length(row) + 1 + length(item) > 100) { text = text "\n" row; row = "" }
+                row = (row == "" ? "  " item : row " " item)
+            }
+            if (row != "") text = text "\n" row
+            return text "\n]"
+        }
+        FILENAME != manifest {
             line = trim($0)
             if (line == "" || line ~ /^#/) next
             if (line ~ /^\[/) { section = header(line); next }
@@ -46,24 +59,45 @@ completed_manifest() {
         {
             source[++lines] = $0
             line = trim($0)
+            if (current == "" && line !~ /^\[/ && key(line) == "match_domains") in_match = 1
+            if (in_match) {
+                value = line
+                sub(/#.*$/, "", value)
+                if (key(value) == "match_domains") sub(/^[^=]*=/, "", value)
+                rest = value
+                while (match(rest, /"[^"]*"/)) {
+                    host[++hosts] = substr(rest, RSTART + 1, RLENGTH - 2)
+                    rest = substr(rest, RSTART + RLENGTH)
+                }
+                if (trim(value) ~ /\]$/) { in_match = 0; match_close = lines }
+            }
             # A line opening with `[` that is no header is an element of a multi-line array.
             if (line ~ /^\[/) {
                 if (header(line) != "") current = header(line)
                 if (current == "metadata") has_metadata = 1
+                if (header(line) == "capabilities.net_http") net_line = lines
                 next
             }
             name = key(line)
             if (name == "") next
             if (current == "") present_root[name] = 1
             if (current == "metadata") present_meta[name] = 1
+            if (current == "capabilities.net_http" && name == "domains") net_domains = 1
         }
         END {
             for (i = 1; i <= roots; i++) if (!(root_key[i] in present_root)) missing_root[++adds] = root_line[i]
             for (i = 1; i <= metas; i++) if (!(meta_key[i] in present_meta)) missing_meta[++fills] = meta_line[i]
+            if (net_line > 0 && !net_domains && match_close > 0 && hosts > 0) {
+                for (i = 1; i <= hosts; i++) { grant[++grants] = host[i]; grant[++grants] = "*." host[i] }
+                net_block = render("domains")
+                if (!("download_domains" in present_root)) download_block = render("download_domains")
+            }
             if (adds > 0) { print marker; for (i = 1; i <= adds; i++) print missing_root[i] }
             inserted = (fills == 0)
             for (i = 1; i <= lines; i++) {
                 print source[i]
+                if (i == match_close && download_block != "") print download_block
+                if (i == net_line && net_block != "") print net_block
                 if (!inserted && header(trim(source[i])) == "metadata") {
                     for (j = 1; j <= fills; j++) print missing_meta[j]
                     inserted = 1
@@ -74,7 +108,7 @@ completed_manifest() {
                 for (j = 1; j <= fills; j++) print missing_meta[j]
             }
         }
-    ' "$defaults" "$manifest"
+    ' "${files[@]}"
 }
 
 # Which member of the signed package $1 differs from what plugin $2 would be packaged from, with

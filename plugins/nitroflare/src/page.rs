@@ -149,13 +149,14 @@ fn quoted_provider_link(html: &str) -> Option<String> {
 
 /// A link on one of the hoster's own hosts that is not the file page itself.
 fn is_download_link(candidate: &str) -> bool {
-    let Ok(url) = url::Url::parse(candidate) else {
+    let Some(url) = plugin_common::address::Parts::http(candidate) else {
         return false;
     };
-    url.host_str().is_some_and(is_provider_host)
-        && !url.path().starts_with("/view/")
-        && !url.path().starts_with("/watch/")
-        && url.path().len() > 1
+    is_provider_host(&url.host_lower())
+        && url.segments().is_some()
+        && !url.path.starts_with("/view/")
+        && !url.path.starts_with("/watch/")
+        && url.path.len() > 1
 }
 
 fn click_here_link(html: &str) -> Option<String> {
@@ -178,10 +179,9 @@ pub(crate) fn is_provider_host(host: &str) -> bool {
 /// The file name a Nitroflare direct link ends with, used when the transfer carries no
 /// `Content-Disposition`.
 #[must_use]
-pub(crate) fn url_file_name(url: &url::Url) -> Option<String> {
-    url.path_segments()
-        .and_then(|mut segments| segments.next_back())
-        .filter(|segment| !segment.is_empty() && segment.contains('.'))
+pub(crate) fn url_file_name(url: &plugin_common::address::Parts<'_>) -> Option<String> {
+    url.last_segment()
+        .filter(|segment| segment.contains('.'))
         .map(str::to_owned)
 }
 
@@ -202,10 +202,7 @@ pub(crate) fn diagnose(html: &str) -> String {
 /// Encodes form fields as `application/x-www-form-urlencoded`.
 #[must_use]
 pub(crate) fn encode_form(fields: &[(&str, &str)]) -> Vec<u8> {
-    url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(fields.iter().copied())
-        .finish()
-        .into_bytes()
+    plugin_common::encode::form(fields.iter().copied()).into_bytes()
 }
 
 // --- primitives ------------------------------------------------------------------------------

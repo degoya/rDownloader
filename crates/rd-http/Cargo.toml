@@ -48,6 +48,8 @@ rd-testkit = { path = "../rd-testkit", default-features = false }
 # The crash point registry, which the crash cases check their points against (RD-1120-12).
 rd-crash-points = { path = "../rd-crash-points" }
 axum.workspace = true
+# A stored `.gz` served with `Content-Encoding: gzip` (RD-1560-04, `engine/encoding_tests.rs`).
+flate2.workspace = true
 hex.workspace = true
 rcgen.workspace = true
 serde_json.workspace = true

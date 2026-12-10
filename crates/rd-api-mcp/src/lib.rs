@@ -86,18 +86,19 @@ use rd_api_admin::{
     about_page, automation_handlers, backup_destination_handlers, backup_handlers,
     capture_agent_handlers, config_handlers, data_reset_handlers, diagnostics_dto,
     diagnostics_handlers, log_level_handlers, notify_handlers, plugin_bundled, plugin_handlers,
-    plugin_repository_handlers, plugin_update_policy, restart_handlers, settings_handlers,
-    stats_handlers, system_cleanup, tools_handlers, update_handlers, web_push_handlers,
+    plugin_repository_handlers, plugin_update_policy, providers_handlers, restart_handlers,
+    settings_handlers, stats_handlers, system_cleanup, tools_handlers, update_handlers,
+    web_push_handlers,
 };
 use rd_api_core::{
     ApiError, AppState, audit, auth, container_upload, dto, error_codes, hosters,
     postprocess_handlers, scope_policy, settings_store, storage_capacity,
 };
 use rd_api_intake::{
-    candidate_handlers, collector_enqueue, collector_handlers, container_handlers,
-    indexer_handlers, indexer_search, link_filter_handlers, nzb_handlers, regex_tester,
-    remote_listing_handlers, site_rule_picks, site_rules_dto, site_rules_handlers, stream_handlers,
-    stream_schedule_handlers, subscription_handlers, torrent_import,
+    candidate_handlers, collector_handlers, container_handlers, indexer_handlers, indexer_search,
+    link_filter_handlers, nzb_handlers, regex_tester, remote_listing_handlers, site_rule_picks,
+    site_rules_dto, site_rules_handlers, stream_handlers, stream_schedule_handlers,
+    subscription_handlers, torrent_import,
 };
 use rd_api_queue::{
     bandwidth_handlers, bandwidth_manual_handlers, collision_handlers, download_handlers,

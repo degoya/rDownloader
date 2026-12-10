@@ -12,8 +12,7 @@ mod runner;
 
 use std::sync::Arc;
 
-use anyhow::Result;
-use rd_plugin_host::{PluginInstaller, PluginType, TransferBackend};
+use rd_plugin_host::{PluginType, TransferBackend};
 
 pub use runner::PluginTransferRunner;
 
@@ -28,27 +27,19 @@ pub struct TransferBackends {
 }
 
 impl TransferBackends {
-    /// Loads and compiles every installed package that declares itself a transfer backend.
+    /// Every installed package that declares itself a transfer backend, from the registry the
+    /// adapters share: one verification and compile of each package for all of them.
     ///
     /// A package that fails to compile is skipped with a warning, exactly like a resolver
     /// component: one broken backend must not cost the queue every other protocol.
-    pub async fn load(installer: &PluginInstaller, allow_local_targets: bool) -> Result<Self> {
-        let registry = rd_plugin_host::PluginTypeRegistry::load(installer).await?;
-        Ok(Self::from_registry(&registry, allow_local_targets))
-    }
-
-    /// The same, from a registry the adapters share.
-    ///
-    /// Loading a registry re-verifies and compiles every installed package, so the one `load`
-    /// builds for itself is only worth it for a caller that loads a single adapter. Everything
-    /// started together passes one registry through all of them.
     #[must_use]
     pub fn from_registry(
         registry: &rd_plugin_host::PluginTypeRegistry,
         allow_local_targets: bool,
     ) -> Self {
         let backends = registry.instantiate(&PluginType::Transfer, |package| {
-            let backend = TransferBackend::new(package.manifest.clone(), &package.component)?;
+            let backend = TransferBackend::new(package.manifest.clone(), &package.component)?
+                .with_execution_log(registry.execution_log());
             Ok(Arc::new(backend))
         });
         Self {
@@ -89,7 +80,7 @@ impl TransferBackends {
 
     /// The newest installed backend claiming `scheme`.
     ///
-    /// `load_verified` yields the newest version of each plugin first, so the first match is
+    /// The registry yields the newest version of each plugin first, so the first match is
     /// the one a fresh job should start on.
     #[must_use]
     pub(crate) fn for_scheme(&self, scheme: &str) -> Option<&Arc<TransferBackend>> {

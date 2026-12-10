@@ -258,3 +258,98 @@ fn the_macos_process_list_reads_as_bare_names() {
     assert!(names.contains("game engine"), "names may have spaces");
     assert_eq!(names.len(), 3);
 }
+
+/// The session's end lifts the agent's hold as "Quit" does: the same token stops the loop, and the
+/// session's end comes back only once the release has gone out (RD-1560-41). Before, a Windows
+/// sign-out ended the tray build without either, and the queue stayed paused for 15 minutes.
+#[test]
+fn the_session_end_lifts_the_game_mode_hold() {
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::{Duration, Instant},
+    };
+
+    use axum::{Json, Router, routing::post};
+    use rd_core::CaptureAgentSettings;
+    use tokio_util::sync::CancellationToken;
+
+    use super::{detect::Detector, watch_desktop};
+    use crate::{client::CaptureClient, session_end};
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("a runtime for the agent's run");
+    let (holds, releases) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (hold_count, release_count) = (holds.clone(), releases.clone());
+    let until = Timestamp::now() + SignedDuration::from_mins(15);
+    let router = Router::new()
+        .route(
+            "/api/v1/capture/game-mode/hold",
+            post(move || {
+                hold_count.fetch_add(1, Ordering::SeqCst);
+                async move { Json(serde_json::json!({ "held": true, "until": until })) }
+            }),
+        )
+        .route(
+            "/api/v1/capture/game-mode/release",
+            post(move || {
+                release_count.fetch_add(1, Ordering::SeqCst);
+                async move { Json(serde_json::json!({ "released": true })) }
+            }),
+        );
+    // Held to the end: dropping the TestServer aborts it.
+    let (_server, client) = runtime.block_on(async {
+        let server = rd_testkit::serve(router).await;
+        let client =
+            CaptureClient::confirmed(rd_testkit::url(&server.url("/")), "token".to_owned())
+                .expect("a client of the scripted service");
+        (server, client)
+    });
+    let settings = CaptureAgentSettings {
+        game_mode: CaptureGameMode {
+            full_screen: true,
+            ..CaptureGameMode::default()
+        },
+        ..CaptureAgentSettings::default()
+    };
+    // Held to the end: a closed channel would end the loop by itself.
+    let (_settings, receiver) = tokio::sync::watch::channel(settings);
+    let a_game = Seen {
+        full_screen: true,
+        processes: HashSet::new(),
+    };
+    let cancellation = CancellationToken::new();
+    let (alive, run) = session_end::run_end();
+    let token = cancellation.clone();
+    runtime.spawn(async move {
+        watch_desktop(client, token, receiver, Detector::seeing(a_game)).await;
+        drop(alive);
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while holds.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "the game was never held for");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        releases.load(Ordering::SeqCst),
+        0,
+        "held while the game runs"
+    );
+
+    assert!(
+        session_end::end_run(&cancellation, &run, Duration::from_secs(3)),
+        "game mode stopped within the grace period"
+    );
+    assert_eq!(
+        releases.load(Ordering::SeqCst),
+        1,
+        "the hold was lifted once"
+    );
+    assert_eq!(holds.load(Ordering::SeqCst), 1, "and not taken again");
+}

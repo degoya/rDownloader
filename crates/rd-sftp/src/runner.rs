@@ -1,12 +1,8 @@
 //! SFTP transport as a scheduler runner: one remote file per queue entry.
 
-use std::path::PathBuf;
-
 use anyhow::Result;
 use async_trait::async_trait;
-use rd_core::{
-    DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind, RemoteTarget, StorageRootId,
-};
+use rd_core::{DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind, RemoteTarget};
 use rd_files::StorageRoot;
 use rd_scheduler::{ExternalRunner, RunLimits, RunOutcome};
 use rd_transfer_file::{Labels, Resume, Staging};
@@ -75,16 +71,7 @@ impl ExternalRunner for SftpRunner {
                 "The download address is not a valid SFTP link",
             )));
         };
-        if package.destination.is_empty() {
-            anyhow::bail!("sftp package has no destination directory");
-        }
-        let root = StorageRoot::create(
-            StorageRootId::new(),
-            "download destination".to_owned(),
-            PathBuf::from(&package.destination),
-        )
-        .await?;
-        tokio::fs::create_dir_all(root.path()).await?;
+        let root = StorageRoot::download_destination(&package.destination).await?;
         let part_path = rd_files::part_path(&root, file.id).await?;
 
         let connection = match self
@@ -156,7 +143,7 @@ impl SftpRunner {
         let modified = listing::modified_at(&metadata).map(|value| value.to_rfc3339());
 
         let staging =
-            Staging::open(self.service.database(), file, root, part_path, size, LABELS).await;
+            Staging::open(self.service.database(), file, root, part_path, size, LABELS).await?;
         // Size and modification time are the only validators SFTP offers.
         let resume = match staging.plan_resume(modified).await? {
             Resume::Refused => {

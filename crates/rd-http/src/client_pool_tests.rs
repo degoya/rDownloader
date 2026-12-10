@@ -259,5 +259,26 @@ fn a_client_certificate_must_be_a_pem_bundle() {
         ..context(key(Some(AuthProfileId::new()), 1))
     };
     let jar = Arc::clone(&context.cookie_jar);
-    assert!(super::build_client(&context, jar).is_err());
+    assert!(super::build_client(&context, jar, super::BodyEncoding::AsSent).is_err());
+}
+
+/// A transfer and a plugin of the same session get a client each — one decodes, one does not
+/// (RD-1560-04) — and share the session's cookie jar, as the two did before.
+#[tokio::test]
+async fn a_transfer_client_beside_the_plugin_client_shares_its_key_and_jar() {
+    let pool = ClientPool::default();
+    pool.get_or_create(context(key(None, 0)))
+        .await
+        .expect("plugin client");
+    pool.get_or_create_transfer(context(key(None, 0)))
+        .await
+        .expect("transfer client");
+    pool.get_or_create_transfer(context(key(None, 0)))
+        .await
+        .expect("the transfer client again");
+    let clients = pool.clients.read().await;
+    assert_eq!(clients.len(), 1);
+    let pooled = clients.get(&key(None, 0)).expect("the key's clients");
+    assert!(pooled.decoded.is_some() && pooled.as_sent.is_some());
+    assert_eq!(pool.jars.lock().expect("jars").len(), 1);
 }

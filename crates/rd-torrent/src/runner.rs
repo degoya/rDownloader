@@ -41,7 +41,7 @@ impl TorrentRunner {
 /// Turns a source into a librqbit request: a magnet and an http(s) address go straight to
 /// the session, `file://` points at a stored `.torrent` file. Neither a queue row's nor a
 /// LinkGrabber link's http(s) address comes here: [`TorrentService::request_for`] and
-/// `rd_api_core::torrent_candidate` fetch it on the row's or the link's own network (RD-1320-05).
+/// `rd_api_queue::torrent_candidate` fetch it on the row's or the link's own network (RD-1320-05).
 ///
 /// A stored `.torrent` is read without blocking the runtime, and only when it is no larger
 /// than `MAX_TORRENT_BYTES`, the limit it was stored under.

@@ -1,7 +1,8 @@
 //! The shared address readers, once for every plugin that used to carry a copy.
 
 use super::{
-    Parts, parameter, query_value, split, valid_hex, valid_label, valid_name, valid_token,
+    NotAnAddress, Parts, join, parameter, query_pairs, query_value, split, valid_hex, valid_label,
+    valid_name, valid_token, within,
 };
 
 #[test]
@@ -100,4 +101,144 @@ fn what_is_not_an_absolute_address_is_refused() {
     ] {
         assert_eq!(Parts::of(url), None, "{url}");
     }
+}
+
+#[test]
+fn an_address_to_follow_is_http_without_credentials() {
+    let parts = Parts::http("HTTPS://Cdn.Example.TEST/d/tok/release%20one.rar").expect("one");
+    assert!(parts.is_https());
+    assert_eq!(parts.host_lower(), "cdn.example.test");
+    assert_eq!(parts.site(), "cdn.example.test");
+    assert_eq!(
+        Parts::http("https://WWW.Example.test/").map(|parts| parts.site()),
+        Some("example.test".to_owned())
+    );
+    assert_eq!(
+        Parts::http("https://wwwexample.test/").map(|parts| parts.site()),
+        Some("wwwexample.test".to_owned())
+    );
+    assert!(parts.host_within("example.test"));
+    assert_eq!(parts.last_segment(), Some("release%20one.rar"));
+    assert!(!Parts::http("http://example.test/").expect("one").is_https());
+    for url in [
+        "https://x@example.test/a",
+        "https://:@example.test/a",
+        "ftp://example.test/a",
+        "example.test/a",
+    ] {
+        assert_eq!(Parts::http(url), None, "{url}");
+    }
+    for url in [
+        "https://example.test/a/../b",
+        "https://example.test/d/",
+        "https://example.test",
+    ] {
+        assert_eq!(
+            Parts::http(url).and_then(|parts| parts.last_segment()),
+            None,
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn a_refused_address_names_why() {
+    assert_eq!(
+        Parts::require("https://example.test/a").map(|parts| parts.host),
+        Ok("example.test")
+    );
+    assert_eq!(Parts::require("/a"), Err(NotAnAddress));
+    assert_eq!(
+        NotAnAddress.to_string(),
+        "not an absolute http(s) address without credentials"
+    );
+}
+
+#[test]
+fn a_subdomain_is_within_its_domain_and_a_lookalike_is_not() {
+    assert!(within("example.test", "example.test"));
+    assert!(within("CDN.Example.Test", "example.test"));
+    assert!(within("a.b.example.test", "example.test"));
+    assert!(!within("badexample.test", "example.test"));
+    assert!(!within("example.test.evil", "example.test"));
+    assert!(!within("test", "example.test"));
+    assert!(!within("\u{e9}.example.tes", "example.test"));
+    assert!(!within(".", ""));
+}
+
+#[test]
+fn a_reference_is_read_against_its_page() {
+    let page = "https://www.example.test:8443/file/abc/name.rar?x=1#top";
+    for (reference, joined) in [
+        ("https://cdn.example.test/d", "https://cdn.example.test/d"),
+        ("//cdn.example.test/d", "https://cdn.example.test/d"),
+        (
+            "/download/start?fid=1",
+            "https://www.example.test:8443/download/start?fid=1",
+        ),
+        (
+            "?y=2",
+            "https://www.example.test:8443/file/abc/name.rar?y=2",
+        ),
+        (
+            "other.rar",
+            "https://www.example.test:8443/file/abc/other.rar",
+        ),
+        ("", "https://www.example.test:8443/file/abc/name.rar?x=1"),
+        ("/a#frag", "https://www.example.test:8443/a"),
+        (
+            "./other.rar",
+            "https://www.example.test:8443/file/abc/other.rar",
+        ),
+        ("./?y=2", "https://www.example.test:8443/file/abc/?y=2"),
+        (".", "https://www.example.test:8443/file/abc/"),
+    ] {
+        assert_eq!(
+            join(page, reference).as_deref(),
+            Some(joined),
+            "{reference}"
+        );
+    }
+    assert_eq!(
+        join("https://example.test", "x").as_deref(),
+        Some("https://example.test/x")
+    );
+    assert_eq!(
+        join("https://example.test?q", "x").as_deref(),
+        Some("https://example.test/x")
+    );
+}
+
+#[test]
+fn a_reference_a_parser_would_map_is_refused() {
+    let page = "https://example.test/file/abc";
+    for reference in [
+        "../x",
+        "./../x",
+        "a/./x",
+        "/a/%2e%2e/x",
+        "javascript:alert(1)",
+        "ftp://example.test/x",
+        "https://x@evil.test/",
+        "/a\\b",
+        "//",
+    ] {
+        assert_eq!(join(page, reference), None, "{reference}");
+    }
+    assert_eq!(join("not an address", "/x"), None);
+    assert_eq!(join("https://u@example.test/", "/x"), None);
+}
+
+#[test]
+fn query_pairs_are_decoded_as_form_fields() {
+    let pairs: Vec<(String, String)> = query_pairs("a=1&b=x+y%2Fz&&flag&c=%FF").collect();
+    assert_eq!(
+        pairs,
+        vec![
+            ("a".to_owned(), "1".to_owned()),
+            ("b".to_owned(), "x y/z".to_owned()),
+            ("flag".to_owned(), String::new()),
+            ("c".to_owned(), "\u{fffd}".to_owned()),
+        ]
+    );
 }

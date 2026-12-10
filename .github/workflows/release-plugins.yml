@@ -101,6 +101,24 @@ jobs:
           name: packager
           path: target/release-test/rd-pack
           if-no-files-found: error
+      # RD-1560-39: the same binary as a release file, for sdk/ci/plugin.yml and repository.yml,
+      # which need `plugin package|verify|conformance|index` and not the service. Entries named
+      # `./<file>` like the application's archive; `publish` keeps it among the application
+      # release's files and SHA256SUMS covers it. The bare `rd-pack` above stays no release file.
+      - name: The packager as a release file
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d)"
+          install -m 755 target/release-test/rd-pack "${stage}/rd-pack"
+          install -m 644 LICENSE crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt "${stage}/"
+          tar --create --gzip --file rd-pack-linux-x86_64.tar.gz --directory "${stage}" \
+            ./rd-pack ./LICENSE ./THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packager-archive
+          path: rd-pack-linux-x86_64.tar.gz
+          if-no-files-found: error
 
   sign:
     needs: [components, packager]

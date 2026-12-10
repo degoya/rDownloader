@@ -143,7 +143,7 @@ pub async fn record_now(
 
 fn not_found(error: anyhow::Error) -> ApiError {
     crate::error_codes::store_not_found(
-        &error,
+        error,
         "stream.channel_not_found",
         "Stream channel not found",
     )

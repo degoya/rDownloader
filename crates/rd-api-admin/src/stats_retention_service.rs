@@ -17,24 +17,29 @@ const FIRST_PASS_DELAY: Duration = Duration::from_secs(60);
 /// Breather between two batches, so a burst of queue writes gets the writer in between.
 const BETWEEN_BATCHES: Duration = Duration::from_millis(50);
 
-/// Starts the sweep loop. Ends with the application state, like the other supervisors.
+/// Starts the sweep loop, which ends with the stop (RD-1560-08).
 pub fn start(state: AppState) {
-    tokio::spawn(async move {
-        tokio::time::sleep(FIRST_PASS_DELAY).await;
-        let mut ticker = tokio::time::interval(TICK);
-        loop {
-            ticker.tick().await;
-            match run_once(&state).await {
-                Ok((downsampled, deleted)) if downsampled + deleted > 0 => {
-                    tracing::info!(downsampled, deleted, "transfer statistics thinned");
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    tracing::warn!(%error, "transfer statistics could not be thinned");
-                }
-            }
+    let shutdown = state.runtime.shutdown.clone();
+    rd_api_core::background::periodic(
+        "stats_retention",
+        FIRST_PASS_DELAY,
+        TICK,
+        shutdown,
+        move || pass(state.clone()),
+    );
+}
+
+/// One sweep, said in the log when it thinned something.
+async fn pass(state: AppState) {
+    match run_once(&state).await {
+        Ok((downsampled, deleted)) if downsampled + deleted > 0 => {
+            tracing::info!(downsampled, deleted, "transfer statistics thinned");
         }
-    });
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(%error, "transfer statistics could not be thinned");
+        }
+    }
 }
 
 /// One full sweep, batch by batch; returns what it folded and what it deleted.

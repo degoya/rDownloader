@@ -181,3 +181,49 @@ fn a_call_limit_is_optional_and_bounded() {
         assert_eq!(error.code(), "api.token_rate_range", "{refused}");
     }
 }
+
+/// The successor's ceiling (RD-1560-02): no limit and no expiry are the loosest values, so a
+/// limited or expiring issuer refuses both; equal or tighter passes; no issuer limits nothing.
+#[test]
+fn a_successor_is_held_to_the_issuers_limits() {
+    use super::ceiling::{IssuerLimits, within_issuer};
+    let tomorrow = rd_core::Timestamp::now() + rd_core::SignedDuration::from_hours(24);
+    let issuer = IssuerLimits {
+        calls_per_minute: Some(30),
+        expires_at: Some(tomorrow),
+    };
+    within_issuer(None, None, None).expect("a session limits nothing");
+    within_issuer(Some(&issuer), Some(30), Some(tomorrow)).expect("equal is allowed");
+    for (calls, code) in [
+        (None, "api.token_rate_exceeds_grant"),
+        (Some(31), "api.token_rate_exceeds_grant"),
+    ] {
+        let error = within_issuer(Some(&issuer), calls, Some(tomorrow)).expect_err("looser");
+        assert_eq!(error.code(), code, "{calls:?}");
+    }
+    let later = expiry(Some(2)).expect("two days");
+    for expires_at in [None, later] {
+        let error = within_issuer(Some(&issuer), Some(10), expires_at).expect_err("later");
+        assert_eq!(
+            error.code(),
+            "api.token_expiry_exceeds_grant",
+            "{expires_at:?}"
+        );
+    }
+    let unlimited = IssuerLimits {
+        calls_per_minute: None,
+        expires_at: None,
+    };
+    within_issuer(Some(&unlimited), None, None).expect("an unlimited issuer hands on no limit");
+}
+
+#[test]
+fn loosening_is_lifting_or_raising_a_limit() {
+    use super::ceiling::loosens;
+    assert!(loosens(Some(10), None));
+    assert!(loosens(Some(10), Some(11)));
+    assert!(!loosens(Some(10), Some(10)));
+    assert!(!loosens(Some(10), Some(5)));
+    assert!(!loosens(None, Some(5)));
+    assert!(!loosens(None, None));
+}

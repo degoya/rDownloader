@@ -404,5 +404,5 @@ pub async fn poll_subscription(
 
 /// Maps the store's "not found" bail onto a coded 404.
 fn not_found(error: anyhow::Error) -> ApiError {
-    crate::error_codes::store_not_found(&error, "subscription.not_found", "Subscription not found")
+    crate::error_codes::store_not_found(error, "subscription.not_found", "Subscription not found")
 }

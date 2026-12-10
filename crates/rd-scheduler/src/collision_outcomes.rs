@@ -51,30 +51,6 @@ pub(super) async fn compare_before(
         .map(|_| false))
 }
 
-/// Whether the verified part file and the existing file hold the same bytes. The part's own
-/// digest is reused when there is one; otherwise both sides are hashed with SHA-256.
-pub(super) async fn same_content(
-    part_path: &Path,
-    existing: &Path,
-    computed: Option<&ExpectedChecksum>,
-) -> Result<bool> {
-    let part_bytes = tokio::fs::metadata(part_path).await?.len();
-    if tokio::fs::metadata(existing).await?.len() != part_bytes {
-        return Ok(false);
-    }
-    let (algorithm, part_digest) = match computed {
-        Some(computed) => (computed.algorithm, computed.value.clone()),
-        None => (
-            ChecksumAlgorithm::Sha256,
-            compute_checksum(part_path, ChecksumAlgorithm::Sha256)
-                .await?
-                .value,
-        ),
-    };
-    let existing_digest = compute_checksum(existing, algorithm).await?.value;
-    Ok(existing_digest.eq_ignore_ascii_case(&part_digest))
-}
-
 /// The existing file is this download: finish on it instead of fetching it again.
 pub(super) async fn adopt_before(
     scheduler: &SchedulerHandle,

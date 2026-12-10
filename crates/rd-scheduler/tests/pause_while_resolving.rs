@@ -7,84 +7,12 @@
 //! local listener that accepts and never answers, so the file is still resolving when the pause
 //! reaches it.
 
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
-use rd_core::{DownloadFile, DownloadId, DownloadState};
-use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
-use tokio::net::TcpListener;
+use rd_core::{DownloadId, DownloadState};
 
-/// Accepts every connection and holds it open without a byte of answer.
-async fn silent_listener() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let port = listener.local_addr().expect("address").port();
-    tokio::spawn(async move {
-        let mut held = Vec::new();
-        while let Ok((stream, _)) = listener.accept().await {
-            held.push(stream);
-        }
-    });
-    port
-}
-
-async fn start(directory: &Path, database: &rd_db::Database) -> SchedulerHandle {
-    let secrets = rd_secrets::SecretStore::open(directory.join("secrets"))
-        .await
-        .expect("secrets");
-    SchedulerHandle::start(
-        database.clone(),
-        SchedulerConfig {
-            max_active_files: 1,
-            ..SchedulerConfig::for_directory(directory.join("downloads"))
-        },
-        secrets,
-        None,
-        Vec::new(),
-    )
-    .await
-    .expect("scheduler")
-}
-
-async fn file(scheduler: &SchedulerHandle, directory: &Path, port: u16) -> DownloadFile {
-    let spec = PackageSpec {
-        name: format!("package {}", DownloadId::new()),
-        destination: directory.join("storage"),
-        category_id: None,
-        priority: rd_core::DownloadPriority::default(),
-        password: None,
-        start_paused: false,
-        postprocess_level: None,
-        script: None,
-        enrichment: Vec::new(),
-    };
-    let files = vec![FileSpec {
-        source: format!("http://127.0.0.1:{port}/{}.bin", DownloadId::new())
-            .parse()
-            .expect("url"),
-        file_name: format!("{}.bin", DownloadId::new()),
-        size: None,
-        account_id: None,
-        proxy_profile_id: None,
-        auth_profile: rd_core::AuthProfileSelection::Auto,
-        kind: rd_core::DownloadKind::Http,
-        media: None,
-        remote_credential_id: None,
-        replay: None,
-        mirror_group: None,
-        skipped: false,
-        enrichment: Vec::new(),
-        secret_fragment: None,
-        source_set: None,
-    }];
-    let (_, files) = scheduler
-        .enqueue_package(spec, files)
-        .await
-        .expect("enqueue");
-    files.into_iter().next().expect("one file")
-}
-
-async fn row(database: &rd_db::Database, id: DownloadId) -> DownloadFile {
-    database.get_download(id).await.expect("read").expect("row")
-}
+mod common;
+use common::{listener_file, row, silent_listener, start};
 
 /// Waits for `id` to reach `wanted`, at most `polls` times 100 ms; answers the last state seen.
 async fn until_state(
@@ -111,8 +39,8 @@ async fn a_download_paused_while_resolving_stays_paused_and_counts_no_attempt() 
     let database = rd_db::Database::open(directory.path().join("pause-resolving.sqlite3"))
         .await
         .expect("database");
-    let scheduler = start(directory.path(), &database).await;
-    let resolving = file(&scheduler, directory.path(), port).await;
+    let scheduler = start(directory.path(), &database, 1).await;
+    let resolving = listener_file(&scheduler, directory.path(), port).await;
 
     // The dispatch pass runs twice a second; the probe never gets an answer, so the file stays
     // `Resolving` once it started.

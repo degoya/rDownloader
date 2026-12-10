@@ -75,21 +75,23 @@ pub struct Ticket {
 /// dropped rather than carried into a request that also carries the account's key.
 #[must_use]
 pub fn read_ticket(url: &str) -> Option<Ticket> {
-    let parsed = url::Url::parse(url).ok()?;
-    if parsed.scheme() != "https" || parsed.host_str() != Some(API_HOST) {
+    let parsed = plugin_common::address::Parts::http(url)?;
+    // A dot segment or a `\` is refused rather than resolved onto the endpoint (RD-1560-27).
+    parsed.segments()?;
+    if !parsed.is_https() || !parsed.host.eq_ignore_ascii_case(API_HOST) {
         return None;
     }
-    let path = parsed.path();
+    let path = parsed.path;
     let kind = KINDS
         .iter()
         .find(|kind| path == format!("/v1/api{}", kind.request_path))?;
     let mut job_id = None;
     let mut file_id = None;
-    for (name, value) in parsed.query_pairs() {
+    for (name, value) in plugin_common::address::query_pairs(parsed.query.unwrap_or_default()) {
         if name == kind.id_field {
-            job_id = Some(value.into_owned());
+            job_id = Some(value);
         } else if name == "file_id" {
-            file_id = Some(value.into_owned());
+            file_id = Some(value);
         }
     }
     let job_id = job_id.filter(|id| is_safe_id(id))?;
@@ -283,8 +285,7 @@ pub fn failure_from(
 pub fn read_download_address(body: &[u8]) -> Option<String> {
     let envelope: serde_json::Value = serde_json::from_slice(body).ok()?;
     let raw = envelope.get("data")?.as_str()?.trim();
-    let parsed = url::Url::parse(raw).ok()?;
-    matches!(parsed.scheme(), "https" | "http").then(|| parsed.to_string())
+    plugin_common::address::Parts::http(raw).map(|_| raw.to_owned())
 }
 
 #[cfg(test)]

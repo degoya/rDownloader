@@ -18,7 +18,7 @@ pub(crate) const MATCH_HOSTS: &[&str] = &["filejoker.net", "www.filejoker.net"];
 
 pub(crate) use xfs_common::glue::{coded, is_html, range_probe};
 
-pub(crate) fn file_code(url: &url::Url) -> Option<&str> {
+pub(crate) fn file_code<'a>(url: &plugin_common::address::Parts<'a>) -> Option<&'a str> {
     xfs_common::api::file_code(url, MATCH_HOSTS)
 }
 
@@ -40,6 +40,6 @@ pub(crate) const FREE: xfs_common::free::FreeWords = xfs_common::free::FreeWords
     free_limit_reached: (messages::FREE_LIMIT_REACHED, messages::free_limit_reached),
 };
 
-pub(crate) fn invalid_url(error: &url::ParseError) -> Failure {
+pub(crate) fn invalid_url(error: &plugin_common::address::NotAnAddress) -> Failure {
     plugin_common::failure::invalid_url(messages::INVALID_URL, error).into()
 }

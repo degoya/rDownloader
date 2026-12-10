@@ -24,6 +24,7 @@ import DataState from '@/components/DataState.vue'
 import FormActions from '@/components/FormActions.vue'
 import SearchableSelect from '@/components/SearchableSelect.vue'
 import { claimFileDrops } from '@/composables/nzbImportRequest'
+import { useRemoteJobProvidersStore } from '@/stores/sharedResources'
 import { formatBytes } from '@/utils/format'
 
 const props = defineProps<{
@@ -58,13 +59,20 @@ const files = ref<QueuedFile[]>([])
 const submitting = ref(false)
 
 /**
- * The provider slugs an installed `remote-job` plugin runs jobs on; `null` until asked.
+ * The provider slugs an installed `remote-job` plugin runs jobs on; `null` until answered.
  *
  * Read from the server, which reads it from the installed manifests. There is deliberately no
- * list of providers here: one exists exactly as long as its plugin does (RD-120-23).
+ * list of providers here: one exists exactly as long as its plugin does (RD-120-23). The copy is
+ * the shared store's, which follows `plugin_catalog.changed` while the form is there, so a plugin
+ * installed or removed meanwhile changes the picker without a new mount (RD-1560-43).
  */
-const jobProviders = ref<string[] | null>(null)
-const providersFailed = ref(false)
+const remoteJobProviders = useRemoteJobProvidersStore()
+const sharedProviders = remoteJobProviders.providers()
+remoteJobProviders.follow()
+const jobProviders = computed(() => sharedProviders.value?.map(slug => slug.toLowerCase()) ?? null)
+/** The read on mount failed and no copy was answered before: the picker would be a guess. */
+const firstReadFailed = ref(false)
+const providersFailed = computed(() => firstReadFailed.value && sharedProviders.value === null)
 
 /**
  * Still waiting for either half of the answer. The picker is not drawn meanwhile: an empty
@@ -194,14 +202,10 @@ async function submit(): Promise<void> {
   }
 }
 
-/** Which services can take a job at all. Asked once, when the form appears. */
+/** Which services can take a job at all. Asked when the form appears; the store keeps it current. */
 async function loadProviders(): Promise<void> {
-  const response = await api.GET('/api/v1/remote-jobs/providers')
-  if (!response.data) {
-    providersFailed.value = true
-    return
-  }
-  jobProviders.value = response.data.map(slug => slug.toLowerCase())
+  const response = await remoteJobProviders.fetchProviders().catch(() => null)
+  if (!response?.data) firstReadFailed.value = true
 }
 
 /**

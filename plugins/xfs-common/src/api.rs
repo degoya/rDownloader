@@ -10,25 +10,33 @@
 //! [`ErrorKind`], the scheduler's own category from `plugin_common::failure` (RD-1110-03), which
 //! [`crate::glue`] puts under the plugin's codes.
 
+use plugin_common::address::Parts;
 use serde::Deserialize;
-use url::Url;
 
 /// Extracts the file code from an XFS file link's first non-empty path segment, restricted to
-/// `hosts` (exact, case-sensitive match against `Url::host_str`, mirroring ddownload's original
-/// `matches!(host, "ddownload.com" | "www.ddownload.com")`). An XFS file code is at least 6
-/// case-sensitive ASCII alphanumeric characters.
+/// `hosts` (compared without case, as a host is). An XFS file code is at least 6 case-sensitive
+/// ASCII alphanumeric characters.
+///
+/// Read from [`Parts`], not a URL parser (RD-1560-27): an address with credentials, a `\` or a
+/// dot segment is refused rather than mapped onto the provider's host or another path.
 #[must_use]
-pub fn file_code<'a>(url: &'a Url, hosts: &[&str]) -> Option<&'a str> {
-    let host = url.host_str()?;
+pub fn file_code<'a>(url: &Parts<'a>, hosts: &[&str]) -> Option<&'a str> {
+    if !url.is_http() || url.credentials {
+        return None;
+    }
+    let host = url.host;
     // A leading `www.` is the same site, and every XFS installation serves both. Stripping it
     // here rather than asking each caller to list both spellings keeps a host list half as long
     // and, more to the point, removes a way for the two spellings to drift apart. Callers that
     // do list both — ddownload did before this — keep working: this only ever adds a match.
-    let host = host.strip_prefix("www.").unwrap_or(host);
-    if !hosts.contains(&host) {
+    let host = match host.get(..4) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("www.") => &host[4..],
+        _ => host,
+    };
+    if !hosts.iter().any(|listed| listed.eq_ignore_ascii_case(host)) {
         return None;
     }
-    let code = url.path_segments()?.find(|segment| !segment.is_empty())?;
+    let code = *url.segments()?.first()?;
     (code.len() >= 6
         && code
             .chars()
@@ -114,27 +122,42 @@ impl<T> ApiEnvelope<T> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ApiEnvelope, EnvelopeError, ErrorKind, FlexibleU64, classify_api_status,
+        ApiEnvelope, EnvelopeError, ErrorKind, FlexibleU64, Parts, classify_api_status,
         classify_http_status, file_code,
     };
+    use plugin_common::fixtures::url;
 
     const HOSTS: &[&str] = &["ddownload.com", "www.ddownload.com"];
 
     #[test]
     fn file_code_requires_a_matching_host_and_a_six_character_alnum_first_segment() {
-        let url = "https://ddownload.com/abc123xyz/release.rar"
-            .parse()
-            .expect("URL");
-        assert_eq!(file_code(&url, HOSTS), Some("abc123xyz"));
+        let plain = url("https://ddownload.com/abc123xyz/release.rar");
+        assert_eq!(file_code(&plain, HOSTS), Some("abc123xyz"));
+        let upper = url("https://WWW.DDownload.com/abc123xyz");
+        assert_eq!(file_code(&upper, HOSTS), Some("abc123xyz"));
 
-        let too_short = "https://ddownload.com/ab12".parse().expect("URL");
+        let too_short = url("https://ddownload.com/ab12");
         assert_eq!(file_code(&too_short, HOSTS), None);
 
-        let wrong_host = "https://fs7.ddownload.com/abc123xyz".parse().expect("URL");
+        let wrong_host = url("https://fs7.ddownload.com/abc123xyz");
         assert_eq!(file_code(&wrong_host, HOSTS), None);
 
-        let other_site = "https://example.com/abc123xyz".parse().expect("URL");
+        let other_site = url("https://example.com/abc123xyz");
         assert_eq!(file_code(&other_site, HOSTS), None);
+    }
+
+    /// Stricter than the URL parser it replaced (RD-1560-27): credentials, a `\` and a dot
+    /// segment used to be mapped onto the provider's host and a path; now the link is refused.
+    #[test]
+    fn an_address_a_parser_would_map_has_no_file_code() {
+        for link in [
+            "https://user@ddownload.com/abc123xyz",
+            "https://ddownload.com/x/../abc123xyz",
+            "ftp://ddownload.com/abc123xyz",
+        ] {
+            assert_eq!(file_code(&url(link), HOSTS), None, "{link}");
+        }
+        assert_eq!(Parts::of("https://ddownload.com\\abc123xyz"), None);
     }
 
     #[test]
@@ -213,7 +236,12 @@ pub fn parse_expiry_unix(value: &str) -> Option<i64> {
     let year: i64 = date.next()?.parse().ok()?;
     let month: i64 = date.next()?.parse().ok()?;
     let day: i64 = date.next()?.parse().ok()?;
-    if date.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    // A bounded year keeps the day arithmetic below from overflowing on a hostile page.
+    if date.next().is_some()
+        || !(1..=9999).contains(&year)
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+    {
         return None;
     }
     let mut time = time.split(':');
@@ -262,16 +290,14 @@ mod expiry_tests {
             "2026-13-01 00:00:00",
             "2026-09-04",
             "2026-09-04 25:00:00",
+            "9223372036854775807-01-01 00:00:00",
         ] {
             assert_eq!(parse_expiry_unix(value), None, "{value}");
         }
     }
 
     use super::file_code;
-
-    fn url(value: &str) -> url::Url {
-        value.parse().expect("url")
-    }
+    use plugin_common::fixtures::url;
 
     #[test]
     fn a_www_prefix_is_the_same_site() {

@@ -372,3 +372,74 @@ async fn a_changed_session_limit_is_audited() {
     assert!(fields.contains("session_idle_hours"), "{changed}");
     assert!(fields.contains("session_max_hours"), "{changed}");
 }
+
+/// Every `session_revoked` record, newest first.
+async fn session_revocations(harness: &common::Harness) -> Vec<rd_db::AuditRecord> {
+    harness
+        .database
+        .query_audit_records(&rd_db::AuditQuery {
+            action: Some(rd_core::AuditAction::SessionRevoked),
+            limit: 10,
+            ..rd_db::AuditQuery::default()
+        })
+        .await
+        .expect("audit")
+}
+
+/// Ending another session by its id leaves one record naming it (RD-1560-16).
+#[tokio::test]
+async fn ending_one_session_is_audited_once() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = auth_harness(directory.path()).await;
+    let mine = sign_in(&harness.router, PASSWORD).await;
+    let _other = sign_in(&harness.router, PASSWORD).await;
+    let (status, listing) =
+        common::get_with_cookie(&harness.router, "/api/v1/sessions", &mine).await;
+    assert_eq!(status, StatusCode::OK, "{listing}");
+    let other_id = listing
+        .as_array()
+        .expect("an array")
+        .iter()
+        .find(|session| session["current"] == false)
+        .and_then(|session| session["id"].as_str())
+        .expect("the other session")
+        .to_owned();
+
+    let request = common::request_to("DELETE", &format!("/api/v1/sessions/{other_id}"))
+        .header(axum::http::header::COOKIE, format!("rd_session={mine}"))
+        .body(axum::body::Body::empty())
+        .expect("request");
+    let (status, body, _) = common::send_with_cookie(&harness.router, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let records = session_revocations(&harness).await;
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].target_id.as_deref(), Some(other_id.as_str()));
+    assert_eq!(records[0].actor_kind, rd_core::AuditActorKind::Session);
+    assert_eq!(records[0].details["scope"], "one");
+}
+
+/// Signing out everywhere else is one record with the count, not one per session (RD-1560-16).
+#[tokio::test]
+async fn ending_every_other_session_is_audited_once() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = auth_harness(directory.path()).await;
+    let mine = sign_in(&harness.router, PASSWORD).await;
+    for _ in 0..2 {
+        sign_in(&harness.router, PASSWORD).await;
+    }
+
+    let (status, body) = common::post_json_with_cookie(
+        &harness.router,
+        "/api/v1/sessions/revoke-others",
+        &mine,
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let records = session_revocations(&harness).await;
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0].details["scope"], "others");
+    assert_eq!(records[0].details["count"], "2");
+}

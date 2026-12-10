@@ -92,7 +92,7 @@ pub async fn create_hotfolder(
         .database
         .create_hotfolder(input)
         .await
-        .map_err(|error| store_duplicate(&error, TAKEN, TAKEN_MESSAGE))?;
+        .map_err(|error| store_duplicate(error, TAKEN, TAKEN_MESSAGE))?;
     state.intake.hotfolders.start(value.clone()).await?;
     Ok((StatusCode::CREATED, Json(value)))
 }
@@ -110,7 +110,7 @@ pub async fn update_hotfolder(
         .await
         .map_err(|error| {
             store_error(
-                &error,
+                error,
                 "hotfolder.not_found",
                 "Hotfolder not found",
                 StoreErrorKind::Duplicate,
@@ -131,7 +131,7 @@ pub async fn delete_hotfolder(
 ) -> Result<Json<crate::dto::MessageResponse>, ApiError> {
     state.database.delete_hotfolder(id).await.map_err(|error| {
         store_error(
-            &error,
+            error,
             "hotfolder.not_found",
             "Hotfolder not found",
             StoreErrorKind::InUse,

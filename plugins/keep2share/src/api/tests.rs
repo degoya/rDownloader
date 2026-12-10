@@ -6,10 +6,7 @@
 
 use super::*;
 use crate::messages;
-
-fn url(value: &str) -> Url {
-    value.parse().expect("URL")
-}
+use plugin_common::fixtures::url;
 
 #[test]
 fn file_id_accepts_f_file_and_preview_prefixes_with_optional_info_segment() {
@@ -170,4 +167,22 @@ fn file_entry_is_online_and_matches_fuid() {
     let via_requested_id: FileEntry =
         serde_json::from_str(r#"{"id":"real","requested_id":"legacy"}"#).expect("json");
     assert!(via_requested_id.matches_fuid("legacy"));
+}
+
+/// Stricter than the URL parser read before RD-1560-27: what that parser mapped onto a file
+/// link — credentials, a `\`, a dot segment — has no file id.
+#[test]
+fn a_disguised_link_has_no_file_id() {
+    let own = "https://k2s.cc/file/abcdef1234567/release.rar";
+    assert_eq!(file_id(&url(own)), Some("abcdef1234567"));
+    assert_eq!(
+        file_id(&url("https://WWW.K2S.cc/file/abcdef1234567")),
+        Some("abcdef1234567")
+    );
+    for link in plugin_common::foreign::around(own)
+        .into_iter()
+        .chain(plugin_common::foreign::mapped(own))
+    {
+        assert!(!crate::resolver::matches(&link), "{link}");
+    }
 }

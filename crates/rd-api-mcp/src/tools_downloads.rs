@@ -10,7 +10,8 @@ use super::{
     error::{McpToolResult, api_error, json_result, parse_id, parse_ids, respond},
     params::{
         AddDownloadsParams, ControlDownloadsParams, DeletePackagesParams, DownloadItem,
-        GetDownloadParams, ListDownloadsParams, ListPackagesParams, PackageItem, paginate,
+        GetDownloadParams, ListDownloadsParams, ListPackagesParams, PackageItem, page_rows, paged,
+        paginate,
     },
 };
 use crate::dto::CreateDownloadRequest;
@@ -117,37 +118,15 @@ impl RdMcpServer {
             Err(error) => return Ok(api_error(error)),
         };
         let result = async {
-            let mut rows = self.state.database.list_downloads().await?;
-            if let Some(filter) = params.state {
-                rows.retain(|file| filter.matches(file.state));
-            }
-            if let Some(package_id) = package_id {
-                rows.retain(|file: &rd_core::DownloadFile| file.package_id == package_id);
-            }
-            if let Some(needle) = params
+            let needle = params
                 .name_contains
                 .as_deref()
                 .map(str::to_lowercase)
-                .filter(|needle| !needle.is_empty())
-            {
-                let packages: std::collections::HashSet<rd_core::PackageId> = self
-                    .state
-                    .database
-                    .list_packages()
-                    .await?
-                    .into_iter()
-                    .filter(|package| package.name.to_lowercase().contains(&needle))
-                    .map(|package| package.id)
-                    .collect();
-                rows.retain(|file| {
-                    packages.contains(&file.package_id)
-                        || file.file_name.to_lowercase().contains(&needle)
-                });
-            }
+                .filter(|needle| !needle.is_empty());
             let host_waits = self.state.scheduler.host_waits().await;
             let account_waits = self.state.scheduler.account_waits();
             let live = self.state.scheduler.live_connections();
-            Ok(paginate(rows, params.limit, params.offset, |file| {
+            let project = |file: rd_core::DownloadFile| {
                 // The last dispatch pass's word, for a row that is still queued.
                 let queued = file.state == rd_core::DownloadState::Queued;
                 let waiting_for_host = queued.then(|| host_waits.get(&file.id).cloned()).flatten();
@@ -164,7 +143,47 @@ impl RdMcpServer {
                     connections: live.files.get(&file.id).copied(),
                     ..DownloadItem::from(file)
                 }
-            }))
+            };
+            if params.state.is_none() && package_id.is_none() && needle.is_none() {
+                // Nothing to filter: cut by the database, as `GET /api/v1/downloads` cuts it
+                // (RD-1560-15).
+                let (offset, limit) = page_rows(params.limit, params.offset);
+                let (rows, total) = self
+                    .state
+                    .database
+                    .downloads_page(offset, Some(limit))
+                    .await?;
+                return Ok(paged(rows, total, offset, project));
+            }
+            // One package's files are read alone; only a filter over the whole list reads it.
+            let mut rows = match package_id {
+                Some(package_id) => {
+                    self.state
+                        .database
+                        .downloads_for_package(package_id)
+                        .await?
+                }
+                None => self.state.database.list_downloads().await?,
+            };
+            if let Some(filter) = params.state {
+                rows.retain(|file| filter.matches(file.state));
+            }
+            if let Some(needle) = needle {
+                let packages: std::collections::HashSet<rd_core::PackageId> = self
+                    .state
+                    .database
+                    .list_packages()
+                    .await?
+                    .into_iter()
+                    .filter(|package| package.name.to_lowercase().contains(&needle))
+                    .map(|package| package.id)
+                    .collect();
+                rows.retain(|file| {
+                    packages.contains(&file.package_id)
+                        || file.file_name.to_lowercase().contains(&needle)
+                });
+            }
+            Ok(paginate(rows, params.limit, params.offset, project))
         }
         .await;
         respond(result)
@@ -244,13 +263,14 @@ impl RdMcpServer {
         Parameters(params): Parameters<ListPackagesParams>,
     ) -> McpToolResult {
         let result = async {
-            let rows = self.state.database.list_packages().await?;
-            Ok(paginate(
-                rows,
-                params.limit,
-                params.offset,
-                PackageItem::from,
-            ))
+            // Cut by the database, as `GET /api/v1/packages` cuts it (RD-1560-15).
+            let (offset, limit) = page_rows(params.limit, params.offset);
+            let (rows, total) = self
+                .state
+                .database
+                .packages_page(offset, Some(limit))
+                .await?;
+            Ok(paged(rows, total, offset, PackageItem::from))
         }
         .await;
         respond(result)

@@ -1044,7 +1044,6 @@
     "collector.auth_profile_scope_mismatch": "Ese perfil cubre {host}, no la dirección de este enlace",
     "collector.candidate_missing": "Enlace no encontrado",
     "collector.check_target_missing": "Indica candidate_ids o batch_id",
-    "collector.enqueue_failed": "No se pudo poner en cola ninguno de los enlaces: {reason}",
     "collector.no_links": "No hay enlaces que enviar",
     "collector.nzb_client_unavailable": "No hay ninguna conexión disponible para descargar el NZB: {reason}",
     "collector.nzb_empty": "Ese NZB no contiene archivos",
@@ -1363,7 +1362,16 @@
     "settings.host_order_host_empty": "Una fila del orden por hoster no indica ningún hoster.",
     "mcp.code_mode_read_only": "Un programa (MCP Code Mode) solo llega a herramientas que leen; llama a esta herramienta directamente",
     "mcp.code_mode_limit": "El programa (MCP Code Mode) se detuvo en su límite de {limit} ({max})",
-    "mcp.code_mode_error": "El programa (MCP Code Mode) ha fallado: un error de sintaxis o una excepción que no capturó"
+    "mcp.code_mode_error": "El programa (MCP Code Mode) ha fallado: un error de sintaxis o una excepción que no capturó",
+    "api.token_rate_exceeds_grant": "Un token no puede conceder un límite de llamadas mayor que el suyo",
+    "api.token_expiry_exceeds_grant": "Un token no puede emitir un token que caduque más tarde que él",
+    "api.token_limit_needs_session": "Solo una sesión iniciada puede aumentar o quitar el límite de llamadas de un token",
+    "plugin.sink_write_out_of_range": "El plugin escribió fuera de la parte del archivo que puede escribir",
+    "plugin.transfer_length_mismatch": "El archivo transferido es más largo de lo que indicó la transferencia",
+    "plugin.checkpoint_too_large": "El punto de reanudación del plugin es mayor de lo que guarda el host",
+    "plugin.headers_too_large": "El plugin devolvió más cabeceras de solicitud, o más grandes, de las que acepta el host",
+    "plugin.check_results_too_many": "El plugin informó más resultados de enlaces que enlaces comprobados",
+    "collector.too_many_links": "Pega como máximo {max} enlaces a la vez"
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

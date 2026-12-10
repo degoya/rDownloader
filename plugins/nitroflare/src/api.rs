@@ -33,9 +33,9 @@
 
 use std::collections::HashMap;
 
+use plugin_common::address::Parts;
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 use serde::Deserialize;
-use url::Url;
 
 use crate::messages;
 
@@ -53,13 +53,23 @@ pub(crate) const API_BASE: &str = "https://nitroflare.com/api/v2";
 /// run of uppercase-ASCII-alphanumeric characters that follows (the pattern is not anchored at
 /// the end, so trailing path segments are tolerated, matching `1fichier::file_id`'s handling of
 /// a trailing query string).
-pub(crate) fn file_id(url: &Url) -> Option<&str> {
-    let host_str = url.host_str()?;
-    let host = host_str.strip_prefix("www.").unwrap_or(host_str);
-    if host != MATCH_HOST {
+///
+/// Read from [`Parts`] (RD-1560-27): credentials, a `\` or a dot segment refuse the link rather
+/// than being mapped onto the provider's host or another path.
+pub(crate) fn file_id<'a>(url: &Parts<'a>) -> Option<&'a str> {
+    if !url.is_http() || url.credentials {
         return None;
     }
-    let path = url.path();
+    url.segments()?;
+    let host = url.host;
+    let host = match host.get(..4) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("www.") => &host[4..],
+        _ => host,
+    };
+    if !host.eq_ignore_ascii_case(MATCH_HOST) {
+        return None;
+    }
+    let path = url.path;
     let rest = path
         .strip_prefix("/view/")
         .or_else(|| path.strip_prefix("/watch/"))?;
@@ -76,9 +86,8 @@ pub(crate) fn file_id(url: &Url) -> Option<&str> {
 /// the native and guest adapters instead of one erroring and the other silently forwarding a
 /// URL that later fails to parse deeper in the pipeline (or not at all, on the guest side, where
 /// `ResolvedDownload.url` is a bare `String`).
-pub(crate) fn parse_download_url(raw: &str) -> Result<Url, ApiFailure> {
-    Url::parse(raw)
-        .map_err(|error| plugin_common::failure::invalid_url(messages::INVALID_URL, &error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// Generic `{"result": {...}}` / `{"message": "...", "code": N}` envelope every Nitroflare v2
@@ -247,10 +256,7 @@ pub(crate) const HTTP: HttpWords = HttpWords {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn url(value: &str) -> Url {
-        value.parse().expect("URL")
-    }
+    use plugin_common::fixtures::url;
 
     #[test]
     fn file_id_accepts_view_and_watch_paths() {
@@ -286,6 +292,24 @@ mod tests {
         assert_eq!(file_id(&url("https://nitroflare.com/")), None);
         assert_eq!(file_id(&url("https://nitroflare.com/member?s=api")), None);
         assert_eq!(file_id(&url("https://evil.example/view/ABCDEFGHIJ")), None);
+    }
+
+    /// Stricter than the URL parser read before RD-1560-27: what that parser mapped onto a
+    /// file link — credentials, a `\`, a dot segment — has no file id.
+    #[test]
+    fn a_disguised_link_has_no_file_id() {
+        let own = "https://nitroflare.com/view/ABCDEFGHIJ";
+        assert_eq!(file_id(&url(own)), Some("ABCDEFGHIJ"));
+        assert_eq!(
+            file_id(&url("https://WWW.NitroFlare.com/view/ABCDEFGHIJ")),
+            Some("ABCDEFGHIJ")
+        );
+        for link in plugin_common::foreign::around(own)
+            .into_iter()
+            .chain(plugin_common::foreign::mapped(own))
+        {
+            assert!(!crate::resolver::matches(&link), "{link}");
+        }
     }
 
     #[test]

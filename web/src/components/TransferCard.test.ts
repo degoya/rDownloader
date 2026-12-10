@@ -8,7 +8,7 @@
  */
 import { fireEvent, screen, within } from '@testing-library/vue'
 import { describe, expect, it, vi } from 'vitest'
-import { apiClientMock, toastMock } from '@/test/mocks'
+import { apiClientMock, eventStreamMock, toastMock } from '@/test/mocks'
 
 import type { Download, DownloadState } from '@/api/types'
 import common from '@/locales/en/common.json'
@@ -19,6 +19,8 @@ import { mountComponent } from '@/test/mount'
 import TransferCard from './TransferCard.vue'
 
 vi.mock('@nuxt/ui/composables', () => toastMock({ answer: null }))
+// The auth profile selector follows `auth_profile.changed` (RD-1560-19).
+vi.mock('@/composables/useEventStream', () => eventStreamMock())
 vi.mock('@/api/client', () => apiClientMock({ GET: vi.fn(async () => ({ data: [] })), responseError: () => 'failed' }))
 
 /** Which host a staged resolver version would handle; none unless a test sets one. */

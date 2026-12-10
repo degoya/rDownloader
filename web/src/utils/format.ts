@@ -51,7 +51,7 @@ export function byteModel(
  * every language. vue-i18n keeps one `Intl.NumberFormat` per language and shape, so the figures
  * of a running queue build none.
  */
-export function formatFixed(value: number, digits: 0 | 1 | 2 | 3): string {
+function formatFixed(value: number, digits: 0 | 1 | 2 | 3): string {
   return i18n.global.n(value, `fixed${digits}`)
 }
 

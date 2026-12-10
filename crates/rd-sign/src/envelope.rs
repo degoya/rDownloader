@@ -15,9 +15,9 @@
 //! it, one format shared by four features would mean any of the four could impersonate
 //! another under the same key.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::value::RawValue;
 
@@ -151,12 +151,17 @@ impl SignedDocument {
 }
 
 /// Verifies one base64 Ed25519 signature over `digest`.
+///
+/// Strictly (RD-1560-10): the plain check accepts a small-order public key, and with the
+/// identity point as key the all-identity signature holds for every digest at all — a package
+/// declaring that key verified whatever it contained. The strict check refuses small-order keys
+/// and `R` values, which no signature a real key made ever has.
 pub fn verify_detached(key: &VerifyingKey, digest: &[u8; 32], encoded: &str) -> Result<()> {
     let raw = STANDARD
         .decode(encoded.trim())
         .context("decode signature")?;
     let signature = Signature::from_slice(&raw).context("invalid Ed25519 signature")?;
-    key.verify(digest, &signature)
+    key.verify_strict(digest, &signature)
         .context("signature verification failed")
 }
 
@@ -188,9 +193,6 @@ pub fn sign_document<T: Serialize>(
         algorithm: ALGORITHM_ED25519.to_owned(),
         signature: sign_detached(key, &digest),
     });
-    if document.signatures.is_empty() {
-        bail!("document was not signed");
-    }
     Ok(document)
 }
 
@@ -297,6 +299,31 @@ mod tests {
             .expect("revoke");
         let result: Result<Payload, _> = document.verify(DOMAIN, &trust);
         assert!(matches!(result, Err(VerifyError::Revoked)));
+    }
+
+    /// With the identity point as key, `R` the identity and `s` zero, the plain check holds
+    /// for every digest; the strict one, which every signature here goes through, holds for
+    /// none (RD-1560-10). A real signature passes both.
+    #[test]
+    fn a_forged_signature_under_a_small_order_key_does_not_verify() {
+        use ed25519_dalek::Verifier;
+
+        let mut identity = [0_u8; 32];
+        identity[0] = 1;
+        let weak = VerifyingKey::from_bytes(&identity).expect("a curve point");
+        let mut forged = [0_u8; 64];
+        forged[0] = 1;
+        let signature = Signature::from_slice(&forged).expect("signature bytes");
+        let digest = [7; 32];
+        assert!(
+            weak.verify(&digest, &signature).is_ok(),
+            "the plain check accepts the forgery, which is why it is not used"
+        );
+        assert!(verify_detached(&weak, &digest, &STANDARD.encode(forged)).is_err());
+
+        let key = SigningKey::from_bytes(&[5; 32]);
+        let genuine = sign_detached(&key, &digest);
+        assert!(verify_detached(&key.verifying_key(), &digest, &genuine).is_ok());
     }
 
     /// An unknown algorithm must be ignored rather than read as Ed25519.

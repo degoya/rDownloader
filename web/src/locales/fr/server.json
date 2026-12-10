@@ -1044,7 +1044,6 @@
     "collector.auth_profile_scope_mismatch": "Ce profil couvre {host}, pas l’adresse de ce lien",
     "collector.candidate_missing": "Lien introuvable",
     "collector.check_target_missing": "Indiquez candidate_ids ou batch_id",
-    "collector.enqueue_failed": "Aucun des liens n’a pu être mis en file d’attente : {reason}",
     "collector.no_links": "Aucun lien à envoyer",
     "collector.nzb_client_unavailable": "Aucune connexion n’est disponible pour récupérer le NZB : {reason}",
     "collector.nzb_empty": "Ce NZB ne contient aucun fichier",
@@ -1363,7 +1362,16 @@
     "settings.host_order_host_empty": "Une ligne de l’ordre par hébergeur n’indique aucun hébergeur.",
     "mcp.code_mode_read_only": "Un programme (MCP Code Mode) n’atteint que les outils qui lisent ; appelle cet outil directement",
     "mcp.code_mode_limit": "Le programme (MCP Code Mode) a été arrêté à sa limite de {limit} ({max})",
-    "mcp.code_mode_error": "Le programme (MCP Code Mode) a échoué : une erreur de syntaxe ou une exception qu’il n’a pas interceptée"
+    "mcp.code_mode_error": "Le programme (MCP Code Mode) a échoué : une erreur de syntaxe ou une exception qu’il n’a pas interceptée",
+    "api.token_rate_exceeds_grant": "Un jeton ne peut pas accorder une limite d’appels supérieure à la sienne",
+    "api.token_expiry_exceeds_grant": "Un jeton ne peut pas émettre un jeton qui expire plus tard que lui",
+    "api.token_limit_needs_session": "Seule une session connectée peut relever ou lever la limite d’appels d’un jeton",
+    "plugin.sink_write_out_of_range": "Le plugin a écrit en dehors de la partie du fichier qu’il peut écrire",
+    "plugin.transfer_length_mismatch": "Le fichier transféré est plus long que ce que le transfert a indiqué",
+    "plugin.checkpoint_too_large": "Le point de reprise du plugin dépasse ce que l’hôte conserve",
+    "plugin.headers_too_large": "Le plugin a renvoyé plus d’en-têtes de requête, ou des en-têtes plus grands, que l’hôte n’en accepte",
+    "plugin.check_results_too_many": "Le plugin a signalé plus de résultats que de liens vérifiés",
+    "collector.too_many_links": "Collez au plus {max} liens à la fois"
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

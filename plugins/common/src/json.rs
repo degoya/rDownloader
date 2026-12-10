@@ -7,6 +7,8 @@
 //! a correction to one now reaches all of them. A plugin that reads a nested document — or one
 //! a stranger shapes, such as a provider's account data — uses `serde_json` instead.
 
+use std::fmt::Write;
+
 /// The string value of a JSON field, unescaped.
 ///
 /// Reads out of the original text rather than a whitespace-stripped copy: the spaces inside a
@@ -99,9 +101,47 @@ fn value_after<'a>(body: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
+/// `value` as the inside of a JSON string literal: `"`, `\` and every control character escaped,
+/// so a value a stranger chose cannot end the string or the document it sits in (RD-1560-27:
+/// one escaper where a resolver and two notifier libraries carried their own).
+#[must_use]
+pub fn escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 8);
+    for character in value.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            control if control.is_control() => {
+                // Writing into a String cannot fail; the result is discarded, not unwrapped.
+                let _ = write!(out, "\\u{:04x}", u32::from(control));
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// `value` as a JSON string literal, the quotes included ([`escape`]).
+#[must_use]
+pub fn quoted(value: &str) -> String {
+    format!("\"{}\"", escape(value))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{number_field, string_field};
+    use super::{escape, number_field, quoted, string_field};
+
+    #[test]
+    fn a_value_cannot_end_the_json_string_it_sits_in() {
+        assert_eq!(escape(r#"a "b" \c"#), r#"a \"b\" \\c"#);
+        assert_eq!(escape("line\nbreak\r\t"), "line\\nbreak\\r\\t");
+        assert_eq!(escape("a\u{1}b\u{7f}"), "a\\u0001b\\u007f");
+        assert_eq!(escape("\u{fc}"), "\u{fc}");
+        assert_eq!(quoted("C:\\Media\\\"x\""), r#""C:\\Media\\\"x\"""#);
+    }
 
     #[test]
     fn json_fields_are_read_without_a_parser() {

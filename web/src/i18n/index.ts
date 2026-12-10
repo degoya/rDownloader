@@ -1,7 +1,9 @@
 import { createI18n } from 'vue-i18n'
 
+import { ENGLISH_AT_START } from '@/i18n/englishAtStart'
+
 import { DATETIME_FORMATS, NUMBER_FORMATS } from './formats'
-import { REQUIRED_LOCALES, SUPPORTED_LOCALES } from './languages'
+import { REQUIRED_LOCALES, SUPPORTED_LOCALES, isInProgress } from './languages'
 import { PLURAL_RULES, groupCounters } from './plurals'
 import { messageResolver } from './resolver'
 import { loadPluginMessages } from './plugins'
@@ -20,14 +22,18 @@ type MessageTree = Record<string, unknown>
 /**
  * Every `src/locales/<locale>/<domain>.json` file becomes the `<domain>` namespace.
  *
- * Only English — the fallback every other language leans on — is bundled into the main chunk;
- * every other language is a separate chunk fetched the first time it is needed (RD-140-27). All
- * four in the main chunk were 1.3 MB of JSON nobody but one language's reader ever used. A key a
- * language does not have yet resolves through `fallbackLocale`, so an unfinished language shows
- * English for it, never the raw key (RD-1100-09).
+ * Every language is a chunk of its own, fetched the first time it is needed (RD-140-27); all four
+ * in the main chunk were 1.3 MB of JSON nobody but one language's reader ever used. English, the
+ * fallback, was the exception until RD-1560-24: 141 kB gzip in the entry of every reader. Now it
+ * is fetched before the first paint only where it is needed then — it is the language, or the
+ * language is unfinished and leans on it (`needsEnglishFirst`) — and after it everywhere else,
+ * where it is the layer a plugin text the language lacks falls back to. A key a language does not
+ * have resolves through `fallbackLocale`, so it shows English, never the raw key (RD-1100-09).
+ *
+ * `ENGLISH_AT_START` is empty in the build; the tests point it at the bundled catalogues
+ * (`vitest.config.ts`), so the global instance speaks English as soon as a test imports it.
  */
-const englishFiles = import.meta.glob<{ default: MessageTree }>('../locales/en/*.json', { eager: true })
-const lazyFiles = import.meta.glob<{ default: MessageTree }>(['../locales/*/*.json', '!../locales/en/*.json'])
+const localeFiles = import.meta.glob<{ default: MessageTree }>('../locales/*/*.json')
 
 function collect(entries: [string, MessageTree][]): Partial<Record<AppLocale, MessageTree>> {
   const messages: Partial<Record<AppLocale, MessageTree>> = {}
@@ -41,8 +47,18 @@ function collect(entries: [string, MessageTree][]): Partial<Record<AppLocale, Me
   return messages
 }
 
-/** Locales whose bundled catalogues are in vue-i18n; English is there from the start. */
-const loadedLocales = new Set<AppLocale>(['en'])
+const englishAtStart = Object.entries(ENGLISH_AT_START).map(([path, module]) => [path, module.default] as [string, MessageTree])
+
+/** Locales whose bundled catalogues are in vue-i18n. */
+const loadedLocales = new Set<AppLocale>(englishAtStart.length ? ['en'] : [])
+
+/**
+ * Whether English has to be there before `locale` is shown (owner, 2026-12-09): it is the
+ * language, or the language is unfinished and shows English for every key it lacks.
+ */
+export function needsEnglishFirst(locale: AppLocale): boolean {
+  return locale === 'en' || isInProgress(locale)
+}
 
 /**
  * Brings `locale`'s bundled catalogues into vue-i18n, fetching its chunks on first use.
@@ -53,7 +69,7 @@ export async function loadLocaleMessages(locale: AppLocale): Promise<void> {
   if (loadedLocales.has(locale)) return
   const prefix = `../locales/${locale}/`
   const entries = await Promise.all(
-    Object.entries(lazyFiles)
+    Object.entries(localeFiles)
       .filter(([path]) => path.startsWith(prefix))
       .map(async ([path, load]) => [path, (await load()).default] as [string, MessageTree])
   )
@@ -97,7 +113,7 @@ export const i18n = createI18n<false>({
   // English until `setLocale(detectLocale())` has the detected language's chunk (see main.ts).
   locale: 'en',
   fallbackLocale: 'en',
-  messages: { en: (collect(Object.entries(englishFiles).map(([path, module]) => [path, module.default])).en ?? {}) as LocaleMessages },
+  messages: { en: (collect(englishAtStart).en ?? {}) as LocaleMessages },
   messageResolver,
   numberFormats: perLocale(NUMBER_FORMATS),
   datetimeFormats: perLocale(DATETIME_FORMATS),
@@ -138,7 +154,8 @@ function applyLocale(locale: AppLocale, remember: boolean): void {
  *
  * A language whose catalogues are not loaded yet is switched to once its chunk has arrived, so
  * the page never shows English for a moment in between; one already loaded switches at once.
- * A chunk that cannot be fetched leaves the current language in place.
+ * English comes with it where `needsEnglishFirst` says so, and after it otherwise. A chunk that
+ * cannot be fetched leaves the current language in place.
  *
  * Installed plugins ship their own translations, so the new language's plugin catalogue is
  * merged in the background; until it arrives, plugin strings fall back to English. Without a
@@ -147,16 +164,21 @@ function applyLocale(locale: AppLocale, remember: boolean): void {
 export async function setLocale(locale: AppLocale, { remember = true }: { remember?: boolean } = {}): Promise<void> {
   if (!isSupported(locale)) return
   requestedLocale = locale
-  if (!loadedLocales.has(locale)) {
+  const first = needsEnglishFirst(locale) ? [...new Set([locale, 'en'])] : [locale]
+  if (first.some(code => !loadedLocales.has(code))) {
     try {
-      await loadLocaleMessages(locale)
+      await Promise.all(first.map(loadLocaleMessages))
     } catch {
-      // Offline or a stale deployment without that chunk: stay in the current language.
+      // Offline or a stale deployment without that chunk: stay in the current language — at the
+      // start that is English, which is fetched now if it was not.
+      await loadLocaleMessages(currentLocale()).catch(() => undefined)
       return
     }
     if (requestedLocale !== locale) return
   }
   applyLocale(locale, remember)
+  // The fallback layer of a complete language, after its first paint rather than before it.
+  if (!loadedLocales.has('en')) void loadLocaleMessages('en').catch(() => undefined)
 }
 
 export function currentLocale(): AppLocale {

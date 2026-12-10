@@ -257,7 +257,8 @@ step_push() {
 # Beside ci.yml the release workflows — E2E, Recovery, Self-update, Installers — run on the same
 # branch, each not yet green for this content (owner, 2026-10-06, RD-1120-07): they ran on the
 # push to `main` after the tag before, where a red one could hold nothing. They run beside the
-# macOS run, not after it; one red job ends the wait and holds the tag. Since RD-1270-10 the wave's
+# macOS run, not after it — dispatched once ci.yml's platform jobs have their runners
+# (rd_public_ci_head_start, RD-1560-30); one red job ends the wait and holds the tag. Since RD-1270-10 the wave's
 # `integrate.sh --public-ci` runs them on the integration branch and records their greens, which
 # cover the candidate the same way the Linux and Windows greens do (Self-update included: it raises
 # the tree's own version, whichever that is), so as a rule none of them is dispatched here.
@@ -302,6 +303,8 @@ step_public_ci() {
     fi
     if [[ -n "$platforms" ]]; then
         rd_public_ci_dispatch "$branch" "$platforms" "$(rd_public_ci_once_jobs "$ROOT" "$tree")" || return 1
+        # ci.yml first, its platform jobs on their runners, then the workflows (RD-1560-30).
+        [[ ${#workflows[@]} -eq 0 ]] || rd_public_ci_head_start "$branch" "$sha" "$RD_PUBLIC_CI_AFTER"
     fi
     for workflow in ${workflows[@]+"${workflows[@]}"}; do
         rd_public_ci_dispatch_workflow "$branch" "$workflow" || return 1

@@ -31,9 +31,10 @@ on:
   workflow_dispatch:
 
 env:
-  # The rDownloader release whose `plugin index build` runs here: the release this SDK was
-  # published with (`scripts/set-version.sh` writes it). `--notes` needs 1.6.0 or later.
-  RDOWNLOADER_VERSION: 1.55.0
+  # The rDownloader release whose `rd-pack plugin index build` runs here: the release this SDK
+  # was published with (`scripts/set-version.sh` writes it); `rd-pack` is a release file from
+  # 1.56.0 on.
+  RDOWNLOADER_VERSION: 1.56.0
   # The key id your index names. Choose it once: people approve your key under this id, and a
   # different id or key later means they remove and add the repository again.
   KEY_ID: example-repository-v1
@@ -64,19 +65,20 @@ jobs:
       # with your repository key in the job.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install the rDownloader release binary
-        # The archive stores its entries as `./<name>`, so the member is named that way. The
-        # binary reads the repository key, so the archive has to be the one the release lists
-        # in its SHA256SUMS (entries named `./<file>` too).
+      - name: Install rd-pack
+        # `rd-pack` is the publishing half of rDownloader's command line, a release file of its
+        # own from 1.56.0; its entries are named `./<name>`. It reads the repository key, so the
+        # archive has to be the one the release lists in its SHA256SUMS (entries named `./<file>`
+        # too).
         run: |
           release="https://github.com/degoya/rDownloader/releases/download/v${RDOWNLOADER_VERSION}"
           curl --fail --silent --show-error --location --remote-name \
-            "${release}/rdownloader-linux-x86_64.tar.gz"
+            "${release}/rd-pack-linux-x86_64.tar.gz"
           curl --fail --silent --show-error --location --remote-name "${release}/SHA256SUMS"
-          grep '  \./rdownloader-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum --check --strict -
-          tar --extract --gzip --file rdownloader-linux-x86_64.tar.gz ./rdownloader
-          sudo install --mode 0755 rdownloader /usr/local/bin/rdownloader
-          rdownloader --version
+          grep '  \./rd-pack-linux-x86_64\.tar\.gz$' SHA256SUMS | sha256sum --check --strict -
+          tar --extract --gzip --file rd-pack-linux-x86_64.tar.gz ./rd-pack
+          sudo install --mode 0755 rd-pack /usr/local/bin/rd-pack
+          rd-pack --version
 
       - name: Collect the signed packages
         env:
@@ -125,7 +127,7 @@ jobs:
             extra+=(--notes notes)
           fi
           # Package addresses stay relative: the packages sit beside the index.
-          rdownloader plugin index build site \
+          rd-pack plugin index build site \
             --out site/rdownloader-plugin-index.json \
             --key-id "${KEY_ID}" \
             --valid-days "${VALID_DAYS}" \

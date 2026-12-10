@@ -10,6 +10,9 @@
 # commit means the same tree and the same build stamp, so the archives are the ones `build` would
 # make; repro.yml rebuilds the published Linux binary from the tag and compares.
 #
+# A trial of the release profile (release-candidate.yml's `codegen-units`, RD-1560-30) is never a
+# candidate: its run name says `(trial`, and its binaries are not the profile release.yml builds.
+#
 # Anything else — no such run, an expired archive, an API that does not answer — is no candidate:
 # release.yml then builds as before, which costs time and nothing else. So this script ends with
 # exit 0 whenever it could ask, and names its reason as a notice in the run.
@@ -40,7 +43,7 @@ none() {
 }
 
 runs="$(gh api "repos/$repo/actions/workflows/release-candidate.yml/runs?head_sha=$sha&event=workflow_dispatch&status=success&per_page=20" \
-    --jq ".workflow_runs[] | select(.head_sha == \"$sha\" and .conclusion == \"success\") | .id")" \
+    --jq ".workflow_runs[] | select(.head_sha == \"$sha\" and .conclusion == \"success\" and ((.display_title // \"\") | contains(\"(trial\") | not)) | .id")" \
     || none "the runs of release-candidate.yml could not be read"
 [[ -n "$runs" ]] || none "no green release-candidate.yml run on ${sha:0:12}"
 

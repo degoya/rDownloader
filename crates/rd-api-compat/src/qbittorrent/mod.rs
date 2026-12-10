@@ -61,7 +61,7 @@ fn public_routes() -> Router<AppState> {
     Router::new()
         .route("/api/v2/auth/login", post(login).get(login))
         .route("/api/v2/auth/logout", post(logout).get(logout))
-        .layer(axum::extract::DefaultBodyLimit::max(
+        .layer(rd_api_core::container_upload::body_limit(
             rd_api_core::container_upload::PUBLIC_BODY_LIMIT_BYTES,
         ))
 }
@@ -92,7 +92,11 @@ fn guarded_routes() -> Router<AppState> {
             "/api/v2/torrents/files",
             get(torrents::files).post(torrents::files),
         )
-        .route("/api/v2/torrents/add", post(torrents::add))
+        // A `.torrent` upload: the upload routes' body limit, not the default (RD-1560-09).
+        .route(
+            "/api/v2/torrents/add",
+            post(torrents::add).layer(rd_api_core::container_upload::upload_limit()),
+        )
         .route(
             "/api/v2/torrents/delete",
             post(torrents::delete).get(torrents::delete),

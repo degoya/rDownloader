@@ -11,7 +11,7 @@ use std::{
 
 use rd_core::{DownloadId, DownloadKind, DownloadState, PackageId};
 
-use super::{relative_path, remove_empty_folders};
+use super::remove_empty_folders;
 use crate::{
     SharedTorrentSettings, TorrentService,
     registry::TorrentPhase,
@@ -260,34 +260,6 @@ impl Drop for Seed {
     fn drop(&mut self) {
         self.session.cancellation_token().cancel();
         self.service.shutdown();
-    }
-}
-
-#[test]
-fn only_plain_names_make_a_path_inside_the_package_folder() {
-    let path = |parts: &[&str]| {
-        relative_path(
-            &parts
-                .iter()
-                .map(|part| (*part).to_owned())
-                .collect::<Vec<_>>(),
-        )
-    };
-    assert_eq!(path(&["a.bin"]), Some(PathBuf::from("a.bin")));
-    assert_eq!(
-        path(&["sub", "b.bin"]),
-        Some(Path::new("sub").join("b.bin"))
-    );
-    for unsafe_path in [
-        &[][..],
-        &[""][..],
-        &[".."][..],
-        &["sub", "..", "b.bin"][..],
-        &["."][..],
-        &["sub/b.bin"][..],
-        &["/etc"][..],
-    ] {
-        assert_eq!(path(unsafe_path), None, "{unsafe_path:?}");
     }
 }
 

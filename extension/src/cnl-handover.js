@@ -20,11 +20,11 @@ import { SITES_KEY, loadSites, siteConsented, siteHost } from './files.js'
 
 /** The alarm the port is asked on again, so an agent started later takes over. */
 export const PROBE_ALARM = 'rdownloader-cnl-probe'
-export const PROBE_PERIOD_MINUTES = 1
+const PROBE_PERIOD_MINUTES = 1
 
 /** How long the port's answer is believed, and how long asking it may take. */
-export const AGENT_TTL_MS = 30_000
-export const PROBE_TIMEOUT_MS = 1_500
+const AGENT_TTL_MS = 30_000
+const PROBE_TIMEOUT_MS = 1_500
 
 /** The storage keys whose change can change who answers the page. */
 const WATCHED_KEYS = ['token', 'server', 'clickAndLoad', SITES_KEY]
@@ -40,7 +40,7 @@ export async function submitClickAndLoad(config, body, fetchImpl = fetch) {
 }
 
 /** Whether something already answers the agent's port. Any answer counts; silence does not. */
-export async function agentAnswers(fetchImpl = fetch, timeoutMs = PROBE_TIMEOUT_MS) {
+async function agentAnswers(fetchImpl = fetch, timeoutMs = PROBE_TIMEOUT_MS) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {

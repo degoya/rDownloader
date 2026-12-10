@@ -150,9 +150,10 @@ impl SchedulerHandle {
             rates: Arc::new(rates::RateSampler::default()),
             relocations: Arc::new(tokio::sync::Mutex::new(())),
             storage_recovered: Arc::new(tokio::sync::watch::Sender::new(false)),
+            capacity_probes: Arc::default(),
             shutdown: CancellationToken::new(),
             #[cfg(test)]
-            queue_reads: Arc::new(AtomicUsize::new(0)),
+            reads: Arc::default(),
         };
         // Closes `scheduler.before_mirror_promoted`: a group whose active member failed while
         // its successor had not been promoted yet holds nothing and is dispatched by nobody,

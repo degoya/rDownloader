@@ -31,6 +31,7 @@ mod enqueue_cancellation;
 mod event_resume;
 mod hotfolder_poll;
 mod indexer_grabs;
+mod input_limits;
 mod link_check_deadline;
 mod link_filter_order;
 mod link_filter_patterns;

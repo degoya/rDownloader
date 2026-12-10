@@ -262,6 +262,8 @@ struct ServerPool {
     traffic: Option<Arc<AtomicU64>>,
     /// Where the lines carrying a request are counted (RD-1270-21).
     gauge: Option<Arc<ServerGauge>>,
+    /// How long opening a line may take: [`crate::nntp::CONNECT_TIMEOUT`] (RD-1560-18).
+    connect_timeout: Duration,
 }
 
 impl ServerPool {
@@ -286,6 +288,7 @@ impl ServerPool {
             changed: Notify::new(),
             traffic,
             gauge,
+            connect_timeout: crate::nntp::CONNECT_TIMEOUT,
         }
     }
 

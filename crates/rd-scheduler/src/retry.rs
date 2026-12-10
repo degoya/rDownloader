@@ -199,6 +199,7 @@ mod tests {
         LIMIT_WAITS_EXHAUSTED_CODE, MAX_LIMIT_WAITS, RetrySchedule, limit_waits_exhausted,
         limit_waits_spent, retry_at,
     };
+    use crate::common::daily_limit;
 
     fn transient() -> Failure {
         Failure::new(
@@ -379,15 +380,6 @@ mod tests {
                 "Retry-After {seconds} became a wait of {delay}s"
             );
         }
-    }
-
-    fn daily_limit() -> Failure {
-        Failure::new(
-            FailureKind::RateLimited {
-                retry_after_seconds: None,
-            },
-            "daily limit reached",
-        )
     }
 
     /// RD-191-12: a limit the hoster imposed is waited out however many attempts went before;

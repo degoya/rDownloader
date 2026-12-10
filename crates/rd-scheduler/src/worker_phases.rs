@@ -11,10 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rd_core::{
-    ContentTransform, DownloadFile, DownloadState, Failure, FailureKind, StorageRootId,
-    TransformKey,
-};
+use rd_core::{ContentTransform, DownloadFile, DownloadState, Failure, FailureKind, TransformKey};
 use rd_files::StorageRoot;
 use rd_http::{
     ChunkSpec, ProbeResult, StreamTransform, TransformCheckpoint, TransformPlan, plan_chunks,
@@ -258,12 +255,7 @@ pub(super) async fn prepare_destination(
         .get_package(file.package_id)
         .await?
         .context("download package not found")?;
-    let root = StorageRoot::create(
-        StorageRootId::new(),
-        "download destination".to_owned(),
-        PathBuf::from(&package.destination),
-    )
-    .await?;
+    let root = StorageRoot::download_destination(&package.destination).await?;
     let staging = root.resolve(Path::new(".rdownloader"))?;
     tokio::fs::create_dir_all(&staging).await?;
     let part_path = staging.join(format!("{}.part", file.id));

@@ -15,12 +15,20 @@ fn entry(archive: ArchiveFormat, members: Vec<String>) -> ToolEntry {
     }
 }
 
+/// The download as `fetch_to_file` leaves it in the staging directory.
+async fn downloaded(staging: &Path, bytes: &[u8]) -> std::path::PathBuf {
+    let path = staging.join(DOWNLOAD_FILE_NAME);
+    tokio::fs::write(&path, bytes).await.expect("download");
+    path
+}
+
 #[tokio::test]
 async fn a_raw_payload_lands_under_the_tool_name() {
     let directory = tempfile::tempdir().expect("tempdir");
+    let payload = downloaded(directory.path(), b"body").await;
     unpack(
         &entry(ArchiveFormat::Raw, Vec::new()),
-        b"body".to_vec(),
+        &payload,
         directory.path(),
     )
     .await
@@ -95,7 +103,8 @@ async fn a_tar_xz_member_lands_flat_under_its_base_name() {
     ]);
     let mut wanted = entry(ArchiveFormat::TarXz, vec![member.clone()]);
     wanted.name = "ffmpeg".to_owned();
-    unpack(&wanted, payload, directory.path())
+    let payload = downloaded(directory.path(), &payload).await;
+    unpack(&wanted, &payload, directory.path())
         .await
         .expect("unpack");
 
@@ -131,7 +140,8 @@ async fn an_archive_member_under_the_other_platforms_name_is_refused() {
     let payload = tar_xz(&[(member.as_str(), b"ffmpeg-binary")]);
     let mut wanted = entry(ArchiveFormat::TarXz, vec![member.clone()]);
     wanted.name = "ffmpeg".to_owned();
-    let result = unpack(&wanted, payload, directory.path()).await;
+    let payload = downloaded(directory.path(), &payload).await;
+    let result = unpack(&wanted, &payload, directory.path()).await;
     match result {
         Err(ToolError::DownloadFailed { reason, .. }) => {
             assert!(reason.contains(&executable_name("ffmpeg")), "{reason}");
@@ -145,7 +155,7 @@ async fn an_archive_member_under_the_other_platforms_name_is_refused() {
 fn a_tar_xz_member_cannot_escape_the_staging_directory() {
     let directory = tempfile::tempdir().expect("tempdir");
     let payload = tar_xz(&[("../../escaped/ffmpeg", b"body")]);
-    let written = extract_tar_xz(&payload, &[], directory.path()).expect("extract");
+    let written = extract_tar_xz(payload.as_slice(), &[], directory.path()).expect("extract");
     assert_eq!(written, vec![directory.path().join("ffmpeg")]);
     assert!(!directory.path().join("../../escaped").exists());
 }
@@ -154,10 +164,10 @@ fn a_tar_xz_member_cannot_escape_the_staging_directory() {
 #[test]
 fn a_corrupt_tar_xz_is_refused() {
     let directory = tempfile::tempdir().expect("tempdir");
-    assert!(extract_tar_xz(b"not an xz stream at all", &[], directory.path()).is_err());
+    assert!(extract_tar_xz(&b"not an xz stream at all"[..], &[], directory.path()).is_err());
 
     // A valid xz stream whose payload is not a tar fails at the tar layer instead.
-    assert!(extract_tar_xz(&xz(b"still not a tar"), &[], directory.path()).is_err());
+    assert!(extract_tar_xz(xz(b"still not a tar").as_slice(), &[], directory.path()).is_err());
 
     // And a truncated stream, which is what a half-delivered body looks like.
     let payload = tar_xz(&[("bin/ffmpeg", b"body")]);
@@ -219,7 +229,8 @@ fn an_archive_member_cannot_escape_the_staging_directory() {
         std::io::Write::write_all(&mut writer, b"body").expect("write");
         writer.finish().expect("finish");
     }
-    let written = extract_zip(&buffer, &[], directory.path()).expect("extract");
+    let written =
+        extract_zip(std::io::Cursor::new(&buffer), &[], directory.path()).expect("extract");
     assert_eq!(written, vec![directory.path().join("yt-dlp")]);
     assert!(!directory.path().join("../../escaped").exists());
 }

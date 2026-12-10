@@ -1,8 +1,8 @@
 import { ref } from 'vue'
 
-import { api } from '@/api/client'
 import { debouncedEventRefresh } from '@/composables/useDebouncedEventRefresh'
 import { useAccountsStore } from '@/stores/accounts'
+import { useProvidersStore } from '@/stores/sharedResources'
 
 const providersWithAccount = ref(new Set<string>())
 const registryProviders = ref(new Set<string>())
@@ -14,7 +14,7 @@ let loaded = false
 async function refresh(): Promise<void> {
   const [accountsResponse, providersResponse] = await Promise.all([
     useAccountsStore().fetchAccounts(),
-    api.GET('/api/v1/providers')
+    useProvidersStore().fetchProviders()
   ])
   const enabled = (accountsResponse.data ?? []).filter(account => account.enabled)
   providersWithAccount.value = new Set(enabled.map(account => account.provider.toLowerCase()))

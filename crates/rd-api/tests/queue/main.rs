@@ -21,6 +21,7 @@ mod clear_list;
 mod collisions;
 mod download_list;
 mod download_pause;
+mod export_reads;
 mod history;
 mod idempotency_key;
 mod package_delete;

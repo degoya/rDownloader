@@ -131,7 +131,8 @@ pub fn validate_password(password: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+/// The `Authorization: Bearer` value of this request, if it carries one.
+pub fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(header::AUTHORIZATION)?
         .to_str()

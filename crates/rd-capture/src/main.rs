@@ -38,6 +38,10 @@ mod os_integration;
 mod relaunch;
 mod self_update;
 mod server_update;
+// The tray build's wait for the agent when the session ends (RD-1560-41): plain Rust beside the
+// platform-bound tray, so it carries the tray's gate plus `test`, like `status`.
+#[cfg(any(windows, target_os = "macos", test))]
+mod session_end;
 // The platform gate: what a Linux build of the agent may link, and which modules may be
 // compiled there at all. Its own file because it is a check, not a part of the agent.
 #[cfg(test)]

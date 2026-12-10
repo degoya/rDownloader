@@ -3,7 +3,7 @@ use std::path::Path;
 use anyhow::Result;
 use crc32fast::Hasher as Crc32Hasher;
 use md5::Md5;
-use rd_core::ChecksumAlgorithm;
+use rd_core::{ChecksumAlgorithm, ExpectedChecksum};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -62,6 +62,33 @@ pub async fn compute_checksum(
         }
     };
     Ok(ComputedChecksum { algorithm, value })
+}
+
+/// Whether two files hold the same bytes: the lengths first, the digests only when they match
+/// (RD-1560-32; the torrent move, the sort and the collision rule each had a copy).
+///
+/// `first_digest` is `first`'s digest when it is already known — its algorithm is then the one
+/// `second` is hashed with; otherwise both are hashed with SHA-256. A file that cannot be read
+/// is an error, never a "different".
+pub async fn same_content(
+    first: &Path,
+    second: &Path,
+    first_digest: Option<&ExpectedChecksum>,
+) -> Result<bool> {
+    if tokio::fs::metadata(first).await?.len() != tokio::fs::metadata(second).await?.len() {
+        return Ok(false);
+    }
+    let (algorithm, first_value) = match first_digest {
+        Some(known) => (known.algorithm, known.value.clone()),
+        None => (
+            ChecksumAlgorithm::Sha256,
+            compute_checksum(first, ChecksumAlgorithm::Sha256)
+                .await?
+                .value,
+        ),
+    };
+    let second_value = compute_checksum(second, algorithm).await?.value;
+    Ok(second_value.eq_ignore_ascii_case(&first_value))
 }
 
 /// Lowercase hex digest of `length` bytes of `path` from `offset` on (RD-150-03).
@@ -213,7 +240,7 @@ mod tests {
     use rd_core::ChecksumAlgorithm;
     use sha2::{Digest, Sha256};
 
-    use super::{DROPBOX_BLOCK_BYTES, checksum_range, compute_checksum};
+    use super::{DROPBOX_BLOCK_BYTES, checksum_range, compute_checksum, same_content};
 
     async fn dropbox_hash_of(bytes: &[u8]) -> String {
         let file = tempfile::NamedTempFile::new().expect("a temporary file");
@@ -266,5 +293,37 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    /// The one comparison the torrent move, the sort and the collision rule share (RD-1560-32).
+    #[tokio::test]
+    async fn a_comparison_reads_lengths_then_digests_and_reports_an_unreadable_file() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let write = |name: &str, bytes: &[u8]| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, bytes).expect("write");
+            path
+        };
+        let (first, twin) = (write("a", b"payload"), write("b", b"payload"));
+        let (shorter, other) = (write("c", b"pay"), write("d", b"paYload"));
+        assert!(same_content(&first, &twin, None).await.expect("compare"));
+        assert!(!same_content(&first, &shorter, None).await.expect("compare"));
+        assert!(!same_content(&first, &other, None).await.expect("compare"));
+        // A digest already known is reused, in whatever case it was stated.
+        let known = rd_core::ExpectedChecksum {
+            algorithm: ChecksumAlgorithm::Sha1,
+            value: compute_checksum(&first, ChecksumAlgorithm::Sha1)
+                .await
+                .expect("digest")
+                .value
+                .to_uppercase(),
+        };
+        assert!(
+            same_content(&first, &twin, Some(&known))
+                .await
+                .expect("compare")
+        );
+        let missing = directory.path().join("missing");
+        assert!(same_content(&first, &missing, None).await.is_err());
     }
 }

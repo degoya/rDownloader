@@ -9,9 +9,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { api } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
 import SectionHeader from '@/components/SectionHeader.vue'
+import { useSetupStatusStore } from '@/stores/sharedResources'
 
 const { t } = useI18n()
 const session = useSessionStore()
@@ -25,7 +25,7 @@ const status = ref<{ wizard_completed: boolean, storage_roots: number, ephemeral
 type Check = { key: string, done: boolean, warn?: boolean, to?: string }
 
 onMounted(async () => {
-  const response = await api.GET('/api/v1/setup/status')
+  const response = await useSetupStatusStore().fetchStatus()
   if (response.data) status.value = response.data
 })
 

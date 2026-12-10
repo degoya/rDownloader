@@ -2,14 +2,14 @@ import { useOverlay } from '@nuxt/ui/composables'
 
 import PackageDeleteModal from '@/components/PackageDeleteModal.vue'
 
-export interface PackageDeleteOptions {
+interface PackageDeleteOptions {
   title: string
   description: string
   /** Several packages: the checkbox's hint speaks of them in the plural. */
   several: boolean
 }
 
-export interface PackageDeleteResult {
+interface PackageDeleteResult {
   confirmed: boolean
   /** Whether every file of the packages goes from disk too, finished ones included. */
   deleteFiles: boolean

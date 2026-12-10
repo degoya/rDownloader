@@ -12,6 +12,7 @@ use rd_core::{DownloadPackage, PackageState};
 
 use super::{SabQuery, error, json, map, ok};
 use crate::AppState;
+use rd_api_core::list_bounds::validate_bulk;
 
 pub(crate) async fn handle(state: &AppState, query: &SabQuery) -> Response {
     match query.name.as_deref() {
@@ -191,6 +192,10 @@ async fn delete(state: &AppState, query: &SabQuery) -> Response {
     } else {
         value.split(',').filter_map(map::package_id).collect()
     };
+    // Each named id is one read below: as many as a native bulk route takes (RD-1560-22).
+    if !named.is_empty() && validate_bulk(named.len()).is_err() {
+        return error("too many nzo_ids");
+    }
     // Gone from this client's history, kept in the native one (RD-1100-04).
     if state
         .database
@@ -212,17 +217,15 @@ async fn delete(state: &AppState, query: &SabQuery) -> Response {
     } else {
         // Only the ones still in the queue: a removed package has nothing left to remove. And
         // only Usenet ones: a torrent's id is no job of this client's (RD-1490-13).
-        match state.database.list_packages().await {
-            Ok(packages) => named
-                .into_iter()
-                .filter(|id| {
-                    packages
-                        .iter()
-                        .any(|package| package.id == *id && map::is_usenet(package))
-                })
-                .collect(),
-            Err(_) => return error("history unavailable"),
+        let mut kept = Vec::with_capacity(named.len());
+        for id in named {
+            match super::queue::usenet_job(state, id).await {
+                Ok(true) => kept.push(id),
+                Ok(false) => {}
+                Err(_) => return error("history unavailable"),
+            }
         }
+        kept
     };
     if ids.is_empty() {
         return ok();

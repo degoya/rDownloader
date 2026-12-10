@@ -10,21 +10,14 @@ import { useI18n } from 'vue-i18n'
 
 import type { Settings } from '@/api/types'
 import SectionHeader from '@/components/SectionHeader.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 
 const settings = defineModel<Settings>({ required: true })
 const { t } = useI18n()
 </script>
 
 <template>
-  <div class="space-y-4">
-    <header>
-      <SectionHeader
-        :eyebrow="t('settings.headers.services.eyebrow')"
-        :title="t('settings.headers.services.title')"
-        :description="t('settings.headers.services.description')"
-        level="page"
-      />
-    </header>
+  <SettingsPage section="services">
     <UCard as="section" data-settings-anchor="services.switches">
       <div class="flex flex-col gap-4">
         <div>
@@ -74,5 +67,5 @@ const { t } = useI18n()
         <p class="text-xs leading-5 text-muted">{{ t('settings.services.hint') }}</p>
       </div>
     </UCard>
-  </div>
+  </SettingsPage>
 </template>

@@ -4,6 +4,7 @@ import { ref, type Ref } from 'vue'
 
 import { api } from '@/api/client'
 import type { components } from '@/api/schema'
+import { useLatestTicket } from '@/composables/useLatestFetch'
 import { router } from '@/router'
 
 type QueueSearchResponse = components['schemas']['QueueSearchResponse']
@@ -54,11 +55,11 @@ export function queueSearchGroups(t: Translate, hits: QueueSearchResponse | null
 export function usePaletteQueueSearch(term: Ref<string>): { hits: Ref<QueueSearchResponse | null>, loading: Ref<boolean> } {
   const hits = ref<QueueSearchResponse | null>(null)
   const loading = ref(false)
-  let asked = 0
+  const latest = useLatestTicket()
 
   watchDebounced(term, async (value) => {
     const q = value.trim()
-    const ticket = ++asked
+    const newest = latest.begin()
     if (q.length < PALETTE_QUEUE_MIN_TERM) {
       hits.value = null
       loading.value = false
@@ -66,7 +67,7 @@ export function usePaletteQueueSearch(term: Ref<string>): { hits: Ref<QueueSearc
     }
     loading.value = true
     const response = await api.GET('/api/v1/queue/search', { params: { query: { q, limit: PALETTE_QUEUE_LIMIT } } })
-    if (ticket !== asked) return
+    if (!newest()) return
     hits.value = response.data ?? null
     loading.value = false
   }, { debounce: DEBOUNCE_MS })

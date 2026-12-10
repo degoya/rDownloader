@@ -18,6 +18,7 @@ mod flow;
 pub use flow::FreeFlow;
 
 use plugin_common::failure::{HttpError, diagnosed, free_limit};
+use plugin_common::html::clamp;
 use plugin_common::{
     CaptchaChallenge, Failure, FailureKind, HttpRequest, HttpResponse, PluginHost, WidgetChallenge,
 };
@@ -159,7 +160,7 @@ fn digits_after(html: &str, marker: &str) -> Option<u64> {
     let rest = &html[html.find(marker)? + marker.len()..];
     // Stay inside the countdown element: a digit further down the page (a file size, a
     // year in the footer) must not be mistaken for the timer.
-    let window = &rest[..rest.len().min(400)];
+    let window = clamp(rest, 400);
     let start = window.find(|c: char| c.is_ascii_digit())?;
     let digits: String = window[start..]
         .chars()
@@ -196,8 +197,7 @@ pub fn ip_block_seconds(html: &str) -> Option<u64> {
 fn wait_phrase_seconds(html: &str) -> Option<u64> {
     const MARKER: &str = "You have to wait";
     let start = html.find(MARKER)? + MARKER.len();
-    let window = &html[start..html.len().min(start + 160)];
-    unit_sum_seconds(window)
+    unit_sum_seconds(clamp(&html[start..], 160))
 }
 
 /// Sums a run of unit-tagged numbers — "2 hours, 30 minutes, 15 seconds" and its shorter forms —
@@ -233,7 +233,7 @@ pub fn unit_sum_seconds(text: &str) -> Option<u64> {
         if unit == 0 {
             break;
         }
-        total += value.saturating_mul(unit);
+        total = total.saturating_add(value.saturating_mul(unit));
         matched = true;
         cursor = &rest[digits.len()..];
     }

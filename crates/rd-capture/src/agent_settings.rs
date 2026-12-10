@@ -6,6 +6,10 @@
 //! other polls and hands every change to whoever acts on it through a `watch` channel, which is
 //! what applies a change made in the web interface without a restart.
 //!
+//! With a tray the reading comes with the transfer summary the tray polls anyway (RD-1560-23,
+//! [`Reading`]): one request every five seconds instead of two. A run without a tray, or a service
+//! whose summary carries no settings, reads them here on their own route as before.
+//!
 //! A copy is kept beside `capture.json`, so an agent that starts while the service is still
 //! coming up -- both start at login -- starts paused when it was paused, instead of delivering
 //! whatever is on the clipboard before the first answer arrives.
@@ -15,7 +19,10 @@
 //! poll is that request instead. Only a refusal ends the wait: the game mode switch needs queue
 //! control, which an agent paired without it does not have.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 use rd_core::{CaptureAgentSettings, CaptureShortcutReport};
 use tokio::sync::{mpsc, watch};
@@ -88,12 +95,22 @@ pub(crate) enum Call {
     SendGameMode(bool),
 }
 
+/// What the summary poll read of the settings, and when it asked (RD-1560-23).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Reading {
+    pub(crate) settings: CaptureAgentSettings,
+    pub(crate) asked_at: Instant,
+}
+
 /// The one rule of the loop: a switch made here waits to be sent, and until the service has it,
 /// no reading switches it back.
 #[derive(Debug, Default)]
 pub(crate) struct Follower {
     clipboard: Option<bool>,
     game_mode: Option<bool>,
+    /// When the service last answered a switch. A reading of the summary poll asked before then
+    /// may show the state before the switch, and is passed over.
+    switch_answered_at: Option<Instant>,
 }
 
 impl Follower {
@@ -147,6 +164,18 @@ impl Follower {
         answer
     }
 
+    /// The summary poll read `reading`; the settings to hold from now on, or `None` when it was
+    /// asked before the service answered the last switch and may not know it yet.
+    pub(crate) fn read(&mut self, reading: Reading) -> Option<CaptureAgentSettings> {
+        if self
+            .switch_answered_at
+            .is_some_and(|answered| reading.asked_at < answered)
+        {
+            return None;
+        }
+        Some(self.answered(Call::Read, reading.settings))
+    }
+
     /// The service refused `call`: the switch it carried is not sent again, and the next reading
     /// shows what the service holds.
     pub(crate) fn refused(&mut self, call: Call) {
@@ -155,6 +184,9 @@ impl Follower {
 
     /// Clears the switch `call` carried, while it is still the one waiting.
     fn sent(&mut self, call: Call) {
+        if call != Call::Read {
+            self.switch_answered_at = Some(Instant::now());
+        }
         match call {
             Call::SendClipboard(sent) if self.clipboard == Some(sent) => self.clipboard = None,
             Call::SendGameMode(sent) if self.game_mode == Some(sent) => self.game_mode = None,
@@ -172,39 +204,46 @@ fn turned_down(error: &anyhow::Error) -> bool {
 }
 
 /// Keeps `settings` in step with the service until the agent stops.
+///
+/// `readings` is the summary poll's hand-over (RD-1560-23): while it is there this loop reads
+/// nothing itself and only sends the switches made here; once it ends -- no tray, or a service
+/// whose summary carries no settings -- the loop reads on its own five-second cadence again.
 pub(crate) async fn follow(
     client: CaptureClient,
     cancellation: CancellationToken,
     settings: watch::Sender<CaptureAgentSettings>,
     mut requests: mpsc::UnboundedReceiver<SettingsRequest>,
     cache: Option<PathBuf>,
+    mut readings: Option<mpsc::UnboundedReceiver<Reading>>,
 ) {
     let mut follower = Follower::default();
     let mut report: Option<CaptureShortcutReport> = None;
     let mut unreachable_logged = false;
     loop {
         let call = follower.next_call();
-        let answer = match call {
-            Call::Read => client.agent_settings().await,
-            Call::SendClipboard(paused) => client.set_clipboard_paused(paused).await,
-            Call::SendGameMode(enabled) => client.set_game_mode_enabled(enabled).await,
-        };
-        match answer {
-            Ok(answer) => {
-                unreachable_logged = false;
-                let next = follower.answered(call, answer);
-                adopt(&settings, next, cache.as_deref());
+        if call != Call::Read || readings.is_none() {
+            let answer = match call {
+                Call::Read => client.agent_settings().await,
+                Call::SendClipboard(paused) => client.set_clipboard_paused(paused).await,
+                Call::SendGameMode(enabled) => client.set_game_mode_enabled(enabled).await,
+            };
+            match answer {
+                Ok(answer) => {
+                    unreachable_logged = false;
+                    let next = follower.answered(call, answer);
+                    adopt(&settings, next, cache.as_deref());
+                }
+                Err(error) if call != Call::Read && turned_down(&error) => {
+                    tracing::warn!(%error, ?call, "the service turned the switch down; following its settings again");
+                    follower.refused(call);
+                }
+                // Once per outage: the agent keeps what it holds and asks again on the next tick.
+                Err(error) if !unreachable_logged => {
+                    tracing::warn!(%error, "could not read the agent settings; keeping the last ones");
+                    unreachable_logged = true;
+                }
+                Err(_) => {}
             }
-            Err(error) if call != Call::Read && turned_down(&error) => {
-                tracing::warn!(%error, ?call, "the service turned the switch down; following its settings again");
-                follower.refused(call);
-            }
-            // Once per outage: the agent keeps what it holds and asks again on the next tick.
-            Err(error) if !unreachable_logged => {
-                tracing::warn!(%error, "could not read the agent settings; keeping the last ones");
-                unreachable_logged = true;
-            }
-            Err(_) => {}
         }
         if let Some(waiting) = report.take()
             && let Err(error) = client.report_shortcuts(&waiting).await
@@ -212,9 +251,19 @@ pub(crate) async fn follow(
             tracing::debug!(%error, "the shortcut report did not arrive; sending it again");
             report = Some(waiting);
         }
+        // With the summary reading, the loop wakes on its own only to send something again.
+        let retry = readings.is_none() || follower.next_call() != Call::Read || report.is_some();
         tokio::select! {
             () = cancellation.cancelled() => return,
-            () = tokio::time::sleep(config::STATUS_POLL_INTERVAL) => {}
+            () = tokio::time::sleep(config::STATUS_POLL_INTERVAL), if retry => {}
+            reading = next_reading(&mut readings) => match reading {
+                Some(reading) => {
+                    if let Some(next) = follower.read(reading) {
+                        adopt(&settings, next, cache.as_deref());
+                    }
+                }
+                None => readings = None,
+            },
             Some(request) = requests.recv() => match request {
                 SettingsRequest::ToggleClipboard => {
                     let next = follower.toggle_clipboard(&settings.borrow());
@@ -230,6 +279,14 @@ pub(crate) async fn follow(
                 SettingsRequest::Report(newest) => report = Some(newest),
             },
         }
+    }
+}
+
+/// The next reading of the summary poll; never, without one.
+async fn next_reading(readings: &mut Option<mpsc::UnboundedReceiver<Reading>>) -> Option<Reading> {
+    match readings {
+        Some(readings) => readings.recv().await,
+        None => std::future::pending().await,
     }
 }
 
@@ -252,154 +309,5 @@ fn adopt(
 }
 
 #[cfg(test)]
-mod tests {
-    use rd_core::CaptureAgentSettings;
-
-    use super::{Call, Follower, load_cached, store_cached};
-
-    fn paused(value: bool) -> CaptureAgentSettings {
-        CaptureAgentSettings {
-            clipboard_paused: value,
-            ..CaptureAgentSettings::default()
-        }
-    }
-
-    /// The pause holds over a restart of the agent, also when the service is not answering yet
-    /// at the moment it starts (RD-1180-01).
-    #[test]
-    fn the_pause_survives_a_restart_of_the_agent() {
-        let directory =
-            std::env::temp_dir().join(format!("rd-capture-agent-settings-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        assert_eq!(
-            load_cached(Some(&directory)),
-            CaptureAgentSettings::default(),
-            "nothing stored yet: watching, the default shortcuts"
-        );
-        // The directory does not exist before the first pairing wrote it; storing creates it.
-        store_cached(Some(&directory), &paused(true));
-        assert!(load_cached(Some(&directory)).clipboard_paused);
-        assert!(
-            !directory.join("agent-settings.json.new").exists(),
-            "the copy is replaced as a whole"
-        );
-
-        std::fs::write(directory.join("agent-settings.json"), b"{ truncated").expect("write");
-        assert_eq!(
-            load_cached(Some(&directory)),
-            CaptureAgentSettings::default(),
-            "a copy that does not read is the defaults, not a failed start"
-        );
-        assert_eq!(load_cached(None), CaptureAgentSettings::default());
-        std::fs::remove_dir_all(&directory).expect("clean up");
-    }
-
-    /// The tray's switch is in force at once and is not switched back by a poll that the service
-    /// answered before it had the switch.
-    #[test]
-    fn a_switch_made_here_is_not_undone_by_the_next_reading() {
-        let mut follower = Follower::default();
-        assert_eq!(follower.next_call(), Call::Read);
-        let held = follower.toggle_clipboard(&paused(false));
-        assert!(held.clipboard_paused, "in force at once");
-        assert_eq!(
-            follower.next_call(),
-            Call::SendClipboard(true),
-            "sent before anything is read"
-        );
-
-        // A reading that crossed the switch on its way still says "watching".
-        let crossed = follower.answered(Call::Read, paused(false));
-        assert!(
-            crossed.clipboard_paused,
-            "a reading does not switch it back"
-        );
-        assert_eq!(follower.next_call(), Call::SendClipboard(true));
-
-        // The service took it.
-        let taken = follower.answered(Call::SendClipboard(true), paused(true));
-        assert!(taken.clipboard_paused);
-        assert_eq!(follower.next_call(), Call::Read);
-
-        // From now on the service decides again: the settings page resumed it.
-        let resumed = follower.answered(Call::Read, paused(false));
-        assert!(!resumed.clipboard_paused);
-    }
-
-    #[test]
-    fn a_second_switch_while_the_first_is_on_its_way_is_sent_next() {
-        let mut follower = Follower::default();
-        let first = follower.toggle_clipboard(&paused(false));
-        let second = follower.toggle_clipboard(&first);
-        assert!(!second.clipboard_paused);
-        // The answer to the first send arrives after the second switch.
-        let answer = follower.answered(Call::SendClipboard(true), paused(true));
-        assert!(!answer.clipboard_paused, "the newer switch holds");
-        assert_eq!(follower.next_call(), Call::SendClipboard(false));
-    }
-
-    fn game_mode(enabled: bool) -> CaptureAgentSettings {
-        let mut settings = CaptureAgentSettings::default();
-        settings.game_mode.processes = vec!["game.exe".to_owned()];
-        settings.game_mode.enabled = enabled;
-        settings
-    }
-
-    /// The tray's "Pause while gaming" (RD-1240-23) follows the same rule as the clipboard pause,
-    /// and the clipboard switch waiting beside it goes out first without losing it.
-    #[test]
-    fn the_game_mode_switch_holds_until_the_service_has_it() {
-        let mut follower = Follower::default();
-        let off = follower.toggle_game_mode(&game_mode(true));
-        assert!(!off.game_mode.enabled, "in force at once");
-        assert_eq!(off.game_mode.processes, ["game.exe"], "the programs stay");
-        let both = follower.toggle_clipboard(&off);
-        assert_eq!(follower.next_call(), Call::SendClipboard(true));
-
-        let mut answer = game_mode(true);
-        answer.clipboard_paused = true;
-        let held = follower.answered(Call::SendClipboard(true), answer);
-        assert_eq!(
-            held, both,
-            "the clipboard answer does not switch game mode back on"
-        );
-        assert_eq!(follower.next_call(), Call::SendGameMode(false));
-
-        let crossed = follower.answered(Call::Read, game_mode(true));
-        assert!(
-            !crossed.game_mode.enabled,
-            "a reading does not switch it back"
-        );
-        let taken = follower.answered(Call::SendGameMode(false), game_mode(false));
-        assert!(!taken.game_mode.enabled);
-        assert_eq!(follower.next_call(), Call::Read);
-    }
-
-    /// An agent paired without queue control may not switch game mode: the refusal ends the
-    /// wait, and the next reading shows the service's state again.
-    #[test]
-    fn a_refused_switch_is_not_sent_again() {
-        let mut follower = Follower::default();
-        follower.toggle_game_mode(&game_mode(true));
-        follower.refused(Call::SendGameMode(false));
-        assert_eq!(follower.next_call(), Call::Read);
-        let read = follower.answered(Call::Read, game_mode(true));
-        assert!(read.game_mode.enabled, "the service's state again");
-    }
-
-    #[test]
-    fn only_a_forbidden_answer_turns_a_switch_down() {
-        let refusal = |status| {
-            anyhow::Error::from(crate::client::ServiceRefusal::new(
-                "game mode switch",
-                status,
-                r#"{"code":"auth.scope_insufficient"}"#,
-            ))
-        };
-        assert!(super::turned_down(&refusal(reqwest::StatusCode::FORBIDDEN)));
-        assert!(!super::turned_down(&refusal(
-            reqwest::StatusCode::SERVICE_UNAVAILABLE
-        )));
-        assert!(!super::turned_down(&anyhow::anyhow!("connection refused")));
-    }
-}
+#[path = "agent_settings_tests.rs"]
+mod tests;

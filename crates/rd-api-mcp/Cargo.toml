@@ -15,7 +15,6 @@ rd-api-core = { path = "../rd-api-core" }
 rd-api-intake = { path = "../rd-api-intake" }
 rd-api-queue = { path = "../rd-api-queue" }
 rd-core = { path = "../rd-core" }
-rd-files = { path = "../rd-files" }
 rd-notify = { path = "../rd-notify" }
 rd-provider-registry = { path = "../rd-provider-registry" }
 rmcp.workspace = true

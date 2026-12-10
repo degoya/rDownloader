@@ -24,7 +24,7 @@ use async_trait::async_trait;
 use rd_core::AccountId;
 use rd_plugin_api::ResolverHost;
 use rd_plugin_host::{
-    PluginInstaller, PluginType, PluginTypeRegistry,
+    PluginType, PluginTypeRegistry,
     extension::{CrawlRefusal, FolderCrawler},
 };
 
@@ -116,39 +116,26 @@ struct Crawler {
     /// Provider slugs this crawler runs for, lowercase. Empty means it needs no account.
     claims: Vec<String>,
     /// Whether this crawler recognises an address by the shape of its path rather than by
-    /// its host. Generic crawlers are asked last; see [`FolderCrawlers::load`].
+    /// its host. Generic crawlers are asked last; see [`FolderCrawlers::from_registry`].
     generic: bool,
     plugin: Box<dyn CrawlerPlugin>,
 }
 
 impl FolderCrawlers {
-    /// Loads every installed crawler, skipping any that fails to build.
+    /// Every installed crawler, from the registry the adapters share, skipping any that fails
+    /// to build.
     ///
     /// A broken plugin costs its own feature and nothing else: intake still works, and the
     /// failure is logged rather than taking the LinkGrabber down with it.
-    pub async fn load(
-        installer: &PluginInstaller,
-        host: Option<Arc<dyn ResolverHost>>,
-    ) -> Result<Self> {
-        Ok(Self::from_registry(
-            &PluginTypeRegistry::load(installer).await?,
-            host,
-        ))
-    }
-
-    /// The same, from a registry the adapters share.
-    ///
-    /// Loading a registry re-verifies and compiles every installed package, so the one `load`
-    /// builds for itself is only worth it for a caller that loads a single adapter. Everything
-    /// started together passes one registry through all of them.
     #[must_use]
     pub fn from_registry(
         registry: &PluginTypeRegistry,
         host: Option<Arc<dyn ResolverHost>>,
     ) -> Self {
         let mut plugins = registry.instantiate(&PluginType::Crawler, |package| {
-            FolderCrawler::new(package.manifest.clone(), &package.component, host.clone()).map(
-                |plugin| Crawler {
+            FolderCrawler::new(package.manifest.clone(), &package.component, host.clone())
+                .map(|plugin| plugin.with_execution_log(registry.execution_log()))
+                .map(|plugin| Crawler {
                     claims: package
                         .manifest
                         .extension
@@ -169,8 +156,7 @@ impl FolderCrawlers {
                     id: package.manifest.id.to_string(),
                     name: package.manifest.name.clone(),
                     plugin: Box::new(plugin),
-                },
-            )
+                })
         });
         keep_newest_version(&mut plugins);
         order(&mut plugins);
@@ -424,7 +410,7 @@ impl FolderCrawlers {
 
 /// Drops every installed version of a crawler but the newest.
 ///
-/// `load_verified` hands out one package per installed *version*, newest first, so a machine
+/// The registry hands out one package per installed *version*, newest first, so a machine
 /// that still has 1.2.3 next to 1.2.4 of one crawler asked both: the second was asked about an
 /// address the first had already crawled, and the same folder was expanded into the review list
 /// twice. The first entry for an id wins, which is the highest SemVer, and it runs before

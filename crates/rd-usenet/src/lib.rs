@@ -68,7 +68,7 @@ pub use config::{
     OrderedServers, connection_fingerprint, enabled_server_configs, order_by_quota, server_config,
     server_config_with_ca, servers_by_quota,
 };
-pub use error::{NntpStatusError, nntp_status};
+pub use error::{NntpConnectTimeout, NntpStatusError, nntp_connect_timed_out, nntp_status};
 pub use nntp::{NntpClient, NntpServerConfig, Socks5Proxy};
 pub use pool::{FetchError, NntpPool, PooledArticle};
 pub use runner::{UsenetRunner, UsenetRunnerConfig};

@@ -4,12 +4,13 @@
 //! The supervisor is stopped first in every test, so each supervision round is the test's own,
 //! and the free space each round sees is handed in as a disk would report it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rd_core::{DownloadKind, DownloadState, EventEnvelope, EventKind};
 use rd_files::StorageTarget;
 use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 
+use crate::common::{fallback, state as state_of};
 use crate::{BlockReason, FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 
 /// What the waiting download still has to write.
@@ -33,18 +34,6 @@ async fn scheduler_over(directory: &Path) -> (SchedulerHandle, rd_db::Database) 
     .expect("scheduler");
     scheduler.shutdown().await.expect("shutdown");
     (scheduler, database)
-}
-
-/// The fallback target every package outside a configured root lands on, with its path.
-async fn fallback(scheduler: &SchedulerHandle) -> PathBuf {
-    scheduler
-        .capacity()
-        .targets()
-        .await
-        .into_iter()
-        .find(|(target, _)| *target == StorageTarget::Fallback)
-        .map(|(_, path)| path)
-        .expect("the download directory is a target")
 }
 
 fn spec(directory: &Path) -> PackageSpec {
@@ -118,15 +107,6 @@ fn capacity_changes(events: &mut Receiver<EventEnvelope>) -> Vec<String> {
             Err(TryRecvError::Empty | TryRecvError::Closed) => return changes,
         }
     }
-}
-
-async fn state_of(database: &rd_db::Database, id: rd_core::DownloadId) -> DownloadState {
-    database
-        .get_download(id)
-        .await
-        .expect("read")
-        .expect("there")
-        .state
 }
 
 #[tokio::test]

@@ -35,14 +35,14 @@ pub(crate) use produce::*;
 /// How often the loop looks at the schedule. Cron has minutes; half of one is close enough.
 const TICK: Duration = Duration::from_secs(30);
 
-/// Starts the loop. Ends with the application state, like the other supervisors.
+/// Starts the loop, which starts no run once the stop began (RD-1560-08).
 pub fn start(state: AppState) {
-    tokio::spawn(async move {
+    rd_api_core::background::supervised("backup_schedule", async move {
         recover(&state).await;
-        let mut ticker = tokio::time::interval(TICK);
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            ticker.tick().await;
+        let shutdown = state.runtime.shutdown.clone();
+        let mut ticks = rd_api_core::background::Ticks::new(Duration::ZERO, TICK, shutdown)
+            .missed(tokio::time::MissedTickBehavior::Skip);
+        while ticks.next().await {
             let now = Timestamp::now();
             tick(&state, now).await;
             crate::backup_verify_service::tick(&state, now).await;

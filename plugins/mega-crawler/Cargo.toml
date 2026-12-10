@@ -7,8 +7,11 @@ license.workspace = true
 
 [dependencies]
 mega-common = { path = "../mega-common" }
-plugin-guest-crawler = { path = "../guest-crawler" }
 serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Only `guest`, which exists only on wasm32, uses these (RD-1560-46).
+plugin-guest-crawler = { path = "../guest-crawler" }
 
 # The tests wrap invented keys under an invented master key, which is the one thing this
 # plugin never does itself (RD-120-30). Never in the component.

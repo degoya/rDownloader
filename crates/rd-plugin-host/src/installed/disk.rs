@@ -5,14 +5,19 @@
 //!
 //! Split out of `installed.rs` (PLUG-21).
 
-use std::{collections::BTreeMap, io::Read, path::Path};
+use std::{
+    collections::BTreeMap,
+    io::Read,
+    path::Path,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use anyhow::{Result, bail};
 
 use super::{IncompatiblePlugin, ReportedRefusals, VerifiedContents};
 use crate::{
     MAX_COMPONENT_BYTES, MAX_LOCALE_BYTES, MAX_MANIFEST_BYTES, MAX_SIGNATURE_BYTES, ManifestHeader,
-    ManifestRejection, PluginManifest, PluginVerifier, VerifiedPackage, VersionChoices,
+    ManifestRejection, PluginManifest, PluginType, PluginVerifier, VerifiedPackage, VersionChoices,
     VersionRole, locales::parse_locale, manifest::validate_manifest, valid_language,
     versions::roles_by_id,
 };
@@ -22,8 +27,8 @@ use crate::{
 /// `packages` comes from `verified_contents_sync`, which orders the default version of an id
 /// before its others, so the first entry per id is the one to keep. A plugin whose only loaded
 /// version is under test has no default and contributes nothing.
-fn default_versions(packages: Vec<VerifiedContents>) -> BTreeMap<String, VerifiedContents> {
-    let mut defaults: BTreeMap<String, VerifiedContents> = BTreeMap::new();
+fn default_versions(packages: &[VerifiedContents]) -> BTreeMap<String, &VerifiedContents> {
+    let mut defaults: BTreeMap<String, &VerifiedContents> = BTreeMap::new();
     for package in packages {
         if package.role != VersionRole::Default {
             continue;
@@ -35,11 +40,9 @@ fn default_versions(packages: Vec<VerifiedContents>) -> BTreeMap<String, Verifie
     defaults
 }
 
+/// The locale bundle for `language`, built from the verified contents alone: no file is read.
 pub(super) fn locale_bundle_sync(
-    root: &Path,
-    verifier: &PluginVerifier,
-    choices: &VersionChoices,
-    reported: &ReportedRefusals,
+    packages: &[VerifiedContents],
     language: &str,
 ) -> Result<serde_json::Value> {
     if !valid_language(language) {
@@ -47,9 +50,7 @@ pub(super) fn locale_bundle_sync(
     }
     let mut codes = serde_json::Map::new();
     let mut providers = serde_json::Map::new();
-    for package in
-        default_versions(verified_contents_sync(root, verifier, choices, reported)?).into_values()
-    {
+    for package in default_versions(packages).into_values() {
         let manifest = &package.manifest;
         let slug = manifest.message_slug().to_owned();
         let mut entry = serde_json::Map::new();
@@ -211,10 +212,16 @@ pub(super) fn load_verified_sync(
     disabled: &std::collections::HashSet<String>,
     choices: &VersionChoices,
     reported: &ReportedRefusals,
+    only: Option<&PluginType>,
 ) -> Result<Vec<(VerifiedPackage, VersionRole)>> {
     let _batch = crate::unsigned_notice::UnsignedBatch::open();
     let mut packages = Vec::new();
     for version in version_directories(root)? {
+        if let Some(wanted) = only
+            && declared_type(&version).is_some_and(|declared| &declared != wanted)
+        {
+            continue;
+        }
         match load_one(&version, verifier) {
             Ok(package) if disabled.contains(&package.manifest.id.to_string()) => {
                 tracing::debug!(plugin = %package.manifest.name, "skipping plugin switched off by the user");
@@ -270,21 +277,39 @@ pub(super) fn load_verified_sync(
     Ok(packages)
 }
 
+/// The `plugin_type` a version's manifest declares, read without verifying anything; `None`
+/// when the manifest cannot say, so the caller loads it and reports why it is refused.
+fn declared_type(version: &Path) -> Option<PluginType> {
+    #[derive(serde::Deserialize)]
+    struct Declared {
+        plugin_type: PluginType,
+    }
+    let bytes = read_optional_bounded(&version.join("manifest.toml"), MAX_MANIFEST_BYTES)
+        .ok()
+        .flatten()?;
+    toml::from_slice::<Declared>(&bytes)
+        .ok()
+        .map(|declared| declared.plugin_type)
+}
+
 /// Every installed package whose signature still covers the bytes on disk, in display order.
 ///
 /// The component is read although nothing here will run it: the digest is taken over the
 /// manifest, the component and the locale files together, so the signature cannot be checked
 /// without it. It is dropped again with the rest of the package, because keeping one per
 /// installed plugin would hold up to `MAX_COMPONENT_BYTES` each just to list manifests.
+/// `reads` counts the components read (`installed/cache.rs`).
 pub(super) fn verified_contents_sync(
     root: &Path,
     verifier: &PluginVerifier,
     choices: &VersionChoices,
     reported: &ReportedRefusals,
+    reads: &AtomicU64,
 ) -> Result<Vec<VerifiedContents>> {
     let _batch = crate::unsigned_notice::UnsignedBatch::open();
     let mut packages = Vec::new();
     for version in version_directories(root)? {
+        reads.fetch_add(1, Ordering::AcqRel);
         match load_one_contents(&version, verifier) {
             Ok(package) => packages.push(package),
             Err(error) => reported.skip(

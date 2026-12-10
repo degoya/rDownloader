@@ -5,36 +5,10 @@
 //! row leaves behind is removed by the sweep at start, which never touches an entry a column or
 //! a settings document names.
 
-use std::path::Path;
-
 use rd_core::{AccountId, AuthFlowState, RemoteJobSourceKind};
-use rd_db::{ClaimRemoteJob, Database, NewAccount, UpsertAuthFlow};
+use rd_db::{ClaimRemoteJob, Database, UpsertAuthFlow};
 
-async fn open(directory: &Path) -> Database {
-    let database = rd_testkit::temp_database(directory).await;
-    database
-        .install_file_vault(directory.join("secrets"))
-        .await
-        .expect("vault");
-    database
-}
-
-async fn account(database: &Database) -> AccountId {
-    database
-        .create_account(NewAccount {
-            provider: "demo".to_owned(),
-            label: "Demo".to_owned(),
-            username: None,
-            credential_mode: None,
-            secret_ref: None,
-            cookie_ref: None,
-            proxy_profile_id: None,
-            enabled: true,
-        })
-        .await
-        .expect("account")
-        .id
-}
+use crate::fixtures::{account, open};
 
 async fn put(database: &Database, value: &str) -> String {
     database

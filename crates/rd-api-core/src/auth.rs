@@ -15,6 +15,7 @@ use rand::Rng;
 
 use crate::{ApiError, AppState, scope_policy};
 
+mod credential;
 mod middleware;
 mod password;
 mod refusal_log;
@@ -22,6 +23,7 @@ mod service;
 mod token_rate;
 mod tokens;
 
+pub use credential::*;
 pub use middleware::*;
 pub use password::*;
 pub use tokens::*;

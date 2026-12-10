@@ -9,7 +9,9 @@ license.workspace = true
 plugin-common = { path = "../common" }
 serde.workspace = true
 serde_json.workspace = true
-url.workspace = true
+
+[dev-dependencies]
+plugin-common = { path = "../common", features = ["test-support"] }
 
 [lib]
 crate-type = ["rlib"]

@@ -4,14 +4,16 @@ use anyhow::Result;
 
 use crate::{PluginInstaller, PluginManifest, VerifiedPackage, VersionRole};
 
+mod cache;
 mod disk;
 mod refused;
 mod reported;
 mod sweep;
 
+pub(crate) use cache::ContentsCache;
 use disk::{
     install_stagings, list_incompatible_sync, list_installed_sync, load_one, load_verified_sync,
-    locale_bundle_sync, read_package_parts, verified_contents_sync,
+    locale_bundle_sync, read_package_parts,
 };
 pub use refused::RefusedInstall;
 pub(crate) use reported::ReportedRefusals;
@@ -173,7 +175,9 @@ impl PluginInstaller {
     ///
     /// A package that no longer verifies — a revoked key, a tampered file — is skipped
     /// with a warning rather than aborting startup, so revoking trust disables one plugin
-    /// instead of preventing the application from booting.
+    /// instead of preventing the application from booting. Only the tests take the packages
+    /// without their roles; the service goes through the registry (RD-1560-33).
+    #[cfg(test)]
     pub async fn load_verified(&self) -> Result<Vec<VerifiedPackage>> {
         Ok(self
             .load_verified_with_roles()
@@ -201,7 +205,44 @@ impl PluginInstaller {
         let choices = self.version_choices();
         let reported = self.reported.clone();
         tokio::task::spawn_blocking(move || {
-            load_verified_sync(&root, &verifier, &disabled, &choices, &reported)
+            load_verified_sync(&root, &verifier, &disabled, &choices, &reported, None)
+        })
+        .await?
+    }
+
+    /// The same, for the packages of one type only (RD-1560-21).
+    ///
+    /// For an adapter loaded on its own, on first use -- the notification destinations, the
+    /// metadata enrichers, the remote-job runners. Each used to verify, validate and compile
+    /// every installed package of every type to keep the few of its own; a package of another
+    /// type is now passed over on its manifest's `plugin_type` before its component is read.
+    /// That unverified field only ever *excludes* a package: one that is kept goes through the
+    /// full `verify_parts` like any other. Roles are decided among the kept packages, which is
+    /// the same decision as long as every version of an id has one type -- an id that changed
+    /// its type between versions would see only its versions of this type.
+    pub(crate) async fn load_verified_of_type(
+        &self,
+        plugin_type: &crate::PluginType,
+    ) -> Result<Vec<(VerifiedPackage, VersionRole)>> {
+        let root = self.root.clone();
+        let verifier = self.verifier.clone();
+        let disabled = self
+            .disabled
+            .read()
+            .map(|set| set.clone())
+            .unwrap_or_default();
+        let choices = self.version_choices();
+        let reported = self.reported.clone();
+        let plugin_type = plugin_type.clone();
+        tokio::task::spawn_blocking(move || {
+            load_verified_sync(
+                &root,
+                &verifier,
+                &disabled,
+                &choices,
+                &reported,
+                Some(&plugin_type),
+            )
         })
         .await?
     }
@@ -224,6 +265,7 @@ impl PluginInstaller {
                 &std::collections::HashSet::new(),
                 &choices,
                 &reported,
+                None,
             )?;
             Ok(packages
                 .iter()
@@ -284,39 +326,23 @@ impl PluginInstaller {
     /// disk, without validating or compiling a single component (RD-120-51).
     ///
     /// For a question a manifest answers on its own -- which providers a `remote-job` plugin
-    /// claims -- `load_verified` is the wrong price: it validates and compiles every installed
-    /// component, of every type, and the remote-job page paid that on its first open after a
-    /// start. The trust decision is the same here: signature, content revocation, manifest
+    /// claims -- `load_verified_with_roles` is the wrong price: it validates and compiles every
+    /// installed component, of every type, and the remote-job page paid that on its first open
+    /// after a start. The trust decision is the same here: signature, content revocation, manifest
     /// and locale validation, the app version, and the user's switch. What is left out is only
     /// what running a component needs, so a package whose component would fail to compile is
     /// still listed; its refusal comes when something actually runs it.
+    ///
+    /// Kept between requests until the installed set or the trust decision changes
+    /// (RD-1560-21, `installed/cache.rs`): the switch is applied here, on every call.
     pub async fn verified_manifests(&self) -> Result<Vec<PluginManifest>> {
         Ok(self
             .verified_contents()
             .await?
-            .into_iter()
-            .map(|package| package.manifest)
-            .filter(|manifest| !self.is_disabled(&manifest.id.to_string()))
+            .iter()
+            .filter(|package| !self.is_disabled(&package.manifest.id.to_string()))
+            .map(|package| package.manifest.clone())
             .collect())
-    }
-
-    /// Installed packages whose signature still covers what is on disk, without compiling them.
-    ///
-    /// The provider rows and the locale bundle are built from this rather than from
-    /// `list_installed`: both hand a manifest's own claims to the running system — request
-    /// domains, cookie scope, secret slots, the strings the interface shows — and a manifest
-    /// edited on disk used to keep contributing all of it while the same package was refused
-    /// the moment its component was loaded. Disabled plugins are still included; switching a
-    /// plugin off is a user decision that each caller applies for itself.
-    async fn verified_contents(&self) -> Result<Vec<VerifiedContents>> {
-        let root = self.root.clone();
-        let verifier = self.verifier.clone();
-        let choices = self.version_choices();
-        let reported = self.reported.clone();
-        tokio::task::spawn_blocking(move || {
-            verified_contents_sync(&root, &verifier, &choices, &reported)
-        })
-        .await?
     }
 
     /// Merged vue-i18n message tree for `language`, across the default version of each plugin.
@@ -324,14 +350,10 @@ impl PluginInstaller {
     /// Falls back to the manifest's own name and description when a plugin ships no
     /// translation for the requested language.
     pub async fn locale_bundle(&self, language: String) -> Result<serde_json::Value> {
-        let root = self.root.clone();
-        let verifier = self.verifier.clone();
-        let choices = self.version_choices();
-        let reported = self.reported.clone();
-        tokio::task::spawn_blocking(move || {
-            locale_bundle_sync(&root, &verifier, &choices, &reported, &language)
-        })
-        .await?
+        if !crate::valid_language(&language) {
+            anyhow::bail!("invalid locale language tag");
+        }
+        locale_bundle_sync(&self.verified_contents().await?, &language)
     }
 }
 

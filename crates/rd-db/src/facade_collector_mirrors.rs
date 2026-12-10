@@ -5,7 +5,7 @@
 use anyhow::Result;
 use rd_core::{CandidateId, MirrorPreference};
 
-use crate::{Database, commands::CollectorCommand, writer};
+use crate::{Database, commands::CollectorMirrorsCommand, writer};
 
 impl Database {
     /// The standing mirror preference, or its defaults when none was ever stored (RD-110-19).
@@ -27,7 +27,7 @@ impl Database {
     /// Stores the standing mirror preference and re-chooses every group under it.
     pub async fn set_mirror_preference(&self, preference: MirrorPreference) -> Result<()> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::SetMirrorPreference { preference, reply }
+            CollectorMirrorsCommand::SetMirrorPreference { preference, reply }
         })
         .await
     }
@@ -37,10 +37,8 @@ impl Database {
     /// `false` means the link belongs to no mirror group, so there was nothing to choose
     /// between.
     pub async fn set_mirror_pin(&self, id: CandidateId, pinned: bool) -> Result<bool> {
-        writer::request(&self.writer, |reply| CollectorCommand::SetMirrorPin {
-            id,
-            pinned,
-            reply,
+        writer::request(&self.writer, |reply| {
+            CollectorMirrorsCommand::SetMirrorPin { id, pinned, reply }
         })
         .await
     }
@@ -51,7 +49,7 @@ impl Database {
     /// recompute at intake, after the online check and on a move between packages.
     pub async fn dissolve_mirror_group(&self, id: CandidateId) -> Result<crate::MirrorDissolve> {
         writer::request(&self.writer, |reply| {
-            CollectorCommand::DissolveMirrorGroup { id, reply }
+            CollectorMirrorsCommand::DissolveMirrorGroup { id, reply }
         })
         .await
     }

@@ -34,6 +34,11 @@ pub struct PluginVerifier {
     /// trust decision, so a withdrawn key is refused whether or not anybody trusted it.
     pub(crate) withdrawn_keys: WithdrawnKeys,
     pub(crate) development_mode: bool,
+    /// Raised by every change to the trust decision above -- a key trusted or revoked, a digest
+    /// or key withdrawn or taken back, a seeding -- and shared with every clone. The installer's
+    /// cache of verified manifests (RD-1560-21) is keyed by it, so the next request after a
+    /// revocation verifies again instead of answering from before it.
+    generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl PluginVerifier {
@@ -45,14 +50,31 @@ impl PluginVerifier {
             revoked: RevokedDigests::new(),
             withdrawn_keys: WithdrawnKeys::default(),
             development_mode,
+            generation: std::sync::Arc::default(),
         }
+    }
+
+    /// How often the trust decision changed in this process; see the field.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Passes `result` through, counting the change once it is made -- after, so a pass that
+    /// read the count before the change is known to be behind it. Raised whether or not the
+    /// call changed anything: a needless second verification is cheap, a missed one is not.
+    fn changed<T>(&self, result: T) -> T {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        result
     }
 
     /// Adds an explicitly trusted Ed25519 public key.
     pub(crate) fn trust_key(&self, key_id: String, key: VerifyingKey) -> Result<()> {
-        self.trusted_keys
-            .trust(key_id, key)
-            .context("trust a plugin signing key")
+        self.changed(
+            self.trusted_keys
+                .trust(key_id, key)
+                .context("trust a plugin signing key"),
+        )
     }
 
     /// Imports one base64-encoded 32-byte Ed25519 verification key.
@@ -62,7 +84,7 @@ impl PluginVerifier {
 
     /// Drops a key so newly installed packages signed with it are refused again.
     pub fn revoke_key(&self, key_id: &str) -> Result<bool> {
-        self.trusted_keys.revoke(key_id)
+        self.changed(self.trusted_keys.revoke(key_id))
     }
 
     /// Withdraws one exact package by its content digest, leaving its signing key trusted.
@@ -79,12 +101,12 @@ impl PluginVerifier {
     /// does. Nothing here persists the list — `set_revoked_package_digests` seeds it from
     /// whatever the caller stored.
     pub fn revoke_package_digest(&self, digest: [u8; 32]) -> Result<bool> {
-        self.revoked.insert(digest)
+        self.changed(self.revoked.insert(digest))
     }
 
     /// Takes a withdrawal back; returns whether the digest was withdrawn at all.
     pub fn unrevoke_package_digest(&self, digest: &[u8; 32]) -> Result<bool> {
-        self.revoked.remove(digest)
+        self.changed(self.revoked.remove(digest))
     }
 
     /// Seeds the withdrawn set from persisted state, replacing whatever is held now.
@@ -97,7 +119,7 @@ impl PluginVerifier {
         &self,
         digests: impl IntoIterator<Item = [u8; 32]>,
     ) -> Result<()> {
-        self.revoked.replace(digests)
+        self.changed(self.revoked.replace(digests))
     }
 
     /// Whether this exact package has been withdrawn.
@@ -122,12 +144,12 @@ impl PluginVerifier {
     /// outright, trust prompt included. Named by fingerprint, so no other key that happens to
     /// carry the same id is touched.
     pub(crate) fn withdraw_key(&self, fingerprint: &str) -> Result<bool> {
-        self.withdrawn_keys.insert(fingerprint)
+        self.changed(self.withdrawn_keys.insert(fingerprint))
     }
 
     /// Seeds the withdrawn keys from persisted state, replacing whatever is held now.
     pub fn set_withdrawn_keys(&self, fingerprints: impl IntoIterator<Item = String>) -> Result<()> {
-        self.withdrawn_keys.replace(fingerprints)
+        self.changed(self.withdrawn_keys.replace(fingerprints))
     }
 
     /// Whether the key with this fingerprint was withdrawn.
@@ -165,6 +187,13 @@ impl PluginVerifier {
         locales: Vec<(String, Vec<u8>)>,
     ) -> Result<VerifiedPackage, VerifyError> {
         let package = self.verify_contents(manifest_bytes, component, signature, locales)?;
+        // Kept although `compile_component` validates as well (RD-1560-21, read in wasmtime
+        // 51.0.1): `Component::from_binary` runs a `wasmparser::Validator` only when it really
+        // compiles (`build_component_artifacts`). A hit in its disk cache is deserialised with
+        // no more than `Parser::is_component` (`CodeBuilder::compile_cached`), and a hit in
+        // `SharedEngine`'s memo never reaches wasmtime at all -- so on every load after the
+        // first this is the only validation the bytes get, and wasmtime documents nothing that
+        // would make it redundant there. Doubled is only the first compile of new bytes.
         validate_component(&package.component)?;
         SandboxEngine::new(package.manifest.limits)?
             .compile_component(&package.component, &package.manifest)

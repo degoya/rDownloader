@@ -118,6 +118,35 @@ fn listed(list: &str) -> Vec<String> {
         .collect()
 }
 
+/// Each listed file with its run: package, target and filter, the rest of its line.
+fn runs(list: &str) -> Vec<(String, String)> {
+    list.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let file = words.next()?.to_owned();
+            Some((file, words.collect::<Vec<_>>().join(" ")))
+        })
+        .collect()
+}
+
+/// What the list names that reads no version and shares no run with a file in `found`. A release's
+/// own file (RD-1560-28: the BASELINES table in migration_forward.rs) reads none itself and is
+/// listed for the run of the file whose tests hold it.
+fn stale(found: &[String], list: &str) -> Vec<String> {
+    let runs = runs(list);
+    let found_runs: Vec<&String> = runs
+        .iter()
+        .filter(|(file, _)| found.contains(file))
+        .map(|(_, run)| run)
+        .collect();
+    runs.iter()
+        .filter(|(file, run)| !found.contains(file) && !found_runs.contains(&run))
+        .map(|(file, _)| file.clone())
+        .collect()
+}
+
 /// What `found` names and `listed` does not.
 fn unlisted(found: &[String], listed: &[String]) -> Vec<String> {
     found
@@ -161,7 +190,7 @@ fn every_test_reading_the_version_is_in_the_release_set() {
          line for each (package, target, nextest filter):\n  {}",
         missing.join("\n  ")
     );
-    let stale = unlisted(&listed, &found);
+    let stale = stale(&found, &list);
     assert!(
         stale.is_empty(),
         "{LIST} names files that no longer read the version in test code (or no longer exist); \
@@ -186,6 +215,13 @@ fn a_new_test_reading_the_version_outside_the_set_is_named() {
     let list = std::fs::read_to_string(workspace_root().join(LIST)).expect("the list");
     let found = vec![file.to_owned()];
     assert_eq!(unlisted(&found, &listed(&list)), found, "named as missing");
+}
+
+#[test]
+fn a_file_listed_for_the_run_of_a_version_reading_file_is_not_stale() {
+    let list = "a.rs  p  test:t  test(/^x::/)\nb.rs  p  test:t  test(/^x::/)\nc.rs  p  test:t  test(/^y::/)\n";
+    let found = vec!["a.rs".to_owned()];
+    assert_eq!(stale(&found, list), vec!["c.rs".to_owned()]);
 }
 
 #[test]

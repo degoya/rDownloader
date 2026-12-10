@@ -134,6 +134,29 @@ pub(crate) async fn list_sessions(
         .collect()
 }
 
+/// The live session with this id under `limits`, or `None` — one row by its primary key, where
+/// asking "is this session still signed in" used to read the whole list (RD-1560-26).
+pub(crate) async fn session_by_id(
+    pool: &SqlitePool,
+    id: SessionId,
+    limits: SessionLimits,
+) -> Result<Option<Session>> {
+    let query = format!(
+        "SELECT id, created_at, last_used_at, expires_at, user_agent, client_ip \
+         FROM sessions WHERE id = ? AND {LIVE}"
+    );
+    let [now, signed_in_after, used_after] = live_bounds(limits);
+    let row = sqlx::query_as::<_, SessionRow>(sqlx::AssertSqlSafe(&*query))
+        .bind(id.to_string())
+        .bind(now)
+        .bind(signed_in_after)
+        .bind(used_after)
+        .fetch_optional(pool)
+        .await
+        .context("read session by id")?;
+    row.map(|row| live_session(row, limits)).transpose()
+}
+
 /// A live row as the inventory shows it: `expires_at` is when it ends under `limits` if it
 /// is not used again, not the expiry fixed at sign-in, which a shorter setting overrides.
 fn live_session(row: SessionRow, limits: SessionLimits) -> Result<Session> {
@@ -256,3 +279,7 @@ impl TryFrom<SessionRow> for Session {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "session_store_tests.rs"]
+mod tests;

@@ -34,7 +34,7 @@ export function scopeHost(input) {
 }
 
 /** The address a share is for, as a URL. A bare host is read as `https://<host>/`. */
-export function scopeUrl(input) {
+function scopeUrl(input) {
   const text = String(input ?? '').trim()
   if (!text) return null
   try {

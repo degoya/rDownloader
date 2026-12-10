@@ -4,12 +4,12 @@
 //! Unlike the XFileSharing hosters this is not a form flow at all — it is three calls to one
 //! AJAX endpoint, which is why the headers below matter as much as the fields.
 
+use plugin_common::address::{NotAnAddress, Parts, join};
 use plugin_common::failure::{diagnosed, free_limit};
 use plugin_common::{
     CaptchaChallenge, Failure, FailureKind, Header, HttpRequest, HttpResponse, PluginHost,
     Resolved, WidgetChallenge, is_html,
 };
-use url::Url;
 
 use super::{coded, invalid_url, send};
 use crate::{messages, page};
@@ -28,7 +28,7 @@ pub(super) async fn resolve<H: PluginHost>(host: &H, file_id: &str) -> Result<Re
     if disposition.is_none() && is_html(&transfer) {
         return Err(no_free_link(&transfer.text()));
     }
-    let final_url = Url::parse(&transfer.final_url).map_err(|error| invalid_url(&error))?;
+    let final_url = Parts::require(&transfer.final_url).map_err(|error| invalid_url(&error))?;
     Ok(Resolved {
         url: transfer.final_url.clone(),
         file_name: disposition
@@ -61,13 +61,11 @@ async fn free_transfer<H: PluginHost>(host: &H, file_id: &str) -> Result<HttpRes
             page::diagnose(&body),
         ));
     };
-    let page_url = Url::parse(&file_page.final_url).map_err(|error| invalid_url(&error))?;
-    let ajax_url = page_url
-        .join(FREE_DOWNLOAD_PATH)
-        .map_err(|error| invalid_url(&error))?
-        .to_string();
+    let page_url = file_page.final_url.trim();
+    Parts::require(page_url).map_err(|error| invalid_url(&error))?;
+    let ajax_url = join(page_url, FREE_DOWNLOAD_PATH).ok_or_else(|| invalid_url(&NotAnAddress))?;
 
-    let stated = start_timer(host, &ajax_url, file_id, page_url.as_str()).await?;
+    let stated = start_timer(host, &ajax_url, file_id, page_url).await?;
     // The countdown comes from the file page, else 60 seconds; a countdown stated
     // by the timer answer itself wins, since it is the more specific signal.
     let wait_seconds = stated
@@ -77,18 +75,18 @@ async fn free_transfer<H: PluginHost>(host: &H, file_id: &str) -> Result<HttpRes
     // Solve first, wait second: the countdown runs server-side either way, and a token minted
     // before the wait would be closer to expiry when the form is finally posted.
     let token = host
-        .solve_captcha(challenge(&site_key, page_url.as_str()))
+        .solve_captcha(challenge(&site_key, page_url))
         .await?
         .token;
     host.wait(clamp_seconds(wait_seconds)).await?;
 
-    let answer = fetch_download(host, &ajax_url, &token, page_url.as_str()).await?;
+    let answer = fetch_download(host, &ajax_url, &token, page_url).await?;
     let Some(link) = page::direct_link(&answer) else {
         return Err(no_free_link(&answer));
     };
-    let parsed = Url::parse(&link).map_err(|error| invalid_url(&error))?;
-    if !parsed.host_str().is_some_and(page::is_provider_host) {
-        let host_name = parsed.host_str().unwrap_or_default().to_owned();
+    let parsed = Parts::require(&link).map_err(|error| invalid_url(&error))?;
+    let host_name = parsed.host_lower();
+    if !page::is_provider_host(&host_name) {
         return Err(Failure::coded(
             FailureKind::Permanent,
             messages::FREE_LINK_HOST_MISMATCH,
@@ -96,7 +94,7 @@ async fn free_transfer<H: PluginHost>(host: &H, file_id: &str) -> Result<HttpRes
         )
         .with_param("host", host_name));
     }
-    range_probe(host, &link, page_url.as_str()).await
+    range_probe(host, &link, page_url).await
 }
 
 /// Step 2: starts the server-side countdown. Returns the wait the answer stated, if any.

@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import type { DownloadSummary } from '@/api/types'
 import { usePostprocessStore } from '@/stores/postprocess'
 import { useTransfersStore } from '@/stores/transfers'
+import { whileVisible } from '@/utils/visiblePoll'
 
 /**
  * The queue's summary under the list and the post-processing queue above it, kept current while
@@ -30,11 +31,11 @@ export function useDownloadsSummary() {
     void postprocess.refresh()
     // The summary follows the SSE-driven store refresh (see the fingerprint watchers);
     // this is only a long safety net for storage figures and missed events.
-    summaryTimer = setInterval(() => void loadSummary(), 120_000)
+    summaryTimer = setInterval(whileVisible(loadSummary), 120_000)
     // Safety net for the pipeline queue (missed events, pending → running transitions). Kept
     // deliberately slow: `postprocess.progress` events and the fingerprint watcher below already
     // drive this, and a 3s poll competed with real traffic for the browser's connection budget.
-    postprocessTimer = setInterval(() => { if (postprocess.active) void postprocess.refresh() }, 15_000)
+    postprocessTimer = setInterval(whileVisible(() => { if (postprocess.active) void postprocess.refresh() }), 15_000)
   })
   onUnmounted(() => {
     if (summaryTimer) clearInterval(summaryTimer)

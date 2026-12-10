@@ -62,7 +62,7 @@ pub fn require_match(headers: &HeaderMap, stored: &SettingsResponse) -> Result<(
 /// anybody remembering to add it here, and so nothing in this function ever has to hold a
 /// value long enough to log it by accident.
 #[must_use]
-pub fn changed_fields(before: &SettingsResponse, after: &SettingsResponse) -> Vec<String> {
+pub fn changed_settings(before: &SettingsResponse, after: &SettingsResponse) -> Vec<String> {
     let (Ok(serde_json::Value::Object(before)), Ok(serde_json::Value::Object(after))) =
         (serde_json::to_value(before), serde_json::to_value(after))
     else {
@@ -93,7 +93,7 @@ pub fn changed_fields(before: &SettingsResponse, after: &SettingsResponse) -> Ve
 pub fn announce(database: &Database, before: Option<&SettingsResponse>, after: &SettingsResponse) {
     let fields = match before {
         Some(before) => {
-            let fields = changed_fields(before, after);
+            let fields = changed_settings(before, after);
             if fields.is_empty() {
                 return;
             }
@@ -111,7 +111,7 @@ pub fn announce(database: &Database, before: Option<&SettingsResponse>, after: &
 mod tests {
     use axum::http::{HeaderMap, header};
 
-    use super::{changed_fields, require_match, settings_etag};
+    use super::{changed_settings, require_match, settings_etag};
     use crate::dto::SettingsResponse;
 
     fn document(max_retries: u32) -> SettingsResponse {
@@ -161,16 +161,16 @@ mod tests {
 
     #[test]
     fn the_changed_fields_are_names_and_a_value_taken_away_counts() {
-        assert!(changed_fields(&document(4), &document(4)).is_empty());
+        assert!(changed_settings(&document(4), &document(4)).is_empty());
         let mut templated = document(5);
         templated.media_output_template = Some("%(title)s".to_owned());
         assert_eq!(
-            changed_fields(&document(4), &templated),
+            changed_settings(&document(4), &templated),
             ["max_retries", "media_output_template"]
         );
         // `skip_serializing_if` leaves the cleared template out of the document altogether.
         assert_eq!(
-            changed_fields(&templated, &document(5)),
+            changed_settings(&templated, &document(5)),
             ["media_output_template"]
         );
     }

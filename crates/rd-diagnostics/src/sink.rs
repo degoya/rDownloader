@@ -17,13 +17,13 @@ use rd_core::{
     Timestamp,
 };
 use rd_db::{Database, NewLogRecord, PruneReport};
-use tokio::{sync::oneshot, task::JoinHandle};
+use tokio::{sync::oneshot, task::JoinHandle, time::Instant};
 
 use crate::capture::LogStream;
 
 /// Records per writer command.
 pub(crate) const FLUSH_BATCH: usize = 200;
-/// How long a record waits in the buffer at most.
+/// How long a record waits in the buffer at most; an empty buffer waits for nothing.
 pub const FLUSH_INTERVAL: Duration = Duration::from_millis(250);
 /// How often the sweep runs regardless of traffic.
 pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
@@ -66,9 +66,10 @@ impl LogSink {
 async fn run(mut stream: LogStream, database: Database, mut stop: oneshot::Receiver<()>) {
     let mut buffer: Vec<NewLogRecord> = Vec::with_capacity(FLUSH_BATCH);
     let mut since_sweep = 0u64;
-    let mut flush_tick = tokio::time::interval(FLUSH_INTERVAL);
+    // Armed by the first record into an empty buffer and cleared by the flush (RD-1560-23): a
+    // four-times-a-second tick woke the task all day to find nothing to write.
+    let mut flush_at: Option<Instant> = None;
     let mut sweep_tick = tokio::time::interval(SWEEP_INTERVAL);
-    flush_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     sweep_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // A `LogSink` dropped without `finish` closes the stop channel; the sink then keeps
     // running until the senders are gone, as it did before there was a way to stop it.
@@ -86,8 +87,12 @@ async fn run(mut stream: LogStream, database: Database, mut stop: oneshot::Recei
             received = stream.receiver.recv() => match received {
                 Some(record) => {
                     buffer.push(record);
+                    if flush_at.is_none() {
+                        flush_at = Some(Instant::now() + FLUSH_INTERVAL);
+                    }
                     if buffer.len() >= FLUSH_BATCH {
                         since_sweep += flush(&database, &mut buffer).await;
+                        flush_at = None;
                     }
                 }
                 None => {
@@ -95,8 +100,12 @@ async fn run(mut stream: LogStream, database: Database, mut stop: oneshot::Recei
                     return;
                 }
             },
-            _ = flush_tick.tick() => {
+            // Without a deadline the branch is off; the sleep it builds is never polled.
+            () = tokio::time::sleep_until(flush_at.unwrap_or_else(Instant::now)),
+                if flush_at.is_some() =>
+            {
                 since_sweep += flush(&database, &mut buffer).await;
+                flush_at = None;
             }
             _ = sweep_tick.tick() => {
                 sweep(&database).await;

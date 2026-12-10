@@ -5,6 +5,472 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-10
+
+### Changed
+
+- **A small body limit by default, the large one only where a file arrives (RD-1560-09).** Every
+  route reads at most 2 MiB (`DEFAULT_BODY_LIMIT_BYTES`); the 65 MiB stay on the upload routes,
+  each carrying `container_upload::upload_limit()`: the four imports, a remote job's container,
+  `capture/file`, `capture/nzb`, plugin install and preview, restore chunks, the seven document
+  imports, SABnzbd's `/api` and qBittorrent's `torrents/add`. The cookie-set routes (account form,
+  browser-session delivery) take 8 MiB + 64 KiB and `capture/batches` its computed ~14 MiB. `request.body_too_large` names the
+  route's own limit (`max_mib`, `max_bytes`). Package name and archive password go through one
+  helper in `input_checks` when a package is created (`POST /downloads`, `POST
+  /collector/batches`, `add_downloads`, `collect_links`) as when it is renamed; a pasted text
+  carries at most 10,000 links (`collector.too_many_links`); `collector/candidates/check` and
+  `check_links` take at most 500 named ids, and the web client sends a larger selection in
+  batches. Tests: `intake::input_limits`, `sources::compat_upload_limits`.
+
+- **The release's migration baselines cost no second GitHub run (RD-1560-28).** The two lines
+  `scripts/migration-baselines.sh` writes (`migration_forward.rs`, `migration_forward/baselines.rs`)
+  no longer make the candidate's tree differ from the integration's greens: `rd_tree_same_but_versions`
+  accepts them beside a version bump when only the baseline rows changed (`RD_CI_RELEASE_OWN_FILES`).
+  Their tests run locally on Linux in the chain's `test` step; `migration_forward.rs` joins
+  `scripts/lib/version-tests.list` (owner, 2026-12-09). For 1.55.0 the two lines made `public-ci`
+  68 of the chain's 73 minutes.
+
+- **`rd-api-core` keeps only what several areas need (RD-1560-34).** Four modules with one user
+  moved to it: `torrent_candidate` to `rd-api-queue`, `capture_sanitize` to `rd-api-intake`,
+  `trace_context` and `stream_standing` to `rd-api`; `links_limit` (`collector_intake`) and
+  `STREAM_RECHECK` (`app_state/parts.rs`) stay in the core. The core is 942 lines smaller.
+
+- **Opening a session and reading a credential happen in one place each (RD-1560-26).**
+  `AuthService::open_session` takes the request headers and returns the session id with its
+  `Set-Cookie` value; the password, passkey, identity-provider and password-change doors no
+  longer build the cookie themselves. `auth::identify` is the one credential reading of the
+  policy middleware and the event streams' re-check (`Credential::scopes`); a bearer is asked of
+  the token store first, so a token request reads once instead of twice. Handlers take the
+  session id from `AuditContext::session_id` instead of reading the session again; re-scoping,
+  limiting and revoking a token read its one row (`Database::capture_token`) instead of the
+  whole list. One `rd_authn::totp::base32_decode`, one `auth::require_capture_scope` (the scope
+  is the layer's state) and one `step_up::note_refusal` replace their copies. No change in
+  behaviour.
+
+- **Installed plugins are verified once, not on every request (RD-1560-21).** `PluginInstaller`
+  keeps the verified manifests and locales (`installed/cache.rs`) for `verified_manifests`, the
+  provider rows and the locale bundle, keyed by the installer's generation (install, removal,
+  switch, version choice), the verifier's (every key and digest trust change) and a `stat` stamp of
+  the plugin folder; parallel requests wait for one pass. The lazily built notifier, enricher and
+  remote-job adapters load only their own type (`PluginTypeRegistry::load_of_type`): other packages
+  are passed over on their manifest's `plugin_type` before their component is read. The
+  `validate_component` before the compile stays: wasmtime 51 validates only on a real compile,
+  not on a cache hit. Tests: `installed::cache::tests`,
+  `remote_job_service::provider_tests::a_second_request_opens_no_component`.
+
+- **One JavaScript engine: Click'n'Load's `jk` runs on QuickJS (RD-1560-38).** `rd-cnl` evaluates
+  `jk` with `rquickjs`, the engine MCP Code Mode already links; `boa_engine` and the 34 crates
+  only it pulled leave `Cargo.lock` (1078 packages, now 1043). An interrupt handler the script cannot catch ends it after
+  20 000 ticks (Boa's loop budget, doubled) or at its 250 ms deadline, beside an 8 MiB heap and a
+  256 KiB stack limit; the language stays the standard built-ins without a host, two evaluations
+  at a time on threads of their own. The capture agent now links QuickJS's C.
+
+- **CI's Windows leg sheds clippy, the smoke tests and an old-release scan; the crash matrix
+  builds once (RD-1560-29).** Clippy and the platform smoke tests with the Defender scan of their
+  build moved into `ci-platform.yml` (job `platform`, one call per image) beside `rust`'s tests,
+  which build with four jobs on Windows; the report-only Defender scan of v1.38.0/v1.39.1/v1.40.0
+  is gone. `rd_crash_matrix_runs` prints one nextest run with every listed crate's `failpoints`
+  (the union is sound: each forwards to rd-core's, an unarmed point is inert), built only for the
+  libraries and the integration binaries that can hold a crash test
+  (`rd_crash_matrix_binaries`) — three builds before, for 65 tests. Tests:
+  `scripts/tests/crash-matrix.sh`.
+
+- **oxlint lints the browser extension (RD-1560-37).** `scripts/build-extension.sh` (and
+  `--test-only`) runs oxlint's default rules over `extension/src` with `--deny-warnings` before
+  the tests, from `web/`'s dev dependencies; `extension/.oxlintrc.json` keeps the one exception
+  (`no-unused-vars` in `src/cnl/jdcheck.js`). The 16 `export`s no other file used are private
+  now. Tests: `scripts/tests/build-extension.sh`.
+
+- **The compatibility adapters and the queue read single rows instead of whole tables
+  (RD-1560-22).** aria2's `/jsonrpc` reads the queue once per HTTP request, on the first call that
+  needs it, and again only after a call that changed it (`aria2::snapshot::Session`); packages are
+  read for the tasks an answer shows, one row each for up to eight. A request carries at most 100
+  calls, a batch's and a multicall's counted one by one; more are refused with an error object
+  (`-32600`) before any runs. The export of every package reads packages and downloads once and
+  groups them, so its queries no longer grow with the package count; `package_ids` and
+  `download_ids` take at most 500 each (`request.bulk_range`). SABnzbd's pause, resume and delete
+  of one job and its history delete, qBittorrent's actions on named hashes (`torrents::views`),
+  `POST /downloads/extract` and aria2's `pause`/`remove`/`removeDownloadResult` read the named
+  rows; `POST /downloads/reresolve` refuses more than 500 ids and package ids before it reads.
+  Tests: `sources::compat_aria2`, `sources::compat_sabnzbd`, `queue::export_reads`, counting each
+  request's statements from sqlx's trace events (`common::statements_of`).
+
+- **A smaller web entry, and nothing asked in a hidden tab (RD-1560-24).** English is a chunk like
+  every language, fetched before the first paint only where it is the language or the language is
+  unfinished, after it otherwise as the fallback for missing and plugin texts; the modules the
+  entry needs at start are two chunks instead of 59 preloads (entry plus preloads 454,620 →
+  297,704 B gzip). The eight service polls ask nothing in a hidden tab (`whileVisible`), the
+  torrent kill-switch warning asks only while the queue holds a torrent, and the LinkGrabber lists
+  are shallow and read on events at most every 5 s in a hidden tab or off the LinkGrabber. Tests:
+  `collectorSpacing`, `visiblePoll`, `TorrentKillSwitchAlert`, `englishFallback`.
+
+- **The dispatch pass reads less (RD-1560-20).** With every counted place taken it reads only the
+  startable rows of the kinds that run beside the limit (live recordings, a pooled kind already
+  running) and nothing when there is none; the packages are the startable rows' gates in one
+  narrow read with their category's window (`rd_db::dispatch_reads`), no longer every package and
+  every category. The rate sampling, the download window and the storage release read one query
+  each however many files and packages (were one per file or per package). Migration `0153`
+  indexes `downloads(state, kind)`. A pass with every place taken leaves the host and account
+  waits as the last full pass found them. Tests: `rd-scheduler` `dispatch_reads_tests`, `rd-db`
+  `tests::dispatch_reads`.
+
+- **The collector writer matches every command group exhaustively (RD-1560-31).**
+  `CollectorCommand` wraps six group enums, one per handler in `writer/collector.rs`; the six
+  `unreachable!` arms are gone, so a command without its arm no longer compiles.
+
+- **Fewer passes over files and articles (RD-1560-25).** The verified move across devices hashes
+  the original while it copies, in one blocking task with a 1 MiB buffer, and reads the synced
+  copy back once: two reads instead of three. A managed tool download streams into
+  `.download` in its staging directory and is unpacked from there instead of from memory
+  (`tests/tool_download_memory.rs`, 200 MiB). The NNTP body reader reuses one line buffer, keeps
+  one deadline per article and sizes the body from the connection's last one; the yEnc decoder
+  pre-sizes its output and decodes the runs between escapes at once.
+
+- **Twenty resolvers read addresses without `url` and IDNA (RD-1560-27).** alldebrid, ddownload,
+  debridlink, filejoker, hitfile, katfile, keep2share, krakenfiles, linksnappy, mediafire,
+  nitroflare, offcloud, onefichier, pixeldrain, premiumize, rapidgator, realdebrid, torbox,
+  turbobit and xfs-generic, with `xfs-common` and `turbobit-common`, read through
+  `plugin_common::address::Parts` (new: `http`, `require`, `site`, `host_within`, `last_segment`,
+  `join`, `query_pairs`) and write forms through `encode::form`; `url` stays only on the native
+  target `native_resolver!` needs, so `cargo tree --target wasm32-unknown-unknown` lists no `url`,
+  `idna` or `form_urlencoded` for any of them. Stricter: a link with credentials, a `\` or a dot
+  segment is no resolver's any more (a test per plugin, `foreign::mapped`); a download address
+  from an API is checked by `failure::download_address` and passed on as sent. One JSON escaper
+  (`json::escape`), one base64url (`encode::base64_url`, for PKCE and `onedrive-common`), one
+  `truncate` for the notifiers (`plugin_guest_notifier::text`), and `own_hosters` for rapidgator,
+  keep2share and onefichier. The 20 and the 50 plugins linking `plugin-common` raised their
+  versions.
+
+- **An idle service starts no process and reads nothing it does not need (RD-1560-23).** The
+  power supervision asks for the battery and metered state only while `pause_on_battery` or
+  `pause_on_metered` is on, at most every 30 s (`rd_power::STATE_REFRESH`); with both off — the
+  default — no `nmcli` or `pmset` starts (some 17 000 a day before), and its helpers start as
+  `rd_files::ProcessTree`. The power supervisor, the subscription poller and the OTLP exporter read
+  the settings document at their start and on `settings.changed` (`rd_db::settings_watch`); the
+  log sink and the exporter arm their batch timer only with something in the buffer. The exporter
+  task is `rd_diagnostics::otlp::exporter`. The capture agent with a tray reads its settings from
+  `GET /api/v1/capture/summary`, which now carries `agent_settings` and the update exchange of the
+  settings poll: 24 instead of 36 requests a minute while idle; `GET /api/v1/capture/agent-settings`
+  stays. Tests: `rd-power` `completion::the_platform_context_is_asked_for_only_when_a_setting_reads_it`,
+  `rd-diagnostics` `otlp::an_idle_exporter_with_the_export_off_reads_no_settings`, `rd-api`
+  `queue::capture_agent_settings::the_summary_carries_the_agent_settings_and_the_update_exchange`,
+  `rd-capture` `agent_settings::tests::with_the_summary_reading_the_follower_asks_the_service_nothing`.
+
+- **Dead code removed (RD-1560-33).** `ReplayBlockReason` keeps the six reasons the service sets;
+  `method_unsupported`, `streamed_body`, `body_missing`, `origin_not_approved`, `consent_revoked`,
+  `contract_downgrade` and `post_resume_unsupported` were never produced and leave the OpenAPI
+  enum (`scripts/compat-breaks.toml`). Test-only helpers are built for tests only: `Date::from_ymd`,
+  `Timestamp::{from_unix_millis, unix_nanos, subsec_millis}`, `agent_executable` and
+  `PluginInstaller::load_verified` under `cfg(test)`, `rd_update::MemoryFetcher` (new feature
+  `test-support`) and `log_filter::Controller::with_layer` under `test-support`. Gone without a
+  caller: `TransferBackends::load`, `FolderCrawlers::load`, `StreamTransformProviders::load`
+  (the registry's `from_registry` stays), `rd_api::serve` (startup uses `serve_on`) and the
+  unreachable empty-signature check in `sign_document`. Web: `CandidateHandedOver`,
+  `CandidateStayed`, `NotificationPlaceholder`, `NotificationEventPlaceholders` and
+  `RestartReason` come from the generated schema; `web/src/api/` exports no name nothing imports.
+
+- **Test fixtures once (RD-1560-35).** The fixtures copied word for word across test files have
+  one place each: `rd-scheduler/tests/common/mod.rs` (`start`, `silent_listener`, `listener_file`,
+  `ftp_file`, `row`, `state`, `until_started`, `fallback`, `daily_limit`, `transient`, also for the
+  crate's unit tests), the `rd-db` `database` binary's `fixtures` (`open`, `account`,
+  `vault_entries`), `rd_testkit::{crate_sources, url, hex}`, and for the plugins' native suites
+  `rd_plugin_api::test_support` (`json_response`, `html_response`, `file_response`,
+  `status_response`, `account_request`, `guest_request`, `account_client`, `guest_client`,
+  `revised_client`, `query_value`, `header_of`, `body_of`). Test-only: no component changes, no
+  plugin version raised; the test counts of the touched crates are unchanged.
+
+- **Helpers written several times live in one place (RD-1560-32).** `rd-files` holds
+  `relative_path`/`plain_name` (torrent engine, qBittorrent adapter, queue payload; the stricter
+  refusal for all three, so a torrent component like `a/.` no longer passes), `same_content`
+  (torrent move, sort, collision rule; an unreadable file is now an error in the sort too, reported
+  with its other per-file errors, where it used to count as "different"),
+  `StorageRoot::download_destination` (FTP, SFTP, object storage, plugin transfer, Usenet, the
+  queue) and `wait_for_shutdown_signal`, which the capture agent now shares with the service, with
+  the Windows console-close and shutdown events. The agent writes its files through
+  `rd_files::durable::write_atomically` (`<name>.tmp`, with the Windows wait); the URL name and the
+  foreign-address check decode with `percent-encoding`; `rd-http`'s cookie expiry reads rows with
+  `rd-core`'s cookie file reader; `parse_moment` (`input_checks`) and `changed_fields` (`audit`)
+  are in `rd-api-core`, and the settings document's JSON comparison is `changed_settings`.
+
+- **One shell for the settings pages, one edit path for the profile cards, one newest-answer
+  counter (RD-1560-36).** `components/settings/SettingsPage.vue` draws every settings page's
+  header and, for the 18 with sub-tabs, the one `UTabs` block, the tabs passed through as slots
+  (`#actions`, `#intro`, `#notices` beside them); *Post-processing*, *Services* and *Site rules*
+  now keep the 24 px between header and content every other page has. The auth profile, object
+  storage and remote login cards edit through `useEditableList` (15 users), the auth and object
+  storage lists being the shared store copy. `useLatestTicket` in `useLatestFetch.ts` is the one
+  counter for "only the newest answer lands"; the LinkGrabber store, both name previews, the
+  regex tester, the queue lookup, the palette's search and the subscription hit lists use it, and
+  only `stores/transfers.ts` keeps its own. Tests: `SettingsPage.test.ts`,
+  `useLatestFetch.test.ts`, `useObjectStorageProfiles.test.ts`.
+
+- **The release candidate's `smoke` waits for the Linux leg alone, and ci.yml gets its runners
+  first (RD-1560-30).** `release-binaries.yml` builds Linux x86_64 in its own job
+  `binaries-linux` (the same steps, a YAML anchor) and the other four in the matrix `binaries`;
+  `smoke` moved there behind `binaries-linux` (input `smoke`, which `release-candidate.yml`
+  sets), so it no longer starts behind the macOS legs (+45 min in 1.55.0). `public-ci.sh
+  --release-workflows` and the chain's `public-ci` step dispatch the release workflows only once
+  ci.yml's `rust (<image>)` jobs are on their runners, or after `RD_PUBLIC_CI_HEAD_START` seconds
+  (600; `rd_public_ci_head_start`): `rust (windows-2025)` started at +11 min behind them.
+  `release-candidate.yml` takes a trial input `codegen-units` (owner, 2026-12-09: tried, not
+  adopted); a trial run is named so and `scripts/release-candidate-run.sh` never hands it to
+  `release.yml`. Tests: `scripts/tests/public-ci.sh`, `scripts/tests/release-candidate-run.sh`.
+
+- **Hosts written once; the SDK workflows install `rd-pack` (RD-1560-39).** A
+  `[capabilities.net_http]` without `domains` asks `plugin package` to write `domains` and a
+  missing `download_domains` from `match_domains` (each host and `*.<host>`, below the lines that
+  ask for them), so the signed manifest stays complete (`manifest/derived_domains.rs`, mirrored
+  by `completed_manifest` in `scripts/lib/plugin-drift.sh`). `xfs-generic` lists its 206 hosts
+  once, one a line, beside `HOSTERS`, which a test holds equal in order; its packaged manifest is
+  byte-identical to the one before. `rd-pack-linux-x86_64.tar.gz` is a release file
+  (`release-plugins.yml`), and `sdk/ci/plugin.yml` and `repository.yml` install it instead of the
+  service archive. katfile, nitroflare and filejoker keep their lists: their `match_domains` name
+  `www.` hosts the grants do not. The SDK templates take the corrections their plugins carry: a
+  `Retry-After` of `0` or a date is no wait (oauth), a crawled folder name loses control
+  characters and stays at 120 characters, JSON strings decode `\uXXXX` and surrogate pairs
+  (oauth, crawler, remote-job, stream-transform), a magnet is read in any case (remote-job).
+
+- **Plugin test helpers once (RD-1560-44).** `url` (seven copies) and `value` (two) are
+  `plugin_common::fixtures`, behind `test-support`; TurboBit's and HitFile's `json` answer through
+  `rd_plugin_api::test_support::json_response`. The three-line pairs in putio, seedr, torbox,
+  offcloud and mega stay: a shared place would cost more lines than it saves (the count is in the
+  job). Test-only: no component changes, no plugin version raised; test counts unchanged.
+
+- **A plugin's guest-only dependencies are wasm32-only (RD-1560-46).** Cargo's
+  `unused_dependencies` lint named 60 dependencies in 59 plugins on every host build: the
+  `plugin-guest*` crates, `wit-bindgen` and, in torbox-auth, `plugin-common`, which only the
+  wasm32-gated `guest` module uses. They now stand under
+  `[target.'cfg(target_arch = "wasm32")'.dependencies]` (torbox-auth keeps `plugin-common` as a
+  dev-dependency for its test). The wasm32 dependency graph and `Cargo.lock` are unchanged.
+
+- **SDK templates take `wit-bindgen` only for wasm32 (RD-1560-47).** Every template gates its
+  `guest` module on `target_arch = "wasm32"`, yet declared `wit-bindgen` for every platform, so
+  `cargo test` in a fresh scaffold opened with Cargo's `unused_dependencies` warning. All 13
+  templates now name it under `[target.'cfg(target_arch = "wasm32")'.dependencies]`, same version.
+
+- **Dependencies current before 1.56.0.** `cargo update`: `rmcp` 3.13.0, `webauthn-rs` 0.6.3 (with
+  its `-core`, `-proto`, `-attestation-ca` and `webauthn-authenticator-rs`), `hyper-util` 0.1.22,
+  `icu_*` 2.4.0, `hybrid-array` 0.4.16, `ml-dsa` 0.1.3, `siphasher` 1.0.5 and `cpufeatures` 0.3.2
+  — the full update, which re-points no `windows-sys` or `getrandom` edge. The container's `node`
+  base image moves to its current digest (Node 26.15.0); the Rust and Debian images, the Rust
+  toolchain and the Python tools were already current; `cargo deny` and `scripts/advisories.sh`
+  clean. No plugin component changed (`--list-unbumped` empty), so no plugin version rises.
+  TypeScript 7 stays with RD-1440-01. The migration baselines move to 1.55.0 and 1.56.0.
+
+- **Plugin versions.** The versions this release raises: `box-oauth`, `google-drive-crawler`,
+  `google-drive-oauth` and `metadata-enricher` 0.1.21; `directory-index-crawler`, `dropbox-oauth`,
+  `offcloud-cloud`, `onedrive-oauth`, `pcloud-crawler`, `pcloud-oauth`, `peeplink-crawler`,
+  `pixeldrain-crawler`, `premiumize-crawler`, `putio-oauth` and `torbox-auth` 0.1.22; `box-crawler`,
+  `dropbox-crawler`, `mediafire-crawler`, `nextcloud-crawler`, `onedrive-crawler` and `seedr-jobs`
+  0.1.23; `box`, `mediafire`, `mega`, `mega-auth` and `pcloud` 0.1.24; `hitfile`, `mega-crawler`,
+  `offcloud`, `putio`, `putio-transfers`, `seedr`, `torbox` and `turbobit` 0.1.25; `dropbox`,
+  `google-drive`, `krakenfiles`, `onedrive` and `pixeldrain` 0.1.26; `xfs-generic` 0.1.28;
+  `emby-notifier` 0.2.9; `plex-notifier` 0.2.10; `jellyfin-notifier` 0.2.11; `example-oauth` 0.2.14;
+  `realdebrid-auth` 0.2.19; `realdebrid-torrents` 0.2.21; `premiumize-transfers`, `realdebrid` and
+  `torbox-jobs` 0.2.22; `debridlink`, `keep2share`, `linksnappy` and `rapidgator` 0.7.26;
+  `alldebrid` and `nitroflare` 0.7.27; `onefichier` and `premiumize` 0.7.29; `filejoker` 0.7.30;
+  `alldebrid-auth` and `discord-notifier` 0.9.20; `telegram-notifier` 0.9.21; `debridlink-auth`,
+  `premiumize-auth` and `webdav-storage` 0.9.22; `md5-postprocess` 0.9.23; `sha256-postprocess`
+  0.9.24; `katfile` 0.9.31; `ntfy-notifier` 0.10.14; `metalink-intake` 0.10.19; `ddownload` 0.10.35.
+
+### Fixed
+
+- **Signing out of Windows ends the capture agent's tray build in order (RD-1560-41).** tao hands
+  `WM_ENDSESSION` to the loop as `Event::LoopDestroyed` and exits right after it; the tray now
+  cancels the agent there as "Quit" does and waits for the run, at most `QUIT_GRACE` (3 s), so
+  game mode lifts its hold instead of leaving the queue paused at the service for 15 minutes. The
+  wait is `rd-capture`'s `session_end`, tested on every host; the end of the tray moved to
+  `tray_end.rs`. Tests: `session_end::tests::*`,
+  `game_mode::tests::the_session_end_lifts_the_game_mode_hold`.
+
+- **An unreadable `master.key` no longer mints a new vault master key (RD-1560-01).** Only a
+  missing file counts as "no key"; any other read error of the fallback file (permission denied,
+  I/O) ends the start with `MasterKeyUnreadable` (code `secret.master_key_unreadable`, naming the
+  path), before a key is minted, stored in the OS keyring or written. Before, a key minted there
+  won from then on and left every stored credential undecryptable. `rdownloader doctor` reports
+  the same error instead of counting every entry unreadable.
+
+- **An API token's call limit and expiry have the same ceiling as its areas (RD-1560-02).** A
+  token caller holding `api:secrets` lifted its own limit through `PUT /api-tokens/{id}/limits`
+  and minted an unlimited successor that never expires. A token now tightens a limit but never
+  raises or lifts one, its own or another's (`403 api.token_limit_needs_session`), and a token it
+  mints has at most its call limit and expires no later (`403 api.token_rate_exceeds_grant`,
+  `api.token_expiry_exceeds_grant`); a session is not limited. No MCP tool reaches the token
+  routes (owner's decision), so none changes. Tests in `access::token_limits`, `api_tokens::tests`.
+
+- **Every change to who may get in is in the audit log (RD-1560-16).** Pairing and taking back a
+  capture agent's token write `token_created` and `token_revoked`, ending one session or every
+  other one writes the new action `session_revoked` (`scope`, `count`), and a refused passkey
+  sign-in writes `login_failed` with the stage `passkey`. The identity provider's callback goes
+  through the sign-in limiter's `gate` -- lockout, slow-down and in-flight count -- instead of
+  asking the limiter directly; `throttle_check` is private to the auth service now. One test per
+  case in `access::capture_agents`, `access::sessions` and `access::passkeys`.
+
+- **A transfer plugin's file has no old tail and no gap (RD-1560-03).** A restart a backend cannot
+  resume empties the staging file first; the sink refuses a write past the committed length or
+  the probed total (`plugin.sink_write_out_of_range`), and a later progress report no longer moves
+  a probed total; before promoting, the runner compares the length on disk with the accepted
+  length and the probed size, and drops a longer file (`plugin.transfer_length_mismatch`).
+
+- **The plugin host bounds guest values and verifies signatures strictly (RD-1560-10).** A
+  plugin's failure message is cut to 2 KiB, a file name to 1 KiB; a resolved download carries at
+  most 64 headers of 8 KiB (`plugin.headers_too_large`), a link check at most one result per
+  requested link (`plugin.check_results_too_many`, matched through a set), a transfer checkpoint
+  at most 64 KiB (`plugin.checkpoint_too_large`). Every Ed25519 signature goes through
+  `verify_strict`, and a small-order public key is refused when decoded or trusted: with the
+  identity point as `public_key`, `ed25519-dalek` 3.0's plain check accepted one fixed signature
+  for any package.
+
+- **A silent server no longer holds a download for good; a labelled `.gz` arrives as stored
+  (RD-1560-04).** The HTTP engine gives a server 120 s (`STALL_TIMEOUT`) for its answer and for
+  every next piece of the body, then ends the chunk with the transient `download.network_failed`
+  (what arrived is checkpointed first) and the queue retries; waiting for the answer now also
+  ends at a pause, as the body already did — the scheduler only cancels its token and never
+  aborts a worker. `ClientPool::get_or_create_transfer` builds transfer clients with `no_gzip()`:
+  reqwest 0.13 decoded any answer labelled `Content-Encoding: gzip`, so a range of a stored
+  archive was decoded and written at the archive's offsets. Plugin clients
+  (`get_or_create`) still decode.
+
+- **A stop ends the programs a tool started, too (RD-1560-05).** yt-dlp's and streamlink's
+  ffmpeg and the children of a user script kept running after a stop or a time limit, because
+  only the tool itself was killed. Every followed program now starts as an
+  `rd_files::ProcessTree` — its own process group on Unix, an `rd_win32::KillJob` job object on
+  Windows — and a stop, a time limit or a drop ends the whole tree. The six post-processing spawn
+  sites (scripts, ffmpeg's remux, rclone's upload and file store, the RAR tools) run through
+  `rd_tools::run_captured` or the tree instead of wiring the child themselves, and no
+  `Command::output` without a limit is left there or in `run_to_output` (64 MiB on stdout, the
+  last 64 KiB of stderr). A pipe held by a process left behind delays a run's end by at most
+  500 ms (`PIPE_GRACE`).
+
+- RD-1560-06: The storage capacity supervision no longer holds the queue on a free-space probe that never answers (a hung network share): the probe runs under a one-second deadline, a late one counts as not probeable and its path is not probed again until the blocking call returns, and the supervise loop skips missed ticks instead of catching up in a burst. A storage root is released only after the downloads its block held back were read and requeued; a failed read keeps it blocked for the next round instead of persisting the release and leaving the rows `Blocked`. The failed-attempt and mirror-promotion paths log a failed read instead of dropping it.
+
+- **The service binds its port before anything runs (RD-1560-07).** `rdownloader serve` binds the
+  listener right after reading the settings, before the plugins, the queue and the local control
+  file; a port another program holds ends the start with `listen on <address>; is another program
+  using this port?` before a transfer could begin. An error of the HTTP surface after the start
+  now cancels the stop token, so the loops on it stop and the 60-second stop deadline is armed.
+  Test: `crates/rdownloader/tests/serve_start.rs`, `serve::tests`.
+
+- **The service's background loops are watched and end with the stop (RD-1560-08).**
+  `rd_api_core::background`: `supervised` logs a task's panic with its name
+  (`background_task.panicked`) and its end; `periodic`, `Ticks` and `pause` are the one way the 17
+  periodic loops of the HTTP crates wait, each on a shutdown token, so none starts a round once
+  the stop began — the nine that had none (clean-up, statistics, automatic install and restart,
+  backup schedule, plugin repositories, reconnect watcher, update check, automatic removal) take
+  `state.runtime.shutdown`. The event loops and the trace export run supervised too. A panic hook
+  in `rdownloader serve` and `rdownloader-capture` puts every panic into the log
+  (`process.panicked`). The repo lint `background_loops` refuses `tokio::time::interval` and
+  sleeping loops in `crates/rd-api*/src` outside the helper.
+
+- **qBittorrent `torrents/add` holds a magnet paused and never queues twice (RD-1560-14).**
+  `paused` and `stopped` reach a magnet's row as they reach a file's; every link is checked
+  before the first file is queued, so a refused link queues nothing; one `resolve_category` in
+  `rd-api-compat` serves both adapters, and an unreadable category list is refused by both.
+  Tests in `sources::compat_arr_live`.
+
+- **Two guards fail closed (RD-1560-40).** `.claude/hooks/guard-migration.sh` without `jq` refuses
+  an edit under a migrations directory, or of a path it cannot read, naming `jq` (it let every edit
+  through); `integrate.sh`'s duplicate check over a tree without `crates/rd-db/migrations` or
+  `plugins/` is an error, no longer "no duplicates".
+
+- **Plugins: hoster-page windows end on a character boundary, waits saturate (RD-1560-13).**
+  `xfs-common`'s countdown and "You have to wait" windows and `onefichier`'s "you must wait"
+  window are cut with `plugin_common::html::clamp`, so a multi-byte character on the edge no
+  longer traps the component; the XFS unit sum and 1fichier's minute wait saturate, and both
+  `parse_expiry_unix` (`xfs-common`, `turbobit-common`) refuse a year outside 1..=9999 before the
+  day arithmetic. Unused `serde` (katfile, ddownload) leaves the manifests; `url` stays in pcloud,
+  onedrive, dropbox and google-drive as a native-only dependency, since their
+  `native_resolver!` names `::url::Url`, and is marked for `cargo machete`. Plugin versions: ddownload 0.10.34, dropbox 0.1.25, filejoker
+  0.7.29, google-drive 0.1.25, hitfile 0.1.24, katfile 0.9.30, krakenfiles 0.1.25, onedrive
+  0.1.25, onefichier 0.7.28, pcloud 0.1.23, turbobit 0.1.24, xfs-generic 0.1.27.
+
+- **MCP tools answer like their routes and read pages (RD-1560-15).** `list_configuration` asks
+  the REST handler for every section, so `providers` carries the route's `device_flow` instead of
+  `false`. `enqueue_collector` and `POST /api/v1/collector/packages/enqueue` share
+  `enqueue_packages_inner` (rd-api-intake): the tool now answers `free_download_files` and each
+  failed package's `code`, and fails a total failure with the first package's own code instead
+  of `collector.enqueue_failed`. `list_packages`, `list_collector` and an unfiltered
+  `list_downloads` are cut by the `*_page` readers; `check_links` and `list_collector` read only
+  their own links (`Database::candidates_by_ids`, `batch_candidates`, `candidates_of_packages`);
+  `list_automations` reads every definition (`current_automation_versions`, also behind the REST
+  list) and every run once, whatever the number of automations.
+
+- **A computing plugin no longer holds a Tokio worker (RD-1560-11).** The epoch callback looks at
+  the wall-clock deadline on every 10 ms tick and returns `UpdateDeadline::Yield` (wasmtime 51,
+  every guest call is `*_async`) instead of `Continue` until the timeout, so a spinning guest
+  hands its worker back a hundred times a second and is still interrupted at its deadline
+  (`runtime/waits.rs`). PBKDF2 for `key-derivation` runs in `spawn_blocking`
+  (`keyderive::run_blocking`). A captcha gives back what its reservation did not use, to the wait
+  budget and off the execution deadline, so the compute timeout holds again after an answer.
+  Tests: `runtime::tests::a_spinning_guest_lets_a_timer_on_the_same_thread_fire`,
+  `…_is_still_interrupted_at_its_deadline`, `an_answered_captcha_returns_the_time_it_did_not_use`.
+
+- **Every plugin type writes the execution history (RD-1560-12).** `GET /plugins/{id}/executions`
+  stayed empty for 49 of 76 plugins: only the resolvers recorded. `ExtensionRuntime::invoke`
+  (`extension/invoke.rs`) is now the one place the ten extension types instantiate and call
+  their component (`instantiate_async` once under `extension/`, was 28) and files each call —
+  trap, timeout, fuel, memory, or the plugin's own refusal as `failed`. `PluginTypeRegistry`
+  carries the service's `ExecutionLog` (`with_execution_log`, set at startup and for a first
+  install) and every `from_registry` hands it on, transfer backends included; resolver and
+  transfer share `ExecutionLog::recorded` instead of two copies, and `client_identity` replaces
+  five `ClientIdentity` literals. Tests: `rd-plugin-host --test execution_history`.
+
+- **The per-job auth profile selector stays current, and each shared resource is read in one place
+  (RD-1560-19).** The selector read once per page load and never again: a profile created later was
+  missing until a reload, a failed first read left it empty. It now reads the shared copy and
+  follows `auth_profile.changed` (`sharedRead.keepCurrent`: one read for many rows). Auth profiles,
+  remote-job providers, capture agents, storage roots, the setup status, the provider catalogue and
+  the object storage profiles each have their one `api.GET` in `web/src/stores/sharedResources.ts`.
+  Test: `useAuthProfileSelector.test.ts`.
+
+- **NNTP connect with a deadline, FTP/SFTP/bucket resume at the checkpoint, size limits before
+  reading (RD-1560-18).** `NntpClient::connect` bounds TCP, SOCKS5, TLS, greeting and `AUTHINFO`
+  with one 30 s deadline (`NntpConnectTimeout`); a server that accepts and stays silent is a
+  counted fault in the pool, and the connection test answers `usenet.connection_timeout` without
+  its own wrapper. `Staging::open` continues at the smaller of the part file's length and the
+  row's checkpoint, cuts the part file back to it and takes a row ahead of its file back, so a
+  power cut's unwritten tail is fetched again instead of published as zeros; the
+  `transfer_file.before_progress_recorded` case now crashes on a second checkpoint. An SFV index
+  over 4 MiB is refused by its size before it is read, and the tool manifest is counted chunk by
+  chunk. Tests: `nntp::tests`, `transient_tests`, `rd-transfer-file` `tests::resume`,
+  `an_oversized_sfv_index_is_refused_without_being_read`,
+  `a_manifest_past_the_limit_is_refused_while_it_streams`.
+
+- **The store error helpers keep the cause chain (RD-1560-17).** `store_not_found`,
+  `store_error` and `store_duplicate` take the `anyhow::Error` as a value and pass it on whole
+  instead of rebuilding it from `to_string()`; so do the two `map_store_error` helpers of the
+  remote-login and object-storage routes and the dedupe link refusal. A `500` behind them logs
+  the inner cause, and an unreadable vault entry answers `secret.unreadable` instead of
+  `internal.error`. Beside it, the identity-link callback asks for its one session by id
+  (`Database::session_by_id`) instead of reading the session list (RD-1560-26). Tests:
+  `rd-api-core` `error::tests::a_store_helper_internal_error_logs_the_inner_cause`,
+  `…::an_unreadable_secret_behind_a_store_helper_answers_its_code`, `rd-db`
+  `session_store::tests::one_session_is_the_row_the_list_shows_under_the_same_limits`.
+
+- **Plugins built on first use write the execution history too (RD-1560-42).** Notification
+  destinations, metadata enrichers, remote-job and sign-in plugins are built from a registry of
+  their own when a service first asks; it recorded nothing, so `GET /plugins/{id}/executions`
+  stayed empty for them. `PluginSet::load`, `ClaimedPlugins::load` and `RemoteJobRunners::load`
+  now take the service's `ExecutionLog`, set on the registry in the same statement as
+  `load_of_type`.
+
+- **The remote-job form follows plugins installed or removed while it is open (RD-1560-43).**
+  `RemoteJobSubmitForm` read the providers once into a list of its own; it now reads the shared
+  copy of `useRemoteJobProvidersStore` (`providers()`, `null` until answered), which follows
+  `plugin_catalog.changed` while the form is there. A failed first read still shows the warning.
+  Test: `SettingsRemoteJobsCard.test.ts` ("offers the account of a provider whose plugin arrived
+  after the form opened").
+
+### Security
+
+- **`p521` 0.14.1 and `lettre` 0.11.26 for the RustSec advisories of 2026-12-10 (RD-1560-48).**
+  RUSTSEC-2026-0662 (`p521` 0.14.0 with `ecdsa` 0.17.0, reached through `russh` for SFTP) and
+  RUSTSEC-2026-0665 to -0669 (`lettre` 0.11.25, the e-mail notifications: header and SMTP command
+  injection through line breaks, quadratic line-ending conversion, plus two paths rDownloader does
+  not use). `Cargo.lock` takes `p521` 0.14.1, `ecdsa` 0.17.1, `lettre` 0.11.26 and
+  `email-encoding` 0.4.4 by hand: `cargo update` also re-pointed eleven `windows-sys` and
+  `getrandom` edges, which stay as they were.
+
 ## [1.55.0] - 2026-12-09
 
 ### Changed

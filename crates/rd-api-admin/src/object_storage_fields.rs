@@ -193,11 +193,11 @@ impl Fields {
 
 /// The names of the fields an update changed, for the audit record: names only, and the secrets
 /// as `secret` and `session_token` when their reference changed.
-pub(super) fn changed_fields(
+pub(super) fn profile_changes(
     before: &ObjectStorageProfile,
     after: &ObjectStorageProfile,
 ) -> String {
-    [
+    crate::audit::changed_fields([
         ("name", before.name != after.name),
         ("provider", before.provider != after.provider),
         ("endpoint", before.endpoint != after.endpoint),
@@ -221,11 +221,7 @@ pub(super) fn changed_fields(
             "ambient_custom_endpoint",
             before.ambient_custom_endpoint != after.ambient_custom_endpoint,
         ),
-    ]
-    .into_iter()
-    .filter_map(|(name, changed)| changed.then_some(name))
-    .collect::<Vec<_>>()
-    .join(" ")
+    ])
 }
 
 /// Azure's storage account names: 3 to 24 lowercase letters and digits. The name becomes a

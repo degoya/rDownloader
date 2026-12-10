@@ -3,7 +3,7 @@
 use reqwest::cookie::{CookieStore, Jar};
 use url::Url;
 
-use super::{CookieDomainRefused, CookieScope, import_cookie_jar};
+use super::{CookieDomainRefused, CookieScope, earliest_expiry, import_cookie_jar};
 
 fn url(text: &str) -> Url {
     text.parse().expect("url")
@@ -138,4 +138,20 @@ fn a_row_with_an_empty_value_is_imported() {
     let jar = import_cookie_jar(content, &scope).expect("imported");
     assert!(sends(&jar, "https://ddownload.com/", "xfss"));
     assert!(sends(&jar, "https://ddownload.com/", "lang"));
+}
+
+/// The earliest wall-clock expiry of a browser export, `#HttpOnly_` rows and empty values
+/// included, session cookies skipped; a header export has none (RD-1560-32: read by
+/// `rd_core`'s cookie file reader).
+#[test]
+fn a_browser_session_expires_with_its_earliest_cookie() {
+    let content = "# Netscape HTTP Cookie File\n\
+                   example.com\tFALSE\t/\tTRUE\t0\tsession\tabc\n\
+                   #HttpOnly_example.com\tFALSE\t/\tTRUE\t1800000000\tsid\t\r\n\
+                   example.com\tFALSE\t/\tTRUE\t1900000000\tlang\ten\n";
+    assert_eq!(
+        earliest_expiry(content).map(rd_core::Timestamp::unix_seconds),
+        Some(1_800_000_000)
+    );
+    assert_eq!(earliest_expiry("Cookie: sid=abc; lang=en"), None);
 }

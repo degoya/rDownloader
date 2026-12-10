@@ -27,11 +27,15 @@ function pageSource(section: string): string {
   return Object.entries(sources).find(([path]) => path.endsWith(file))?.[1] ?? ''
 }
 
-/** A page's `UTabs` slots by name, each with the template it renders, in source order. */
+/** The slots of `SettingsPage` that are not a tab (RD-1560-36). */
+const SHELL_SLOTS = new Set(['actions', 'intro', 'notices'])
+
+/** A page's tab slots by name, as it hands them to `SettingsPage`, each with its template, in source order. */
 function tabSlots(section: string): Record<string, string> {
   const source = pageSource(section)
-  const tabs = source.slice(source.indexOf('<UTabs'), source.indexOf('</UTabs>'))
+  const tabs = source.slice(source.indexOf('<SettingsPage'), source.indexOf('</SettingsPage>'))
   return Object.fromEntries([...tabs.matchAll(/^( *)<template #([a-z0-9]+)>\n([\s\S]*?)^\1<\/template>/gm)]
+    .filter(match => !SHELL_SLOTS.has(match[2] ?? ''))
     .map(match => [match[2] ?? '', match[3] ?? '']))
 }
 

@@ -6,7 +6,7 @@ use axum::{
 };
 use utoipa::OpenApi;
 
-use crate::{AppState, site_rule_picks, site_rules_handlers};
+use crate::{AppState, container_upload::upload_limit, site_rule_picks, site_rules_handlers};
 
 /// Session-authenticated routes of this area.
 pub(crate) fn routes() -> Router<AppState> {
@@ -21,11 +21,11 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/site-rules/import",
-            post(site_rules_handlers::import_site_rules),
+            post(site_rules_handlers::import_site_rules).layer(upload_limit()),
         )
         .route(
             "/api/v1/site-rules/import/preview",
-            post(site_rules_handlers::preview_site_rule_import),
+            post(site_rules_handlers::preview_site_rule_import).layer(upload_limit()),
         )
         .route(
             "/api/v1/site-rules/clear",

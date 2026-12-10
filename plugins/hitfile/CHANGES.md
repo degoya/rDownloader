@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.25
+
+Links are read without a general address parser now, which makes the plugin smaller. A link with a user name, a backslash or a parent-folder step in its path is no longer taken for one of this hoster's links.
+
+## 0.1.24
+
+An account page carrying an impossible expiry date is ignored instead of stopping the account check with an internal error.
+
 ## 0.1.23
 
 Maintenance release: internal changes only, no change in behaviour.

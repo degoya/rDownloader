@@ -11,6 +11,9 @@ use crate::ApiError;
 /// depend on `rd-authn` themselves.
 pub use rd_authn::sha256_hex;
 
+mod package;
+pub use package::*;
+
 /// What a text field's upper bound counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextLimit {
@@ -242,9 +245,40 @@ pub fn package_name_regex(
     Ok(pairs)
 }
 
+/// An optional moment of a query filter (`since`, `until`) in RFC 3339: `None` when it is absent
+/// or blank, `400 code` naming the `field` when it does not read (RD-1560-32; the audit log and
+/// the service log each had a copy).
+///
+/// # Errors
+///
+/// `400 code` with `message` and the parameter `field`.
+pub fn parse_moment(
+    value: Option<&str>,
+    field: &str,
+    code: &'static str,
+    message: &'static str,
+) -> Result<Option<rd_core::Timestamp>, ApiError> {
+    let Some(text) = value.map(str::trim).filter(|text| !text.is_empty()) else {
+        return Ok(None);
+    };
+    rd_core::Timestamp::parse_rfc3339(text)
+        .map(Some)
+        .map_err(|_| ApiError::bad_request(code, message).with_param("field", field))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moment_is_optional_and_one_that_does_not_read_names_its_field() {
+        let read = |value| parse_moment(value, "since", "x.invalid_query", "msg");
+        assert!(matches!(read(None), Ok(None)));
+        assert!(matches!(read(Some("  ")), Ok(None)));
+        assert!(matches!(read(Some(" 2026-12-09T10:00:00Z ")), Ok(Some(_))));
+        let refused = read(Some("yesterday")).expect_err("not RFC 3339");
+        assert_eq!(refused.code(), "x.invalid_query");
+    }
 
     #[test]
     fn required_text_trims_and_refuses_blank_and_long_values() {

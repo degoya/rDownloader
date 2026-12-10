@@ -17,6 +17,13 @@ impl Database {
         automation_store::active_versions(&self.readers).await
     }
 
+    /// The definition in force for every automation, enabled or not, in one read.
+    pub async fn current_automation_versions(
+        &self,
+    ) -> Result<Vec<rd_automation::AutomationVersion>> {
+        automation_store::current_versions(&self.readers).await
+    }
+
     pub async fn automation_version(
         &self,
         id: rd_core::AutomationVersionId,

@@ -96,7 +96,7 @@ pub async fn create_category(
         .database
         .create_category(input)
         .await
-        .map_err(|error| store_duplicate(&error, CATEGORY_TAKEN, CATEGORY_TAKEN_MESSAGE))?;
+        .map_err(|error| store_duplicate(error, CATEGORY_TAKEN, CATEGORY_TAKEN_MESSAGE))?;
     Ok((StatusCode::CREATED, Json(value)))
 }
 
@@ -125,7 +125,7 @@ pub async fn update_category(
         .await
         .map_err(|error| {
             store_error(
-                &error,
+                error,
                 "category.not_found",
                 "Category not found",
                 StoreErrorKind::Duplicate,
@@ -156,7 +156,7 @@ pub async fn delete_category(
         });
     state.database.delete_category(id).await.map_err(|error| {
         store_error(
-            &error,
+            error,
             "category.not_found",
             "Category not found",
             StoreErrorKind::InUse,
@@ -258,7 +258,7 @@ pub async fn update_category_rule(
         .await
         .map_err(|error| {
             store_error(
-                &error,
+                error,
                 "category_rule.not_found",
                 "Category rule not found",
                 StoreErrorKind::InUse,
@@ -280,7 +280,7 @@ pub async fn delete_category_rule(
         .await
         .map_err(|error| {
             store_error(
-                &error,
+                error,
                 "category_rule.not_found",
                 "Category rule not found",
                 StoreErrorKind::InUse,

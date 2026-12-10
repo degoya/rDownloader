@@ -1,7 +1,7 @@
 //! "Add all from LinkGrabber" from the capture agent's tray (RD-1240-07).
 //!
 //! What the web interface's `E` and `W` do, for an agent paired with queue control
-//! (`capture:queue`, checked by `rd_api_core::auth::require_capture_queue`): every package with
+//! (`capture:queue`, checked by `rd_api_core::auth::require_capture_scope`): every package with
 //! a link checked online goes to the queue whole, started or paused, and every NZB import that
 //! may be queued follows it. The web interface's route wants the package ids, which only reading
 //! the LinkGrabber gives, and a capture token reaches no route of the API and must not read the

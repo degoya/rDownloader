@@ -48,6 +48,8 @@ import { usePublishedSelection } from '@/stores/selection'
 import type { CollectorSort } from '@/utils/collectorSort'
 
 const collector = useCollectorStore()
+// On screen the lists follow every event; elsewhere the store spaces its reads (RD-1560-24).
+collector.followClosely()
 const nzb = useNzbImportsStore()
 const { addLinks, handleSharedLinks } = useGrabberIntake()
 const copyLinks = useCopyLinks()

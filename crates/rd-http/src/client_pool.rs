@@ -91,7 +91,7 @@ pub struct ClientContext {
 /// between accounts and profiles.
 #[derive(Clone, Default)]
 pub struct ClientPool {
-    clients: Arc<RwLock<HashMap<ClientKey, Client>>>,
+    clients: Arc<RwLock<HashMap<ClientKey, Pooled>>>,
     /// The keys of [`MAX_SCOPED_CLIENTS`] in the order they were added. Only touched while
     /// `clients` is held for writing.
     scoped: Arc<Mutex<VecDeque<ClientKey>>>,
@@ -103,6 +103,41 @@ pub struct ClientPool {
     /// jar is therefore shared by every client that differs only in its address rule. Only
     /// touched while `clients` is held for writing, or before a client is built.
     jars: Arc<Mutex<HashMap<ClientKey, Arc<Jar>>>>,
+}
+
+/// What a pooled client does with a compressed response body.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum BodyEncoding {
+    /// Decoded, for a plugin's request: a page or an API answer is read as text.
+    Decoded,
+    /// Handed over as the server sent it, for a transfer (RD-1560-04). A range is a slice of
+    /// the file as stored; a server that labels a `.tar.gz` `Content-Encoding: gzip` would
+    /// otherwise have its decoded bytes written at the encoded offsets.
+    AsSent,
+}
+
+/// The clients of one key, each built when it is first asked for. They share the key's cookie
+/// jar, so a session a plugin opened is the download's too.
+#[derive(Clone, Default)]
+struct Pooled {
+    decoded: Option<Client>,
+    as_sent: Option<Client>,
+}
+
+impl Pooled {
+    fn slot(&mut self, encoding: BodyEncoding) -> &mut Option<Client> {
+        match encoding {
+            BodyEncoding::Decoded => &mut self.decoded,
+            BodyEncoding::AsSent => &mut self.as_sent,
+        }
+    }
+
+    fn get(&self, encoding: BodyEncoding) -> Option<Client> {
+        match encoding {
+            BodyEncoding::Decoded => self.decoded.clone(),
+            BodyEncoding::AsSent => self.as_sent.clone(),
+        }
+    }
 }
 
 impl ClientKey {
@@ -123,9 +158,31 @@ impl ClientKey {
 }
 
 impl ClientPool {
-    /// Returns a matching cached client or creates one.
+    /// Returns a matching cached client or creates one, for a plugin's or a resolver's
+    /// requests: a compressed answer arrives decoded.
     pub async fn get_or_create(&self, context: ClientContext) -> Result<Client> {
-        if let Some(client) = self.clients.read().await.get(&context.key).cloned() {
+        self.get_or_create_as(context, BodyEncoding::Decoded).await
+    }
+
+    /// The same for a transfer: a body arrives exactly as the server sent it, and no request
+    /// asks for compression (RD-1560-04). The bytes of a range belong at the file's offsets;
+    /// decoding them would write a different file.
+    pub async fn get_or_create_transfer(&self, context: ClientContext) -> Result<Client> {
+        self.get_or_create_as(context, BodyEncoding::AsSent).await
+    }
+
+    async fn get_or_create_as(
+        &self,
+        context: ClientContext,
+        encoding: BodyEncoding,
+    ) -> Result<Client> {
+        if let Some(client) = self
+            .clients
+            .read()
+            .await
+            .get(&context.key)
+            .and_then(|pooled| pooled.get(encoding))
+        {
             return Ok(client);
         }
 
@@ -140,7 +197,7 @@ impl ClientPool {
                 .entry(context.key.jar_key())
                 .or_insert_with(|| Arc::clone(&context.cookie_jar)),
         );
-        let client = build_client(&context, jar)?;
+        let client = build_client(&context, jar, encoding)?;
         let mut clients = self.clients.write().await;
         // Drop the account's previous client (stale cookies) instead of keeping it around.
         clients.retain(|key, _| {
@@ -170,7 +227,9 @@ impl ClientPool {
         }
         let client = clients
             .entry(context.key)
-            .or_insert_with(|| client.clone())
+            .or_default()
+            .slot(encoding)
+            .get_or_insert(client)
             .clone();
         // A jar outlives its last client by nothing: a changed cookie reference or an evicted
         // scope starts a session of its own, as a new client always did.
@@ -196,8 +255,20 @@ impl ClientPool {
     }
 }
 
-fn build_client(context: &ClientContext, cookie_jar: Arc<Jar>) -> Result<Client> {
-    let mut builder = crate::client_builder(crate::ClientPurpose::Direct)
+fn build_client(
+    context: &ClientContext,
+    cookie_jar: Arc<Jar>,
+    encoding: BodyEncoding,
+) -> Result<Client> {
+    let builder = crate::client_builder(crate::ClientPurpose::Direct);
+    // Without gzip the client also stops offering it, so a server that keeps to the request
+    // sends the file as stored (reqwest 0.13 decodes in a `tower_http` layer that judges the
+    // answer's `Content-Encoding` only, whatever the request asked for).
+    let builder = match encoding {
+        BodyEncoding::Decoded => builder,
+        BodyEncoding::AsSent => builder.no_gzip(),
+    };
+    let mut builder = builder
         .cookie_provider(cookie_jar)
         .connect_timeout(Duration::from_secs(20))
         .pool_idle_timeout(Duration::from_secs(90))

@@ -16,14 +16,15 @@
 //! * **No site-specific markers.** A clone that deviates from the standard flow fails with a
 //!   named cause rather than being special-cased here; such a clone belongs in its own plugin.
 //!
-//! The domain list is empty until each entry has been checked against a real link — see
-//! `manifest.toml` for why that is the safe state rather than an unfinished one.
+//! The domain list holds only clones that were checked as stock XFS installations — see
+//! `manifest.toml` for the two checks every entry cleared and why nothing goes in on hearsay.
 
 /// Hosts this plugin claims, and the single authority for it inside the code.
 ///
-/// Empty on purpose, and it must stay in step with `match_domains` in `manifest.toml`: a host
-/// listed in one and not the other is either a link claimed with no way to fetch it or a grant
-/// for a link nobody claims. `matches()` consults this list and nothing else, which is what
+/// It must stay in step with `match_domains` in `manifest.toml`, host for host and in order: a
+/// host listed in one and not the other is either a link claimed with no way to fetch it or a
+/// grant for a link nobody claims. The grants themselves are derived from `match_domains` when
+/// the plugin is packaged (RD-1560-39). `matches()` consults this list and nothing else, which is what
 /// keeps the `does_not_claim_foreign_links` conformance check satisfied by construction.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) const HOSTERS: &[&str] = &[
@@ -276,37 +277,40 @@ mod manifest_tests {
     /// `matches()` consults [`HOSTERS`] and nothing else, while the registry routes links by the
     /// manifest's `match_domains`. A host in one and not the other is silent: either a link this
     /// plugin is handed and refuses, or one it would take and never sees. Nothing at runtime
-    /// would say so, which is why it is pinned here.
+    /// would say so, which is why it is pinned here -- host for host and in the same order, so a
+    /// new host is one line in each list and lands at the same place in both.
     #[test]
-    fn hosters_and_match_domains_are_the_same_set() {
-        let mut manifest = manifest_list("match_domains");
-        manifest.sort();
-        let mut code: Vec<String> = HOSTERS.iter().map(|host| (*host).to_owned()).collect();
-        code.sort();
+    fn hosters_and_match_domains_are_the_same_list() {
+        let manifest = manifest_list("match_domains");
+        let code: Vec<String> = HOSTERS.iter().map(|host| (*host).to_owned()).collect();
         assert_eq!(
             code, manifest,
-            "HOSTERS in lib.rs and match_domains in manifest.toml must hold the same hosts"
+            "HOSTERS in lib.rs and match_domains in manifest.toml must list the same hosts in the \
+             same order"
         );
+        let mut sorted = code.clone();
+        sorted.sort();
+        assert_eq!(code, sorted, "the hosts are listed in order");
     }
 
     /// A claimed host the sandbox would refuse is a link taken and then failed at the first
-    /// request; the manifest's own two gates have to cover what `match_domains` promises.
+    /// request. Both grant lists, `download_domains` and `capabilities.net_http.domains`, are
+    /// written into the package from `match_domains` -- each host and `*.<host>` -- by
+    /// `rd-pack plugin package` (RD-1560-39, held by rd-plugin-host's `derived_domains` tests). A
+    /// list written here by hand would switch that off and drift again, so there is none.
     #[test]
-    fn every_claimed_host_is_reachable_and_deliverable() {
-        for list in ["download_domains", "domains"] {
-            let allowed = manifest_list(list);
-            for host in HOSTERS {
-                assert!(
-                    allowed.iter().any(|entry| entry == host),
-                    "{host} is claimed but missing from {list}"
-                );
-                // XFS installations hand the file to a delivery host of their own.
-                assert!(
-                    allowed.iter().any(|entry| entry == &format!("*.{host}")),
-                    "{host}'s delivery subdomains are missing from {list}"
-                );
-            }
+    fn the_grant_lists_are_left_to_the_packager() {
+        for key in ["download_domains", "domains"] {
+            assert!(
+                !MANIFEST.contains(&format!("\n{key} = [")),
+                "{key} is derived from match_domains when the plugin is packaged; list hosts in \
+                 match_domains only"
+            );
         }
+        assert!(
+            MANIFEST.contains("\n[capabilities.net_http]\n"),
+            "an empty [capabilities.net_http] table is what asks for the derived domains"
+        );
     }
 
     #[test]

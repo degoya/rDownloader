@@ -317,6 +317,8 @@ pub(crate) fn register_bundled_providers_for_tests() {
             .map(|entry| entry.path().join("manifest.toml"))
             .filter(|path| path.is_file())
             .filter_map(|path| std::fs::read_to_string(path).ok())
+            // Completed first: a source may leave its domains to the packager (RD-1560-39).
+            .filter_map(|text| crate::complete_manifest(&text, None, None).ok())
             .filter_map(|text| toml::from_str::<crate::PluginManifest>(&text).ok())
             // The registered-application OAuth shape no bundled plugin has since 1.5.0; its host
             // mechanics are tested against this fixture.

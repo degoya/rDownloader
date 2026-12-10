@@ -110,3 +110,37 @@ async fn no_installed_plugin_is_an_empty_answer() {
     assert!(service.providers().await.expect("the providers").is_empty());
     assert!(!service.inner.runners.initialized());
 }
+
+/// `GET /remote-jobs/providers` is asked whenever the remote-job form or the NZB hand-over
+/// opens, and the hand-over asks it beside the container question. Every answer used to read
+/// each installed `component.wasm` back to check its signature; with nothing installed or
+/// revoked in between, the second request reads none (RD-1560-21).
+#[tokio::test]
+async fn a_second_request_opens_no_component() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let root = directory.path().join("plugins");
+    install_unsigned(&root, "realdebrid-torrents");
+    install_unsigned(&root, "premiumize-transfers");
+    let installer =
+        rd_plugin_host::PluginInstaller::new(root, rd_plugin_host::PluginVerifier::new(true));
+    let database = rd_db::Database::open(directory.path().join("providers.sqlite3"))
+        .await
+        .expect("database");
+    let service =
+        RemoteJobService::detached_over(database, installer.clone(), Arc::new(NoHost), Vec::new());
+
+    let first = service.providers().await.expect("the first answer");
+    assert_eq!(installer.verified_component_reads(), 2);
+    let second = service.providers().await.expect("the second answer");
+    service
+        .providers_accepting("nzb")
+        .await
+        .expect("the container answer");
+
+    assert_eq!(second, first);
+    assert_eq!(
+        installer.verified_component_reads(),
+        2,
+        "a repeated request must not open a component again"
+    );
+}

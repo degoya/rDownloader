@@ -3,26 +3,19 @@
  * why, how it would happen here, and "restart now".
  *
  * Through the shared coded `call`, like the update routes beside it, so a refusal keeps its code
- * (`restart.transfers_active` with its `count`). The types are written by hand until the schema
- * is regenerated from the service; the paths are cast for the same reason.
+ * (`restart.transfers_active` with its `count`). A reason is the generated schema's
+ * (RD-1560-33); the rest is written by hand until the schema carries it, and the paths are cast
+ * for the same reason.
  */
+import type { components } from './schema'
 import type { Settings } from './types'
 import { call, type CallPath } from './call'
 
-/** What made the restart necessary; `name`/`version`/`from_version` as the change has them. */
-type RestartReasonCode =
-  | 'plugin_installed' | 'plugin_updated' | 'plugin_staged' | 'plugin_unstaged' | 'plugin_enabled'
-  | 'plugin_disabled' | 'plugin_removed' | 'plugin_key_revoked' | 'plugin_digest_revoked'
-  | 'plugin_digest_unrevoked'
-
-export interface RestartReason {
-  code: RestartReasonCode
-  plugin_id: string | null
-  /** The plugin's name, or for a revoked key the key's name or id. */
-  name: string | null
-  version: string | null
-  from_version: string | null
-}
+/**
+ * What made the restart necessary; `name`/`version`/`from_version` as the change has them. A
+ * `code` this page does not know yet still reads as "plugins changed".
+ */
+export type RestartReason = components['schemas']['RestartReason']
 
 /** `self`: rDownloader starts itself again; `supervisor`: systemd or the container does; `manual`: the person does. */
 type RestartHow = 'self' | 'supervisor' | 'manual'

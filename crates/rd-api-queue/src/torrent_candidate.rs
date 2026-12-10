@@ -12,7 +12,7 @@
 use anyhow::Result;
 use rd_core::{LinkCandidate, TorrentMetadataInfo};
 
-use crate::AppState;
+use rd_api_core::AppState;
 
 /// The metadata behind `candidate`: read from the `.torrent` at an http(s) address, or asked of
 /// the swarm for a magnet.

@@ -95,45 +95,37 @@ impl Resolved {
 }
 
 /// [`credential`], with the door the request came through (RD-1200-04): the actor carries
-/// it, and so does the throttled `token_used` record.
+/// it, and so does the throttled `token_used` record. The reading is [`identify`]'s, shared
+/// with an event stream's re-check; what is recorded about it is this function's.
 pub(super) async fn resolve(
     state: &AppState,
     headers: &HeaderMap,
     from_this_machine: bool,
     via: AuditChannel,
 ) -> Resolved {
-    let full = rd_core::Scope::API.to_vec();
-    if state.access.auth.disabled_for(from_this_machine) {
+    let credential = identify(state, headers, from_this_machine, Reading::Use).await;
+    let scopes = credential.scopes();
+    match credential {
         // Nobody signed in, and every caller on this machine is an administrator. "Anonymous"
         // is the honest word for that, and it is worth being able to filter an audit log by it.
-        return Resolved::of(full, crate::audit::Actor::anonymous().through(via));
-    }
-    if let Some(session) = state.access.auth.current_session(state, headers).await {
-        return Resolved::of(
-            full,
-            crate::audit::Actor::session(session.id.to_string()).through(via),
-        );
-    }
-    let Some(token) = bearer_token(headers) else {
-        return Resolved::of(Vec::new(), crate::audit::Actor::anonymous().through(via));
-    };
-    let digest = digest_of(token);
-    match state.database.capture_token_identity(&digest).await {
-        Ok(Some((id, label, scopes, calls_per_minute))) => {
-            note_token_use(state, digest.clone());
-            note_token_audit(state, id, label.clone(), scopes.clone(), via);
-            Resolved {
-                scopes: rd_core::granted_scopes(scopes.iter().map(String::as_str)),
-                actor: crate::audit::Actor::token(id.to_string(), label).through(via),
-                limit: calls_per_minute.map(|limit| (id, limit)),
-            }
+        Credential::LoginOff | Credential::Nothing => {
+            Resolved::of(scopes, crate::audit::Actor::anonymous().through(via))
         }
-        // A token nobody can look up grants nothing; a database error must not grant more
-        // than a missing token does.
-        Ok(None) => Resolved::of(Vec::new(), crate::audit::Actor::anonymous().through(via)),
-        Err(error) => {
-            tracing::warn!(error = %error, "could not read token scopes for the policy check");
-            Resolved::of(Vec::new(), crate::audit::Actor::anonymous().through(via))
+        Credential::Session(id) => Resolved::of(
+            scopes,
+            crate::audit::Actor::session(id.to_string()).through(via),
+        ),
+        Credential::Token(token) => {
+            let actor =
+                crate::audit::Actor::token(token.id.to_string(), token.label.clone()).through(via);
+            let limit = token.calls_per_minute.map(|limit| (token.id, limit));
+            note_token_use(state, token.digest);
+            note_token_audit(state, token.id, token.label, token.scopes, via);
+            Resolved {
+                scopes,
+                actor,
+                limit,
+            }
         }
     }
 }

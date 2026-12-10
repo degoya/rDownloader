@@ -29,22 +29,45 @@ export interface LatestFetch {
   run: <T>(request: () => Promise<T>, apply: (result: T) => void) => Promise<boolean>
 }
 
+/**
+ * The counter under `useLatestFetch`, for a read that needs no flags (RD-1560-36).
+ *
+ * `begin()` starts a read and answers its check: true while no later `begin()` has happened. A
+ * read of several requests asks it after each, and one that must drop the answers still on their
+ * way without asking anything (an emptied form) just begins. Seven places kept this counter by
+ * hand — two previews, a tester, a store, the LinkGrabber's queue lookup, the palette's search
+ * and the hit lists — so it lives here once.
+ */
+export interface LatestTicket {
+  begin: () => () => boolean
+}
+
+export function useLatestTicket(): LatestTicket {
+  let ticket = 0
+  return {
+    begin: () => {
+      const mine = ++ticket
+      return () => mine === ticket
+    }
+  }
+}
+
 export function useLatestFetch(): LatestFetch {
   const fetching = ref(false)
   const settled = ref(false)
   const loading = computed(() => !settled.value)
-  let ticket = 0
+  const latest = useLatestTicket()
 
   async function run<T>(request: () => Promise<T>, apply: (result: T) => void): Promise<boolean> {
-    const mine = ++ticket
+    const current = latest.begin()
     fetching.value = true
     try {
       const result = await request()
-      if (mine !== ticket) return false
+      if (!current()) return false
       apply(result)
       return true
     } finally {
-      if (mine === ticket) {
+      if (current()) {
         fetching.value = false
         settled.value = true
       }

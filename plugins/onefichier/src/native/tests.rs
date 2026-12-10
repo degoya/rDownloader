@@ -1,26 +1,13 @@
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
-use rd_plugin_api::{
-    CheckRequest, ClientIdentity, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver,
-    ResolverHost,
-};
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, account_request, json_response};
+use rd_plugin_api::{CheckRequest, ClientIdentity, HostHttpResponse, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, FailureKind, LinkStatus};
 use url::Url;
 
 use super::OneFichierResolver;
 
-fn json_response(status: u16, url: &str, body: &str) -> HostHttpResponse {
-    HostHttpResponse {
-        status,
-        final_url: url.parse().expect("URL"),
-        headers: vec![ResolvedHeader {
-            name: "Content-Type".to_owned(),
-            value: "application/json".to_owned(),
-        }],
-        body: body.as_bytes().to_vec(),
-    }
-}
+const FILE_URL: &str = "https://1fichier.com/?abc12defg3";
 
 fn file_info_response(body: &str) -> HostHttpResponse {
     json_response(200, "https://api.1fichier.com/v1/file/info.cgi", body)
@@ -32,17 +19,6 @@ fn get_token_response(body: &str) -> HostHttpResponse {
         "https://api.1fichier.com/v1/download/get_token.cgi",
         body,
     )
-}
-
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://1fichier.com/?abc12defg3".parse().expect("URL"),
-        client: ClientIdentity {
-            account_id: Some(AccountId::new()),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
 }
 
 #[tokio::test]
@@ -57,7 +33,10 @@ async fn happy_path_resolve_posts_file_info_then_get_token() {
         true,
     );
     let resolver = OneFichierResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver.resolve(resolve_request()).await.expect("resolved");
+    let resolved = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
 
     assert_eq!(
         resolved.url.as_str(),
@@ -107,7 +86,7 @@ async fn resolve_without_api_key_reports_api_key_missing() {
     let host = MockHost::with_responses(Vec::new(), false);
     let resolver = OneFichierResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("missing key");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -122,7 +101,7 @@ async fn resolve_with_bad_api_key_reports_account_invalid() {
     );
     let resolver = OneFichierResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("bad key");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -142,7 +121,7 @@ async fn resolve_deleted_file_is_final_via_http_404() {
     );
     let resolver = OneFichierResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("offline");
     assert_eq!(failure.category, FailureKind::Permanent);
@@ -157,7 +136,7 @@ async fn resolve_flood_detected_reports_rate_limited_with_retry_after() {
     );
     let resolver = OneFichierResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("flood");
     assert_eq!(
@@ -182,7 +161,7 @@ async fn resolve_free_account_key_reports_premium_required() {
     );
     let resolver = OneFichierResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("premium required");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -204,7 +183,7 @@ async fn resolve_with_malformed_download_url_reports_invalid_url() {
     );
     let resolver = OneFichierResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("malformed download URL");
     assert_eq!(failure.category, FailureKind::Permanent);

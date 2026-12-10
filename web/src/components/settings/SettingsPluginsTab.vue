@@ -13,10 +13,10 @@ import { usePluginSupersededRemoval } from '@/composables/usePluginSupersededRem
 import { usePluginWithdrawals } from '@/composables/usePluginWithdrawals'
 import { useFetchState } from '@/composables/useFetchState'
 import { useRestartAction, useRestartStatus } from '@/composables/useRestartStatus'
-import { subTabItems } from '@/composables/useSettingsSubTab'
 import { useDebouncedEventRefresh } from '@/composables/useDebouncedEventRefresh'
 import { useSettingsStore } from '@/stores/settings'
 import SectionHeader from '@/components/SectionHeader.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 import PluginCard from './PluginCard.vue'
 import PluginCatalogue from './PluginCatalogue.vue'
 import PluginIncompatibleList from './PluginIncompatibleList.vue'
@@ -60,7 +60,7 @@ const { typeTab, pluginGroups, typeGroups, visibleGroups, openSuperseded, toggle
 /** The catalogue of services and updates, re-read when the installed set changes elsewhere. */
 const catalogue = ref<InstanceType<typeof PluginCatalogue> | null>(null)
 /** The installed plugins and the waiting updates are counted in the badges, as on the routing page. */
-const tabItems = computed(() => subTabItems('plugins', t, {
+const tabBadges = computed(() => ({
   installed: pluginGroups.value.length,
   catalogue: catalogue.value?.updateCount || undefined
 }))
@@ -240,149 +240,132 @@ async function revokeKey(keyId: string): Promise<void> {
 </script>
 
 <template>
-  <div class="w-full space-y-6">
-    <header>
-      <SectionHeader
-        :eyebrow="t('plugins.header.eyebrow')"
-        :title="t('plugins.header.title')"
-        :description="t('plugins.header.description')"
-        level="page"
-      />
-    </header>
-
-    <!-- Above the tabs: removing, switching off and withdrawing answer here, whichever tab they came from. -->
-    <UAlert v-if="message" color="success" :description="message" :actions="messageActions" data-testid="plugins-message" />
-    <UAlert v-if="error" color="error" role="alert" :description="error" />
-
-    <UTabs
-      v-model="activeTab"
-      :items="tabItems"
-      :unmount-on-hide="false"
-      variant="pill"
-      class="w-full"
-    >
-      <template #installed>
-        <div class="space-y-6">
-          <UCard as="section" data-settings-anchor="plugins.installed">
-            <div class="mb-4 flex items-center gap-2">
-              <SectionHeader :eyebrow="t('plugins.installed.eyebrow')" :title="t('plugins.installed.title')" level="sub" />
-              <!-- Only while there is something to remove; icon-only on a phone, the name in aria-label. -->
-              <UButton
-                v-if="supersededCount"
-                size="sm"
-                color="error"
-                variant="ghost"
-                icon="i-lucide-trash-2"
-                class="ml-auto"
-                :aria-label="t('plugins.actions.remove_all_superseded', { count: supersededCount })"
-                :title="t('plugins.actions.remove_all_superseded', { count: supersededCount })"
-                @click="removeSuperseded({ count: supersededCount })"
-              >
-                <span class="hidden sm:inline">{{ t('plugins.actions.remove_all_superseded', { count: supersededCount }) }}</span>
-              </UButton>
-              <UBadge color="neutral" variant="outline" :class="supersededCount ? '' : 'ml-auto'">{{ pluginGroups.length }}</UBadge>
-            </div>
-            <URadioGroup
-              v-if="pluginGroups.length"
-              v-model="typeTab"
-              class="mb-4"
-              :items="typeGroups"
-              variant="card"
-              indicator="hidden"
-              orientation="horizontal"
-              size="xs"
-              :aria-label="t('plugins.installed.filter_label')"
+  <SettingsPage v-model:sub-tab="activeTab" section="plugins" heading="plugins.header" :badges="tabBadges">
+    <template #notices>
+      <!-- Above the tabs: removing, switching off and withdrawing answer here, whichever tab they came from. -->
+      <UAlert v-if="message" color="success" :description="message" :actions="messageActions" data-testid="plugins-message" />
+      <UAlert v-if="error" color="error" role="alert" :description="error" />
+    </template>
+    <template #installed>
+      <div class="space-y-6">
+        <UCard as="section" data-settings-anchor="plugins.installed">
+          <div class="mb-4 flex items-center gap-2">
+            <SectionHeader :eyebrow="t('plugins.installed.eyebrow')" :title="t('plugins.installed.title')" level="sub" />
+            <!-- Only while there is something to remove; icon-only on a phone, the name in aria-label. -->
+            <UButton
+              v-if="supersededCount"
+              size="sm"
+              color="error"
+              variant="ghost"
+              icon="i-lucide-trash-2"
+              class="ml-auto"
+              :aria-label="t('plugins.actions.remove_all_superseded', { count: supersededCount })"
+              :title="t('plugins.actions.remove_all_superseded', { count: supersededCount })"
+              @click="removeSuperseded({ count: supersededCount })"
             >
-              <template #label="{ item }">
-                {{ item.label }}<UBadge size="xs" color="neutral" variant="subtle" class="ms-1.5 font-mono">{{ item.count }}</UBadge>
-              </template>
-            </URadioGroup>
-            <div class="grid gap-3 md:grid-cols-2">
-              <PluginCard
-                v-for="{ plugin, superseded } in visibleGroups"
-                :key="plugin.id"
-                :plugin="plugin"
-                :superseded="superseded"
-                :disabled="isDisabled(plugin)"
-                :is-withdrawn="isWithdrawn"
-                :lifecycle="lifecycleOf(plugin.id)"
-                :automatic-for-all="automaticForAll"
-                :release-notes="releaseNotes.get(String(plugin.id)) ?? []"
-                :superseded-open="openSuperseded === plugin.id"
-                :diagnostics-open="openDiagnostics === plugin.id"
-                :diagnostics-loading="diagnosticsLoading === plugin.id"
-                :executions="executions[plugin.id] ?? []"
-                @toggle-superseded="toggleSuperseded(plugin.id)"
-                @toggle-diagnostics="toggleDiagnostics(plugin)"
-                @set-enabled="enabled => setEnabled(plugin, enabled)"
-                @withdraw="build => askWithdraw(displayName(plugin), build.id, build.version)"
-                @remove="confirmRemove(plugin)"
-                @remove-superseded="old => confirmRemoveSuperseded(plugin, old)"
-                @remove-all-superseded="removeSuperseded({ count: superseded.length, plugin: { id: plugin.id, name: displayName(plugin) } })"
-                @version-done="versionActionDone"
+              <span class="hidden sm:inline">{{ t('plugins.actions.remove_all_superseded', { count: supersededCount }) }}</span>
+            </UButton>
+            <UBadge color="neutral" variant="outline" :class="supersededCount ? '' : 'ml-auto'">{{ pluginGroups.length }}</UBadge>
+          </div>
+          <URadioGroup
+            v-if="pluginGroups.length"
+            v-model="typeTab"
+            class="mb-4"
+            :items="typeGroups"
+            variant="card"
+            indicator="hidden"
+            orientation="horizontal"
+            size="xs"
+            :aria-label="t('plugins.installed.filter_label')"
+          >
+            <template #label="{ item }">
+              {{ item.label }}<UBadge size="xs" color="neutral" variant="subtle" class="ms-1.5 font-mono">{{ item.count }}</UBadge>
+            </template>
+          </URadioGroup>
+          <div class="grid gap-3 md:grid-cols-2">
+            <PluginCard
+              v-for="{ plugin, superseded } in visibleGroups"
+              :key="plugin.id"
+              :plugin="plugin"
+              :superseded="superseded"
+              :disabled="isDisabled(plugin)"
+              :is-withdrawn="isWithdrawn"
+              :lifecycle="lifecycleOf(plugin.id)"
+              :automatic-for-all="automaticForAll"
+              :release-notes="releaseNotes.get(String(plugin.id)) ?? []"
+              :superseded-open="openSuperseded === plugin.id"
+              :diagnostics-open="openDiagnostics === plugin.id"
+              :diagnostics-loading="diagnosticsLoading === plugin.id"
+              :executions="executions[plugin.id] ?? []"
+              @toggle-superseded="toggleSuperseded(plugin.id)"
+              @toggle-diagnostics="toggleDiagnostics(plugin)"
+              @set-enabled="enabled => setEnabled(plugin, enabled)"
+              @withdraw="build => askWithdraw(displayName(plugin), build.id, build.version)"
+              @remove="confirmRemove(plugin)"
+              @remove-superseded="old => confirmRemoveSuperseded(plugin, old)"
+              @remove-all-superseded="removeSuperseded({ count: superseded.length, plugin: { id: plugin.id, name: displayName(plugin) } })"
+              @version-done="versionActionDone"
+            />
+            <DataState :loading="inventoryState.loading.value" :error="inventoryState.loadError.value" :empty="!visibleGroups.length" class="md:col-span-2">
+              <UEmpty :description="t('plugins.installed.empty')" />
+            </DataState>
+          </div>
+        </UCard>
+
+        <PluginIncompatibleList v-if="incompatible.length" :incompatible="incompatible" @remove="removeVersion" />
+      </div>
+    </template>
+
+    <template #catalogue>
+      <div class="space-y-6">
+        <UCard as="section">
+          <form class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="previewUpload()">
+            <UFormField data-settings-anchor="plugins.install" class="flex-1" :label="t('plugins.install.label')" :description="t('plugins.install.hint')">
+              <!--
+                The extension alone: a MIME type here becomes the drop zone's only allowed type,
+                and a browser reports a .rdplug with none, so a dropped package was refused. The
+                service checks what it is sent (RA-WEB-01).
+              -->
+              <UFileUpload
+                v-model="packageFile"
+                accept=".rdplug"
+                icon="i-lucide-package"
+                :label="t('plugins.install.drop')"
+                layout="list"
+                class="mt-2 w-full"
+                data-testid="plugin-package"
               />
-              <DataState :loading="inventoryState.loading.value" :error="inventoryState.loadError.value" :empty="!visibleGroups.length" class="md:col-span-2">
-                <UEmpty :description="t('plugins.installed.empty')" />
-              </DataState>
-            </div>
-          </UCard>
+            </UFormField>
+            <UButton type="submit" icon="i-lucide-package-plus" :label="t('plugins.install.submit')" :disabled="!packageFile" />
+          </form>
+        </UCard>
 
-          <PluginIncompatibleList v-if="incompatible.length" :incompatible="incompatible" @remove="removeVersion" />
-        </div>
-      </template>
+        <PluginCatalogue ref="catalogue" @installed="onInstalled" @automatic-changed="value => (automaticForAll = value)" />
+      </div>
+    </template>
 
-      <template #catalogue>
-        <div class="space-y-6">
-          <UCard as="section">
-            <form class="flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="previewUpload()">
-              <UFormField data-settings-anchor="plugins.install" class="flex-1" :label="t('plugins.install.label')" :description="t('plugins.install.hint')">
-                <!--
-                  The extension alone: a MIME type here becomes the drop zone's only allowed type,
-                  and a browser reports a .rdplug with none, so a dropped package was refused. The
-                  service checks what it is sent (RA-WEB-01).
-                -->
-                <UFileUpload
-                  v-model="packageFile"
-                  accept=".rdplug"
-                  icon="i-lucide-package"
-                  :label="t('plugins.install.drop')"
-                  layout="list"
-                  class="mt-2 w-full"
-                  data-testid="plugin-package"
-                />
-              </UFormField>
-              <UButton type="submit" icon="i-lucide-package-plus" :label="t('plugins.install.submit')" :disabled="!packageFile" />
-            </form>
-          </UCard>
+    <template #repositories>
+      <SettingsPluginRepositories />
+    </template>
 
-          <PluginCatalogue ref="catalogue" @installed="onInstalled" @automatic-changed="value => (automaticForAll = value)" />
-        </div>
-      </template>
+    <template #trust>
+      <div class="space-y-6">
+        <PluginWithdrawnList
+          :revocations="revocations"
+          :installed="plugins"
+          :loading="revocationState.loading.value"
+          :load-error="revocationState.loadError.value"
+          @lift="liftWithdrawal"
+        />
 
-      <template #repositories>
-        <SettingsPluginRepositories />
-      </template>
-
-      <template #trust>
-        <div class="space-y-6">
-          <PluginWithdrawnList
-            :revocations="revocations"
-            :installed="plugins"
-            :loading="revocationState.loading.value"
-            :load-error="revocationState.loadError.value"
-            @lift="liftWithdrawal"
-          />
-
-          <PluginTrustedKeys
-            :keys="trustedKeys"
-            :loading="keyState.loading.value"
-            :load-error="keyState.loadError.value"
-            @revoke="revokeKey"
-          />
-        </div>
-      </template>
-    </UTabs>
-
+        <PluginTrustedKeys
+          :keys="trustedKeys"
+          :loading="keyState.loading.value"
+          :load-error="keyState.loadError.value"
+          @revoke="revokeKey"
+        />
+      </div>
+    </template>
     <PluginInstallPreviewModal :source="previewSource" @close="previewSource = null" @installed="onInstalled" />
 
     <PluginWithdrawDialog
@@ -392,5 +375,5 @@ async function revokeKey(keyId: string): Promise<void> {
       @cancel="pendingWithdrawal = null"
       @confirm="withdraw"
     />
-  </div>
+  </SettingsPage>
 </template>

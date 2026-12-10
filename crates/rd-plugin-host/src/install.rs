@@ -32,6 +32,9 @@ pub struct PluginInstaller {
     pub(crate) bundled: std::sync::Arc<std::sync::RwLock<Vec<BundledPackage>>>,
     /// The refused versions this start already warned about (RD-1291-03), shared the same way.
     pub(crate) reported: crate::installed::ReportedRefusals,
+    /// The verified manifests and locales, kept between requests (RD-1560-21), shared the same
+    /// way. Every change below to what is installed, switched off or chosen drops it.
+    pub(crate) contents: crate::installed::ContentsCache,
 }
 
 /// Installed versions by plugin id.
@@ -48,6 +51,7 @@ impl PluginInstaller {
             started: std::sync::Arc::default(),
             bundled: std::sync::Arc::default(),
             reported: crate::installed::ReportedRefusals::default(),
+            contents: crate::installed::ContentsCache::default(),
         }
     }
 
@@ -67,6 +71,7 @@ impl PluginInstaller {
         if let Ok(mut current) = self.choices.write() {
             *current = choices;
         }
+        self.contents.invalidate();
     }
 
     /// The version choices this start loaded with.
@@ -123,14 +128,18 @@ impl PluginInstaller {
 
     /// Replaces the set of switched-off plugins.
     ///
-    /// Only `load_verified` honours it, so a disabled plugin is never compiled or executed while
-    /// still being listed by the API — otherwise it could not be switched back on. Like an
-    /// install, this takes full effect on the next start: resolvers and extension hosts are
-    /// built when their subsystem starts.
+    /// Only `load_verified_with_roles` honours it, so a disabled plugin is never compiled or
+    /// executed while still being listed by the API — otherwise it could not be switched back on.
+    /// Like an install, this takes full effect on the next start: resolvers and extension hosts
+    /// are built when their subsystem starts.
     pub fn set_disabled(&self, ids: impl IntoIterator<Item = String>) {
         if let Ok(mut disabled) = self.disabled.write() {
             *disabled = ids.into_iter().collect();
         }
+        // The kept contents hold switched-off plugins too and every reader applies the switch
+        // itself, so nothing kept depends on it; dropped anyway, so that no answer after a
+        // switch comes from a pass made before it.
+        self.contents.invalidate();
     }
 
     /// Whether this plugin id is switched off.
@@ -179,7 +188,10 @@ impl PluginInstaller {
                 path.display()
             );
         }
-        tokio::fs::remove_dir_all(&target).await?;
+        let removed = tokio::fs::remove_dir_all(&target).await;
+        // Dropped whether or not the removal finished: half a version is a change too.
+        self.contents.invalidate();
+        removed?;
         // Drop the plugin directory too when that version was its only one.
         if let Some(parent) = target.parent()
             && parent != root
@@ -227,6 +239,7 @@ impl PluginInstaller {
             }
             return Err(error.into());
         }
+        self.contents.invalidate();
         self.remove_superseded_refused(package.manifest.id, &package.manifest.version)
             .await;
         Ok(InstalledPackage {

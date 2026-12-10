@@ -8,8 +8,10 @@ use utoipa::OpenApi;
 
 use crate::{
     AppState, auth_flow_handlers, backup_destination_handlers, backup_handlers,
-    browser_session_handlers, config_handlers, hosters, providers_handlers, regex_tester,
-    remote_job_handlers, routing_backup, settings_backup, setup_handlers, storage_capacity,
+    browser_session_handlers, config_handlers,
+    container_upload::{self, upload_limit},
+    hosters, providers_handlers, regex_tester, remote_job_handlers, routing_backup,
+    settings_backup, setup_handlers, storage_capacity,
 };
 
 /// Session-authenticated routes of this area.
@@ -77,7 +79,9 @@ fn configuration_routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/accounts",
-            get(config_handlers::list_accounts).post(config_handlers::create_account),
+            get(config_handlers::list_accounts)
+                .post(config_handlers::create_account)
+                .layer(cookie_set_limit()),
         )
         .route(
             "/api/v1/accounts/order",
@@ -87,7 +91,8 @@ fn configuration_routes() -> Router<AppState> {
             "/api/v1/accounts/{id}",
             get(rd_api_admin::single_reads::get_account)
                 .put(config_handlers::update_account)
-                .delete(config_handlers::delete_account),
+                .delete(config_handlers::delete_account)
+                .layer(cookie_set_limit()),
         )
         .route(
             "/api/v1/accounts/{id}/test",
@@ -117,6 +122,14 @@ fn configuration_routes() -> Router<AppState> {
             "/api/v1/accounts/{id}/auth",
             get(auth_flow_handlers::get_auth).delete(auth_flow_handlers::cancel_auth),
         )
+}
+
+/// An account carries a cookie set of up to 4 MiB: its own limit, past the default (RD-1560-09).
+fn cookie_set_limit() -> tower::layer::util::Stack<
+    axum::Extension<container_upload::BodyLimit>,
+    axum::extract::DefaultBodyLimit,
+> {
+    container_upload::body_limit(container_upload::COOKIE_SET_BODY_LIMIT_BYTES)
 }
 
 /// Remote jobs and the provider table.
@@ -155,7 +168,7 @@ fn remote_job_routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/accounts/{id}/remote-jobs",
-            post(remote_job_handlers::submit_remote_job),
+            post(remote_job_handlers::submit_remote_job).layer(upload_limit()),
         )
         .route("/api/v1/providers", get(providers_handlers::list_providers))
         .route("/api/v1/setup/status", get(setup_handlers::setup_status))
@@ -182,7 +195,7 @@ fn setup_and_backup_routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/routing/import",
-            post(routing_backup::import_routing),
+            post(routing_backup::import_routing).layer(upload_limit()),
         )
         .route(
             "/api/v1/settings/export",
@@ -190,7 +203,7 @@ fn setup_and_backup_routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/settings/import",
-            post(settings_backup::import_settings),
+            post(settings_backup::import_settings).layer(upload_limit()),
         )
         .route(
             "/api/v1/backups",

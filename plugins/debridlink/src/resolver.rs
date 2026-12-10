@@ -24,7 +24,8 @@ const ACCOUNT_SECRET: SecretSlot = SecretSlot {
 /// host, so anything fetchable over http(s) is a candidate.
 #[must_use]
 pub(crate) fn matches(url: &str) -> bool {
-    url::Url::parse(url).is_ok_and(|url| api::matches(url.scheme()))
+    plugin_common::address::Parts::http(url)
+        .is_some_and(|url| api::matches(&url.scheme.to_ascii_lowercase()))
 }
 
 /// What the account is worth, from `/account/infos`.
@@ -73,7 +74,7 @@ pub(crate) async fn resolve<H: PluginHost>(
         .ok_or_else(|| coded(FailureKind::Permanent, messages::NO_DOWNLOAD_URL))?;
     let url = api::parse_download_url(&raw_url)?;
     Ok(Resolved {
-        url: url.to_string(),
+        url,
         file_name: data.name,
         size: data.size,
         headers: Vec::new(),

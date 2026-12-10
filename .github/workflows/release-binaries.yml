@@ -17,6 +17,16 @@ on:
         type: string
         required: false
         default: ""
+      smoke:
+        description: The smoke test of the Linux x86_64 binary, right after its own leg (release-candidate.yml)
+        type: boolean
+        required: false
+        default: false
+      codegen-units:
+        description: A trial only — the release profile's codegen-units for this run; empty keeps Cargo.toml's
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -56,35 +66,23 @@ jobs:
 
   # The artifact names are also scripts/release-candidate-run.sh's: a candidate run counts only
   # with all five (scripts/tests/release-candidate-run.sh holds the two lists together).
-  binaries:
+  #
+  # Linux x86_64 is a job of its own (RD-1560-30): `smoke` below needs only its archive, and a
+  # matrix is waited for as a whole — in the 1.55.0 candidate `smoke` started at +45 min behind the
+  # macOS legs instead of at +19 behind this one. `binaries` builds the other four with the very
+  # same steps (the anchor `binary-steps`).
+  binaries-linux:
+    name: binaries (${{ matrix.artifact }})
     needs: web
     strategy:
-      fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             artifact: rdownloader-linux-x86_64
-          # Native arm runner, no emulation and no cross toolchain: the arm64 container image
-          # copies this binary (RD-140-25), and the tarball ships like the x86_64 one. Same
-          # Ubuntu release as above, so both Linux binaries share the glibc floor (2.39).
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            artifact: rdownloader-linux-aarch64
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
-            artifact: rdownloader-windows-x86_64
-          # Cross-compiled on the Apple Silicon runner (RD-150-10): Apple's toolchain builds
-          # both architectures, and the Intel runner took 53 minutes for the same binary.
-          - os: macos-15
-            target: x86_64-apple-darwin
-            artifact: rdownloader-macos-x86_64
-          - os: macos-15
-            target: aarch64-apple-darwin
-            artifact: rdownloader-macos-aarch64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    steps:
+    steps: &binary-steps
       - *checkout
       # The `web` job's dist, which rust-embed compiles into the binary.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -109,6 +107,19 @@ jobs:
       - name: Fix the build environment
         shell: bash
         run: scripts/release-build-env.sh --target ${{ matrix.target }} --release-tag "${RELEASE_TAG:-v$(scripts/set-version.sh)}" >> "$GITHUB_ENV"
+      # A trial of the release profile (RD-1560-30, owner 2026-12-09: tried in one candidate run,
+      # adopted only after the owner has seen build time and size). Cargo reads the profile's
+      # setting from the environment; release-candidate.yml names such a run a trial, and
+      # scripts/release-candidate-run.sh never hands one to release.yml.
+      - name: Codegen units of a trial
+        if: inputs.codegen-units != ''
+        shell: bash
+        env:
+          UNITS: ${{ inputs.codegen-units }}
+        run: |
+          [[ "$UNITS" =~ ^[1-9][0-9]{0,2}$ ]] || { echo "::error::codegen-units must be a number from 1 to 999, not '$UNITS'"; exit 1; }
+          echo "::warning::a trial build: the release profile with codegen-units = $UNITS, never a release"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=$UNITS" >> "$GITHUB_ENV"
       # No Rust cache (RD-1120-07): a tag's run reads only its own caches and the default branch's,
       # and no workflow saves a release build on main. repro.yml builds without a cache, too.
       - run: cargo build --locked --release --target ${{ matrix.target }} -p rdownloader -p rd-capture
@@ -151,3 +162,63 @@ jobs:
           path: ${{ matrix.artifact }}.unpacked.*
           if-no-files-found: error
           retention-days: 3
+
+  binaries:
+    name: binaries (${{ matrix.artifact }})
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Native arm runner, no emulation and no cross toolchain: the arm64 container image
+          # copies this binary (RD-140-25), and the tarball ships like the x86_64 one. Same
+          # Ubuntu release as above, so both Linux binaries share the glibc floor (2.39).
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            artifact: rdownloader-linux-aarch64
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            artifact: rdownloader-windows-x86_64
+          # Cross-compiled on the Apple Silicon runner (RD-150-10): Apple's toolchain builds
+          # both architectures, and the Intel runner took 53 minutes for the same binary.
+          - os: macos-15
+            target: x86_64-apple-darwin
+            artifact: rdownloader-macos-x86_64
+          - os: macos-15
+            target: aarch64-apple-darwin
+            artifact: rdownloader-macos-aarch64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps: *binary-steps
+
+  # The local chain's smoke step on the Linux binary (scripts/release-smoke.sh), for
+  # release-candidate.yml (RD-1520-07): a throwaway database, real HTTP, and the UI in Chromium
+  # through the npx cache's playwright, which the script looks for there; the version is
+  # web/package.json's pin. Behind the Linux x86_64 leg alone (RD-1560-30).
+  smoke:
+    needs: binaries-linux
+    if: inputs.smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unpacked-rdownloader-linux-x86_64
+          path: release-binaries
+      - name: Install Chromium for the smoke test
+        shell: bash
+        run: npx -y "playwright@$(node -p "require('./web/package.json').devDependencies.playwright.replace(/^[^0-9]*/, '')")" install --with-deps chromium
+      - name: Smoke-test the Linux binary
+        shell: bash
+        run: |
+          mkdir -p artifacts/linux
+          tar --extract --file release-binaries/rdownloader-linux-x86_64.unpacked.tar --directory artifacts/linux ./rdownloader
+          scripts/release-smoke.sh "$(scripts/set-version.sh)"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-smoke
+          path: artifacts/release-smoke-*.png
+          if-no-files-found: ignore
+          retention-days: 7

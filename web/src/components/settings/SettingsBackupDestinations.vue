@@ -30,6 +30,7 @@ import { WHOLE } from '@/utils/numberInput'
 import { positiveCount } from '@/utils/positiveCount'
 import BackupPassphraseCheck from '@/components/settings/BackupPassphraseCheck.vue'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
+import { useObjectStorageProfilesStore } from '@/stores/sharedResources'
 
 const props = defineProps<{ destinations: BackupDestination[] }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -204,7 +205,7 @@ function verificationError(row: BackupVerification): string | null {
 
 onMounted(async () => {
   const [profileResponse, verificationResponse] = await Promise.all([
-    api.GET('/api/v1/object-storage/profiles'),
+    useObjectStorageProfilesStore().fetchProfiles(),
     api.GET('/api/v1/backups/verifications')
   ])
   profiles.value = profileResponse.data ?? []

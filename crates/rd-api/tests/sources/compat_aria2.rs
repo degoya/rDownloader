@@ -450,3 +450,46 @@ async fn a_page_served_elsewhere_may_call_it() {
     assert!(headers.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
     assert!(!headers.contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS));
 }
+
+/// AriaNg's poll reads the queue once, not once per method, and a request holds at most a
+/// hundred calls, the refusal an error object a front end shows (RD-1560-22).
+#[tokio::test]
+async fn a_poll_reads_the_queue_once_and_a_request_holds_at_most_a_hundred_calls() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = harness(directory.path()).await;
+    switch_on(&harness.database).await;
+    let router = &harness.router;
+    result(
+        router,
+        "aria2.addUri",
+        &[json!(["https://example.test/a.bin"])],
+    )
+    .await;
+    let inner = |method: &str, params: &[Value]| {
+        let full = call(method, API_BEARER, params);
+        json!({ "methodName": method, "params": full["params"] })
+    };
+    // The secret is inside each inner call, as AriaNg sends it.
+    let multicall = |calls: Vec<Value>| {
+        let mut body = call("system.multicall", API_BEARER, &[]);
+        body["params"] = json!([calls]);
+        body
+    };
+    let window = [json!(0), json!(1000)];
+    let poll = multicall(vec![
+        inner("aria2.tellActive", &[]),
+        inner("aria2.tellWaiting", &window),
+        inner("aria2.tellStopped", &window),
+        inner("aria2.getGlobalStat", &[]),
+    ]);
+    let ((status, answer), reads) = common::statements_of(rpc(router, &poll)).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["result"][1][0][0]["status"], "waiting", "{answer}");
+    assert_eq!(reads.whole_table("downloads"), 1, "{reads:?}");
+
+    let calls = (0..101).map(|_| inner("aria2.getVersion", &[])).collect();
+    let (status, answer) = rpc(router, &multicall(calls)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+    assert_eq!(answer["error"]["code"], -32600, "{answer}");
+    assert_eq!(answer["id"], "ariang", "{answer}");
+}

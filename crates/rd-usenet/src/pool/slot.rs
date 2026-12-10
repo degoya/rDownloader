@@ -8,6 +8,19 @@ use anyhow::Result;
 use super::{ServerPool, line::Line};
 use crate::{NntpClient, connections::FileGauge};
 
+#[cfg(test)]
+impl super::NntpPool {
+    /// Every server's connect deadline set to `deadline`, so a test waits out a silent server
+    /// in milliseconds; only before the pool is shared.
+    pub(crate) fn with_connect_timeout(mut self, deadline: std::time::Duration) -> Self {
+        let servers = Arc::get_mut(&mut self.servers).expect("a pool not yet shared");
+        for server in servers {
+            server.connect_timeout = deadline;
+        }
+        self
+    }
+}
+
 impl ServerPool {
     /// A line with room for one more request, opened if need be.
     ///
@@ -59,7 +72,10 @@ impl ServerPool {
             match choice {
                 Choice::Use(slot) => return Ok(slot),
                 Choice::Connect(reservation) => {
-                    let client = NntpClient::connect(&self.config).await?;
+                    // Bounded (RD-1560-18): a server that accepts and stays silent ends here
+                    // as an error the caller counts as a fault, the reservation released.
+                    let client =
+                        NntpClient::connect_within(&self.config, self.connect_timeout).await?;
                     let line = Arc::new(Line::new(client));
                     // Taken before the line is visible to anyone else.
                     let slot = self.take(&line, alone, file);

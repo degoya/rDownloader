@@ -2,7 +2,7 @@
 
 use anyhow::Context as _;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use rd_api_core::input_checks::optional_text;
+use rd_api_core::input_checks::{optional_text, stated_package_name, stated_package_password};
 use rd_collector::extract_urls;
 use rd_db::NewCollectorBatch;
 
@@ -13,6 +13,22 @@ use crate::{
     collector_intake::{adopt_remote_credentials, is_service_disabled, providers_for},
     dto::{CaptureLinkRequest, CollectorIntakeRequest, CollectorIntakeResponse},
 };
+
+/// The most links one pasted text may carry (RD-1560-09).
+///
+/// Five times the largest link file (`rd_collector::MAX_RDLINKS_LINKS`): every link becomes a
+/// candidate row and an online check, and a list longer than this is a job to hand over in parts,
+/// not one request. Structured links have their own, smaller bound (`MAX_CAPTURE_LINKS`).
+const MAX_TEXT_LINKS: usize = 10_000;
+
+/// `400 collector.too_many_links` with the `max` parameter.
+fn too_many_links() -> ApiError {
+    ApiError::bad_request(
+        "collector.too_many_links",
+        format!("Paste at most {MAX_TEXT_LINKS} links at once"),
+    )
+    .with_param("max", MAX_TEXT_LINKS)
+}
 
 pub async fn collector_intake_inner(
     state: &AppState,
@@ -39,11 +55,18 @@ async fn intake(
 ) -> Result<CollectorIntakeResponse, ApiError> {
     // Whether this hand-over is queued once checked, and whether paused (RD-1540-04).
     let enqueue = request.enqueue.then_some(request.start_paused);
+    // Bounded as a rename is, and refused before anything is stored (RD-1560-09).
+    let package_name = stated_package_name(request.package_name)?;
+    let password = stated_package_password(request.password)?;
+    let text = request.text.as_deref().unwrap_or_default();
+    let text_links = extract_urls(text);
+    if text_links.len() > MAX_TEXT_LINKS {
+        return Err(too_many_links());
+    }
     // Structured links carry per-link metadata; free text keeps the legacy paste path.
     let mut links = structured_links(state, request.links).await?;
     links.extend(crawled.into_iter().map(CapturedLink::crawled));
-    let text = request.text.as_deref().unwrap_or_default();
-    let source_sets = add_text_links(state, text, &mut links).await;
+    let source_sets = add_text_links(state, text, text_links, &mut links).await;
     if links.is_empty() {
         return Err(ApiError::bad_request(
             "collector.no_links_found",
@@ -89,8 +112,8 @@ async fn intake(
             mirror_hints,
             source: request.source,
             source_label: request.source_label,
-            package_name: optional_text(request.package_name),
-            password: optional_text(request.password),
+            package_name,
+            password,
             passwords: Vec::new(),
             category_id: None,
             priority: None,
@@ -164,7 +187,7 @@ async fn structured_links(
     requested: Vec<CaptureLinkRequest>,
 ) -> Result<Vec<CapturedLink>, ApiError> {
     if requested.len() > rd_core::MAX_CAPTURE_LINKS {
-        return Err(crate::capture_sanitize::links_limit(
+        return Err(crate::collector_intake::links_limit(
             rd_core::MAX_CAPTURE_LINKS,
         ));
     }
@@ -221,9 +244,10 @@ async fn structured_links(
 async fn add_text_links(
     state: &AppState,
     text: &str,
+    found: Vec<url::Url>,
     links: &mut Vec<CapturedLink>,
 ) -> Vec<(url::Url, rd_core::SourceSet)> {
-    links.extend(extract_urls(text).into_iter().map(CapturedLink::plain));
+    links.extend(found.into_iter().map(CapturedLink::plain));
     // Installed parsers see the same text and may propose links the native scanner does not
     // recognise. They propose only: everything below — the blocklist, the review, the
     // routing rules — applies to their candidates exactly as it does to a pasted link.

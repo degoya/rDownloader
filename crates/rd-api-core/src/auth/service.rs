@@ -107,8 +107,9 @@ impl AuthService {
         }))
     }
 
-    /// What the limiter says about an attempt from `client`.
-    pub async fn throttle_check(&self, client: std::net::IpAddr) -> rd_authn::Decision {
+    /// What the limiter says about an attempt from `client`, for [`Self::gate`] alone: a door
+    /// that asked it directly skipped the slow-down and the in-flight count (RD-1560-16).
+    async fn throttle_check(&self, client: std::net::IpAddr) -> rd_authn::Decision {
         self.with_throttle(|throttle| throttle.check(client, Instant::now()))
     }
 
@@ -176,19 +177,33 @@ impl AuthService {
         self.record_login_failure(client).await;
     }
 
-    /// Opens a session for a caller whose credentials have already been accepted.
+    /// Opens a session for a caller whose credentials have already been accepted, and builds
+    /// the cookie that hands it to the browser.
     ///
     /// Deliberately takes no password: the checks live in the handler, which is the only place
     /// that knows whether a second factor was also required. A function that both verified and
     /// issued would have to be told about the second factor too, and the two would then be able
     /// to disagree about what "authenticated" means.
+    ///
+    /// The one place every sign-in door opens a session (RD-1560-26): the password, the
+    /// passkey, the identity provider and the password change each spelled out the user agent,
+    /// the cookie under the proxy lock and the refusal again.
+    ///
+    /// # Errors
+    ///
+    /// The store's error when the row cannot be written; `400 auth.session_create_failed` when
+    /// the cookie is no valid header value.
     pub async fn open_session(
         &self,
         state: &AppState,
         client: std::net::IpAddr,
-        user_agent: Option<String>,
+        headers: &HeaderMap,
     ) -> Result<OpenedSession, ApiError> {
         self.record_login_success(client).await;
+        let user_agent = headers
+            .get(header::USER_AGENT)
+            .and_then(|value| value.to_str().ok())
+            .and_then(rd_core::truncate_user_agent);
         let mut bytes = [0_u8; 32];
         rand::rng().fill_bytes(&mut bytes);
         let token = URL_SAFE_NO_PAD.encode(bytes);
@@ -206,11 +221,19 @@ impl AuthService {
                 i64::from(max_hours),
             )
             .await?;
-        Ok(OpenedSession {
-            token,
-            id,
-            max_age_seconds: u64::from(max_hours) * 60 * 60,
-        })
+        let cookie = {
+            let proxy = state.access.proxy.read().await;
+            Self::cookie(
+                &token,
+                proxy.cookie_is_secure(),
+                proxy.base_path(),
+                u64::from(max_hours) * 60 * 60,
+            )
+        };
+        let cookie = header::HeaderValue::from_str(&cookie).map_err(|_| {
+            ApiError::bad_request("auth.session_create_failed", "Session could not be created")
+        })?;
+        Ok(OpenedSession { id, cookie })
     }
 
     /// Whether `password` is the administrator password.
@@ -258,8 +281,21 @@ impl AuthService {
         state: &AppState,
         headers: &HeaderMap,
     ) -> Option<rd_core::Session> {
-        let token = session_token(headers)?;
-        let digest = digest_of(token);
+        let digest = digest_of(session_token(headers)?);
+        self.session_by_digest(state, digest, true).await
+    }
+
+    /// The live session behind a credential's digest, if there is one.
+    ///
+    /// `touch` advances `last_used_at` once it is a minute old; an event stream's re-check
+    /// passes `false`, because a tab left open must not keep a session alive by being open. A
+    /// store that cannot be read answers "no session".
+    pub(super) async fn session_by_digest(
+        &self,
+        state: &AppState,
+        digest: String,
+        touch: bool,
+    ) -> Option<rd_core::Session> {
         let session = match state
             .database
             .session_for_digest(&digest, self.session_limits())
@@ -273,7 +309,10 @@ impl AuthService {
         };
         let stale = rd_core::Timestamp::now() - session.last_used_at
             > rd_core::SignedDuration::from_secs(rd_db::SESSION_TOUCH_INTERVAL_SECONDS);
-        if stale && let Err(error) = state.database.touch_session(digest).await {
+        if touch
+            && stale
+            && let Err(error) = state.database.touch_session(digest).await
+        {
             // Losing the timestamp costs accuracy in the inventory and nothing else, so it
             // must not cost the request its authentication.
             tracing::warn!(error = %error, "could not record session use");

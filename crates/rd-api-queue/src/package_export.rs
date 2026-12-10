@@ -27,18 +27,24 @@ use axum::{
 };
 use rd_api_core::extract::Json;
 use rd_collector::{LinksDocument, LinksEntry, LinksPackage};
-use rd_core::{DownloadFile, DownloadKind, PackageId, Timestamp};
+use rd_core::{DownloadFile, DownloadKind, Timestamp};
 
 use crate::{
     ApiError, AppState,
     dto::{PackageExportFormat, PackageExportRequest},
 };
-use rd_api_core::links_file::{Passphrase, seal_links};
+use rd_api_core::{
+    links_file::{Passphrase, seal_links},
+    list_bounds::validate_bulk,
+};
 
 #[path = "package_export_nzb.rs"]
 mod nzb;
+#[path = "package_export_selection.rs"]
+mod selection;
 
 pub use nzb::ExportFailure;
+use selection::{Files, Selected, queue_selection};
 
 /// A written export, ready to hand out.
 pub struct ExportedFile {
@@ -63,7 +69,7 @@ pub struct ExportedFile {
     request_body = PackageExportRequest,
     responses(
         (status = 200, description = "The file, as an attachment", content((String = "application/json"), (String = "text/plain")), headers(("x-rd-export-links" = u32, description = "Links in the file"), ("x-rd-export-nzbs" = u32, description = "NZB documents in the file"), ("x-rd-export-skipped" = u32, description = "Links and NZBs the format could not carry or the export could not fetch"), ("x-rd-export-failed" = String, description = "The NZBs that could not be had, at most ten: a percent-encoded JSON array of `{name, message, code, params}`"))),
-        (status = 400, description = "Nothing selected or nothing exportable, too many links, a file over 48 MiB, a passphrase too short, or a passphrase for a crawljob"),
+        (status = 400, description = "Nothing selected or nothing exportable, more than 500 package or download ids, too many links, a file over 48 MiB, a passphrase too short, or a passphrase for a crawljob"),
         (status = 404, description = "A named package or download does not exist")
     )
 )]
@@ -112,6 +118,7 @@ pub async fn export_packages(
 /// # Errors
 ///
 /// `export.nothing_selected`, `export.nothing_exportable`, `export.passphrase_unsupported`,
+/// `request.bulk_range` (more than 500 package or download ids),
 /// `rdlinks.links_limit`, `rdlinks.too_large` and `rdlinks.passphrase_too_short` (`400`); a
 /// package or download that does not exist (`404`).
 pub async fn export_file(
@@ -196,6 +203,12 @@ async fn collect(state: &AppState, request: &PackageExportRequest) -> Result<Col
     if named > rd_collector::MAX_RDLINKS_LINKS {
         return Err(rd_api_core::dlc_import::links_limit());
     }
+    // Each named id is a read of its own: as many as any bulk route takes (RD-1560-22).
+    for ids in [request.package_ids.len(), request.download_ids.len()] {
+        if ids > 0 {
+            validate_bulk(ids)?;
+        }
+    }
     let categories: HashMap<rd_core::CategoryId, String> = state
         .database
         .list_categories()
@@ -211,8 +224,8 @@ async fn collect(state: &AppState, request: &PackageExportRequest) -> Result<Col
         // A crawljob has no place for an NZB: nothing is fetched for a file that cannot carry it.
         embed_nzbs: request.format == PackageExportFormat::Rdlinks,
     };
-    for (package_id, only) in queue_selection(state, request).await? {
-        export.add_queue_package(state, package_id, only).await?;
+    for selected in queue_selection(state, request).await? {
+        export.add_queue_package(state, selected).await?;
     }
     for &package_id in &request.collector_package_ids {
         export.add_collector_package(state, package_id).await?;
@@ -222,53 +235,6 @@ async fn collect(state: &AppState, request: &PackageExportRequest) -> Result<Col
         skipped: export.skipped,
         failed: export.failed,
     })
-}
-
-/// Download-list packages in the order they were named, each with the files to take: `None`
-/// for all of them.
-async fn queue_selection(
-    state: &AppState,
-    request: &PackageExportRequest,
-) -> Result<Vec<(PackageId, Option<Vec<DownloadFile>>)>, ApiError> {
-    let mut whole: Vec<PackageId> = if request.all {
-        state
-            .database
-            .list_packages()
-            .await?
-            .into_iter()
-            .map(|package| package.id)
-            .collect()
-    } else {
-        Vec::new()
-    };
-    for &id in &request.package_ids {
-        if !whole.contains(&id) {
-            whole.push(id);
-        }
-    }
-    let mut selection: Vec<(PackageId, Option<Vec<DownloadFile>>)> =
-        whole.into_iter().map(|id| (id, None)).collect();
-    for &id in &request.download_ids {
-        let file = state
-            .database
-            .get_download(id)
-            .await?
-            .ok_or_else(crate::error_codes::download_not_found)?;
-        match selection
-            .iter_mut()
-            .find(|(package, _)| *package == file.package_id)
-        {
-            // The whole package is exported already, or this file joins the others of it.
-            Some((_, None)) => {}
-            Some((_, Some(files))) => {
-                if !files.iter().any(|known| known.id == file.id) {
-                    files.push(file);
-                }
-            }
-            None => selection.push((file.package_id, Some(vec![file]))),
-        }
-    }
-    Ok(selection)
 }
 
 struct Export {
@@ -283,17 +249,30 @@ impl Export {
     async fn add_queue_package(
         &mut self,
         state: &AppState,
-        package_id: PackageId,
-        only: Option<Vec<DownloadFile>>,
+        selected: Selected,
     ) -> Result<(), ApiError> {
-        let package = state
-            .database
-            .get_package(package_id)
-            .await?
-            .ok_or_else(crate::error_codes::package_not_found)?;
-        let files = match only {
-            Some(files) => files,
-            None => state.database.downloads_for_package(package_id).await?,
+        let (package, password) = match selected.package {
+            Some(package) => {
+                let password = package.password.clone();
+                (package, password)
+            }
+            None => {
+                let package = state
+                    .database
+                    .get_package(selected.id)
+                    .await?
+                    .ok_or_else(crate::error_codes::package_not_found)?;
+                let password = if package.has_password {
+                    state.database.package_password(selected.id).await?
+                } else {
+                    None
+                };
+                (package, password)
+            }
+        };
+        let files = match selected.files {
+            Files::Every(Some(files)) | Files::Only(files) => files,
+            Files::Every(None) => state.database.downloads_for_package(selected.id).await?,
         };
         let (usenet, files): (Vec<DownloadFile>, Vec<DownloadFile>) = files
             .into_iter()
@@ -306,11 +285,6 @@ impl Export {
             }
         }
         let nzbs = self.queue_nzbs(state, &package, &usenet).await?;
-        let password = if package.has_password {
-            state.database.package_password(package_id).await?
-        } else {
-            None
-        };
         self.push(package.name, password, package.category_id, links, nzbs);
         Ok(())
     }

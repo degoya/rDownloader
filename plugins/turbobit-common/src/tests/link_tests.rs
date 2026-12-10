@@ -175,3 +175,24 @@ fn a_direct_link_may_only_point_at_the_site_or_its_subdomains() {
     assert!(HITFILE.owns_host("s335.hitfile.net"));
     assert!(!HITFILE.owns_host("hitfile.ru"));
 }
+
+/// Stricter than the URL parser the brands read links with before RD-1560-27: what that parser
+/// mapped onto a file link — credentials, a `\`, a dot segment — is claimed by neither brand.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    for (brand, own) in [
+        (&TURBOBIT, format!("https://turbobit.net/{TB_ID}.html")),
+        (
+            &HITFILE,
+            "https://hitfile.net/Ab1CdEf/name.rar.html".to_owned(),
+        ),
+    ] {
+        assert!(matches(brand, &own), "{own}");
+        for url in plugin_common::foreign::around(&own)
+            .into_iter()
+            .chain(plugin_common::foreign::mapped(&own))
+        {
+            assert!(!matches(brand, &url), "{url}");
+        }
+    }
+}

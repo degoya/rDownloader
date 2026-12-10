@@ -8,6 +8,7 @@
 //! all the same, because this plugin relies on exactly those values.
 
 use super::*;
+use plugin_common::fixtures::value;
 use xfs_common::free::is_wrong_captcha;
 use xfs_common::standard::{download1_form, download2_form};
 
@@ -24,13 +25,6 @@ const SECOND_PAGE: &str = r#"<form name="F1" method="POST" action="">
 <input type="hidden" name="rand" value="r4nd">
 </form>
 <span id="countdown_str">Wait <span id="xyz">17</span> seconds</span>"#;
-
-fn value<'a>(fields: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    fields
-        .iter()
-        .find(|(field, _)| field == name)
-        .map(|(_, value)| value.as_str())
-}
 
 #[test]
 fn the_first_step_is_read_from_the_download1_form() {

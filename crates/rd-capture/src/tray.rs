@@ -5,14 +5,14 @@
 //! agent onto a tokio runtime and never returns. Linux is headless and does not
 //! compile — or link — any of this.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use anyhow::Result;
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use rd_core::{CaptureAgentSettings, CaptureCommand, CaptureShortcutReport};
 use tao::{
     event::{Event, StartCause},
-    event_loop::{ControlFlow, EventLoop, EventLoopBuilder},
+    event_loop::{EventLoop, EventLoopBuilder},
 };
 use tokio_util::sync::CancellationToken;
 use tray_icon::{
@@ -31,6 +31,7 @@ use crate::{
     link_phase::{self, LinkStatus},
     self_update::UpdateMenu,
     server_update,
+    session_end::{self, RunEnd},
     status::ServerStatus,
     supervision::AgentNotice,
     tray_state::{IconKind, TrayState, Update},
@@ -38,6 +39,8 @@ use crate::{
 
 #[path = "tray_autostart.rs"]
 mod autostart;
+#[path = "tray_end.rs"]
+mod end;
 #[path = "tray_handle.rs"]
 mod handle;
 #[path = "tray_health.rs"]
@@ -52,9 +55,6 @@ mod sinks;
 use handle::TrayHandle;
 use health::spawn_health_poll;
 use marks::Marks;
-
-/// How long "Quit" waits for the agent to wind down before exiting anyway.
-const QUIT_GRACE: Duration = Duration::from_secs(3);
 
 /// Everything the event loop is woken up for.
 enum UserEvent {
@@ -116,7 +116,7 @@ pub(crate) fn prepare() -> Result<Tray> {
 
 impl Tray {
     /// Runs the agent under the tray event loop. Never returns: the process
-    /// ends through [`Agent::finish`].
+    /// ends through [`Agent::finish`], or through tao after [`Agent::on_session_end`].
     pub(crate) fn run(self, args: RunArgs) -> Result<()> {
         let Self { event_loop, marks } = self;
         let proxy = event_loop.create_proxy();
@@ -147,9 +147,12 @@ impl Tray {
         let desktop = sinks::desktop(&proxy, inbox, link_sender);
         link::forward(&runtime, link_status, proxy.clone());
         let agent_proxy = proxy.clone();
+        let (alive, run_end) = session_end::run_end();
         runtime.spawn(async move {
             let result = crate::run(args, agent_cancellation, Some(desktop)).await;
             let _ = agent_proxy.send_event(UserEvent::AgentExited(result.err()));
+            // What the session's end waits for (RD-1560-41).
+            drop(alive);
         });
         // Polls the unauthenticated health endpoint, so the tray reflects the service whether
         // or not the agent is linked; a link to another service moves it (RD-1390-02).
@@ -169,6 +172,7 @@ impl Tray {
             controls,
             hotkeys: None,
             cancellation,
+            run_end,
             quit_deadline: None,
             update_menu: UpdateMenu::default(),
             server_view: server_update::View::default(),
@@ -193,6 +197,8 @@ impl Tray {
                 Event::UserEvent(UserEvent::ServerUpdate(view)) => agent.on_server_update(view),
                 Event::UserEvent(UserEvent::Link(status)) => agent.on_link(&status),
                 Event::UserEvent(UserEvent::Autostart(on)) => agent.on_autostart(on),
+                // The last event: tao ends the process once this returns (RD-1560-41).
+                Event::LoopDestroyed => return agent.on_session_end(),
                 _ => {}
             }
             // Checked on every iteration rather than only on `ResumeTimeReached`:
@@ -223,6 +229,9 @@ struct Agent {
     /// thread that registers a shortcut is the one whose event loop receives it.
     hotkeys: Option<Hotkeys>,
     cancellation: CancellationToken,
+    /// Whether the agent's run has ended, for the session's end, which cannot wait for
+    /// `AgentExited` on the loop (RD-1560-41).
+    run_end: RunEnd,
     /// Set once the user asked to quit; bounds the wait for the agent.
     quit_deadline: Option<Instant>,
     /// The update entries, the agent's and the service's, kept for a tray built after they
@@ -449,11 +458,7 @@ impl Agent {
             // The agent's own page and its login entry need no service (RD-1390-02, RD-1390-03).
             Action::OpenLinkPage => link_phase::open_link_page(),
             Action::ToggleAutostart => self.switch_autostart(),
-            Action::Quit => {
-                tracing::info!("shutting down on tray request");
-                self.cancellation.cancel();
-                self.quit_deadline = Some(Instant::now() + QUIT_GRACE);
-            }
+            Action::Quit => self.quit(),
             // Greyed out while there is no link; a shortcut obeys the same rule (RD-1390-02).
             action if !self.state.surface().link.linked => {
                 tracing::info!(?action, "not linked; nothing to send the request to");
@@ -463,37 +468,5 @@ impl Agent {
                 self.controls.pass(action);
             }
         }
-    }
-
-    fn check_quit_deadline(&mut self) {
-        if self.quit_deadline.is_some_and(|at| Instant::now() >= at) {
-            tracing::warn!("agent did not stop within the shutdown grace period");
-            self.finish(None);
-        }
-    }
-
-    /// Sleeps until the shutdown grace period runs out, or indefinitely while nothing is
-    /// waiting on a clock.
-    fn control_flow(&self) -> ControlFlow {
-        match self.quit_deadline {
-            Some(at) => ControlFlow::WaitUntil(at),
-            None => ControlFlow::Wait,
-        }
-    }
-
-    /// Ends the process the way `main` does: the agent's account of the error, if any, on
-    /// stderr, and the exit code that goes with it.
-    ///
-    /// Goes through `crate::conclude` rather than ending on 1, so that "another Click'n'Load
-    /// listener has the port" reaches a launcher from the tray path too, and
-    /// an agent whose program was replaced continues as the new one (RD-190-07).
-    fn finish(&mut self, error: Option<anyhow::Error>) -> ! {
-        // The icon lingers in the notification area unless it is dropped before
-        // the process goes away.
-        self.tray = None;
-        let Some(error) = error else {
-            std::process::exit(0);
-        };
-        std::process::exit(i32::from(crate::conclude(&error)));
     }
 }

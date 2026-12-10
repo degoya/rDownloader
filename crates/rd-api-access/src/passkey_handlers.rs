@@ -334,6 +334,8 @@ pub async fn passkey_login(
         Err(error) => {
             tracing::warn!(error = %error, "passkey sign-in did not verify");
             state.access.auth.note_failed_login(client.0).await;
+            // Counted and recorded alike, as at the password door (RD-1560-16).
+            crate::login_handlers::note_failed_login_audit(&state, client.0, "passkey").await;
             return Err(crate::error_codes::invalid_credentials());
         }
     };
@@ -347,6 +349,7 @@ pub async fn passkey_login(
         .find(|(_, passkey)| passkey.cred_id() == result.cred_id())
     else {
         state.access.auth.note_failed_login(client.0).await;
+        crate::login_handlers::note_failed_login_audit(&state, client.0, "passkey").await;
         return Err(crate::error_codes::invalid_credentials());
     };
 
@@ -372,14 +375,10 @@ pub async fn passkey_login(
         tracing::warn!(error = %error, "could not record the passkey's use");
     }
 
-    let user_agent = headers
-        .get(header::USER_AGENT)
-        .and_then(|value| value.to_str().ok())
-        .and_then(rd_core::truncate_user_agent);
     let opened = state
         .access
         .auth
-        .open_session(&state, client.0, user_agent)
+        .open_session(&state, client.0, &headers)
         .await?;
     crate::audit::record(
         &state,
@@ -391,20 +390,8 @@ pub async fn passkey_login(
     )
     .await;
     let mut response = Json(MessageResponse::new("auth.logged_in", "Logged in")).into_response();
-    response.headers_mut().insert(
-        header::SET_COOKIE,
-        axum::http::HeaderValue::from_str(&{
-            let proxy = state.access.proxy.read().await;
-            crate::AuthService::cookie(
-                &opened.token,
-                proxy.cookie_is_secure(),
-                proxy.base_path(),
-                opened.max_age_seconds,
-            )
-        })
-        .map_err(|_| {
-            ApiError::bad_request("auth.session_create_failed", "Session could not be created")
-        })?,
-    );
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, opened.cookie);
     Ok(response)
 }

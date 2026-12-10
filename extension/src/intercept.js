@@ -18,7 +18,7 @@ export const HEADER_DENYLIST = /^(cookie|set-cookie|authorization|proxy-authoriz
  * Most headers a request may contribute. Reachable, despite carrying only five allowed names:
  * a request may repeat a header, and forty `Accept` lines are forty entries.
  */
-export const MAX_HEADERS = 32
+const MAX_HEADERS = 32
 
 const MAX_NAME = 128
 const MAX_VALUE = 4096
@@ -114,7 +114,7 @@ export function shouldIntercept(item, { enabled, serverOrigin, ownExtensionId } 
  * The link containers a page may offer (RD-1260-11): imported from their bytes like an NZB, never
  * fetched again by address. Only their name tells the service which one it is.
  */
-export const CONTAINER_EXTENSIONS = ['.dlc', '.ccf', '.rsdf', '.rdlinks', '.crawljob']
+const CONTAINER_EXTENSIONS = ['.dlc', '.ccf', '.rsdf', '.rdlinks', '.crawljob']
 
 /**
  * The content types some sites serve a container under, with the extension the name then needs.

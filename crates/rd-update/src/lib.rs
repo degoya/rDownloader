@@ -47,7 +47,9 @@ pub use auto_install::{AutoInstall, InstallWindow};
 pub use auto_restart::{AutoRestart, RestartMoment};
 pub use check::{CheckReport, Floors, Sources, check};
 pub use download::{download_verified, download_verified_with, verified_file};
-pub use fetch::{Fetcher, HttpFetcher, MemoryFetcher};
+#[cfg(any(test, feature = "test-support"))]
+pub use fetch::MemoryFetcher;
+pub use fetch::{Fetcher, HttpFetcher};
 pub use install_kind::{INSTALL_KIND_ENV, INSTALL_KIND_FILE, InstallKind, UpdateAction};
 pub use manifest::{Artifact, Channel, UpdateError, UpdateManifest};
 pub use offer::{Offer, Target, is_newer, newest_agent_offer, newest_offer, parse_version};

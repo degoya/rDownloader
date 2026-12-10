@@ -5,13 +5,11 @@
  * the way the network page used to forward it.
  */
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 
-import SectionHeader from '@/components/SectionHeader.vue'
 import SettingsCaptchaCard from '@/components/SettingsCaptchaCard.vue'
+import SettingsPage from '@/components/settings/SettingsPage.vue'
 
 const emit = defineEmits<{ error: [string] }>()
-const { t } = useI18n()
 const captchaCard = ref<InstanceType<typeof SettingsCaptchaCard> | null>(null)
 
 async function saveCaptcha(): Promise<boolean> {
@@ -25,15 +23,7 @@ defineExpose({ saveCaptcha, dirty })
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header>
-      <SectionHeader
-        :eyebrow="t('settings.headers.captcha.eyebrow')"
-        :title="t('settings.headers.captcha.title')"
-        :description="t('settings.headers.captcha.description')"
-        level="page"
-      />
-    </header>
+  <SettingsPage section="captcha">
     <SettingsCaptchaCard ref="captchaCard" @error="(text: string) => emit('error', text)" />
-  </div>
+  </SettingsPage>
 </template>

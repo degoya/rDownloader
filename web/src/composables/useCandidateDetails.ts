@@ -1,9 +1,9 @@
+import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { api, responseError } from '@/api/client'
 import type {
-  AuthProfile,
   CandidateAuthProfileMode,
   LinkCandidate,
   MediaFormatCriteria,
@@ -14,6 +14,7 @@ import type {
 import type MediaFormatSelector from '@/components/MediaFormatSelector.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useCollectorStore } from '@/stores/collector'
+import { useAuthProfilesStore } from '@/stores/sharedResources'
 import { useTorrentsStore } from '@/stores/torrents'
 
 /**
@@ -119,13 +120,14 @@ export function useCandidateDetails(candidate: () => LinkCandidate) {
 
   /**
    * Cookie profiles are loaded once for the row rather than per keystroke: the list is small,
-   * changes rarely, and the picker only needs it while the panel is open.
+   * changes rarely, and the picker only needs it while the panel is open. The list is the shared
+   * copy every auth profile view reads (RD-1560-19).
    */
-  const authProfiles = ref<AuthProfile[]>([])
+  const authProfilesStore = useAuthProfilesStore()
+  const { authProfiles } = storeToRefs(authProfilesStore)
 
   async function loadAuthProfiles(): Promise<void> {
-    const response = await api.GET('/api/v1/auth-profiles')
-    authProfiles.value = response.data ?? []
+    await authProfilesStore.fetchAuthProfiles()
   }
 
   async function applyAuthProfile(mode: CandidateAuthProfileMode, profileId?: string): Promise<void> {

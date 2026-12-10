@@ -16,14 +16,15 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, account_client, account_request};
 use rd_plugin_api::{
-    CheckRequest, ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest,
-    ResolvedHeader, Resolver, ResolverHost,
+    CheckRequest, HostHttpRequest, HostHttpResponse, ResolvedHeader, Resolver, ResolverHost,
 };
 use rd_plugin_types::{AccountId, FailureKind, LinkStatus};
 
 use super::RealDebridResolver;
+
+const FILE_URL: &str = "https://example.test/f/abc123";
 
 fn answer(status: u16, path: &str, body: &str, headers: Vec<ResolvedHeader>) -> HostHttpResponse {
     let mut all = vec![ResolvedHeader {
@@ -47,21 +48,6 @@ fn unrestrict(status: u16, body: &str) -> HostHttpResponse {
 
 fn resolver(host: &Arc<MockHost>) -> RealDebridResolver {
     RealDebridResolver::new(Arc::clone(host) as Arc<dyn ResolverHost>)
-}
-
-fn client() -> ClientIdentity {
-    ClientIdentity {
-        account_id: Some(AccountId::new()),
-        proxy_profile_id: None,
-        tls_revision: 0,
-    }
-}
-
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://example.test/f/abc123".parse().expect("URL"),
-        client: client(),
-    }
 }
 
 /// The token leaves the plugin as a template and never as a value. Asserted on the request the
@@ -88,7 +74,7 @@ async fn a_successful_unrestriction_queues_the_generated_address() {
         true,
     );
     let resolved = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect("resolved");
 
@@ -133,7 +119,7 @@ async fn a_rate_limit_waits_the_time_the_provider_stated() {
         true,
     );
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("a rate limit");
     assert_eq!(
@@ -154,7 +140,7 @@ async fn an_expired_sign_in_invalidates_the_account_without_quoting_the_provider
         true,
     );
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("a refusal");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -169,7 +155,7 @@ async fn an_unavailable_file_is_reported_offline() {
         true,
     );
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("a refusal");
     assert_eq!(failure.category, FailureKind::Offline);
@@ -185,7 +171,7 @@ async fn an_answer_without_an_address_is_a_failure() {
         true,
     );
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("a refusal");
     assert_eq!(failure.category, FailureKind::Permanent);
@@ -198,7 +184,7 @@ async fn an_answer_without_an_address_is_a_failure() {
 async fn an_account_without_a_token_never_reaches_the_provider() {
     let host = MockHost::with_responses(Vec::new(), false);
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("a refusal");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -283,7 +269,7 @@ async fn the_hoster_catalogue_is_fetched_without_a_credential() {
 fn check_request(urls: &[&str]) -> CheckRequest {
     CheckRequest {
         urls: urls.iter().map(|url| url.parse().expect("URL")).collect(),
-        client: client(),
+        client: account_client(),
     }
 }
 
@@ -378,4 +364,21 @@ async fn the_plugin_claims_http_addresses_and_not_magnets() {
     let resolver = resolver(&host);
     assert!(resolver.matches(&"https://example.test/f/abc".parse().expect("URL")));
     assert!(!resolver.matches(&"magnet:?xt=urn:btih:0123456789abcdef".parse().expect("URL")));
+}
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27, which took these
+/// for the address behind them: a link with credentials or a `\` is not handed to the service.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    assert!(crate::resolver::matches("https://example.test/f/abc"));
+    assert!(crate::resolver::matches("HTTP://Example.TEST/f/abc"));
+    for link in [
+        "https://x@example.test/f/abc",
+        "https://:@example.test/f/abc",
+        "https://example.test\\f/abc",
+        "ftp://example.test/f/abc",
+        "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    ] {
+        assert!(!crate::resolver::matches(link), "{link}");
+    }
 }

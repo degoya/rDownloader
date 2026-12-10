@@ -10,14 +10,15 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::ScriptedHost as MockHost;
+use rd_plugin_api::test_support::{ScriptedHost as MockHost, account_request};
 use rd_plugin_api::{
-    ClientIdentity, HostHttpRequest, HostHttpResponse, ResolveRequest, ResolvedHeader, Resolver,
-    ResolverHost,
+    ClientIdentity, HostHttpRequest, HostHttpResponse, ResolvedHeader, Resolver, ResolverHost,
 };
 use rd_plugin_types::{AccountId, FailureKind};
 
 use super::OffcloudResolver;
+
+const FILE_URL: &str = "https://example.invalid/f/abc123";
 
 const KEY_TEMPLATE: &str = "Bearer {{secret:offcloud_api_key}}";
 
@@ -69,17 +70,6 @@ fn resolver(host: &Arc<MockHost>) -> OffcloudResolver {
     OffcloudResolver::new(Arc::clone(host) as Arc<dyn ResolverHost>)
 }
 
-fn resolve_request() -> ResolveRequest {
-    ResolveRequest {
-        url: "https://example.invalid/f/abc123".parse().expect("URL"),
-        client: ClientIdentity {
-            account_id: Some(AccountId::new()),
-            proxy_profile_id: None,
-            tls_revision: 0,
-        },
-    }
-}
-
 fn assert_bearer_template(request: &HostHttpRequest) {
     let authorization = request
         .headers
@@ -98,7 +88,7 @@ async fn a_link_is_resolved_through_the_instant_endpoint() {
         true,
     );
     let resolved = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect("resolved");
     assert_eq!(
@@ -134,8 +124,14 @@ async fn every_resolve_asks_again_rather_than_reusing_an_address() {
         true,
     );
     let resolver = resolver(&host);
-    let first = resolver.resolve(resolve_request()).await.expect("resolved");
-    let second = resolver.resolve(resolve_request()).await.expect("resolved");
+    let first = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
+    let second = resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
     assert_ne!(first.url, second.url);
     assert_eq!(host.requests().len(), 2);
 }
@@ -144,7 +140,7 @@ async fn every_resolve_asks_again_rather_than_reusing_an_address() {
 async fn resolving_without_an_api_key_reaches_nothing() {
     let host = MockHost::keyed_responses(Vec::new(), false);
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("missing key");
     assert_eq!(failure.category, FailureKind::AuthRequired);
@@ -158,7 +154,7 @@ async fn an_expired_key_is_an_invalid_account_and_not_a_wait() {
     // before the status.
     let host = MockHost::keyed(instant(r#"{"error":"NOAUTH"}"#), true);
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("refused");
     assert_eq!(failure.category, FailureKind::AccountInvalid);
@@ -169,7 +165,7 @@ async fn an_expired_key_is_an_invalid_account_and_not_a_wait() {
 async fn a_missing_addon_is_unsupported_and_names_which_one() {
     let host = MockHost::keyed(instant(r#"{"not_available":"premium"}"#), true);
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("refused");
     assert_eq!(failure.category, FailureKind::Unsupported);
@@ -184,7 +180,7 @@ async fn a_missing_addon_is_unsupported_and_names_which_one() {
 async fn a_spent_request_budget_is_a_wait_carrying_retry_after() {
     let host = MockHost::keyed(answer(429, "/instant", "", Some("120")), true);
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("refused");
     assert_eq!(
@@ -200,7 +196,7 @@ async fn a_spent_request_budget_is_a_wait_carrying_retry_after() {
 async fn an_answer_without_an_address_and_one_with_an_unusable_one_are_both_refused() {
     let host = MockHost::keyed(instant(r#"{"requestId":"REDACTEDREQUEST01"}"#), true);
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("refused");
     assert_eq!(failure.code.as_deref(), Some("offcloud.no_download_url"));
@@ -209,7 +205,7 @@ async fn an_answer_without_an_address_and_one_with_an_unusable_one_are_both_refu
     // the queue never agreed to is refused here rather than somewhere further in.
     let host = MockHost::keyed(instant(r#"{"url":"file:///etc/passwd"}"#), true);
     let failure = resolver(&host)
-        .resolve(resolve_request())
+        .resolve(account_request(FILE_URL))
         .await
         .expect_err("refused");
     assert_eq!(failure.code.as_deref(), Some("offcloud.bad_download_url"));
@@ -329,4 +325,21 @@ async fn the_plugin_serves_the_provider_row_its_sibling_claims() {
     assert_eq!(metadata.provider_slug, "offcloud");
     assert!(metadata.requires_account, "a multihoster has no free path");
     assert_eq!(metadata.max_concurrent_downloads, 3);
+}
+
+/// Stricter than the URL parser the plugin read links with before RD-1560-27, which took these
+/// for the address behind them: a link with credentials or a `\` is not handed to the service.
+#[test]
+fn a_disguised_link_is_not_claimed() {
+    assert!(crate::resolver::matches("https://example.test/f/abc"));
+    assert!(crate::resolver::matches("HTTP://Example.TEST/f/abc"));
+    for link in [
+        "https://x@example.test/f/abc",
+        "https://:@example.test/f/abc",
+        "https://example.test\\f/abc",
+        "ftp://example.test/f/abc",
+        "magnet:?xt=urn:btih:da39a3ee5e6b4b0d3255bfef95601890afd80709",
+    ] {
+        assert!(!crate::resolver::matches(link), "{link}");
+    }
 }

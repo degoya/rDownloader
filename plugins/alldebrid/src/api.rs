@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 use serde::Deserialize;
-use url::form_urlencoded;
 
 use crate::messages;
 
@@ -41,20 +40,15 @@ pub(crate) fn delayed_body(id: &str) -> Vec<u8> {
 }
 
 fn form_body(pairs: &[(&str, &str)]) -> Vec<u8> {
-    let mut serializer = form_urlencoded::Serializer::new(String::new());
-    for (key, value) in pairs {
-        serializer.append_pair(key, value);
-    }
-    serializer.finish().into_bytes()
+    plugin_common::encode::form(pairs.iter().copied()).into_bytes()
 }
 
 /// Validates the raw download URL string `link/unlock`'s `data.link` carries. Shared so a
 /// malformed URL from the API produces the exact same `alldebrid.invalid_url` failure on both
 /// the native and guest adapters instead of one erroring and the other silently forwarding a
 /// URL that later fails to parse deeper in the pipeline.
-pub(crate) fn parse_download_url(raw: &str) -> Result<url::Url, ApiFailure> {
-    url::Url::parse(raw)
-        .map_err(|error| plugin_common::failure::invalid_url(messages::INVALID_URL, &error))
+pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
+    plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
 /// Generic `{"status": "success"|"error", "data": {...}, "error": {...}}` envelope every

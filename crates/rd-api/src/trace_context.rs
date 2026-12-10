@@ -33,7 +33,7 @@ use tracing::Instrument;
 pub(crate) const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
 
 /// Establishes the trace context for one request. See the module documentation.
-pub async fn attach(mut request: Request, next: Next) -> Response {
+pub(crate) async fn attach(mut request: Request, next: Next) -> Response {
     let context = request
         .headers()
         .get(TRACEPARENT)

@@ -14,6 +14,7 @@ mod compat_arr_live;
 mod compat_qbittorrent;
 mod compat_sabnzbd;
 mod compat_shared_category;
+mod compat_upload_limits;
 mod feeds;
 mod git_releases;
 mod indexer_search;

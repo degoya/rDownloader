@@ -188,13 +188,9 @@ impl Harness {
         size: u64,
         validator: &str,
     ) {
-        let root = rd_files::StorageRoot::create(
-            rd_core::StorageRootId::new(),
-            "download destination".to_owned(),
-            self.destination(),
-        )
-        .await
-        .expect("root");
+        let root = rd_files::StorageRoot::download_destination(self.destination())
+            .await
+            .expect("root");
         tokio::fs::create_dir_all(root.path()).await.expect("dir");
         let part = rd_files::part_path(&root, file.id).await.expect("part");
         tokio::fs::write(&part, body).await.expect("partial");
@@ -208,6 +204,11 @@ impl Harness {
             )
             .await
             .expect("validators");
+        // And its checkpoint: a run resumes at the row's progress, never past it (RD-1560-18).
+        self.database
+            .set_download_progress(file.id, body.len() as u64, None)
+            .await
+            .expect("checkpoint");
     }
 
     /// Uploads one file of `body` as the package `release` into the profile's bound bucket.

@@ -36,7 +36,7 @@ use tokio::sync::mpsc;
 pub const CHANNEL_CAPACITY: usize = 2048;
 /// Spans per export request.
 pub(crate) const EXPORT_BATCH: usize = 512;
-/// How long a span waits in the buffer at most.
+/// How long a span waits in the buffer at most; an empty buffer waits for nothing.
 pub(crate) const EXPORT_INTERVAL: Duration = Duration::from_secs(2);
 /// The `service.name` resource attribute every exported span carries.
 pub const SERVICE_NAME: &str = "rdownloader";
@@ -56,7 +56,7 @@ pub fn is_active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
-/// Switches the layer on or off. Called by the exporter task whenever the settings change.
+/// Switches the layer on or off. Called by the exporter task whenever it reads the settings.
 pub fn set_active(active: bool) {
     ACTIVE.store(active, Ordering::Relaxed);
 }
@@ -229,20 +229,35 @@ pub fn note_export(spans: u64, ok: bool) {
     }
 }
 
-/// Starts the exporter for the life of the process. It ends when every sender is gone.
+/// The exporter for the life of the process, for the caller to run as a watched task
+/// (`rd_api_core::background::supervised`, RD-1560-08). It ends when every sender is gone.
 ///
-/// The settings are read once per batch rather than once at startup, so switching the export
-/// on or off, or pointing it somewhere else, takes effect without a restart — the same rule
-/// the log retention sweep follows.
-pub fn spawn(
+/// The settings are read at the start and again on `settings.changed` (RD-1560-23), so switching
+/// the export on or off, or pointing it somewhere else, takes effect without a restart -- and an
+/// export that is off, the default, costs no read and no wake-up at all: the layer offers no
+/// span, and the batch timer is armed only by a span in the buffer. It used to read the whole
+/// settings document every two seconds to learn that it was still off.
+pub async fn exporter(stream: SpanStream, database: rd_db::Database, version: String) {
+    exporter_every(stream, database, version, EXPORT_INTERVAL).await;
+}
+
+/// [`exporter`] with another batch interval, for a test that cannot wait seconds.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn exporter_with_interval(
     stream: SpanStream,
     database: rd_db::Database,
     version: String,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(run(stream, database, version))
+    interval: Duration,
+) {
+    exporter_every(stream, database, version, interval).await;
 }
 
-async fn run(mut stream: SpanStream, database: rd_db::Database, version: String) {
+async fn exporter_every(
+    mut stream: SpanStream,
+    database: rd_db::Database,
+    version: String,
+    interval: Duration,
+) {
     let client = match rd_http::client_builder(rd_http::ClientPurpose::Service).build() {
         Ok(client) => client,
         Err(error) => {
@@ -251,54 +266,88 @@ async fn run(mut stream: SpanStream, database: rd_db::Database, version: String)
             return;
         }
     };
+    // Subscribed before the first read, so a change in between is not missed.
+    let mut watch = rd_db::settings_watch::SettingsWatch::new(&database);
+    let mut settings = read_settings(&database).await;
     let mut buffer: Vec<SpanRecord> = Vec::with_capacity(EXPORT_BATCH);
-    let mut tick = tokio::time::interval(EXPORT_INTERVAL);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut send_at: Option<tokio::time::Instant> = None;
     loop {
         tokio::select! {
             received = stream.receiver.recv() => match received {
                 Some(span) => {
                     buffer.push(span);
+                    if send_at.is_none() {
+                        send_at = Some(tokio::time::Instant::now() + interval);
+                    }
                     if buffer.len() >= EXPORT_BATCH {
-                        flush(&client, &database, &mut buffer, &version).await;
+                        send(&client, settings.as_ref(), &mut buffer, &version).await;
+                        send_at = None;
                     }
                 }
                 None => {
-                    flush(&client, &database, &mut buffer, &version).await;
+                    send(&client, settings.as_ref(), &mut buffer, &version).await;
                     return;
                 }
             },
-            _ = tick.tick() => {
-                flush(&client, &database, &mut buffer, &version).await;
+            // Without a deadline the branch is off; the sleep it builds is never polled.
+            () = tokio::time::sleep_until(send_at.unwrap_or_else(tokio::time::Instant::now)),
+                if send_at.is_some() =>
+            {
+                send(&client, settings.as_ref(), &mut buffer, &version).await;
+                send_at = None;
+            }
+            changed = watch.next(), if !watch.is_closed() => {
+                if changed {
+                    settings = read_settings(&database).await;
+                }
             }
         }
     }
 }
 
-/// Reads the settings, switches the layer accordingly and sends whatever is buffered.
-async fn flush(
-    client: &reqwest::Client,
-    database: &rd_db::Database,
-    buffer: &mut Vec<SpanRecord>,
-    version: &str,
-) {
-    let settings: rd_core::OtelSettings = match database.service_settings_or_default().await {
+/// How often the exporter has read the settings, for the test that holds it to its start and
+/// `settings.changed` (RD-1560-23).
+static SETTINGS_READS: AtomicU64 = AtomicU64::new(0);
+
+/// How often the exporter has read the settings so far.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn settings_reads() -> u64 {
+    SETTINGS_READS.load(Ordering::Relaxed)
+}
+
+/// Reads the settings and switches the layer accordingly. `None`: the export is off, or the
+/// settings are unreadable -- unknown means off, because sending to a stale endpoint is worse
+/// than a gap.
+async fn read_settings(database: &rd_db::Database) -> Option<rd_core::OtelSettings> {
+    SETTINGS_READS.fetch_add(1, Ordering::Relaxed);
+    let settings = match database
+        .service_settings_or_default::<rd_core::OtelSettings>()
+        .await
+    {
         Ok(settings) => settings,
         Err(error) => {
-            // The settings are unreadable, so the answer to "should this be exporting" is
-            // unknown. Unknown means off: sending to a stale endpoint is worse than a gap.
             tracing::warn!(%error, "could not read the trace export settings");
             set_active(false);
-            buffer.clear();
-            return;
+            return None;
         }
     };
     let active = settings.is_active();
     set_active(active);
-    if !active {
+    active.then_some(settings)
+}
+
+/// Sends whatever is buffered under `settings`, or drops it while the export is off.
+async fn send(
+    client: &reqwest::Client,
+    settings: Option<&rd_core::OtelSettings>,
+    buffer: &mut Vec<SpanRecord>,
+    version: &str,
+) {
+    let Some(settings) = settings else {
         buffer.clear();
         return;
-    }
+    };
     if buffer.is_empty() {
         return;
     }

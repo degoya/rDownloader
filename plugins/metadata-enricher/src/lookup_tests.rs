@@ -4,6 +4,7 @@ use super::{
     FIELD_GENRE, FIELD_RATING, FIELD_RUNTIME, FIELD_SERIES, FIELD_TITLE, FIELD_YEAR, Kind,
     catalogue_url, from_catalogue, from_meta, merge, meta_url, wants_detail,
 };
+use plugin_common::fixtures::value;
 
 const CATALOGUE: &str = r#"{"metas":[
         {"id":"tt0083658","type":"movie","name":"Blade Runner","releaseInfo":"1982",
@@ -11,13 +12,6 @@ const CATALOGUE: &str = r#"{"metas":[
         {"id":"tt1856101","type":"movie","name":"Blade Runner 2049","releaseInfo":"2017",
          "imdbRating":"8.0","genres":["Action","Drama","Mystery"]}
     ]}"#;
-
-fn value<'a>(fields: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    fields
-        .iter()
-        .find(|(field, _)| field == name)
-        .map(|(_, value)| value.as_str())
-}
 
 #[test]
 fn the_address_carries_the_title_and_can_never_leave_its_path_segment() {

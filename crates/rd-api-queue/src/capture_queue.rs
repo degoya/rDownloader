@@ -1,7 +1,7 @@
 //! Pausing and resuming the whole queue from the capture agent's tray (RD-1100-06).
 //!
 //! An agent's token reaches these two routes only when it was paired with queue control
-//! (`capture:queue`, checked by `rd_api_core::auth::require_capture_queue`); a plain capture
+//! (`capture:queue`, checked by `rd_api_core::auth::require_capture_scope`); a plain capture
 //! token is refused with `auth.scope_insufficient`. They do what the web interface's global
 //! control does: "pause all" stops every waiting and moving file, a duration makes it the timed
 //! pause of RD-190-20, and "resume all" ends a timed pause or, without one, queues the paused

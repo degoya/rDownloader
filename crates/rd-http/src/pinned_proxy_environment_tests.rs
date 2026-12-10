@@ -1,15 +1,12 @@
 //! RD-1330-01: the proxy the environment names is read as reqwest reads it and pinned like a
 //! profile's, and a name only the proxy could resolve fails with its own code.
 
+use rd_testkit::url;
 use url::Url;
 
 use super::fixtures::{Answers, PUBLIC, connect_proxy, entries, fetch, plain_origin};
 use super::*;
 use crate::{AddressPolicy, ClientPurpose};
-
-fn url(text: &str) -> Url {
-    Url::parse(text).expect("url")
-}
 
 /// A service client for `target` the way [`EnvironmentRoute::guarded`] builds it.
 fn client(route: &EnvironmentRoute, target: &Url) -> reqwest::Client {

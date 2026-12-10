@@ -131,6 +131,9 @@ fn plugin_directories() -> Vec<PathBuf> {
 
 fn manifest_of(directory: &Path) -> rd_plugin_host::PluginManifest {
     let text = std::fs::read_to_string(directory.join("manifest.toml")).expect("manifest");
+    // As packaged: a source may leave its domains to the packager (RD-1560-39).
+    let text = rd_plugin_host::complete_manifest(&text, None, None)
+        .unwrap_or_else(|error| panic!("{}: {error:#}", directory.display()));
     toml::from_str(&text)
         .unwrap_or_else(|error| panic!("{} manifest is not valid v3: {error}", directory.display()))
 }

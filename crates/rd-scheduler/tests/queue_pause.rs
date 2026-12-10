@@ -8,31 +8,16 @@
 use std::{path::Path, time::Duration};
 
 use rd_core::{DownloadFile, DownloadId, DownloadState, SignedDuration, Timestamp};
-use rd_scheduler::{FileSpec, PackageSpec, PauseReason, SchedulerConfig, SchedulerHandle};
+use rd_scheduler::{FileSpec, PackageSpec, PauseReason, SchedulerHandle};
 
-async fn start(directory: &Path, database: &rd_db::Database) -> SchedulerHandle {
-    let secrets = rd_secrets::SecretStore::open(directory.join("secrets"))
-        .await
-        .expect("secrets");
-    SchedulerHandle::start(
-        database.clone(),
-        SchedulerConfig {
-            max_active_files: 0,
-            ..SchedulerConfig::for_directory(directory.join("downloads"))
-        },
-        secrets,
-        None,
-        Vec::new(),
-    )
-    .await
-    .expect("scheduler")
-}
+mod common;
+use common::{start, state};
 
 async fn installation(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
     let database = rd_db::Database::open(directory.join("queue-pause.sqlite3"))
         .await
         .expect("database");
-    (start(directory, &database).await, database)
+    (start(directory, &database, 0).await, database)
 }
 
 /// One package of one file, queued or created paused.
@@ -70,15 +55,6 @@ async fn file(scheduler: &SchedulerHandle, directory: &Path, paused: bool) -> Do
         .await
         .expect("enqueue");
     files.into_iter().next().expect("one file")
-}
-
-async fn state(database: &rd_db::Database, id: DownloadId) -> DownloadState {
-    database
-        .get_download(id)
-        .await
-        .expect("read")
-        .expect("row")
-        .state
 }
 
 /// Waits for the supervise loop, which ticks twice a second.
@@ -193,7 +169,7 @@ async fn a_pause_survives_a_restart_until_its_end() {
     scheduler.pause_queue_until(until).await.expect("pause");
     scheduler.shutdown().await.expect("shutdown");
 
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
 
     let pause = restarted.queue_pause().await.expect("the pause came back");
     assert_eq!(pause.until, Some(until));
@@ -226,7 +202,7 @@ async fn an_end_that_passed_while_the_service_was_down_resumes_at_start() {
         .await
         .expect("move the end");
 
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
 
     eventually(&database, queued.id, DownloadState::Queued).await;
     for _ in 0..50 {
@@ -265,7 +241,7 @@ async fn a_crash_between_the_record_and_the_files_still_holds_them_until_the_end
     );
 
     // The next start: the record brings the hold back before anything is dispatched.
-    let restarted = start(directory.path(), &database).await;
+    let restarted = start(directory.path(), &database, 0).await;
     let pause = restarted.queue_pause().await.expect("the record was lost");
     assert!(pause.files.contains(&queued.id), "{pause:?}");
     assert_eq!(restarted.network_hold().await, Some("queue_paused"));

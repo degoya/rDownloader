@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aes::Aes128;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -7,7 +7,10 @@ use cbc::{
     cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7},
 };
 
-use crate::jk::{JK_SLOTS, MAX_CONCURRENT_JK, extract_static_key, resolve_key, resolve_key_within};
+use crate::jk::{
+    Budget, JK_SLOTS, MAX_CONCURRENT_JK, MAX_JS_TICKS, evaluate_jk, extract_static_key,
+    resolve_key, resolve_key_within,
+};
 use crate::{MAX_CRYPTED_BYTES, RefusalKind, decrypt, decrypt_with};
 
 /// For tests that expect an evaluation to finish. The production budget of 250 ms was
@@ -47,10 +50,114 @@ fn accepts_literal_or_javascript_wrapped_static_keys() {
 }
 
 #[tokio::test]
-async fn evaluates_non_literal_key_in_boa_without_host_apis() {
+async fn evaluates_non_literal_key_in_the_sandbox_without_host_apis() {
     let script =
         "function getKey(){ return ['abababab','abababab','abababab','abababab'].join(''); }";
     assert_eq!(resolve_patiently(script).await.ok(), Some([0xab_u8; 16]));
+}
+
+/// Nothing of the host is there: no console, no timers, no second clock, no loader, no
+/// `quickjs-libc`. The key is assembled only when every one of them is missing.
+#[tokio::test]
+async fn the_sandbox_offers_no_host_apis() {
+    let script = "function getKey(){ \
+                  var hosts = [typeof console, typeof setTimeout, typeof performance, \
+                               typeof require, typeof process, typeof std, typeof os]; \
+                  var missing = hosts.every(function(kind){ return kind === 'undefined'; }); \
+                  return missing ? ['abababab','abababab','abababab','abababab'].join('') \
+                                 : hosts.join(','); }";
+    assert_eq!(resolve_patiently(script).await.ok(), Some([0xab_u8; 16]));
+}
+
+/// A budget whose clock is out of the way, so the other limits are what is tested.
+fn without_deadline(ticks: u32) -> Budget {
+    Budget {
+        ticks,
+        deadline: Instant::now() + Duration::from_secs(60),
+    }
+}
+
+/// RD-1560-38: the engine ends an endless loop itself, at its deadline, on whatever thread runs
+/// it -- here the test's own: no sandbox thread, no `timeout` around it. The work budget is out
+/// of reach, so the clock is what ends it.
+#[test]
+fn an_endless_loop_ends_at_its_deadline_without_the_sandbox_thread() {
+    let time = Duration::from_millis(200);
+    let started = Instant::now();
+    let ended = evaluate_jk(
+        "function getKey(){ while(true){} }",
+        Budget {
+            ticks: u32::MAX,
+            deadline: started + time,
+        },
+    );
+    let took = started.elapsed();
+    let error = ended.expect_err("an endless loop has no result");
+    assert!(error.to_string().contains("interrupted"), "{error:#}");
+    assert!(took >= time, "ended by its deadline, not before: {took:?}");
+    assert!(
+        took < time + Duration::from_secs(2),
+        "ended at its deadline: {took:?}"
+    );
+}
+
+/// The work budget ends a loop deterministically, long before the clock would, and a script that
+/// a real page could send still runs to its end.
+#[test]
+fn the_work_budget_ends_a_loop_long_before_its_deadline() {
+    let started = Instant::now();
+    let error = evaluate_jk(
+        "function getKey(){ var n=0; while(true){ n=n+1; } }",
+        without_deadline(MAX_JS_TICKS),
+    )
+    .expect_err("an endless loop has no result");
+    assert!(error.to_string().contains("interrupted"), "{error:#}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+
+    // A script cannot catch the interruption and carry on.
+    let caught = "function getKey(){ for(;;){ try { while(true){} } catch (e) {} } }";
+    assert!(evaluate_jk(caught, without_deadline(MAX_JS_TICKS)).is_err());
+
+    // Five times Boa's loop budget is refused; a fifth of it is not.
+    let long = "function getKey(){ for (var i=0; i<50000; i++){} return i; }";
+    assert!(evaluate_jk(long, without_deadline(MAX_JS_TICKS)).is_err());
+    let short = "function getKey(){ var s=''; for (var i=0; i<2000; i++){ \
+                 if (s.length < 32) { s = s + 'ab'; } } return s; }";
+    assert_eq!(
+        evaluate_jk(short, without_deadline(MAX_JS_TICKS)).expect("a short loop"),
+        "ab".repeat(16)
+    );
+}
+
+/// Deep recursion is the engine's `RangeError`, never an overflow of the thread's stack.
+#[test]
+fn deep_recursion_is_refused_by_the_engine() {
+    let error = evaluate_jk(
+        "function getKey(){ return 1 + getKey(); }",
+        without_deadline(u32::MAX),
+    )
+    .expect_err("unbounded recursion has no result");
+    assert!(
+        error
+            .to_string()
+            .contains("Maximum call stack size exceeded"),
+        "{error:#}"
+    );
+}
+
+/// A script that fills its heap ends at the heap limit, not by taking the process's memory.
+#[test]
+fn a_script_that_fills_its_heap_ends_at_the_memory_limit() {
+    let error = evaluate_jk(
+        "function getKey(){ var kept=[]; for(;;){ kept.push(new Array(100000).fill(kept.length)); } }",
+        without_deadline(u32::MAX),
+    )
+    .expect_err("an exhausted heap has no result");
+    let text = error.to_string();
+    assert!(
+        text.contains("out of memory") || text.contains("Allocation"),
+        "{error:#}"
+    );
 }
 
 #[tokio::test]

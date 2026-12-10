@@ -190,7 +190,7 @@ async fn check_one<H: PluginHost>(host: &H, url: &str, auth: Option<&str>) -> Li
 
 /// The file identifier in an address this plugin serves.
 fn claim(url: &str) -> Result<String, Failure> {
-    if url::Url::parse(url).is_err() {
+    if plugin_common::address::Parts::of(url).is_none() {
         return Err(coded(FailureKind::Permanent, messages::INVALID_LINK));
     }
     // `Unsupported` rather than `Permanent`: the selection walks past it and lets another

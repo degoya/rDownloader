@@ -406,9 +406,9 @@ released again as soon as the widget is answered or declined.
 ## Build
 
 ```bash
-scripts/build-extension.sh               # tests, then builds Chrome and Firefox
+scripts/build-extension.sh               # lint and tests, then builds Chrome and Firefox
 scripts/build-extension.sh --skip-tests  # build only
-scripts/build-extension.sh --test-only   # unit tests only
+scripts/build-extension.sh --test-only   # lint and unit tests only
 ```
 
 Both archives carry the repository's `LICENSE`.
@@ -417,6 +417,14 @@ The tests are `node --test extension/test/*.test.mjs` and need nothing but Node 
 no bundler, no browser. `extension/package.json` exists only to say `"type": "module"`, so Node
 does not have to guess the module kind from the syntax; without it the run printed a reparse
 warning pointing at a `package.json` outside this repository and failed outright on Node 20.
+
+Before the tests the script runs oxlint's default rules over `extension/src` with
+`--deny-warnings` (RD-1560-37), as `pnpm run lint` does over `web/src`: a finding fails the run.
+oxlint is `web/`'s dev dependency, so the stage needs `pnpm --dir web install`; without it the
+script says the lint was skipped and runs the tests. `extension/.oxlintrc.json` holds the one
+exception, `no-unused-vars` in `src/cnl/jdcheck.js`, whose `version` is for the page that loads it
+and which stays byte for byte the agent's answer. An `export` with no user outside its file is not
+kept: the module's constant or helper stays private to it.
 
 `extension/test/fake-browser.mjs` is the fake browser with the browsers' own rules (RD-1480-02):
 `fakeBrowser('firefox')` and `fakeBrowser('chrome')` start from the manifest the build writes, take

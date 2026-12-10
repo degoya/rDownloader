@@ -19,7 +19,7 @@
 
 use axum::{
     extract::State,
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
 use rd_api_core::extract::Json;
@@ -110,23 +110,19 @@ pub struct OidcLinkStart {
 )]
 pub async fn get_oidc_settings(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    audit: AuditContext,
 ) -> Result<Json<OidcSettings>, ApiError> {
-    Ok(Json(view(&state, &headers).await?))
+    Ok(Json(view(&state, &audit).await?))
 }
 
-async fn view(state: &AppState, headers: &HeaderMap) -> Result<OidcSettings, ApiError> {
+/// `audit` names the requesting session: whether it is the one the provider opened.
+async fn view(state: &AppState, audit: &AuditContext) -> Result<OidcSettings, ApiError> {
     let config = oidc_client::config(state).await?;
     let identity = match &config {
         Some(config) => oidc_client::identity(state, config).await?,
         None => None,
     };
-    let current = state
-        .access
-        .auth
-        .current_session(state, headers)
-        .await
-        .map(|session| session.id.to_string());
+    let current = audit.session_id().map(|id| id.to_string());
     let proven = oidc_client::proven_session(state).await?;
     Ok(OidcSettings {
         configured: config.is_some(),
@@ -177,7 +173,6 @@ pub async fn put_oidc_settings(
     audit: AuditContext,
     crate::client::ThisMachine(this_machine): crate::client::ThisMachine,
     client: crate::client::ClientAddress,
-    headers: HeaderMap,
     Json(request): Json<OidcConfigRequest>,
 ) -> Result<Json<OidcSettings>, ApiError> {
     crate::step_up::require_step_up(
@@ -296,14 +291,14 @@ pub async fn put_oidc_settings(
     {
         tracing::warn!(%error, "the replaced client secret could not be removed");
     }
-    let fields = changed_fields(previous.as_ref(), &config, new_secret.is_some());
+    let fields = provider_changes(previous.as_ref(), &config, new_secret.is_some());
     crate::audit::record(
         &state,
         crate::audit::AuditEvent::success(rd_core::AuditAction::SettingsChanged)
             .by(&audit)
             .client(client.0)
             .target("identity_provider", &config.issuer)
-            .detail("fields", fields.join(" ")),
+            .detail("fields", fields),
     )
     .await;
     if provider_changed {
@@ -312,7 +307,7 @@ pub async fn put_oidc_settings(
             release_identity(&state, &audit, client.0, &linked).await?;
         }
     }
-    Ok(Json(view(&state, &headers).await?))
+    Ok(Json(view(&state, &audit).await?))
 }
 
 /// Removes the identity provider, its secret and the bound identity.
@@ -375,16 +370,15 @@ pub async fn delete_oidc_settings(
 }
 
 /// The names of the fields a change touched, for the audit record. Names only, never values.
-fn changed_fields(
+fn provider_changes(
     previous: Option<&ProviderConfig>,
     next: &ProviderConfig,
     secret: bool,
-) -> Vec<&'static str> {
+) -> String {
     let Some(previous) = previous else {
-        return vec!["configured"];
+        return "configured".to_owned();
     };
-    let mut fields = Vec::new();
-    for (name, changed) in [
+    crate::audit::changed_fields([
         ("issuer", previous.issuer != next.issuer),
         ("client_id", previous.client_id != next.client_id),
         ("client_secret", secret),
@@ -397,10 +391,5 @@ fn changed_fields(
             "provider_logout",
             previous.provider_logout != next.provider_logout,
         ),
-    ] {
-        if changed {
-            fields.push(name);
-        }
-    }
-    fields
+    ])
 }

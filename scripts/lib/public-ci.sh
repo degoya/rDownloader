@@ -27,7 +27,8 @@
 # Only the runner images no recorded green covers are dispatched (RD-160-06): a green run is
 # recorded per image and tree (scripts/lib/verified.sh, rd_record_ci), and a tree that differs from
 # a green one only in documentation and version lines — the release candidate against its wave's
-# integration branch — counts as green. A red run records nothing. With Linux and Windows green on
+# integration branch — counts as green; so do the migration baselines the release moves, whose
+# tests run on Linux locally (RD_CI_RELEASE_OWN_FILES, RD-1560-28). A red run records nothing. With Linux and Windows green on
 # record ci.yml's once-per-run jobs are left out too (`jobs=[]`, RD-1120-07): those runs passed
 # them on the same content.
 #
@@ -127,7 +128,7 @@ rd_public_ci_plan() {
         elif [[ "$covering" == "$tree" ]]; then
             echo "  $image: green for this tree already"
         else
-            echo "  $image: green already for tree ${covering:0:12}, which differs only in documentation and version lines"
+            echo "  $image: green already for tree ${covering:0:12}, which differs only in documentation and version lines (migration baselines included)"
         fi
     done
 }
@@ -161,6 +162,48 @@ rd_public_ci_dispatch() {
     [[ -z "${3:-}" ]] || jobs=(-f jobs="$3")
     echo "starting ci.yml on $1 for $2${3:+, once-per-run jobs $3}"
     gh workflow run ci.yml --repo "$PUBLIC_REPO" --ref "$1" -f platforms="$2" "${jobs[@]}"
+}
+
+# Waits, before the release workflows are dispatched, until ci.yml's run on branch $1 at commit $2
+# (an id above $3, rd_public_ci_earlier) has every `rust (<image>)` job on a runner — started or
+# done — or has ended, for at most RD_PUBLIC_CI_HEAD_START seconds (600; 0 waits not at all), and
+# says which. Always returns 0: it only orders the dispatches. RD-1560-30: dispatched together, the
+# release workflows took the account's runners while ci.yml's `rust` jobs still waited for `web`,
+# and `rust (windows-2025)`, the longest job of a wave, started at +11 min instead of +2 (1.55.0).
+rd_public_ci_head_start() {
+    local branch="$1" sha="$2" after="${3:-0}" limit="${RD_PUBLIC_CI_HEAD_START:-600}" start id rest jobs
+    (( limit > 0 )) || return 0
+    start="$(rd_public_ci_now)"
+    echo "  the release workflows follow once ci.yml's platform jobs have their runners (at most ${limit}s)"
+    while :; do
+        id=""
+        while read -r id rest; do
+            [[ "$id" =~ ^[0-9]+$ ]] && (( id > after )) && break
+            id=""
+        done < <(gh run list --repo "$PUBLIC_REPO" --workflow ci.yml --branch "$branch" --commit "$sha" \
+            --event workflow_dispatch --json databaseId,status,conclusion,name,url \
+            --jq ".[] | $RD_PUBLIC_CI_RUN_JQ" 2> /dev/null < /dev/null)
+        if [[ -n "$id" ]]; then
+            if [[ "$rest" == completed\ * ]]; then
+                echo "  $(date +%H:%M:%S) ci.yml's run $id has ended; the release workflows follow"
+                return 0
+            fi
+            jobs="$(gh run view "$id" --repo "$PUBLIC_REPO" --json jobs \
+                --jq '.jobs[] | "\(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.url) \(.name)"' \
+                2> /dev/null < /dev/null)" || jobs=""
+            # `<status> <conclusion> <url> <name>`: the rust legs, none of them still waiting.
+            if awk '$4 == "rust" { rust = 1; if ($1 != "in_progress" && $1 != "completed") waiting = 1 }
+                    END { exit !(rust && !waiting) }' <<< "$jobs"; then
+                echo "  $(date +%H:%M:%S) ci.yml's platform jobs have their runners; the release workflows follow"
+                return 0
+            fi
+        fi
+        if (( $(rd_public_ci_now) - start >= limit )); then
+            echo "  $(date +%H:%M:%S) ci.yml's platform jobs are not all on a runner after ${limit}s; the release workflows follow anyway"
+            return 0
+        fi
+        sleep "$PUBLIC_CI_POLL"
+    done
 }
 
 # Starts workflow $2 (a file name of RD_PUBLIC_CI_RELEASE_WORKFLOWS) on branch $1 with its defaults.

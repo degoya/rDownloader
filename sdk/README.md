@@ -255,12 +255,12 @@ included, must lie inside your declared domains. The full table is in
 `ci/plugin.yml` is a reusable GitHub Actions workflow that builds, checks for accidental WASI
 imports, packages, verifies and runs conformance. Copy it into `.github/workflows/`, set
 `PLUGIN_SIGNING_KEY` as a repository secret holding the PEM text of `plugin-signing.key`, and
-put your crate name into `COMPONENT`. It downloads the rDownloader release named in
-`RDOWNLOADER_VERSION` for `plugin package`, `verify` and `conformance` — the binary embeds the
-built web interface, so it cannot be `cargo install`ed from the repository — and checks the
-archive against the release's `SHA256SUMS` before it runs. The pin is the release this SDK came
-with, which accepts the scaffolds' `api_version`; it is the one you bump when you build against
-a newer contract.
+put your crate name into `COMPONENT`. It downloads `rd-pack` from the rDownloader release named
+in `RDOWNLOADER_VERSION` for `plugin package`, `verify` and `conformance` — the publishing half of
+`rdownloader`'s command line with the same arguments, without the service, a release file of its
+own from 1.56.0 on (`rd-pack-linux-x86_64.tar.gz`) — and checks the archive against the release's
+`SHA256SUMS` before it runs. The pin is the release this SDK came with, which accepts the
+scaffolds' `api_version`; it is the one you bump when you build against a newer contract.
 
 The workflow reads the repository and nothing more (`permissions: contents: read`), and its
 actions are pinned to commits. Only a push to the default branch or a tag signs: the signing key
@@ -270,10 +270,10 @@ development mode. Its artefact is `plugin` when signed and `plugin-unsigned` oth
 
 `ci/repository.yml` publishes your own plugin repository on GitHub Pages: it collects the signed
 `.rdplug` files from your releases (or a `packages/` folder), builds and signs
-`rdownloader-plugin-index.json` over them with `plugin index build`, and deploys both. Set
+`rdownloader-plugin-index.json` over them with `rd-pack plugin index build`, and deploys both. Set
 `REPOSITORY_SIGNING_KEY` as a repository secret holding the PEM text of a key made with
 `rdownloader plugin keygen --role repository`, choose your `KEY_ID`, and set Settings → Pages →
-Source to "GitHub Actions". It checks the release binary against `SHA256SUMS` and pins its
+Source to "GitHub Actions". It checks the `rd-pack` archive against `SHA256SUMS` and pins its
 actions to commits, like `ci/plugin.yml`. An index expires after 90 days and is then refused, so the workflow
 also re-signs once a month. Hosting, withdrawing a version and a lost key are in
 [Running a plugin repository](https://github.com/degoya/rDownloader/wiki/running-a-plugin-repository).

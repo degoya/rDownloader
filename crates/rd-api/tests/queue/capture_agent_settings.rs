@@ -312,3 +312,84 @@ async fn the_agents_update_report_reaches_the_update_status() {
     assert_eq!(agent["remote_update_allowed"], false, "{status}");
     drop(stream);
 }
+
+/// RD-1560-23: the agent's one poll is the summary. It answers with what the agent is set to and
+/// carries the update exchange the settings poll carried, so the agent asks two routes every five
+/// seconds instead of three.
+#[tokio::test]
+async fn the_summary_carries_the_agent_settings_and_the_update_exchange() {
+    use tower::ServiceExt as _;
+
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::test_harness(directory.path()).await;
+    let (status, paused) = post_with_bearer(
+        &harness.router,
+        CLIPBOARD,
+        CAPTURE_BEARER,
+        serde_json::json!({ "paused": true }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{paused}");
+    let request = |uri: &str| {
+        axum::http::Request::builder()
+            .uri(uri)
+            .header(axum::http::header::HOST, "127.0.0.1:8710")
+            .header(
+                axum::http::header::AUTHORIZATION,
+                format!("Bearer {CAPTURE_BEARER}"),
+            )
+            .header(axum::http::header::USER_AGENT, "rdownloader-capture/1.20.0")
+    };
+    // The report is kept for an agent whose event stream is open.
+    let stream = harness
+        .router
+        .clone()
+        .oneshot(
+            request("/api/v1/capture/events")
+                .body(axum::body::Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("stream");
+    assert_eq!(stream.status(), StatusCode::OK);
+    let poll = harness
+        .router
+        .clone()
+        .oneshot(
+            request("/api/v1/capture/summary")
+                .header(
+                    rd_update::agent::report::REPORT_HEADER,
+                    "state=offered; version=1.21.0; remote=0",
+                )
+                .body(axum::body::Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("poll");
+    assert_eq!(poll.status(), StatusCode::OK);
+    assert_eq!(
+        poll.headers()
+            .get(rd_update::agent::report::CHANNEL_HEADER)
+            .and_then(|value| value.to_str().ok()),
+        Some(rd_update::settings::default_channel(env!("CARGO_PKG_VERSION")).as_str()),
+        "the agent reads the service's channel from the summary"
+    );
+    let body = axum::body::to_bytes(poll.into_body(), 1024 * 1024)
+        .await
+        .expect("body");
+    let summary: serde_json::Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(
+        summary["agent_settings"]["clipboard_paused"], true,
+        "{summary}"
+    );
+    assert_eq!(
+        summary["agent_settings"]["shortcuts"]["send_clipboard"],
+        "CmdOrCtrl+Alt+V"
+    );
+    let (_, status) = common::get_json(&harness.router, "/api/v1/system/update").await;
+    assert_eq!(
+        status["capture_agents"][0]["offered_version"], "1.21.0",
+        "{status}"
+    );
+    drop(stream);
+}

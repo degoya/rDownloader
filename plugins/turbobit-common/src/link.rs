@@ -7,7 +7,7 @@
 //! site or its API. Query strings (`?short_domain=…`, `?from_mirror=1&site_version=1`) and
 //! fragments are discarded.
 
-use url::Url;
+use plugin_common::address::Parts;
 
 use crate::brand::Brand;
 
@@ -60,18 +60,13 @@ const RESERVED_SEGMENTS: &[&str] = &[
 /// [`LinkError::Invalid`] when the text is no URL, [`LinkError::Unsupported`] when the host
 /// is not this brand's or the path is none of the accepted shapes.
 pub fn parse(brand: &Brand, url: &str) -> Result<Link, LinkError> {
-    let parsed = Url::parse(url.trim()).map_err(|_| LinkError::Invalid)?;
-    if !matches!(parsed.scheme(), "http" | "https") {
+    let parsed = Parts::of(url).ok_or(LinkError::Invalid)?;
+    // Credentials, a `\` or a dot segment are refused rather than mapped onto the brand's host
+    // or another path, as the URL parser read before RD-1560-27 did.
+    if !parsed.is_http() || parsed.credentials || !brand.claims_host(parsed.host) {
         return Err(LinkError::Unsupported);
     }
-    let host = parsed.host_str().ok_or(LinkError::Unsupported)?;
-    if !brand.claims_host(host) {
-        return Err(LinkError::Unsupported);
-    }
-    let segments: Vec<&str> = parsed
-        .path_segments()
-        .map(|segments| segments.filter(|segment| !segment.is_empty()).collect())
-        .unwrap_or_default();
+    let segments = parsed.segments().ok_or(LinkError::Unsupported)?;
     match segments.as_slice() {
         ["download", "free" | "started", id] => file(brand, id),
         ["download", "redirect", token, id, ..] if is_hex_token(token) => file(brand, id),

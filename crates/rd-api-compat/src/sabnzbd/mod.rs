@@ -63,10 +63,14 @@ pub(crate) struct SabQuery {
 /// Mounted at `/sabnzbd/api` and at the bare `/api` that SABnzbd itself serves, so a client
 /// configured with either base URL finds the endpoint. Neither collides with `/api/v1/*`:
 /// both are exact paths.
+///
+/// Both carry the upload routes' body limit, since `mode=addfile` brings an NZB of up to
+/// 64 MiB (RD-1560-09); the key is checked before a byte of the form is read.
 pub(crate) fn routes() -> Router<AppState> {
+    let upload = rd_api_core::container_upload::upload_limit;
     Router::new()
-        .route("/api", get(handle).post(handle))
-        .route("/sabnzbd/api", get(handle).post(handle))
+        .route("/api", get(handle).post(handle).layer(upload()))
+        .route("/sabnzbd/api", get(handle).post(handle).layer(upload()))
 }
 
 async fn handle(

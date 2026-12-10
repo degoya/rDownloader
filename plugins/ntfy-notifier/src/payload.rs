@@ -81,16 +81,7 @@ pub fn endpoint(destination: &str) -> String {
     format!("https://ntfy.sh/{}", destination.trim_start_matches('/'))
 }
 
-fn truncate(value: &str, limit: usize) -> String {
-    if value.len() <= limit {
-        return value.to_owned();
-    }
-    let mut end = limit;
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    value[..end].to_owned()
-}
+use plugin_guest_notifier::text::truncate_bytes as truncate;
 
 #[cfg(test)]
 mod tests {

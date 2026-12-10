@@ -438,19 +438,12 @@
     },
     "blocked": {
       "title": "Non reproductible",
-      "method_unsupported": "Cette requête utilise une méthode HTTP qui ne peut pas être reproduite.",
       "body_too_large": "Cette requête envoie plus de données qu’il n’est possible d’enregistrer.",
       "file_upload": "Cette requête envoie un fichier et ne peut pas être reproduite.",
       "multipart_unsupported": "Cette requête envoie un formulaire multipartie, non reproductible.",
       "content_type_unsupported": "Cette requête envoie un type de données non reproductible.",
-      "streamed_body": "Les données de cette requête n’ont pas pu être lues.",
-      "body_missing": "Les données de cette requête ne sont plus disponibles.",
       "expired": "L’adresse a expiré et n’a pas pu être renouvelée.",
-      "origin_not_approved": "Le téléchargement a été redirigé vers une adresse non autorisée.",
-      "refresh_unavailable": "L’adresse a expiré et rien ne peut la renouveler.",
-      "consent_revoked": "L’autorisation a été retirée.",
-      "contract_downgrade": "Cette version de rDownloader ne peut pas reproduire la requête.",
-      "post_resume_unsupported": "Le serveur ne permet pas de reprendre ce téléchargement."
+      "refresh_unavailable": "L’adresse a expiré et rien ne peut la renouveler."
     }
   },
   "notifications": {

@@ -1,12 +1,8 @@
 //! FTP/FTPS transport as a scheduler runner: one remote file per queue entry.
 
-use std::path::PathBuf;
-
 use anyhow::Result;
 use async_trait::async_trait;
-use rd_core::{
-    DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind, RemoteTarget, StorageRootId,
-};
+use rd_core::{DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind, RemoteTarget};
 use rd_files::StorageRoot;
 use rd_scheduler::{ExternalRunner, RunLimits, RunOutcome};
 use rd_transfer_file::{Labels, Resume, Staging};
@@ -85,17 +81,7 @@ impl ExternalRunner for FtpRunner {
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
 
-        if package.destination.is_empty() {
-            anyhow::bail!("ftp package has no destination directory");
-        }
-        let root = StorageRoot::create(
-            StorageRootId::new(),
-            "download destination".to_owned(),
-            PathBuf::from(&package.destination),
-        )
-        .await?;
-        let destination = root.path().to_path_buf();
-        tokio::fs::create_dir_all(&destination).await?;
+        let root = StorageRoot::download_destination(&package.destination).await?;
         let part_path = rd_files::part_path(&root, file.id).await?;
 
         let mut connection = match self
@@ -170,7 +156,7 @@ impl FtpRunner {
         };
 
         let staging =
-            Staging::open(self.service.database(), file, root, part_path, size, LABELS).await;
+            Staging::open(self.service.database(), file, root, part_path, size, LABELS).await?;
         match staging.plan_resume(modified).await? {
             // Size and timestamp are all FTP gives us to recognise the file again.
             Resume::Refused => {
