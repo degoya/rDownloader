@@ -12,9 +12,13 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.57.0
+## 1.58.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.57.0
+
+Maintenance release: internal changes only, no change in behaviour.
 
 ## 1.56.0
 

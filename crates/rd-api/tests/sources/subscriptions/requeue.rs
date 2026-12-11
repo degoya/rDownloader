@@ -199,8 +199,27 @@ async fn an_address_still_in_the_linkgrabber_is_refused_unless_duplicates_are_al
     )
     .await;
     assert_eq!(answer["requeued"], json!([item_id]), "{answer}");
-    // The duplicate mark comes with the online check; read the states once it has settled.
-    common::wait_for_candidates_ready(&harness.router).await;
+    // The new link is stored as a duplicate, claimed for its online check (`checking`) and
+    // given the mark back when the check is recorded. "No candidate is checking" is therefore
+    // true before the claim as well as after the check; only `checked_at` says the check is
+    // over and the mark survived it (RD-1580-03).
+    common::eventually(
+        common::WAIT,
+        "the checks at the address never finished",
+        || async {
+            let candidates = harness
+                .database
+                .list_candidates()
+                .await
+                .expect("candidates");
+            candidates
+                .iter()
+                .filter(|candidate| candidate.url.as_str() == url)
+                .all(|candidate| candidate.checked_at.is_some())
+                .then_some(())
+        },
+    )
+    .await;
     let states: Vec<String> = candidates_at(&harness, url)
         .await
         .into_iter()

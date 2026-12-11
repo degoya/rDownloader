@@ -34,7 +34,7 @@ env:
   # The rDownloader release whose `rd-pack plugin index build` runs here: the release this SDK
   # was published with (`scripts/set-version.sh` writes it); `rd-pack` is a release file from
   # 1.56.0 on.
-  RDOWNLOADER_VERSION: 1.56.0
+  RDOWNLOADER_VERSION: 1.57.0
   # The key id your index names. Choose it once: people approve your key under this id, and a
   # different id or key later means they remove and add the repository again.
   KEY_ID: example-repository-v1

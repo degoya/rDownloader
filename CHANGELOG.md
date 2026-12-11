@@ -5,6 +5,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-11
+
+### Changed
+
+- **The requeue test for a duplicate no longer fails one run in three (RD-1580-03).** A link
+  whose address is still in the LinkGrabber is stored as `duplicate`, claimed for its online check
+  (`checking`) and given the mark back when the check is recorded; the test waited for "no
+  candidate is checking", which holds before the claim too, and then read `checking`. It now waits
+  for `checked_at` on every candidate at the address. Test only
+  (`sources::subscriptions::requeue`); 7 of 20 runs failed before, 0 of 100 after.
+
+- **Dependencies current before 1.57.0 (RD-1570-01).** `cargo update`: `cc` 1.14.0, `chrono`
+  0.4.46, `croner` 5.0.2, `find-msvc-tools` 0.1.18, `keccak` 0.2.3 and `leaky-bucket` 1.1.4 — the
+  full update. `pnpm --dir web update`: `vue-i18n` 11.4.28, `@types/node` 26.6.12, `jsdom` 31.1.0;
+  `oxlint` 1.97.0 is the newest. The container's three base images, the Rust toolchain (1.100.1)
+  and the four Python tools were already current; `scripts/docker-tools.sh --bump` moves only their
+  dependency `idna` to 3.22. `cargo deny` and `scripts/advisories.sh` clean.
+  No plugin component changed — all 72 are byte for byte the ones 1.56.0 shipped — so no plugin
+  version rises. Held back: TypeScript 7 (RD-1440-01), `x11rb` 0.14 (RD-1440-04), `notify-rust`
+  4.19 (`zbus` 6, see `deny.toml`), `wasmparser` 0.264 (ahead of the current Wasmtime), and
+  `matchit` 0.8.6, `generic-array` 0.14.9 and the `ssh-*` releases, which `axum`, the RustCrypto
+  crates and `russh` pin.
+
 ## [1.56.0] - 2026-12-10
 
 ### Changed
