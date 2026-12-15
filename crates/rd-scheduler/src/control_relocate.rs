@@ -39,15 +39,25 @@ impl SchedulerHandle {
             return Ok(());
         }
         let _one_move_at_a_time = self.relocations.lock().await;
+        // One round carries one recorded move over. A round that ends on a destination the row
+        // no longer names recorded where the data is now, and the next round goes on from
+        // there (RD-1580-11).
+        while self.relocate_recorded(package_id).await? {}
+        Ok(())
+    }
+
+    /// Carries the move the row records over, under the lock. `true` when the destination
+    /// changed while it ran, so that another move is recorded now.
+    async fn relocate_recorded(&self, package_id: PackageId) -> Result<bool> {
         let Some(previous) = self
             .database
             .package_previous_destination(package_id)
             .await?
         else {
-            return Ok(());
+            return Ok(false);
         };
         let Some(package) = self.database.get_package(package_id).await? else {
-            return Ok(());
+            return Ok(false);
         };
         let from = PathBuf::from(&previous);
         let to = PathBuf::from(&package.destination);
@@ -57,16 +67,19 @@ impl SchedulerHandle {
         rd_core::failpoint!("scheduler.before_package_move", || anyhow::anyhow!(
             "crash point: scheduler.before_package_move"
         ));
-        if from == to || package.destination.is_empty() {
+        if package.destination.is_empty() {
             self.database
                 .clear_package_previous_destination(package_id)
                 .await?;
-            return Ok(());
+            return Ok(false);
+        }
+        if from == to {
+            return self.settled(package_id, package.destination).await;
         }
         let import_id = package.nzb_import_id;
         let files = self.database.downloads_for_package(package_id).await?;
         if awaits_postprocess(&package, &files) {
-            return Ok(());
+            return Ok(false);
         }
         let running = self
             .active
@@ -93,7 +106,7 @@ impl SchedulerHandle {
             }
         }
         if outstanding {
-            return Ok(());
+            return Ok(false);
         }
         // Only the files the database knows about were moved above, and only from the top
         // level. Extracted output has no download row at all — it is found by walking the
@@ -107,10 +120,24 @@ impl SchedulerHandle {
             carry_over_remaining(&from, &to).await;
         }
         sweep_former_directory(&from, &to, &self.config.downloads_directory, import_id).await;
-        self.database
-            .clear_package_previous_destination(package_id)
+        // The data is in `to` and the record still names `from`: stopping here must leave a
+        // move the next pass ends without moving anything a second time.
+        rd_core::failpoint!("scheduler.before_package_move_settled", || anyhow::anyhow!(
+            "crash point: scheduler.before_package_move_settled"
+        ));
+        self.settled(package_id, package.destination).await
+    }
+
+    /// Ends the move that brought the data to `reached`. The record is cleared only while the
+    /// row still names `reached`: a category changed while the move ran wrote a new destination
+    /// and kept the record of the old folder, which this move has just emptied. Clearing it
+    /// regardless lost that second move, and the data stayed in a folder no row named.
+    async fn settled(&self, package_id: PackageId, reached: String) -> Result<bool> {
+        let settled = self
+            .database
+            .settle_package_move(package_id, reached)
             .await?;
-        Ok(())
+        Ok(!settled)
     }
 
     /// Moves one file's payload or its incomplete staging file from `from` to `to`.

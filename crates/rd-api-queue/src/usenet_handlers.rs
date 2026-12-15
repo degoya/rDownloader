@@ -249,6 +249,16 @@ pub async fn create_usenet_server(
     State(state): State<AppState>,
     Json(request): Json<CreateUsenetServerRequest>,
 ) -> Result<(StatusCode, Json<rd_core::UsenetServer>), ApiError> {
+    let server = insert_usenet_server(&state, request).await?;
+    Ok((StatusCode::CREATED, Json(server)))
+}
+
+/// Creates one server: the checks, the password into `rd-secrets`, the row. Shared with the
+/// import (RD-1590-02), so an imported server passes exactly the checks a typed one does.
+pub(crate) async fn insert_usenet_server(
+    state: &AppState,
+    request: CreateUsenetServerRequest,
+) -> Result<rd_core::UsenetServer, ApiError> {
     validate_server_fields(
         &request.name,
         &request.host,
@@ -263,7 +273,7 @@ pub async fn create_usenet_server(
             "NNTP username and password must be set together",
         ));
     }
-    validate_socks_proxy(&state, request.proxy_profile_id).await?;
+    validate_socks_proxy(state, request.proxy_profile_id).await?;
     let password_ref = match request.password {
         Some(password) => Some(state.secrets.put_string(password).await?),
         None => None,
@@ -284,7 +294,7 @@ pub async fn create_usenet_server(
         })
         .await;
     match result {
-        Ok(value) => Ok((StatusCode::CREATED, Json(value))),
+        Ok(value) => Ok(value),
         Err(error) => {
             if let Some(reference) = password_ref
                 && let Err(cleanup_error) = state.secrets.remove(&reference).await

@@ -30,6 +30,9 @@
 # - The jobs that hold the plugin and the repository signing key build nothing (RD-1480-14):
 #   release-plugins.yml's `sign` runs no cargo, no cache and no action but checkout and the
 #   artifact pair, and only it reads the two secrets.
+# - cargo-deny runs through .github/actions/cargo-deny (RD-1580-13): bans, licences and sources
+#   stop every run, the advisories only where the caller says `stop`; ci.yml's `supply-chain` says
+#   so for the release candidate, `ci/<version>`, alone, and advisories.yml always stops.
 #
 # Pure bash and awk over the YAML as this repository writes it (two-space indents, a block `on:`).
 # check.sh runs it when scripts/ change, and under --full.
@@ -234,6 +237,18 @@ job_body() {
         inside && !/^ *#/ { print }
     ' "$1"
 }
+# RD-1580-14: macOS is no hard gate on a branch and one on the release candidate, in the three
+# jobs that take the images, and nothing else of ci.yml may fail quietly.
+soft_macos() { echo "continue-on-error: \${{ startsWith($1, 'macos-') && !startsWith(github.ref, 'refs/heads/ci/') }}"; }
+expect "ci.yml's rust job lets only macOS off a branch fail quietly" "$(soft_macos matrix.os)" \
+    "$(job_body "$WORKFLOWS/ci.yml" rust | sed -n 's/^    \(continue-on-error: .*\)/\1/p')"
+for job in clippy smoke; do
+    expect "ci-platform.yml's $job job too" "$(soft_macos inputs.os)" \
+        "$(job_body "$WORKFLOWS/ci-platform.yml" "$job" | sed -n 's/^    \(continue-on-error: .*\)/\1/p')"
+done
+expect "and no other job of the two" "3" \
+    "$(cat "$WORKFLOWS/ci.yml" "$WORKFLOWS/ci-platform.yml" | grep -c '^ *continue-on-error:')"
+
 plugins_yml="$WORKFLOWS/release-plugins.yml"
 sign="$(job_body "$plugins_yml" sign)"
 expect "release-plugins.yml's sign job uses only the checkout and the artifacts" \
@@ -246,5 +261,23 @@ for job in components packager; do
 done
 expect "release-plugins.yml's jobs are the three" "components packager sign" \
     "$(sed -n '/^jobs:/,$p' "$plugins_yml" | sed -n 's/^  \([a-z-]*\):$/\1/p' | sort | paste -sd' ')"
+
+# RD-1580-13: the advisories warn on a branch and stop the release candidate; the rest stops all.
+deny="$ROOT/.github/actions/cargo-deny/action.yml"
+expect "the cargo-deny action checks the tree's rules, then the advisories" \
+    "check bans licenses sources|check advisories" "$(sed -n 's/^ *command: //p' "$deny" | paste -sd'|')"
+expect "only its advisories step may fail quietly, and only when the caller does not say stop" \
+    "- id: advisories|continue-on-error: \${{ inputs.advisories != 'stop' }}" \
+    "$(grep -B1 'continue-on-error' "$deny" | sed 's/^ *//' | paste -sd'|')"
+expect "it stops unless told otherwise" "default: stop" \
+    "$(sed -n '/^  advisories:/,/^runs:/p' "$deny" | sed -n 's/^ *\(default: .*\)/\1/p')"
+expect "a failed advisories step is said aloud" "1" \
+    "$(grep -A2 "if: steps.advisories.outcome == 'failure'" "$deny" | grep -c '::warning::' || true)"
+expect "supply-chain stops for advisories on ci/<version> alone" \
+    "advisories: \${{ startsWith(github.ref, 'refs/heads/ci/') && 'stop' || 'warn' }}" \
+    "$(job_body "$WORKFLOWS/ci.yml" supply-chain | grep -A2 'uses: ./.github/actions/cargo-deny' | sed -n 's/^ *\(advisories: .*\)/\1/p')"
+expect "nothing else runs cargo-deny but advisories.yml, which stops" \
+    ".github/workflows/advisories.yml:0" \
+    "$(cd "$ROOT" && grep -l 'cargo-deny-action' .github/workflows/*.yml | while read -r file; do echo "$file:$(grep -c 'continue-on-error' "$file" || true)"; done | paste -sd' ')"
 
 finish_tests "workflow-shape"

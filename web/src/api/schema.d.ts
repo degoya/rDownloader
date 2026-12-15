@@ -20,6 +20,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over the chosen accounts from another program's account file.
+         * @description The same file as for the preview, with the entries to create. Each account is created as from
+         *     the accounts form and, if asked, checked; the answer names each entry's outcome.
+         */
+        post: operations["import_accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview the accounts in another program's account file.
+         * @description The upload is the account file, a backup of the program's folder, or the file picked from the
+         *     folder. The answer lists each account with its status and never a password; nothing is stored.
+         */
+        post: operations["preview_account_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/order": {
         parameters: {
             query?: never;
@@ -1964,6 +2006,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{id}/default-priority": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or remove a category's default priority.
+         * @description A new package of the category that brings no priority of its own (`normal`) gets it; packages
+         *     already in the queue keep theirs. `null` removes it.
+         */
+        put: operations["set_category_default_priority"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{id}/download-window": {
         parameters: {
             query?: never;
@@ -2013,6 +2076,50 @@ export interface paths {
         post?: never;
         /** Clears the seeding override of one category. */
         delete: operations["delete_category_seeding"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/category-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over the chosen categories from a SABnzbd or NZBGet configuration.
+         * @description The same file as for the preview, with a choice per category: create it, or merge it into the
+         *     existing one, optionally on another root and folder. The answer lists what was created, merged
+         *     and refused.
+         */
+        post: operations["import_categories"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/category-import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview the categories in a SABnzbd or NZBGet configuration.
+         * @description The upload is `sabnzbd.ini`, a SABnzbd backup or `nzbget.conf`. Each category comes with its
+         *     folder placed on a storage root (or a suggestion), post-processing, priority and status;
+         *     nothing is stored, and the servers' passwords in the same file are never read.
+         */
+        post: operations["preview_category_import"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7409,6 +7516,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usenet/server-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take over the chosen Usenet servers from a SABnzbd or NZBGet configuration.
+         * @description The same file as for the preview, with the servers to create; passwords go straight into the
+         *     secret store. The answer lists what was created and what was refused, and why.
+         */
+        post: operations["import_usenet_servers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usenet/server-import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview the Usenet servers in a SABnzbd or NZBGet configuration.
+         * @description The upload is `sabnzbd.ini`, a SABnzbd backup or `nzbget.conf`. The answer lists each server
+         *     with its status and whether a password is present, never the password; nothing is stored.
+         */
+        post: operations["preview_usenet_server_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usenet/servers": {
         parameters: {
             query?: never;
@@ -7555,6 +7704,96 @@ export interface components {
         };
         /** Format: uuid */
         AccountId: string;
+        /** @description One account of the file, without its password. */
+        AccountImportEntry: {
+            /** @description Whether the account was switched on in the file. */
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description The account's number in the file; the import names it.
+             */
+            entry: number;
+            /** @description The host name the file files it under. */
+            host: string;
+            /** @description The provider's slug, when one was found. */
+            provider?: string | null;
+            /** @description The provider's display name here, when one is installed. */
+            provider_name?: string | null;
+            /** @description Ticked at first: importable and switched on. */
+            selected: boolean;
+            /** @description Whether it can be taken over, and if not, why. */
+            status: components["schemas"]["AccountImportStatus"];
+            /** @description The account's user name as the file holds it; may be empty. */
+            username: string;
+        };
+        /**
+         * @description What became of one entry of the selection.
+         * @enum {string}
+         */
+        AccountImportOutcome: "created" | "skipped" | "failed";
+        /** @description The preview: every account of the file. Never a password, a key or a cookie. */
+        AccountImportPreview: {
+            /** @description Every account of the file, in file order. */
+            entries: components["schemas"]["AccountImportEntry"][];
+        };
+        /**
+         * @description The account file as a JSON body, for a tool or a script: the preview's request.
+         *
+         *     No `Debug`: the content is the encrypted file with every password in it.
+         */
+        AccountImportPreviewRequest: {
+            /**
+             * @description The account file (`.ejs`) or a backup holding it (`.jd2backup`, a ZIP), base64 with the
+             *     standard alphabet. At most 48 MiB once decoded.
+             */
+            content: string;
+            /** @description The file's name; a `.jd2backup` or `.zip` name is read as a backup. */
+            file_name?: string | null;
+        };
+        /**
+         * @description The second step: the same file again, and the entries to take over.
+         *
+         *     Nothing decrypted is kept between the preview and this request (owner, 2026-12-15), so the
+         *     file comes again and the passwords never travel back from the client.
+         */
+        AccountImportRequest: {
+            /** @description Check every account created, as `POST /api/v1/accounts/{id}/test` does. */
+            check?: boolean;
+            /** @description As in the preview. */
+            content: string;
+            /** @description The preview's `entry` numbers to take over. */
+            entries: number[];
+            /** @description The uploaded file's name, to tell an account file from a backup. */
+            file_name?: string | null;
+        };
+        /** @description The import's answer, one row per entry of the selection, in its order. */
+        AccountImportResponse: {
+            /** @description One result per entry asked for, in the order asked. */
+            results: components["schemas"]["AccountImportResult"][];
+        };
+        /** @description One entry of the selection, after the import. */
+        AccountImportResult: {
+            account_id?: components["schemas"]["AccountId"] | null;
+            check?: components["schemas"]["AccountTestResponse"] | null;
+            /** @description The check's refusal code, when it did not. */
+            check_code?: string | null;
+            /** @description Why creating it failed. */
+            code?: string | null;
+            /**
+             * Format: int32
+             * @description The entry's number in the preview.
+             */
+            entry: number;
+            /** @description Created, skipped or failed. */
+            outcome: components["schemas"]["AccountImportOutcome"];
+            /** @description The entry's status as in the preview. */
+            status: components["schemas"]["AccountImportStatus"];
+        };
+        /**
+         * @description What the import can do with one account of the file.
+         * @enum {string}
+         */
+        AccountImportStatus: "importable" | "duplicate" | "no_provider" | "needs_sign_in" | "no_account_needed";
         /**
          * @description One translatable part of an account label, in the shape of every coded server message:
          *     `code` is looked up in the active language, then in English, `params` are interpolated,
@@ -8659,6 +8898,7 @@ export interface components {
         BundleRoutingCategory: {
             cleanup_extensions?: string[] | null;
             color: string;
+            default_priority?: components["schemas"]["DownloadPriority"] | null;
             delete_par2?: boolean | null;
             direct_unpack?: boolean | null;
             is_default: boolean;
@@ -9686,6 +9926,7 @@ export interface components {
              */
             cleanup_extensions?: string[] | null;
             color: string;
+            default_priority?: components["schemas"]["DownloadPriority"] | null;
             /**
              * @description Whether packages in this category discard the PAR2 recovery set after a successful
              *     unpack; `None` = global default.
@@ -9754,6 +9995,17 @@ export interface components {
             /** @description rclone target override in `remote:path` form; `None` = the global remote. */
             upload_remote?: string | null;
         };
+        /** @description Sets or removes a category's default priority. */
+        CategoryDefaultPriorityRequest: {
+            /** @default null */
+            default_priority: components["schemas"]["DownloadPriority"] | null;
+        };
+        /** @description A category's default priority as stored. */
+        CategoryDefaultPriorityResponse: {
+            /** @description The category. */
+            category_id: components["schemas"]["CategoryId"];
+            default_priority?: components["schemas"]["DownloadPriority"] | null;
+        };
         /** @description A category's download window as stored. */
         CategoryDownloadWindowResponse: {
             category_id: components["schemas"]["CategoryId"];
@@ -9761,6 +10013,105 @@ export interface components {
         };
         /** Format: uuid */
         CategoryId: string;
+        /**
+         * @description What to do with one chosen category.
+         * @enum {string}
+         */
+        CategoryImportAction: "create" | "merge";
+        /** @description One category of the file as it would be created here. */
+        CategoryImportCandidate: {
+            default_priority?: components["schemas"]["DownloadPriority"] | null;
+            existing?: components["schemas"]["CategoryImportExisting"] | null;
+            /** @description Stable codes under `category_import.`. */
+            hints: string[];
+            /** @description The file's settings that have nothing to map onto here, by their names in the file. */
+            ignored: string[];
+            /**
+             * @description Names the category in the takeover's choices: SABnzbd's section name, NZBGet's
+             *     `CategoryN`.
+             */
+            key: string;
+            /** @description The name it gets here. */
+            name: string;
+            /**
+             * @description Whether `source_folder` lies on a storage root here; otherwise the folder is a
+             *     suggestion the person may change.
+             */
+            on_storage_root: boolean;
+            postprocess_level?: components["schemas"]["PostprocessLevel"] | null;
+            /** @description Why it is refused, a stable code. */
+            reason?: string | null;
+            /** @description Relative to `storage_root_id`; for a folder on no root, the category's name. */
+            relative_path: string;
+            /** @description The script the category runs there: named only, never taken over. */
+            script?: string | null;
+            /** @description Whether the interface ticks it at first: `ready` and `outside`; a conflict is skipped. */
+            selected: boolean;
+            /** @description The folder as the file has it, worked out to an absolute path; `null` when it could not be. */
+            source_folder?: string | null;
+            /** @description What the takeover would do with it. */
+            status: components["schemas"]["CategoryImportStatus"];
+            storage_root_id?: components["schemas"]["StorageRootId"] | null;
+        };
+        /** @description One chosen category, by the `key` the preview answered. */
+        CategoryImportChoice: {
+            /** @description Create a new category, or merge into the existing one of the same name. */
+            action?: components["schemas"]["CategoryImportAction"];
+            /** @description The candidate's `key` from the preview. */
+            key: string;
+            /** @description The folder under the root, to override the suggestion. */
+            relative_path?: string | null;
+            storage_root_id?: components["schemas"]["StorageRootId"] | null;
+        };
+        /**
+         * @description The takeover's choices, sent as JSON text in the `choices` field beside the file (or as the
+         *     JSON body's `choices`).
+         */
+        CategoryImportChoices: {
+            /** @description The categories to take over; any not named is left out. */
+            categories: components["schemas"]["CategoryImportChoice"][];
+        };
+        /** @description The category here an imported one meets: of the same name, or the default for `*`. */
+        CategoryImportExisting: {
+            default_priority?: components["schemas"]["DownloadPriority"] | null;
+            /** @description The existing category. */
+            id: components["schemas"]["CategoryId"];
+            /** @description Its name. */
+            name: string;
+            postprocess_level?: components["schemas"]["PostprocessLevel"] | null;
+            /** @description Its folder under the root. */
+            relative_path: string;
+            /** @description Its storage root. */
+            storage_root_id: components["schemas"]["StorageRootId"];
+        };
+        /** @description What the takeover did. */
+        CategoryImportOutcome: {
+            /** @description The categories created. */
+            created: components["schemas"]["Category"][];
+            /** @description The existing categories the file was merged into. */
+            merged: components["schemas"]["Category"][];
+            /** @description The choices refused, with why. */
+            refused: components["schemas"]["CategoryImportRefusal"][];
+        };
+        /** @description What the preview answers. */
+        CategoryImportPreview: {
+            /** @description Every category of the file, in file order. */
+            categories: components["schemas"]["CategoryImportCandidate"][];
+            /** @description Which program's configuration the file is. */
+            format: components["schemas"]["ForeignFormat"];
+        };
+        /** @description One chosen category that was not taken over. */
+        CategoryImportRefusal: {
+            /** @description Why, a stable code. */
+            code: string;
+            /** @description The candidate's `key`. */
+            key: string;
+        };
+        /**
+         * @description What the takeover would do with one category.
+         * @enum {string}
+         */
+        CategoryImportStatus: "ready" | "outside" | "conflict" | "default_suggestion" | "refused";
         /**
          * @description One indexer category routed to a category of ours (RD-080-11).
          *
@@ -11430,6 +11781,11 @@ export interface components {
          */
         FilterReason: "title_not_included" | "title_excluded" | "too_short" | "too_long" | "too_old" | "language_not_wanted" | "resolution_too_low" | "backlog" | "asset_not_wanted";
         /**
+         * @description The program a configuration file comes from.
+         * @enum {string}
+         */
+        ForeignFormat: "sabnzbd" | "nzbget";
+        /**
          * @description What the agent does while a trigger holds.
          * @enum {string}
          */
@@ -11608,6 +11964,18 @@ export interface components {
             created: number;
             /** Format: int32 */
             skipped: number;
+        };
+        /** @description The file of an import as a JSON body: what the multipart form carries, by the same names. */
+        ImportFileUpload: {
+            /** @description The takeover's choices, a JSON document of the route's own shape; the preview reads none. */
+            choices?: string | null;
+            /**
+             * @description The file's bytes, base64 with the standard alphabet. Padding is optional and line breaks
+             *     are ignored. At most 16 MiB once decoded.
+             */
+            content: string;
+            /** @description The file's name, as a browser upload carries it. */
+            file_name?: string | null;
         };
         /**
          * @description Whether an intake source waits for review or directly enters the queue.
@@ -19416,6 +19784,85 @@ export interface components {
             plugin_id: string;
             version: string;
         };
+        /** @description One server of the file as it would be created here. Never carries its password. */
+        UsenetImportCandidate: {
+            /** @description Whether it is taken over switched on. */
+            enabled: boolean;
+            existing_id?: components["schemas"]["UsenetServerId"] | null;
+            /** @description Whether the file holds a password for it. The password itself is never answered. */
+            has_password: boolean;
+            /** @description What changes on the way, stable codes under `usenet_import.`. */
+            hints: string[];
+            /** @description The server's host name. */
+            host: string;
+            /** @description The file's settings that have nothing to map onto here, by their names in the file. */
+            ignored: string[];
+            /** @description Names the server in the takeover's `keys`: SABnzbd's section name, NZBGet's `ServerN`. */
+            key: string;
+            /**
+             * Format: int32
+             * @description Connections, capped at what a server takes here.
+             */
+            max_connections: number;
+            /** @description The name it gets here; numbered when the file's name is taken. */
+            name: string;
+            /**
+             * Format: int32
+             * @description The server's port.
+             */
+            port: number;
+            /**
+             * Format: int32
+             * @description The file's order, compacted to 0, 1, 2 …; lower goes first, as there.
+             */
+            priority: number;
+            /**
+             * Format: int64
+             * @description The quota taken over with the action `pause` and no reset day.
+             */
+            quota_bytes?: number | null;
+            /** @description Why the server is refused, a stable code. */
+            reason?: string | null;
+            /** @description Whether the interface ticks it at first: switched on and ready. */
+            selected: boolean;
+            /** @description What the takeover would do with it. */
+            status: components["schemas"]["UsenetImportStatus"];
+            /** @description Whether it connects with TLS. */
+            tls: boolean;
+            /** @description The user name, when the file has one. */
+            username?: string | null;
+        };
+        /** @description The takeover's choices, sent as JSON text in the `choices` field beside the file. */
+        UsenetImportChoices: {
+            /** @description The `key`s of the servers to create, as the preview answered them. */
+            keys: string[];
+        };
+        /** @description What the takeover did. */
+        UsenetImportOutcome: {
+            /** @description The servers created. */
+            created: components["schemas"]["UsenetServer"][];
+            /** @description The servers refused, with why. */
+            refused: components["schemas"]["UsenetImportRefusal"][];
+        };
+        /** @description What the preview answers. */
+        UsenetImportPreview: {
+            /** @description Which program's configuration the file is. */
+            format: components["schemas"]["ForeignFormat"];
+            /** @description Every server of the file, in file order. */
+            servers: components["schemas"]["UsenetImportCandidate"][];
+        };
+        /** @description One chosen server that was not created, or created without its quota. */
+        UsenetImportRefusal: {
+            /** @description Why, a stable code. */
+            code: string;
+            /** @description The candidate's `key`. */
+            key: string;
+        };
+        /**
+         * @description What the takeover would do with one server.
+         * @enum {string}
+         */
+        UsenetImportStatus: "ready" | "exists" | "incomplete" | "refused";
         /** @description A traffic quota on one Usenet server, such as a block account's volume (RD-1100-05). */
         UsenetQuota: {
             action: components["schemas"]["UsenetQuotaAction"];
@@ -19734,6 +20181,98 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    import_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountImportRequest"];
+                "multipart/form-data": number[];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountImportResponse"];
+                };
+            };
+            /** @description The file is refused as in the preview, or the selection names an entry the file does not hold (`account_import.entry_unknown`); nothing was created */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description As in the preview */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    preview_account_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountImportPreviewRequest"];
+                "multipart/form-data": number[];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountImportPreview"];
+                };
+            };
+            /** @description The file is cut off, cannot be decrypted, is not JSON or not a list of accounts (`account_import.*`), or a backup without a readable account file (`import.*`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The account file exceeds 4 MiB or the backup 64 MiB (48 MiB as base64 JSON) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -25156,6 +25695,57 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    set_category_default_priority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The category */
+                id: components["schemas"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryDefaultPriorityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDefaultPriorityResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     set_category_download_window: {
         parameters: {
             query?: never;
@@ -25323,6 +25913,98 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    import_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFileUpload"];
+                "multipart/form-data": number[];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryImportOutcome"];
+                };
+            };
+            /** @description As the preview, or `choices` missing or not `{"categories": [...]}`: `import.choices_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description `import.too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    preview_category_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFileUpload"];
+                "multipart/form-data": number[];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryImportPreview"];
+                };
+            };
+            /** @description The file is no SABnzbd or NZBGet configuration, not UTF-8, or a damaged or hostile archive (`import.*`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The file is over 1 MiB (text) or 16 MiB (archive): `import.too_large` */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39359,6 +40041,98 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    import_usenet_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFileUpload"];
+                "multipart/form-data": number[];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsenetImportOutcome"];
+                };
+            };
+            /** @description As the preview, or `choices` missing or not `{"keys": [...]}`: `import.choices_invalid` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description `import.too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    preview_usenet_server_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportFileUpload"];
+                "multipart/form-data": number[];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsenetImportPreview"];
+                };
+            };
+            /** @description The file is no SABnzbd or NZBGet configuration, not UTF-8, or a damaged or hostile archive (`import.*`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The file is over 1 MiB (text) or 16 MiB (archive): `import.too_large` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };

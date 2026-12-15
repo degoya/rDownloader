@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { api, resultMessage } from '@/api/client'
+import type { CategoryWithPriority } from '@/api/categoryImport'
 import { listCollisionPolicies, setCategoryCollisionPolicy, type CollisionPolicy } from '@/api/storage'
 import type { Category, CreateCategory, PackageNameRegex, PackageNameRulesOverride, SortTemplates, StorageRoot } from '@/api/types'
 import DataState from '@/components/DataState.vue'
@@ -17,6 +18,7 @@ import RoutingCategorySorting from '@/components/routing/RoutingCategorySorting.
 import {
   sortingBody, sortingForm, useCategoryForm, type SortingForm
 } from '@/composables/useCategoryForm'
+import { useCategoryDefaultPriority } from '@/composables/useCategoryDefaultPriority'
 import { useCategoryDownloadWindow } from '@/composables/useCategoryDownloadWindow'
 import { useCategoryGroups } from '@/composables/useCategoryGroups'
 import { useCopyName } from '@/composables/useCopyName'
@@ -89,6 +91,8 @@ const packageRegex = ref<PackageNameRegex[] | null>(null)
 const packageRegexStored = ref<PackageNameRegex[] | null>(null)
 /** The download window of the category's packages (RD-1240-30), on its own route. */
 const { draft: windowDraft, reset: resetWindow, fill: fillWindow, change: windowChange, save: saveWindow } = useCategoryDownloadWindow()
+/** The default priority of the category's new packages (RD-1590-04), on its own route too. */
+const { selected: prioritySelected, items: priorityOptions, ...priority } = useCategoryDefaultPriority()
 
 async function loadCollisionPolicies(): Promise<void> {
   const answer = await listCollisionPolicies()
@@ -176,6 +180,7 @@ const list = useEditableList<Category, CreateCategory>({
     packageRegex.value = null
     packageRegexStored.value = null
     resetWindow()
+    priority.reset()
   },
   confirmDelete: category => ({
     title: t('routing.category.delete_title'),
@@ -199,6 +204,7 @@ async function submit(): Promise<void> {
     stored: packageNamesStored.value !== null || packageRegexStored.value !== null
   }
   const windowWanted = windowChange()
+  const priorityWanted = priority.change()
   const saved = await list.submit({
     ...form,
     cleanup_extensions: cleanupOverride.value ? [...cleanupExtensions.value] : null
@@ -227,6 +233,8 @@ async function submit(): Promise<void> {
   categories.value = applyDefault(rows, current)
   const windowFailure = await saveWindow(current.id, windowWanted, categories)
   if (windowFailure) error.value = windowFailure
+  const priorityFailure = await priority.save(current.id, priorityWanted, categories)
+  if (priorityFailure) error.value = priorityFailure
   openRootOf(current)
   message.value = updating ? t('routing.category.updated') : t('routing.category.created')
 }
@@ -247,6 +255,7 @@ function edit(category: Category): void {
   packageRegex.value = category.package_name_regex ? [...category.package_name_regex] : null
   packageRegexStored.value = category.package_name_regex ?? null
   fillWindow(category)
+  priority.fill(category)
   openRootOf(category)
   collisionPolicy.value = collisionPolicies.value[category.id] ?? null
   void focusForm()
@@ -265,6 +274,8 @@ async function duplicate(category: Category): Promise<void> {
   let copy = made.category
   categories.value = [...categories.value, copy]
   error.value = await saveWindow(copy.id, { window: category.download_window ?? null, before: null }, categories) ?? error.value
+  const copiedPriority = (category as CategoryWithPriority).default_priority ?? null
+  error.value = await priority.save(copy.id, { wanted: copiedPriority, before: null }, categories) ?? error.value
   copy = categories.value.find(item => item.id === copy.id) ?? copy
   const failure = error.value
   edit(copy)
@@ -310,6 +321,9 @@ async function remove(category: Category): Promise<void> {
           <RoutingCategoryColor v-model="form.color" />
           <UFormField :label="t('routing.category.postprocess_level')" :description="t('routing.category.postprocess_level_description')">
             <USelect v-model="level" :items="levelItems" value-key="value" icon="i-lucide-workflow" class="w-full" />
+          </UFormField>
+          <UFormField :label="t('routing.category.default_priority_label')" :description="t('routing.category.default_priority_description')">
+            <USelect v-model="prioritySelected" :items="priorityOptions" value-key="value" icon="i-lucide-arrow-up-down" class="w-full" data-testid="category-default-priority" />
           </UFormField>
           <UFormField :label="t('routing.category.script')" :description="t('routing.category.script_description')">
             <SearchableSelect v-model="script" :items="scriptItems" icon="i-lucide-file-code" class="w-full font-mono" />

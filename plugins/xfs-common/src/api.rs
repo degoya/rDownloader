@@ -13,9 +13,9 @@
 use plugin_common::address::Parts;
 use serde::Deserialize;
 
-/// Extracts the file code from an XFS file link's first non-empty path segment, restricted to
-/// `hosts` (compared without case, as a host is). An XFS file code is at least 6 case-sensitive
-/// ASCII alphanumeric characters.
+/// Extracts the file code from an XFS file link's first non-empty path segment after an optional
+/// `file/` (see [`file_segments`]), restricted to `hosts` (compared without case, as a host is).
+/// An XFS file code is at least 6 case-sensitive ASCII alphanumeric characters.
 ///
 /// Read from [`Parts`], not a URL parser (RD-1560-27): an address with credentials, a `\` or a
 /// dot segment is refused rather than mapped onto the provider's host or another path.
@@ -36,12 +36,29 @@ pub fn file_code<'a>(url: &Parts<'a>, hosts: &[&str]) -> Option<&'a str> {
     if !hosts.iter().any(|listed| listed.eq_ignore_ascii_case(host)) {
         return None;
     }
-    let code = *url.segments()?.first()?;
+    let code = *file_segments(url)?.first()?;
     (code.len() >= 6
         && code
             .chars()
             .all(|character| character.is_ascii_alphanumeric()))
     .then_some(code)
+}
+
+/// The path segments of an XFS file link from its file code on: `/<code>/<name>` as it is, and
+/// `/file/<code>/<name>` without the leading `file`. FileJoker hands out both forms and serves
+/// each only as it was handed out (GH #56, RD-1580-24), so the plugins read the code and the name
+/// from either and fetch the link exactly as given, never rewritten into the other form. The
+/// `file` segment can never be a code itself (a code has at least six characters).
+#[must_use]
+pub fn file_segments<'a>(url: &Parts<'a>) -> Option<Vec<&'a str>> {
+    let mut segments = url.segments()?;
+    if segments
+        .first()
+        .is_some_and(|first| first.eq_ignore_ascii_case("file"))
+    {
+        segments.remove(0);
+    }
+    Some(segments)
 }
 
 /// Some XFS installations report numeric fields (e.g. `traffic_left`, a direct-link `size`) as a
@@ -123,7 +140,7 @@ impl<T> ApiEnvelope<T> {
 mod tests {
     use super::{
         ApiEnvelope, EnvelopeError, ErrorKind, FlexibleU64, Parts, classify_api_status,
-        classify_http_status, file_code,
+        classify_http_status, file_code, file_segments,
     };
     use plugin_common::fixtures::url;
 
@@ -144,6 +161,53 @@ mod tests {
 
         let other_site = url("https://example.com/abc123xyz");
         assert_eq!(file_code(&other_site, HOSTS), None);
+    }
+
+    /// GH #56 (RD-1580-24): `/file/<code>` is the same file code as `/<code>`, with or without
+    /// `www.`, over http or https, with or without a trailing name.
+    #[test]
+    fn file_code_reads_past_a_leading_file_segment() {
+        for link in [
+            "https://ddownload.com/file/abc123xyz",
+            "https://www.ddownload.com/file/abc123xyz",
+            "http://ddownload.com/file/abc123xyz",
+            "https://ddownload.com/file/abc123xyz/release.rar.html",
+            "https://ddownload.com/FILE/abc123xyz",
+        ] {
+            assert_eq!(file_code(&url(link), HOSTS), Some("abc123xyz"), "{link}");
+        }
+        for link in [
+            "https://ddownload.com/file",
+            "https://ddownload.com/file/",
+            "https://ddownload.com/file/ab12",
+            "https://ddownload.com/file/file/abc123xyz",
+            "https://example.com/file/abc123xyz",
+        ] {
+            assert_eq!(file_code(&url(link), HOSTS), None, "{link}");
+        }
+    }
+
+    #[test]
+    fn file_segments_drop_only_one_leading_file_segment() {
+        fn segments(link: &str) -> Vec<&str> {
+            file_segments(&url(link)).expect("no dot segment")
+        }
+        assert_eq!(
+            segments("https://x.test/file/abc123xyz/a.rar"),
+            ["abc123xyz", "a.rar"]
+        );
+        assert_eq!(
+            segments("https://x.test/abc123xyz/a.rar"),
+            ["abc123xyz", "a.rar"]
+        );
+        assert_eq!(
+            segments("https://x.test/abc123xyz/file"),
+            ["abc123xyz", "file"]
+        );
+        assert_eq!(
+            file_segments(&url("https://x.test/file/../abc123xyz")),
+            None
+        );
     }
 
     /// Stricter than the URL parser it replaced (RD-1560-27): credentials, a `\` and a dot

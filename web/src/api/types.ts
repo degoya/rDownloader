@@ -128,6 +128,11 @@ export type CreateAccount = components['schemas']['CreateAccountRequest']
 /** Which credential an account's secret slot holds, for a provider that offers a choice. */
 export type CredentialMode = components['schemas']['CredentialMode']
 export type UpdateAccount = components['schemas']['UpdateAccountRequest']
+/** Accounts from another program's account file (RD-1590-01): one row of the preview. */
+export type AccountImportEntry = components['schemas']['AccountImportEntry']
+export type AccountImportStatus = components['schemas']['AccountImportStatus']
+/** What became of one chosen entry. */
+export type AccountImportResult = components['schemas']['AccountImportResult']
 export type CreateProxyProfile = components['schemas']['CreateProxyProfileRequest']
 export type AuthProfile = components['schemas']['AuthProfile']
 export type AuthMethod = components['schemas']['AuthMethod']

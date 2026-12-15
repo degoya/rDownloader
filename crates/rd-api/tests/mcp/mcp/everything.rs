@@ -453,6 +453,8 @@ mod audit_channel;
 #[path = "everything_package_files.rs"]
 mod package_files;
 
+#[path = "everything_account_import.rs"]
+mod account_import;
 #[path = "everything_account_order.rs"]
 mod account_order;
 #[path = "everything_code_mode.rs"]

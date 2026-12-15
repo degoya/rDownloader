@@ -128,6 +128,67 @@ async fn encrypted_zip_needs_the_right_password_from_the_candidate_list() {
     );
 }
 
+/// A 7z written by the library reads back byte for byte, with and without a password, and a
+/// wrong password is refused, not extracted as garbage (sevenz-rust2 0.28, owner 2026-12-15).
+#[tokio::test]
+async fn seven_zip_round_trips_its_bytes_and_refuses_a_wrong_password() {
+    let temp = tempfile::tempdir().expect("temporary directory");
+    let source = temp.path().join("src");
+    std::fs::create_dir_all(source.join("nested")).expect("source dir");
+    let payload: Vec<u8> = (0..70_000_u32).map(|i| (i * 31 % 251) as u8).collect();
+    std::fs::write(source.join("nested/data.bin"), &payload).expect("payload");
+    let plain = temp.path().join("plain.7z");
+    let secret = temp.path().join("secret.7z");
+    sevenz_rust2::compress_to_path(&source, &plain).expect("compress 7z");
+    sevenz_rust2::compress_to_path_encrypted(&source, &secret, "pw123".into())
+        .expect("compress encrypted 7z");
+
+    for (archive, candidates, folder) in [
+        (&plain, vec![None], "from-plain"),
+        (&secret, vec![Some("pw123".to_owned())], "from-secret"),
+    ] {
+        let set = single(archive.clone(), ArchiveKind::SevenZip);
+        let destination = temp.path().join(folder);
+        extract_with_passwords(
+            ExtractRequest {
+                set: &set,
+                destination: destination.clone(),
+                limits: ArchiveLimits::default(),
+                rar_tool: None,
+                merge: false,
+                progress: None,
+            },
+            &candidates,
+        )
+        .await
+        .expect("extract 7z");
+        let read = std::fs::read(destination.join("nested/data.bin")).expect("extracted file");
+        assert!(read == payload, "{folder}: the bytes differ");
+    }
+
+    let set = single(secret.clone(), ArchiveKind::SevenZip);
+    let refused = extract_with_passwords(
+        ExtractRequest {
+            set: &set,
+            destination: temp.path().join("wrong"),
+            limits: ArchiveLimits::default(),
+            rar_tool: None,
+            merge: false,
+            progress: None,
+        },
+        &[Some("not-it".to_owned())],
+    )
+    .await
+    .expect_err("a wrong password is refused");
+    assert!(
+        matches!(
+            refused,
+            ExtractionError::WrongPassword | ExtractionError::PasswordOrDataDamaged
+        ),
+        "{refused:?}"
+    );
+}
+
 #[tokio::test]
 async fn encrypted_seven_zip_and_split_volumes_extract() {
     let temp = tempfile::tempdir().expect("temporary directory");

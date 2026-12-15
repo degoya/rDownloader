@@ -188,7 +188,10 @@
     "selectable_description": "Off: the LinkGrabber and the Downloads no longer offer this category. Rules, subscriptions, hotfolders and the interfaces keep using it.",
     "selectable_default_hint": "The default category is always offered.",
     "hidden_badge": "HIDDEN",
-    "hidden_badge_title": "Not offered in the LinkGrabber and the Downloads"
+    "hidden_badge_title": "Not offered in the LinkGrabber and the Downloads",
+    "default_priority_label": "Default priority",
+    "default_priority_description": "The priority a new package of this category gets when it brings none of its own",
+    "default_priority_none": "None (normal)"
   },
   "rule": {
     "eyebrow": "Classifier",
@@ -384,5 +387,34 @@
     "poll_save": "Save interval",
     "copy_path_hint": "A copy needs a folder of its own: change the path before creating it.",
     "disabled_badge": "OFF"
+  },
+  "import": {
+    "open": "Import categories…",
+    "title": "Take over categories from SABnzbd or NZBGet",
+    "description": "Choose your sabnzbd.ini, a SABnzbd backup (.zip) or your nzbget.conf. The file is only read. Scripts are named but not taken over.",
+    "pick": "Choose file",
+    "from": "From {file}",
+    "found": "No category found | {count} category found | {count} categories found",
+    "status": {
+      "ready": "Ready",
+      "outside": "Folder outside the storage roots",
+      "conflict": "Name taken",
+      "default_suggestion": "Suggestion for the default",
+      "refused": "Cannot be taken over"
+    },
+    "select": "Create {name}",
+    "select_merge": "Merge {name} into the existing category",
+    "default_name": "Default category (*)",
+    "existing": "Here already: {name} ({path})",
+    "root": "Storage root for {name}",
+    "path": "Folder for {name}",
+    "postprocess": "Post-processing: {level}",
+    "priority": "Default priority: {priority}",
+    "script": "Script {script} is not taken over, set it up yourself",
+    "ignored": "Not taken over: {fields}",
+    "confirm": "Take over none | Take over {count} | Take over {count}",
+    "done": "{created} created, {merged} merged into existing ones",
+    "not_taken": "{name}: {reason}",
+    "close": "Close"
   }
 }

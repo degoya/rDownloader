@@ -7,10 +7,14 @@
 //! credential itself is typed into the web UI, which is the one surface where it is entered
 //! deliberately and never travels through a model's context. Update tools merge onto the
 //! stored row, so an edit that does not mention the credential keeps it.
+//!
+//! The one tool that is handed credentials is `preview_account_import` (RD-1590-01): the account
+//! file a person passes in holds passwords, encrypted, and the preview answers without any of
+//! them. Taking the accounts over is no tool at all (owner, 2026-12-15).
 
 use axum::extract::State;
 use rd_api_core::extract::{Json, Path as AxumPath};
-use rmcp::{handler::server::wrapper::Parameters, tool, tool_router};
+use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
 
 use super::{
     RdMcpServer,
@@ -23,12 +27,25 @@ use super::{
 };
 use crate::{
     ApiError,
+    account_import::AccountImportPreviewRequest,
+    container_upload::JsonOrMultipart,
     dto::{
         AccountOrderRequest, CreateAccountRequest, CreateProxyProfileRequest,
         CreateUsenetServerRequest, SetUsenetQuotaRequest, UpdateAccountRequest,
         UpdateUsenetServerRequest,
     },
 };
+
+/// An account file to preview, as base64.
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+pub(crate) struct AccountImportFileParams {
+    /// The file's bytes as base64 (standard alphabet; padding optional, line breaks ignored).
+    /// The account file at most 4 MiB, a backup at most 48 MiB.
+    pub content: String,
+    /// The file's name; one ending in .jd2backup or .zip is read as a backup.
+    #[serde(default)]
+    pub file_name: Option<String>,
+}
 
 #[tool_router(router = credentials_router, vis = "pub(crate)")]
 impl RdMcpServer {
@@ -142,6 +159,24 @@ impl RdMcpServer {
         }
         .await;
         respond(result)
+    }
+
+    #[tool(
+        description = "Preview the provider accounts of a JDownloader 2 account file, as base64: the encrypted cfg/org.jdownloader.settings.AccountSettings.accounts.ejs, or a .jd2backup backup holding it. Read only; nothing is created. Answers every account with its entry number, host, provider (slug and name), user, whether it was switched on there, and a status: importable, duplicate (same provider and user here already, case ignored), no_provider, needs_sign_in (OAuth, cookies, an empty or unfitting field, or a host whose format is not confirmed yet) or no_account_needed. Never a password, key or cookie. Taking the accounts over is done in the web UI only (Settings > Accounts > Import accounts), so the file with the passwords never passes through a tool. A damaged file is refused with account_import.* (too_large, length_invalid, padding_invalid, not_utf8, not_json, shape_invalid), a backup without a readable account file with import.*."
+    )]
+    pub async fn preview_account_import(
+        &self,
+        Parameters(params): Parameters<AccountImportFileParams>,
+    ) -> McpToolResult {
+        let body = JsonOrMultipart::Json(AccountImportPreviewRequest {
+            content: params.content,
+            file_name: params.file_name,
+        });
+        respond(
+            crate::account_import::preview_account_import(State(self.state.clone()), body)
+                .await
+                .map(|answer| answer.0),
+        )
     }
 
     #[tool(

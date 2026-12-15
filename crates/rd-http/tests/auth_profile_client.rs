@@ -184,16 +184,23 @@ async fn mtls_fixture() -> TlsFixture {
     roots
         .add(CertificateDer::from(ca_cert.der().to_vec()))
         .expect("trust ca");
-    let verifier = WebPkiClientVerifier::builder(Arc::new(roots))
-        .build()
-        .expect("client verifier");
-    let mut config = ServerConfig::builder()
-        .with_client_cert_verifier(verifier)
-        .with_single_cert(
-            vec![CertificateDer::from(server_cert.der().to_vec())],
-            PrivateKeyDer::try_from(server_key.serialize_der()).expect("server key der"),
-        )
-        .expect("server config");
+    let verifier = WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
+    )
+    .build()
+    .expect("client verifier");
+    let mut config = ServerConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("TLS protocol versions")
+    .with_client_cert_verifier(verifier)
+    .with_single_cert(
+        vec![CertificateDer::from(server_cert.der().to_vec())],
+        PrivateKeyDer::try_from(server_key.serialize_der()).expect("server key der"),
+    )
+    .expect("server config");
     // reqwest advertises h2 by default; pinning http/1.1 keeps the hand-written response
     // below framed the way the client expects.
     config.alpn_protocols = vec![b"http/1.1".to_vec()];

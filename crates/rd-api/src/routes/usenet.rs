@@ -6,7 +6,10 @@ use axum::{
 };
 use utoipa::OpenApi;
 
-use crate::{AppState, nzb_remote_job_handlers, usenet_handlers};
+use rd_api_core::import_upload::IMPORT_BODY_LIMIT_BYTES;
+use rd_api_queue::usenet_import;
+
+use crate::{AppState, container_upload::body_limit, nzb_remote_job_handlers, usenet_handlers};
 
 /// Session-authenticated routes of this area.
 pub(crate) fn routes() -> Router<AppState> {
@@ -52,6 +55,17 @@ pub(crate) fn routes() -> Router<AppState> {
             "/api/v1/usenet/servers/{id}/quota",
             axum::routing::put(usenet_handlers::set_usenet_server_quota),
         )
+        // RD-1590-02: servers taken over from a SABnzbd or NZBGet configuration, in two steps;
+        // the body limit is a backup archive's base64, not the 65 MiB of a container.
+        .route(
+            "/api/v1/usenet/server-import/preview",
+            post(usenet_import::preview_usenet_server_import)
+                .layer(body_limit(IMPORT_BODY_LIMIT_BYTES)),
+        )
+        .route(
+            "/api/v1/usenet/server-import",
+            post(usenet_import::import_usenet_servers).layer(body_limit(IMPORT_BODY_LIMIT_BYTES)),
+        )
 }
 
 /// OpenAPI operations of this area.
@@ -69,5 +83,7 @@ pub(crate) fn routes() -> Router<AppState> {
     nzb_remote_job_handlers::submit_nzb_import_remote_job,
     nzb_remote_job_handlers::submit_package_remote_job,
     rd_api_queue::single_reads::get_usenet_server,
+    usenet_import::preview_usenet_server_import,
+    usenet_import::import_usenet_servers,
 ))]
 pub(crate) struct Doc;

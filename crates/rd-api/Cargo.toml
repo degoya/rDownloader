@@ -57,6 +57,7 @@ dunce.workspace = true
 http-body-util.workspace = true
 # The `test-support` hooks the integration tests drive the service through (RD-1110-06).
 rd-api-core = { path = "../rd-api-core", features = ["test-support"] }
+rd-api-admin = { path = "../rd-api-admin", features = ["test-support"] }
 rd-authn = { path = "../rd-authn", features = ["test-support"] }
 rd-backup = { path = "../rd-backup" }
 rd-db = { path = "../rd-db", features = ["test-support"] }

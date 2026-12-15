@@ -23,7 +23,7 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/scripts/lib"
 cp "$ROOT/scripts/release-pipeline.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/"{lock,lanes,verified,verified-ci,jobs,public-ci,release-tag,release-evidence,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/"{lock,lanes,build-slots,verified,verified-ci,jobs,public-ci,release-tag,release-evidence,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
 git init -q -b development "$TREE"
 git -C "$TREE" commit -q --allow-empty -m base
 
@@ -378,6 +378,11 @@ chmod +x "$TREE/scripts/check.sh"
 printf '#!/usr/bin/env bash\n[[ ! -f "%s/baselines-behind" ]] || { echo "the baselines are not at $2 yet"; exit 1; }\necho "the baselines are at $2"\n' \
     "$SCRATCH" > "$TREE/scripts/migration-baselines.sh"
 chmod +x "$TREE/scripts/migration-baselines.sh"
+# RD-1580-15: the preflight prints the flaky tests of the public CI; the stand-in lists one, and
+# fails as an unanswering GitHub does while $SCRATCH/flaky-unasked exists.
+printf '#!/usr/bin/env bash\n[[ ! -f "%s/flaky-unasked" ]] || { echo "ci-flaky: not asked" >&2; exit 1; }\necho "==> flaky tests of the public CI since v9.9.8: 1 warning(s) on 1 test(s) in 3 run(s)"\n' \
+    "$SCRATCH" > "$TREE/scripts/ci-flaky.sh"
+chmod +x "$TREE/scripts/ci-flaky.sh"
 printf 'scripts/\nartifacts/\n' >> "$TREE/.git/info/exclude"
 git -C "$TREE" checkout -q development
 export CARGO_TARGET_DIR="$SCRATCH/target"
@@ -391,6 +396,12 @@ expect_status "step_preflight with a green preflight: passes" 0
 expect "and ran check.sh --preflight, the job layout left to the archive-jobs step" \
     "check.sh --preflight layout-skip=1" "$(cat "$SCRATCH/check.calls")"
 expect_output "saying so" "preflight ok at"
+expect_output "with the flaky tests of the public CI, which stop nothing" "1 warning(s) on 1 test(s)"
+touch "$SCRATCH/flaky-unasked"
+preflight_case
+expect_status "a flaky report GitHub did not give does not stop the release" 0
+expect_output "and the preflight says it went on without" "no flaky report (above); the release goes on without it"
+rm -f "$SCRATCH/flaky-unasked"
 touch "$SCRATCH/preflight-red"
 preflight_case
 expect_status "a red preflight stops the release" 1

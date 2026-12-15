@@ -13,7 +13,10 @@
 # An image counts as checked when a successful run of ci.yml — any branch, any event — has a head
 # commit with this very tree and a successful `rust (<image>)` job. Nothing else counts: a tree
 # that differs in one byte, a red run, a run that did not take that image (a dispatch for macOS
-# alone covers macOS only). Every run is looked at in full; the jobs a dispatch left out are not in
+# alone covers macOS only), a run in which any job of that image — `<job> (<image>)`, also of a
+# called workflow — ended otherwise than successful or skipped: on a branch a macOS job may fail
+# without failing its run (RD-1580-14), and such a run is no green for macOS. Every run is looked
+# at in full; the jobs a dispatch left out are not in
 # a successful run's list, so the union of runs is what decides, per image. A job after `--`
 # counts when such a run has a successful job of that name, or of a leg `<job> (…)` of its matrix;
 # in a successful run no leg failed.
@@ -127,8 +130,15 @@ while read -r run sha; do
     [[ "${trees[$sha]}" == "$tree" ]] || same_but_versions "$sha" || continue
     jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
         --jq '.jobs[] | select(.conclusion == "success") | .name' 2> /dev/null)" || continue
+    # A successful run can hold a red job: a leg that may fail without failing it (RD-1580-14).
+    red="$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" \
+        --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .name' 2> /dev/null)" || continue
     for image in "${images[@]+"${images[@]}"}"; do
-        grep -qxF "$leg ($image)" <<< "$jobs" && green[$image]=1
+        if grep -qF "($image)" <<< "$red"; then
+            echo "run $run: a job of ${image} did not succeed, no green for it" >&2
+        elif grep -qxF "$leg ($image)" <<< "$jobs"; then
+            green[$image]=1
+        fi
     done
     while IFS= read -r name; do
         for job in "${named_jobs[@]+"${named_jobs[@]}"}"; do

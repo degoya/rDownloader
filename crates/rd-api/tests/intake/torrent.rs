@@ -1130,16 +1130,16 @@ async fn auto_remove_takes_the_torrent_out_of_the_session() {
     let database = state.database.clone();
     let _second = rd_api::router(state);
     let database = &database;
+    let session = directory.path();
+    // The pass runs beside the test and removes the row before it strikes the torrent from the
+    // session file, so the empty queue alone is not its end: one run in thirteen on four busy
+    // cores read the session too early (RD-1580-08).
     common::eventually(
         common::WAIT,
-        "the auto-remove pass never removed the finished download",
+        "the auto-remove pass never removed the finished download and its torrent",
         || async move {
-            database
-                .list_downloads()
-                .await
-                .expect("downloads")
-                .is_empty()
-                .then_some(())
+            let rows = database.list_downloads().await.expect("downloads");
+            (rows.is_empty() && common::persisted_torrents(session).is_empty()).then_some(())
         },
     )
     .await;

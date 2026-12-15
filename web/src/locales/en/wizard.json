@@ -58,7 +58,13 @@
     "no_providers": "Pick a hoster, multihoster or cloud service under “Your services”, then add its account here. Usenet servers need no plugin.",
     "choose_services": "Choose services",
     "restart_required_title": "A restart is still needed",
-    "restart_required": "Some of the plugins just installed run only after the next restart. You can add their accounts now; they are checked once rDownloader has restarted."
+    "restart_required": "Some of the plugins just installed run only after the next restart. You can add their accounts now; they are checked once rDownloader has restarted.",
+    "import_title": "Take over from another program?",
+    "import_hint": "Coming from JDownloader, SABnzbd or NZBGet? Upload their file and choose in the preview what is taken over. You can also do this later in the settings.",
+    "import_accounts": "Accounts from JDownloader",
+    "import_usenet": "Usenet servers from SABnzbd or NZBGet",
+    "import_categories": "Categories from SABnzbd or NZBGet",
+    "import_categories_done": "One category taken over. | {count} categories taken over."
   },
   "actions": {
     "back": "Back",

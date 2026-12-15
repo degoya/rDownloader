@@ -52,6 +52,8 @@ pub(crate) async fn create_category(
         package_name_regex: None,
         // Set on its own route only (RD-1240-30).
         download_window: None,
+        // Set on its own route only (RD-1590-04).
+        default_priority: None,
     };
     let event = config_event(EventKind::CategoryChanged, "category", value.id);
     // Clear the old default before inserting the new one: `idx_categories_single_default`
@@ -153,6 +155,8 @@ pub(crate) async fn update_category(
         package_name_regex: None,
         // Set on its own route only (RD-1240-30).
         download_window: None,
+        // Set on its own route only (RD-1590-04).
+        default_priority: None,
     };
     if value.is_default {
         sqlx::query("UPDATE categories SET is_default = 0, updated_at = ? WHERE id != ?")
@@ -309,6 +313,7 @@ pub(super) struct CategoryRow {
     package_name_rules_json: Option<String>,
     package_name_regex_json: Option<String>,
     download_window_json: Option<String>,
+    default_priority: Option<i64>,
 }
 impl TryFrom<CategoryRow> for Category {
     type Error = anyhow::Error;
@@ -398,6 +403,11 @@ impl TryFrom<CategoryRow> for Category {
                     "categories",
                     "download_window_json",
                     &row.id,
+                )
+            }),
+            default_priority: row.default_priority.map(|value| {
+                rd_core::DownloadPriority::from_i32(
+                    i32::try_from(value.clamp(-1, 1)).unwrap_or_default(),
                 )
             }),
         })

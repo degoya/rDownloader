@@ -4,12 +4,16 @@ use axum::{
     Router,
     routing::{get, post},
 };
+use rd_api_admin::category_import;
+use rd_api_core::import_upload::IMPORT_BODY_LIMIT_BYTES;
 use utoipa::OpenApi;
+
+use rd_api_admin::account_import;
 
 use crate::{
     AppState, auth_flow_handlers, backup_destination_handlers, backup_handlers,
     browser_session_handlers, config_handlers,
-    container_upload::{self, upload_limit},
+    container_upload::{self, body_limit, upload_limit},
     hosters, providers_handlers, regex_tester, remote_job_handlers, routing_backup,
     settings_backup, setup_handlers, storage_capacity,
 };
@@ -62,6 +66,21 @@ fn configuration_routes() -> Router<AppState> {
             axum::routing::put(config_handlers::set_category_download_window),
         )
         .route(
+            "/api/v1/categories/{id}/default-priority",
+            axum::routing::put(config_handlers::set_category_default_priority),
+        )
+        // RD-1590-04: categories taken over from a SABnzbd or NZBGet configuration, in two
+        // steps, with the server import's body limit.
+        .route(
+            "/api/v1/category-import/preview",
+            post(category_import::preview_category_import)
+                .layer(body_limit(IMPORT_BODY_LIMIT_BYTES)),
+        )
+        .route(
+            "/api/v1/category-import",
+            post(category_import::import_categories).layer(body_limit(IMPORT_BODY_LIMIT_BYTES)),
+        )
+        .route(
             "/api/v1/category-rules/{id}",
             get(rd_api_admin::single_reads::get_category_rule)
                 .put(config_handlers::update_category_rule)
@@ -86,6 +105,16 @@ fn configuration_routes() -> Router<AppState> {
         .route(
             "/api/v1/accounts/order",
             axum::routing::put(config_handlers::set_account_order),
+        )
+        // Accounts from another program's account file (RD-1590-01): a preview, then the
+        // take-over with the same file again. Static segments beside `{id}`, like `order`.
+        .route(
+            "/api/v1/accounts/import/preview",
+            post(account_import::preview_account_import).layer(upload_limit()),
+        )
+        .route(
+            "/api/v1/accounts/import",
+            post(account_import::import_accounts).layer(upload_limit()),
         )
         .route(
             "/api/v1/accounts/{id}",
@@ -277,6 +306,9 @@ fn setup_and_backup_routes() -> Router<AppState> {
     config_handlers::update_category,
     config_handlers::delete_category,
     config_handlers::set_category_download_window,
+    config_handlers::set_category_default_priority,
+    category_import::preview_category_import,
+    category_import::import_categories,
     config_handlers::list_category_rules,
     config_handlers::create_category_rule,
     config_handlers::update_category_rule,
@@ -292,6 +324,8 @@ fn setup_and_backup_routes() -> Router<AppState> {
     config_handlers::update_account,
     config_handlers::delete_account,
     config_handlers::test_account,
+    account_import::preview_account_import,
+    account_import::import_accounts,
     browser_session_handlers::begin_browser_session,
     browser_session_handlers::get_browser_session,
     browser_session_handlers::cancel_browser_session,

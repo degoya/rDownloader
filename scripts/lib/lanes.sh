@@ -14,8 +14,8 @@
 # Opt-in rather than the default, measured 2026-09-26 without compiling: one lane's debug
 # working set is ~52 GiB (48 GiB of the newest variant per stem in target/debug/deps, 279 test
 # binaries at up to 585 MB each, plus build/ and examples/), 596 GiB were free, and a wave had ten
-# worktrees open. Ten own targets would need ~520 GiB; the two lanes the machine has memory for
-# need ~105 GiB. The numbers are in docs/roadmap/jobs/archive/140-06-schneller-bauen-rest.md.
+# worktrees open. Ten own targets would need ~520 GiB; two lanes need ~105 GiB (three since
+# RD-1580-23, not measured again). The numbers are in docs/roadmap/jobs/archive/140-06-schneller-bauen-rest.md.
 
 # The main checkout of the repository checkout $1 belongs to — itself for the main checkout.
 rd_main_root() {
@@ -77,10 +77,11 @@ rd_target_is_fresh() {
     return 0
 }
 
-# The number of lanes, from RD_LANES (default 2). Two, because each lane builds with JOBS=4 and
-# eight parallel rustc jobs is what this machine's 43 GB carry without swapping (RD-130-17).
+# The number of lanes, from RD_LANES, else the machine's RC_BUILD_SLOTS, else 3. A lane is one of
+# the machine's build slots since RD-1580-23 (scripts/lib/build-slots.sh): three, the owner's
+# decision of 2026-12-14 after a measurement — a cold build of a workspace holds 5 to 6 GiB.
 rd_lanes() {
-    local lanes="${RD_LANES:-2}"
+    local lanes="${RD_LANES:-${RC_BUILD_SLOTS:-3}}"
     if [[ ! "$lanes" =~ ^[1-9][0-9]*$ ]]; then
         echo "RD_LANES must be a positive whole number, not '$lanes'" >&2
         return 2
@@ -101,9 +102,23 @@ rd_target_lock_file() {
     fi
 }
 
-# The lock file of lane $1 (1 … RD_LANES).
+# The lock file of the machine's build slot 1, which the others are named after
+# (scripts/lib/build-slots.sh): RC_LOCK_FILE, by default /tmp/rc-build.lock, the file every
+# project on the machine shares. A run on an RD_LOCK_FILE of its own (the tests) gets slots of its
+# own beside it, so it never takes a slot of the machine.
+rd_slot_base() {
+    if [[ -n "${RC_LOCK_FILE:-}" ]]; then
+        printf '%s\n' "$RC_LOCK_FILE"
+    elif [[ -n "${RD_LOCK_FILE:-}" ]]; then
+        printf '%s.slot.lock\n' "$RD_LOCK_FILE"
+    else
+        printf '%s\n' /tmp/rc-build.lock
+    fi
+}
+
+# The lock file of lane $1 (1 … RD_LANES): build slot $1.
 rd_lane_lock_file() {
-    printf '%s.lane%s\n' "${RD_LOCK_FILE:-/tmp/rd-build.lock}" "$1"
+    RC_LOCK_FILE="$(rd_slot_base)" rc_lock_slot_file "$1"
 }
 
 # Every target directory of the repository checkout $1 belongs to, one per line: the main

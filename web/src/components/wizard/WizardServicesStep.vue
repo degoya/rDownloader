@@ -2,14 +2,17 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { Provider } from '@/api/types'
+import type { Provider, StorageRoot } from '@/api/types'
+import CategoryImportDialog from '@/components/routing/CategoryImportDialog.vue'
+import AccountImportDialog from '@/components/settings/AccountImportDialog.vue'
 import ExtensionPairingModal from '@/components/settings/ExtensionPairingModal.vue'
 import SettingsAccountsTab from '@/components/settings/SettingsAccountsTab.vue'
 import SettingsUsenetTab from '@/components/settings/SettingsUsenetTab.vue'
+import UsenetServerImportDialog from '@/components/settings/UsenetServerImportDialog.vue'
 import { useExtensionConnection } from '@/composables/useExtensionConnection'
 import { useRestartAction } from '@/composables/useRestartStatus'
 import { providerText } from '@/i18n/plugins'
-import { useProvidersStore } from '@/stores/sharedResources'
+import { useProvidersStore, useStorageRootsStore } from '@/stores/sharedResources'
 
 /** Something "Your services" installed runs only from the next start (RD-170-12). */
 defineProps<{ restartRequired?: boolean }>()
@@ -57,7 +60,56 @@ const pairingActions = computed(() => [{
   onClick: () => { pairingOpen.value = true }
 }])
 
+/**
+ * "Take over from another program?" (RD-1590-03): one hint above the tabs with a button per
+ * source, each opening the very dialog the settings use. Closing it saves nothing and asks
+ * nothing; a re-run of the wizard shows it again.
+ */
+const importHintOpen = ref(true)
+const accountImport = ref<InstanceType<typeof AccountImportDialog> | null>(null)
+const usenetImportOpen = ref(false)
+const categoryImportOpen = ref(false)
+const roots = ref<StorageRoot[]>([])
+const importedCategories = ref(0)
+/** Remounts the tabs after a takeover, so their lists read the new entries. */
+const tabsVersion = ref(0)
+const importActions = computed(() => [
+  {
+    label: t('wizard.services.import_accounts'),
+    icon: 'i-lucide-key-square',
+    color: 'neutral' as const,
+    variant: 'outline' as const,
+    onClick: () => accountImport.value?.show()
+  },
+  {
+    label: t('wizard.services.import_usenet'),
+    icon: 'i-lucide-network',
+    color: 'neutral' as const,
+    variant: 'outline' as const,
+    onClick: () => { usenetImportOpen.value = true }
+  },
+  {
+    label: t('wizard.services.import_categories'),
+    icon: 'i-lucide-folder-tree',
+    color: 'neutral' as const,
+    variant: 'outline' as const,
+    onClick: () => { categoryImportOpen.value = true }
+  }
+])
+
+function afterImport(tab: 'accounts' | 'usenet'): void {
+  tabsVersion.value++
+  activeTab.value = tab
+}
+
+function afterCategoryImport(categories: unknown[]): void {
+  importedCategories.value += categories.length
+}
+
 onMounted(async () => {
+  void useStorageRootsStore().fetchRoots().then((response) => {
+    if (response.data) roots.value = response.data
+  })
   const response = await useProvidersStore().fetchProviders()
   if (response.data) providers.value = response.data
   providersLoaded.value = true
@@ -94,8 +146,30 @@ onMounted(async () => {
       :actions="chooseActions"
       data-testid="services-no-providers"
     />
+    <UAlert
+      v-if="importHintOpen"
+      color="neutral"
+      variant="subtle"
+      icon="i-lucide-import"
+      :title="t('wizard.services.import_title')"
+      :description="t('wizard.services.import_hint')"
+      :actions="importActions"
+      close
+      data-testid="services-import-hint"
+      @update:open="importHintOpen = false"
+    />
+    <UAlert
+      v-if="importedCategories"
+      color="success"
+      icon="i-lucide-folder-check"
+      :description="t('wizard.services.import_categories_done', { count: importedCategories }, importedCategories)"
+      data-testid="services-import-categories-done"
+    />
+    <AccountImportDialog ref="accountImport" hide-button @imported="afterImport('accounts')" />
+    <UsenetServerImportDialog v-model:open="usenetImportOpen" @imported="afterImport('usenet')" />
+    <CategoryImportDialog v-model:open="categoryImportOpen" :roots="roots" @imported="afterCategoryImport" />
     <ExtensionPairingModal v-model:open="pairingOpen" />
-    <UTabs v-model="activeTab" :items="tabItems" variant="link" :unmount-on-hide="false">
+    <UTabs :key="tabsVersion" v-model="activeTab" :items="tabItems" variant="link" :unmount-on-hide="false">
       <template #content="{ item }">
         <div>
           <SettingsAccountsTab v-if="item.value === 'accounts'" hide-header />

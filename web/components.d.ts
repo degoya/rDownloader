@@ -13,6 +13,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     AccountBrowserSession: typeof import('./src/components/settings/AccountBrowserSession.vue')['default']
     AccountHosters: typeof import('./src/components/settings/AccountHosters.vue')['default']
+    AccountImportDialog: typeof import('./src/components/settings/AccountImportDialog.vue')['default']
     AccountSignInFlow: typeof import('./src/components/settings/AccountSignInFlow.vue')['default']
     AccountTrafficNotice: typeof import('./src/components/AccountTrafficNotice.vue')['default']
     AppSignature: typeof import('./src/components/AppSignature.vue')['default']
@@ -32,6 +33,7 @@ declare module 'vue' {
     CaptureAgentCard: typeof import('./src/components/settings/CaptureAgentCard.vue')['default']
     CaptureGameModeForm: typeof import('./src/components/settings/CaptureGameModeForm.vue')['default']
     CapturePairingCard: typeof import('./src/components/settings/CapturePairingCard.vue')['default']
+    CategoryImportDialog: typeof import('./src/components/routing/CategoryImportDialog.vue')['default']
     ClearEverythingModal: typeof import('./src/components/ClearEverythingModal.vue')['default']
     CollectorCandidateRequest: typeof import('./src/components/CollectorCandidateRequest.vue')['default']
     CollectorCandidateRow: typeof import('./src/components/CollectorCandidateRow.vue')['default']
@@ -311,6 +313,7 @@ declare module 'vue' {
     USelectMenu: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/SelectMenu.vue')['default']
     UsenetQuotaEditor: typeof import('./src/components/settings/UsenetQuotaEditor.vue')['default']
     UsenetServerChain: typeof import('./src/components/settings/UsenetServerChain.vue')['default']
+    UsenetServerImportDialog: typeof import('./src/components/settings/UsenetServerImportDialog.vue')['default']
     USeparator: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Separator.vue')['default']
     UStepper: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Stepper.vue')['default']
     USwitch: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Switch.vue')['default']

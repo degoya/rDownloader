@@ -58,7 +58,13 @@
     "no_providers": "Wähle unter „Deine Dienste“ einen Hoster, Multihoster oder Cloud-Dienst, dann kannst du hier sein Konto anlegen. Usenet-Server brauchen kein Plugin.",
     "choose_services": "Dienste wählen",
     "restart_required_title": "Ein Neustart fehlt noch",
-    "restart_required": "Einige der eben installierten Plugins laufen erst nach dem nächsten Neustart. Du kannst ihre Konten schon anlegen; geprüft werden sie, sobald rDownloader neu gestartet ist."
+    "restart_required": "Einige der eben installierten Plugins laufen erst nach dem nächsten Neustart. Du kannst ihre Konten schon anlegen; geprüft werden sie, sobald rDownloader neu gestartet ist.",
+    "import_title": "Aus einem anderen Programm übernehmen?",
+    "import_hint": "Kommst du von JDownloader, SABnzbd oder NZBGet? Lade deren Datei hoch und wähle in der Vorschau, was übernommen wird. Du kannst das auch später in den Einstellungen tun.",
+    "import_accounts": "Konten aus JDownloader",
+    "import_usenet": "Usenet-Server aus SABnzbd oder NZBGet",
+    "import_categories": "Kategorien aus SABnzbd oder NZBGet",
+    "import_categories_done": "Eine Kategorie übernommen. | {count} Kategorien übernommen."
   },
   "actions": {
     "back": "Zurück",

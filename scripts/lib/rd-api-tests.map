@@ -58,6 +58,7 @@
 
 # --- rd-api, by area -------------------------------------------------------------------------
 ^crates/rd-api(-[a-z]+)?/src/(about|about_page|build_info)(\.rs$|/)                           about_notices api_tokens scope_matrix mcp
+^crates/rd-api(-[a-z]+)?/src/account_import(\.rs$|/)                                         account_import accounts scope_matrix mcp wrong_method
 ^crates/rd-api/licenses/                                                                  api_tokens
 ^crates/rd-api(-[a-z]+)?/src/api_tokens(\.rs$|/)                                              api_tokens grant_ceiling audit token_expiry token_limits
 ^crates/rd-api(-[a-z]+)?/src/area_backup(\.rs$|/)                                             area_backup automation_schedule
@@ -143,7 +144,7 @@
 ^crates/rd-api(-[a-z]+)?/src/reconnect_[a-z_]+\.rs$                                       reconnect
 ^crates/rd-api(-[a-z]+)?/src/(replay_dto|replay_handlers)(\.rs$|/)                            replay_consent replay_restart
 ^crates/rd-api(-[a-z]+)?/src/(restore_[a-z_]+|routes/restore)(\.rs$|/)                    full_restore backup_remote protected_roots mcp archive_password_backup restore_step_up
-^crates/rd-api(-[a-z]+)?/src/routing_backup(\.rs$|/)                                          routing_backup
+^crates/rd-api(-[a-z]+)?/src/routing_backup(\.rs$|/)                                          routing_backup category_import
 ^crates/rd-api(-[a-z]+)?/src/routes/security(\.rs$|/)                                         auth mfa passkeys sessions api_tokens reverse_proxy oidc token_limits
 # The host allowlist and the proxy contract it lives in (security review 2026-09-28, finding 3).
 ^crates/rd-authn/src/(host|proxy)(\.rs$|/)                                                     + host_check reverse_proxy
@@ -168,7 +169,9 @@
 ^crates/rd-api(-[a-z]+)?/src/(restart_service|restart_auto|restart_state|restart_handlers)(\.rs$|/)   restart capture_server_update scope_matrix
 ^crates/rd-api(-[a-z]+)?/src/capture_agents(\.rs$|/)                                         updates
 ^crates/rd-api(-[a-z]+)?/src/(torrent_[a-z_]+|routes/torrent)(\.rs$|/)                        torrent compat_qbittorrent compat_arr compat_arr_live container_json service_switches capture_file torrent_resolve candidate_routes
-^crates/rd-api(-[a-z]+)?/src/(usenet_handlers|routes/usenet)(\.rs$|/)                         nzb_paused nzb_remote_job container_json indexers compat_sabnzbd unique_names unreadable_secrets usenet_connections
+^crates/rd-api(-[a-z]+)?/src/(usenet_handlers|routes/usenet)(\.rs$|/)                         nzb_paused nzb_remote_job container_json indexers compat_sabnzbd unique_names unreadable_secrets usenet_connections usenet_import
+^crates/rd-api(-[a-z]+)?/src/(usenet_import|import_upload|foreign_config)(_tests)?(\.rs$|/)     usenet_import category_import mcp
+^crates/rd-api(-[a-z]+)?/src/(category_import(_plan)?(_tests)?|config_handlers/category_priority)\.rs$   category_import mcp
 ^crates/rd-api(-[a-z]+)?/src/nzb_remote_job_handlers(\.rs$|/)                                nzb_remote_job
 ^crates/rd-api(-[a-z]+)?/src/collector_handlers/remote_job(\.rs$|/)                          collector_remote_job collector_remote_job_unchecked mcp
 ^crates/rd-api(-[a-z]+)?/src/subscription_handlers/remote_job(\.rs$|/)                       subscription_remote_job mcp

@@ -122,5 +122,31 @@
   "tabs": {
     "servers": "Servers",
     "indexers": "Indexers"
+  },
+  "import": {
+    "open": "Import servers…",
+    "title": "Take over servers from SABnzbd or NZBGet",
+    "description": "Choose your sabnzbd.ini, a SABnzbd backup (.zip) or your nzbget.conf. The file is only read; the preview never shows a password.",
+    "pick": "Choose file",
+    "found": "No servers found | {count} server found | {count} servers found",
+    "from": "From {file}",
+    "status": {
+      "ready": "Ready",
+      "exists": "Already here",
+      "incomplete": "Incomplete, no host",
+      "refused": "Refused"
+    },
+    "with_password": "with password",
+    "rank": "Rank {rank}",
+    "quota": "Quota {size}, then the server pauses",
+    "ignored": "Not taken over: {fields}",
+    "select": "Take over {name}",
+    "test_after": "Test the new servers afterwards",
+    "confirm": "Take over selected",
+    "done": "No servers taken over | {count} server taken over | {count} servers taken over",
+    "test_ok": "Connection works",
+    "testing": "Testing…",
+    "not_created": "{name}: {reason}",
+    "close": "Close"
   }
 }

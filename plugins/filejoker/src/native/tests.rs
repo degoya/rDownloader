@@ -79,6 +79,28 @@ fn matches_the_only_domain_and_rejects_others() {
     assert!(!resolver.matches(&"https://filejoker.net/short".parse().expect("URL")));
 }
 
+/// GH #56 (RD-1580-24): FileJoker also hands out `/file/<code>` links. The LinkGrabber took them
+/// by domain, the plugin refused them as unsupported.
+#[test]
+fn matches_the_file_form_too() {
+    let resolver = FilejokerResolver::new(MockHost::without_cookies());
+    for link in [
+        "https://filejoker.net/file/abc123xyz",
+        "https://www.filejoker.net/file/abc123xyz",
+        "http://filejoker.net/file/abc123xyz",
+        "https://filejoker.net/file/abc123xyz/release.rar.html",
+    ] {
+        assert!(resolver.matches(&link.parse().expect("URL")), "{link}");
+    }
+    for link in [
+        "https://filejoker.net/file/",
+        "https://filejoker.net/file/short",
+        "https://example.com/file/abc123xyz",
+    ] {
+        assert!(!resolver.matches(&link.parse().expect("URL")), "{link}");
+    }
+}
+
 // --- cookie gate -------------------------------------------------------------------------------
 
 #[tokio::test]

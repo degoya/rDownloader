@@ -12,6 +12,11 @@
 #
 #   scripts/ci-published-repo.sh apt|dnf <base-url> [<expect X.Y.Z>] [<from vX.Y.Z>]
 #
+# The files fetched before that wait — the key, the `.sources`, the `.repo` — get a second try
+# after RD_PUBLISHED_REPO_RETRY seconds (15): on 2026-10-23 one of them failed with curl's 22
+# while Pages was still publishing, 17 seconds into the job, and the release's check was red for
+# a repository that lacked nothing (RD-1580-16). A second failure names the file and stops.
+#
 # CI only: it changes the system it runs on. RD_PUBLISHED_REPO_FS prefixes every system path, for
 # scripts/tests/ci-published-repo.sh.
 set -euo pipefail
@@ -24,14 +29,22 @@ fs="${RD_PUBLISHED_REPO_FS:-}"
 home="${fs}/home/tester/.local/share/rdownloader"
 db="${home}/data/rdownloader.sqlite3"
 
+# <url> to <file>, with one second try (RD-1580-16).
+fetch() {
+    curl -fsSL "$1" -o "$2" && return 0
+    echo "::warning::$1 was not served; one more try in ${RD_PUBLISHED_REPO_RETRY:-15} s"
+    sleep "${RD_PUBLISHED_REPO_RETRY:-15}"
+    curl -fsSL "$1" -o "$2" || { echo "::error::$1 was not served, twice"; exit 1; }
+}
+
 case "$manager" in
     apt)
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
         apt-get install -y -qq curl ca-certificates > /dev/null
         install -d -m 0755 "${fs}/etc/apt/keyrings"
-        curl -fsSL "${base}/rdownloader.asc" -o "${fs}/etc/apt/keyrings/rdownloader.asc"
-        curl -fsSL "${base}/rdownloader.sources" -o "${fs}/etc/apt/sources.list.d/rdownloader.sources"
+        fetch "${base}/rdownloader.asc" "${fs}/etc/apt/keyrings/rdownloader.asc"
+        fetch "${base}/rdownloader.sources" "${fs}/etc/apt/sources.list.d/rdownloader.sources"
         if grep -qi 'trusted=' "${fs}/etc/apt/sources.list.d/rdownloader.sources"; then
             echo "::error::the published rdownloader.sources trusts the repository without its signature"
             exit 1
@@ -44,7 +57,7 @@ case "$manager" in
     dnf)
         # runuser is util-linux's, which the container image lacks.
         dnf install -y -q util-linux
-        curl -fsSL "${base}/rdownloader.repo" -o "${fs}/etc/yum.repos.d/rdownloader.repo"
+        fetch "${base}/rdownloader.repo" "${fs}/etc/yum.repos.d/rdownloader.repo"
         # -y: the first look imports the repository's key from the .repo file's gpgkey= for
         # repo_gpgcheck; without it dnf asks, CI answers no and the metadata fails its signature
         # check ("Signing key not found", RD-1130-05). A user answers the question once.

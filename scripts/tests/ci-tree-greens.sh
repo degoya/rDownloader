@@ -28,7 +28,11 @@ echo "$*" >> "$FAKE/gh.calls"
 case "$1 $2" in
     "api repos/o/r/actions/workflows/"*"/runs?status=success&per_page=50") cat "$FAKE/runs" ;;
     "api repos/o/r/git/commits/"*) cat "$FAKE/tree-${2##*/}" ;;
-    "api repos/o/r/actions/runs/"*) run="${2#repos/o/r/actions/runs/}"; cat "$FAKE/jobs-${run%%/*}" ;;
+    "api repos/o/r/actions/runs/"*)
+        run="${2#repos/o/r/actions/runs/}"
+        # The second question of a run: the jobs that did not succeed (RD-1580-14).
+        if [[ "$*" == *'!= "success"'* ]]; then cat "$FAKE/red-${run%%/*}" 2> /dev/null || true
+        else cat "$FAKE/jobs-${run%%/*}"; fi ;;
     *) echo "fake gh: unexpected $*" >&2; exit 1 ;;
 esac
 GH
@@ -60,6 +64,22 @@ expect "macOS left when only Linux and Windows were green on this tree" '["macos
 printf 'web\nrust (ubuntu-24.04)\n' > "$FAKE/jobs-1"
 greens
 expect "a job the run did not pass does not count" '["windows-2025","macos-15"]' "$json"
+
+# RD-1580-14: on a branch a macOS job may fail without failing its run. Such a run is successful
+# and holds a green `rust (macos-15)` beside a red `platform (macos-15) / clippy`.
+printf '2 bbb\n' > "$FAKE/runs"
+printf 'platform (macos-15) / clippy\n' > "$FAKE/red-2"
+greens
+expect "a run with a red job of an image is no green for that image" \
+    '["ubuntu-24.04","windows-2025","macos-15"]' "$json"
+expect_output "and says so" "run 2: a job of macos-15 did not succeed"
+printf '1 aaa\n' > "$FAKE/runs"
+printf 'web\nrust (ubuntu-24.04)\nrust (windows-2025)\n' > "$FAKE/jobs-1"
+printf 'rust (macos-15)\n' > "$FAKE/red-1"
+greens
+expect "and stays one for the other images" '["macos-15"]' "$json"
+rm -f "$FAKE/red-1" "$FAKE/red-2"
+printf 'web\nrust (ubuntu-24.04)\n' > "$FAKE/jobs-1"
 
 printf '3 ccc\n' > "$FAKE/runs"
 greens

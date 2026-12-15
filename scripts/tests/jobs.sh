@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# The parallelism defaults of scripts/lib/jobs.sh, on a stand-in `nproc`: TEST_THREADS twice JOBS
-# capped at the cores (RD-140-06), and Vitest's workers beside the Rust half (RD-1270-23) — the
+# The parallelism defaults of scripts/lib/jobs.sh, on a stand-in `nproc`: JOBS 12 and CLIPPY_JOBS
+# 4, neither more than the cores or than JOBS (RD-1580-23); TEST_THREADS 8 with the default JOBS and
+# twice a JOBS the caller set, capped at the cores (RD-140-06); and Vitest's workers beside the Rust half (RD-1270-23) — the
 # cores TEST_THREADS leaves, at most TEST_THREADS, at least 2; a value already set wins, and a value
 # that is no positive whole number stops the script.
 #
@@ -28,15 +29,33 @@ derive() {
     env -u JOBS -u TEST_THREADS -u RD_VITEST_WORKERS PATH="$SCRATCH/bin:$PATH" FAKE_CORES="$cores" "$@" \
         bash -c 'set -eu; source "$1"; echo "$JOBS $TEST_THREADS $RD_VITEST_WORKERS"' _ "$ROOT/scripts/lib/jobs.sh"
 }
+# The same, printing JOBS CLIPPY_JOBS.
+derive_clippy() {
+    local cores="$1"
+    shift
+    env -u JOBS -u CLIPPY_JOBS -u TEST_THREADS -u RD_VITEST_WORKERS PATH="$SCRATCH/bin:$PATH" FAKE_CORES="$cores" "$@" \
+        bash -c 'set -eu; source "$1"; echo "$JOBS $CLIPPY_JOBS"' _ "$ROOT/scripts/lib/jobs.sh"
+}
 
-expect "32 cores: 4 jobs, 8 test threads, 8 Vitest workers" "4 8 8" "$(derive 32)"
-expect "12 cores: Vitest takes the 4 the tests leave" "4 8 4" "$(derive 12)"
-expect "8 cores: the tests take them all, Vitest still 2" "4 8 2" "$(derive 8)"
+expect "32 cores: 12 jobs, clippy 4" "12 4" "$(derive_clippy 32)"
+expect "4 cores: the jobs capped at them" "4 4" "$(derive_clippy 4)"
+expect "2 cores: clippy never wider than the jobs" "2 2" "$(derive_clippy 2)"
+expect "JOBS=2: clippy follows down" "2 2" "$(derive_clippy 32 JOBS=2)"
+expect "a JOBS the caller set is not capped" "16 4" "$(derive_clippy 8 JOBS=16)"
+expect "CLIPPY_JOBS set wins" "12 6" "$(derive_clippy 32 CLIPPY_JOBS=6)"
+expect "no core count: 12 jobs" "12 4" "$(derive_clippy '')"
+run_status derive_clippy 32 CLIPPY_JOBS=0
+expect_status "CLIPPY_JOBS=0 stops the script" 2
+
+expect "32 cores: 12 jobs, 8 test threads as before, 8 Vitest workers" "12 8 8" "$(derive 32)"
+expect "12 cores: Vitest takes the 4 the tests leave" "12 8 4" "$(derive 12)"
+expect "8 cores: the tests take them all, Vitest still 2" "8 8 2" "$(derive 8)"
 expect "4 cores: the tests capped at them, Vitest 2" "4 4 2" "$(derive 4)"
-expect "64 cores and JOBS=8: Vitest as wide as the tests" "8 16 16" "$(derive 64 JOBS=8)"
-expect "TEST_THREADS=20 on 32 cores: Vitest the 12 left" "4 20 12" "$(derive 32 TEST_THREADS=20)"
-expect "no core count: Vitest as wide as the tests" "4 8 8" "$(derive '')"
-expect "RD_VITEST_WORKERS set wins" "4 8 5" "$(derive 32 RD_VITEST_WORKERS=5)"
+expect "64 cores and JOBS=8: twice the jobs the caller set, Vitest as wide" "8 16 16" "$(derive 64 JOBS=8)"
+expect "JOBS=2: four test threads, as before" "2 4 4" "$(derive 32 JOBS=2)"
+expect "TEST_THREADS=20 on 32 cores: Vitest the 12 left" "12 20 12" "$(derive 32 TEST_THREADS=20)"
+expect "no core count: Vitest as wide as the tests" "12 8 8" "$(derive '')"
+expect "RD_VITEST_WORKERS set wins" "12 8 5" "$(derive 32 RD_VITEST_WORKERS=5)"
 
 run_status derive 32 RD_VITEST_WORKERS=0
 expect_status "RD_VITEST_WORKERS=0 stops the script" 2

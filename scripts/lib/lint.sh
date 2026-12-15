@@ -6,8 +6,9 @@
 # The two whole-workspace lints of scripts/check.sh, kept here so check.sh stays readable: clippy
 # for Linux (`--clippy-all`, and the Linux half of `--gate`) and `cargo xwin clippy` for Windows
 # (`--windows`, and the Windows half of `--gate`, RD-140-23). Every crate, all targets and all
-# features, which is what CI's `rust` job lints, at -j 2: the whole workspace at once has taken
-# WSL into swap at higher parallelism.
+# features, which is what CI's `rust` job lints, at CLIPPY_JOBS (scripts/lib/jobs.sh, 4 since
+# RD-1580-23, 2 before): the whole workspace at once has taken WSL into swap at higher
+# parallelism.
 #
 # Both with `--keep-going` (RD-1100-13): a lint that stops at the first crate that does not
 # compile shows that crate's errors and nothing else, and the 1.9.1 integration needed four fix
@@ -20,8 +21,9 @@
 # lib/verified.sh.
 
 rd_lint_linux() {
-    echo "==> cargo clippy over the workspace, all targets and features (--keep-going, -j 2)"
-    CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --all-features --keep-going -j 2 \
+    echo "==> cargo clippy over the workspace, all targets and features (--keep-going, -j ${CLIPPY_JOBS:-4})"
+    CARGO_BUILD_JOBS="${CLIPPY_JOBS:-4}" cargo clippy --workspace --all-targets --all-features --keep-going \
+        -j "${CLIPPY_JOBS:-4}" \
         -- -D warnings
 }
 
@@ -54,15 +56,15 @@ rd_lint_windows() {
     fi
     dir="$(rd_lint_windows_dir)"
     for manifest in crates/*/Cargo.toml; do args+=(-p "$(basename "$(dirname "$manifest")")"); done
-    echo "==> cargo xwin clippy for x86_64-pc-windows-msvc over $(( ${#args[@]} / 2 )) crates (--keep-going, -j 2) in $dir"
+    echo "==> cargo xwin clippy for x86_64-pc-windows-msvc over $(( ${#args[@]} / 2 )) crates (--keep-going, -j ${CLIPPY_JOBS:-4}) in $dir"
     mkdir -p "$dir"
     # The one `flock` outside lib/lock.sh, and on purpose (RD-1280-15): rd_take_lock and
     # rd_take_lane run the whole script again under the lock, for a script's start; this is one
     # command inside a run that already holds the checkout target's lock, and needs the lane's
     # lock around exactly it, which prune-target.sh takes too. Never wrapped around a script.
-    CARGO_TARGET_DIR="$dir" CARGO_BUILD_JOBS=2 flock -w "${RD_LOCK_WAIT:-7200}" -E 199 \
+    CARGO_TARGET_DIR="$dir" CARGO_BUILD_JOBS="${CLIPPY_JOBS:-4}" flock -w "${RD_LOCK_WAIT:-7200}" -E 199 \
         "$(rd_target_lock_file "$dir" "$ROOT")" \
-        cargo xwin clippy --target x86_64-pc-windows-msvc -j 2 "${args[@]}" \
+        cargo xwin clippy --target x86_64-pc-windows-msvc -j "${CLIPPY_JOBS:-4}" "${args[@]}" \
         --all-targets --all-features --keep-going -- -D warnings
 }
 

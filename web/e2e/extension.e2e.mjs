@@ -89,6 +89,13 @@ test('the extension pairs through its options page and sends a page from the pop
   await t.test('Test connection reaches the service and Save keeps the pairing', async () => {
     const options = await context.newPage()
     await options.goto(`chrome-extension://${extensionId}/src/options.html`)
+    // The page reads its settings after an await, writes them into the fields and only then
+    // attaches its buttons. Filled and clicked before that, the token is overwritten or the click
+    // meets no handler, and the status never comes: 2026-10-23 and 2026-11-04, each step after it
+    // red at its 15 s as well (RD-1580-18; the Firefox run waits the same way).
+    await options.waitForFunction(() => document.getElementById('server')?.value !== '', null, {
+      timeout: BUDGET_MS.linkArrival
+    })
     await options.fill('#server', service.base)
     await options.fill('#token', bearer)
     await options.click('#test')

@@ -20,6 +20,7 @@ mod collision_store;
 mod remote_store;
 pub use collector_media::media_file_name;
 mod audit_store;
+mod category_priority_store;
 mod collector_hand_over;
 mod collector_packages;
 mod collector_store;

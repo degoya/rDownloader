@@ -176,6 +176,19 @@ mod tests {
         })
     }
 
+    /// Whether `pid` ends within a second. The closed pipe is not the end yet: a killed process
+    /// closes its files first and becomes a zombie a moment later, and `/proc` shows it running
+    /// in between (RD-1580-06).
+    async fn ends(pid: u32) -> bool {
+        for _ in 0..1000 {
+            if running(pid) != Some(true) {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        false
+    }
+
     /// The pipe ends within a second: every process that held it has ended.
     async fn closes(mut stderr: tokio::process::ChildStderr) {
         let mut rest = Vec::new();
@@ -190,11 +203,7 @@ mod tests {
         let (mut tree, stderr, sleep) = shell_with_a_child().await;
         let _ = tree.kill().await;
         closes(stderr).await;
-        assert_ne!(
-            running(sleep),
-            Some(true),
-            "sleep {sleep} outlived the stop"
-        );
+        assert!(ends(sleep).await, "sleep {sleep} outlived the stop");
     }
 
     #[tokio::test]
@@ -202,10 +211,6 @@ mod tests {
         let (tree, stderr, sleep) = shell_with_a_child().await;
         drop(tree);
         closes(stderr).await;
-        assert_ne!(
-            running(sleep),
-            Some(true),
-            "sleep {sleep} outlived the drop"
-        );
+        assert!(ends(sleep).await, "sleep {sleep} outlived the drop");
     }
 }

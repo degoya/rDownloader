@@ -8,6 +8,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod account_import;
 mod accounts;
 mod archive_password_backup;
 mod area_backup;
@@ -20,6 +21,7 @@ mod backup_destinations;
 mod backup_remote;
 mod canaries;
 mod capture_server_update;
+mod category_import;
 mod category_rules;
 mod data_reset;
 mod diagnostics;

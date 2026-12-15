@@ -89,5 +89,36 @@
   "proxy": {
     "direct": "Conexión directa",
     "direct_short": "Directa"
+  },
+  "account_import": {
+    "open": "Importar cuentas…",
+    "title": "Importar cuentas de JDownloader",
+    "description": "Elige el archivo de cuentas de JDownloader 2, una copia de seguridad (.jd2backup) o la carpeta de JDownloader.",
+    "pick_file": "Elegir un archivo",
+    "pick_folder": "Elegir una carpeta",
+    "folder_without_file": "Esta carpeta no contiene ningún archivo de cuentas (en su carpeta cfg).",
+    "privacy": "El archivo solo se lee; nada cambia en JDownloader. La vista previa no muestra contraseñas y rDownloader no guarda nada hasta que importes las cuentas.",
+    "empty": "El archivo no contiene cuentas.",
+    "found": "{count} cuenta encontrada, {importable} se pueden importar | {count} cuentas encontradas, {importable} se pueden importar",
+    "choose": "Importar {who}",
+    "no_user": "sin usuario",
+    "was_disabled": "desactivada allí",
+    "check": "Comprobar las cuentas justo después de importarlas",
+    "summary": "{created} importadas, {skipped} omitidas, {failed} fallidas",
+    "take_over": "Importar {count} cuenta | Importar {count} cuentas",
+    "close": "Cerrar",
+    "result_created": "{who}: importada",
+    "result_checked": "{who}: importada y comprobada",
+    "result_check_invalid": "{who}: importada, pero el inicio de sesión no es válido",
+    "result_check_failed": "{who}: importada, la comprobación falló: {reason}",
+    "result_skipped": "{who}: omitida ({status})",
+    "result_failed": "{who}: no importada: {reason}",
+    "status": {
+      "importable": "importable",
+      "duplicate": "ya existe",
+      "no_provider": "ningún proveedor adecuado",
+      "needs_sign_in": "necesita un nuevo inicio de sesión",
+      "no_account_needed": "no necesita cuenta"
+    }
   }
 }

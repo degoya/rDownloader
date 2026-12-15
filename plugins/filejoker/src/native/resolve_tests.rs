@@ -7,7 +7,10 @@ use rd_plugin_api::{HostHttpResponse, ResolvedHeader, Resolver, ResolverHost};
 use rd_plugin_types::FailureKind;
 
 use super::super::FilejokerResolver;
-use super::{CAPTCHA_FORM_PAGE, FORM_PAGE, MockHost, SessionHost, file, html, resolve_request};
+use super::{
+    CAPTCHA_FORM_PAGE, FORM_PAGE, MockHost, SessionHost, account_request, file, html,
+    resolve_request,
+};
 
 #[tokio::test]
 async fn download_form_is_posted_and_redirect_target_is_used() {
@@ -39,6 +42,35 @@ async fn download_form_is_posted_and_redirect_target_is_used() {
         header.name == "Content-Type"
             && header.value_template == "application/x-www-form-urlencoded"
     }));
+}
+
+/// GH #56 (RD-1580-24): a `/file/<code>/<name>` link resolves with an account, and the page is
+/// fetched exactly as given — FileJoker answers "not found" when the form is changed.
+#[tokio::test]
+async fn a_file_form_link_resolves_and_is_fetched_unchanged() {
+    let host = MockHost::in_session(vec![
+        html(FORM_PAGE),
+        file("https://fs1.filejoker.net/d/r4nd/release.rar"),
+    ]);
+    let resolver = FilejokerResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
+    let resolved = resolver
+        .resolve(account_request(
+            "https://filejoker.net/file/abc123xyz/release.rar",
+        ))
+        .await
+        .expect("resolved");
+    assert_eq!(resolved.file_name.as_deref(), Some("release.rar"));
+
+    let requests = host.requests.lock().expect("mock lock");
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests[0].url.as_str(),
+        "https://filejoker.net/file/abc123xyz/release.rar"
+    );
+    assert_eq!(
+        requests[1].body,
+        b"op=download2&id=abc123xyz&rand=r4nd&method_premium=Premium+Download"
+    );
 }
 
 #[tokio::test]

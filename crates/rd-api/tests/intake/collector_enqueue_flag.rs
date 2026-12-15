@@ -140,14 +140,19 @@ async fn what_was_there_before_and_a_duplicate_stay_in_the_linkgrabber() {
     hand_over(&router, &[earlier.clone(), fresh.clone()], "Later", true).await;
     let rows = queued(&router, 1).await;
     assert_eq!(sources(&rows), [fresh.as_str()], "{rows:?}");
-    wait_for_candidates_ready(&router).await;
-    assert_eq!(
-        waiting(&router).await,
-        [
-            (earlier.clone(), "duplicate".to_owned()),
-            (earlier, "online".to_owned())
-        ]
-    );
+    // The duplicate is stored with its mark, claimed for its check (`checking`) and given the
+    // mark back: "no link is checking" holds before the claim too, so one look after it can
+    // fall into the check (RD-1580-03, RD-1580-10). Asked until the mark is back.
+    let settled = [
+        (earlier.clone(), "duplicate".to_owned()),
+        (earlier, "online".to_owned()),
+    ];
+    let (router, settled) = (&router, &settled[..]);
+    eventually_ok(WAIT, "the duplicate never settled", || async move {
+        let links = waiting(router).await;
+        (links == settled).then_some(()).ok_or(format!("{links:?}"))
+    })
+    .await;
 }
 
 /// A LinkFilter rule that hides a link and a category rule work as they do without the flag: the

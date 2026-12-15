@@ -29,8 +29,10 @@ const READ_ONLY_POSTS: &[&str] = &[
     "dry_run_automations",
     "lookup_duplicates",
     "preview_candidate_media",
+    "preview_category_import",
     "preview_category_sorting",
     "preview_package_name",
+    "preview_usenet_server_import",
     "search_indexers",
     "test_category_regex",
 ];

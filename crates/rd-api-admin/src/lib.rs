@@ -10,6 +10,7 @@
 #![warn(unreachable_pub)]
 
 pub mod about_page;
+pub mod account_import;
 pub mod automation_handlers;
 pub mod backup_delivery;
 pub mod backup_destination_handlers;
@@ -19,6 +20,8 @@ pub mod backup_verify_service;
 pub mod capture_agent_handlers;
 pub mod capture_game_mode;
 pub mod capture_server_update;
+pub mod category_import;
+mod category_import_plan;
 pub mod config_handlers;
 pub mod data_reset_handlers;
 pub mod diagnostics_checks;

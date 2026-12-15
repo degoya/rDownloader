@@ -46,6 +46,15 @@ web/src/composables/nzbImportRequest.ts | JDownloader's `\.crawljob` | the impor
 web/src/composables/useFileImportLinks.test.ts | jdownloader\.crawljob | a `.crawljob` file name
 web/src/locales/*/common.json | "format_crawljob": "JDownloader \(\.crawljob\)" | the export format's label
 
+# The account file format another program writes, read to import accounts from it (RD-1590-01):
+# a format and its interop (owner, 2026-12-15).
+crates/rd-api-admin/src/account_import/file.rs | org\.jdownloader\.settings\.AccountSettings\.accounts\.ejs | the account file's name, read to import from it
+crates/rd-api-admin/src/account_import/source.rs | org\.jdownloader\.settings\. | file names of the other program's settings folder, in the reader's tests
+crates/rd-api-mcp/src/tools_credentials.rs | a JDownloader 2 account file | the MCP description names the format it reads
+web/src/composables/useAccountImport.ts | org\.jdownloader\.settings\.AccountSettings\.accounts\.ejs | the account file's name, looked for in a chosen folder
+web/src/locales/*/network.json | "(title|description|privacy)": "[^"]*JDownloader | the import dialog names the program whose account file it reads
+web/src/locales/*/wizard.json | "import_(hint|accounts)": "[^"]*JDownloader | the setup wizard names the program whose account file the import reads
+
 # Click'n'Load: the routes and answers hoster pages check for, and another program at its port.
 crates/rd-capture/src/cnl.rs | JDownloader parity|"JDownloader"|jdownloader=true|JDownloader-compatible | the Click'n'Load routes and their answers
 crates/rd-capture/src/cnl/tests.rs | JDownloader-compatible routes | the Click'n'Load routes

@@ -9,6 +9,7 @@ import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
 import AccountBrowserSession from '@/components/settings/AccountBrowserSession.vue'
 import AccountHosters from '@/components/settings/AccountHosters.vue'
+import AccountImportDialog from '@/components/settings/AccountImportDialog.vue'
 import AccountSignInFlow from '@/components/settings/AccountSignInFlow.vue'
 import { signsInWithCode, useAccountForm } from '@/composables/useAccountForm'
 import { useAccountHosters } from '@/composables/useAccountHosters'
@@ -338,6 +339,8 @@ function proxyName(id: string | null | undefined): string {
           :description="credentialHint"
         />
         <p v-if="showCookiesInput" class="mt-2 text-xs leading-5 text-warning">{{ t('network.account.cookies_warning') }}</p>
+        <!-- Accounts from another program's account file (RD-1590-01); the wizard has it too. -->
+        <AccountImportDialog class="mt-3" @imported="refresh" />
       </template>
       <template #list>
         <p v-if="accounts.length > 1" class="mb-2 text-xs leading-5 text-muted" data-testid="account-order-hint">{{ t('network.account.order_hint') }}</p>

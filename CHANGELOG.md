@@ -5,6 +5,259 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-15
+
+### Added
+
+- **The setup wizard offers to take over from another program (RD-1590-03).** "Your services"
+  shows one hint above its tabs with a button each for accounts from another program's account file, Usenet servers
+  and categories from SABnzbd or NZBGet. Each opens the very dialog the settings use
+  (`AccountImportDialog`, `UsenetServerImportDialog`, `CategoryImportDialog`), so there is no
+  second code path. After a takeover the tabs are read again and the one concerned is shown;
+  imported categories are counted in a line of their own. Closing the hint saves nothing; a
+  re-run of the wizard shows it again. Always an upload, no search on disk (owner, 2026-12-15).
+
+- **Provider accounts taken over from another download manager's account file (RD-1590-01).**
+  *Settings › Accounts › Import accounts…*, and so the setup wizard too, reads its encrypted
+  account file (`.ejs`), a `.jd2backup` backup or its folder, and previews every account with its
+  provider, user and status (importable, already here, no matching provider, needs a new sign-in,
+  no account needed) — never a password. The chosen accounts are created with the same file
+  uploaded again, the passwords into the vault, no duplicates (same provider and user), each
+  checked on request; nothing decrypted is kept between the two steps. New routes
+  `POST /api/v1/accounts/import/preview` and `POST /api/v1/accounts/import` (multipart or base64
+  JSON, `api:secrets`), stable codes `account_import.*`; MCP tool `preview_account_import`, the
+  take-over omitted by the owner's decision. Hosts whose format is not confirmed yet (Turbobit,
+  HitFile, MEGA, DDownload, Premiumize.me) and Nitroflare, KatFile and FileJoker answer "needs a
+  new sign-in".
+
+- **`scripts/ci-flaky.sh`: the flaky tests of the public CI since the last release, read at the
+  release (RD-1580-15).** A test that fails and passes on its retry keeps its run green and
+  leaves a warning there, where nobody looked: 22 warnings on seven tests in 60 days, three of
+  the tests flaky for seven weeks. The script reads the warnings of every `ci.yml` run since the
+  newest release tag (or `--since` a day) and prints one line per test with its count, platforms
+  and first and last day. The release preflight prints the list and goes on whatever it says,
+  also when GitHub does not answer: a report, no gate — the owner's decision of 2026-12-12. For
+  developers only.
+
+- **`scripts/test-under-load.sh`: one test, many times, on four busy cores (RD-1580-07).** The
+  flaky tests of the public CI do not fail on this machine's 32 idle cores; on four cores that
+  busy loops occupy — a hosted runner — they do, 6 to 35 runs in a hundred. The script runs one
+  test alone in its process, as nextest does, repeats a red first try once as the `ci` profile
+  does, and counts both; `--idle` is the comparison, `-- <command>` takes any command. For
+  developers only; nothing in the product or in CI changes.
+
+- **Usenet servers taken over from SABnzbd or NZBGet (RD-1590-02).** Settings → Usenet →
+  *Import servers…* reads an uploaded `sabnzbd.ini`, a SABnzbd backup (`.zip`, only its
+  `sabnzbd.ini`) or `nzbget.conf`, previews every server without its password — rank kept and
+  compacted, duplicates (host, port, user) marked, refused entries with their reason, settings
+  without a counterpart named — and creates the chosen ones through the usual creation, the
+  password into `rd-secrets`, a quota with the action `pause`; the certificate check stays on.
+  Two steps with the same file, nothing kept in between. `POST /api/v1/usenet/server-import/preview`
+  and `POST /api/v1/usenet/server-import` (multipart or JSON with base64), MCP tool
+  `preview_usenet_server_import` (the takeover `omitted`, owner's decision). The shared
+  `rd_api_core::import_upload` (one named ZIP member, size and ratio caps, unsafe names refused,
+  `import.*` codes) and `rd_api_core::foreign_config` (the two readers) serve the other imports of
+  1.59.
+
+- **Categories taken over from SABnzbd or NZBGet, and a default priority per category
+  (RD-1590-04).** Settings → Routing → Categories → *Import categories…* reads the same files as
+  the server import (`sabnzbd.ini`, a SABnzbd backup, `nzbget.conf`; same limits and refusals) and
+  previews each category: its folder worked out from SABnzbd's `complete_dir` or NZBGet's
+  `DestDir`/`MainDir` and placed on the storage root it lies on — otherwise the default root and
+  the name as a suggestion the person can change —, post-processing (`pp` 0–3 → none/repair/
+  unpack/delete, NZBGet `Unpack` yes/no → unpack/repair), priority (−1/0/1/2 → low/normal/high/
+  high, −100 none, −2 none with a hint), the script named only, never taken over, and a status:
+  ready, folder outside the roots, name taken (ignoring case; skipped by default, mergeable into
+  the existing category with only what the file sets), SABnzbd's `*` as a suggestion for the
+  default category, or refused. Two categories on one folder get a hint. The servers' passwords
+  in the same file are never read on this path. New: `Category.default_priority`
+  (migration 0154, `NULL` by default), set in the category editor, `PUT
+  /api/v1/categories/{id}/default-priority` and MCP `set_category_default_priority`; a new
+  package without a priority of its own (`normal`) takes its category's when its row is
+  written. `POST /api/v1/category-import/preview`, `POST /api/v1/category-import` (choices
+  `{categories: [{key, action, storage_root_id?, relative_path?}]}`), MCP
+  `preview_category_import` and `import_categories` (categories hold no secret; owner,
+  2026-12-15). Known limitation: a package stores no "no priority chosen", so a `normal` chosen
+  on purpose in a category whose default is `high` also becomes `high` (owner, 2026-12-15; the
+  clean separation is RD-1590-06).
+
+### Changed
+
+- **sevenz-rust2 0.28** (from 0.27; owner, 2026-12-15). It still links lzma-rust2 0.26, so the two
+  stay one version. New test `seven_zip_round_trips_its_bytes_and_refuses_a_wrong_password`: a 7z
+  written by the library reads back byte for byte with and without a password, and a wrong
+  password is refused.
+
+- **Dependencies current before 1.58.0.** `cargo update` (37 crates, among them aws-lc-rs 1.20,
+  hyper-rustls 0.27.11, object_store 0.14.3; `humantime` gone, its `deny.toml` waiver with it),
+  `pnpm update` (@nuxt/ui 4.13.2, vue-i18n 11.5.0, vue-router 5.7.1, vite 8.4.3, jsdom 31.3.0),
+  oxlint 1.98.0, yt-dlp 2026.12.12 in the container. rustls 0.23.49 deprecates the builders on
+  the process-default provider; the seven test servers name aws-lc-rs through
+  `builder_with_provider`, as `rd-http`'s own `tls.rs` already did. Playwright stays at 1.65.2: 1.66 wants a
+  Chromium build the machine's shared browser folder does not hold yet. Not taken (majors, for
+  the owner): TypeScript 7, sevenz-rust2 0.28, x11rb 0.14, ssh-key 0.7.0 final (from rc.13).
+
+- **The build scripts put sccache's cache on the build machine's shared directory.**
+  `scripts/lib/lock.sh` exports `SCCACHE_CACHE_SIZE`; any `SCCACHE_*` variable makes sccache take
+  its disk cache from the environment instead of `~/.config/sccache/config`, and without
+  `SCCACHE_DIR` it fell back to `~/.cache/sccache` on the system disk. `SCCACHE_DIR` now defaults
+  to `/srv/samba/internal256/claude-build/sccache` where that directory exists; elsewhere nothing
+  changes.
+
+- **The build scripts take one of the machine's three build slots, shared with the other
+  projects (RD-1580-23).** A run still takes the lock of its target directory first; the lane
+  after it is now `/tmp/rc-build.lock`, `/tmp/rc-build-2.lock` or `/tmp/rc-build-3.lock`, the
+  files rCommander's scripts use, where it was a file of this repository's own — so a build here
+  and a build there never counted against each other. `scripts/lib/build-slots.sh` is
+  rCommander's `scripts/lib/lock.sh` of RC-120-58 unchanged, its test came along, and
+  `scripts/tests/lock-lanes.sh` holds the checksum. `RD_LANES` defaults to 3 (2), `JOBS` to 12
+  (4, never more than the cores), and clippy over the workspace runs at `CLIPPY_JOBS`, 4 (2):
+  the owner's decision of 2026-12-14. `TEST_THREADS` stays 8 with the default `JOBS`; the tests
+  that fail under load were measured at that width. `RD_LANE_POLL` is gone, a slot is looked for
+  every second.
+
+- **An advisory warns in a branch's CI and stops the release candidate (RD-1580-13).** The
+  RustSec database moves under every branch: a new advisory failed every run started after it,
+  whatever its branch changed — 24 jobs in 60 days. cargo-deny now runs through
+  `.github/actions/cargo-deny` in two steps: bans, licences and sources stop every run as before;
+  the advisories stop only `ci/<version>`, the candidate `public-ci` runs before a tag, and are a
+  warning in the run's summary everywhere else. The weekly `advisories.yml` on `main` still
+  fails. The owner's decision of 2026-12-12; `scripts/tests/workflow-shape.sh` holds the shape.
+  The "musl is not installed" line in those logs is noise: rustup installs the toolchain right
+  after it.
+
+- **A Dependabot pull request runs without the two licence list tests (RD-1580-12).** Dependabot
+  changes `Cargo.lock` or `web/pnpm-lock.yaml` and cannot run `scripts/licenses.sh`, so
+  `about::tests::every_locked_crate_is_listed_or_known_not_to_ship` and
+  `every_production_npm_package_is_listed` were red on every such pull request — 11 jobs in 6
+  runs in 60 days — and a red Dependabot run said nothing. `scripts/ci-rust-tests.sh` leaves the
+  two out where `GITHUB_HEAD_REF` starts with `dependabot/`, and says so in a notice; everywhere
+  else, and when the pull request is taken over privately, they run as before. The owner's
+  decision of 2026-12-12; the script test holds that it applies only there.
+
+- **The duplicate test of a hand-over with `enqueue` waits for the settled list (RD-1580-10).**
+  It waited for "no link is checking" and looked once, the gap RD-1580-03 closed in the requeue
+  test: a duplicate is claimed for its check after that holds. It now asks until the list shows
+  the expected end. Precautionary and test only (`intake::collector_enqueue_flag`): the test never
+  failed, 0 of 200 runs before and 0 of 200 on four busy cores after.
+
+- **The recorded greens of a `--full` run come in one order on every file system (RD-1580-02).**
+  `scripts/lib/verified.sh` ordered the markers with `ls -t` and relied on its breaking a tie by
+  name. GNU's does; uutils' `ls`, which this machine has, leaves markers of the same time in the
+  directory's order, a hash's on ext4 — 19 of 40 pairs came out reversed there. The markers are
+  now ordered in bash, newest first and by name at the same time, without a process.
+  `scripts/tests/full-covering.sh` failed 5 of 10 runs with `TMPDIR` on ext4 before, 0 of 20
+  after, 0 of 20 on tmpfs. For developers only.
+
+- **The NNTP fixture no longer counts a third command on a line that carried two (RD-1580-09).**
+  It counted an answer once the write had returned; by then the client may have read it and sent
+  its next command, which the reading task had counted already. It now counts before the last
+  byte goes. The pool is unchanged and was right. Test support only (`rd-usenet`);
+  `files_running_together_never_exceed_the_connection_limit` failed 16 of 200 runs on four busy
+  cores before, 0 of 400 after. Five flaky warnings in the public CI since October.
+
+- **The auto-remove test for a torrent no longer fails one run in thirteen on busy cores
+  (RD-1580-08).** A removal deletes the row and then strikes the torrent from the session file;
+  the auto-remove pass runs beside the test, which waited for the empty queue and read the
+  session once, in between when a core was scarce. It now waits for both. Test only
+  (`intake::torrent`); 15 of 200 runs failed on four busy cores before, 0 of 300 after. Five
+  flaky warnings in the public CI since October, on Linux and Windows.
+
+- **`taiki-e/install-action` 2.91.0 (Dependabot #55).** The pin moves from 2.90.12 to 2.91.0
+  (`6b1983e8…`, the commit of the upstream tag) at its six places in `.github/` and in
+  `sdk/ci/plugin.yml`, which Dependabot does not read; #55 proposed 2.90.17. The install script
+  changes in one thing between the two: on Windows a `.zip` is unpacked with `7z` when `unzip` is
+  missing. The tools it installs here are named with their versions and stay the same.
+
+- **The two process tree tests in `rd-files` no longer fail one run in seven under load
+  (RD-1580-06).** They read `/proc/<pid>/stat` once, right after the pipe the killed process held
+  reported its end; a process closes its files first and becomes a zombie a moment later, and
+  `/proc` shows it running in between. They now ask for up to a second. Test only
+  (`process_tree::tests`); 5 of 200 runs failed on a quiet machine and 83 of 600 under load
+  before, 0 of 800 after. Found by the red `rust (ubuntu-24.04)` job of Dependabot #55.
+
+- **A red macOS job no longer fails a branch's CI run (RD-1580-14).** GitHub cancelled 27 macOS
+  jobs in 60 days for want of a runner, 20 of them in December, and each made its run red without
+  a test having failed. In `ci.yml`'s `rust` job and `ci-platform.yml`'s `clippy` and `smoke` a
+  macOS leg may now fail without failing the run, except on `ci/<version>`: the release candidate
+  still needs macOS green. The job itself stays red, so read the job. `scripts/ci-tree-greens.sh`
+  relied on a successful run holding no red job; a run with a red job of an image is no green for
+  that image any more. The owner's decision of 2026-12-12.
+
+- **The check of the published package repository fetches its first files a second time
+  (RD-1580-16).** `scripts/ci-published-repo.sh` fetched the key and the `.sources` or `.repo`
+  file once, before the ten minutes it waits for GitHub Pages; on 2026-10-23 one of them was not
+  served 17 seconds into the job, and "Package channels" was red for a repository that lacked
+  nothing. Each gets one second try after 15 seconds; a second failure names the file and stops
+  before anything is installed. The owner's decision of 2026-12-12.
+
+- **The stores get a release only when its extension changed (RD-1580-05).** 1.57.0 submitted the
+  extension of 1.56.0 under a new version number to the Chrome Web Store, AMO and Edge Add-ons:
+  the gate of `extension-stores` asked only whether the tag is the newest. It now fetches the
+  release before and compares `extension/` — every file by content and mode, the manifest
+  without its version line — and submits nothing when they are equal, naming the release it
+  compared with. The first release, and a release before that cannot be read, are submitted. The
+  owner's decision of 2026-12-12; `scripts/tests/release-channels-stores.sh` holds it. The
+  root's `LICENSE` is compared too: the build copies it into both packages, the one file of a
+  package from outside `extension/`, and the test holds that the build reads no other.
+
+- **The extension's end-to-end tests wait for what they then read (RD-1580-18).** Six E2E jobs of
+  the public CI failed in the extension steps in 60 days, and none of them on a tight budget.
+  The Firefox run read a handed-over package once, right after its link was listed, and found no
+  password: the service lists a batch when it is written and stores its archive password in the
+  vault after that. The Chrome run filled the options page and clicked before the page had read
+  its settings and attached its buttons, as the Firefox run did until 2026-12-05. Both now wait
+  for that state (`Session.awaitPackagePassword`, a wait for the loaded options page). Tests
+  only; no budget was raised. Not reproduced here with Chromium, 0 of 40 runs red before and 0
+  of 20 after on four busy cores, and Firefox is not installed on this machine.
+
+- **The wait for the LinkGrabber's online check covers one repeated question to the resolver
+  (RD-1580-19).** `wait_for_candidates_ready` gave the check five seconds, for a reserved name the
+  resolver refuses. That refusal comes from the network — the root zone answers, in 60 ms here —
+  and a question that gets no answer is repeated by glibc after five seconds, the limit to the
+  second: one test of `rd-api` ran into it once in the public CI and passed in 0.8 s on its
+  retry. The limit is 12 seconds; the rule beside it stays (look at the address first). The
+  check resolves the link's own host, never a captured request's address, traced with strace.
+  Test only; the lost datagram is the explanation that fits, not one reproduced here.
+
+- **Plugin versions.** The versions this release raises: `xfs-generic` 0.1.29; `filejoker` 0.7.31;
+  `katfile` 0.9.32; `ddownload` 0.10.36.
+
+### Fixed
+
+- **A category changed a second time while the package's move runs is carried out too
+  (RD-1580-11).** A move read its target at its start and cleared the record of the outstanding
+  move at its end, whatever the row said by then. A second change in between wrote a new
+  destination and kept the record; the first move then cleared it: the data lay in the first
+  category's folder, the package named the second, and nothing asked for a move again — not the
+  next finished file, not the end of post-processing, not the next start. The window is as long
+  as the move, across devices a copy long. A move now ends with one statement
+  (`Database::settle_package_move`) that clears the record only while the row still names the
+  folder the data reached, and otherwise records that folder as the place the data is in;
+  `relocate_package` carries that move over under the same lock. New crash point
+  `scheduler.before_package_move_settled` with its row and case. The scheduler test that failed in
+  the public CI (`a_row_that_still_points_at_the_category_root_keeps_the_category_folder`): 14 of
+  400 runs red on four busy cores before, 0 of 400 after; the new test that stages the second
+  change by hand: 200 of 200 red before, 0 of 200 after. What is left — a crash inside such a
+  move — is RD-1580-20.
+
+- **The crash case `a_finished_chunk_mac_that_was_never_recorded_is_computed_again` no longer
+  fails at random (RD-1590-05).** A byte checkpoint is written after 8 MiB or after two seconds;
+  under load the timer put one below the first MAC's end, and the resume (which rewinds to the
+  last recorded MAC on purpose) committed below the crashed attempt's mark. The test's sink now
+  checks monotonicity per attempt, and the rewind it expects follows from the recorded mark. The
+  engine is unchanged. 60 of 60 runs green on four busy cores.
+
+- **FileJoker links of the form `/file/<code>` are downloaded (GH #56, RD-1580-24).** The
+  LinkGrabber took them by domain, and the plugin refused them as an unsupported link:
+  `xfs_common::api::file_code` read the file code from the first path segment, which was `file`.
+  A new `xfs_common::api::file_segments` drops one leading `file` segment; `file_code` and
+  `site::second_path_segment` read through it, so the code and the name come from either form.
+  The link is fetched exactly as given, never rewritten into the other form: FileJoker answers
+  "not found" for a form it did not hand out. The same holds for ddownload, KatFile and the
+  generic XFS plugin, which share the helper. Plugins: filejoker 0.7.31, ddownload 0.10.36,
+  katfile 0.9.32, xfs-generic 0.1.29.
+
 ## [1.57.0] - 2026-12-11
 
 ### Changed

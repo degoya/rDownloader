@@ -83,7 +83,7 @@ expect "newest first" "${trees[40]} ${trees[39]} ${trees[1]}" \
 # Loaded once in this shell; the questions below share it from their command substitutions.
 : > "$calls"
 rd_full_candidates_load "$repo"
-expect "loading the list: one ls, nothing else" "ls" "$(< "$calls")"
+expect "loading the list: no process" "" "$(< "$calls")"
 
 echo "pub fn now() {}" > crates/rd-x/src/lib.rs
 now="$(rd_worktree_tree "$repo")"
@@ -120,19 +120,20 @@ rm docs/note.md
 ( rd_record_full "$SCRATCH/checkout-late" rust "$now" )
 measure rd_full_covering "$repo" rust "$now"
 expect "a green recorded since is found" "$now" "$result"
-expect "the changed record read again: one ls" "1" "$(count ls)"
+expect "the changed record read again: still no ls" "0" "$(count ls)"
 : > "$calls"
 rd_full_candidates_load "$repo"
 rd_full_covering "$repo" rust "$now" > /dev/null
 rd_full_covering "$repo" web "$now" > /dev/null
-expect "reloaded here, then shared again: one ls, one diff" "1 1" "$(count ls) $(count git)"
+expect "reloaded here, then shared again: one diff" "0 1" "$(count ls) $(count git)"
 
 # A record removed: nothing covers.
 rm -rf "$CARGO_TARGET_DIR"
 measure rd_full_covering "$repo" rust "$now"
 expect "no record: not covered" "" "$result"
 
-# Two markers of the same time, written in the order b, a: by name, whatever the clock's resolution.
+# Two markers of the same time, written in the order b, a: by name, whatever the clock's resolution
+# and whatever order the directory hands them out in (RD-1580-02).
 rd_record_full "$SCRATCH/tie-b" rust "${trees[2]}"
 rd_record_full "$SCRATCH/tie-a" rust "${trees[1]}"
 touch -d "@1700000000" "$(rd_full_marker "$SCRATCH/tie-b")" "$(rd_full_marker "$SCRATCH/tie-a")"

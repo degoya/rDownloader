@@ -264,6 +264,20 @@ pub(crate) static COVERAGE: &[Capability] = &[
         "Settings > Accounts",
         &[any("/api/v1/accounts/order")],
     ),
+    // ---- RD-1590-01 ----
+    covered(
+        "Previewing the accounts of another program's account file",
+        "Settings > Accounts > Import accounts",
+        &[any("/api/v1/accounts/import/preview")],
+    ),
+    omitted(
+        "Taking over the accounts of another program's account file",
+        "Settings > Accounts > Import accounts",
+        &[any("/api/v1/accounts/import")],
+        "Owner's decision, 2026-12-15 (RD-1590-01): the preview only. The take-over runs in the \
+         interface alone, so the file with the passwords never passes through a model; the \
+         preview answers without any of them.",
+    ),
     covered(
         "The provider table",
         "Settings > Accounts",
@@ -281,6 +295,32 @@ pub(crate) static COVERAGE: &[Capability] = &[
             any("/api/v1/usenet/servers"),
             any("/api/v1/usenet/servers/{id}"),
         ],
+    ),
+    // RD-1590-02: what a SABnzbd or NZBGet configuration would bring over, without passwords.
+    covered(
+        "Preview of Usenet servers to import from SABnzbd or NZBGet",
+        "Settings > Usenet > Import servers",
+        &[any("/api/v1/usenet/server-import/preview")],
+    ),
+    omitted(
+        "Importing Usenet servers from SABnzbd or NZBGet",
+        "Settings > Usenet > Import servers",
+        &[any("/api/v1/usenet/server-import")],
+        "Owner's decision, 2026-12-15 (RD-1590-02): preview only. The file carries the \
+         servers' passwords; the takeover happens in the interface, so such a file never has \
+         to go through a model to be used.",
+    ),
+    // RD-1590-04: categories hold no secret, so the takeover is a tool as well (owner,
+    // 2026-12-15); the descriptions ask for the file without its server section.
+    covered(
+        "Categories taken over from SABnzbd or NZBGet",
+        "Settings > Routing > Categories > Import categories",
+        &[any("/api/v1/category-import")],
+    ),
+    covered(
+        "A category's default priority",
+        "Settings > Routing > category editor",
+        &[any("/api/v1/categories/{id}/default-priority")],
     ),
     covered(
         "Notification targets and rules",

@@ -8,8 +8,12 @@
 # with a given code, leaves a background process behind or calls itself nested. The cases pin
 # what the lanes promise: two target directories build at once while a lane is free, one target
 # directory never does, RD_LANES=1 is the old single lock, the script's exit code comes through
-# untouched (196 included, the code a busy lane uses), giving up exits 199 without running, a
-# child process never inherits a lock, and a fresh target is not stamped.
+# untouched (196 included, the code a busy lane used until RD-1580-23, and 199, the code of a run
+# that gave up), giving up exits 199 without running, a child process never inherits a lock, and
+# a fresh target is not stamped. Since RD-1580-23 a lane is one of the machine's build slots:
+# the default is three, the files are the ones every project on the machine shares, a slot
+# another project holds is passed over, and scripts/lib/build-slots.sh is rCommander's file
+# unchanged.
 #
 # Pure bash, git and flock, no cargo: it runs in about twenty seconds. check.sh runs it when
 # scripts/lib/ or scripts/tests/ change, and under --full.
@@ -47,6 +51,7 @@ case "$mode" in
     exit) echo run >> "$RD_TEST_DIR/$name.runs"; exit "$arg" ;;
     daemon) sleep "$arg" > /dev/null 2>&1 & ;;
     nested) "$0" "$name-inner" quick ;;
+    env) env | grep -E '^RC_(LOCK|BUILD)' | sort | tr '\n' ' ' > "$RD_TEST_DIR/$name.env" || true ;;
     quick) ;;
 esac
 echo "end $name" >> "$RD_TEST_DIR/events"
@@ -54,9 +59,10 @@ JOB
 chmod +x "$JOB_ROOT/scripts/job.sh"
 
 export RD_TEST_LIB="$ROOT/scripts/lib" RD_TEST_DIR="$SCRATCH/run"
-export RD_LOCK_FILE="$SCRATCH/lock" RD_MIN_FREE_MB=0 RD_NO_SCCACHE=1 RD_LANE_POLL=1
-unset RD_LOCK_HELD RD_LOCK_STAGE RD_LOCK_STARTED RD_LOCK_LANE RD_LOCK_NO_SLOT RD_NO_LOCK \
-    RD_LANE_TARGET_DIR CARGO_TARGET_DIR RUSTC_WRAPPER
+export RD_LOCK_FILE="$SCRATCH/lock" RD_MIN_FREE_MB=0 RD_NO_SCCACHE=1
+unset RD_LOCK_HELD RD_LOCK_STAGE RD_LOCK_STARTED RD_LOCK_NO_SLOT RD_NO_LOCK \
+    RD_LANE_TARGET_DIR CARGO_TARGET_DIR RUSTC_WRAPPER \
+    RD_LANES RC_BUILD_SLOTS RC_LOCK_FILE RC_LOCK_HELD RC_LOCK_SLOT RC_NO_LOCK RC_LOCK_WAIT
 
 fresh() { rm -rf "$RD_TEST_DIR"; mkdir -p "$RD_TEST_DIR"; : > "$RD_TEST_DIR/events"; }
 # job <target> <args…>: one run of the stand-in, building in target directory <target>.
@@ -93,6 +99,69 @@ sleep 0.2
 RD_LANES=2 job t-a b meet a > /dev/null 2>&1 & second=$!
 wait "$first"; wait "$second"
 if serial a b; then ok "one target never builds twice at once"; else fail "one target never builds twice at once" "events: $(events)"; fi
+
+# --- the machine's build slots (RD-1580-23) ---------------------------------------------------
+
+SLOT1="$RD_LOCK_FILE.slot.lock" SLOT2="$RD_LOCK_FILE.slot-2.lock" SLOT3="$RD_LOCK_FILE.slot-3.lock"
+slot_holders=()
+# Holds lock file $1 as another project's run would, until release_slots.
+hold_slot() {
+    flock -o "$1" sleep 30 &
+    slot_holders+=($!)
+    for _ in $(seq 20); do flock -n "$1" true 2> /dev/null || break; sleep 0.1; done
+}
+release_slots() {
+    local one child
+    for one in "${slot_holders[@]}"; do
+        for child in $(ps -o pid= --ppid "$one" 2> /dev/null); do kill "$child" 2> /dev/null || true; done
+        kill "$one" 2> /dev/null || true
+        wait "$one" 2> /dev/null || true
+    done
+    slot_holders=()
+}
+
+expect "the library is rCommander's scripts/lib/lock.sh of RC-120-58, byte for byte" \
+    "8b8c1459eceae5f9de3e0bb8f03c0791ad0e1b11829863bb3657dace50f31514" \
+    "$(sha256sum "$ROOT/scripts/lib/build-slots.sh" | cut -d' ' -f1)"
+slot_files() { (source "$ROOT/scripts/lib/lock.sh"; for n in 1 2 3; do rd_lane_lock_file "$n"; done) | tr '\n' ' '; }
+expect "without a lock file of its own a run takes the machine's slots" \
+    "/tmp/rc-build.lock /tmp/rc-build-2.lock /tmp/rc-build-3.lock " "$(env -u RD_LOCK_FILE bash -c "$(declare -f slot_files); ROOT='$ROOT'; slot_files")"
+expect "with one, slots of its own beside it" "$SLOT1 $SLOT2 $SLOT3 " "$(ROOT="$ROOT" slot_files)"
+expect "three lanes by default" 3 "$(source "$ROOT/scripts/lib/lanes.sh"; rd_lanes)"
+expect "RC_BUILD_SLOTS is the machine's number" 5 "$(source "$ROOT/scripts/lib/lanes.sh"; RC_BUILD_SLOTS=5 rd_lanes)"
+expect "RD_LANES wins over it" 1 "$(source "$ROOT/scripts/lib/lanes.sh"; RC_BUILD_SLOTS=5 RD_LANES=1 rd_lanes)"
+
+fresh
+job t-a a quick > "$RD_TEST_DIR/a.out" 2>&1
+expect_true "a run names its slot" 'grep -qF "build slot 1 of 3 ($SLOT1)" "$RD_TEST_DIR/a.out"'
+expect_true "and where it builds" 'grep -qF "building in $SCRATCH/t-a" "$RD_TEST_DIR/a.out"'
+
+fresh
+hold_slot "$SLOT1"
+status=0; RD_LOCK_WAIT=2 job t-a a quick > "$RD_TEST_DIR/a.out" 2>&1 || status=$?
+expect "slot 1 held by another project: the run does not wait" "0 start a end a" "$status $(events)"
+expect_true "it takes slot 2" 'grep -qF "build slot 2 of 3 ($SLOT2)" "$RD_TEST_DIR/a.out"'
+hold_slot "$SLOT2"; hold_slot "$SLOT3"
+fresh
+status=0; RD_LOCK_WAIT=1 job t-a a quick > "$RD_TEST_DIR/a.out" 2>&1 || status=$?
+expect "all three held: exit 199, nothing run" "199 " "$status $(events)"
+release_slots
+
+fresh
+status=0; job t-a a nested > "$RD_TEST_DIR/a.out" 2>&1 || status=$?
+expect "a nested call stays in its caller's slot" "0 1" "$status $(grep -cF 'build slot' "$RD_TEST_DIR/a.out")"
+
+fresh
+job t-a a env > /dev/null 2>&1
+expect "nothing of the slot reaches the script's environment" "" "$(cat "$RD_TEST_DIR/a.env")"
+fresh
+RC_LOCK_FILE="$SCRATCH/chosen.lock" job t-a a env > "$RD_TEST_DIR/a.out" 2>&1
+expect "an RC_LOCK_FILE the caller exported is theirs and stays" "RC_LOCK_FILE=$SCRATCH/chosen.lock " "$(cat "$RD_TEST_DIR/a.env")"
+expect_true "and is the slot taken" 'grep -qF "build slot 1 of 3 ($SCRATCH/chosen.lock)" "$RD_TEST_DIR/a.out"'
+
+fresh
+status=0; job t-a a exit 199 > /dev/null 2>&1 || status=$?
+expect "a script exiting 199 is not taken for a run that gave up" "199 1" "$status $(wc -l < "$RD_TEST_DIR/a.runs" | tr -d ' ')"
 
 # --- exit codes and giving up ----------------------------------------------------------------
 

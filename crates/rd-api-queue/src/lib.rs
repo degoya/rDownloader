@@ -38,6 +38,7 @@ pub mod torrent_control;
 pub mod torrent_handlers;
 pub mod torrent_trackers;
 pub mod usenet_handlers;
+pub mod usenet_import;
 
 // The modules of the crates below, at this crate's root, so that a module here names them as
 // `crate::…` exactly as it did while the HTTP surface was one crate (RD-160-06).

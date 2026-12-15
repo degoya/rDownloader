@@ -11,9 +11,16 @@
 #
 # Since RD-140-06 a run takes two locks, in this order: the lock of the target directory it
 # builds in (scripts/lib/lanes.sh — the shared target/ keeps /tmp/rd-build.lock), then a free
-# lane of RD_LANES (`/tmp/rd-build.lock.lane<i>`). Every checkout that shares the main target/
-# therefore still runs one at a time, as the checkout stamp needs; a worktree with a target of
-# its own, or the release chain's Windows lane, runs beside it while a lane is free.
+# lane of RD_LANES. Every checkout that shares the main target/ therefore still runs one at a
+# time, as the checkout stamp needs; a worktree with a target of its own, or the release chain's
+# Windows lane, runs beside it while a lane is free.
+#
+# Since RD-1580-23 a lane is one of the machine's build slots, shared with every project that
+# builds here: /tmp/rc-build.lock, /tmp/rc-build-2.lock, /tmp/rc-build-3.lock. Taking one is
+# scripts/lib/build-slots.sh, rCommander's scripts/lib/lock.sh as it is (RC-120-58, commit
+# 8bc3a3d8f; scripts/tests/lock-lanes.sh holds its checksum). Until then this repository's
+# lanes were files of its own (`/tmp/rd-build.lock.lane<i>`), so its runs never counted against
+# the other projects' and theirs never against these.
 #
 # Usage, at the top of a script that builds, tests, lints or packages, after ROOT is known and
 # BEFORE the script changes directory or parses its arguments:
@@ -21,15 +28,21 @@
 #     source "$ROOT/scripts/lib/lock.sh"
 #     rd_take_lock "$@"
 #
-# The function does not hold a lock in this shell; it re-runs the script under `flock`, so the
-# lock lives exactly as long as that process does and is released even on a kill -9. Always with
-# `flock -o`: without it the script inherits the lock's descriptor, and so does every daemon it
-# starts — the sccache server outlives the run and would hold the lock until it exits.
+# The function re-runs the script: under `flock -o` for the target's lock, and for the slot as
+# the child of the shell that holds it, with the slot's descriptor closed. Either lock lives
+# exactly as long as its process does and is released even on a kill -9, and neither is inherited
+# by the script or by a daemon it starts — the sccache server outlives the run and would hold
+# the lock until it exits.
 #
 # Environment:
 #   RD_LOCK_FILE   the lock of the shared target/ (default /tmp/rd-build.lock — the file the
 #                  job files already name); the lane and own-target locks are named after it
-#   RD_LANES       how many runs may build at once, each in its own target directory (default 2)
+#   RD_LANES       how many of the machine's build slots a run looks at, so how many runs may
+#                  build at once, each in its own target directory (default RC_BUILD_SLOTS,
+#                  else 3)
+#   RC_LOCK_FILE   the lock of build slot 1 (default /tmp/rc-build.lock, shared with the other
+#                  projects on the machine); with an RD_LOCK_FILE of its own and no RC_LOCK_FILE a
+#                  run gets slots of its own beside that file
 #   RD_LOCK_WAIT   seconds to wait before giving up (default 7200), for the target's lock, then
 #                  for a lane, then for memory
 #   RD_MIN_FREE_MB MiB of MemAvailable a run waits for once it holds the lock (default 6144;
@@ -44,9 +57,9 @@
 #                  stamp, no sccache: for a run that compiles nothing (prune-target.sh) and must
 #                  only keep builds out of the directory it changes.
 #   RD_LANE_TARGET_DIR  build in this directory instead of the checkout's target (lanes.sh).
-#   RD_LANE_POLL   seconds between two looks for a free lane (default 5; the tests use 1).
 #   RD_NO_SCCACHE=1  do not put sccache in front of rustc even where it is installed (RD-140-06).
 #   SCCACHE_CACHE_SIZE  the cache's ceiling when sccache is used (default 40G).
+#   SCCACHE_DIR      the cache's directory; default the build machine's shared one, where it exists.
 #
 # Deliberately NOT locked: the pure queries that only stat files — `build-plugins.sh
 # --list-stale`, `--list-missing`, `--list-packageable`, `set-version.sh`, `worktree.sh check`,
@@ -65,6 +78,8 @@ esac
 
 # shellcheck source=lanes.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lanes.sh"
+# shellcheck source=build-slots.sh
+source "$(dirname "${BASH_SOURCE[0]}")/build-slots.sh"
 
 # The checkout the sourcing script belongs to.
 rd_lock_root() {
@@ -160,6 +175,13 @@ rd_use_sccache() {
     export RUSTC_WRAPPER="$sccache"
     export CARGO_INCREMENTAL=0
     export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-40G}"
+    # Any SCCACHE_* variable makes sccache read its disk cache from the environment instead of
+    # ~/.config/sccache/config, and without SCCACHE_DIR it falls back to ~/.cache/sccache on the
+    # system disk. The build machine's shared cache (all three projects) wins where it exists.
+    local shared_cache=/srv/samba/internal256/claude-build/sccache
+    if [[ -z "${SCCACHE_DIR:-}" && -d "$shared_cache" ]]; then
+        export SCCACHE_DIR="$shared_cache"
+    fi
     echo "==> sccache in front of rustc ($sccache, cache ceiling $SCCACHE_CACHE_SIZE)"
 }
 
@@ -172,45 +194,34 @@ rd_export_target_dir() {
     export CARGO_TARGET_DIR
 }
 
-# Stage two: the target's lock is held by the parent `flock`; take the first free lane and run the
-# script under it. `flock -n` either takes a lane at once or exits 196 without running anything;
-# which of the two happened is told by the file the script touches the moment it holds its lane,
-# not by the code alone, so a script that itself exits 196 is never run twice.
+# Stage two: the target's lock is held by the parent `flock`; take the first free build slot of
+# the machine and run the script under it (scripts/lib/build-slots.sh). The shell that holds the
+# slot starts the script as its child and exits with its code, so a script that itself exits 199
+# — the code of a run that gave up — is never run twice.
+#
+# RC_LOCK_HELD is dropped first: a run that arrives here builds in a target directory of its own
+# beside whoever started it (the release chain's Windows package beside the Linux one), so it
+# takes a slot of its own and does not count as part of its caller's.
 rd_take_lane() {
     unset RD_LOCK_STAGE
     if [[ "${RD_LOCK_NO_SLOT:-0}" = 1 ]]; then
         export RD_LOCK_HELD=1
         exec "$RD_LOCK_SELF" "$@"
     fi
-    local lanes lane lockfile started status waited=0 limit="${RD_LOCK_WAIT:-7200}"
-    local poll="${RD_LANE_POLL:-5}"
+    local lanes
     lanes="$(rd_lanes)" || exit 2
-    started="$(mktemp -u "${TMPDIR:-/tmp}/rd-lane-started.XXXXXX")"
-    while :; do
-        for ((lane = 1; lane <= lanes; lane++)); do
-            lockfile="$(rd_lane_lock_file "$lane")"
-            status=0
-            RD_LOCK_HELD=1 RD_LOCK_STARTED="$started" RD_LOCK_LANE="$lane" \
-                flock -n -o -E 196 "$lockfile" "$RD_LOCK_SELF" "$@" || status=$?
-            if [[ -e "$started" ]]; then
-                rm -f "$started"
-                exit "$status"
-            fi
-            [[ "$status" -eq 196 ]] && continue
-            echo "!! the run ended with exit $status before it held lane $lane ($lockfile)" >&2
-            exit "$status"
-        done
-        if [[ "$waited" -ge "$limit" ]]; then
-            echo "!! gave up after ${waited}s waiting for a lane: all $lanes busy (RD_LANES)" >&2
-            echo "   nothing was run. RD_LOCK_WAIT=<seconds> waits longer." >&2
-            exit 199
-        fi
-        if [[ "$waited" -eq 0 ]]; then
-            echo "==> waiting for a lane: all $lanes busy (RD_LANES=$lanes)"
-        fi
-        sleep "$poll"
-        waited=$((waited + poll))
-    done
+    unset RC_LOCK_HELD RC_LOCK_SLOT RC_NO_LOCK
+    # Shell variables, not exported: they are for rc_take_lock in this shell. Exported, the script
+    # and everything it starts would read the machine's slot file as a caller's choice — a script
+    # test on lock files of its own, run inside a check, waited for the machine's slots, one of
+    # which that check held.
+    RC_LOCK_FILE="$(rd_slot_base)"
+    RC_BUILD_SLOTS="$lanes"
+    RC_LOCK_WAIT="${RD_LOCK_WAIT:-7200}"
+    export RD_LOCK_HELD=1 RD_LOCK_STARTED=1
+    rc_take_lock "$@"
+    # Not reached: rc_take_lock runs the script and exits, or gives up and exits 199.
+    exit 199
 }
 
 rd_take_lock() {
@@ -222,9 +233,11 @@ rd_take_lock() {
     if [[ "${RD_LOCK_HELD:-0}" = 1 ]]; then
         [[ "${RD_LOCK_NO_SLOT:-0}" = 1 ]] && return 0
         if [[ -n "${RD_LOCK_STARTED:-}" ]]; then
-            : > "$RD_LOCK_STARTED"
-            unset RD_LOCK_STARTED
-            echo "==> lane ${RD_LOCK_LANE:-?} of $(rd_lanes 2> /dev/null || echo '?'), building in $(rd_build_dir "$(rd_lock_root)")"
+            # What rc_take_lock hands its re-run stays here: this repository's chains go by
+            # RD_LOCK_HELD, and a script further down that takes slots of its own (a script test)
+            # would trust these as its caller's.
+            unset RD_LOCK_STARTED RC_LOCK_HELD RC_LOCK_SLOT
+            echo "==> building in $(rd_build_dir "$(rd_lock_root)")"
         fi
         rd_wait_for_memory
         rd_stamp_sources

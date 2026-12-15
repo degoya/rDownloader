@@ -15,10 +15,12 @@ use super::{MockHost, SessionHost, file, html};
 
 /// The account-less request the free flow answers.
 fn free_request() -> ResolveRequest {
+    free_request_for("https://filejoker.net/abc123xyz/release.rar")
+}
+
+fn free_request_for(link: &str) -> ResolveRequest {
     ResolveRequest {
-        url: "https://filejoker.net/abc123xyz/release.rar"
-            .parse()
-            .expect("URL"),
+        url: link.parse().expect("URL"),
         client: ClientIdentity {
             account_id: None,
             proxy_profile_id: None,
@@ -305,4 +307,37 @@ async fn the_free_size_limit_is_reported_without_solving_anything() {
 fn the_resolver_no_longer_requires_an_account() {
     let resolver = FilejokerResolver::new(MockHost::without_cookies());
     assert!(!resolver.metadata().requires_account);
+}
+
+/// GH #56 (RD-1580-24): a `/file/<code>` link runs the free flow too, and its page is fetched as
+/// given; without a name in the link the code stands in for it until the transfer names the file.
+#[tokio::test]
+async fn a_file_form_link_runs_the_free_flow_unchanged() {
+    let host = MockHost::free(
+        vec![
+            html(DOWNLOAD1_PAGE),
+            html(DOWNLOAD2_PAGE),
+            html(LINK_PAGE),
+            file("https://fs1.filejoker.net/d/tok3n/release.rar"),
+        ],
+        Some("captcha-token"),
+    );
+    let resolver = FilejokerResolver::new(host.clone());
+
+    let resolved = resolver
+        .resolve(free_request_for("https://filejoker.net/file/abc123xyz"))
+        .await
+        .expect("free download resolves");
+
+    assert_eq!(
+        resolved.url.as_str(),
+        "https://fs1.filejoker.net/d/tok3n/release.rar"
+    );
+    let requests = host.requests.lock().expect("lock");
+    assert_eq!(requests.len(), 4, "page, download1, download2, transfer");
+    assert_eq!(
+        requests[0].url.as_str(),
+        "https://filejoker.net/file/abc123xyz"
+    );
+    assert!(body_of(&requests[1]).contains("id=abc123xyz"));
 }

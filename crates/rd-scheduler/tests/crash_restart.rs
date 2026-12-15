@@ -25,6 +25,8 @@ use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 
 #[path = "crash_restart/finished.rs"]
 mod finished;
+#[path = "crash_restart/settled.rs"]
+mod settled;
 
 /// A scheduler over a temporary database, plus one paused package below `storage/`.
 ///

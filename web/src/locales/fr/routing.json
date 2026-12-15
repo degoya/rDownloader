@@ -188,7 +188,10 @@
     "selectable_description": "Désactivé : le LinkGrabber et les Téléchargements ne proposent plus cette catégorie. Les règles, les abonnements, les dossiers surveillés et les interfaces continuent de l’utiliser.",
     "selectable_default_hint": "La catégorie par défaut est toujours proposée.",
     "hidden_badge": "MASQUÉE",
-    "hidden_badge_title": "Non proposée dans le LinkGrabber ni dans les Téléchargements"
+    "hidden_badge_title": "Non proposée dans le LinkGrabber ni dans les Téléchargements",
+    "default_priority_label": "Priorité par défaut",
+    "default_priority_description": "La priorité qu’un nouveau paquet de cette catégorie reçoit s’il n’en apporte pas",
+    "default_priority_none": "Aucune (normale)"
   },
   "rule": {
     "eyebrow": "Classificateur",
@@ -384,5 +387,34 @@
     "poll_save": "Enregistrer l’intervalle",
     "copy_path_hint": "Une copie a besoin de son propre dossier : modifiez le chemin avant de la créer.",
     "disabled_badge": "INACTIF"
+  },
+  "import": {
+    "open": "Importer des catégories…",
+    "title": "Reprendre les catégories de SABnzbd ou NZBGet",
+    "description": "Choisissez votre sabnzbd.ini, une sauvegarde SABnzbd (.zip) ou votre nzbget.conf. Le fichier est seulement lu. Les scripts sont nommés, mais pas repris.",
+    "pick": "Choisir un fichier",
+    "from": "Depuis {file}",
+    "found": "Aucune catégorie trouvée | {count} catégorie trouvée | {count} catégories trouvées",
+    "status": {
+      "ready": "Prête",
+      "outside": "Dossier hors des emplacements",
+      "conflict": "Nom déjà pris",
+      "default_suggestion": "Suggestion pour la catégorie par défaut",
+      "refused": "Impossible à reprendre"
+    },
+    "select": "Créer {name}",
+    "select_merge": "Fusionner {name} avec la catégorie existante",
+    "default_name": "Catégorie par défaut (*)",
+    "existing": "Déjà présente : {name} ({path})",
+    "root": "Emplacement pour {name}",
+    "path": "Dossier pour {name}",
+    "postprocess": "Post-traitement : {level}",
+    "priority": "Priorité par défaut : {priority}",
+    "script": "Le script {script} n’est pas repris, configurez-le vous-même",
+    "ignored": "Non repris : {fields}",
+    "confirm": "N’en reprendre aucune | En reprendre {count} | En reprendre {count}",
+    "done": "{created} créées, {merged} fusionnées avec des existantes",
+    "not_taken": "{name} : {reason}",
+    "close": "Fermer"
   }
 }

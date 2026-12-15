@@ -28,6 +28,13 @@ pub(crate) enum PackagesCommand {
         id: rd_core::PackageId,
         reply: Reply<()>,
     },
+    /// The end of a package move (RD-1580-11); `false` when the destination changed meanwhile
+    /// and the record now names `reached`.
+    SettlePackageMove {
+        id: rd_core::PackageId,
+        reached: String,
+        reply: Reply<bool>,
+    },
     /// The commit of a torrent move (RD-1100-10); `false` when the package no longer names
     /// `from`.
     SwitchPackageDestination {

@@ -50,6 +50,12 @@ impl Writer {
                         .await,
                 );
             }
+            PackagesCommand::SettlePackageMove { id, reached, reply } => {
+                send(
+                    reply,
+                    crate::package_store::settle_move(&mut self.connection, id, &reached).await,
+                );
+            }
             PackagesCommand::SwitchPackageDestination {
                 id,
                 from,

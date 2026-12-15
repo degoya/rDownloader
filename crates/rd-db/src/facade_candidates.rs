@@ -141,6 +141,23 @@ impl Database {
         .await
     }
 
+    /// Ends a package move that carried the data to `reached` (RD-1580-11): clears the record of
+    /// the outstanding move while the package still names `reached`. When its destination
+    /// changed while the move ran, the record names `reached` instead — where the data is now
+    /// — and the answer is `false`: the move that change asked for is still to be carried out.
+    pub async fn settle_package_move(
+        &self,
+        id: rd_core::PackageId,
+        reached: String,
+    ) -> Result<bool> {
+        writer::request(&self.writer, |reply| PackagesCommand::SettlePackageMove {
+            id,
+            reached,
+            reply,
+        })
+        .await
+    }
+
     /// Points a package at the folder a torrent move carried its files to (RD-1100-10), with
     /// every absolute path stored for it, but only while it still names `from`.
     ///

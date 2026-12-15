@@ -4,7 +4,8 @@ name: CI lint and smoke
 # per image of its `platforms` (RD-1560-29). Both ran in `rust` before or after its tests, on
 # Windows 6.4 and 7.2 minutes of the 54 that made it the run's critical path; here they run
 # beside the tests. `rust (<image>)` stays the job scripts/ci-tree-greens.sh asks for: it counts
-# only in a successful run, and no run with a red leg here is one.
+# only in a successful run without a red job of its image. On a branch a macOS leg here may fail
+# without failing the run (RD-1580-14, ci.yml's `rust` says why); that script still sees it red.
 #
 # Both read `rust-tests` and save none (RD-1100-13: `rust` and `warm-cache` save it). `rust` saves
 # no clippy build into it any more, so clippy checks the dependencies anew where `warm-cache` did
@@ -27,6 +28,7 @@ env:
 jobs:
   clippy:
     runs-on: ${{ inputs.os }}
+    continue-on-error: ${{ startsWith(inputs.os, 'macos-') && !startsWith(github.ref, 'refs/heads/ci/') }}
     permissions:
       contents: read
     timeout-minutes: 60
@@ -68,6 +70,7 @@ jobs:
   # in every run and never failed; `defender-scan.ps1 -Report -Release <tag>` still does it by hand.
   smoke:
     runs-on: ${{ inputs.os }}
+    continue-on-error: ${{ startsWith(inputs.os, 'macos-') && !startsWith(github.ref, 'refs/heads/ci/') }}
     permissions:
       contents: read
     timeout-minutes: 60

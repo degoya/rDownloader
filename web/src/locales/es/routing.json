@@ -188,7 +188,10 @@
     "selectable_description": "Desactivado: el LinkGrabber y las Descargas ya no ofrecen esta categoría. Las reglas, las suscripciones, las carpetas vigiladas y las interfaces la siguen usando.",
     "selectable_default_hint": "La categoría por defecto siempre se ofrece.",
     "hidden_badge": "OCULTA",
-    "hidden_badge_title": "No se ofrece en el LinkGrabber ni en las Descargas"
+    "hidden_badge_title": "No se ofrece en el LinkGrabber ni en las Descargas",
+    "default_priority_label": "Prioridad predeterminada",
+    "default_priority_description": "La prioridad que recibe un paquete nuevo de esta categoría cuando no trae una propia",
+    "default_priority_none": "Ninguna (normal)"
   },
   "rule": {
     "eyebrow": "Clasificador",
@@ -384,5 +387,34 @@
     "poll_save": "Guardar intervalo",
     "copy_path_hint": "Una copia necesita su propia carpeta: cambia la ruta antes de crearla.",
     "disabled_badge": "INACTIVA"
+  },
+  "import": {
+    "open": "Importar categorías…",
+    "title": "Tomar las categorías de SABnzbd o NZBGet",
+    "description": "Elige tu sabnzbd.ini, una copia de seguridad de SABnzbd (.zip) o tu nzbget.conf. El archivo solo se lee. Los scripts se nombran, pero no se toman.",
+    "pick": "Elegir archivo",
+    "from": "De {file}",
+    "found": "Ninguna categoría encontrada | {count} categoría encontrada | {count} categorías encontradas",
+    "status": {
+      "ready": "Lista",
+      "outside": "Carpeta fuera de las ubicaciones",
+      "conflict": "Nombre ya en uso",
+      "default_suggestion": "Sugerencia para la predeterminada",
+      "refused": "No se puede tomar"
+    },
+    "select": "Crear {name}",
+    "select_merge": "Fusionar {name} con la categoría existente",
+    "default_name": "Categoría predeterminada (*)",
+    "existing": "Ya existe aquí: {name} ({path})",
+    "root": "Ubicación para {name}",
+    "path": "Carpeta para {name}",
+    "postprocess": "Posprocesado: {level}",
+    "priority": "Prioridad predeterminada: {priority}",
+    "script": "El script {script} no se toma, configúralo tú",
+    "ignored": "No se toma: {fields}",
+    "confirm": "No tomar ninguna | Tomar {count} | Tomar {count}",
+    "done": "{created} creadas, {merged} fusionadas con existentes",
+    "not_taken": "{name}: {reason}",
+    "close": "Cerrar"
   }
 }

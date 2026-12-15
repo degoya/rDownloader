@@ -215,6 +215,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "a package whose row already points at the new folder still finds its data and finishes the move",
     },
     CrashPoint {
+        name: "scheduler.before_package_move_settled",
+        owner: "rd-scheduler",
+        invariant: "a package move stopped after its data arrived and before its record was settled keeps the record; the next pass finds the data in the new folder, moves nothing a second time and clears the record",
+    },
+    CrashPoint {
         name: "scheduler.before_package_reset_rows",
         owner: "rd-scheduler",
         invariant: "a package reset stopped after the package's data was deleted and before its rows were written back keeps every row as it was, knowing less data than it says, and leaves no data that no row knows; the package still reads as failed, the same reset asked again after the next start deletes nothing it should keep and puts every file back to queued",

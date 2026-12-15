@@ -122,5 +122,31 @@
   "tabs": {
     "servers": "Server",
     "indexers": "Indexer"
+  },
+  "import": {
+    "open": "Server importieren…",
+    "title": "Server aus SABnzbd oder NZBGet übernehmen",
+    "description": "Wähle deine sabnzbd.ini, ein SABnzbd-Backup (.zip) oder deine nzbget.conf. Die Datei wird nur gelesen; ein Passwort zeigt die Vorschau nie.",
+    "pick": "Datei wählen",
+    "found": "Keine Server gefunden | {count} Server gefunden | {count} Server gefunden",
+    "from": "Aus {file}",
+    "status": {
+      "ready": "Übernehmbar",
+      "exists": "Schon vorhanden",
+      "incomplete": "Unvollständig, kein Host",
+      "refused": "Abgelehnt"
+    },
+    "with_password": "mit Passwort",
+    "rank": "Rang {rank}",
+    "quota": "Quote {size}, danach pausiert der Server",
+    "ignored": "Nicht übernommen: {fields}",
+    "select": "{name} übernehmen",
+    "test_after": "Neue Server danach prüfen",
+    "confirm": "Ausgewählte übernehmen",
+    "done": "Keine Server übernommen | {count} Server übernommen | {count} Server übernommen",
+    "test_ok": "Verbindung klappt",
+    "testing": "Wird geprüft…",
+    "not_created": "{name}: {reason}",
+    "close": "Schließen"
   }
 }

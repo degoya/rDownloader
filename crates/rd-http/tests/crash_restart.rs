@@ -117,6 +117,8 @@ fn transform_fixture() -> Arc<StreamTransform> {
 #[derive(Default)]
 struct RecordingCheckpoint {
     committed: Mutex<std::collections::HashMap<ChunkId, u64>>,
+    /// The offset no commit of the current attempt may go below (see [`Self::begin_attempt`]).
+    attempt_floor: Mutex<std::collections::HashMap<ChunkId, u64>>,
     chunk_macs: Mutex<Vec<(usize, [u8; 16])>>,
 }
 
@@ -124,6 +126,13 @@ impl RecordingCheckpoint {
     /// The provider-chunk MACs recorded so far, in the shape a checkpoint carries them.
     fn chunk_macs(&self) -> Vec<(usize, [u8; 16])> {
         self.chunk_macs.lock().expect("lock").clone()
+    }
+
+    /// Starts the monotonicity check over, for a restart that rewinds on purpose: a transformed
+    /// stream resumes at its last *recorded* MAC, below the byte checkpoint, and its first
+    /// commit may come from the two-second timer before it is back above it (RD-1590-05).
+    fn begin_attempt(&self) {
+        self.attempt_floor.lock().expect("lock").clear();
     }
 
     /// The highest offset this chunk was ever recorded at — what a restart would resume from.
@@ -140,16 +149,20 @@ impl RecordingCheckpoint {
 #[async_trait::async_trait]
 impl CheckpointSink for RecordingCheckpoint {
     async fn commit(&self, chunk_id: ChunkId, committed_offset: u64) -> anyhow::Result<()> {
-        let mut committed = self.committed.lock().expect("lock");
-        let entry = committed.entry(chunk_id).or_insert(0);
-        // The engine must never move a checkpoint backwards; if it did, the assertion below
-        // would hide it behind a max().
+        let mut floor = self.attempt_floor.lock().expect("lock");
+        let entry = floor.entry(chunk_id).or_insert(0);
+        // Within one attempt the engine must never move a checkpoint backwards; if it did,
+        // the assertion below would hide it behind a max().
         assert!(
             committed_offset >= *entry,
             "checkpoint moved backwards: {} -> {committed_offset}",
             *entry
         );
         *entry = committed_offset;
+        self.committed
+            .lock()
+            .expect("lock")
+            .insert(chunk_id, committed_offset);
         Ok(())
     }
 
@@ -470,9 +483,10 @@ async fn a_finished_chunk_mac_that_was_never_recorded_is_computed_again() {
     let part_path = directory.path().join("payload.part");
     let chunk = ChunkId::new();
 
-    // Stop after the *second* chunk MAC is finished and before it is recorded. The second
-    // rather than the first, so the byte checkpoint at 8 MiB has certainly run and the
-    // resume has something to rewind from.
+    // Stop after the *second* chunk MAC is finished and before it is recorded. A byte
+    // checkpoint has run by then (they are at most 8 MiB apart), but where depends on the
+    // two-second timer as much as on the bytes: under load it can land below the first MAC's
+    // end, and the resume then rewinds to the start instead (RD-1590-05).
     let guard = FailpointGuard::after("http.after_chunk_mac", 1);
     let checkpoints = Arc::new(RecordingCheckpoint::default());
     let crashed = attempt_with_transform(
@@ -496,10 +510,18 @@ async fn a_finished_chunk_mac_that_was_never_recorded_is_computed_again() {
         "the second MAC was recorded although the crash point sits before the write"
     );
     let recorded = checkpoints.committed(chunk);
+    // Where the resume has to go back to: the end of the one recorded MAC when the bytes got
+    // past it, the start otherwise. Either way below the byte checkpoint.
+    let rewind = if recorded >= MAC_BOUNDARIES[0] {
+        MAC_BOUNDARIES[0]
+    } else {
+        0
+    };
     assert!(
-        recorded > MAC_BOUNDARIES[0],
-        "the byte checkpoint did not run past the first provider chunk"
+        recorded > rewind,
+        "no byte checkpoint ahead of the recorded MACs: {recorded}"
     );
+    checkpoints.begin_attempt();
 
     // The restart: the same description, the recorded bytes, and one recorded MAC.
     let transform = transform_fixture();
@@ -531,10 +553,11 @@ async fn a_finished_chunk_mac_that_was_never_recorded_is_computed_again() {
 
     // It went back below the byte checkpoint, to the end of the last recorded MAC.
     let ranges = origin.ranges.lock().expect("lock").clone();
-    assert_eq!(
-        ranges.last().cloned().flatten().as_deref(),
-        Some(format!("bytes={}-{}", MAC_BOUNDARIES[0], PAYLOAD_BYTES - 1).as_str()),
-        "the resume did not rewind to the last recorded chunk MAC"
+    let last = ranges.last().cloned().flatten();
+    let expected = format!("bytes={rewind}-{}", PAYLOAD_BYTES - 1);
+    assert!(
+        last.as_deref() == Some(expected.as_str()) || (rewind == 0 && last.is_none()),
+        "the resume did not rewind to the last recorded chunk MAC: {last:?}, expected {expected}"
     );
     let mut indices: Vec<usize> = checkpoints
         .chunk_macs()

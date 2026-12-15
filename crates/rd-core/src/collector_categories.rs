@@ -93,6 +93,10 @@ pub struct Category {
     /// `None` leaves them to the bandwidth schedule alone. Set on its own route only.
     #[serde(default)]
     pub download_window: Option<crate::DownloadWindow>,
+    /// The priority a new package of this category gets when it brings none of its own
+    /// (RD-1590-04); `None` leaves it at `normal`. Set on its own route only.
+    #[serde(default)]
+    pub default_priority: Option<crate::DownloadPriority>,
 }
 
 /// Allowlisted filesystem root available to categories.

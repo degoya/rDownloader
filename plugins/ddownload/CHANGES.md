@@ -1,5 +1,9 @@
 # Changes
 
+## 0.10.36
+
+Links whose path starts with /file/ before the file code are recognised too, and fetched exactly as given.
+
 ## 0.10.35
 
 Links are read without a general address parser now, which makes the plugin smaller. A link with a user name, a backslash or a parent-folder step in its path is no longer taken for one of this hoster's links.

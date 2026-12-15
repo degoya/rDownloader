@@ -392,3 +392,24 @@ pub(crate) async fn clear_previous_destination(
         .await?;
     Ok(())
 }
+
+/// Settles a move that carried the package's data to `reached` (RD-1580-11): the record of the
+/// outstanding move is cleared while the row still names `reached`, and names `reached` as the
+/// folder the data is in when the destination changed while the move ran. `true` when cleared.
+pub(crate) async fn settle_move(
+    connection: &mut SqliteConnection,
+    id: PackageId,
+    reached: &str,
+) -> Result<bool> {
+    let settled: Option<bool> = sqlx::query_scalar(
+        "UPDATE packages
+         SET previous_destination = CASE WHEN destination = ?1 THEN NULL ELSE ?1 END
+         WHERE id = ?2 RETURNING previous_destination IS NULL",
+    )
+    .bind(reached)
+    .bind(id.to_string())
+    .fetch_optional(connection)
+    .await?;
+    // A package that is gone has no move left to carry out.
+    Ok(settled.unwrap_or(true))
+}

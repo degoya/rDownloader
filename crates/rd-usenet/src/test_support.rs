@@ -484,13 +484,13 @@ pub(crate) async fn spawn_fixture_with(
                         None => vec![reply],
                     };
                     for reply in ordered {
-                        if write_paced(&mut write, &reply, timing.bytes_per_second)
-                            .await
-                            .is_err()
-                        {
+                        // Counted before the last byte lets the client send again (RD-1580-09).
+                        let (body, end) = reply.split_at(reply.len() - 1);
+                        let sent = write_paced(&mut write, body, timing.bytes_per_second).await;
+                        swaps.answered(index, reply.len());
+                        if sent.is_err() || write.write_all(end).await.is_err() {
                             return;
                         }
-                        swaps.answered(index, reply.len());
                     }
                     if closes {
                         return;

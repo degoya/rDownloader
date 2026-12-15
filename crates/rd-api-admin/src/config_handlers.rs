@@ -19,6 +19,7 @@ use crate::{
 
 mod accounts;
 mod categories;
+mod category_priority;
 mod category_window;
 mod hotfolders;
 mod proxy_profiles;
@@ -26,6 +27,7 @@ mod storage_roots;
 
 pub use accounts::*;
 pub use categories::*;
+pub use category_priority::*;
 pub use category_window::*;
 pub use hotfolders::*;
 pub use proxy_profiles::*;

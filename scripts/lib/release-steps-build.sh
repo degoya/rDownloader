@@ -90,6 +90,10 @@ step_preflight() {
     RD_SKIP_JOB_LAYOUT=1 scripts/check.sh --preflight \
         || { echo "the preflight is red; the release does not start (every finding above)" >&2; return 1; }
 
+    # The flaky tests of the public CI since the last release (RD-1580-15): read here, before the
+    # release, and never its stopper — not when it lists some, not when GitHub cannot be asked.
+    scripts/ci-flaky.sh || echo "no flaky report (above); the release goes on without it"
+
     echo "preflight ok at $(git rev-parse --short HEAD)"
 }
 
@@ -159,7 +163,8 @@ rd_prebump_reuse() {
 step_clippy() {
     rd_prebump_reuse clippy "workspace clippy" && return 0
     local tree; tree="$(rd_worktree_tree "$ROOT")"
-    CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --all-features -j 2 -- -D warnings || return
+    CARGO_BUILD_JOBS="${CLIPPY_JOBS:-4}" cargo clippy --workspace --all-targets --all-features \
+        -j "${CLIPPY_JOBS:-4}" -- -D warnings || return
     [[ -z "$tree" ]] || rd_record_full "$ROOT" clippy "$tree"
 }
 

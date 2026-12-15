@@ -9,7 +9,8 @@
 # lets the tester write only below its home and into folders it made itself, as a real one does
 # with root's 0700 `mktemp -d` (RD-1130-05). The dnf half differs in the package manager's
 # commands; the stub `dnf` fails a look at the signed metadata without `-y`, as dnf does when CI
-# answers its key import question with no (RD-1130-05).
+# answers its key import question with no (RD-1130-05). A file Pages does not serve at the first
+# try is fetched a second time, and one it does not serve twice stops the check (RD-1580-16).
 #
 #   scripts/tests/ci-published-repo.sh
 set -euo pipefail
@@ -21,6 +22,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 source "$ROOT/scripts/tests/lib/expect.sh"
 
 export FAKE="$SCRATCH/fake" RD_PUBLISHED_REPO_FS="$SCRATCH/fs" RD_PUBLISHED_REPO_WAIT=0 RD_PUBLISHED_REPO_POLL=0
+export RD_PUBLISHED_REPO_RETRY=0
 mkdir -p "$FAKE" "$SCRATCH/bin"
 cat > "$SCRATCH/bin/apt-get" <<'EOF'
 #!/usr/bin/env bash
@@ -42,6 +44,7 @@ looks=$(( $(cat "$FAKE/looks" 2> /dev/null || echo 0) + 1 )); echo "$looks" > "$
 while read -r version; do echo " rdownloader | $version | https://example.invalid/deb stable/main amd64 Packages"; done < <(sort -u "$FAKE/versions")
 EOF
 # curl: writes what -o asks for; the health check answers once the service wrote its database.
+# $FAKE/unserved holds `<n> <file name>`: the next n fetches of that file fail with curl's 22.
 cat > "$SCRATCH/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 echo "curl $*" >> "$FAKE/calls"
@@ -53,6 +56,14 @@ if [[ "$*" == *"/api/v1/health"* ]]; then
         sleep 0.1
     done
     exit 7
+fi
+if [[ -f "$FAKE/unserved" ]]; then
+    read -r left name < "$FAKE/unserved"
+    if [[ "$*" == *"/$name "* && "$left" -gt 0 ]]; then
+        echo "$(( left - 1 )) $name" > "$FAKE/unserved"
+        echo "curl: (22) The requested URL returned error: 404" >&2
+        exit 22
+    fi
 fi
 while [[ $# -gt 0 ]]; do
     if [[ "$1" == -o ]]; then
@@ -178,6 +189,25 @@ published apt "$BASE"
 expect_status "a source file that trusts without a signature" 1
 expect_output "is refused" "trusts the repository without its signature"
 rm -f "$FAKE/sources"
+
+# RD-1580-16: Pages still publishing when the job starts; a file is fetched a second time, once.
+for file in rdownloader.asc rdownloader.sources; do
+    echo "1 $file" > "$FAKE/unserved"
+    published apt "$BASE" 1.11.0
+    expect_status "$file not served at the first try: the check goes on" 0
+    expect_output "and says that it tried again" "::warning::$BASE/$file was not served; one more try"
+    expect "fetched twice" "2" "$(grep -c "^curl -fsSL $BASE/$file " "$FAKE/calls")"
+done
+echo "1 rdownloader.repo" > "$FAKE/unserved"
+published dnf "$BASE" 1.11.0
+expect_status "the .repo file not served at the first try: the check goes on" 0
+echo "2 rdownloader.sources" > "$FAKE/unserved"
+published apt "$BASE" 1.11.0
+expect_status "a file not served twice stops the check" 1
+expect_output "naming it" "::error::$BASE/rdownloader.sources was not served, twice"
+expect "after two tries, not more" "2" "$(grep -c "^curl -fsSL $BASE/rdownloader.sources " "$FAKE/calls")"
+expect_true "and before anything was installed" '! grep -q "apt-get install -y --" "$FAKE/calls"'
+rm -f "$FAKE/unserved"
 
 published zypper "$BASE"
 expect_status "an unknown package manager" 2

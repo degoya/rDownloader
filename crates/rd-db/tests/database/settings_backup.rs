@@ -59,7 +59,7 @@ fn replacement(label: &str) -> ConfigReplacement {
                 dated: None,
                 movie: Some("{movie} ({year})/{movie} ({year})".to_owned()),
             }),
-            // Round-tripped as well: the package-name rules are configuration (RD-1140-05).
+            // Round-tripped too: package-name rules (RD-1140-05), default priority (RD-1590-04).
             package_name_rules: Some(rd_core::PackageNameRulesOverride {
                 spaces_to_dots: Some(true),
                 lowercase: Some(false),
@@ -70,6 +70,7 @@ fn replacement(label: &str) -> ConfigReplacement {
                 replacement: String::new(),
             }]),
             download_window: Some(rd_core::DownloadWindow::default()),
+            default_priority: Some(rd_core::DownloadPriority::High),
         }],
         category_rules: vec![CategoryRule {
             id: CategoryRuleId::new(),
@@ -252,8 +253,7 @@ async fn replacement_swaps_all_config_atomically_and_emits_refresh_events() {
     assert_eq!(git_release.platforms, [rd_core::GitPlatform::Linux]);
     let restored = database.list_categories().await.expect("categories");
     assert_eq!(restored[0].id, ids.1);
-    // A category seeding override must survive the round trip, not silently reset to
-    // inheriting the global policy.
+    // A category seeding override survives the round trip, not reset to the global policy.
     let seeding = restored[0].seeding.expect("seeding override restored");
     assert_eq!(seeding.enabled, Some(false));
     assert_eq!(seeding.ratio(), Some(2.5));

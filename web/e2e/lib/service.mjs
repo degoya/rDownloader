@@ -185,6 +185,20 @@ export class Session {
     return paired.bearer
   }
 
+  /**
+   * Waits for the LinkGrabber package `name` to carry `password`. Not one look after its link
+   * arrived: the service lists a batch once it is written and stores its archive password in the
+   * vault after that, so for an instant the package is there without it (RD-1580-18; the Firefox
+   * run read it then on 2026-12-06 and -08 and failed with `undefined`).
+   */
+  async awaitPackagePassword(name, password) {
+    return within(BUDGET_MS.linkArrival, `the package ${name} with its password`, async () => {
+      const packages = await this.expect(200, 'GET', '/api/v1/collector/packages')
+      const handed = packages.find((entry) => entry.name === name)
+      return handed?.password === password ? handed : null
+    })
+  }
+
   /** Waits for a LinkGrabber entry whose address contains `marker`. */
   async awaitCandidate(marker) {
     return within(BUDGET_MS.linkArrival, `the link ${marker} reaching the LinkGrabber`, async () => {

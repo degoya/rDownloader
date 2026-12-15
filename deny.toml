@@ -55,7 +55,6 @@ ignore = [
   # oauth2, schemars and librqbit-dht. Drop the three once those dependencies are off chrono.
   { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no flaw reported; the workspace left it in 1.44 (RD-1440-05), sqlx, object_store, rmcp and others still pull it." },
   { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained with chrono, no flaw reported; only rd-core's cross-check tests (dev-dependency) since 1.44, see RUSTSEC-2026-0543." },
-  { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained because it wraps chrono, no flaw reported; reached only via object_store." },
 ]
 
 [licenses]

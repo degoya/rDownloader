@@ -128,6 +128,10 @@ async fn insert_import_package(
     let position: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(position), 0) + 1 FROM packages")
         .fetch_one(&mut **tx)
         .await?;
+    // A package without a priority of its own takes its category's (RD-1590-04).
+    let priority =
+        crate::category_priority_store::effective_priority(tx, category_id.as_deref(), priority)
+            .await?;
     sqlx::query(
         "INSERT INTO packages (id, name, state, destination, category_id, priority, position, kind, nzb_import_id, created_at, updated_at) \
          VALUES (?, ?, 'queued', ?, ?, ?, ?, 'usenet', ?, ?, ?)",

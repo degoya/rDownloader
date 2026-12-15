@@ -63,6 +63,9 @@ pub struct BundleRoutingCategory {
     pub upload_remote: Option<String>,
     #[serde(default)]
     pub unwrap_package_folder: Option<bool>,
+    /// Absent in a bundle written before RD-1590-04: no default priority.
+    #[serde(default)]
+    pub default_priority: Option<rd_core::DownloadPriority>,
 }
 
 /// One category rule in a routing bundle; the target category is referenced by name.
@@ -180,6 +183,7 @@ pub async fn export_routing(
                 delete_par2: category.delete_par2,
                 upload_enabled: category.upload_enabled,
                 upload_remote: category.upload_remote.clone(),
+                default_priority: category.default_priority,
             })
         })
         .collect();
@@ -250,6 +254,7 @@ pub async fn import_routing(
     let mut rule_names: HashSet<String> =
         existing_rules.into_iter().map(|rule| rule.name).collect();
     for entry in bundle.categories {
+        let default_priority = entry.default_priority;
         if category_ids.contains_key(&entry.name) {
             summary.categories_skipped += 1;
             continue;
@@ -292,6 +297,12 @@ pub async fn import_routing(
         };
         has_default = has_default || input.is_default;
         let created = state.database.create_category(input).await?;
+        if default_priority.is_some() {
+            state
+                .database
+                .set_category_default_priority(created.id, default_priority)
+                .await?;
+        }
         category_ids.entry(created.name).or_insert(created.id);
         summary.categories_created += 1;
     }

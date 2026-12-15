@@ -20,6 +20,13 @@ pub(crate) enum ConfigCommand {
         window: Option<rd_core::DownloadWindow>,
         reply: Reply<bool>,
     },
+    /// Sets or removes (`None`) the default priority of a category's new packages
+    /// (RD-1590-04); `false` when there is no such category.
+    SetCategoryDefaultPriority {
+        id: rd_core::CategoryId,
+        priority: Option<rd_core::DownloadPriority>,
+        reply: Reply<bool>,
+    },
     UpdateCategoryPostprocess {
         id: rd_core::CategoryId,
         postprocess: crate::CategoryPostprocess,

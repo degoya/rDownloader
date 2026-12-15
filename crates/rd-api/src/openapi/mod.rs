@@ -5,6 +5,7 @@ mod events;
 mod operations;
 mod refusals;
 mod schemas;
+mod schemas_account_import;
 mod schemas_capture;
 mod schemas_diagnostics;
 mod schemas_intake;
@@ -67,6 +68,7 @@ pub(crate) fn document() -> utoipa::openapi::OpenApi {
     doc.merge(schemas_diagnostics::DiagnosticsSchemas::openapi());
     doc.merge(schemas_intake::IntakeSchemas::openapi());
     doc.merge(schemas_queue::QueueSchemas::openapi());
+    doc.merge(schemas_account_import::AccountImportSchemas::openapi());
     doc.merge(routes::automations::Doc::openapi());
     doc.merge(routes::collector::Doc::openapi());
     doc.merge(routes::config::Doc::openapi());

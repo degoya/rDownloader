@@ -20,6 +20,10 @@ const METRICS: Requirement = Requirement::Scope(Scope::Metrics);
 pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/accounts", Method::GET, SECRETS),
     entry("/api/v1/accounts", Method::POST, SECRETS),
+    // Accounts from another program's account file (RD-1590-01): the preview names where
+    // credentials exist, the import creates accounts -- both at the accounts' own price.
+    entry("/api/v1/accounts/import", Method::POST, SECRETS),
+    entry("/api/v1/accounts/import/preview", Method::POST, SECRETS),
     // The order multihosters are offered a link in (RD-1540-02), at the accounts' own price.
     entry("/api/v1/accounts/order", Method::PUT, SECRETS),
     entry("/api/v1/accounts/{id}", Method::DELETE, SECRETS),
@@ -259,6 +263,12 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
         Method::PUT,
         CONFIG,
     ),
+    // A category's default priority (RD-1590-04): configuration like its post-processing.
+    entry(
+        "/api/v1/categories/{id}/default-priority",
+        Method::PUT,
+        CONFIG,
+    ),
     // A category's download window (RD-1240-30): configuration like its post-processing.
     entry(
         "/api/v1/categories/{id}/download-window",
@@ -268,6 +278,10 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/categories/{id}/postprocess", Method::PATCH, CONFIG),
     entry("/api/v1/categories/{id}/seeding", Method::DELETE, CONFIG),
     entry("/api/v1/categories/{id}/seeding", Method::PUT, CONFIG),
+    // RD-1590-04: categories from a SABnzbd or NZBGet file; the file may hold the servers'
+    // passwords, which this path never reads.
+    entry("/api/v1/category-import", Method::POST, CONFIG),
+    entry("/api/v1/category-import/preview", Method::POST, CONFIG),
     entry("/api/v1/category-rules", Method::GET, CONFIG),
     entry("/api/v1/category-rules", Method::POST, CONFIG),
     entry("/api/v1/category-rules/test-regex", Method::POST, CONFIG),
@@ -949,6 +963,13 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     // Starts the engine when it is not running and dials its own listener (RD-1240-16).
     entry("/api/v1/torrents/network/port-test", Method::POST, CONFIG),
     entry("/api/v1/torrents/network/status", Method::GET, READ),
+    // The file handed in carries the servers' passwords (RD-1590-02).
+    entry("/api/v1/usenet/server-import", Method::POST, SECRETS),
+    entry(
+        "/api/v1/usenet/server-import/preview",
+        Method::POST,
+        SECRETS,
+    ),
     entry("/api/v1/usenet/servers", Method::GET, SECRETS),
     entry("/api/v1/usenet/servers", Method::POST, SECRETS),
     entry("/api/v1/usenet/servers/{id}", Method::DELETE, SECRETS),

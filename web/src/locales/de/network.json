@@ -89,5 +89,36 @@
   "proxy": {
     "direct": "Direkte Verbindung",
     "direct_short": "Direkt"
+  },
+  "account_import": {
+    "open": "Konten importieren…",
+    "title": "Konten aus JDownloader importieren",
+    "description": "Wähle die Kontodatei von JDownloader 2, ein Backup (.jd2backup) oder den JDownloader-Ordner.",
+    "pick_file": "Datei wählen",
+    "pick_folder": "Ordner wählen",
+    "folder_without_file": "In diesem Ordner liegt keine Kontodatei (im Unterordner cfg).",
+    "privacy": "Die Datei wird nur gelesen; in JDownloader ändert sich nichts. Die Vorschau zeigt keine Passwörter, und rDownloader behält nichts davon, bis du übernimmst.",
+    "empty": "Die Datei enthält keine Konten.",
+    "found": "{count} Konto gefunden, {importable} davon übernehmbar | {count} Konten gefunden, {importable} davon übernehmbar",
+    "choose": "{who} übernehmen",
+    "no_user": "ohne Benutzer",
+    "was_disabled": "dort ausgeschaltet",
+    "check": "Übernommene Konten gleich prüfen",
+    "summary": "{created} übernommen, {skipped} übersprungen, {failed} fehlgeschlagen",
+    "take_over": "{count} Konto übernehmen | {count} Konten übernehmen",
+    "close": "Schließen",
+    "result_created": "{who}: übernommen",
+    "result_checked": "{who}: übernommen und geprüft",
+    "result_check_invalid": "{who}: übernommen, aber die Anmeldung gilt nicht",
+    "result_check_failed": "{who}: übernommen, Prüfung fehlgeschlagen: {reason}",
+    "result_skipped": "{who}: übersprungen ({status})",
+    "result_failed": "{who}: nicht übernommen: {reason}",
+    "status": {
+      "importable": "übernehmbar",
+      "duplicate": "schon vorhanden",
+      "no_provider": "kein passender Provider",
+      "needs_sign_in": "braucht neue Anmeldung",
+      "no_account_needed": "kein Konto nötig"
+    }
   }
 }

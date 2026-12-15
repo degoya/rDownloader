@@ -152,12 +152,14 @@ rd_tree_unread_by() {
 #
 #   * The list is read once per shell and read again only when a marker changed: every call reads
 #     the markers in bash, without a process, and compares them with what the list was built from;
-#     only a change costs the one `ls -t` that orders them. A caller that asks from command
-#     substitutions loads it first (rd_full_candidates_load), so they all share it.
+#     a change orders them again, in bash too. A caller that asks from command substitutions
+#     loads it first (rd_full_candidates_load), so they all share it.
 #   * Newest first, by the time its marker was last written (the checkout's latest green of any
 #     half): a tree never comes behind one whose marker was written before its own. Markers of
-#     the same time come by name, bytewise (ls -t's tie-break under LC_ALL=C), so one set of
-#     markers gives one order on every machine and locale.
+#     the same time come by name, bytewise, so one set of markers gives one order on every
+#     machine, locale and file system. Compared here (rd_marker_before) and not by `ls -t`: GNU's
+#     breaks a tie by name, uutils' leaves the directory's order, which on ext4 is a hash's, and
+#     two markers written back to back do carry the same time (RD-1580-02).
 #   * Capped: rd_full_covering diffs at most RD_FULL_CANDIDATES_MAX trees of a half (default 32).
 #     A marker keeps one tree per half and checkout, and a green that covers a tree is in practice
 #     one of the last few — the integration branch's, the checkout's own, the tree before the
@@ -174,12 +176,22 @@ RD_FULL_CANDIDATES_DIRECTORY=""
 RD_FULL_CANDIDATES_SIGNATURE=""
 declare -gA RD_FULL_CANDIDATES=()
 
+# Whether marker $2 comes before marker $3 in directory $1: written later, or at the same time and
+# first by name, bytewise.
+rd_marker_before() {
+    [[ ! "$1/$2" -nt "$1/$3" ]] || return 0
+    [[ ! "$1/$3" -nt "$1/$2" ]] || return 1
+    local LC_ALL=C
+    [[ "$2" < "$3" ]]
+}
+
 # Loads the list for the target directory of checkout $1, unless it is loaded and no marker changed
 # since; also builds the patterns rd_path_read_by reads. Without a process when nothing changed.
 rd_full_candidates_load() {
-    local marker directory file name content signature="" names line half tree
-    local -A marker_texts=() candidate_seen=() marker_placed=()
+    local marker directory file name content signature="" line half tree
+    local -A marker_texts=() candidate_seen=()
     local -a markers_globbed=() markers_ordered=()
+    local place
     rd_read_patterns_load
     # Where the markers lie costs git processes (rd_target_dir); asked once per checkout and target.
     if [[ "$1|${CARGO_TARGET_DIR:-}" == "$RD_FULL_CANDIDATES_FOR" ]]; then
@@ -205,15 +217,15 @@ rd_full_candidates_load() {
     RD_FULL_CANDIDATES_DIRECTORY="$directory"
     RD_FULL_CANDIDATES_SIGNATURE="$signature"
     [[ ${#markers_globbed[@]} -gt 0 ]] || return 0
-    # shellcheck disable=SC2012  # the order by modification time is what is asked; the names are ours
-    names="$(LC_ALL=C ls -t -- "$directory" 2> /dev/null)" || true
-    while IFS= read -r name; do
-        [[ -n "$name" && -n "${marker_texts[$name]+x}" && -z "${marker_placed[$name]+x}" ]] || continue
-        markers_ordered+=("$name")
-        marker_placed["$name"]=1
-    done <<< "$names"
-    # A marker written between the glob and ls goes last rather than nowhere.
-    for name in "${markers_globbed[@]}"; do [[ -n "${marker_placed[$name]+x}" ]] || markers_ordered+=("$name"); done
+    # Each marker goes in before every one it comes before: an insertion sort, a few dozen names.
+    for name in "${markers_globbed[@]}"; do
+        place=${#markers_ordered[@]}
+        while (( place > 0 )) && rd_marker_before "$directory" "$name" "${markers_ordered[place - 1]}"; do
+            markers_ordered[place]="${markers_ordered[place - 1]}"
+            place=$((place - 1))
+        done
+        markers_ordered[place]="$name"
+    done
     for name in "${markers_ordered[@]}"; do
         while IFS= read -r line; do
             [[ "$line" == *' '* ]] || continue

@@ -133,13 +133,17 @@ impl TestCa {
         let params = rcgen::CertificateParams::new(names).expect("server params");
         let key = rcgen::KeyPair::generate().expect("server key");
         let certificate = params.signed_by(&key, &self.issuer).expect("server cert");
-        let mut config = ServerConfig::builder()
-            .with_no_client_auth()
-            .with_single_cert(
-                vec![CertificateDer::from(certificate.der().to_vec())],
-                PrivateKeyDer::try_from(key.serialize_der()).expect("server key der"),
-            )
-            .expect("server config");
+        let mut config = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .expect("TLS protocol versions")
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(certificate.der().to_vec())],
+            PrivateKeyDer::try_from(key.serialize_der()).expect("server key der"),
+        )
+        .expect("server config");
         // The hand-written response below is HTTP/1.1; reqwest would offer h2 as well.
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
         Arc::new(config)

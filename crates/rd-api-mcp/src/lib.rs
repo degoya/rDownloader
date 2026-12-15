@@ -36,6 +36,7 @@ mod tools_credentials;
 mod tools_download_window;
 mod tools_downloads;
 mod tools_editors;
+mod tools_foreign_import;
 mod tools_grabber;
 mod tools_history;
 mod tools_indexers;
@@ -83,7 +84,7 @@ use rmcp::{
 // `crate::…` exactly as it did while the HTTP surface was one crate (RD-160-06).
 use rd_api_access::{audit_dto, audit_handlers};
 use rd_api_admin::{
-    about_page, automation_handlers, backup_destination_handlers, backup_handlers,
+    about_page, account_import, automation_handlers, backup_destination_handlers, backup_handlers,
     capture_agent_handlers, config_handlers, data_reset_handlers, diagnostics_dto,
     diagnostics_handlers, log_level_handlers, notify_handlers, plugin_bundled, plugin_handlers,
     plugin_repository_handlers, plugin_update_policy, providers_handlers, restart_handlers,
@@ -237,6 +238,7 @@ impl RdMcpServer {
             + Self::history_router()
             + Self::package_export_router()
             + Self::download_window_router()
+            + Self::foreign_import_router()
             + Self::code_mode_router();
         untrusted::describe(&mut router);
         listing::annotate(&mut router);

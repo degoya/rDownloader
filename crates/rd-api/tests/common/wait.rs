@@ -82,9 +82,18 @@ where
 ///
 /// So the limit is not the thing to raise when this panics. Look at the address the test
 /// handed in first -- a longer wait would only move the coin flip.
+///
+/// What the limit does cover since RD-1580-19 is one lost question. The refusal is no local
+/// answer: the check asks the system's resolver for the link's own host (never for a captured
+/// request's `effective_url`), three times an A and an AAAA record, and the resolver asks the
+/// network -- the root zone answers that `example` does not exist, in 60 ms on a quiet machine.
+/// A datagram that gets lost is asked again after glibc's five seconds, which was this limit
+/// to the second: `replay_restart::deleting_a_captured_candidate_…` ran into it once in the
+/// public CI (2026-11-01, "not within 5s") and passed in 0.8 s on its retry, and 200 runs on
+/// four busy cores never did. Twelve seconds is one repeated question and its answer.
 pub async fn wait_for_candidates_ready(router: &Router) {
     eventually(
-        Duration::from_secs(5),
+        Duration::from_secs(12),
         "candidates never left the checking state",
         || async move {
             let (_, candidates) = super::get_json(router, "/api/v1/collector/candidates").await;

@@ -23,6 +23,12 @@
 # RUNNER_OS decides, so `warm-cache` builds on each system exactly what `rust` does there, which
 # is what makes its cache the one `rust` restores.
 #
+# On a Dependabot pull request the two licence list tests of rd-api do not run (RD-1580-12, the
+# owner's decision of 2026-12-12): Dependabot changes a lock file and cannot run
+# scripts/licenses.sh, so both were red on every such pull request, and its red said nothing.
+# The list is brought up when the pull request is taken over privately, where the tests run.
+# Only there: GITHUB_HEAD_REF, which GitHub sets for a pull request, names its branch.
+#
 #   scripts/ci-rust-tests.sh            # -P ci, JUnit per group into $RUNNER_TEMP/junit
 #   scripts/ci-rust-tests.sh --no-run   # build every group's executables, run none
 set -euo pipefail
@@ -81,8 +87,15 @@ run_group() {
     echo "::endgroup::"
 }
 
+# The selection of the group rd-api's library tests are in: all of them, but for Dependabot.
+lists=()
+if [[ "${GITHUB_HEAD_REF:-}" == dependabot/* ]]; then
+    lists=(-E 'not (package(rd-api) & (test(=about::tests::every_locked_crate_is_listed_or_known_not_to_ship) | test(=about::tests::every_production_npm_package_is_listed)))')
+    echo "::notice::Dependabot branch: the two licence list tests of rd-api are skipped, the list is not regenerated here (scripts/licenses.sh, RD-1580-12)"
+fi
+
 if [[ "${RUNNER_OS:-}" == Windows ]]; then
-    run_group --workspace
+    run_group --workspace ${lists[@]+"${lists[@]}"}
     exit "${failed}"
 fi
 run_group --workspace --exclude rd-api --exclude rd-plugin-ext --exclude rdownloader
@@ -93,7 +106,7 @@ if [[ "${RUNNER_OS:-}" == Linux && ${#no_run[@]} -eq 0 ]] && ! command -v zsh > 
     { sudo apt-get update && sudo apt-get install --yes --no-install-recommends zsh; } > /dev/null || failed=1
 fi
 run_group -p rdownloader --run-ignored all -E 'not binary(kill_restart)'
-run_group -p rd-api --lib
+run_group -p rd-api --lib ${lists[@]+"${lists[@]}"}
 # The rd-api integration binaries, one per crates/rd-api/tests/<subject>/main.rs, in one group:
 # six of them keep ~3.5 GB of executables at once.
 args=()

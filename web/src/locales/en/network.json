@@ -89,5 +89,36 @@
   "proxy": {
     "direct": "Direct connection",
     "direct_short": "Direct"
+  },
+  "account_import": {
+    "open": "Import accounts…",
+    "title": "Import accounts from JDownloader",
+    "description": "Choose the account file of JDownloader 2, a backup (.jd2backup) or the JDownloader folder.",
+    "pick_file": "Choose a file",
+    "pick_folder": "Choose a folder",
+    "folder_without_file": "This folder holds no account file (in its cfg folder).",
+    "privacy": "The file is only read; nothing changes in JDownloader. The preview shows no passwords, and rDownloader keeps nothing of it until you take accounts over.",
+    "empty": "The file holds no accounts.",
+    "found": "{count} account found, {importable} of them can be taken over | {count} accounts found, {importable} of them can be taken over",
+    "choose": "Take over {who}",
+    "no_user": "no user",
+    "was_disabled": "switched off there",
+    "check": "Check the accounts right after taking them over",
+    "summary": "{created} taken over, {skipped} skipped, {failed} failed",
+    "take_over": "Take over {count} account | Take over {count} accounts",
+    "close": "Close",
+    "result_created": "{who}: taken over",
+    "result_checked": "{who}: taken over and checked",
+    "result_check_invalid": "{who}: taken over, but the sign-in is not valid",
+    "result_check_failed": "{who}: taken over, the check failed: {reason}",
+    "result_skipped": "{who}: skipped ({status})",
+    "result_failed": "{who}: not taken over: {reason}",
+    "status": {
+      "importable": "can be taken over",
+      "duplicate": "already here",
+      "no_provider": "no matching provider",
+      "needs_sign_in": "needs a new sign-in",
+      "no_account_needed": "no account needed"
+    }
   }
 }

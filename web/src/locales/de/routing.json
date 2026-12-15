@@ -188,7 +188,10 @@
     "selectable_description": "Aus: LinkGrabber und Downloads bieten die Kategorie nicht mehr zur Wahl an. Regeln, Abos, Hotfolder und die Schnittstellen nutzen sie weiter.",
     "selectable_default_hint": "Die Standardkategorie steht immer zur Wahl.",
     "hidden_badge": "AUSGEBLENDET",
-    "hidden_badge_title": "Steht in LinkGrabber und Downloads nicht zur Wahl"
+    "hidden_badge_title": "Steht in LinkGrabber und Downloads nicht zur Wahl",
+    "default_priority_label": "Vorgabe-Priorität",
+    "default_priority_description": "Die Priorität, die ein neues Paket dieser Kategorie bekommt, wenn es keine eigene mitbringt",
+    "default_priority_none": "Keine (normal)"
   },
   "rule": {
     "eyebrow": "Klassifizierer",
@@ -384,5 +387,34 @@
     "poll_save": "Intervall speichern",
     "copy_path_hint": "Eine Kopie braucht einen eigenen Ordner: vor dem Anlegen den Pfad ändern.",
     "disabled_badge": "AUS"
+  },
+  "import": {
+    "open": "Kategorien importieren…",
+    "title": "Kategorien aus SABnzbd oder NZBGet übernehmen",
+    "description": "Wähle deine sabnzbd.ini, ein SABnzbd-Backup (.zip) oder deine nzbget.conf. Die Datei wird nur gelesen. Skripte werden genannt, aber nicht übernommen.",
+    "pick": "Datei wählen",
+    "from": "Aus {file}",
+    "found": "Keine Kategorie gefunden | {count} Kategorie gefunden | {count} Kategorien gefunden",
+    "status": {
+      "ready": "Übernehmbar",
+      "outside": "Ordner außerhalb der Speicherorte",
+      "conflict": "Name schon vorhanden",
+      "default_suggestion": "Vorschlag für die Vorgabe",
+      "refused": "Nicht übernehmbar"
+    },
+    "select": "{name} anlegen",
+    "select_merge": "{name} in die vorhandene Kategorie übernehmen",
+    "default_name": "Vorgabe-Kategorie (*)",
+    "existing": "Hier vorhanden: {name} ({path})",
+    "root": "Speicherort für {name}",
+    "path": "Ordner für {name}",
+    "postprocess": "Nachbearbeitung: {level}",
+    "priority": "Vorgabe-Priorität: {priority}",
+    "script": "Skript {script} wird nicht übernommen, richte es selbst ein",
+    "ignored": "Nicht übernommen: {fields}",
+    "confirm": "Nichts übernehmen | {count} übernehmen | {count} übernehmen",
+    "done": "{created} angelegt, {merged} übernommen in vorhandene",
+    "not_taken": "{name}: {reason}",
+    "close": "Schließen"
   }
 }

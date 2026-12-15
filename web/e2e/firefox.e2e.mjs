@@ -201,10 +201,7 @@ test('the extension in Firefox', { timeout: 300_000 }, async (t) => {
     await firefox.click('#cnl-button')
     const { value, elapsedMs } = await session.awaitCandidate(id)
     assert.ok(links.includes(value.url), value.url)
-    const packages = await session.expect(200, 'GET', '/api/v1/collector/packages')
-    const handed = packages.find((entry) => entry.name === packageName)
-    assert.ok(handed, `no package named ${packageName}`)
-    assert.equal(handed.password, 'secret-pw')
+    await session.awaitPackagePassword(packageName, 'secret-pw')
     console.log(`Click'n'Load in the LinkGrabber after ${elapsedMs} ms`)
   })
 

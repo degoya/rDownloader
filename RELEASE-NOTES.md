@@ -12,9 +12,17 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.58.0
+## 1.59.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.58.0
+
+- FileJoker links that contain /file/ download again instead of being refused after the LinkGrabber.
+- Hoster accounts can be taken over from another download manager's account file, with a preview first.
+- Usenet servers and categories can be taken over from a SABnzbd or NZBGet configuration.
+- The setup wizard offers these imports, and categories can now set a default priority for new downloads.
+- Changing a package's category again while its files are still being moved no longer leaves them in the first folder.
 
 ## 1.57.0
 

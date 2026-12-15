@@ -71,6 +71,8 @@ url.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 webauthn-rs.workspace = true
+# One member out of a configuration backup handed in for an import (RD-1590-02).
+zip.workspace = true
 
 [lints]
 workspace = true

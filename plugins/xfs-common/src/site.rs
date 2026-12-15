@@ -271,10 +271,13 @@ pub fn matches(url: &str, hosts: &[&str]) -> bool {
         .is_some()
 }
 
-/// The file name segment of a `/<code>/<name>` link.
+/// The file name segment of a `/<code>/<name>` or `/file/<code>/<name>` link
+/// ([`crate::api::file_segments`]).
 #[must_use]
 pub fn second_path_segment(url: &Parts<'_>) -> Option<String> {
-    url.segments()?.get(1).map(|segment| (*segment).to_owned())
+    crate::api::file_segments(url)?
+        .get(1)
+        .map(|segment| (*segment).to_owned())
 }
 
 /// Whether the account's premium period is still running.

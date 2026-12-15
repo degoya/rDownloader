@@ -58,7 +58,13 @@
     "no_providers": "Elige un hoster, multihoster o servicio en la nube en «Tus servicios» y añade aquí su cuenta. Los servidores Usenet no necesitan plugin.",
     "choose_services": "Elegir servicios",
     "restart_required_title": "Aún falta un reinicio",
-    "restart_required": "Algunos de los plugins recién instalados solo funcionan tras el próximo reinicio. Ya puedes añadir sus cuentas; se comprueban en cuanto rDownloader se haya reiniciado."
+    "restart_required": "Algunos de los plugins recién instalados solo funcionan tras el próximo reinicio. Ya puedes añadir sus cuentas; se comprueban en cuanto rDownloader se haya reiniciado.",
+    "import_title": "¿Importar desde otro programa?",
+    "import_hint": "¿Vienes de JDownloader, SABnzbd o NZBGet? Sube su archivo y elige en la vista previa qué se importa. También puedes hacerlo más tarde en los ajustes.",
+    "import_accounts": "Cuentas de JDownloader",
+    "import_usenet": "Servidores Usenet de SABnzbd o NZBGet",
+    "import_categories": "Categorías de SABnzbd o NZBGet",
+    "import_categories_done": "Una categoría importada. | {count} categorías importadas."
   },
   "actions": {
     "back": "Atrás",

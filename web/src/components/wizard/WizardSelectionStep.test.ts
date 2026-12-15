@@ -44,6 +44,25 @@ vi.mock('@nuxt/ui/composables', () => toastMock())
 const empty = { default: { template: '<div />' } }
 vi.mock('@/components/settings/SettingsAccountsTab.vue', () => empty)
 vi.mock('@/components/settings/SettingsUsenetTab.vue', () => empty)
+// The three import dialogs are the settings' own (RD-1590-03); here only whether they open.
+const accountImportShown = vi.fn()
+vi.mock('@/components/settings/AccountImportDialog.vue', () => ({
+  default: defineComponent({
+    setup(_, { expose }) {
+      expose({ show: accountImportShown })
+      return {}
+    },
+    template: '<div />'
+  })
+}))
+const openDialog = (testId: string) => ({
+  default: defineComponent({
+    props: { open: Boolean },
+    template: `<div v-if="open" data-testid="${testId}" />`
+  })
+})
+vi.mock('@/components/settings/UsenetServerImportDialog.vue', () => openDialog('usenet-import-open'))
+vi.mock('@/components/routing/CategoryImportDialog.vue', () => openDialog('category-import-open'))
 
 const { default: WizardSelectionStep } = await import('./WizardSelectionStep.vue')
 const { default: WizardServicesStep } = await import('./WizardServicesStep.vue')
@@ -67,8 +86,9 @@ const MEDIAFIRE = service('mediafire', 'MediaFire', 'hoster', false, 'installed'
 
 const stubs = {
   UAlert: {
-    props: ['title', 'description', 'actions'],
-    template: '<div v-bind="$attrs">{{ title }}{{ description }}<button v-for="action in actions ?? []" :key="action.label" type="button" @click="action.onClick()">{{ action.label }}</button><slot /></div>'
+    props: { title: String, description: String, actions: Array, close: Boolean },
+    emits: ['update:open'],
+    template: '<div v-bind="$attrs">{{ title }}{{ description }}<button v-for="action in actions ?? []" :key="action.label" type="button" @click="action.onClick()">{{ action.label }}</button><button v-if="close" type="button" data-testid="alert-close" @click="$emit(\'update:open\', false)">close</button><slot /></div>'
   }
 }
 
@@ -297,5 +317,35 @@ describe('Wizard: the accounts step after it', () => {
     const notice = await screen.findByTestId('services-restart-required')
     expect(notice.textContent).toContain(wizard.services.restart_required_title)
     expect(notice.textContent).toContain(wizard.services.restart_required)
+  })
+
+  it('offers to take over from another program, through the settings\' dialogs (RD-1590-03)', async () => {
+    get.mockImplementation(async (path: string) =>
+      path === '/api/v1/providers'
+        ? { data: [{ slug: 'rapidgator', display_name: 'Rapidgator', kind: 'hoster', credentials: 'username_password', credential_modes: [], username_required: true, device_flow: false }] }
+        : { data: path === '/api/v1/storage-roots' ? [] : { browser_extension_connected: false } })
+    accountImportShown.mockReset()
+    mount(WizardServicesStep)
+
+    const hint = await screen.findByTestId('services-import-hint')
+    expect(hint.textContent).toContain(wizard.services.import_title)
+    await fireEvent.click(screen.getByRole('button', { name: wizard.services.import_accounts }))
+    expect(accountImportShown).toHaveBeenCalledTimes(1)
+    await fireEvent.click(screen.getByRole('button', { name: wizard.services.import_usenet }))
+    expect(await screen.findByTestId('usenet-import-open')).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: wizard.services.import_categories }))
+    expect(await screen.findByTestId('category-import-open')).toBeTruthy()
+  })
+
+  it('lets the hint be closed, and nothing else changes (RD-1590-03)', async () => {
+    get.mockImplementation(async (path: string) =>
+      path === '/api/v1/providers'
+        ? { data: [] }
+        : { data: path === '/api/v1/storage-roots' ? [] : { browser_extension_connected: false } })
+    const { emitted } = mount(WizardServicesStep)
+
+    await fireEvent.click(await screen.findByTestId('alert-close'))
+    await waitFor(() => expect(screen.queryByTestId('services-import-hint')).toBeNull())
+    expect(emitted()['choose-services']).toBeUndefined()
   })
 })

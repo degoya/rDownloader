@@ -24,6 +24,19 @@ impl Writer {
                 .await;
                 publish_config(reply, result, &self.events);
             }
+            ConfigCommand::SetCategoryDefaultPriority {
+                id,
+                priority,
+                reply,
+            } => {
+                let result = crate::category_priority_store::set_category_default_priority(
+                    &mut self.connection,
+                    id,
+                    priority,
+                )
+                .await;
+                publish_config(reply, result, &self.events);
+            }
             ConfigCommand::CreateStorageRoot { id, input, reply } => {
                 let result =
                     crate::config_store::create_storage_root(&mut self.connection, id, input).await;

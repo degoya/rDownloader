@@ -35,8 +35,18 @@ async fn set_state(scheduler: &SchedulerHandle, file: &DownloadFile, state: Pack
         .expect("package state");
 }
 
-/// Points the package at `destination` the way a category change does.
+/// Points the package at `destination` the way a category change does, and asks for the move
+/// as its endpoint does.
 async fn move_to(scheduler: &SchedulerHandle, file: &DownloadFile, destination: &Path) {
+    point_at(scheduler, file, destination).await;
+    scheduler
+        .relocate_package(file.package_id)
+        .await
+        .expect("relocate");
+}
+
+/// The first phase of a category change alone: the row names `destination`.
+async fn point_at(scheduler: &SchedulerHandle, file: &DownloadFile, destination: &Path) {
     scheduler
         .database
         .update_packages(
@@ -54,10 +64,6 @@ async fn move_to(scheduler: &SchedulerHandle, file: &DownloadFile, destination: 
         )
         .await
         .expect("category change");
-    scheduler
-        .relocate_package(file.package_id)
-        .await
-        .expect("relocate");
 }
 
 /// Asserts the move is still outstanding and nothing left the old folder.
@@ -299,4 +305,64 @@ async fn a_category_move_carries_only_the_packages_own_finished_files() {
         !new.join("file.bin").exists(),
         "the stranger's file was carried over"
     );
+}
+
+/// RD-1580-11: the category changes again while the package's move runs. The running move read
+/// its target before the change, so the data arrives in a folder the row no longer names; the
+/// move the change recorded has to happen all the same, from there.
+///
+/// Without chance: the running move is polled by hand, and not once between the moment its
+/// payload is seen in the first folder and the moment the change is written. The scheduler's
+/// own tasks are stopped first, since the end of a package asks for its move as well.
+#[tokio::test]
+async fn a_category_change_while_the_move_runs_is_carried_out_too() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let (scheduler, file, old) = paused_package(temporary.path()).await;
+    scheduler.shutdown.cancel();
+    tokio::task::yield_now().await;
+    complete(&scheduler, &file).await;
+    set_state(&scheduler, &file, PackageState::Completed).await;
+    tokio::fs::create_dir_all(&old).await.expect("old folder");
+    tokio::fs::write(old.join(&file.file_name), b"payload")
+        .await
+        .expect("payload");
+    let first = temporary.path().join("films").join("Example Package");
+    let second = temporary.path().join("series").join("Example Package");
+
+    point_at(&scheduler, &file, &first).await;
+    let mut running = std::pin::pin!(scheduler.relocate_package(file.package_id));
+    let arrived = first.join(&file.file_name);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !arrived.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the first move never carried the payload over"
+        );
+        tokio::select! {
+            biased;
+            ended = &mut running => panic!("the first move ended without its payload: {ended:?}"),
+            () = tokio::task::yield_now() => {}
+        }
+    }
+    point_at(&scheduler, &file, &second).await;
+    running.await.expect("the first move");
+    // What the change's endpoint does next; the move it asks for may be done already.
+    scheduler
+        .relocate_package(file.package_id)
+        .await
+        .expect("the second move");
+
+    assert_eq!(
+        tokio::fs::read(second.join(&file.file_name))
+            .await
+            .expect("the payload in the folder the row names"),
+        b"payload"
+    );
+    assert!(!arrived.exists(), "a copy stayed in the first folder");
+    let outstanding = scheduler
+        .database
+        .package_previous_destination(file.package_id)
+        .await
+        .expect("previous destination");
+    assert_eq!(outstanding, None, "a move is still recorded");
 }

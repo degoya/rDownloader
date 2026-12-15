@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.57.0"
+    "version": "1.58.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -105,6 +105,174 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:secrets"
+            ]
+          },
+          {
+            "session": [
+              "api:secrets"
+            ]
+          }
+        ],
+        "x-required-scope": "api:secrets"
+      }
+    },
+    "/api/v1/accounts/import": {
+      "post": {
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Take over the chosen accounts from another program's account file.",
+        "description": "The same file as for the preview, with the entries to create. Each account is created as from\nthe accounts form and, if asked, checked; the answer names each entry's outcome.",
+        "operationId": "import_accounts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountImportRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is refused as in the preview, or the selection names an entry the file does not hold (`account_import.entry_unknown`); nothing was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "As in the preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:secrets"
+            ]
+          },
+          {
+            "session": [
+              "api:secrets"
+            ]
+          }
+        ],
+        "x-required-scope": "api:secrets"
+      }
+    },
+    "/api/v1/accounts/import/preview": {
+      "post": {
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Preview the accounts in another program's account file.",
+        "description": "The upload is the account file, a backup of the program's folder, or the file picked from the\nfolder. The answer lists each account with its status and never a password; nothing is stored.",
+        "operationId": "preview_account_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountImportPreviewRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is cut off, cannot be decrypted, is not JSON or not a list of accounts (`account_import.*`), or a backup without a readable account file (`import.*`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "The account file exceeds 4 MiB or the backup 64 MiB (48 MiB as base64 JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -9591,6 +9759,100 @@
         "x-required-scope": "api:config"
       }
     },
+    "/api/v1/categories/{id}/default-priority": {
+      "put": {
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Set or remove a category's default priority.",
+        "description": "A new package of the category that brings no priority of its own (`normal`) gets it; packages\nalready in the queue keep theirs. `null` removes it.",
+        "operationId": "set_category_default_priority",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The category",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CategoryId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryDefaultPriorityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDefaultPriorityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:config"
+            ]
+          },
+          {
+            "session": [
+              "api:config"
+            ]
+          }
+        ],
+        "x-required-scope": "api:config"
+      }
+    },
     "/api/v1/categories/{id}/download-window": {
       "put": {
         "tags": [
@@ -9896,6 +10158,174 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:config"
+            ]
+          },
+          {
+            "session": [
+              "api:config"
+            ]
+          }
+        ],
+        "x-required-scope": "api:config"
+      }
+    },
+    "/api/v1/category-import": {
+      "post": {
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Take over the chosen categories from a SABnzbd or NZBGet configuration.",
+        "description": "The same file as for the preview, with a choice per category: create it, or merge it into the\nexisting one, optionally on another root and folder. The answer lists what was created, merged\nand refused.",
+        "operationId": "import_categories",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFileUpload"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryImportOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "As the preview, or `choices` missing or not `{\"categories\": [...]}`: `import.choices_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "`import.too_large`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:config"
+            ]
+          },
+          {
+            "session": [
+              "api:config"
+            ]
+          }
+        ],
+        "x-required-scope": "api:config"
+      }
+    },
+    "/api/v1/category-import/preview": {
+      "post": {
+        "tags": [
+          "configuration"
+        ],
+        "summary": "Preview the categories in a SABnzbd or NZBGet configuration.",
+        "description": "The upload is `sabnzbd.ini`, a SABnzbd backup or `nzbget.conf`. Each category comes with its\nfolder placed on a storage root (or a suggestion), post-processing, priority and status;\nnothing is stored, and the servers' passwords in the same file are never read.",
+        "operationId": "preview_category_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFileUpload"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is no SABnzbd or NZBGet configuration, not UTF-8, or a damaged or hostile archive (`import.*`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "The file is over 1 MiB (text) or 16 MiB (archive): `import.too_large`",
             "content": {
               "application/json": {
                 "schema": {
@@ -36058,6 +36488,174 @@
         "x-required-scope": "api:read"
       }
     },
+    "/api/v1/usenet/server-import": {
+      "post": {
+        "tags": [
+          "usenet"
+        ],
+        "summary": "Take over the chosen Usenet servers from a SABnzbd or NZBGet configuration.",
+        "description": "The same file as for the preview, with the servers to create; passwords go straight into the\nsecret store. The answer lists what was created and what was refused, and why.",
+        "operationId": "import_usenet_servers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFileUpload"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsenetImportOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "As the preview, or `choices` missing or not `{\"keys\": [...]}`: `import.choices_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "`import.too_large`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:secrets"
+            ]
+          },
+          {
+            "session": [
+              "api:secrets"
+            ]
+          }
+        ],
+        "x-required-scope": "api:secrets"
+      }
+    },
+    "/api/v1/usenet/server-import/preview": {
+      "post": {
+        "tags": [
+          "usenet"
+        ],
+        "summary": "Preview the Usenet servers in a SABnzbd or NZBGet configuration.",
+        "description": "The upload is `sabnzbd.ini`, a SABnzbd backup or `nzbget.conf`. The answer lists each server\nwith its status and whether a password is present, never the password; nothing is stored.",
+        "operationId": "preview_usenet_server_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportFileUpload"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsenetImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is no SABnzbd or NZBGet configuration, not UTF-8, or a damaged or hostile archive (`import.*`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "description": "The file is over 1 MiB (text) or 16 MiB (archive): `import.too_large`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:secrets"
+            ]
+          },
+          {
+            "session": [
+              "api:secrets"
+            ]
+          }
+        ],
+        "x-required-scope": "api:secrets"
+      }
+    },
     "/api/v1/usenet/servers": {
       "get": {
         "tags": [
@@ -36752,6 +37350,231 @@
       "AccountId": {
         "type": "string",
         "format": "uuid"
+      },
+      "AccountImportEntry": {
+        "type": "object",
+        "description": "One account of the file, without its password.",
+        "required": [
+          "entry",
+          "host",
+          "username",
+          "enabled",
+          "status",
+          "selected"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the account was switched on in the file."
+          },
+          "entry": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The account's number in the file; the import names it.",
+            "minimum": 0
+          },
+          "host": {
+            "type": "string",
+            "description": "The host name the file files it under."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's slug, when one was found."
+          },
+          "provider_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's display name here, when one is installed."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "Ticked at first: importable and switched on."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountImportStatus",
+            "description": "Whether it can be taken over, and if not, why."
+          },
+          "username": {
+            "type": "string",
+            "description": "The account's user name as the file holds it; may be empty."
+          }
+        }
+      },
+      "AccountImportOutcome": {
+        "type": "string",
+        "description": "What became of one entry of the selection.",
+        "enum": [
+          "created",
+          "skipped",
+          "failed"
+        ]
+      },
+      "AccountImportPreview": {
+        "type": "object",
+        "description": "The preview: every account of the file. Never a password, a key or a cookie.",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountImportEntry"
+            },
+            "description": "Every account of the file, in file order."
+          }
+        }
+      },
+      "AccountImportPreviewRequest": {
+        "type": "object",
+        "description": "The account file as a JSON body, for a tool or a script: the preview's request.\n\nNo `Debug`: the content is the encrypted file with every password in it.",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The account file (`.ejs`) or a backup holding it (`.jd2backup`, a ZIP), base64 with the\nstandard alphabet. At most 48 MiB once decoded.",
+            "writeOnly": true
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's name; a `.jd2backup` or `.zip` name is read as a backup."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountImportRequest": {
+        "type": "object",
+        "description": "The second step: the same file again, and the entries to take over.\n\nNothing decrypted is kept between the preview and this request (owner, 2026-12-15), so the\nfile comes again and the passwords never travel back from the client.",
+        "required": [
+          "content",
+          "entries"
+        ],
+        "properties": {
+          "check": {
+            "type": "boolean",
+            "description": "Check every account created, as `POST /api/v1/accounts/{id}/test` does."
+          },
+          "content": {
+            "type": "string",
+            "description": "As in the preview.",
+            "writeOnly": true
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The preview's `entry` numbers to take over."
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The uploaded file's name, to tell an account file from a backup."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccountImportResponse": {
+        "type": "object",
+        "description": "The import's answer, one row per entry of the selection, in its order.",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountImportResult"
+            },
+            "description": "One result per entry asked for, in the order asked."
+          }
+        }
+      },
+      "AccountImportResult": {
+        "type": "object",
+        "description": "One entry of the selection, after the import.",
+        "required": [
+          "entry",
+          "outcome",
+          "status"
+        ],
+        "properties": {
+          "account_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountId",
+                "description": "The account created here, when `outcome` is `created`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccountTestResponse",
+                "description": "The check's answer, when one was asked for and it answered."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check's refusal code, when it did not."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why creating it failed."
+          },
+          "entry": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The entry's number in the preview.",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/AccountImportOutcome",
+            "description": "Created, skipped or failed."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountImportStatus",
+            "description": "The entry's status as in the preview."
+          }
+        }
+      },
+      "AccountImportStatus": {
+        "type": "string",
+        "description": "What the import can do with one account of the file.",
+        "enum": [
+          "importable",
+          "duplicate",
+          "no_provider",
+          "needs_sign_in",
+          "no_account_needed"
+        ]
       },
       "AccountLabelPart": {
         "type": "object",
@@ -39951,6 +40774,17 @@
           "color": {
             "type": "string"
           },
+          "default_priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "Absent in a bundle written before RD-1590-04: no default priority."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "delete_par2": {
             "type": [
               "boolean",
@@ -42316,6 +43150,17 @@
           "color": {
             "type": "string"
           },
+          "default_priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "The priority a new package of this category gets when it brings none of its own\n(RD-1590-04); `None` leaves it at `normal`. Set on its own route only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "delete_par2": {
             "type": [
               "boolean",
@@ -42489,6 +43334,49 @@
           }
         }
       },
+      "CategoryDefaultPriorityRequest": {
+        "type": "object",
+        "description": "Sets or removes a category's default priority.",
+        "properties": {
+          "default_priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "`low`, `normal` or `high`; `null` removes it, and the category's new packages stay at\n`normal`. A package that states a priority of its own keeps it."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "additionalProperties": false
+      },
+      "CategoryDefaultPriorityResponse": {
+        "type": "object",
+        "description": "A category's default priority as stored.",
+        "required": [
+          "category_id"
+        ],
+        "properties": {
+          "category_id": {
+            "$ref": "#/components/schemas/CategoryId",
+            "description": "The category."
+          },
+          "default_priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "The default priority now stored; `null` for none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "CategoryDownloadWindowResponse": {
         "type": "object",
         "description": "A category's download window as stored.",
@@ -42515,6 +43403,318 @@
       "CategoryId": {
         "type": "string",
         "format": "uuid"
+      },
+      "CategoryImportAction": {
+        "type": "string",
+        "description": "What to do with one chosen category.",
+        "enum": [
+          "create",
+          "merge"
+        ]
+      },
+      "CategoryImportCandidate": {
+        "type": "object",
+        "description": "One category of the file as it would be created here.",
+        "required": [
+          "key",
+          "name",
+          "relative_path",
+          "on_storage_root",
+          "status",
+          "hints",
+          "ignored",
+          "selected"
+        ],
+        "properties": {
+          "default_priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "The priority taken from the file; `null` when it sets none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "existing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CategoryImportExisting",
+                "description": "The category here with the same name, when there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Stable codes under `category_import.`."
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The file's settings that have nothing to map onto here, by their names in the file."
+          },
+          "key": {
+            "type": "string",
+            "description": "Names the category in the takeover's choices: SABnzbd's section name, NZBGet's\n`CategoryN`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it gets here."
+          },
+          "on_storage_root": {
+            "type": "boolean",
+            "description": "Whether `source_folder` lies on a storage root here; otherwise the folder is a\nsuggestion the person may change."
+          },
+          "postprocess_level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PostprocessLevel",
+                "description": "The post-processing taken from the file; `null` when it sets none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is refused, a stable code."
+          },
+          "relative_path": {
+            "type": "string",
+            "description": "Relative to `storage_root_id`; for a folder on no root, the category's name."
+          },
+          "script": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The script the category runs there: named only, never taken over."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "Whether the interface ticks it at first: `ready` and `outside`; a conflict is skipped."
+          },
+          "source_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder as the file has it, worked out to an absolute path; `null` when it could not be."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CategoryImportStatus",
+            "description": "What the takeover would do with it."
+          },
+          "storage_root_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageRootId",
+                "description": "Where it lands here: the root the folder lies on, or the suggestion (the default root)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CategoryImportChoice": {
+        "type": "object",
+        "description": "One chosen category, by the `key` the preview answered.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CategoryImportAction",
+            "description": "Create a new category, or merge into the existing one of the same name."
+          },
+          "key": {
+            "type": "string",
+            "description": "The candidate's `key` from the preview."
+          },
+          "relative_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder under the root, to override the suggestion."
+          },
+          "storage_root_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StorageRootId",
+                "description": "Another storage root than the preview's; with `relative_path`, the person's own folder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CategoryImportChoices": {
+        "type": "object",
+        "description": "The takeover's choices, sent as JSON text in the `choices` field beside the file (or as the\nJSON body's `choices`).",
+        "required": [
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryImportChoice"
+            },
+            "description": "The categories to take over; any not named is left out."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CategoryImportExisting": {
+        "type": "object",
+        "description": "The category here an imported one meets: of the same name, or the default for `*`.",
+        "required": [
+          "id",
+          "name",
+          "storage_root_id",
+          "relative_path"
+        ],
+        "properties": {
+          "default_priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "Its default priority."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/CategoryId",
+            "description": "The existing category."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "postprocess_level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PostprocessLevel",
+                "description": "Its post-processing."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relative_path": {
+            "type": "string",
+            "description": "Its folder under the root."
+          },
+          "storage_root_id": {
+            "$ref": "#/components/schemas/StorageRootId",
+            "description": "Its storage root."
+          }
+        }
+      },
+      "CategoryImportOutcome": {
+        "type": "object",
+        "description": "What the takeover did.",
+        "required": [
+          "created",
+          "merged",
+          "refused"
+        ],
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "description": "The categories created."
+          },
+          "merged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            },
+            "description": "The existing categories the file was merged into."
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryImportRefusal"
+            },
+            "description": "The choices refused, with why."
+          }
+        }
+      },
+      "CategoryImportPreview": {
+        "type": "object",
+        "description": "What the preview answers.",
+        "required": [
+          "format",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryImportCandidate"
+            },
+            "description": "Every category of the file, in file order."
+          },
+          "format": {
+            "$ref": "#/components/schemas/ForeignFormat",
+            "description": "Which program's configuration the file is."
+          }
+        }
+      },
+      "CategoryImportRefusal": {
+        "type": "object",
+        "description": "One chosen category that was not taken over.",
+        "required": [
+          "key",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Why, a stable code."
+          },
+          "key": {
+            "type": "string",
+            "description": "The candidate's `key`."
+          }
+        }
+      },
+      "CategoryImportStatus": {
+        "type": "string",
+        "description": "What the takeover would do with one category.",
+        "enum": [
+          "ready",
+          "outside",
+          "conflict",
+          "default_suggestion",
+          "refused"
+        ]
       },
       "CategoryMapping": {
         "type": "object",
@@ -46930,6 +48130,14 @@
           "asset_not_wanted"
         ]
       },
+      "ForeignFormat": {
+        "type": "string",
+        "description": "The program a configuration file comes from.",
+        "enum": [
+          "sabnzbd",
+          "nzbget"
+        ]
+      },
       "GameModeAction": {
         "type": "string",
         "description": "What the agent does while a trigger holds.",
@@ -47325,6 +48533,35 @@
             "minimum": 0
           }
         }
+      },
+      "ImportFileUpload": {
+        "type": "object",
+        "description": "The file of an import as a JSON body: what the multipart form carries, by the same names.",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "choices": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The takeover's choices, a JSON document of the route's own shape; the preview reads none."
+          },
+          "content": {
+            "type": "string",
+            "description": "The file's bytes, base64 with the standard alphabet. Padding is optional and line breaks\nare ignored. At most 16 MiB once decoded.",
+            "writeOnly": true
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's name, as a browser upload carries it."
+          }
+        },
+        "additionalProperties": false
       },
       "ImportMode": {
         "type": "string",
@@ -64863,6 +66100,214 @@
             "type": "string"
           }
         }
+      },
+      "UsenetImportCandidate": {
+        "type": "object",
+        "description": "One server of the file as it would be created here. Never carries its password.",
+        "required": [
+          "key",
+          "name",
+          "host",
+          "port",
+          "tls",
+          "has_password",
+          "max_connections",
+          "priority",
+          "enabled",
+          "status",
+          "hints",
+          "ignored",
+          "selected"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether it is taken over switched on."
+          },
+          "existing_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UsenetServerId",
+                "description": "The server here it matches, when `status` is `exists`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "Whether the file holds a password for it. The password itself is never answered."
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What changes on the way, stable codes under `usenet_import.`."
+          },
+          "host": {
+            "type": "string",
+            "description": "The server's host name."
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The file's settings that have nothing to map onto here, by their names in the file."
+          },
+          "key": {
+            "type": "string",
+            "description": "Names the server in the takeover's `keys`: SABnzbd's section name, NZBGet's `ServerN`."
+          },
+          "max_connections": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Connections, capped at what a server takes here.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The name it gets here; numbered when the file's name is taken."
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The server's port.",
+            "minimum": 0
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The file's order, compacted to 0, 1, 2 …; lower goes first, as there."
+          },
+          "quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The quota taken over with the action `pause` and no reset day.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the server is refused, a stable code."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "Whether the interface ticks it at first: switched on and ready."
+          },
+          "status": {
+            "$ref": "#/components/schemas/UsenetImportStatus",
+            "description": "What the takeover would do with it."
+          },
+          "tls": {
+            "type": "boolean",
+            "description": "Whether it connects with TLS."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user name, when the file has one."
+          }
+        }
+      },
+      "UsenetImportChoices": {
+        "type": "object",
+        "description": "The takeover's choices, sent as JSON text in the `choices` field beside the file.",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The `key`s of the servers to create, as the preview answered them."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UsenetImportOutcome": {
+        "type": "object",
+        "description": "What the takeover did.",
+        "required": [
+          "created",
+          "refused"
+        ],
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsenetServer"
+            },
+            "description": "The servers created."
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsenetImportRefusal"
+            },
+            "description": "The servers refused, with why."
+          }
+        }
+      },
+      "UsenetImportPreview": {
+        "type": "object",
+        "description": "What the preview answers.",
+        "required": [
+          "format",
+          "servers"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/ForeignFormat",
+            "description": "Which program's configuration the file is."
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsenetImportCandidate"
+            },
+            "description": "Every server of the file, in file order."
+          }
+        }
+      },
+      "UsenetImportRefusal": {
+        "type": "object",
+        "description": "One chosen server that was not created, or created without its quota.",
+        "required": [
+          "key",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Why, a stable code."
+          },
+          "key": {
+            "type": "string",
+            "description": "The candidate's `key`."
+          }
+        }
+      },
+      "UsenetImportStatus": {
+        "type": "string",
+        "description": "What the takeover would do with one server.",
+        "enum": [
+          "ready",
+          "exists",
+          "incomplete",
+          "refused"
+        ]
       },
       "UsenetQuota": {
         "type": "object",

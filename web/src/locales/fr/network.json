@@ -89,5 +89,36 @@
   "proxy": {
     "direct": "Connexion directe",
     "direct_short": "Direct"
+  },
+  "account_import": {
+    "open": "Importer des comptes…",
+    "title": "Importer des comptes depuis JDownloader",
+    "description": "Choisissez le fichier de comptes de JDownloader 2, une sauvegarde (.jd2backup) ou le dossier de JDownloader.",
+    "pick_file": "Choisir un fichier",
+    "pick_folder": "Choisir un dossier",
+    "folder_without_file": "Ce dossier ne contient aucun fichier de comptes (dans son dossier cfg).",
+    "privacy": "Le fichier est seulement lu ; rien ne change dans JDownloader. L’aperçu n’affiche aucun mot de passe, et rDownloader n’en garde rien tant que vous n’importez pas les comptes.",
+    "empty": "Le fichier ne contient aucun compte.",
+    "found": "{count} compte trouvé, {importable} à importer | {count} comptes trouvés, {importable} à importer",
+    "choose": "Importer {who}",
+    "no_user": "sans utilisateur",
+    "was_disabled": "désactivé là-bas",
+    "check": "Vérifier les comptes juste après leur import",
+    "summary": "Importés : {created}, ignorés : {skipped}, en échec : {failed}",
+    "take_over": "Importer {count} compte | Importer {count} comptes",
+    "close": "Fermer",
+    "result_created": "{who} : importé",
+    "result_checked": "{who} : importé et vérifié",
+    "result_check_invalid": "{who} : importé, mais la connexion n’est pas valide",
+    "result_check_failed": "{who} : importé, la vérification a échoué : {reason}",
+    "result_skipped": "{who} : ignoré ({status})",
+    "result_failed": "{who} : non importé : {reason}",
+    "status": {
+      "importable": "importable",
+      "duplicate": "déjà présent",
+      "no_provider": "aucun fournisseur correspondant",
+      "needs_sign_in": "nouvelle connexion nécessaire",
+      "no_account_needed": "aucun compte nécessaire"
+    }
   }
 }

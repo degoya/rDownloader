@@ -13,6 +13,7 @@
 #   scripts/release-channels.sh winget           # komac's pull request to microsoft/winget-pkgs
 #   scripts/release-channels.sh aur              # rdownloader-bin to the AUR
 #   scripts/release-channels.sh stores-gate      # output submit: true|false
+#   scripts/release-channels.sh extension-state <commit>   # what stores-gate compares
 #   scripts/release-channels.sh image-tags       # outputs name and tags of the image
 #
 # Every command reads REF_NAME (the tag); `gate` the four channels' secrets and AUR_ENABLED,
@@ -134,15 +135,50 @@ aur() {
     echo "aur: rdownloader-bin ${REF_NAME#v}"
 }
 
+# The plain vX.Y.Z tag before $1, nothing for the first one.
+before() {
+    git ls-remote --tags --refs origin 'refs/tags/v*' \
+        | sed 's#.*refs/tags/##' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } \
+        | sort -V | { grep -B 1 -x -F -- "$1" || true; } | sed '$d'
+}
+
+# What the extension of commit $1 is made of: every file below extension/ by its content, the
+# LICENSE of the root, which extension/build.mjs copies into both packages and is the one file
+# of a package from outside extension/, and the manifest without its version line — the one
+# thing every release changes in it.
+extension_state() {
+    git ls-tree -r "$1" -- extension LICENSE | grep -v -P '\textension/manifest\.base\.json$'
+    git show "$1:extension/manifest.base.json" | grep -v -E '^ *"version": *"[^"]*",?$'
+}
+
+# The stores get the newest plain tag, and only an extension that differs from the one of the
+# release before (RD-1580-05, the owner's decision of 2026-12-12): 1.57.0 submitted the package
+# of 1.56.0 under a new number to three reviews. The checkout holds the tag's commit alone, so
+# the release before is fetched; when that cannot be done or compared, the stores get the
+# release — an unneeded review costs less than a store left behind.
 stores_gate() {
-    local newest
+    local newest previous
     newest="$(newest)"
     if [[ "${REF_NAME}" != "${newest}" ]]; then
         echo "::notice::${REF_NAME} is not the newest release tag (${newest:-none}); the stores keep their version"
         echo "submit=false" >> "${GITHUB_OUTPUT}"
-    else
-        echo "submit=true" >> "${GITHUB_OUTPUT}"
+        return 0
     fi
+    previous="$(before "${REF_NAME}")"
+    if [[ -z "${previous}" ]]; then
+        echo "${REF_NAME} is the first release; the stores get it"
+    elif ! git fetch --quiet --no-tags --depth=1 origin "refs/tags/${previous}:refs/tags/${previous}" 2> /dev/null \
+        || ! extension_state "refs/tags/${previous}" > /dev/null 2>&1; then
+        echo "::warning::the extension of ${previous} could not be read; the stores get ${REF_NAME} unseen"
+    elif [[ "$(extension_state HEAD)" == "$(extension_state "refs/tags/${previous}")" ]]; then
+        echo "::notice::the extension of ${REF_NAME} is the one of ${previous} but for its version; nothing is submitted, the stores keep their version"
+        echo "submit=false" >> "${GITHUB_OUTPUT}"
+        return 0
+    else
+        echo "the extension changed since ${previous}:"
+        diff <(extension_state "refs/tags/${previous}") <(extension_state HEAD) | grep '^[<>]' | cut -c1-160 | head -n 20 || true
+    fi
+    echo "submit=true" >> "${GITHUB_OUTPUT}"
 }
 
 # `:latest` only from the newest release tag, so a re-run of an old one cannot move it back.
@@ -168,6 +204,7 @@ case "${1:-}" in
     winget) winget ;;
     aur) aur ;;
     stores-gate) stores_gate ;;
+    extension-state) extension_state "${2:?a commit}" ;;
     image-tags) image_tags ;;
-    *) echo "usage: scripts/release-channels.sh newest|gate|push|winget|aur|stores-gate|image-tags" >&2; exit 2 ;;
+    *) echo "usage: scripts/release-channels.sh newest|gate|push|winget|aur|stores-gate|extension-state <commit>|image-tags" >&2; exit 2 ;;
 esac

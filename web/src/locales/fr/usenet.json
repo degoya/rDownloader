@@ -122,5 +122,31 @@
   "tabs": {
     "servers": "Serveurs",
     "indexers": "Indexeurs"
+  },
+  "import": {
+    "open": "Importer des serveurs…",
+    "title": "Reprendre les serveurs de SABnzbd ou NZBGet",
+    "description": "Choisissez votre sabnzbd.ini, une sauvegarde SABnzbd (.zip) ou votre nzbget.conf. Le fichier est seulement lu ; l’aperçu n’affiche jamais de mot de passe.",
+    "pick": "Choisir un fichier",
+    "found": "Aucun serveur trouvé | {count} serveur trouvé | {count} serveurs trouvés",
+    "from": "Depuis {file}",
+    "status": {
+      "ready": "Prêt",
+      "exists": "Déjà présent",
+      "incomplete": "Incomplet, sans hôte",
+      "refused": "Refusé"
+    },
+    "with_password": "avec mot de passe",
+    "rank": "Rang {rank}",
+    "quota": "Quota {size}, ensuite le serveur se met en pause",
+    "ignored": "Non repris : {fields}",
+    "select": "Reprendre {name}",
+    "test_after": "Tester ensuite les nouveaux serveurs",
+    "confirm": "Reprendre la sélection",
+    "done": "Aucun serveur repris | {count} serveur repris | {count} serveurs repris",
+    "test_ok": "La connexion fonctionne",
+    "testing": "Test en cours…",
+    "not_created": "{name} : {reason}",
+    "close": "Fermer"
   }
 }

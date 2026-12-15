@@ -141,6 +141,7 @@ row for a point that does not exist.
 | `scheduler.before_mirror_promoted` | rd-scheduler | a mirror group whose active member has failed before its successor was promoted is given its next mirror by the start that follows, never left waiting for a link that is not coming |
 | `scheduler.before_move_source_removed` | rd-scheduler | a move stopped between its verified copy and the removal of the original ends on the next pass with exactly one copy, at the new place, never a second one beside it |
 | `scheduler.before_package_move` | rd-scheduler | a package whose row already points at the new folder still finds its data and finishes the move |
+| `scheduler.before_package_move_settled` | rd-scheduler | a package move stopped after its data arrived and before its record was settled keeps the record; the next pass finds the data in the new folder, moves nothing a second time and clears the record |
 | `scheduler.before_package_reset_rows` | rd-scheduler | a package reset stopped after the package's data was deleted and before its rows were written back keeps every row as it was, knowing less data than it says, and leaves no data that no row knows; the package still reads as failed, the same reset asked again after the next start deletes nothing it should keep and puts every file back to queued |
 | `scheduler.before_promote` | rd-scheduler | a payload already in its final place is adopted by the next pass, never fetched a second time |
 | `subscription.after_items_archived` | rd-api-core | release files a poll archived before handing them to the LinkGrabber stay pending in the archive after a restart: the next poll neither hands them over a second time nor loses them, and the review list still offers them |
@@ -356,6 +357,13 @@ the old one is gone — rather than the byte-level four, which have no meaning f
 A second case, in `rd-api-core`, stops the automations' `set_category` at the same point
 (RD-1290-01): that action wrote the row and never moved anything, and now shares the queue's
 second phase, so the next pass carries the package over just the same.
+
+`scheduler.before_package_move_settled` is the other end of that protocol (RD-1580-11). A move
+ends by settling its record, and the record is cleared only while the row still names the
+folder the data was carried to: a category changed while the move ran is a second move, and
+its record then names the folder the data is in now. The case stops between the arrival of the
+data and that write, and asserts that the record survives, that the next pass moves nothing a
+second time and that it clears the record.
 
 `scheduler.before_move_source_removed` is the second half of the same move, one file at a
 time (RD-150-02). Across devices a file is copied under a temporary name, both sides are

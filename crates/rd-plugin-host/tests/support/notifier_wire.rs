@@ -160,13 +160,17 @@ pub async fn wire_playing(recorded: Vec<(&'static str, Recorded)>) -> Wire {
     let server_cert = server_params
         .signed_by(&server_key, &issuer)
         .expect("server cert");
-    let mut config = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![CertificateDer::from(server_cert.der().to_vec())],
-            PrivateKeyDer::try_from(server_key.serialize_der()).expect("server key der"),
-        )
-        .expect("server config");
+    let mut config = rustls::ServerConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("TLS protocol versions")
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![CertificateDer::from(server_cert.der().to_vec())],
+        PrivateKeyDer::try_from(server_key.serialize_der()).expect("server key der"),
+    )
+    .expect("server config");
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
 

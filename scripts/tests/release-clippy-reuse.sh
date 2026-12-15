@@ -136,7 +136,7 @@ sed -i 's/^version = "1\.0\.0"/version = "1.0.1"/' Cargo.toml Cargo.lock
 rm -f "$CARGO_LOG"
 run_status step_clippy
 expect "then step_clippy lints the workspace" \
-    "clippy --workspace --all-targets --all-features -j 2 -- -D warnings" "$(cargo_calls)"
+    "clippy --workspace --all-targets --all-features -j 4 -- -D warnings" "$(cargo_calls)"
 reset
 
 # --- what the --full lint plans -----------------------------------------------------------------

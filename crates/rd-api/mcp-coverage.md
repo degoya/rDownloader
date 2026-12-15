@@ -14,7 +14,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 
 <!-- BEGIN generated: scripts/mcp-coverage.sh -->
 
-**120 capabilities, 91 covered by a tool, 29 deliberately out (16 of them on the owner's line of 2026-09-23).** 526 REST operations, 271 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
+**126 capabilities, 95 covered by a tool, 31 deliberately out (16 of them on the owner's line of 2026-09-23).** 533 REST operations, 276 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
 
 ### Covered
 
@@ -33,9 +33,13 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | Watched folders | Settings > Intake | 5 | `create_hotfolder`, `delete_hotfolder`, `list_hotfolders`, `update_hotfolder` |
 | Provider accounts | Settings > Accounts | 5 | `create_account`, `delete_account`, `list_configuration`, `update_account` |
 | Order of the accounts (which multihoster gets a hoster's links first) | Settings > Accounts | 1 | `set_account_order` |
+| Previewing the accounts of another program's account file | Settings > Accounts > Import accounts | 1 | `preview_account_import` |
 | The provider table | Settings > Accounts | 1 | `list_configuration` |
 | Proxy profiles | Settings > Network | 5 | `create_proxy_profile`, `delete_proxy_profile`, `list_configuration`, `update_proxy_profile` |
 | Usenet servers | Settings > Usenet | 5 | `create_usenet_server`, `delete_usenet_server`, `list_usenet_servers`, `update_usenet_server` |
+| Preview of Usenet servers to import from SABnzbd or NZBGet | Settings > Usenet > Import servers | 1 | `preview_usenet_server_import` |
+| Categories taken over from SABnzbd or NZBGet | Settings > Routing > Categories > Import categories | 2 | `import_categories`, `preview_category_import` |
+| A category's default priority | Settings > Routing > category editor | 1 | `set_category_default_priority` |
 | Notification targets and rules | Settings > Notifications | 11 | `create_notification_rule`, `create_notification_target`, `delete_notification_rule`, `delete_notification_target`, `list_notification_placeholders`, `list_notification_rules`, `list_notification_targets`, `update_notification_rule`, `update_notification_target` |
 | Browsers that receive push messages | Settings > Interface | 2 | `delete_web_push_subscription`, `list_web_push_subscriptions` |
 | Subscriptions | Subscriptions | 5 | `create_subscription`, `delete_subscription`, `list_subscriptions`, `update_subscription` |
@@ -116,6 +120,8 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 
 | Capability | Surface | REST ops | Why not |
 | --- | --- | --: | --- |
+| Taking over the accounts of another program's account file | Settings > Accounts > Import accounts | 1 | Owner's decision, 2026-12-15 (RD-1590-01): the preview only. The take-over runs in the interface alone, so the file with the passwords never passes through a model; the preview answers without any of them. |
+| Importing Usenet servers from SABnzbd or NZBGet | Settings > Usenet > Import servers | 1 | Owner's decision, 2026-12-15 (RD-1590-02): preview only. The file carries the servers' passwords; the takeover happens in the interface, so such a file never has to go through a model to be used. |
 | Turning push on in this browser | Settings > Interface | 2 | A push subscription is made by a browser's own push service for that very browser; an agent has no browser to subscribe. list_web_push_subscriptions and delete_web_push_subscription manage the ones there are. |
 | Deleting a remote job at the provider | Remote jobs | 1 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |
 | Signing in, sessions, second factor and API tokens | Login, Settings > Security | 36 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |

@@ -4,7 +4,8 @@
 # five groups, the rd-api integration binaries named from crates/rd-api/tests/*/main.rs, each
 # group's executables deleted once it ran and libraries kept, every group run to its end and the
 # script failing at the end; on Windows one `--workspace` group (RD-1120-07); `--no-run` without
-# `--no-fail-fast`, which nextest refuses beside it.
+# `--no-fail-fast`, which nextest refuses beside it. On a Dependabot pull request, and only there,
+# without the two licence list tests of rd-api (RD-1580-12).
 #
 # Pure bash. check.sh runs it when scripts/ change, and under --full.
 #
@@ -95,6 +96,32 @@ expect_status "Windows, red: fails" 1
 rm -f "$FAKE/fail"
 tests_on Windows --no-run
 expect "Windows --no-run builds the same one group" "nextest run -P ci --no-run --workspace" "$(cat "$FAKE/cargo.calls")"
+
+# --- Dependabot's pull requests: without the two licence list tests (RD-1580-12) -----------------
+LISTS="-E not (package(rd-api) & (test(=about::tests::every_locked_crate_is_listed_or_known_not_to_ship) | test(=about::tests::every_production_npm_package_is_listed)))"
+export GITHUB_HEAD_REF=dependabot/cargo/cargo-minor-0123456789
+tests_on Linux
+expect_status "a Dependabot pull request, green" 0
+expect "the list tests leave the group of rd-api's library" \
+    "nextest run -P ci --no-fail-fast -p rd-api --lib $LISTS" "$(grep -- '-p rd-api --lib' "$FAKE/cargo.calls")"
+expect "and no other group" "1" "$(grep -c 'every_locked_crate' "$FAKE/cargo.calls")"
+expect_true "and the log says so" '[[ "$output" == *"::notice::Dependabot branch"* ]]'
+tests_on Windows
+expect "on Windows they leave the one group" \
+    "nextest run -P ci --no-fail-fast --workspace $LISTS" "$(cat "$FAKE/cargo.calls")"
+# Not a branch that merely holds the word, not a push (no head ref), not another pull request.
+for ref in fix/dependabot/thing feature/x ""; do
+    export GITHUB_HEAD_REF="$ref"
+    tests_on Linux
+    expect_true "every test runs on '${ref:-a push}'" \
+        '! grep -q -- "-E not (package" "$FAKE/cargo.calls" && [[ "$output" != *"::notice::"* ]]'
+done
+unset GITHUB_HEAD_REF
+# The filter names tests by their exact names: a renamed test would run again unnoticed.
+for name in every_locked_crate_is_listed_or_known_not_to_ship every_production_npm_package_is_listed; do
+    expect_true "rd-api's about tests still hold $name" \
+        "grep -q 'fn ${name}()' '$ROOT/crates/rd-api/src/about.rs'"
+done
 
 tests_on Linux --bogus
 expect_status "an unknown argument is refused" 2

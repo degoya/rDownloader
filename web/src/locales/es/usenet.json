@@ -122,5 +122,31 @@
   "tabs": {
     "servers": "Servidores",
     "indexers": "Indexadores"
+  },
+  "import": {
+    "open": "Importar servidores…",
+    "title": "Adoptar servidores de SABnzbd o NZBGet",
+    "description": "Elige tu sabnzbd.ini, una copia de seguridad de SABnzbd (.zip) o tu nzbget.conf. El archivo solo se lee; la vista previa nunca muestra una contraseña.",
+    "pick": "Elegir archivo",
+    "found": "No se encontraron servidores | {count} servidor encontrado | {count} servidores encontrados",
+    "from": "De {file}",
+    "status": {
+      "ready": "Listo",
+      "exists": "Ya existe",
+      "incomplete": "Incompleto, sin host",
+      "refused": "Rechazado"
+    },
+    "with_password": "con contraseña",
+    "rank": "Rango {rank}",
+    "quota": "Cuota {size}, después el servidor se pausa",
+    "ignored": "No se adopta: {fields}",
+    "select": "Adoptar {name}",
+    "test_after": "Probar después los servidores nuevos",
+    "confirm": "Adoptar los seleccionados",
+    "done": "No se adoptó ningún servidor | {count} servidor adoptado | {count} servidores adoptados",
+    "test_ok": "La conexión funciona",
+    "testing": "Probando…",
+    "not_created": "{name}: {reason}",
+    "close": "Cerrar"
   }
 }
