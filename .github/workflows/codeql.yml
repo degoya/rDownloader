@@ -1,0 +1,76 @@
+name: CodeQL
+
+# Code scanning as an advanced setup (RD-1590-10), in place of GitHub's default setup, for one
+# reason: the default setup analyses the tests as well. Of the 187 alerts its first run raised on
+# main, 154 were in test code — fixture keys, loopback servers on http, passwords a test prints —
+# and the rest asked a question of the shipped code that it answers, see the review in the
+# development repository. `paths-ignore` below keeps test code out, so an alert left is one about
+# the program, the plugins or the scripts.
+#
+# What paths-ignore cannot reach: a `#[cfg(test)] mod tests { … }` written inside a source file of
+# the program. Its alerts are dismissed as "used in tests" by hand.
+#
+# Same languages and categories as the default setup (`/language:<language>`), so its open and
+# dismissed alerts carry over. The default setup has to be switched off before this workflow can
+# upload (Settings › Code security › CodeQL analysis › Switch to advanced).
+#
+# Each language runs without a build (`build-mode: none`): the Rust workspace is analysed from its
+# sources, which needs no toolchain, no cache and no web/dist.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          # Test code, by the names this repository gives it: the integration test crates and
+          # their fixtures, the `*_tests.rs` / `tests.rs` modules beside the sources (every one is
+          # included under `#[cfg(test)]`), the test crate rd-testkit, the web and extension tests
+          # and end-to-end runs, the measuring examples, the throwaway probe that prices a MEGA
+          # sign-in in the sandbox (never packaged) and the screenshot mocks.
+          config: |
+            paths-ignore:
+              - "**/tests/**"
+              - "**/test/**"
+              - "**/fixtures/**"
+              - "**/*_tests.rs"
+              - "**/*_fixtures.rs"
+              - "**/tests.rs"
+              - "**/*.test.ts"
+              - "**/*.test.mjs"
+              - "crates/rd-testkit/**"
+              - "crates/*/examples/**"
+              - "plugins/mega-login-probe/**"
+              - "scripts/screenshots/**"
+              - "web/e2e/**"
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
