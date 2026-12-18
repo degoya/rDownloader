@@ -185,7 +185,8 @@ async fn add_magnet(
             name: crate::torrent_intake::TorrentName::Derived(name),
             size: None,
             category_id,
-            priority: rd_core::DownloadPriority::Normal,
+            // qBittorrent names no package priority: the category decides (RD-1590-06).
+            priority: None,
             start_paused: paused,
         },
     )

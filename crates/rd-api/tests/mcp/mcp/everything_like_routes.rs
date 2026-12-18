@@ -70,7 +70,7 @@ async fn list_packages_answers_the_route_s_page() {
                 destination: directory.path().join(&name).to_string_lossy().into_owned(),
                 name,
                 category_id: None,
-                priority: rd_core::DownloadPriority::Normal,
+                priority: Some(rd_core::DownloadPriority::Normal),
                 postprocess_level: None,
                 script: None,
                 enrichment: Vec::new(),

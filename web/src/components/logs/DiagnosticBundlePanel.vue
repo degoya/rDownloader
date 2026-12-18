@@ -5,6 +5,11 @@
  * It sat under the log list until the tab: at the end of a long list nobody found it but by
  * searching the page. The state stays in `useLogsStore`; the bundle is offered only after its
  * preview was shown, and the preview's digest goes back with what was ticked.
+ *
+ * "Create bundle" is therefore drawn with the preview, under the contents it approves, and not
+ * before (RD-1590-13): beside "Preview contents" it was a disabled button that Nuxt UI dims so
+ * little that it read as active, and a click on it did nothing (`design.md`, a dead control
+ * reads as a broken feature).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,6 +36,21 @@ function noteText(note: BundleNote): string {
   return te(key) ? t(key, { ...note.params }) : note.text
 }
 
+/**
+ * What the server took out of a file right now, counted per removed field and per kind of value
+ * (RD-1590-15). These notes travel with the redaction rules but are drawn on a line of their own,
+ * so the rules read as rules and the counts as what they did to this file.
+ */
+const REMOVED_PREFIX = 'diagnostics.bundle.removed.'
+
+function rules(notes: BundleNote[]): BundleNote[] {
+  return notes.filter(note => !note.code.startsWith(REMOVED_PREFIX))
+}
+
+function removed(notes: BundleNote[]): BundleNote[] {
+  return notes.filter(note => note.code.startsWith(REMOVED_PREFIX))
+}
+
 function downloadHref(fileName: string): string {
   return `${BASE_PATH}/api/v1/diagnostics/bundles/${encodeURIComponent(fileName)}`
 }
@@ -55,15 +75,9 @@ const entryRange = useRangeSelection(
         variant="outline"
         icon="i-lucide-list-checks"
         :label="t('logs.bundle.preview')"
-        :loading="store.bundleBusy"
+        :loading="store.bundleBusy && store.preview === null"
+        :disabled="store.bundleBusy"
         @click="store.loadPreview()"
-      />
-      <UButton
-        icon="i-lucide-package"
-        :label="t('logs.bundle.create')"
-        :disabled="!store.canCreate"
-        :loading="store.bundleBusy && store.preview !== null"
-        @click="store.create()"
       />
     </div>
     <UAlert v-if="store.bundleError" class="mt-4" color="error" role="alert" :description="store.bundleError" />
@@ -72,7 +86,7 @@ const entryRange = useRangeSelection(
       <p class="text-xs text-muted">{{ t('logs.bundle.directory', { directory: store.preview.directory }) }}</p>
       <div>
         <h3 class="text-sm font-semibold text-highlighted">{{ t('logs.bundle.entries') }}</h3>
-        <p class="mb-2 text-xs text-muted">{{ t('logs.bundle.select_hint') }}</p>
+        <p id="bundle-select-hint" class="mb-2 text-xs text-muted">{{ t('logs.bundle.select_hint') }}</p>
         <ul class="divide-y divide-muted border border-muted" @click.capture="entryRange.noteModifier" @keydown.capture="entryRange.noteModifier">
           <li v-for="entry in store.preview.entries" :key="entry.id" class="px-3 py-2">
             <UCheckbox
@@ -83,8 +97,11 @@ const entryRange = useRangeSelection(
             <p class="mt-1 text-xs text-muted">
               {{ noteText(entry.description) }} · {{ t('logs.bundle.items', { count: entry.items }) }}
             </p>
-            <p v-if="entry.redactions.length" class="mt-1 text-xs text-muted">
-              <span class="font-medium">{{ t('common.text.label', { label: t('logs.bundle.redactions') }) }}</span> {{ entry.redactions.map(noteText).join('; ') }}
+            <p v-if="rules(entry.redactions).length" class="mt-1 text-xs text-muted">
+              <span class="font-medium">{{ t('common.text.label', { label: t('logs.bundle.redactions') }) }}</span> {{ rules(entry.redactions).map(noteText).join('; ') }}
+            </p>
+            <p v-if="removed(entry.redactions).length" class="mt-1 text-xs text-muted" :data-testid="`bundle-removed-${entry.id}`">
+              <span class="font-medium">{{ t('common.text.label', { label: t('logs.bundle.removed') }) }}</span> {{ removed(entry.redactions).map(noteText).join('; ') }}
             </p>
           </li>
         </ul>
@@ -95,6 +112,15 @@ const entryRange = useRangeSelection(
           <li v-for="line in store.preview.excluded" :key="line.code">{{ noteText(line) }}</li>
         </ul>
       </div>
+      <!-- Under what it approves: with nothing ticked it stays, disabled, and the hint above the list says why. -->
+      <UButton
+        icon="i-lucide-package"
+        :label="t('logs.bundle.create')"
+        :disabled="!store.canCreate"
+        :loading="store.bundleBusy"
+        aria-describedby="bundle-select-hint"
+        @click="store.create()"
+      />
     </div>
 
     <UAlert

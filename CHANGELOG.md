@@ -5,6 +5,120 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-18
+
+### Added
+
+- Windows: protection against planted DLLs (RD-1590-11, after rMail's RM-030-006). The service and
+  the capture agent call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` as the first
+  statement of `main` (`rd_win32::search_system32_only`, wrapped by
+  `rd_files::search_dlls_in_system32_only`; the service builds its runtime after it) and link with
+  `/DEPENDENTLOADFLAG:0x800`; `package-windows.sh` reads the flag and the import tables back
+  (`scripts/lib/pe_imports.py`, `scripts/tests/pe-imports.sh`) and stops on a DLL outside the
+  System32 inventory. The updater is a copy of the same program and has both. Started by full
+  path now as well: `shutdown.exe` and Windows PowerShell from `System32`, Python from the search
+  path; a relative `PATH` entry is no longer searched for a tool, and a relative tool or RAR path
+  in the settings is made absolute where it was checked.
+
+### Changed
+
+- `scripts/check.sh --full` lints the whole workspace (Linux, all targets, `-D warnings`, as
+  `--clippy-all`) when no lint per crate reaches the last `clippy` green and `Cargo.lock` or a
+  `Cargo.toml` changed since the newest one, and records the `clippy` half (RD-1590-09). Before,
+  it skipped the lint there, and 1.58.0's rustls deprecations surfaced only in the release
+  chain. A skip that remains is named again above the closing line
+  (`scripts/tests/full-lint-dependencies.sh`).
+
+- README: a Disclaimer section before License (English, with the German wording beside it): no
+  warranty, no liability for damage or data loss as far as the law allows. LICENSE and the GPL
+  notice are unchanged.
+
+- CI: CodeQL as an advanced setup (`.github/workflows/codeql.yml`, RD-1590-10) in place of
+  GitHub's default setup — the same languages and categories, without a build, and test code left
+  out through `paths-ignore`. Of the default setup's 187 alerts on 1.58.0, 154 were in tests;
+  the other 33 were each reviewed, none a flaw in the shipped code. Takes effect once the default
+  setup is switched off in the public repository.
+
+- Web tooling (RD-1590-07): Playwright 1.66.0 (Chromium revision 1259) and vue-tsc 3.4.3.
+  TypeScript stays 5.9.3: vue-tsc 3.4.3 cannot load TypeScript 7, which no longer ships
+  `lib/tsc`, and its Volar dependencies require `typescript <7`.
+
+- Node 26.15.1 at least, for CVE-2026-143945 (memory corruption in `JSON.parse()`, Node 26 up
+  to 26.15.0; RD-1590-12): the Dockerfile's build stage `web` moves to the `26-bookworm-slim`
+  index of 26.15.1 (the runtime image carries no Node), `engines.node` in `web/package.json` to
+  `>=26.15.1`, and `setup-web` and `repro.yml` fail on a Node below that floor
+  (`.github/actions/setup-web/node-floor.mjs`); both `setup-node` calls set `check-latest`, since
+  the runner's tool cache still held 26.13.1 and the floor stopped the release's public CI on it.
+  Dependabot's comments name Node 26, not 24.
+  The stage `web` installs pnpm from `packageManager` with npm: Node 25 dropped Corepack, and
+  `corepack enable` failed there with exit 127, which only a local `--target runtime` reached.
+
+- **Dependencies current before 1.59.0.** `cargo update` (51 crates, among them wasmtime and
+  cranelift 51.0.2 / 0.138.2, rmcp 3.16.0, russh 0.66.2, cc 1.15.0, croner 5.1.0, muda 0.22.3),
+  `pnpm update` (@nuxt/ui 4.13.3, pinia 4.1.1, vue-i18n 11.5.2, vue-router 5.7.2, vite 8.4.4,
+  @iconify-json/lucide 1.2.167), the `rust:1.100.1-bookworm` digest (rebuilt upstream, same
+  Rust). oxlint 1.98.0 and the container's Python tools (`scripts/docker-tools.sh --bump`) were
+  already the newest. russh now links the patched rsa 0.10.0, so `deny.toml`'s Marvin waiver
+  (RUSTSEC-2023-0071) names only rsa 0.9.10 via openidconnect 4.1.0, which has no release on rsa
+  0.10 yet. vue-i18n 11.5.2 leaves the waiver GHSA-mp7h-j8pr-w35w matching nothing, so
+  `scripts/advisories-allow.txt` drops it. Not taken (majors, for the owner): TypeScript 7
+  (RD-1600-01), x11rb 0.14 (RD-1590-08). Held by other crates' requirements, not by us:
+  generic-array 0.14.9, matchit 0.8.6, notify-rust 4.19.0, wasmparser 0.264.0.
+
+### Fixed
+
+- **An NZB that is already in the download list is refused as a duplicate, not with `500`
+  (RD-1590-14).** The same NZB reaching the LinkGrabber again (a second indexer, a second search)
+  answered "Internal service error" on every "add to downloads": the store's "already queued"
+  refusal went unmapped in `collector_enqueue/nzb.rs`. It is now `409 nzb.already_enqueued` with
+  `params.package_id`, a failed import `409 nzb.import_failed` — the codes the import route
+  already used, now shared in `rd_api_core::error_codes`. The LinkGrabber shows the translated
+  message and a "Show in Downloads" jump to the package (`/downloads?reveal=package:<id>`).
+  Nothing is queued twice, a double click included (`rd-api` `intake::nzb_duplicate`). A
+  duplicate is no error: the hint is an info alert (`role="status"`), a real refusal stays an
+  error alert.
+
+- **Diagnostic bundle: "Create bundle" appears with the preview (RD-1590-13).** Before it, the
+  disabled button beside "Preview contents" was dimmed so little that it read as active and did
+  nothing. It is now drawn under the preview's contents it approves; with nothing ticked it stays
+  disabled, described by the selection hint. The preview stays mandatory, as the server requires.
+
+- **Diagnostic bundle: `recent-errors.json` no longer carries file, server or subscription
+  names (RD-1590-15).** The preview promised that file names of downloads never go in, yet the
+  log records kept `fields.file` and the yt-dlp `output` quoting it, `fields.subscription`,
+  `fields.host`, Usenet message ids in `reason`/`error` and indexer search URLs. The bundle now
+  writes the records through an allowlist of fields (`rd_diagnostics::log_scrub`): ids, codes,
+  states and numbers keep their value, every other field shows `[removed]`, and the message and
+  the free-text fields are scrubbed of removed values, message ids, URLs (down to the scheme),
+  paths, file and host names and media ids. The preview shows per file how many values of which
+  field and kind were removed (`diagnostics.bundle.removed.*`), and says that a title written as
+  plain words can remain. The log store and viewer are unchanged.
+
+- **A chosen priority is kept against the category's default (RD-1590-06).** Lifts the known
+  limitation of RD-1590-04: a package now stores whether its priority was chosen
+  (`packages.priority_chosen`, and `collector_packages.priority_chosen` for the LinkGrabber,
+  migration 0155; existing packages count as not chosen; owner, 2026-12-18, confirmed through the
+  Orchestrator after the merge). Only a named priority
+  is chosen — the REST create and enqueue bodies, a LinkGrabber package's priority, an NZB
+  import's, SABnzbd's `priority` 0–2 and −1 (−100 and −2 choose none) — so `normal` chosen in a
+  category whose default is `high` stays `normal`; without a choice the package inherits the
+  category's default, `normal` without one (`NewPackage`, `PackageSpec`, `PackageOptions` and
+  `TorrentEntry` carry `Option<DownloadPriority>`; `Database::enqueue_nzb_import` takes
+  `impl Into<Option<_>>`). An inherited priority follows the package into another category, a
+  chosen one stays; setting a priority on a package or a LinkGrabber package makes it chosen.
+  `DownloadPackage.priority_chosen` and `CollectorPackage.priority_chosen` in REST, MCP
+  `list_packages` and the LinkGrabber listing, the tool texts of `update_package(s)`; the
+  package row's priority control says "from the category" for an inherited one (de/en/es/fr).
+
+### Security
+
+- **Wasmtime 51.0.2 for RUSTSEC-2026-0691, -0692 and -0693** (nested Wasm entry on an async fiber
+  with a fresh stack limit, Winch's `table.*` desynchronising the native stack pointer, GC on
+  another thread missing Wasm stack roots). `cargo deny` failed on `development` with 51.0.1;
+  the workspace's floor in `Cargo.toml` is now `51.0.2`. The plugins run in Wasmtime. Owner,
+  2026-12-18 (through the Orchestrator): no 1.58.1, the fix ships in 1.59.0 and its release notes
+  name it as a security fix.
+
 ## [1.58.0] - 2026-12-15
 
 ### Added

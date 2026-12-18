@@ -25,7 +25,9 @@ pub struct NewPackage {
     pub name: String,
     pub destination: String,
     pub category_id: Option<rd_core::CategoryId>,
-    pub priority: rd_core::DownloadPriority,
+    /// The priority somebody chose; `None` inherits the category's default priority, or
+    /// `normal` without one, and lets it follow the package into another category (RD-1590-06).
+    pub priority: Option<rd_core::DownloadPriority>,
     /// Explicit post-processing level (`None` inherits category/default).
     pub postprocess_level: Option<rd_core::PostprocessLevel>,
     /// Post-processing script name (`None` inherits).
@@ -118,6 +120,7 @@ pub(crate) struct PackageRow {
     created_at: Timestamp,
     category_id: Option<String>,
     priority: i64,
+    priority_chosen: i64,
     position: i64,
     has_password: i64,
     kind: String,
@@ -225,6 +228,7 @@ impl TryFrom<PackageRow> for DownloadPackage {
             priority: rd_core::DownloadPriority::from_i32(
                 i32::try_from(row.priority).unwrap_or_default(),
             ),
+            priority_chosen: row.priority_chosen != 0,
             position: row.position,
             has_password: row.has_password != 0,
             // In the vault (RD-190-04); `Database::reveal_archive_passwords` fills it for the
@@ -345,7 +349,7 @@ pub(crate) const PACKAGE_ORDER: &str =
     "ORDER BY packages.priority DESC, packages.position ASC, packages.created_at ASC";
 
 pub(crate) const PACKAGE_COLUMNS: &str = "SELECT packages.id, packages.name, packages.state, packages.destination, packages.created_at, \
-     packages.category_id, packages.priority, packages.position, \
+     packages.category_id, packages.priority, packages.priority_chosen, packages.position, \
      packages.password_ref IS NOT NULL AS has_password, packages.kind, \
      packages.nzb_import_id, \
      packages.postprocess_level, packages.script, packages.postprocess_stage, \

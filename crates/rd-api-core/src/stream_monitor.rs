@@ -453,7 +453,8 @@ pub async fn start_recording(
                 name: base.clone(),
                 destination,
                 category_id,
-                priority: rd_core::DownloadPriority::default(),
+                // Nobody chose one: the category decides (RD-1590-06).
+                priority: None,
                 password: None,
                 start_paused: false,
                 postprocess_level: None,

@@ -13,7 +13,7 @@ async fn download(database: &Database, state: DownloadState) -> DownloadId {
             name: "pins".to_owned(),
             destination: "downloads".to_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

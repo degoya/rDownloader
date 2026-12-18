@@ -28,7 +28,7 @@ pub(crate) async fn enqueue_import(
     connection: &mut SqliteConnection,
     import_id: NzbImportId,
     destination: &Path,
-    priority: DownloadPriority,
+    priority: Option<DownloadPriority>,
     start_paused: bool,
 ) -> Result<(PackageId, Vec<EventEnvelope>)> {
     // `destination` is the category directory; the package gets its own folder below it.
@@ -72,8 +72,8 @@ pub(crate) async fn enqueue_import(
 async fn load_queueable_import(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     import_id: NzbImportId,
-    priority: DownloadPriority,
-) -> Result<(String, Option<String>, DownloadPriority)> {
+    priority: Option<DownloadPriority>,
+) -> Result<(String, Option<String>, Option<DownloadPriority>)> {
     // The archive password is not carried here: `Database::enqueue_nzb_import` gives the
     // package a vault entry of its own once the package exists (RD-190-04).
     let (name, category_id, state, stored_priority): (String, Option<String>, String, Option<i64>) =
@@ -82,10 +82,11 @@ async fn load_queueable_import(
             .fetch_optional(&mut **tx)
             .await?
             .context(StoreError::not_found("NZB import not found"))?;
-    // The priority picked during import wins; the argument stays the fallback for imports
-    // created before the column existed.
-    let priority =
-        stored_priority.map_or(priority, |value| DownloadPriority::from_i32(value as i32));
+    // The priority picked during import wins over the one the enqueue names; with neither the
+    // package inherits its category's (RD-1590-06).
+    let priority = stored_priority
+        .map(|value| DownloadPriority::from_i32(i32::try_from(value).unwrap_or_default()))
+        .or(priority);
     if state == "enqueued" {
         bail!(StoreError::wrong_state("NZB import is already queued"));
     }
@@ -114,7 +115,7 @@ async fn insert_import_package(
     destination: &Path,
     name: &str,
     category_id: Option<String>,
-    priority: DownloadPriority,
+    priority: Option<DownloadPriority>,
     now: rd_core::Timestamp,
 ) -> Result<PackageId> {
     let package_id = PackageId::new();
@@ -128,19 +129,20 @@ async fn insert_import_package(
     let position: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(position), 0) + 1 FROM packages")
         .fetch_one(&mut **tx)
         .await?;
-    // A package without a priority of its own takes its category's (RD-1590-04).
-    let priority =
+    // A package without a chosen priority takes its category's (RD-1590-04, RD-1590-06).
+    let (priority, chosen) =
         crate::category_priority_store::effective_priority(tx, category_id.as_deref(), priority)
             .await?;
     sqlx::query(
-        "INSERT INTO packages (id, name, state, destination, category_id, priority, position, kind, nzb_import_id, created_at, updated_at) \
-         VALUES (?, ?, 'queued', ?, ?, ?, ?, 'usenet', ?, ?, ?)",
+        "INSERT INTO packages (id, name, state, destination, category_id, priority, priority_chosen, position, kind, nzb_import_id, created_at, updated_at) \
+         VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, 'usenet', ?, ?, ?)",
     )
     .bind(package_id.to_string())
     .bind(package_name)
     .bind(package_directory.to_string_lossy().as_ref())
     .bind(&category_id)
     .bind(priority.as_i32())
+    .bind(i64::from(chosen))
     .bind(position)
     .bind(import_id.to_string())
     .bind(now)

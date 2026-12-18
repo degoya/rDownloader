@@ -99,7 +99,7 @@ pub(crate) async fn sorted_package(
             name: name.to_owned(),
             destination: directory.to_string_lossy().into_owned(),
             category_id: Some(category_id),
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

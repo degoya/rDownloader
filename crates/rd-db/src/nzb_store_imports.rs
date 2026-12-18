@@ -102,6 +102,20 @@ pub(crate) async fn update_import(
     Ok((updated, event))
 }
 
+/// The queue package an import became, or `None` while it is still in the LinkGrabber
+/// (`packages_nzb_import_idx` keeps it to one).
+pub(crate) async fn package_of_import(
+    pool: &SqlitePool,
+    id: NzbImportId,
+) -> Result<Option<rd_core::PackageId>> {
+    sqlx::query_scalar::<_, String>("SELECT id FROM packages WHERE nzb_import_id = ?")
+        .bind(id.to_string())
+        .fetch_optional(pool)
+        .await?
+        .map(|value| parse_id(&value))
+        .transpose()
+}
+
 /// One import by id, or `None`.
 pub(crate) async fn get_import(pool: &SqlitePool, id: NzbImportId) -> Result<Option<NzbImport>> {
     sqlx::query_as::<_, NzbImportRow>(sqlx::AssertSqlSafe(format!("{IMPORT_SELECT} WHERE id = ?")))

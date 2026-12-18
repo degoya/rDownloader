@@ -157,7 +157,8 @@
     "connections_full": "Las {limit} conexiones que permiten los servidores están ocupadas.",
     "connections_room": "Están ocupadas {busy} de las {limit} conexiones que permiten los servidores.",
     "reset_all": "Restablecer el paquete por completo",
-    "reset_all_hint": "Eliminar todos los archivos y descargarlos de nuevo desde el principio"
+    "reset_all_hint": "Eliminar todos los archivos y descargarlos de nuevo desde el principio",
+    "priority_inherited": "Prioridad: {priority}, heredada de la categoría"
   },
   "transfer": {
     "actions_aria": "Acciones del archivo",

@@ -38,6 +38,7 @@ mod link_filter_patterns;
 mod media_manifest;
 mod mirrors;
 mod multihoster_check;
+mod nzb_duplicate;
 mod nzb_paused;
 mod nzb_remote_job;
 mod package_names;

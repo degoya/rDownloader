@@ -42,7 +42,7 @@ async fn paused_download(database: &rd_db::Database, url: String) -> rd_core::Do
             name: "Checked".to_owned(),
             destination: "downloads/Checked".to_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

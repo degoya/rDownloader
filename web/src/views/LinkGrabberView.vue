@@ -135,6 +135,10 @@ async function revealSelection(): Promise<void> {
   if (nzbId) await grabberList.value?.focusRow(`nzb:${nzbId}`)
 }
 const route = useRoute()
+/** The jump to the queue package an enqueue was refused for, as the alert's one action. */
+const duplicateActions = computed(() => collector.queuedDuplicate
+  ? [{ label: t('linkgrabber.duplicates.show_in_downloads'), icon: 'i-lucide-arrow-down-to-line', color: 'neutral' as const, variant: 'outline' as const, to: { path: '/downloads', query: { reveal: `package:${collector.queuedDuplicate}` } } }]
+  : undefined)
 /**
  * `?package=<id>`, from a remote job's package link (RD-1120-02): read before the shared-link
  * handling clears the query, and focused once the package is listed.
@@ -257,7 +261,17 @@ function openNzbHistory(): void {
       <div data-tour="grabber-body" class="flex w-full flex-col gap-4">
         <!-- Behind the navbar button and `f` (RD-1230-02); without an indexer it says where to add one. -->
         <IndexerSearchDrawer ref="indexerSearch" />
-        <UAlert v-if="collector.error" color="error" role="alert" :description="collector.error" />
+        <!-- An NZB already in the download list leads to its package there (RD-1590-14): no error,
+             so a hint in info colour, announced politely. -->
+        <UAlert
+          v-if="collector.error"
+          :color="collector.queuedDuplicate ? 'info' : 'error'"
+          :icon="collector.queuedDuplicate ? 'i-lucide-info' : undefined"
+          :role="collector.queuedDuplicate ? 'status' : 'alert'"
+          :description="collector.error"
+          :actions="duplicateActions"
+          data-testid="collector-error"
+        />
         <UAlert v-if="nzb.error" color="error" role="alert" :description="nzb.error" />
         <UAlert v-if="notice" color="info" icon="i-lucide-info" :description="notice" />
         <SiteRulePickPanel />

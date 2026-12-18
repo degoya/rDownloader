@@ -334,7 +334,7 @@ async fn deleting_a_profile_releases_the_jobs_that_pinned_it() {
             name: "package".to_owned(),
             destination: directory.path().display().to_string(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

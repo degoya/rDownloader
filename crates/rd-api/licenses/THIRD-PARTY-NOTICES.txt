@@ -225,8 +225,8 @@ axum-extra 0.12.6 (MIT)
     source: https://crates.io/crates/axum-extra/0.12.6
     text:   [00d85fe8] LICENSE
 
-backon 1.7.0 (Apache-2.0)
-    source: https://crates.io/crates/backon/1.7.0
+backon 1.7.1 (Apache-2.0)
+    source: https://crates.io/crates/backon/1.7.1
     text:   [0bfa8c96] LICENSE
 
 base16ct 1.0.0 (Apache-2.0 OR MIT)
@@ -492,45 +492,45 @@ cpufeatures 0.3.2 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [192e528a] LICENSE-MIT
 
-cranelift-assembler-x64 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-assembler-x64/0.138.1
+cranelift-assembler-x64 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-assembler-x64/0.138.2
     The package carries no licence file; the standard text of what it declares applies.
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-cranelift-bforest 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-bforest/0.138.1
+cranelift-bforest 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-bforest/0.138.2
     text:   [f42a00ac] LICENSE
 
-cranelift-bitset 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-bitset/0.138.1
+cranelift-bitset 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-bitset/0.138.2
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Cranelift Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-cranelift-codegen 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-codegen/0.138.1
+cranelift-codegen 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-codegen/0.138.2
     text:   [f42a00ac] LICENSE
 
-cranelift-codegen-shared 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-codegen-shared/0.138.1
+cranelift-codegen-shared 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-codegen-shared/0.138.2
     text:   [f42a00ac] LICENSE
 
-cranelift-control 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-control/0.138.1
+cranelift-control 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-control/0.138.2
     text:   [f42a00ac] LICENSE
 
-cranelift-entity 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-entity/0.138.1
+cranelift-entity 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-entity/0.138.2
     text:   [f42a00ac] LICENSE
 
-cranelift-frontend 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-frontend/0.138.1
+cranelift-frontend 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-frontend/0.138.2
     text:   [f42a00ac] LICENSE
 
-cranelift-native 0.138.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-native/0.138.1
+cranelift-native 0.138.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-native/0.138.2
     text:   [f42a00ac] LICENSE
 
 crc 3.4.0 (MIT OR Apache-2.0)
@@ -553,8 +553,8 @@ crc32fast 1.5.6 (MIT OR Apache-2.0)
     text:   [958e28cd] LICENSE-APACHE
     text:   [05c28b49] LICENSE-MIT
 
-croner 5.0.2 (MIT)
-    source: https://crates.io/crates/croner/5.0.2
+croner 5.1.0 (MIT)
+    source: https://crates.io/crates/croner/5.1.0
     text:   [8aa90bdb] LICENSE.md
 
 crossbeam-channel 0.5.17 (MIT OR Apache-2.0)
@@ -1195,8 +1195,8 @@ kbkdf 0.1.0-rc.1 (MIT OR Apache-2.0)
     text:   [c9638796] MIT
     text:   [0ffddef9] Apache-2.0
 
-keccak 0.2.3 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/keccak/0.2.3
+keccak 0.2.4 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/keccak/0.2.4
     text:   [0ffddef9] LICENSE-APACHE
     text:   [7512450f] LICENSE-MIT
 
@@ -1243,8 +1243,8 @@ lettre 0.11.26 (MIT)
     source: https://crates.io/crates/lettre/0.11.26
     text:   [40843416] LICENSE
 
-libbz2-rs-sys 0.2.7 (bzip2-1.0.6)
-    source: https://crates.io/crates/libbz2-rs-sys/0.2.7
+libbz2-rs-sys 0.2.8 (bzip2-1.0.6)
+    source: https://crates.io/crates/libbz2-rs-sys/0.2.8
     text:   [6d1e1d33] LICENSE
 
 libc 0.2.191 (MIT OR Apache-2.0)
@@ -1454,8 +1454,8 @@ module-lattice 0.2.7 (Apache-2.0 OR MIT)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [c9a2fe7c] LICENSE-MIT
 
-muda 0.22.2 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/muda/0.22.2
+muda 0.22.3 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/muda/0.22.3
     text:   [0ffddef9] LICENSE-APACHE
     text:   [74881d76] LICENSE-MIT
     text:   [0a315c2e] LICENSE.spdx
@@ -1863,8 +1863,8 @@ proc-macro2 1.0.107 (MIT OR Apache-2.0)
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-psl 2.1.279 (MIT/Apache-2.0)
-    source: https://crates.io/crates/psl/2.1.279
+psl 2.1.281 (MIT/Apache-2.0)
+    source: https://crates.io/crates/psl/2.1.281
     text:   [cbc6e69f] LICENSE
 
 psl-types 2.0.11 (MIT/Apache-2.0)
@@ -1877,8 +1877,8 @@ publicsuffix 2.3.0 (MIT/Apache-2.0)
     text:   [cbc6e69f] LICENSE
     text:   [0ffddef9] LICENSE-APACHE
 
-pulley-interpreter 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/pulley-interpreter/51.0.1
+pulley-interpreter 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/pulley-interpreter/51.0.2
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Pulley Project Developers
     text:   [0ffddef9] Apache-2.0
@@ -2032,8 +2032,8 @@ rlimit 0.11.0 (MIT)
     source: https://crates.io/crates/rlimit/0.11.0
     text:   [4782db0b] LICENSE
 
-rmcp 3.15.0 (Apache-2.0)
-    source: https://crates.io/crates/rmcp/3.15.0
+rmcp 3.16.0 (Apache-2.0)
+    source: https://crates.io/crates/rmcp/3.16.0
     text:   [60d92b4e] LICENSE
 
 rquickjs 0.15.0 (MIT)
@@ -2061,14 +2061,14 @@ rsa 0.9.10 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-russh 0.66.1 (Apache-2.0)
-    source: https://crates.io/crates/russh/0.66.1
+russh 0.66.2 (Apache-2.0)
+    source: https://crates.io/crates/russh/0.66.2
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: Pierre-Étienne Meunier
     text:   [0ffddef9] Apache-2.0
 
-russh-cryptovec 0.66.0 (Apache-2.0)
-    source: https://crates.io/crates/russh-cryptovec/0.66.0
+russh-cryptovec 0.66.2 (Apache-2.0)
+    source: https://crates.io/crates/russh-cryptovec/0.66.2
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: Pierre-Étienne Meunier, Eugeny
     text:   [0ffddef9] Apache-2.0
@@ -2095,8 +2095,8 @@ rust-par2 0.2.0 (MIT OR Apache-2.0)
     text:   [b3cde998] LICENSE-APACHE
     text:   [78021d45] LICENSE-MIT
 
-rustc-hash 2.1.4 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/rustc-hash/2.1.4
+rustc-hash 2.1.5 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/rustc-hash/2.1.5
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -2386,18 +2386,18 @@ sse-stream 0.2.6 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [cd628c45] LICENSE-MIT
 
-ssh-cipher 0.4.0-rc.0 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/ssh-cipher/0.4.0-rc.0
+ssh-cipher 0.4.0 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/ssh-cipher/0.4.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [ed7f0cdd] LICENSE-MIT
 
-ssh-encoding 0.4.0-rc.2 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/ssh-encoding/0.4.0-rc.2
+ssh-encoding 0.4.2 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/ssh-encoding/0.4.2
     text:   [0ffddef9] LICENSE-APACHE
     text:   [84d7eea5] LICENSE-MIT
 
-ssh-key 0.7.0-rc.13 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/ssh-key/0.7.0-rc.13
+ssh-key 0.7.0 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/ssh-key/0.7.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [84d7eea5] LICENSE-MIT
 
@@ -2712,49 +2712,49 @@ wasmprinter 0.263.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
     text:   [f42a00ac] LICENSE-Apache-2.0_WITH_LLVM-exception
     text:   [fe2a9817] LICENSE-MIT
 
-wasmtime 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime/51.0.1
+wasmtime 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime/51.0.2
     text:   [f42a00ac] LICENSE
 
-wasmtime-environ 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-environ/51.0.1
+wasmtime-environ 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-environ/51.0.2
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-cache 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-cache/51.0.1
+wasmtime-internal-cache 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-cache/51.0.2
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-component-util 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-component-util/51.0.1
+wasmtime-internal-component-util 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-component-util/51.0.2
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Wasmtime Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-wasmtime-internal-core 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-core/51.0.1
+wasmtime-internal-core 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-core/51.0.2
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Wasmtime Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-wasmtime-internal-cranelift 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-cranelift/51.0.1
+wasmtime-internal-cranelift 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-cranelift/51.0.2
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-fiber 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-fiber/51.0.1
+wasmtime-internal-fiber 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-fiber/51.0.2
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-jit-icache-coherence 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-jit-icache-coherence/51.0.1
+wasmtime-internal-jit-icache-coherence 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-jit-icache-coherence/51.0.2
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Wasmtime Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-wasmtime-internal-unwinder 51.0.1 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-unwinder/51.0.1
+wasmtime-internal-unwinder 51.0.2 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-unwinder/51.0.2
     text:   [f42a00ac] LICENSE
 
 wayland-backend 0.3.17 (MIT)
@@ -3003,8 +3003,8 @@ x11rb-protocol 0.13.2 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [f8edb68d] LICENSE-MIT
 
-x509-cert 0.3.1 (Apache-2.0 OR MIT)
-    source: https://crates.io/crates/x509-cert/0.3.1
+x509-cert 0.3.2 (Apache-2.0 OR MIT)
+    source: https://crates.io/crates/x509-cert/0.3.2
     text:   [0ffddef9] LICENSE-APACHE
     text:   [e2ec6948] LICENSE-MIT
 
@@ -3062,12 +3062,12 @@ zerovec 0.11.9 (Unicode-3.0)
     source: https://crates.io/crates/zerovec/0.11.9
     text:   [96fb22b4] LICENSE
 
-zip 9.9.0 (MIT)
-    source: https://crates.io/crates/zip/9.9.0
+zip 9.10.0 (MIT)
+    source: https://crates.io/crates/zip/9.10.0
     text:   [ba542141] LICENSE
 
-zlib-rs 0.6.9 (Zlib)
-    source: https://crates.io/crates/zlib-rs/0.6.9
+zlib-rs 0.6.10 (Zlib)
+    source: https://crates.io/crates/zlib-rs/0.6.10
     text:   [c92308db] LICENSE
 
 zmij 1.0.23 (MIT)
@@ -3870,36 +3870,36 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@antfu/install-pkg/v/2.1.0
     text:   [696baf31] LICENSE
 
-@babel/helper-string-parser 7.29.17 (MIT)
-    source: https://www.npmjs.com/package/@babel/helper-string-parser/v/7.29.17
+@babel/helper-string-parser 7.29.20 (MIT)
+    source: https://www.npmjs.com/package/@babel/helper-string-parser/v/7.29.20
     text:   [a6ea302e] LICENSE
 
-@babel/helper-string-parser 8.1.5 (MIT)
-    source: https://www.npmjs.com/package/@babel/helper-string-parser/v/8.1.5
+@babel/helper-string-parser 8.1.8 (MIT)
+    source: https://www.npmjs.com/package/@babel/helper-string-parser/v/8.1.8
     text:   [a6ea302e] LICENSE
 
-@babel/helper-validator-identifier 7.29.17 (MIT)
-    source: https://www.npmjs.com/package/@babel/helper-validator-identifier/v/7.29.17
+@babel/helper-validator-identifier 7.29.20 (MIT)
+    source: https://www.npmjs.com/package/@babel/helper-validator-identifier/v/7.29.20
     text:   [a6ea302e] LICENSE
 
-@babel/helper-validator-identifier 8.1.5 (MIT)
-    source: https://www.npmjs.com/package/@babel/helper-validator-identifier/v/8.1.5
+@babel/helper-validator-identifier 8.1.8 (MIT)
+    source: https://www.npmjs.com/package/@babel/helper-validator-identifier/v/8.1.8
     text:   [a6ea302e] LICENSE
 
-@babel/parser 7.29.19 (MIT)
-    source: https://www.npmjs.com/package/@babel/parser/v/7.29.19
+@babel/parser 7.29.20 (MIT)
+    source: https://www.npmjs.com/package/@babel/parser/v/7.29.20
     text:   [519e7b4a] LICENSE
 
-@babel/parser 8.1.7 (MIT)
-    source: https://www.npmjs.com/package/@babel/parser/v/8.1.7
+@babel/parser 8.1.8 (MIT)
+    source: https://www.npmjs.com/package/@babel/parser/v/8.1.8
     text:   [519e7b4a] LICENSE
 
-@babel/types 7.29.18 (MIT)
-    source: https://www.npmjs.com/package/@babel/types/v/7.29.18
+@babel/types 7.29.20 (MIT)
+    source: https://www.npmjs.com/package/@babel/types/v/7.29.20
     text:   [a6ea302e] LICENSE
 
-@babel/types 8.1.6 (MIT)
-    source: https://www.npmjs.com/package/@babel/types/v/8.1.6
+@babel/types 8.1.8 (MIT)
+    source: https://www.npmjs.com/package/@babel/types/v/8.1.8
     text:   [a6ea302e] LICENSE
 
 @capsizecss/unpack 4.0.1 (MIT)
@@ -3930,12 +3930,12 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@fontsource-variable/jetbrains-mono/v/5.3.1
     text:   [24c53c7f] LICENSE
 
-@iconify-json/lucide 1.2.166 (ISC)
-    source: https://www.npmjs.com/package/@iconify-json/lucide/v/1.2.166
+@iconify-json/lucide 1.2.167 (ISC)
+    source: https://www.npmjs.com/package/@iconify-json/lucide/v/1.2.167
     text:   [aa7719fb] LICENSE of the Lucide project
 
-@iconify/collections 1.0.777 (MIT)
-    source: https://www.npmjs.com/package/@iconify/collections/v/1.0.777
+@iconify/collections 1.0.778 (MIT)
+    source: https://www.npmjs.com/package/@iconify/collections/v/1.0.778
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
@@ -3959,20 +3959,20 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@internationalized/number/v/3.6.10
     text:   [c9e2aef7] LICENSE
 
-@intlify/core-base 11.5.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/core-base/v/11.5.0
+@intlify/core-base 11.5.2 (MIT)
+    source: https://www.npmjs.com/package/@intlify/core-base/v/11.5.2
     text:   [4cba88ae] LICENSE
 
-@intlify/devtools-types 11.5.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/devtools-types/v/11.5.0
+@intlify/devtools-types 11.5.2 (MIT)
+    source: https://www.npmjs.com/package/@intlify/devtools-types/v/11.5.2
     text:   [ff1b6dc4] LICENSE
 
-@intlify/message-compiler 11.5.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/message-compiler/v/11.5.0
+@intlify/message-compiler 11.5.2 (MIT)
+    source: https://www.npmjs.com/package/@intlify/message-compiler/v/11.5.2
     text:   [4cba88ae] LICENSE
 
-@intlify/shared 11.5.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/shared/v/11.5.0
+@intlify/shared 11.5.2 (MIT)
+    source: https://www.npmjs.com/package/@intlify/shared/v/11.5.2
     text:   [4cba88ae] LICENSE
 
 @jridgewell/gen-mapping 0.3.13 (MIT)
@@ -4015,16 +4015,16 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@nuxt/schema/v/4.7.1
     text:   [678f6053] LICENSE
 
-@nuxt/ui 4.13.2 (MIT)
-    source: https://www.npmjs.com/package/@nuxt/ui/v/4.13.2
+@nuxt/ui 4.13.3 (MIT)
+    source: https://www.npmjs.com/package/@nuxt/ui/v/4.13.3
     text:   [da5c8782] LICENSE.md
 
 @nuxtjs/color-mode 4.2.0 (MIT)
     source: https://www.npmjs.com/package/@nuxtjs/color-mode/v/4.2.0
     text:   [bcede6cd] LICENSE
 
-@oxc-project/types 0.161.0 (MIT)
-    source: https://www.npmjs.com/package/@oxc-project/types/v/0.161.0
+@oxc-project/types 0.163.0 (MIT)
+    source: https://www.npmjs.com/package/@oxc-project/types/v/0.163.0
     text:   [cc6850f9] LICENSE
 
 @rolldown/pluginutils 1.1.2 (MIT)
@@ -4059,16 +4059,16 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@tanstack/table-core/v/8.21.3
     text:   [2ce9033b] LICENSE
 
-@tanstack/virtual-core 3.21.0 (MIT)
-    source: https://www.npmjs.com/package/@tanstack/virtual-core/v/3.21.0
+@tanstack/virtual-core 3.22.1 (MIT)
+    source: https://www.npmjs.com/package/@tanstack/virtual-core/v/3.22.1
     text:   [7d18bbf3] LICENSE
 
 @tanstack/vue-table 8.21.3 (MIT)
     source: https://www.npmjs.com/package/@tanstack/vue-table/v/8.21.3
     text:   [2ce9033b] LICENSE
 
-@tanstack/vue-virtual 3.14.0 (MIT)
-    source: https://www.npmjs.com/package/@tanstack/vue-virtual/v/3.14.0
+@tanstack/vue-virtual 3.14.3 (MIT)
+    source: https://www.npmjs.com/package/@tanstack/vue-virtual/v/3.14.3
     text:   [7d18bbf3] LICENSE
 
 @tiptap/core 3.35.2 (MIT)
@@ -4437,8 +4437,8 @@ detect-libc 2.1.2 (Apache-2.0)
     source: https://www.npmjs.com/package/detect-libc/v/2.1.2
     text:   [958e28cd] LICENSE
 
-devframe 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/devframe/v/1.4.0
+devframe 1.5.0 (MIT)
+    source: https://www.npmjs.com/package/devframe/v/1.5.0
     text:   [0e567828] LICENSE.md
 
 driver.js 1.14.0 (MIT)
@@ -4499,8 +4499,8 @@ embla-carousel-wheel-gestures 8.1.0 (MIT)
     Authors its manifest names: Felix Leupold
     text:   [c9638796] MIT
 
-enhanced-resolve 5.27.2 (MIT)
-    source: https://www.npmjs.com/package/enhanced-resolve/v/5.27.2
+enhanced-resolve 5.27.3 (MIT)
+    source: https://www.npmjs.com/package/enhanced-resolve/v/5.27.3
     text:   [f68028e8] LICENSE
 
 entities 7.0.1 (BSD-2-Clause)
@@ -4547,8 +4547,8 @@ fontless 1.4.1 (MIT)
     source: https://www.npmjs.com/package/fontless/v/1.4.1
     text:   [a254b01b] LICENCE
 
-framer-motion 15.0.2 (MIT)
-    source: https://www.npmjs.com/package/framer-motion/v/15.0.2
+framer-motion 15.0.3 (MIT)
+    source: https://www.npmjs.com/package/framer-motion/v/15.0.3
     text:   [9289130f] LICENSE.md
 
 fuse.js 7.5.0 (Apache-2.0)
@@ -4580,8 +4580,8 @@ hookable 6.1.2 (MIT)
     source: https://www.npmjs.com/package/hookable/v/6.1.2
     text:   [32ee936a] LICENSE.md
 
-ignore 7.0.17 (MIT)
-    source: https://www.npmjs.com/package/ignore/v/7.0.17
+ignore 7.0.18 (MIT)
+    source: https://www.npmjs.com/package/ignore/v/7.0.18
     text:   [c8d2fcb9] LICENSE-MIT
 
 import-meta-resolve 4.2.0 (MIT)
@@ -4600,8 +4600,8 @@ jiti 2.7.0 (MIT)
     source: https://www.npmjs.com/package/jiti/v/2.7.0
     text:   [e3d924ce] LICENSE
 
-js-tokens 10.0.2 (MIT)
-    source: https://www.npmjs.com/package/js-tokens/v/10.0.2
+js-tokens 10.0.3 (MIT)
+    source: https://www.npmjs.com/package/js-tokens/v/10.0.3
     text:   [bc9a6385] LICENSE
 
 klona 2.0.6 (MIT)
@@ -4644,8 +4644,8 @@ magic-string 0.30.21 (MIT)
     source: https://www.npmjs.com/package/magic-string/v/0.30.21
     text:   [25361b6d] LICENSE
 
-magic-string 1.4.5 (MIT)
-    source: https://www.npmjs.com/package/magic-string/v/1.4.5
+magic-string 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/magic-string/v/1.5.1
     text:   [25361b6d] LICENSE
 
 magic-string-ast 1.0.3 (MIT)
@@ -4668,8 +4668,8 @@ mlly 1.8.2 (MIT)
     source: https://www.npmjs.com/package/mlly/v/1.8.2
     text:   [e3d924ce] LICENSE
 
-motion-dom 15.0.2 (MIT)
-    source: https://www.npmjs.com/package/motion-dom/v/15.0.2
+motion-dom 15.0.3 (MIT)
+    source: https://www.npmjs.com/package/motion-dom/v/15.0.3
     text:   [573c1041] LICENSE.md
 
 motion-utils 15.0.0 (MIT)
@@ -4760,8 +4760,8 @@ picomatch 4.0.7 (MIT)
     source: https://www.npmjs.com/package/picomatch/v/4.0.7
     text:   [f4737cc2] LICENSE
 
-pinia 4.1.0 (MIT)
-    source: https://www.npmjs.com/package/pinia/v/4.1.0
+pinia 4.1.1 (MIT)
+    source: https://www.npmjs.com/package/pinia/v/4.1.1
     text:   [17544384] LICENSE
 
 pkg-types 1.3.1 (MIT)
@@ -4857,8 +4857,8 @@ reka-ui 2.11.0 (MIT)
     source: https://www.npmjs.com/package/reka-ui/v/2.11.0
     text:   [e9ec3357] LICENSE
 
-rolldown 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/rolldown/v/1.4.0
+rolldown 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/rolldown/v/1.5.1
     text:   [0ddee015] LICENSE
     text:   [0ffb8ce0] THIRD-PARTY-LICENSE
 
@@ -4963,8 +4963,8 @@ unimport 6.5.0 (MIT)
     source: https://www.npmjs.com/package/unimport/v/6.5.0
     text:   [a6865f67] LICENSE
 
-unplugin 3.7.0 (MIT)
-    source: https://www.npmjs.com/package/unplugin/v/3.7.0
+unplugin 3.8.0 (MIT)
+    source: https://www.npmjs.com/package/unplugin/v/3.8.0
     text:   [06e552bf] LICENSE
 
 unplugin-auto-import 21.1.0 (MIT)
@@ -5000,28 +5000,28 @@ verkit 0.5.0 (MIT)
     source: https://www.npmjs.com/package/verkit/v/0.5.0
     text:   [85099e2e] LICENSE
 
-vite 8.4.3 (MIT)
-    source: https://www.npmjs.com/package/vite/v/8.4.3
+vite 8.4.4 (MIT)
+    source: https://www.npmjs.com/package/vite/v/8.4.4
     text:   [d07beced] LICENSE.md
 
 vue 3.5.47 (MIT)
     source: https://www.npmjs.com/package/vue/v/3.5.47
     text:   [1df85c3c] LICENSE
 
-vue-component-type-helpers 3.4.1 (MIT)
-    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.4.1
+vue-component-type-helpers 3.4.3 (MIT)
+    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.4.3
     text:   [a38ad637] LICENSE
 
 vue-demi 0.14.10 (MIT)
     source: https://www.npmjs.com/package/vue-demi/v/0.14.10
     text:   [96f9070b] LICENSE
 
-vue-i18n 11.5.0 (MIT)
-    source: https://www.npmjs.com/package/vue-i18n/v/11.5.0
+vue-i18n 11.5.2 (MIT)
+    source: https://www.npmjs.com/package/vue-i18n/v/11.5.2
     text:   [4cba88ae] LICENSE
 
-vue-router 5.7.1 (MIT)
-    source: https://www.npmjs.com/package/vue-router/v/5.7.1
+vue-router 5.7.2 (MIT)
+    source: https://www.npmjs.com/package/vue-router/v/5.7.2
     text:   [17544384] LICENSE
 
 w3c-keyname 2.2.8 (MIT)
@@ -5050,83 +5050,83 @@ Platform packages of the interface's build tools
 Native programs the interface is built with, one per platform. They run on the build machine and
 are part of no package; they are listed because the interface's lock file names them.
 
-@rolldown/binding-android-arm-eabi 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-android-arm-eabi/v/1.4.0
+@rolldown/binding-android-arm-eabi 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-android-arm-eabi/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-android-arm64 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-android-arm64/v/1.4.0
+@rolldown/binding-android-arm64 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-android-arm64/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-darwin-arm64 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-darwin-arm64/v/1.4.0
+@rolldown/binding-darwin-arm64 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-darwin-arm64/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-darwin-x64 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-darwin-x64/v/1.4.0
+@rolldown/binding-darwin-x64 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-darwin-x64/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-freebsd-x64 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-freebsd-x64/v/1.4.0
+@rolldown/binding-freebsd-x64 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-freebsd-x64/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-linux-arm-gnueabihf 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-linux-arm-gnueabihf/v/1.4.0
+@rolldown/binding-linux-arm-gnueabihf 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-linux-arm-gnueabihf/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-linux-arm64-gnu 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-gnu/v/1.4.0
+@rolldown/binding-linux-arm64-gnu 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-gnu/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-linux-arm64-musl 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-musl/v/1.4.0
+@rolldown/binding-linux-arm64-musl 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-musl/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-linux-ppc64-gnu 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-linux-ppc64-gnu/v/1.4.0
+@rolldown/binding-linux-ppc64-gnu 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-linux-ppc64-gnu/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-linux-s390x-gnu 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-linux-s390x-gnu/v/1.4.0
+@rolldown/binding-linux-s390x-gnu 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-linux-s390x-gnu/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-linux-x64-gnu 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-linux-x64-gnu/v/1.4.0
+@rolldown/binding-linux-x64-gnu 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-linux-x64-gnu/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-linux-x64-musl 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-linux-x64-musl/v/1.4.0
+@rolldown/binding-linux-x64-musl 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-linux-x64-musl/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-openharmony-arm64 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-openharmony-arm64/v/1.4.0
+@rolldown/binding-openharmony-arm64 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-openharmony-arm64/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-wasm32-wasi 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-wasm32-wasi/v/1.4.0
+@rolldown/binding-wasm32-wasi 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-wasm32-wasi/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-win32-arm64-msvc 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-win32-arm64-msvc/v/1.4.0
+@rolldown/binding-win32-arm64-msvc 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-win32-arm64-msvc/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 
-@rolldown/binding-win32-x64-msvc 1.4.0 (MIT)
-    source: https://www.npmjs.com/package/@rolldown/binding-win32-x64-msvc/v/1.4.0
+@rolldown/binding-win32-x64-msvc 1.5.1 (MIT)
+    source: https://www.npmjs.com/package/@rolldown/binding-win32-x64-msvc/v/1.5.1
     The package carries no licence file; the standard text of what it declares applies.
     text:   [c9638796] MIT
 

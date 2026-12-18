@@ -67,14 +67,22 @@ pub(crate) fn resolve_script(directory: &Path, name: &str) -> Result<PathBuf> {
 /// was started with. It now gets the allowlist of `rd_postprocess::restrict_environment` - the
 /// search path, home, temporary directory, time zone, locale and the few Windows needs - and
 /// the `RD_*`/`SAB_*` values its caller sets on top; nothing else of the service's environment.
-pub(crate) fn command_for(script: &Path) -> tokio::process::Command {
-    let mut command = program_for(script);
+///
+/// On Windows an interpreter is started by its full path (RD-1590-11): Windows PowerShell from
+/// `System32`, Python from the search path. A bare name would be looked up in the program's own
+/// folder first.
+///
+/// # Errors
+///
+/// When the script needs Python and none is on the search path.
+pub(crate) fn command_for(script: &Path) -> Result<tokio::process::Command> {
+    let mut command = program_for(script)?;
     rd_postprocess::restrict_environment(&mut command, &[]);
-    command
+    Ok(command)
 }
 
 /// The program and its leading arguments for `script`.
-fn program_for(script: &Path) -> tokio::process::Command {
+fn program_for(script: &Path) -> Result<tokio::process::Command> {
     let extension = script
         .extension()
         .and_then(|value| value.to_str())
@@ -89,20 +97,25 @@ fn program_for(script: &Path) -> tokio::process::Command {
             // quoted for an ordinary program, and `cmd.exe` reads `&` or `%` in it as syntax.
             "bat" | "cmd" => tokio::process::Command::new(script),
             "ps1" => {
-                let mut c = tokio::process::Command::new("powershell");
+                let mut c = tokio::process::Command::new(rd_files::system_program(
+                    std::env::var_os("SystemRoot"),
+                    r"WindowsPowerShell\v1.0\powershell.exe",
+                ));
                 c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
                     .arg(script);
                 c
             }
             "py" => {
-                let mut c = tokio::process::Command::new("python");
+                let python = rd_core::on_search_path("python")
+                    .context("Python is not on the search path (PATH)")?;
+                let mut c = tokio::process::Command::new(python);
                 c.arg(script);
                 c
             }
             _ => tokio::process::Command::new(script),
         };
         command.no_console_window();
-        command
+        Ok(command)
     }
     #[cfg(not(windows))]
     {
@@ -113,9 +126,9 @@ fn program_for(script: &Path) -> tokio::process::Command {
             })
             .unwrap_or(false);
         if executable {
-            return tokio::process::Command::new(script);
+            return Ok(tokio::process::Command::new(script));
         }
-        match extension.as_str() {
+        Ok(match extension.as_str() {
             "py" => {
                 let mut c = tokio::process::Command::new("python3");
                 c.arg(script);
@@ -127,7 +140,7 @@ fn program_for(script: &Path) -> tokio::process::Command {
                 c
             }
             _ => tokio::process::Command::new(script),
-        }
+        })
     }
 }
 
@@ -200,7 +213,7 @@ pub(crate) async fn execute(
     context: &ScriptContext,
     timeout: Duration,
 ) -> Result<(bool, String)> {
-    let mut command = command_for(script);
+    let mut command = command_for(script)?;
     command
         .args(arguments(context))
         .envs(environment(context, scripts_dir))
@@ -258,7 +271,7 @@ pub(crate) async fn execute_for_output(
     environment: Vec<(String, String)>,
     timeout: Duration,
 ) -> Result<String> {
-    let mut command = command_for(script);
+    let mut command = command_for(script)?;
     command
         .args(arguments)
         .envs(environment)

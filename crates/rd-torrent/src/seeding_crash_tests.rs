@@ -95,7 +95,7 @@ async fn a_seed_stopped_before_its_row_completed_is_taken_up_again_and_counts_it
             name: "seeded".to_owned(),
             destination: downloads.join("seeded").display().to_string(),
             category_id: None,
-            priority: rd_core::DownloadPriority::default(),
+            priority: Some(rd_core::DownloadPriority::default()),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

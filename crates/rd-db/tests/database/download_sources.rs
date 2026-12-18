@@ -56,7 +56,7 @@ async fn download_with_set(
             name: "metalink".to_owned(),
             destination: directory.to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

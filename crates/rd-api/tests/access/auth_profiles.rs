@@ -471,7 +471,7 @@ async fn a_job_can_be_pointed_at_a_profile_and_back() {
             name: "package".to_owned(),
             destination: directory.path().display().to_string(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

@@ -521,7 +521,8 @@
     "queued": "{count} × schon in der Warteschlange",
     "queued_hint": "Dieselbe Quelle ist bereits {count}-mal in der Warteschlange – erkannt an der normalisierten Adresse, am Info-Hash oder am Hoster. | Dieselbe Quelle ist bereits {count}-mal in der Warteschlange – erkannt an der normalisierten Adresse, am Info-Hash oder am Hoster.",
     "history": "Schon heruntergeladen",
-    "history_hint": "Dieselbe Quelle steht im Download-Verlauf: „{name}“, beendet am {date}."
+    "history_hint": "Dieselbe Quelle steht im Download-Verlauf: „{name}“, beendet am {date}.",
+    "show_in_downloads": "In den Downloads zeigen"
   },
   "sources": {
     "title": "Quellen ({count})",

@@ -27,7 +27,7 @@ async fn protected_packages(harness: &Harness, directory: &std::path::Path) -> r
             name: "Protected".to_owned(),
             destination: directory.join("Protected").display().to_string(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

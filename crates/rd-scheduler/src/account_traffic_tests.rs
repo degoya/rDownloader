@@ -39,7 +39,7 @@ async fn file(scheduler: &SchedulerHandle, directory: &Path, account: AccountId)
         name: format!("package {}", rd_core::DownloadId::new()),
         destination: directory.join("storage"),
         category_id: None,
-        priority: rd_core::DownloadPriority::default(),
+        priority: Some(rd_core::DownloadPriority::default()),
         password: None,
         start_paused: true,
         postprocess_level: None,

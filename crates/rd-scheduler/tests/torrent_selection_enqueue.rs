@@ -37,7 +37,7 @@ fn package(directory: &Path, start_paused: bool) -> PackageSpec {
         name: format!("torrent {}", rd_core::DownloadId::new()),
         destination: directory.join("storage"),
         category_id: None,
-        priority: rd_core::DownloadPriority::default(),
+        priority: Some(rd_core::DownloadPriority::default()),
         password: None,
         start_paused,
         postprocess_level: None,

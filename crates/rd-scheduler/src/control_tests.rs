@@ -40,7 +40,7 @@ pub(super) async fn paused_package_of(
                 name: "Example Package".to_owned(),
                 destination: directory.join("storage"),
                 category_id: None,
-                priority: rd_core::DownloadPriority::default(),
+                priority: Some(rd_core::DownloadPriority::default()),
                 password: None,
                 // Paused, so the supervisor leaves the file alone while the test works on it.
                 start_paused: true,

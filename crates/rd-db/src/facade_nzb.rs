@@ -76,13 +76,17 @@ impl Database {
     ///
     /// With `start_paused` the package is created with every download row paused, so the
     /// scheduler never picks it up until somebody starts it.
+    ///
+    /// `priority` is the one somebody chose for the package; `None` inherits the category's
+    /// default priority (RD-1590-06). A priority stored on the import wins over it.
     pub async fn enqueue_nzb_import(
         &self,
         id: rd_core::NzbImportId,
         destination: std::path::PathBuf,
-        priority: rd_core::DownloadPriority,
+        priority: impl Into<Option<rd_core::DownloadPriority>>,
         start_paused: bool,
     ) -> Result<rd_core::DownloadPackage> {
+        let priority = priority.into();
         // The package gets a vault entry of its own with the same password, so forgetting the
         // import's history can never take the package's password with it (RD-190-04).
         let password = self
@@ -133,6 +137,16 @@ impl Database {
         let (mut imports, total) = nzb_store::imports_page(&self.readers, offset, limit).await?;
         self.reveal_archive_passwords(&mut imports).await;
         Ok((imports, total))
+    }
+
+    /// The queue package an NZB import became, or `None` while it is still in the LinkGrabber.
+    ///
+    /// A second arrival of the same NZB is refused by naming this package (RD-1590-14).
+    pub async fn nzb_import_package(
+        &self,
+        id: rd_core::NzbImportId,
+    ) -> Result<Option<rd_core::PackageId>> {
+        nzb_store::package_of_import(&self.readers, id).await
     }
 
     /// One NZB import with its archive password, or `None`.

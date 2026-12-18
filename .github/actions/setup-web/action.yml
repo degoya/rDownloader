@@ -23,9 +23,18 @@ runs:
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 26
+        # The runner's tool cache can hold an older Node 26 than the floor below (26.13.1 on
+        # 2026-12-18): check-latest fetches the newest 26 instead (RD-1590-12).
+        check-latest: true
         cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
         cache-dependency-path: web/pnpm-lock.yaml
     - if: inputs.pnpm != 'true'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 26
+        check-latest: true
+    # The runner's newest Node 26 may lag behind a security release, and pnpm only warns below
+    # `engines`: fail below web/package.json's floor (RD-1590-12, 26.15.1 for CVE-2026-143945).
+    - name: Node at least the engines floor
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/node-floor.mjs" web/package.json

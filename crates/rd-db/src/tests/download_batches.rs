@@ -22,7 +22,7 @@ pub(super) async fn package(
             name: name.to_owned(),
             destination: directory.join(name).to_string_lossy().into_owned(),
             category_id: None,
-            priority,
+            priority: Some(priority),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

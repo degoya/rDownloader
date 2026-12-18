@@ -220,6 +220,12 @@ pub struct DownloadPackage {
     pub destination: String,
     pub category_id: Option<CategoryId>,
     pub priority: DownloadPriority,
+    /// Whether somebody chose `priority` (RD-1590-06). `false` when it is inherited: the
+    /// category's default priority, or `normal` without one; such a priority follows the
+    /// package into another category, a chosen one stays. Packages from before 1.59 count as
+    /// not chosen.
+    #[serde(default)]
+    pub priority_chosen: bool,
     /// Manual queue position inside the same priority (lower runs first).
     pub position: i64,
     /// Whether an archive password is stored.

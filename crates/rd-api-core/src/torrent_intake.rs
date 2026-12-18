@@ -23,7 +23,7 @@ pub async fn enqueue_torrent(
     name: TorrentName,
     size: Option<u64>,
     category_id: Option<rd_core::CategoryId>,
-    priority: rd_core::DownloadPriority,
+    priority: Option<rd_core::DownloadPriority>,
     start_paused: bool,
 ) -> Result<rd_core::DownloadPackage, ApiError> {
     enqueue_torrent_package(
@@ -47,7 +47,8 @@ pub struct TorrentEntry {
     pub name: TorrentName,
     pub size: Option<u64>,
     pub category_id: Option<rd_core::CategoryId>,
-    pub priority: rd_core::DownloadPriority,
+    /// The priority somebody chose; `None` inherits the category's default (RD-1590-06).
+    pub priority: Option<rd_core::DownloadPriority>,
     /// Writes the row paused instead of queued (API-09); the qBittorrent adapter's `paused`
     /// and `stopped` reach it for a magnet as for a file (RD-1560-14).
     pub start_paused: bool,

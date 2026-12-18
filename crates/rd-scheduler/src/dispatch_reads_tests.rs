@@ -111,7 +111,7 @@ async fn package(
         name: name.to_owned(),
         destination: directory.join("storage"),
         category_id: None,
-        priority: rd_core::DownloadPriority::default(),
+        priority: Some(rd_core::DownloadPriority::default()),
         password: None,
         start_paused: false,
         postprocess_level: None,

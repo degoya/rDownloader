@@ -23,7 +23,7 @@ updates:
   # The container image's base images (RD-191-09): docker/Dockerfile pins each by tag and by the
   # digest of its multi-platform index, and this moves the digest when the tag is rebuilt. The tags
   # themselves stay: Rust follows the toolchain pin (rust-toolchain.toml, RUSTUP_TOOLCHAIN in the
-  # workflows) and Node the major we build with (24); `debian:trixie-slim` sets the glibc floor of
+  # workflows) and Node the major we build with (26); `debian:trixie-slim` sets the glibc floor of
   # the prebuilt binary and moves only by hand (the comment in the Dockerfile). The Python tools in
   # the image move with `scripts/docker-tools.sh --bump`, not here.
   - package-ecosystem: docker
@@ -89,7 +89,7 @@ updates:
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # The Node types follow the Node major we build and ship with (24); a newer major would
+      # The Node types follow the Node major we build and ship with (26); a newer major would
       # offer APIs the runtime does not have (RD-160-08).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

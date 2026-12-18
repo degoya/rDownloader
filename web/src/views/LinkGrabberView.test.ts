@@ -1242,4 +1242,19 @@ describe('LinkGrabberView NZB hand-over', () => {
     expect(queryByTestId('grabber-hand-over')).toBeNull()
     expect(getByTestId('nzb-handed-over')).toBeTruthy()
   })
+
+  /** A duplicate is no error (RD-1590-14): a polite info hint with the jump; a refusal stays an alert. */
+  it('shows an NZB already in the download list as a hint, not as an error', async () => {
+    const store = useCollectorStore()
+    store.error = 'Already in the download list'
+    store.queuedDuplicate = 'pkg-7'
+    const { getByTestId } = mountView()
+    await nextTick()
+    expect(getByTestId('collector-error').getAttribute('role')).toBe('status')
+    expect(getByTestId('collector-error').textContent).toContain('Already in the download list')
+
+    store.queuedDuplicate = null
+    await nextTick()
+    expect(getByTestId('collector-error').getAttribute('role')).toBe('alert')
+  })
 })

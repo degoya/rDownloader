@@ -10,6 +10,7 @@ use rd_db::Database;
 use rd_scheduler::SchedulerConfig;
 
 mod auth_cli;
+mod autostart_cli;
 mod completions;
 mod doctor_site_rules;
 mod instance_lock;
@@ -163,8 +164,13 @@ struct OpenapiArgs {
     output: Option<PathBuf>,
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
+    // Before anything could load a DLL, the runtime's threads included (RD-1590-11).
+    rd_files::search_dlls_in_system32_only().context("narrow the DLL search to System32")?;
+    tokio::runtime::Runtime::new()?.block_on(run_command())
+}
+
+async fn run_command() -> Result<()> {
     let telemetry = init_tracing();
     match Cli::parse().command {
         Command::Serve(args) => {
@@ -197,7 +203,7 @@ async fn main() -> Result<()> {
         Command::Plugin(args) => plugin_cli::run(args).await,
         Command::Tools(command) => rd_pack::tools_manifest::run(command).await,
         Command::Update(command) => rd_pack::update_manifest::run(command).await,
-        Command::Autostart(args) => autostart(args),
+        Command::Autostart(args) => autostart_cli::run(args),
         // Remote commands end the process themselves so a script can branch on why they
         // failed rather than on a single catch-all exit code.
         Command::Queue(args) => remote::finish(remote::queue(args).await),
@@ -230,21 +236,6 @@ fn enter_installed_home() -> Result<()> {
     if let Some(home) = rd_autostart::installed_home(&executable)? {
         std::fs::create_dir_all(&home).with_context(|| format!("create {}", home.display()))?;
         std::env::set_current_dir(&home).with_context(|| format!("enter {}", home.display()))?;
-    }
-    Ok(())
-}
-
-fn autostart(args: IntegrationArgs) -> Result<()> {
-    match args.command {
-        IntegrationCommand::Install => {
-            let executable = std::env::current_exe().context("locate rDownloader executable")?;
-            rd_autostart::install(rd_autostart::Target::Server, &executable)?;
-            println!("rDownloader service autostart installed for the next login.");
-        }
-        IntegrationCommand::Remove => {
-            rd_autostart::remove(rd_autostart::Target::Server)?;
-            println!("rDownloader service autostart removed.");
-        }
     }
     Ok(())
 }

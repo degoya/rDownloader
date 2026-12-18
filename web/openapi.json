@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.58.0"
+    "version": "1.59.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -44399,6 +44399,10 @@
           "priority": {
             "$ref": "#/components/schemas/DownloadPriority"
           },
+          "priority_chosen": {
+            "type": "boolean",
+            "description": "Whether somebody chose `priority` (RD-1590-06): only then does the queued package keep\nit against its category's default priority; see `DownloadPackage::priority_chosen`."
+          },
           "queue_name": {
             "type": [
               "string",
@@ -46869,6 +46873,10 @@
           },
           "priority": {
             "$ref": "#/components/schemas/DownloadPriority"
+          },
+          "priority_chosen": {
+            "type": "boolean",
+            "description": "Whether somebody chose `priority` (RD-1590-06). `false` when it is inherited: the\ncategory's default priority, or `normal` without one; such a priority follows the\npackage into another category, a chosen one stays. Packages from before 1.59 count as\nnot chosen."
           },
           "script": {
             "type": [

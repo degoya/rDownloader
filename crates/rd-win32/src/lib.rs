@@ -22,6 +22,10 @@
 #[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
+mod dll_search;
+#[cfg(all(test, windows))]
+mod dll_search_tests;
+#[cfg(windows)]
 mod handle;
 #[cfg(all(test, windows))]
 mod handle_tests;
@@ -42,6 +46,8 @@ mod stdio;
 
 #[cfg(windows)]
 pub use desktop::{process_names, user_notification_state};
+#[cfg(windows)]
+pub use dll_search::search_system32_only;
 #[cfg(windows)]
 pub use job::KillJob;
 #[cfg(windows)]

@@ -261,12 +261,9 @@ async fn package_named(
         // The rule stated the name, so it is not auto-named: a regroup leaves it alone.
         None => {
             crate::collector_packages::insert(
-                tx,
-                batch,
-                name,
-                false,
-                category,
-                rd_core::DownloadPriority::default(),
+                tx, batch, name, false, category,
+                // Nobody chose one: the queued package inherits its category's (RD-1590-06).
+                None,
             )
             .await?
         }

@@ -25,7 +25,7 @@ async fn package_of(
             name: "Fifty".to_owned(),
             destination: directory.join("Fifty").to_string_lossy().into_owned(),
             category_id: None,
-            priority: DownloadPriority::Normal,
+            priority: Some(DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

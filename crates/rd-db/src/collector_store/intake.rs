@@ -275,7 +275,8 @@ impl BatchWrite<'_> {
                         // regroup after the online check leaves it alone (RD-120-17).
                         !group.named_by_source,
                         category_id,
-                        priority,
+                        // Chosen only when the intake named one (RD-1590-06).
+                        self.intake.priority,
                     )
                     .await?;
                     // Not a column: `Database::add_collector_batch` puts it in the vault once

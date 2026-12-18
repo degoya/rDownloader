@@ -50,7 +50,7 @@ async fn package(
         name: name.to_owned(),
         destination: directory.join("storage"),
         category_id: None,
-        priority,
+        priority: Some(priority),
         password: None,
         start_paused: false,
         postprocess_level: None,

@@ -223,18 +223,24 @@ pub(crate) async fn move_candidates(
     let package_id = match target {
         MoveTarget::Existing(id) => id,
         MoveTarget::New { name } => {
-            let (category, priority): (Option<String>, i64) =
-                sqlx::query_as("SELECT category_id, priority FROM link_candidates WHERE id = ?")
-                    .bind(&first_id)
-                    .fetch_one(&mut *tx)
-                    .await?;
+            // The priority only when the link's package had it chosen (RD-1590-06).
+            let (category, priority): (Option<String>, Option<i64>) = sqlx::query_as(
+                "SELECT c.category_id, CASE WHEN p.priority_chosen = 1 THEN c.priority END \
+                 FROM link_candidates c LEFT JOIN collector_packages p ON p.id = c.package_id \
+                 WHERE c.id = ?",
+            )
+            .bind(&first_id)
+            .fetch_one(&mut *tx)
+            .await?;
             insert(
                 &mut tx,
                 parse_id(&batch_id)?,
                 name.trim(),
                 false,
                 category.as_deref().map(parse_id).transpose()?,
-                DownloadPriority::from_i32(i32::try_from(priority).unwrap_or_default()),
+                priority.map(|value| {
+                    DownloadPriority::from_i32(i32::try_from(value).unwrap_or_default())
+                }),
             )
             .await?
         }

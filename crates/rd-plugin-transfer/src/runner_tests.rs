@@ -26,7 +26,7 @@ async fn fixture() -> Fixture {
             name: "plugin transfer".to_owned(),
             destination: directory.path().join("package").display().to_string(),
             category_id: None,
-            priority: rd_core::DownloadPriority::default(),
+            priority: Some(rd_core::DownloadPriority::default()),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

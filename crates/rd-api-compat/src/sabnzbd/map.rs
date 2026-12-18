@@ -79,14 +79,17 @@ pub(crate) fn is_usenet(package: &DownloadPackage) -> bool {
 /// paused.
 ///
 /// SABnzbd's values: `-100` the category's default, `-2` paused, `-1` low, `0` normal, `1`
-/// high, `2` force. Force has no rung of its own here and is high; anything else is normal.
+/// high, `2` force. Force has no rung of its own here and is high; `-100` and anything else
+/// choose none, so the category's default priority applies (RD-1590-06).
 #[must_use]
-pub(crate) fn add_priority(value: Option<&str>) -> (rd_core::DownloadPriority, bool) {
+pub(crate) fn add_priority(value: Option<&str>) -> (Option<rd_core::DownloadPriority>, bool) {
+    // `-100` ("default") and anything unknown choose none: the category decides (RD-1590-06).
     match value.map(str::trim) {
-        Some("-2") => (rd_core::DownloadPriority::Normal, true),
-        Some("-1") => (rd_core::DownloadPriority::Low, false),
-        Some("1" | "2") => (rd_core::DownloadPriority::High, false),
-        _ => (rd_core::DownloadPriority::Normal, false),
+        Some("-2") => (None, true),
+        Some("-1") => (Some(rd_core::DownloadPriority::Low), false),
+        Some("0") => (Some(rd_core::DownloadPriority::Normal), false),
+        Some("1" | "2") => (Some(rd_core::DownloadPriority::High), false),
+        _ => (None, false),
     }
 }
 
@@ -191,13 +194,13 @@ mod tests {
     #[test]
     fn addfile_priorities_follow_sabnzbd_with_minus_two_paused() {
         use rd_core::DownloadPriority::{High, Low, Normal};
-        assert_eq!(add_priority(Some("-2")), (Normal, true));
-        assert_eq!(add_priority(Some("-1")), (Low, false));
-        assert_eq!(add_priority(Some("0")), (Normal, false));
-        assert_eq!(add_priority(Some("1")), (High, false));
-        assert_eq!(add_priority(Some("2")), (High, false));
+        assert_eq!(add_priority(Some("-2")), (None, true));
+        assert_eq!(add_priority(Some("-1")), (Some(Low), false));
+        assert_eq!(add_priority(Some("0")), (Some(Normal), false));
+        assert_eq!(add_priority(Some("1")), (Some(High), false));
+        assert_eq!(add_priority(Some("2")), (Some(High), false));
         for value in [Some("-100"), Some(""), Some("paused"), None] {
-            assert_eq!(add_priority(value), (Normal, false), "{value:?}");
+            assert_eq!(add_priority(value), (None, false), "{value:?}");
         }
     }
 
@@ -220,6 +223,7 @@ mod tests {
             destination: "/downloads".to_owned(),
             category_id: None,
             priority: rd_core::DownloadPriority::Normal,
+            priority_chosen: false,
             position: 0,
             has_password: false,
             password: None,

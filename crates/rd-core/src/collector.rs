@@ -322,6 +322,10 @@ pub struct CollectorPackage {
     pub auto_named: bool,
     pub category_id: Option<CategoryId>,
     pub priority: DownloadPriority,
+    /// Whether somebody chose `priority` (RD-1590-06): only then does the queued package keep
+    /// it against its category's default priority; see `DownloadPackage::priority_chosen`.
+    #[serde(default)]
+    pub priority_chosen: bool,
     pub position: i64,
     pub has_password: bool,
     /// The stored archive password, in clear; see `DownloadPackage::password` (RD-104-04).

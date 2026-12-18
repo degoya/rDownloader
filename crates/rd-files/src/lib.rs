@@ -23,6 +23,7 @@ mod sort_name;
 mod sort_plan;
 mod sort_template;
 mod storage;
+mod system_search;
 mod template;
 mod tidy_name;
 mod tidy_regex;
@@ -78,6 +79,7 @@ pub use sort_template::{
     validate_sort_template,
 };
 pub use storage::{StorageRoot, StorageRootProblem, ensure_usable};
+pub use system_search::{search_dlls_in_system32_only, system_program};
 pub use template::{
     MAX_TEMPLATE_DEPTH, MAX_TEMPLATE_LENGTH, TEMPLATE_FIELDS, TemplateError, TemplateValues,
     expand, validate,

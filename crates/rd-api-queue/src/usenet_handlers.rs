@@ -205,15 +205,12 @@ pub async fn enqueue_nzb_import(
         .find(|item| item.id == id)
         .ok_or_else(|| ApiError::not_found("nzb.import_not_found", "NZB import not found"))?;
     if import.state == rd_core::NzbImportState::Enqueued {
-        return Err(nzb_already_enqueued());
+        return Err(rd_api_core::error_codes::nzb_already_enqueued(None));
     }
     // A failed import has no files to queue; it is the record of a drop that did not work
     // (RD-108-20). Deleting it is what makes room for the file to be imported again.
     if import.state == rd_core::NzbImportState::Failed {
-        return Err(ApiError::conflict(
-            "nzb.import_failed",
-            "NZB import failed and cannot be queued",
-        ));
+        return Err(rd_api_core::error_codes::nzb_import_failed());
     }
     let destination = crate::destination::intake_destination(
         &state.database,
@@ -226,22 +223,18 @@ pub async fn enqueue_nzb_import(
         .enqueue_nzb_import(
             id,
             destination,
-            rd_core::DownloadPriority::Normal,
+            // The import's own priority, if one was chosen; else the category's (RD-1590-06).
+            None,
             request.paused,
         )
         .await
         .map_err(|error| match rd_db::store_kind(&error) {
-            Some(StoreErrorKind::WrongState) => nzb_already_enqueued(),
+            Some(StoreErrorKind::WrongState) => {
+                rd_api_core::error_codes::nzb_already_enqueued(None)
+            }
             _ => error.into(),
         })?;
     Ok((axum::http::StatusCode::CREATED, Json(package)))
-}
-
-fn nzb_already_enqueued() -> ApiError {
-    ApiError::conflict(
-        "nzb.already_enqueued",
-        "NZB import is already in the download list",
-    )
 }
 
 #[utoipa::path(post, path = "/api/v1/usenet/servers", tag = "usenet", request_body = CreateUsenetServerRequest, responses((status = 201, body = rd_core::UsenetServer), (status = 409)))]

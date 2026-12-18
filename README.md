@@ -102,6 +102,12 @@ Issues and focused pull requests are welcome; [`CONTRIBUTING.md`](CONTRIBUTING.m
 
 Report vulnerabilities privately through GitHub; [`SECURITY.md`](SECURITY.md) has the details.
 
+## Disclaimer
+
+This software is provided "as is", without warranty of any kind, express or implied. To the extent permitted by applicable law, the author accepts no liability for any damage or loss, including loss of data, arising from the use of or the inability to use this software. You use it at your own risk.
+
+**Haftungsausschluss:** Die Software wird ohne jede Gewähr bereitgestellt. Soweit gesetzlich zulässig, übernimmt der Autor keine Haftung für Schäden oder Verluste, einschließlich Datenverlust, die durch die Nutzung oder die Nichtnutzbarkeit der Software entstehen. Die Nutzung erfolgt auf eigenes Risiko.
+
 ## License
 
 Copyright (C) 2026 Alexander Herling / DEGOYA.digital. rDownloader is licensed under the [GNU General Public License v3.0 or later](LICENSE); the licenses of what it contains of others are in `THIRD-PARTY-NOTICES.txt` in every package and under *Settings → About rDownloader*. The plugin templates and the plugin contract are under the [MIT license](sdk/LICENSE). Use it only for content you are permitted to access and download.

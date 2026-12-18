@@ -157,7 +157,8 @@
     "connections_full": "Les {limit} connexions autorisées par les serveurs sont toutes occupées.",
     "connections_room": "{busy} des {limit} connexions autorisées par les serveurs sont occupées.",
     "reset_all": "Réinitialiser entièrement le paquet",
-    "reset_all_hint": "Supprimer tous les fichiers et les télécharger à nouveau depuis le début"
+    "reset_all_hint": "Supprimer tous les fichiers et les télécharger à nouveau depuis le début",
+    "priority_inherited": "Priorité : {priority}, héritée de la catégorie"
   },
   "transfer": {
     "actions_aria": "Actions du fichier",

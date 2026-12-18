@@ -113,7 +113,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Change one download package (id from list_packages). `body` is the REST body of PATCH /api/v1/packages/{id}: name, category_id or clear_category, priority (low|normal|high), postprocess_level (none|repair|unpack|delete) or clear_postprocess_level, script or clear_script, clear_password. A new category moves the files to its folder. Naming a script the package does not carry yet is refused with mcp.script_not_allowed unless the person allowed scripts for tools in the settings."
+        description = "Change one download package (id from list_packages). `body` is the REST body of PATCH /api/v1/packages/{id}: name, category_id or clear_category, priority (low|normal|high), postprocess_level (none|repair|unpack|delete) or clear_postprocess_level, script or clear_script, clear_password. A new category moves the files to its folder and gives a package whose priority nobody chose (priority_chosen false) that category's default priority; a priority set here is chosen and stays. Naming a script the package does not carry yet is refused with mcp.script_not_allowed unless the person allowed scripts for tools in the settings."
     )]
     pub async fn update_package(
         &self,
@@ -140,7 +140,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Change several download packages at once. `definition` is the REST body of POST /api/v1/packages/bulk: ids, plus category_id or clear_category, priority, postprocess_level or clear_postprocess_level, script or clear_script. Naming a script is refused with mcp.script_not_allowed unless the person allowed scripts for tools in the settings."
+        description = "Change several download packages at once. `definition` is the REST body of POST /api/v1/packages/bulk: ids, plus category_id or clear_category (an inherited priority follows the new category, a chosen one stays), priority (chosen from then on), postprocess_level or clear_postprocess_level, script or clear_script. Naming a script is refused with mcp.script_not_allowed unless the person allowed scripts for tools in the settings."
     )]
     pub async fn update_packages(
         &self,

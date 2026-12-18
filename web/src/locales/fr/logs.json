@@ -43,7 +43,8 @@
     "created": "Paquet écrit : {file}",
     "download": "Télécharger",
     "bytes": "{bytes} octets",
-    "select_hint": "Décochez ce que le destinataire ne doit pas recevoir."
+    "select_hint": "Décochez ce que le destinataire ne doit pas recevoir.",
+    "removed": "Retiré de ce fichier"
   },
   "diagnostics": {
     "bundle": {
@@ -78,7 +79,9 @@
         "paths": "les chemins passent par la purge du texte",
         "log_records": "les messages et les champs ont été purgés à la capture ; rien n’est relu depuis le fichier journal",
         "notifications": "les points de terminaison, sujets, titres, textes et dossiers de paquets ne sont pas lus ; d’un modèle, seule sa présence est indiquée",
-        "queue": "les noms de paquets et de fichiers, dossiers et adresses ne sont pas lus ; les paquets apparaissent par id et id de catégorie"
+        "queue": "les noms de paquets et de fichiers, dossiers et adresses ne sont pas lus ; les paquets apparaissent par id et id de catégorie",
+        "log_allowlist": "seuls les champs d’une liste autorisée gardent leur valeur (ID, codes, états, nombres) ; tout autre champ garde son nom et affiche [removed]",
+        "log_free_text": "les noms de fichiers, de serveurs et d’abonnements, les ID de message, les URL et les chemins sont retirés par motif des messages, erreurs et sorties d’outils ; un titre écrit en mots ordinaires peut rester, décochez donc ce fichier si cela compte"
       },
       "exclusion": {
         "file_contents": "le contenu et les noms de fichier des téléchargements",
@@ -86,6 +89,16 @@
         "secrets": "secrets : mots de passe, jetons, clés API, cookies, certificats et références au coffre",
         "notifications": "titres et textes des notifications, points de terminaison et sujets des cibles",
         "package_names": "noms et dossiers des paquets"
+      },
+      "removed": {
+        "field": "valeurs retirées du champ {field} : {count}",
+        "echo": "valeurs retirées retrouvées dans les textes et remplacées : {count}",
+        "message_id": "ID de message Usenet et adresses de type e-mail remplacés : {count}",
+        "url": "URL réduites à leur schéma : {count}",
+        "path": "chemins du système de fichiers remplacés : {count}",
+        "file": "noms de fichiers remplacés dans les textes : {count}",
+        "host": "noms d’hôte et adresses IP remplacés : {count}",
+        "media_id": "ID de médias des vidéos récupérées remplacés : {count}"
       }
     }
   },

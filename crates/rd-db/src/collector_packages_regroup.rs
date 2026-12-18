@@ -8,7 +8,8 @@ use super::{collector_event, delete_empty_packages, insert};
 use crate::{collector_store::insert_event, parse_id};
 
 /// `(id, file_name, url, package_id, category_id, priority, provider, file_name_declared,
-/// playlist_title)` row used while regrouping.
+/// playlist_title)` row used while regrouping; the priority only when it was chosen
+/// (RD-1590-06), so a new package inherits as its members' package did.
 ///
 /// The provider and whether the name was declared travel with the row because grouping needs
 /// them: a container the source named is a release of its own and must not be merged back
@@ -20,7 +21,7 @@ type RegroupRow = (
     String,
     String,
     Option<String>,
-    i64,
+    Option<i64>,
     Option<String>,
     i64,
     Option<String>,
@@ -44,7 +45,8 @@ pub(crate) async fn regroup(
     let mut planned: Vec<RegroupPlan> = Vec::new();
     for batch_id in batch_ids {
         let candidates: Vec<RegroupRow> = sqlx::query_as(
-            "SELECT c.id, c.file_name, c.url, c.package_id, p.category_id, p.priority, c.provider, c.file_name_declared, \
+            "SELECT c.id, c.file_name, c.url, c.package_id, p.category_id, \
+             CASE WHEN p.priority_chosen = 1 THEN p.priority END, c.provider, c.file_name_declared, \
              CASE WHEN json_valid(c.media_json) THEN json_extract(c.media_json, '$.playlist_title') END \
              FROM link_candidates c \
              JOIN collector_packages p ON p.id = c.package_id \
@@ -126,7 +128,9 @@ pub(crate) async fn regroup(
                         &group.name,
                         true,
                         category.as_deref().map(parse_id).transpose()?,
-                        DownloadPriority::from_i32(i32::try_from(priority).unwrap_or_default()),
+                        priority.map(|value| {
+                            DownloadPriority::from_i32(i32::try_from(value).unwrap_or_default())
+                        }),
                     )
                     .await?
                     .to_string()

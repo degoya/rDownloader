@@ -18,7 +18,7 @@ async fn a_sweep_over_an_unchanged_seed_announces_nothing() {
             name: "seed".to_owned(),
             destination: scratch.to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

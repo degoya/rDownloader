@@ -26,6 +26,32 @@ pub fn package_not_found() -> ApiError {
     ApiError::not_found("package.not_found", "Package not found")
 }
 
+/// `409` for an NZB that is already a package in the download list.
+///
+/// `package_id` names that package when it is known, so the LinkGrabber can lead to it: the
+/// same NZB arriving a second time is a duplicate the person resolves, not a fault
+/// (RD-1590-14).
+#[must_use]
+pub fn nzb_already_enqueued(package_id: Option<rd_core::PackageId>) -> ApiError {
+    let error = ApiError::conflict(
+        "nzb.already_enqueued",
+        "NZB import is already in the download list",
+    );
+    match package_id {
+        Some(id) => error.with_param("package_id", id),
+        None => error,
+    }
+}
+
+/// `409` for an NZB import that failed: it holds no files, so there is nothing to queue.
+#[must_use]
+pub fn nzb_import_failed() -> ApiError {
+    ApiError::conflict(
+        "nzb.import_failed",
+        "NZB import failed and cannot be queued",
+    )
+}
+
 /// `404` for a download id that does not exist.
 #[must_use]
 pub fn download_not_found() -> ApiError {

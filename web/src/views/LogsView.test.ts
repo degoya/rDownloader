@@ -157,8 +157,9 @@ describe('LogsView', () => {
     await mountView('en', '/logs?tab=bundle')
     await screen.findByTestId('diagnostic-bundle')
 
-    const create = screen.getByRole('button', { name: logs.bundle.create }) as HTMLButtonElement
-    expect(create.disabled).toBe(true)
+    // RD-1590-13: before the preview there is no "Create bundle" at all, not a dimmed one that
+    // reads as active and does nothing; the only way forward is the preview.
+    expect(screen.queryByRole('button', { name: logs.bundle.create })).toBeNull()
     expect(screen.queryByTestId('bundle-preview')).toBeNull()
 
     await fireEvent.click(screen.getByRole('button', { name: logs.bundle.preview }))
@@ -166,7 +167,10 @@ describe('LogsView', () => {
     expect(within(preview).getByText('versions.json')).toBeTruthy()
     expect(within(preview).getByText(logs.diagnostics.bundle.exclusion.secrets)).toBeTruthy()
     expect(within(preview).getByText(/replaced: admin_password, api_key/)).toBeTruthy()
+    // Drawn with the preview, under the contents it approves, enabled and reachable by keyboard.
+    const create = within(preview).getByRole('button', { name: logs.bundle.create }) as HTMLButtonElement
     await waitFor(() => expect(create.disabled).toBe(false))
+    expect(create.getAttribute('aria-describedby')).toBe('bundle-select-hint')
 
     const boxes = within(preview).getAllByRole('checkbox') as HTMLInputElement[]
     expect(boxes.every(box => box.checked)).toBe(true)
@@ -181,6 +185,21 @@ describe('LogsView', () => {
     const created = await screen.findByTestId('bundle-created')
     expect(within(created).getByText('Bundle written: rdownloader-diagnostics-20260920T120000Z.zip')).toBeTruthy()
     expect(within(created).getByRole('button', { name: logs.bundle.download })).toBeTruthy()
+  })
+
+  it('keeps "Create bundle" with the preview disabled while nothing is ticked, and says why', async () => {
+    await mountView('en', '/logs?tab=bundle')
+    await screen.findByTestId('diagnostic-bundle')
+    await fireEvent.click(screen.getByRole('button', { name: logs.bundle.preview }))
+    const preview = await screen.findByTestId('bundle-preview')
+    const create = within(preview).getByRole('button', { name: logs.bundle.create }) as HTMLButtonElement
+    await waitFor(() => expect(create.disabled).toBe(false))
+
+    for (const box of within(preview).getAllByRole('checkbox')) await fireEvent.click(box)
+    await waitFor(() => expect(create.disabled).toBe(true))
+    expect(document.getElementById('bundle-select-hint')?.textContent).toBe(logs.bundle.select_hint)
+    await fireEvent.click(create)
+    expect(post).not.toHaveBeenCalled()
   })
 
   // The finding this closes: the frame was German and everything under it English, including
@@ -228,6 +247,56 @@ describe('LogsView', () => {
     const preview = await screen.findByTestId('bundle-preview')
     expect(preview.textContent).toContain('a line no catalogue knows yet')
     expect(preview.textContent).not.toContain('diagnostics.bundle.exclusion.not_in_any_catalogue')
+  })
+
+  // RD-1590-15: the preview says per file what the allowlist and the text scrubbing took out of it,
+  // on a line of its own beside the rules, translated, with the counts and field names as data.
+  it('shows per file what was removed from it, apart from the redaction rules', async () => {
+    const removed = logs.diagnostics.bundle.removed
+    get.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/diagnostics/logs') return { data: PAGE }
+      if (path === '/api/v1/diagnostics/bundle/preview') {
+        return {
+          data: {
+            ...PREVIEW,
+            entries: [
+              ...PREVIEW.entries,
+              {
+                id: 'recent-errors',
+                path: 'recent-errors.json',
+                kind: 'json',
+                description: { code: 'diagnostics.bundle.entry.recent_errors.description', text: logs.diagnostics.bundle.entry.recent_errors.description },
+                items: 4,
+                redactions: [
+                  { code: 'diagnostics.bundle.redaction.log_allowlist', text: logs.diagnostics.bundle.redaction.log_allowlist },
+                  { code: 'diagnostics.bundle.removed.field', text: 'values removed from the field file: 2', params: { field: 'file', count: '2' } },
+                  { code: 'diagnostics.bundle.removed.field', text: 'values removed from the field host: 1', params: { field: 'host', count: '1' } },
+                  { code: 'diagnostics.bundle.removed.message_id', text: 'Usenet message IDs and e-mail-style addresses replaced: 3', params: { count: '3' } },
+                  { code: 'diagnostics.bundle.removed.url', text: 'URLs cut down to their scheme: 1', params: { count: '1' } }
+                ]
+              }
+            ]
+          }
+        }
+      }
+      return { error: { code: 'internal.error' } }
+    })
+    await mountView('de', '/logs?tab=bundle')
+    await screen.findByTestId('diagnostic-bundle')
+    await fireEvent.click(screen.getByRole('button', { name: logsDe.bundle.preview }))
+    const preview = await screen.findByTestId('bundle-preview')
+
+    const line = within(preview).getByTestId('bundle-removed-recent-errors')
+    expect(line.textContent).toContain(logsDe.bundle.removed)
+    expect(line.textContent).toContain('Werte aus dem Feld file entfernt: 2')
+    expect(line.textContent).toContain('Werte aus dem Feld host entfernt: 1')
+    expect(line.textContent).toContain(logsDe.diagnostics.bundle.removed.message_id.replace('{count}', '3'))
+    expect(line.textContent).toContain(logsDe.diagnostics.bundle.removed.url.replace('{count}', '1'))
+    // The rule stays among the rules, and no count line is drawn for a file nothing was taken from.
+    expect(line.textContent).not.toContain(logsDe.diagnostics.bundle.redaction.log_allowlist)
+    expect(preview.textContent).toContain(logsDe.diagnostics.bundle.redaction.log_allowlist)
+    expect(within(preview).queryByTestId('bundle-removed-configuration')).toBeNull()
+    expect(preview.textContent).not.toContain(removed.url.replace('{count}', '1'))
   })
 
   it('renders without an axe violation', async () => {

@@ -10397,6 +10397,11 @@ export interface components {
             postprocess_level?: components["schemas"]["PostprocessLevel"] | null;
             priority: components["schemas"]["DownloadPriority"];
             /**
+             * @description Whether somebody chose `priority` (RD-1590-06): only then does the queued package keep
+             *     it against its category's default priority; see `DownloadPackage::priority_chosen`.
+             */
+            priority_chosen?: boolean;
+            /**
              * @description The name the package gets in the queue when the package-name rules change it
              *     (RD-1140-05); `None` when it keeps `name` as it is. Only a name the LinkGrabber derived
              *     itself is tidied: one somebody stated or renamed stays.
@@ -11330,6 +11335,13 @@ export interface components {
             postprocess?: components["schemas"]["PostprocessStatus"];
             postprocess_level?: components["schemas"]["PostprocessLevel"] | null;
             priority: components["schemas"]["DownloadPriority"];
+            /**
+             * @description Whether somebody chose `priority` (RD-1590-06). `false` when it is inherited: the
+             *     category's default priority, or `normal` without one; such a priority follows the
+             *     package into another category, a chosen one stays. Packages from before 1.59 count as
+             *     not chosen.
+             */
+            priority_chosen?: boolean;
             /** @description Post-processing script file name (inside the scripts directory); `None` inherits. */
             script?: string | null;
             /**

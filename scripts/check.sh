@@ -421,4 +421,5 @@ else
 fi
 
 echo
+rd_lint_closing_note
 echo "==> all requested checks passed"

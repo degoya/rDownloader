@@ -12,17 +12,17 @@
 # Every base image is pinned by its tag and the digest of its multi-platform index (RD-191-09), so
 # a tag moved upstream changes nothing here until Dependabot's `docker` update moves both.
 
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
+FROM node:26-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS web
 WORKDIR /src/web
-# pnpm in the version web/package.json pins (`packageManager`), through Corepack (RD-150-14).
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+# pnpm in the version web/package.json pins (`packageManager`, RD-150-14). Node 25 stopped shipping
+# Corepack, so the image has none: npm installs exactly that version (RD-1590-12).
+RUN npm install -g --no-fund --no-audit "$(node -p 'require("./package.json").packageManager')"
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm run build
 
-FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
+FROM rust:1.100.1-bookworm@sha256:348bbd81d9ca743b08e1093f830fb4c0460cedbf34e99689bb8f68872a33efd8 AS builder
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/

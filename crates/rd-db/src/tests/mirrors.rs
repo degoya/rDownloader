@@ -136,7 +136,7 @@ async fn a_deleted_download_no_longer_makes_its_address_a_duplicate() {
             name: "file".to_owned(),
             destination: directory.path().to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

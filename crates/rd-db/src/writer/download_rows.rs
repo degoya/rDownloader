@@ -50,24 +50,26 @@ impl Writer {
             sqlx::query_scalar("SELECT COALESCE(MAX(position), 0) + 1 FROM packages")
                 .fetch_one(&mut self.connection)
                 .await?;
-        // A package without a priority of its own takes its category's (RD-1590-04).
+        // A package without a chosen priority takes its category's (RD-1590-04, RD-1590-06).
         let category_id = package.category_id.map(|id| id.to_string());
-        let priority = crate::category_priority_store::effective_priority(
+        let (priority, priority_chosen) = crate::category_priority_store::effective_priority(
             &mut self.connection,
             category_id.as_deref(),
             package.priority,
         )
         .await?;
         sqlx::query(
-            "INSERT INTO packages (id, name, state, destination, category_id, priority, position, \
-             postprocess_level, script, enrichment_json, kind, created_at, updated_at) \
-             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO packages (id, name, state, destination, category_id, priority, \
+             priority_chosen, position, postprocess_level, script, enrichment_json, kind, \
+             created_at, updated_at) \
+             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(package.id.to_string())
         .bind(&package.name)
         .bind(&package.destination)
         .bind(category_id)
         .bind(priority.as_i32())
+        .bind(i64::from(priority_chosen))
         .bind(position)
         .bind(
             package
@@ -93,6 +95,7 @@ impl Writer {
             destination: package.destination,
             category_id: package.category_id,
             priority,
+            priority_chosen,
             position,
             has_password: false,
             password: None,

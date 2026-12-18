@@ -37,7 +37,8 @@ pub struct NewCollectorBatch {
     pub passwords: Vec<Option<String>>,
     /// Explicit category for every created package; `None` applies the normal routing rules.
     pub category_id: Option<rd_core::CategoryId>,
-    /// Explicit package priority; `None` uses the normal priority.
+    /// The package priority somebody chose; `None`: none, the queued package inherits its
+    /// category's default priority (RD-1590-06).
     pub priority: Option<rd_core::DownloadPriority>,
     pub urls: Vec<Url>,
     /// Provider override per URL (parallel to `urls`); `None` = derive from the host.

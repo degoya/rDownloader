@@ -18,7 +18,7 @@ async fn package_of(database: &Database, directory: &Path) -> (PackageId, Vec<Do
             name: "Broken Set".to_owned(),
             destination: directory.join("Broken Set").to_string_lossy().into_owned(),
             category_id: None,
-            priority: DownloadPriority::High,
+            priority: Some(DownloadPriority::High),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

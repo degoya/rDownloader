@@ -100,7 +100,7 @@ async fn a_recording_starts_for_the_rule_that_lists_it_and_finishes_for_every_ru
             name: "Channel-20261010".to_owned(),
             destination: directory.path().join("out").to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

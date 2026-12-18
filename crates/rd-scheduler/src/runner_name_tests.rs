@@ -123,7 +123,7 @@ async fn a_reported_name_that_leaves_the_folder_is_stored_as_one_plain_name() {
                 name: "release".to_owned(),
                 destination: directory.path().join("storage"),
                 category_id: None,
-                priority: rd_core::DownloadPriority::default(),
+                priority: Some(rd_core::DownloadPriority::default()),
                 password: None,
                 start_paused: false,
                 postprocess_level: None,

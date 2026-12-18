@@ -165,7 +165,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.58.0"
+version = "1.59.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -353,7 +353,7 @@ uuid = { version = "1", features = ["serde", "v7"] }
 wasmparser = "0.263"
 # `cache` keeps compiled plugins on disk between starts and `parallel-compilation` spreads the
 # compile a cache miss still costs over the cores (RD-130-06; `rd-plugin-host/src/compile_cache.rs`).
-wasmtime = { version = "51.0.0", default-features = false, features = ["anyhow", "async", "cache", "component-model", "component-model-async", "cranelift", "parallel-compilation", "runtime", "std"] }
+wasmtime = { version = "51.0.2", default-features = false, features = ["anyhow", "async", "cache", "component-model", "component-model-async", "cranelift", "parallel-compilation", "runtime", "std"] }
 webauthn-rs = "0.6.1-dev"
 # Test-only: a software authenticator, so the passkey ceremonies can be driven end to end
 # rather than mocked. Pinned to the same line as webauthn-rs so the two share their

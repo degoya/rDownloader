@@ -179,7 +179,11 @@ pub(crate) fn rar_tool(settings: &PostprocessSettings, timeout: Duration) -> Res
         }
         return Ok(RarToolChoice {
             tool: Some(ExternalRarTool {
-                executable: PathBuf::from(executable),
+                // Absolute against the current folder, where the run checks that it exists: a
+                // bare name would be searched for again at the start, on Windows in the
+                // program's own folder first (RD-1590-11).
+                executable: std::path::absolute(executable)
+                    .unwrap_or_else(|_| PathBuf::from(executable)),
                 kind: preferred,
                 timeout,
             }),

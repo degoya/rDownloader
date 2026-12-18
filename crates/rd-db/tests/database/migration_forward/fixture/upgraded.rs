@@ -35,6 +35,12 @@ pub(crate) async fn assert_upgraded(
             expected.category,
             "{release}: {name}"
         );
+        // `0155`: a package from before it counts as one whose priority nobody chose, so the
+        // priority follows a category change (owner, 2026-12-18, RD-1590-06).
+        assert!(
+            !package.priority_chosen,
+            "{release}: {name} priority chosen"
+        );
         // `0048` takes the last write; the releases after it wrote the time themselves.
         let finished = (expected.state == PackageState::Completed).then_some(FINISHED);
         assert_eq!(

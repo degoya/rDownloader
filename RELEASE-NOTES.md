@@ -12,9 +12,18 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.59.0
+## 1.60.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.59.0
+
+- Security fix: the engine that runs plugins is updated for three flaws through which a faulty or hostile plugin could crash the program or damage its memory.
+- Privacy fix: diagnostic bundles could contain names of downloaded files, subscriptions and news servers, message IDs and indexer addresses; these are now left out, as the preview shows.
+- On Windows, system libraries and programs are loaded only from the Windows system folder, so a file planted next to rDownloader cannot be run in their place.
+- A priority you choose for a package now stays, even in a category with a different default; a package without a chosen priority still follows its category.
+- Adding an NZB that is already in the download list now says so and leads to it, instead of an internal error.
+- The diagnostic bundle offers its Create button together with the preview, so no button looks active and does nothing.
 
 ## 1.58.0
 

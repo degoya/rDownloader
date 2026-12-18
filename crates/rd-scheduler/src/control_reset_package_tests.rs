@@ -73,7 +73,7 @@ async fn package_of(
                 name: "Broken Set".to_owned(),
                 destination: directory.join("storage"),
                 category_id: None,
-                priority: rd_core::DownloadPriority::High,
+                priority: Some(rd_core::DownloadPriority::High),
                 password: None,
                 start_paused: true,
                 postprocess_level: None,

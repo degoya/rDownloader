@@ -24,7 +24,7 @@ async fn package_with(
             name: name.to_owned(),
             destination: directory.join(name).to_string_lossy().into_owned(),
             category_id: None,
-            priority: DownloadPriority::Normal,
+            priority: Some(DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

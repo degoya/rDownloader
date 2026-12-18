@@ -43,7 +43,8 @@
     "created": "Paquete escrito: {file}",
     "download": "Descargar",
     "bytes": "{bytes} bytes",
-    "select_hint": "Desmarca lo que el destinatario no deba recibir."
+    "select_hint": "Desmarca lo que el destinatario no deba recibir.",
+    "removed": "Quitado de este archivo"
   },
   "diagnostics": {
     "bundle": {
@@ -78,7 +79,9 @@
         "paths": "las rutas pasan por la depuración de texto",
         "log_records": "los mensajes y los campos se depuraron al capturarlos; no se vuelve a leer nada del archivo de registro",
         "notifications": "no se leen puntos de conexión, temas, títulos, textos ni carpetas de paquetes; de una plantilla solo consta si está definida",
-        "queue": "no se leen nombres de paquetes ni de archivos, carpetas ni direcciones; los paquetes aparecen por id y id de categoría"
+        "queue": "no se leen nombres de paquetes ni de archivos, carpetas ni direcciones; los paquetes aparecen por id y id de categoría",
+        "log_allowlist": "solo los campos de una lista permitida conservan su valor (ID, códigos, estados, números); cualquier otro campo conserva su nombre y muestra [removed]",
+        "log_free_text": "los nombres de archivos, servidores y suscripciones, los ID de mensaje, las URL y las rutas se quitan por patrón de mensajes, errores y salidas de herramientas; un título escrito con palabras corrientes puede quedar, así que desmarca este archivo si te importa"
       },
       "exclusion": {
         "file_contents": "el contenido y los nombres de archivo de las descargas",
@@ -86,6 +89,16 @@
         "secrets": "secretos: contraseñas, tokens, claves de API, cookies, certificados y referencias al almacén",
         "notifications": "títulos y textos de notificaciones, puntos de conexión y temas de los destinos",
         "package_names": "nombres y carpetas de paquetes"
+      },
+      "removed": {
+        "field": "valores quitados del campo {field}: {count}",
+        "echo": "valores quitados encontrados de nuevo en textos y reemplazados: {count}",
+        "message_id": "ID de mensaje de Usenet y direcciones tipo correo reemplazados: {count}",
+        "url": "URL recortadas a su esquema: {count}",
+        "path": "rutas del sistema de archivos reemplazadas: {count}",
+        "file": "nombres de archivo reemplazados en textos: {count}",
+        "host": "nombres de host y direcciones IP reemplazados: {count}",
+        "media_id": "ID multimedia de vídeos descargados reemplazados: {count}"
       }
     }
   },

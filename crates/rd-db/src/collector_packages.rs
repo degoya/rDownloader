@@ -41,7 +41,7 @@ pub enum MoveTarget {
     New { name: String },
 }
 
-const PACKAGE_COLUMNS: &str = "SELECT id, batch_id, name, auto_named, category_id, priority, position, \
+const PACKAGE_COLUMNS: &str = "SELECT id, batch_id, name, auto_named, category_id, priority, priority_chosen, position, \
      password_ref IS NOT NULL AS has_password, created_at, postprocess_level, script \
      FROM collector_packages";
 
@@ -132,28 +132,31 @@ pub(crate) async fn get_from_connection(
     .transpose()
 }
 
-/// Inserts a package at the end of the queue; returns the new id.
+/// Inserts a package at the end of the queue; returns the new id. `priority` is the one somebody
+/// chose, `None` none: the package shows `normal` and the queued package inherits its category's
+/// default priority (RD-1590-06).
 pub(crate) async fn insert(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     batch_id: BatchId,
     name: &str,
     auto_named: bool,
     category_id: Option<CategoryId>,
-    priority: DownloadPriority,
+    priority: Option<DownloadPriority>,
 ) -> Result<CollectorPackageId> {
     let id = CollectorPackageId::new();
     let now = Timestamp::now();
     let position = next_grabber_position(tx).await?;
     sqlx::query(
-        "INSERT INTO collector_packages (id, batch_id, name, auto_named, category_id, priority, position, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO collector_packages (id, batch_id, name, auto_named, category_id, priority, priority_chosen, position, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(id.to_string())
     .bind(batch_id.to_string())
     .bind(name)
     .bind(i64::from(auto_named))
     .bind(category_id.map(|value| value.to_string()))
-    .bind(priority.as_i32())
+    .bind(priority.unwrap_or_default().as_i32())
+    .bind(i64::from(priority.is_some()))
     .bind(position)
     .bind(now)
     .bind(now)
@@ -237,7 +240,8 @@ pub(crate) async fn update(
         }
         if let Some(priority) = change.priority {
             let statement = format!(
-                "UPDATE collector_packages SET priority = ?, updated_at = ? WHERE id IN ({list})"
+                "UPDATE collector_packages SET priority = ?, priority_chosen = 1, updated_at = ? \
+                 WHERE id IN ({list})"
             );
             execute_for_ids(
                 &mut tx,
@@ -387,6 +391,7 @@ struct PackageRow {
     auto_named: i64,
     category_id: Option<String>,
     priority: i64,
+    priority_chosen: i64,
     position: i64,
     has_password: i64,
     created_at: rd_core::Timestamp,
@@ -405,6 +410,7 @@ impl TryFrom<PackageRow> for CollectorPackage {
             auto_named: row.auto_named != 0,
             category_id: row.category_id.as_deref().map(parse_id).transpose()?,
             priority: DownloadPriority::from_i32(i32::try_from(row.priority).unwrap_or_default()),
+            priority_chosen: row.priority_chosen != 0,
             position: row.position,
             has_password: row.has_password != 0,
             // In the vault (RD-190-04); revealed for the answers that show it.

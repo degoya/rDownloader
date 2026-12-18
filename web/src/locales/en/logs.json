@@ -43,7 +43,8 @@
     "created": "Bundle written: {file}",
     "download": "Download",
     "bytes": "{bytes} bytes",
-    "select_hint": "Untick what the recipient should not get."
+    "select_hint": "Untick what the recipient should not get.",
+    "removed": "Removed from this file"
   },
   "diagnostics": {
     "bundle": {
@@ -78,7 +79,9 @@
         "paths": "paths pass through the text redaction",
         "log_records": "messages and fields were redacted when captured; nothing is re-read from the log file",
         "notifications": "endpoints, topics, titles, texts and package folders are not read; a template shows only whether it is set",
-        "queue": "package and file names, folders and addresses are not read; packages appear by id and category id"
+        "queue": "package and file names, folders and addresses are not read; packages appear by id and category id",
+        "log_allowlist": "only fields on an allowlist keep their value (ids, codes, states, numbers); every other field keeps its name and shows [removed]",
+        "log_free_text": "file, server and subscription names, message IDs, URLs and paths are taken out of messages, errors and tool output by pattern; a title written as plain words can remain, so untick this file if that matters"
       },
       "exclusion": {
         "file_contents": "file contents and file names of downloads",
@@ -86,6 +89,16 @@
         "secrets": "secrets: passwords, tokens, API keys, cookies, certificates and vault references",
         "notifications": "notification titles and texts, target endpoints and topics",
         "package_names": "package names and package folders"
+      },
+      "removed": {
+        "field": "values removed from the field {field}: {count}",
+        "echo": "removed values found again in texts and replaced: {count}",
+        "message_id": "Usenet message IDs and e-mail-style addresses replaced: {count}",
+        "url": "URLs cut down to their scheme: {count}",
+        "path": "file system paths replaced: {count}",
+        "file": "file names replaced in texts: {count}",
+        "host": "host names and IP addresses replaced: {count}",
+        "media_id": "media IDs of fetched videos replaced: {count}"
       }
     }
   },

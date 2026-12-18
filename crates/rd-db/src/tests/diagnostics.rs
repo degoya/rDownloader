@@ -216,7 +216,7 @@ async fn the_queue_is_read_by_state_stage_transition_and_failure_without_a_name(
             name: "package-name-canary".to_owned(),
             destination: "/srv/folder-canary".to_owned(),
             category_id: Some(category.id),
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

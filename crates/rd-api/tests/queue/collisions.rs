@@ -22,7 +22,7 @@ pub(crate) async fn paused_download(
                 name: name.to_owned(),
                 destination: base.to_path_buf(),
                 category_id: None,
-                priority: rd_core::DownloadPriority::default(),
+                priority: Some(rd_core::DownloadPriority::default()),
                 password: None,
                 start_paused: true,
                 postprocess_level: None,

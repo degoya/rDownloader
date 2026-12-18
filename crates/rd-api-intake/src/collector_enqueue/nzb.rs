@@ -56,7 +56,9 @@ pub(super) async fn import_nzb_candidate(
             // The package's category was already decided when the link entered the
             // LinkGrabber; this only labels the intake for the rare package without one.
             source: rd_core::IngressSource::Nzb,
-            priority: Some(package.priority),
+            // Only a chosen priority is the import's; without one the package inherits its
+            // category's (RD-1590-06).
+            priority: package.priority_chosen.then_some(package.priority),
             import_mode: rd_core::ImportMode::Enqueue,
             // The address can carry an indexer API key; only the redacted form is stored.
             source_path: Some(rd_core::redact_url(&candidate.url)),
@@ -67,13 +69,47 @@ pub(super) async fn import_nzb_candidate(
             files,
         })
         .await?;
-    Ok(state
+    // The same NZB (by its bytes) is one import, and one import is one package: an NZB that is
+    // already in the download list is a duplicate the person resolves, not a fault. It used to
+    // reach the client as `500` on every attempt (RD-1590-14).
+    if import.duplicate {
+        match import.state {
+            rd_core::NzbImportState::Enqueued => {
+                return Err(already_enqueued(state, import.id).await);
+            }
+            rd_core::NzbImportState::Failed => {
+                return Err(rd_api_core::error_codes::nzb_import_failed());
+            }
+            rd_core::NzbImportState::Imported => {}
+        }
+    }
+    match state
         .database
         .enqueue_nzb_import(
             import.id,
             destination.to_path_buf(),
-            package.priority,
+            package.priority_chosen.then_some(package.priority),
             start_paused,
         )
-        .await?)
+        .await
+    {
+        Ok(queued) => Ok(queued),
+        // Another enqueue of the same NZB won between the two reads above and this write.
+        Err(error) if rd_db::store_kind(&error) == Some(rd_db::StoreErrorKind::WrongState) => {
+            Err(already_enqueued(state, import.id).await)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The `409` for an NZB already in the download list, naming its package when one is found.
+async fn already_enqueued(state: &AppState, import: rd_core::NzbImportId) -> ApiError {
+    // A lookup that fails costs the answer its link to the package, not its code.
+    let package = state
+        .database
+        .nzb_import_package(import)
+        .await
+        .ok()
+        .flatten();
+    rd_api_core::error_codes::nzb_already_enqueued(package)
 }

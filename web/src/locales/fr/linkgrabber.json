@@ -521,7 +521,8 @@
     "queued": "{count} × déjà dans la file",
     "queued_hint": "La même source est déjà {count} fois dans la file – reconnue par l’adresse normalisée, l’info-hash ou l’hébergeur. | La même source est déjà {count} fois dans la file – reconnue par l’adresse normalisée, l’info-hash ou l’hébergeur.",
     "history": "Déjà téléchargé",
-    "history_hint": "La même source figure dans l’historique des téléchargements : « {name} », terminé le {date}."
+    "history_hint": "La même source figure dans l’historique des téléchargements : « {name} », terminé le {date}.",
+    "show_in_downloads": "Afficher dans les téléchargements"
   },
   "sources": {
     "title": "Sources ({count})",

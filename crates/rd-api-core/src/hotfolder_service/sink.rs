@@ -313,7 +313,8 @@ impl DatabaseSink {
                 name: crate::torrent_intake::TorrentName::Derived(parsed.name),
                 size: Some(parsed.total_bytes),
                 category_id: intake.category_id,
-                priority: rd_core::DownloadPriority::Normal,
+                // A watched folder chooses no priority: the category decides (RD-1590-06).
+                priority: None,
                 start_paused: false,
             },
         )

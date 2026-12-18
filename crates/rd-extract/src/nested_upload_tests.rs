@@ -145,7 +145,7 @@ async fn move_through_a_plugin(folders: bool) -> (Vec<String>, tempfile::TempDir
             name: "moved".to_owned(),
             destination: destination.to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

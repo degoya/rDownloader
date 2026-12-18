@@ -127,7 +127,8 @@ async fn to_downloads(context: &ActionContext, urls: Vec<url::Url>) -> anyhow::R
         let account_id = account_for(context, &accounts, &url).await;
         let options = rd_scheduler::PackageOptions {
             category_id: None,
-            priority: rd_core::DownloadPriority::default(),
+            // Nobody chose one: the category decides (RD-1590-06).
+            priority: None,
             paused: false,
             address_reach: Some(AUTOMATION_REACH_LOCAL_NETWORK),
             fixed_account: false,

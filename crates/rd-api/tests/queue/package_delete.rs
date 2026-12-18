@@ -187,7 +187,7 @@ async fn delete_files_leaves_the_file_a_skipped_row_is_named_after() {
                 name: "Collided".to_owned(),
                 destination: directory.path().join("storage"),
                 category_id: None,
-                priority: rd_core::DownloadPriority::default(),
+                priority: Some(rd_core::DownloadPriority::default()),
                 password: None,
                 start_paused: true,
                 postprocess_level: None,

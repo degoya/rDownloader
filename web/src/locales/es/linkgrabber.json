@@ -521,7 +521,8 @@
     "queued": "{count} × ya en la cola",
     "queued_hint": "La misma fuente ya está {count} vez en la cola: reconocida por la dirección normalizada, el info-hash o el hoster. | La misma fuente ya está {count} veces en la cola: reconocida por la dirección normalizada, el info-hash o el hoster.",
     "history": "Ya descargado",
-    "history_hint": "El mismo origen está en el historial de descargas: «{name}», terminado el {date}."
+    "history_hint": "El mismo origen está en el historial de descargas: «{name}», terminado el {date}.",
+    "show_in_downloads": "Mostrar en Descargas"
   },
   "sources": {
     "title": "Fuentes ({count})",

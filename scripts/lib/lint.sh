@@ -164,8 +164,10 @@ rd_check_gate() {
 # the whole reverse hull of a member whose library changed, and records the `clippy` half for the
 # tree when that passed. A wide path (a manifest, the lock file, rd-core, a build script, ...), a
 # hull that takes in rd-api (whose integration binaries are never linted all at once), or rd-api
-# test code outside tests/<binary>/ leaves it as before: nothing linted, a skip. The limits are the
-# reuse per crate's: features are unified over the selected members, not the workspace.
+# test code outside tests/<binary>/ leaves it out of reach: then the whole workspace when
+# Cargo.lock or a manifest changed since the newest clippy green (RD-1590-09), otherwise a skip,
+# named in check.sh's closing lines. The limits are the reuse per crate's: features are unified
+# over the selected members, not the workspace.
 
 # Files a Rust source reads as data only (include_str! of text parsed at run time): their content
 # cannot change what clippy says, so the bridge passes them over. The licence list, which
@@ -237,16 +239,48 @@ rd_lint_bridge_from() {
     fi
 }
 
+# The dependency paths (RD-1590-09): the lock file and every manifest but the SDK templates', which
+# are no workspace members. A `cargo update` brings new deprecations, and the 1.58.0 release's
+# clippy step was the first to see rustls 0.23.49's, after a --full that had skipped the lint.
+RD_LINT_DEPENDENCY_PATHS=(Cargo.lock ':(glob)**/Cargo.toml' ':(exclude)sdk/**')
+
+# The newest recorded clippy green of checkout $1 when Cargo.lock or a manifest differs between it
+# and tree $2; fails, printing nothing, when they agree, when no green is recorded, or when git
+# cannot compare the two (a tree another clone recorded).
+rd_lint_dependencies_changed() {
+    local checkout="$1" tree="$2" green paths
+    [[ -n "$tree" ]] || return 1
+    green="$(rd_full_recorded "$checkout" clippy)"
+    green="${green%%$'\n'*}"
+    [[ -n "$green" ]] || return 1
+    paths="$(git -C "$checkout" diff --no-renames --name-only "$green" "$tree" -- \
+        "${RD_LINT_DEPENDENCY_PATHS[@]}" 2> /dev/null)" || return 1
+    [[ -n "$paths" ]] || return 1
+    printf '%s\n' "$green"
+}
+
+# Why --full's lint was skipped, for check.sh's closing lines (rd_lint_closing_note); empty when
+# it ran or was not asked.
+rd_lint_full_skipped=""
+
 # check.sh --full's lint for tree $1 (above): each selection of rd_lint_bridge_plan a stage, the
-# `clippy` half recorded for the tree when all passed; a skip when no green is within reach. Needs
-# check.sh's ROOT and JOBS, lib/stages.sh, lib/verified.sh, lib/scope.sh and lib/crate-graph.sh,
-# and the working directory at the checkout root.
+# `clippy` half recorded for the tree when all passed. Out of reach, the whole workspace's Linux
+# lint as --clippy-all runs it when the dependencies changed since the last clippy green
+# (rd_lint_dependencies_changed, RD-1590-09), a skip otherwise, named again above the closing line.
+# Needs check.sh's ROOT and JOBS, lib/stages.sh, lib/verified.sh, lib/scope.sh and
+# lib/crate-graph.sh, and the working directory at the checkout root.
 rd_lint_full() {
     local tree="$1" plan green line failed_before=${#failed_stages[@]}
     local -a lines=() args=()
     plan="$(rd_lint_bridge_plan "$ROOT" "$tree")"
     if [[ -z "$plan" ]]; then
-        skip "clippy" "no recorded clippy green is within reach of a lint per crate; scripts/check.sh --gate (integrate.sh) and CI's platform job lint the workspace, --clippy-all here"
+        if green="$(rd_lint_dependencies_changed "$ROOT" "$tree")"; then
+            step "the Linux lint over the workspace: Cargo.lock or a manifest changed since the clippy green of tree ${green:0:12}"
+            rd_lint_recorded clippy "$tree" rd_lint_linux
+            return 0
+        fi
+        rd_lint_full_skipped="no recorded clippy green is within reach of a lint per crate, and Cargo.lock and the manifests did not change since the newest (or none is recorded); scripts/check.sh --gate (integrate.sh) and CI's platform job lint the workspace, --clippy-all here"
+        skip "clippy" "$rd_lint_full_skipped"
         return 0
     fi
     mapfile -t lines <<< "$plan"
@@ -260,4 +294,12 @@ rd_lint_full() {
     [[ ${#lines[@]} -gt 1 ]] || echo "==> clippy: the green of tree ${green:0:12} covers this tree; nothing to lint"
     rd_record_full "$ROOT" clippy "$tree"
     echo "    recorded the clippy green for tree ${tree:0:12} in $(rd_full_marker "$ROOT")"
+}
+
+# check.sh's closing lines: a skipped --full lint named once more, directly above
+# `==> all requested checks passed` (RD-1590-09), not only among the skipped stages. That line stays
+# as it is: integrate.sh, watch-run.sh, job-evidence.sh and self-update.yml match it whole.
+rd_lint_closing_note() {
+    [[ -n "$rd_lint_full_skipped" ]] || return 0
+    echo "==> clippy not run: ${rd_lint_full_skipped%%;*}; scripts/check.sh --clippy-all lints the workspace"
 }

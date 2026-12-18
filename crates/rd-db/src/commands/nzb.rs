@@ -68,7 +68,8 @@ pub(crate) enum NzbCommand {
     EnqueueNzbImport {
         id: rd_core::NzbImportId,
         destination: std::path::PathBuf,
-        priority: rd_core::DownloadPriority,
+        /// The chosen priority; `None` inherits (RD-1590-06).
+        priority: Option<rd_core::DownloadPriority>,
         /// Creates every download row of the package paused instead of queued.
         start_paused: bool,
         reply: Reply<rd_core::PackageId>,

@@ -16,10 +16,7 @@ use std::collections::HashMap;
 
 use axum::extract::State;
 use rd_api_core::extract::Json;
-use rd_core::{
-    CategoryId, CollectorPackageId, DownloadPriority, LinkCandidateState, NzbImportId,
-    NzbImportState,
-};
+use rd_core::{CategoryId, CollectorPackageId, LinkCandidateState, NzbImportId, NzbImportState};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -113,7 +110,7 @@ async fn enqueue_import(
         crate::destination::intake_destination(&state.database, &state.scheduler, category).await?;
     state
         .database
-        .enqueue_nzb_import(id, destination, DownloadPriority::Normal, paused)
+        .enqueue_nzb_import(id, destination, None, paused)
         .await?;
     Ok(())
 }

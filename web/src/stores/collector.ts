@@ -20,6 +20,7 @@ import { useMirrorActions } from './collectorMirrors'
 import {
   changeBody,
   type CollectorPackageChange,
+  duplicatePackageOf,
   type EnqueueBatchResult,
   type GrabberOrderEntry,
   type IntakeInput,
@@ -56,6 +57,11 @@ export const useCollectorStore = defineStore('collector', () => {
    */
   const { fetching, loading, run } = useLatestFetch()
   const error = ref<string | null>(null)
+  /**
+   * The queue package an enqueue was refused for: the NZB is already in the download list
+   * (`409 nzb.already_enqueued`), and the alert offers the way to it (RD-1590-14).
+   */
+  const queuedDuplicate = ref<string | null>(null)
   // A "service could not be reached" alert ends with the outage.
   clearWhenReconnected(error)
   const enqueuingIds = ref<Set<string>>(new Set())
@@ -253,9 +259,11 @@ export const useCollectorStore = defineStore('collector', () => {
     }))
     enqueuingIds.value = new Set()
     pending.value = false
+    queuedDuplicate.value = null
     if (run.failure) {
       await refresh()
       error.value = batchError(run)
+      queuedDuplicate.value = duplicatePackageOf(run.failure)
       if (!run.data.length) return empty
     } else {
       error.value = null
@@ -372,6 +380,7 @@ export const useCollectorStore = defineStore('collector', () => {
     pending,
     loading,
     error,
+    queuedDuplicate,
     enqueuingIds,
     deletingIds,
     refresh,

@@ -246,7 +246,8 @@ async fn build_and_enqueue(
                 name,
                 destination,
                 category_id: package.category_id,
-                priority: package.priority,
+                // Only a chosen priority stands against the category's default (RD-1590-06).
+                priority: package.priority_chosen.then_some(package.priority),
                 password,
                 start_paused,
                 postprocess_level: package.postprocess_level,

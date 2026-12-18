@@ -67,7 +67,7 @@ async fn a_run_stopped_after_its_action_is_queued_again_at_that_action_and_compl
                 .to_string_lossy()
                 .into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

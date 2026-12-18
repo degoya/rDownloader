@@ -43,7 +43,8 @@
     "created": "Paket geschrieben: {file}",
     "download": "Herunterladen",
     "bytes": "{bytes} Bytes",
-    "select_hint": "Abwählen, was der Empfänger nicht bekommen soll."
+    "select_hint": "Abwählen, was der Empfänger nicht bekommen soll.",
+    "removed": "Aus dieser Datei entfernt"
   },
   "diagnostics": {
     "bundle": {
@@ -78,7 +79,9 @@
         "paths": "Pfade durchlaufen die Textbereinigung",
         "log_records": "Nachrichten und Felder wurden beim Aufzeichnen bereinigt; aus der Protokolldatei wird nichts nachgelesen",
         "notifications": "Endpunkte, Topics, Titel, Texte und Paketordner werden nicht gelesen; eine Vorlage zeigt nur, ob sie gesetzt ist",
-        "queue": "Paket- und Dateinamen, Ordner und Adressen werden nicht gelesen; Pakete erscheinen mit ID und Kategorie-ID"
+        "queue": "Paket- und Dateinamen, Ordner und Adressen werden nicht gelesen; Pakete erscheinen mit ID und Kategorie-ID",
+        "log_allowlist": "nur Felder einer Positivliste behalten ihren Wert (IDs, Codes, Zustände, Zahlen); jedes andere Feld behält seinen Namen und zeigt [removed]",
+        "log_free_text": "Datei-, Server- und Abo-Namen, Message-IDs, URLs und Pfade werden nach Muster aus Meldungen, Fehlern und Werkzeugausgaben entfernt; ein Titel aus gewöhnlichen Wörtern kann stehen bleiben – wähle diese Datei ab, wenn das zählt"
       },
       "exclusion": {
         "file_contents": "Dateiinhalte und Dateinamen von Downloads",
@@ -86,6 +89,16 @@
         "secrets": "Geheimnisse: Passwörter, Token, API-Schlüssel, Cookies, Zertifikate und Tresor-Verweise",
         "notifications": "Titel und Texte von Benachrichtigungen, Endpunkte und Topics der Ziele",
         "package_names": "Paketnamen und Paketordner"
+      },
+      "removed": {
+        "field": "Werte aus dem Feld {field} entfernt: {count}",
+        "echo": "entfernte Werte in Texten wiedergefunden und ersetzt: {count}",
+        "message_id": "Usenet-Message-IDs und E-Mail-artige Adressen ersetzt: {count}",
+        "url": "URLs auf ihr Schema gekürzt: {count}",
+        "path": "Dateisystempfade ersetzt: {count}",
+        "file": "Dateinamen in Texten ersetzt: {count}",
+        "host": "Hostnamen und IP-Adressen ersetzt: {count}",
+        "media_id": "Medien-IDs abgerufener Videos ersetzt: {count}"
       }
     }
   },

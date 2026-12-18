@@ -19,19 +19,12 @@ ignore = [
   # buffer is `SharedRb<Heap<u8>>` (stream_tx.rs:129): `u8` has no `Drop`, so the path cannot
   # be taken. Remove once librqbit-utp moves to ringbuf >= 0.5.2.
   { id = "RUSTSEC-2026-0293", reason = "ringbuf only via librqbit-utp with u8 elements, which have no Drop; no patched librqbit-utp exists." },
-  # Marvin attack: a timing sidechannel in RSA *private key* operations; no rsa release is
-  # patched (0.9.10 and 0.10.0-rc.18 are both covered). rsa 0.9.10 comes from openidconnect
-  # (RD-190-15), which only *verifies* RS256/PS256
-  # signatures of attestations and ID tokens — public key operations. russh's default `rsa`
-  # feature pulls in rsa 0.10.0-rc.18: verifying an SSH host key is a public key operation as
-  # well, and the only private key operation here is signing once per connection with a
-  # deliberately configured RSA client key, which gives an observer far too few samples to be
-  # useful. Disabling that feature removes the advisory but also drops ssh-rsa and rsa-sha2-*
-  # host keys, which are still common on default sshd installations, so the compatibility cost
-  # outweighs the exposure. Review this entry on every release, and drop it once rsa 0.10 is
-  # stable and openidconnect and russh have moved to it (`cargo update`). Settings > FTP, SFTP
-  # and WebDAV recommends Ed25519 client keys, which need no RSA private key operation at all.
-  { id = "RUSTSEC-2023-0071", reason = "rsa 0.9.10 via openidconnect, rsa 0.10 rc via russh; Marvin targets private-key operations, which signature, host key and ID-token verification do not perform. No safe upgrade is available." },
+  # Marvin attack: a timing sidechannel in RSA *private key* operations, patched in rsa 0.10.0.
+  # russh 0.66.2 links rsa 0.10.0 since 1.59 (`cargo update`, 2026-12-18), so only rsa 0.9.10 is
+  # left, from openidconnect 4.1.0 (RD-190-15), which only *verifies* RS256/PS256 signatures of
+  # attestations and ID tokens — public key operations. Review this entry on every release, and
+  # drop it once openidconnect moves to rsa 0.10.
+  { id = "RUSTSEC-2023-0071", reason = "rsa 0.9.10 via openidconnect 4.1.0 only (russh is on the patched rsa 0.10.0); Marvin targets private-key operations, which ID-token and attestation verification do not perform. No openidconnect release on rsa 0.10 yet." },
 
   # The GTK3 stack of tao and tray-icon (a Linux-only dependency of crates rd-capture builds on
   # Windows and macOS only) needs no entry since tao 0.38 / tray-icon 0.27 (RD-1490-08): glib 0.22

@@ -16,7 +16,7 @@ async fn package(scheduler: &SchedulerHandle, directory: &Path) -> PackageId {
         name: format!("package {}", PackageId::new()),
         destination: directory.join("storage"),
         category_id: None,
-        priority: rd_core::DownloadPriority::default(),
+        priority: Some(rd_core::DownloadPriority::default()),
         password: None,
         start_paused: false,
         postprocess_level: None,

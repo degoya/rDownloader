@@ -111,7 +111,7 @@ pub async fn create_download_as(
             name,
             None,
             request.category_id,
-            request.priority.unwrap_or_default(),
+            request.priority,
             request.paused,
         )
         .await?;
@@ -178,7 +178,8 @@ pub async fn create_download_as(
     let destination = crate::destination::download_destination(state, request.category_id).await?;
     let options = rd_scheduler::PackageOptions {
         category_id: request.category_id,
-        priority: request.priority.unwrap_or_default(),
+        // Only a priority the request names is chosen (RD-1590-06).
+        priority: request.priority,
         paused: request.paused,
         address_reach,
         // An account the request names is kept at every start; any other is picked anew at

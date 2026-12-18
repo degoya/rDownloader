@@ -11,6 +11,9 @@
 //! * [`bundle`] — the inventory a person approves and the deterministic archive built from it.
 //! * [`activity`] — its `notifications.json` and `queue.json`: rules, deliveries and package
 //!   states by id, state and count, never by name (RD-1291-04).
+//! * [`log_scrub`] — what `recent-errors.json` keeps of a record: allowlisted fields, texts
+//!   scrubbed of file, server and subscription names, message ids, URLs and paths, and the
+//!   counts the preview shows (RD-1590-15).
 //! * [`notes`] — the codes that carry every line a person reads about the bundle, and the
 //!   English rendering the archive keeps for a reader outside the application.
 //! * [`log_filter`] — the filter in front of all of it: the level from the settings, an area on
@@ -31,9 +34,11 @@ pub mod bundle;
 pub mod capture;
 pub mod checks;
 pub mod log_filter;
+pub mod log_scrub;
 pub mod notes;
 pub mod otlp;
 pub mod sink;
+pub(crate) mod text_scrub;
 pub mod trace_layer;
 
 pub use bundle::{BuiltBundle, BundleInput, Inventory, InventoryEntry, Manifest};

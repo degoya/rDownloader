@@ -97,6 +97,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+          check-latest: true
       # The tag lies in a directory of its own, where no local action resolves, and its own
       # actions may be older than this workflow: this commit's composite actions and toolchain
       # file beside it, for setup-rust (RD-1280-15). The build reads nothing from ci-actions/.
@@ -112,6 +113,11 @@ jobs:
         with:
           targets: x86_64-unknown-linux-gnu
           toolchain-file: ci-actions/rust-toolchain.toml
+      # Node at least the floor of the tag's engines (RD-1590-12), by this commit's check.
+      - name: Node at least the engines floor
+        run: node ci-actions/.github/actions/setup-web/node-floor.mjs "$SOURCE/web/package.json"
+        env:
+          SOURCE: ${{ matrix.source }}
       # The script release.yml's binary jobs run, from the tag being rebuilt: SOURCE_DATE_EPOCH
       # and the About page's stamp from the commit, the paths remapped for the target only.
       - name: Fix the build environment

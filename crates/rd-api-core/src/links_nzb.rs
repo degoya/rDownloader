@@ -105,14 +105,7 @@ pub(crate) async fn store_embedded(
                     crate::destination::intake_destination(database, scheduler, import.category_id)
                         .await?;
                 database
-                    .enqueue_nzb_import(
-                        import.id,
-                        destination,
-                        options
-                            .priority
-                            .unwrap_or(rd_core::DownloadPriority::Normal),
-                        false,
-                    )
+                    .enqueue_nzb_import(import.id, destination, options.priority, false)
                     .await?;
                 database.get_nzb_import(import.id).await?.unwrap_or(import)
             }

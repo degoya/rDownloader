@@ -172,9 +172,16 @@ const PRIORITY_ICONS: Record<DownloadPriority, string> = {
   normal: 'i-lucide-minus',
   low: 'i-lucide-arrow-down'
 }
-const priorityLabel = computed(() => t('downloads.package.priority_value', {
-  priority: t(`common.priority.${props.package.priority}`)
-}))
+/**
+ * Whether the priority was chosen or comes from the category (RD-1590-06): an inherited one
+ * follows the package into another category, so the control says where it comes from.
+ */
+const priorityLabel = computed(() => t(
+  props.package.priority_chosen || !props.package.category_id
+    ? 'downloads.package.priority_value'
+    : 'downloads.package.priority_inherited',
+  { priority: t(`common.priority.${props.package.priority}`) }
+))
 const priorityActions = computed(() => [PRIORITY_ITEMS.value.map(item => ({
   label: item.label,
   icon: PRIORITY_ICONS[item.value],

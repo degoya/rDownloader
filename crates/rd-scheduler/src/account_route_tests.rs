@@ -81,7 +81,7 @@ impl Fixture {
             name: format!("package {}", rd_core::DownloadId::new()),
             destination: self.directory.path().join("storage"),
             category_id: None,
-            priority: rd_core::DownloadPriority::default(),
+            priority: Some(rd_core::DownloadPriority::default()),
             password: None,
             start_paused: false,
             postprocess_level: None,

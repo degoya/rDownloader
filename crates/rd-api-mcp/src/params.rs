@@ -401,6 +401,8 @@ pub(crate) struct PackageItem {
     pub destination: String,
     pub category_id: Option<String>,
     pub priority: rd_core::DownloadPriority,
+    /// `false` while the priority is the category's default (RD-1590-06).
+    pub priority_chosen: bool,
     pub kind: rd_core::DownloadKind,
 }
 
@@ -413,6 +415,7 @@ impl From<rd_core::DownloadPackage> for PackageItem {
             destination: package.destination,
             category_id: package.category_id.map(|id| id.to_string()),
             priority: package.priority,
+            priority_chosen: package.priority_chosen,
             kind: package.kind,
         }
     }
@@ -454,6 +457,9 @@ pub(crate) struct CollectorPackageItem {
     pub name: String,
     pub category_id: Option<String>,
     pub priority: rd_core::DownloadPriority,
+    /// Whether the priority was chosen; only then does it stand against the category's default
+    /// once the package is queued (RD-1590-06).
+    pub priority_chosen: bool,
     pub has_password: bool,
     pub candidates: Vec<CandidateItem>,
 }
@@ -466,6 +472,7 @@ impl CollectorPackageItem {
             name: package.name,
             category_id: package.category_id.map(|id| id.to_string()),
             priority: package.priority,
+            priority_chosen: package.priority_chosen,
             has_password: package.has_password,
             candidates,
         }

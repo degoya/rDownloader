@@ -1,5 +1,5 @@
 //! Windows adapter. Standby and the wake lock are calls in this process through `rd-win32`,
-//! shutdown is the system's `shutdown.exe`; battery and metered state would need WinRT, so they
+//! shutdown is the system's `shutdown.exe` by its full path; battery and metered state would need WinRT, so they
 //! are reported as unavailable rather than guessed.
 
 use async_trait::async_trait;
@@ -33,8 +33,11 @@ impl PowerAdapter for WindowsAdapter {
         Ok(tokio::task::spawn_blocking(rd_win32::suspend).await??)
     }
 
+    /// By its full path in `System32` (RD-1590-11): Windows looks for a bare `shutdown.exe` in
+    /// the program's own folder first, which a portable installation may let others write to.
     async fn shutdown(&self) -> anyhow::Result<()> {
-        run("shutdown.exe", &["/s", "/t", "0"]).await.map(|_| ())
+        let program = rd_files::system_program(std::env::var_os("SystemRoot"), "shutdown.exe");
+        run(&program, &["/s", "/t", "0"]).await.map(|_| ())
     }
 
     /// Holds `SetThreadExecutionState` on a thread of its own for as long as the inhibition

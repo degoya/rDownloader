@@ -521,7 +521,8 @@
     "queued": "{count} × already queued",
     "queued_hint": "The same source is already queued {count} time – recognised by the normalised address, the info-hash or the hoster. | The same source is already queued {count} times – recognised by the normalised address, the info-hash or the hoster.",
     "history": "Already downloaded",
-    "history_hint": "The same source is in the download history: “{name}”, ended on {date}."
+    "history_hint": "The same source is in the download history: “{name}”, ended on {date}.",
+    "show_in_downloads": "Show in Downloads"
   },
   "sources": {
     "title": "Sources ({count})",

@@ -257,7 +257,9 @@ impl RdMcpServer {
         respond(crate::download_handlers::summarize_downloads(&self.state).await)
     }
 
-    #[tool(description = "List download packages (folders grouping files), paginated.")]
+    #[tool(
+        description = "List download packages (folders grouping files), paginated. Each carries its priority and priority_chosen: true when somebody chose the priority, false when it is inherited from the category's default priority (normal without one) and follows the package into another category."
+    )]
     pub async fn list_packages(
         &self,
         Parameters(params): Parameters<ListPackagesParams>,

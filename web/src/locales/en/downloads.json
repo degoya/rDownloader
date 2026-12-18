@@ -157,7 +157,8 @@
     "connections_full": "All {limit} connections the servers allow are busy.",
     "connections_room": "{busy} of the {limit} connections the servers allow are busy.",
     "reset_all": "Reset the package completely",
-    "reset_all_hint": "Delete every file and download it again from the start"
+    "reset_all_hint": "Delete every file and download it again from the start",
+    "priority_inherited": "Priority: {priority}, from the category"
   },
   "transfer": {
     "actions_aria": "File actions",

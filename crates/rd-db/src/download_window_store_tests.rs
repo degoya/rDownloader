@@ -19,7 +19,7 @@ async fn a_package_window_survives_a_reopen_and_can_be_removed() {
             .to_string_lossy()
             .into_owned(),
         category_id: None,
-        priority: DownloadPriority::default(),
+        priority: Some(DownloadPriority::default()),
         postprocess_level: None,
         script: None,
         enrichment: Vec::new(),

@@ -82,6 +82,10 @@ use crate::{
 // `main` is deliberately synchronous: the tray needs a platform UI event loop on
 // the main thread, so the tokio runtime is created explicitly per subcommand.
 fn main() -> std::process::ExitCode {
+    // Before anything could load a DLL (RD-1590-11); a refusal has no console to be told on yet.
+    if rd_files::search_dlls_in_system32_only().is_err() {
+        return std::process::ExitCode::FAILURE;
+    }
     // Before clap, which prints `--help` and its own errors.
     startup::attach_parent_console();
     let cli = Cli::parse();

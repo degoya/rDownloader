@@ -201,6 +201,7 @@ pub(crate) mod tests {
             destination: "/tmp".to_owned(),
             category_id: None,
             priority: rd_core::DownloadPriority::Normal,
+            priority_chosen: false,
             position: 0,
             has_password: false,
             password: None,

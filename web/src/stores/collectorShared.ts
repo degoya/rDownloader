@@ -3,6 +3,7 @@
  * outcome of an enqueue, and the request body a package change turns into (RD-140-27).
  */
 import type { CollectorPackageUpdateRequest, DownloadPriority, GrabberEntryRef, PostprocessLevel } from '@/api/types'
+import { serverMessageFrom } from '@/i18n/server'
 
 export interface CollectorPackageChange {
   name?: string
@@ -77,4 +78,13 @@ export function changeBody(change: CollectorPackageChange): CollectorPackageUpda
     ...(change.script ? { script: change.script } : {}),
     ...(change.script === null ? { clear_script: true } : {})
   }
+}
+
+/**
+ * The queue package a refused enqueue names: `409 nzb.already_enqueued` carries it as
+ * `package_id` when the NZB is already in the download list (RD-1590-14), `null` otherwise.
+ */
+export function duplicatePackageOf(response: unknown): string | null {
+  const failure = serverMessageFrom((response as { error?: unknown } | null)?.error)
+  return failure?.code === 'nzb.already_enqueued' ? failure.params?.package_id ?? null : null
 }

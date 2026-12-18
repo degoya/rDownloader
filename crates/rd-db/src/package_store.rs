@@ -75,14 +75,30 @@ pub(crate) async fn update_packages(
             .bind(id.to_string())
             .execute(&mut *transaction)
             .await?;
-        }
-        if let Some(priority) = change.priority {
-            sqlx::query("UPDATE packages SET priority = ?, updated_at = ? WHERE id = ?")
-                .bind(priority.as_i32())
-                .bind(now)
+            // An inherited priority follows the package into the new category, a chosen one
+            // stays (owner, 2026-12-18, RD-1590-06).
+            let category = assignment.category_id.map(|value| value.to_string());
+            let inherited = crate::category_priority_store::inherited_priority(
+                &mut transaction,
+                category.as_deref(),
+            )
+            .await?;
+            sqlx::query("UPDATE packages SET priority = ? WHERE id = ? AND priority_chosen = 0")
+                .bind(inherited.as_i32())
                 .bind(id.to_string())
                 .execute(&mut *transaction)
                 .await?;
+        }
+        if let Some(priority) = change.priority {
+            // A priority set on the package is chosen from now on (RD-1590-06).
+            sqlx::query(
+                "UPDATE packages SET priority = ?, priority_chosen = 1, updated_at = ? WHERE id = ?",
+            )
+            .bind(priority.as_i32())
+            .bind(now)
+            .bind(id.to_string())
+            .execute(&mut *transaction)
+            .await?;
         }
         if let Some(name) = &change.name {
             sqlx::query("UPDATE packages SET name = ?, updated_at = ? WHERE id = ?")

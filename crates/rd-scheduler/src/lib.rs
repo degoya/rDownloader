@@ -147,7 +147,8 @@ pub struct SchedulerConfig {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PackageOptions {
     pub category_id: Option<rd_core::CategoryId>,
-    pub priority: rd_core::DownloadPriority,
+    /// The priority somebody chose; `None` inherits the category's default (RD-1590-06).
+    pub priority: Option<rd_core::DownloadPriority>,
     /// Write the file paused instead of queued, in the same row write, so the dispatcher
     /// cannot start it before a later pause would land (API-09).
     pub paused: bool,

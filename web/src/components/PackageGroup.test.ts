@@ -199,6 +199,16 @@ describe('PackageGroup priority', () => {
     expect(control.textContent?.trim()).toBe('')
   })
 
+  // RD-1590-06: an inherited priority says it comes from the category, a chosen one does not.
+  it.each([
+    [false, downloads.package.priority_inherited],
+    [true, downloads.package.priority_value]
+  ])('in a category, chosen %s, names where the priority comes from', (chosen, label) => {
+    renderGroup(group({ category_id: 'category-1', priority: 'high', priority_chosen: chosen } as unknown as Partial<DownloadPackage>))
+    const name = label.replace('{priority}', common.priority.high)
+    expect(screen.getByLabelText(name)).toBeTruthy()
+  })
+
   it('offers every level by name under that control', async () => {
     const { emitted } = renderGroup(group({ priority: 'normal' } as unknown as Partial<DownloadPackage>))
     const meta = document.querySelector('.queue-cell-meta') as HTMLElement

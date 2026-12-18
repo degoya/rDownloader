@@ -60,6 +60,15 @@ pub const REDACTION_CONFIGURATION_REPLACED: &str =
 pub(crate) const REDACTION_PATHS: &str = "diagnostics.bundle.redaction.paths";
 /// Log records were redacted when they were captured.
 pub(crate) const REDACTION_LOG_RECORDS: &str = "diagnostics.bundle.redaction.log_records";
+/// Log records keep only allowlisted fields' values; texts lose names by pattern (RD-1590-15).
+pub(crate) const REDACTION_LOG_ALLOWLIST: &str = "diagnostics.bundle.redaction.log_allowlist";
+/// What the pattern scrubbing cannot promise, said where the counts are (RD-1590-15).
+pub(crate) const REDACTION_LOG_FREE_TEXT: &str = "diagnostics.bundle.redaction.log_free_text";
+/// A field outside the allowlist lost its values; carries `field` and `count` (RD-1590-15).
+pub const REMOVED_FIELD: &str = "diagnostics.bundle.removed.field";
+/// The prefix of the per-kind counts: `<prefix><kind>`, `kind` from `text_scrub::KINDS`;
+/// carries `count`. The interface draws the notes under it as the file's counts.
+pub const REMOVED_VALUE_PREFIX: &str = "diagnostics.bundle.removed.";
 /// Endpoints and wording of notifications are never read; templates only as set or not.
 pub(crate) const REDACTION_NOTIFICATIONS: &str = "diagnostics.bundle.redaction.notifications";
 /// Package and file names, folders and addresses are never read.
@@ -78,6 +87,10 @@ pub(crate) const EXCLUSION_PACKAGE_NAMES: &str = "diagnostics.bundle.exclusion.p
 
 /// The parameter name [`REDACTION_CONFIGURATION_REPLACED`] interpolates.
 pub const FIELDS_PARAMETER: &str = "fields";
+/// The field name [`REMOVED_FIELD`] interpolates.
+pub const FIELD_PARAMETER: &str = "field";
+/// The number every removal count interpolates.
+pub const COUNT_PARAMETER: &str = "count";
 
 /// Every code this crate can emit, for the tests that hold the catalogues to it.
 #[cfg(any(test, feature = "test-support"))]
@@ -95,6 +108,16 @@ pub const ALL_CODES: &[&str] = &[
     REDACTION_CONFIGURATION_REPLACED,
     REDACTION_PATHS,
     REDACTION_LOG_RECORDS,
+    REDACTION_LOG_ALLOWLIST,
+    REDACTION_LOG_FREE_TEXT,
+    REMOVED_FIELD,
+    "diagnostics.bundle.removed.echo",
+    "diagnostics.bundle.removed.message_id",
+    "diagnostics.bundle.removed.url",
+    "diagnostics.bundle.removed.path",
+    "diagnostics.bundle.removed.file",
+    "diagnostics.bundle.removed.host",
+    "diagnostics.bundle.removed.media_id",
     REDACTION_NOTIFICATIONS,
     REDACTION_QUEUE,
     EXCLUSION_FILE_CONTENTS,

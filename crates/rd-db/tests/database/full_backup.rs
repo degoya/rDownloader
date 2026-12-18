@@ -195,7 +195,7 @@ async fn unfinished_downloads_are_listed_with_their_checkpoints() {
             name: "partial".to_owned(),
             destination: directory.path().join("downloads").display().to_string(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

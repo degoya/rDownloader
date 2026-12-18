@@ -29,18 +29,30 @@ impl Database {
     }
 }
 
-/// The priority a new package is written with: its own, or — when it brings none, which is
-/// `normal` since a package always carries one — its category's default (RD-1590-04).
+/// The priority a new package is written with and whether it was chosen: the one somebody
+/// chose, or, without a choice, its category's default and `normal` without one (RD-1590-04,
+/// RD-1590-06). A chosen `normal` stays `normal` in a category whose default is `high`.
 ///
 /// Read inside the insert's own transaction or connection, so the package and the category it
 /// read are one state.
 pub(crate) async fn effective_priority(
     connection: &mut SqliteConnection,
     category_id: Option<&str>,
-    own: DownloadPriority,
+    chosen: Option<DownloadPriority>,
+) -> Result<(DownloadPriority, bool)> {
+    if let Some(chosen) = chosen {
+        return Ok((chosen, true));
+    }
+    Ok((inherited_priority(connection, category_id).await?, false))
+}
+
+/// The category's default priority, `normal` without a category or a default.
+pub(crate) async fn inherited_priority(
+    connection: &mut SqliteConnection,
+    category_id: Option<&str>,
 ) -> Result<DownloadPriority> {
-    let (Some(category_id), DownloadPriority::Normal) = (category_id, own) else {
-        return Ok(own);
+    let Some(category_id) = category_id else {
+        return Ok(DownloadPriority::Normal);
     };
     let inherited: Option<Option<i64>> =
         sqlx::query_scalar("SELECT default_priority FROM categories WHERE id = ?")
@@ -50,7 +62,7 @@ pub(crate) async fn effective_priority(
     Ok(inherited
         .flatten()
         .and_then(|value| i32::try_from(value).ok())
-        .map_or(own, DownloadPriority::from_i32))
+        .map_or(DownloadPriority::Normal, DownloadPriority::from_i32))
 }
 
 /// The writer half: one update and its `category.changed` event.

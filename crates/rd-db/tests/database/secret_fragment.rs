@@ -318,7 +318,7 @@ async fn enqueueing_a_candidate_moves_the_secret_onto_the_download() {
             name: "mega".to_owned(),
             destination: directory.path().to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

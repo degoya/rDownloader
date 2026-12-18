@@ -20,7 +20,8 @@ pub struct PackageSpec {
     /// Category directory; the package is stored in a folder named after it below this path.
     pub destination: PathBuf,
     pub category_id: Option<CategoryId>,
-    pub priority: DownloadPriority,
+    /// The priority somebody chose; `None` inherits the category's default (RD-1590-06).
+    pub priority: Option<DownloadPriority>,
     pub password: Option<String>,
     pub start_paused: bool,
     /// Explicit post-processing level copied from the LinkGrabber package (`None` inherits).

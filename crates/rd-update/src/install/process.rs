@@ -246,14 +246,9 @@ pub(crate) fn msiexec_path() -> PathBuf {
     system_program(std::env::var_os("SystemRoot"), "msiexec.exe")
 }
 
-/// `name` in the `System32` folder of the Windows directory `root`, `C:\Windows` when unknown.
-#[must_use]
-pub fn system_program(root: Option<std::ffi::OsString>, name: &str) -> PathBuf {
-    let root = root
-        .filter(|root| !root.is_empty())
-        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    root.join("System32").join(name)
-}
+/// `name` in the `System32` folder of the Windows directory `root`, `C:\Windows` when unknown;
+/// in `rd-files` since RD-1590-11, which `rd-power`'s `shutdown.exe` shares.
+pub use rd_files::system_program;
 
 /// Ends the process `pid` by force if it still runs as `image` (RD-180-02); `Ok(false)` when no
 /// process of that id and name runs any more.

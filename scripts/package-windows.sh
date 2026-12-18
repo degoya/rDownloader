@@ -77,6 +77,9 @@ mkdir -p "$OUT/plugins"
 echo "==> assembling $OUT"
 install -m 755 "$binaries/rdownloader.exe" "$OUT/rdownloader.exe"
 install -m 755 "$binaries/rdownloader-capture.exe" "$OUT/rdownloader-capture.exe"
+# Both programs take their linked DLLs from System32 alone (/DEPENDENTLOADFLAG:0x800, RD-1590-11)
+# and import nothing outside the inventory: read back from the built files.
+python3 -I scripts/lib/pe_imports.py --check "$OUT/rdownloader.exe" "$OUT/rdownloader-capture.exe"
 install -m 644 README.md LICENSE crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt "$OUT/"
 rd_write_version_file "$OUT" "$version" "windows x86_64" "$profile"
 install -m 644 scripts/windows/start-rdownloader.bat scripts/windows/stop-rdownloader.bat \

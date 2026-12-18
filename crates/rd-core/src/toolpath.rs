@@ -187,7 +187,10 @@ pub fn locate_tool_leased(
     name: &str,
 ) -> Option<(ResolvedTool, Option<ToolLease>)> {
     if let Some(explicit) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
-        let path = PathBuf::from(explicit);
+        // Made absolute against the current folder, where `is_file` looked: a bare name would
+        // otherwise be searched for again when it is started, on Windows in the program's own
+        // folder first (RD-1590-11).
+        let path = std::path::absolute(explicit).unwrap_or_else(|_| PathBuf::from(explicit));
         return path.is_file().then(|| {
             (
                 ResolvedTool {
@@ -219,7 +222,7 @@ pub fn locate_tool_leased(
         }
     }
     let path_var = std::env::var_os("PATH")?;
-    for directory in std::env::split_paths(&path_var) {
+    for directory in search_path_directories(&path_var) {
         if let Some(path) = executable_in(&directory, name) {
             return Some((
                 ResolvedTool {
@@ -231,6 +234,28 @@ pub fn locate_tool_leased(
         }
     }
     None
+}
+
+/// The absolute entries of a `PATH` value, in order (RD-1590-11). A relative one (`.`, an empty
+/// one) names a folder relative to whatever the current folder is, a download's for a job, and a
+/// program found there would be started by a path that is not absolute.
+fn search_path_directories(value: &std::ffi::OsStr) -> impl Iterator<Item = PathBuf> {
+    std::env::split_paths(value).filter(|directory| directory.is_absolute())
+}
+
+/// `name` (or `name.exe`) by its full path in the first absolute `PATH` entry that holds it: the
+/// system's interpreters of a user's script (CORE-07), never through the standard library's own
+/// search, which on Windows looks in the program's folder first (RD-1590-11). A Windows app
+/// execution alias (Python from the Store) counts: it is no regular file to `is_file`.
+#[must_use]
+pub fn on_search_path(name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    search_path_directories(&path_var).find_map(|directory| {
+        [name.to_owned(), format!("{name}.exe")]
+            .into_iter()
+            .map(|candidate| directory.join(candidate))
+            .find(|path| std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_dir()))
+    })
 }
 
 /// Managed external tools (part of the `service.settings` blob, keys prefixed
@@ -266,6 +291,7 @@ pub fn executable_in(directory: &Path, name: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     use super::{
@@ -276,6 +302,15 @@ mod tests {
     #[test]
     fn explicit_path_does_not_fall_back() {
         assert!(locate_tool(Some("/definitely/not/here"), None, "yt-dlp").is_none());
+    }
+
+    /// A relative setting is started by the full path of the file that was found (RD-1590-11);
+    /// a test runs in its crate's folder.
+    #[test]
+    fn a_relative_explicit_path_is_made_absolute() {
+        let found = locate_tool(Some("Cargo.toml"), None, "rd-test-tool").expect("resolved");
+        assert!(found.path.is_absolute(), "{}", found.path.display());
+        assert_eq!(found.source, ToolSource::Explicit);
     }
 
     #[test]
@@ -334,6 +369,21 @@ mod tests {
         let other = locate_tool(None, Some(&vendor), "rd-unmanaged-tool").expect("resolved");
         assert_eq!(other.source, ToolSource::Vendor);
         assert_eq!(other.path, unmanaged);
+    }
+
+    /// A relative `PATH` entry is never searched (RD-1590-11).
+    #[test]
+    fn only_absolute_path_entries_are_searched() {
+        let absolute = std::env::temp_dir();
+        let value = std::env::join_paths([
+            absolute.clone(),
+            PathBuf::from("."),
+            PathBuf::from("relative").join("bin"),
+            absolute.join("second"),
+        ])
+        .expect("a PATH value");
+        let found: Vec<PathBuf> = super::search_path_directories(&value).collect();
+        assert_eq!(found, [absolute.clone(), absolute.join("second")]);
     }
 
     #[test]

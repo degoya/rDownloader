@@ -39,8 +39,8 @@ macro_rules! every_release_baseline {
 }
 
 every_release_baseline! {
-    the_1_57_0_baseline_upgrades_with_its_queue_intact => "1.57.0",
     the_1_58_0_baseline_upgrades_with_its_queue_intact => "1.58.0",
+    the_1_59_0_baseline_upgrades_with_its_queue_intact => "1.59.0",
 }
 
 /// A row added to BASELINES gets its test above; without this it would upgrade nowhere.
@@ -154,7 +154,7 @@ async fn an_upgraded_database_still_accepts_writes() {
             name: "After the upgrade".to_owned(),
             destination: "downloads".to_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::default(),
+            priority: Some(rd_core::DownloadPriority::default()),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

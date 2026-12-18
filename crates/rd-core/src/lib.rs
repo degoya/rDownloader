@@ -277,7 +277,7 @@ pub use timing::{RETRY_JITTER_PERCENT, clamp_retry_after, exponential_backoff, j
 pub use toolpath::{
     ManagedTool, ManagedToolResolver, ManagedToolSettings, ResolvedTool, ToolLease, ToolSource,
     VENDOR_DIR_NAME, data_directory, executable_in, locate_tool, locate_tool_leased, managed_tool,
-    set_data_directory, set_managed_tool_resolver, vendor_directories,
+    on_search_path, set_data_directory, set_managed_tool_resolver, vendor_directories,
 };
 pub use torrent::{
     DEFAULT_PEER_PAGE, DEFAULT_TORRENT_ACTIVE_DOWNLOADS, EffectiveSeedingPolicy,

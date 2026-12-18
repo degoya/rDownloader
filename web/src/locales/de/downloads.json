@@ -157,7 +157,8 @@
     "connections_full": "Alle {limit} Verbindungen, die die Server erlauben, sind belegt.",
     "connections_room": "Belegt sind {busy} der {limit} Verbindungen, die die Server erlauben.",
     "reset_all": "Paket komplett zurücksetzen",
-    "reset_all_hint": "Alle Dateien löschen und von vorn laden"
+    "reset_all_hint": "Alle Dateien löschen und von vorn laden",
+    "priority_inherited": "Priorität: {priority}, von der Kategorie übernommen"
   },
   "transfer": {
     "actions_aria": "Dateiaktionen",

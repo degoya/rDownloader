@@ -72,7 +72,7 @@ mod tests {
                 .to_string_lossy()
                 .into_owned(),
             category_id: None,
-            priority: DownloadPriority::default(),
+            priority: Some(DownloadPriority::default()),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

@@ -13,7 +13,10 @@
 //! What never goes in, whatever the input holds: file contents, full URLs, secrets. The
 //! configuration is scrubbed here, not by the caller, so the rule has one home and one test.
 //! Notification wording and package names never reach the input at all: `rd-db` does not
-//! select them for the bundle (RD-1291-04, [`crate::activity`]).
+//! select them for the bundle (RD-1291-04, [`crate::activity`]). The log records do carry file,
+//! server and subscription names, so `recent-errors.json` is written through an allowlist of
+//! fields and a scrubbing of the texts, and its preview counts what that took out
+//! (RD-1590-15, [`crate::log_scrub`]).
 //!
 //! Everything a person reads about an entry is a [`Note`] rather than a sentence written here:
 //! a stable code the interface translates, plus the English rendering `manifest.json` keeps for
@@ -140,7 +143,11 @@ const CONFIGURATION_REDACTIONS: &[&str] = &[
     notes::REDACTION_CONFIGURATION_TEXT,
 ];
 
-const LOG_REDACTIONS: &[&str] = &[notes::REDACTION_LOG_RECORDS];
+const LOG_REDACTIONS: &[&str] = &[
+    notes::REDACTION_LOG_RECORDS,
+    notes::REDACTION_LOG_ALLOWLIST,
+    notes::REDACTION_LOG_FREE_TEXT,
+];
 
 /// The lines saying what no bundle ever contains, in the order the preview lists them.
 fn excluded_notes() -> Vec<Note> {
@@ -185,8 +192,11 @@ fn render_entries(input: &BundleInput) -> Result<Vec<(InventoryEntry, Vec<u8>)>>
         plugins: plugins.into_iter().collect(),
     };
     let (configuration, scrubbed) = scrub_configuration(&input.configuration);
-    let recent: &[LogRecord] =
-        &input.recent_errors[..input.recent_errors.len().min(RECENT_ERRORS_LIMIT)];
+    let recent = crate::log_scrub::scrub_records(
+        &input.recent_errors[..input.recent_errors.len().min(RECENT_ERRORS_LIMIT)],
+    );
+    let mut log_redactions: Vec<Note> = LOG_REDACTIONS.iter().map(|code| Note::new(code)).collect();
+    log_redactions.extend(crate::log_scrub::removal_notes(&recent));
     let mut configuration_redactions: Vec<Note> = CONFIGURATION_REDACTIONS
         .iter()
         .map(|code| Note::new(code))
@@ -253,14 +263,14 @@ fn render_entries(input: &BundleInput) -> Result<Vec<(InventoryEntry, Vec<u8>)>>
                 path: "recent-errors.json".to_owned(),
                 kind: "json".to_owned(),
                 description: Note::new(notes::ENTRY_RECENT_ERRORS),
-                items: recent.len() as u64,
-                redactions: LOG_REDACTIONS.iter().map(|code| Note::new(code)).collect(),
+                items: recent.records.len() as u64,
+                redactions: log_redactions,
             },
             json(&RecentErrors {
                 logging: &input.logging,
                 log_records_total: input.log_records_total,
                 limit: RECENT_ERRORS_LIMIT,
-                records: recent,
+                records: &recent.records,
             })?,
         ),
     ];

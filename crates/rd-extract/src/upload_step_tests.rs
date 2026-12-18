@@ -88,7 +88,7 @@ async fn package_to_upload_with(
             name: "uploaded".to_owned(),
             destination: destination.to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: script.map(str::to_owned),
             enrichment: Vec::new(),

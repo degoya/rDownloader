@@ -29,7 +29,7 @@ async fn an_outcome_stopped_before_its_commit_leaves_no_entry_and_is_recorded_on
                 name: "Interrupted".to_owned(),
                 destination: data.join("Interrupted").to_string_lossy().into_owned(),
                 category_id: None,
-                priority: DownloadPriority::Normal,
+                priority: Some(DownloadPriority::Normal),
                 postprocess_level: None,
                 script: None,
                 enrichment: Vec::new(),

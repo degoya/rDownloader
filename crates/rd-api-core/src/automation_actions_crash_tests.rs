@@ -73,7 +73,7 @@ async fn a_category_move_stopped_before_the_data_moved_is_finished_by_the_next_p
             name: "Game_Update_NSW".to_owned(),
             destination: old.to_string_lossy().into_owned(),
             category_id: None,
-            priority: DownloadPriority::Normal,
+            priority: Some(DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             enrichment: Vec::new(),

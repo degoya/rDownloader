@@ -50,7 +50,7 @@ async fn the_package_list_pages_in_its_queue_order() {
                 destination: directory.path().join(&name).to_string_lossy().into_owned(),
                 name,
                 category_id: None,
-                priority,
+                priority: Some(priority),
                 postprocess_level: None,
                 script: None,
                 enrichment: Vec::new(),

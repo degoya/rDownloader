@@ -91,7 +91,7 @@ async fn enrichment_is_carried_onto_the_package_and_its_downloads() {
                 name: "carry".to_owned(),
                 destination: directory.path().to_string_lossy().into_owned(),
                 category_id: None,
-                priority: rd_core::DownloadPriority::Normal,
+                priority: Some(rd_core::DownloadPriority::Normal),
                 postprocess_level: None,
                 script: None,
                 enrichment: Vec::new(),
@@ -232,7 +232,7 @@ async fn enrichment_survives_the_enqueue(when_written: EnrichedAt) {
             name: "release".to_owned(),
             destination: directory.path().to_string_lossy().into_owned(),
             category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
+            priority: Some(rd_core::DownloadPriority::Normal),
             postprocess_level: None,
             script: None,
             // What the claim saw, which is what the enqueue has to work from.

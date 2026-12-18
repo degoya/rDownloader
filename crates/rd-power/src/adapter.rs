@@ -117,7 +117,11 @@ const COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 ///
 /// Started as a [`rd_files::ProcessTree`] (RD-1560-05): the timed-out future drops the tree, and
 /// with it the helper and whatever it started, instead of the helper alone.
-pub(crate) async fn run(program: &str, args: &[&str]) -> anyhow::Result<String> {
+pub(crate) async fn run(
+    program: impl AsRef<std::ffi::OsStr>,
+    args: &[&str],
+) -> anyhow::Result<String> {
+    let program = std::path::Path::new(program.as_ref());
     let mut command = tokio::process::Command::new(program);
     command
         .args(args)
@@ -127,13 +131,21 @@ pub(crate) async fn run(program: &str, args: &[&str]) -> anyhow::Result<String> 
     let mut tree = rd_files::ProcessTree::spawn(&mut command)?;
     let Ok(output) = tokio::time::timeout(COMMAND_TIMEOUT, collect(&mut tree)).await else {
         let seconds = COMMAND_TIMEOUT.as_secs();
-        tracing::warn!(program, seconds, "a platform helper did not answer in time");
-        anyhow::bail!("{program} did not answer within {seconds} seconds");
+        tracing::warn!(
+            program = %program.display(),
+            seconds,
+            "a platform helper did not answer in time"
+        );
+        anyhow::bail!(
+            "{} did not answer within {seconds} seconds",
+            program.display()
+        );
     };
     let (status, stdout, stderr) = output?;
     if !status.success() {
         anyhow::bail!(
-            "{program} exited with {status}: {}",
+            "{} exited with {status}: {}",
+            program.display(),
             String::from_utf8_lossy(&stderr).trim()
         );
     }
