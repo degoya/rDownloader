@@ -22,9 +22,6 @@ pub(crate) mod api;
 mod free;
 mod login;
 
-#[cfg(test)]
-mod direct_link_tests;
-
 use plugin_common::address::Parts;
 use plugin_common::{
     Account, CheckInput, Failure, FailureKind, HttpRequest, HttpResponse, Label, LabelPart,
@@ -284,9 +281,6 @@ pub(crate) async fn resolve<H: PluginHost>(
     let has_api_key = host
         .secret_available(account_id, api::API_KEY_REFERENCE)
         .await;
-    if has_api_key && let Some(resolved) = SITE.direct_link(host, &code).await {
-        return Ok(resolved);
-    }
     let signs_in = signs_in(host, account_id).await;
     if !signs_in && SITE.cookie_count(host, account_id).await == 0 {
         // With a key in hand the account is an `api_key`-mode one missing its cookie session,
@@ -308,16 +302,28 @@ pub(crate) async fn resolve<H: PluginHost>(
         None
     };
     let url_name = second_path_segment(&parsed);
-    let mut transfer = premium_transfer(host, &request.url, &code, url_name.as_deref()).await?;
+    let (mut transfer, mut posted) =
+        premium_transfer(host, &request.url, &code, url_name.as_deref()).await?;
     // An HTML answer with no file attached means the premium flow was not served — most often
     // because the session lapsed or the process has not signed in yet. Sign in and try once
     // more, as an XFS sign-in re-authenticates on a failed cookie check. Exactly once: a second
     // failure is a real one, and this must not become a loop that hammers the site's login form.
     // A used-up quota is no lapsed session, and signing in again would only fetch the same answer
     // (RD-1190-13).
-    if signs_in && no_file_delivered(&transfer) && page::traffic_limit(&transfer.text()).is_none() {
+    //
+    // And only when the first round cannot have made a link (RD-1591-02): it sent no form, or
+    // the answer is a page for a visitor who is not signed in, whose form makes no premium link.
+    // A form sent from a session the site still knows may have made one already, and a hoster
+    // that counts traffic per link it makes counted the file once more for every second form
+    // this sent; the page that came back is then reported as what it is, not tried again.
+    if signs_in
+        && no_file_delivered(&transfer)
+        && page::traffic_limit(&transfer.text()).is_none()
+        && (!posted || shows_a_guest(&transfer))
+    {
         sign_in(host).await?;
-        transfer = premium_transfer(host, &request.url, &code, url_name.as_deref()).await?;
+        (transfer, posted) =
+            premium_transfer(host, &request.url, &code, url_name.as_deref()).await?;
     }
     let disposition = transfer.header("content-disposition").map(str::to_owned);
     if disposition.is_none() && is_html(&transfer) {
@@ -330,6 +336,18 @@ pub(crate) async fn resolve<H: PluginHost>(
             .with_param("limit", limit));
         }
         let diagnosis = page::diagnose(&transfer.text());
+        // The session's problem only when the page says so, or when no form was ever sent. A
+        // page after the form that is neither the file, the quota nor a guest's is one this
+        // version does not know — reported under its own code, as `unsupported`, so the file
+        // waits for a person rather than for a retry that sends the form again (RD-1591-02).
+        if posted && !shows_a_guest(&transfer) {
+            return Err(Failure::coded(
+                FailureKind::Unsupported,
+                messages::PREMIUM_PAGE_UNRECOGNIZED,
+                messages::premium_page_unrecognized(&diagnosis),
+            )
+            .with_param("diagnosis", diagnosis));
+        }
         return Err(Failure::coded(
             FailureKind::AccountInvalid,
             messages::NO_PREMIUM_FILE,
@@ -407,20 +425,23 @@ pub(crate) async fn check<H: PluginHost>(
 /// measured on 2026-09-17 (RD-108-28) carries a Cloudflare Turnstile inside the form; it was
 /// fetched without a session, so whether a signed-in premium session is shown the widget too
 /// is not known — hence a condition, not the rule: no widget, no token, the post as before.
+///
+/// Answers the response and whether the `download2` form was sent: a hoster may make a link,
+/// and count its traffic, for every form it is sent (RD-1591-02).
 async fn premium_transfer<H: PluginHost>(
     host: &H,
     url: &str,
     code: &str,
     url_name: Option<&str>,
-) -> Result<HttpResponse, Failure> {
+) -> Result<(HttpResponse, bool), Failure> {
     let page_response = host.http(range_probe(url)).await?;
     ensure_http_status(&page_response)?;
     if !is_html(&page_response) {
-        return Ok(page_response);
+        return Ok((page_response, false));
     }
     let body = page_response.text().into_owned();
     let Some(form) = page::download_form(&body) else {
-        return Ok(page_response);
+        return Ok((page_response, false));
     };
     let mut submitted = page::premium_form(&form);
     if let Some(marker) = page::widget_marker(&body) {
@@ -444,14 +465,22 @@ async fn premium_transfer<H: PluginHost>(
         .await?;
     ensure_http_status(&posted)?;
     if !is_html(&posted) {
-        return Ok(posted);
+        return Ok((posted, true));
     }
     let hints: Vec<&str> = url_name.into_iter().chain([code]).collect();
     let Some(link) = page::direct_link(&posted.text(), &hints) else {
-        return Ok(posted);
+        return Ok((posted, true));
     };
     Parts::require(&link).map_err(|error| invalid_url(&error))?;
     let transfer = host.http(range_probe(link)).await?;
     ensure_http_status(&transfer)?;
-    Ok(transfer)
+    Ok((transfer, true))
+}
+
+/// Whether `response` is a page the site shows a visitor who is not signed in: the login form,
+/// the guest header, or the free flow's countdown, which no premium session is shown.
+fn shows_a_guest(response: &HttpResponse) -> bool {
+    let html = response.text();
+    page::session_verdict(&html) == page::SessionVerdict::Guest
+        || page::free_wait_seconds(&html).is_some()
 }

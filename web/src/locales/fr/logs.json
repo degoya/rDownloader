@@ -62,7 +62,7 @@
           "description": "les mêmes vérifications, telles que `rdownloader doctor` les affiche"
         },
         "recent_errors": {
-          "description": "les avertissements et les erreurs les plus récents du magasin de journaux"
+          "description": "les avertissements et les erreurs les plus récents du magasin de journaux, et le trafic restant des comptes au début et à la fin de chaque paquet"
         },
         "notifications": {
           "description": "cibles et règles de notification sans points de terminaison ni textes, envois des 7 derniers jours par événement et état, et les 50 envois les plus récents"

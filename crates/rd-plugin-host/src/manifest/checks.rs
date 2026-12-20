@@ -135,9 +135,23 @@ fn validate_secret_slots(slots: &[SecretSlotManifest], domains: &[String]) -> Re
                 bail!("provider secret domain {host} is outside the plugin's domains");
             }
         }
+        // A limit the host spaces requests by (RD-1591-03): zero would never send, and past
+        // twenty a second the spacing is no longer a limit anyone needs.
+        if slot
+            .requests_per_second
+            .is_some_and(|rate| !(1..=MAX_REQUESTS_PER_SECOND).contains(&rate))
+        {
+            bail!(
+                "provider secret {} declares requests_per_second outside 1..={MAX_REQUESTS_PER_SECOND}",
+                slot.reference
+            );
+        }
     }
     Ok(())
 }
+
+/// The highest `requests_per_second` a secret slot may declare.
+const MAX_REQUESTS_PER_SECOND: u32 = 20;
 
 /// HTTP Basic on the transfer needs one typed credential with the hosts it goes to.
 fn validate_transfer_auth(provider: &ProviderManifest, slots: &[SecretSlotManifest]) -> Result<()> {

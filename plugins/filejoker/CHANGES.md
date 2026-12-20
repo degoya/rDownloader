@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.32
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.7.31
 
 Links of the form filejoker.net/file/<code> are downloaded now; before, they were accepted by the LinkGrabber and then refused by the plugin. Both link forms are fetched exactly as given.

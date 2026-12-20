@@ -306,3 +306,7 @@ mod parts_tests;
 #[cfg(test)]
 #[path = "address_rule_tests.rs"]
 mod address_rule_tests;
+
+#[cfg(test)]
+#[path = "pace_host_tests.rs"]
+mod pace_host_tests;

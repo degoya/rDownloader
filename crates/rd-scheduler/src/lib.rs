@@ -51,6 +51,7 @@ mod mirror_fallback_tests;
 pub mod mirrors;
 mod naming;
 mod network;
+mod package_traffic;
 mod profile_boundary;
 mod provider;
 mod queue_pause;
@@ -75,6 +76,7 @@ pub use account_choice::AccountPick;
 pub use account_route::AccountWait;
 pub use account_traffic::{AccountTrafficHold, TRAFFIC_CHECK_INTERVAL_MINUTES};
 pub use host_holds::HostHold;
+pub use package_traffic::ACCOUNT_TRAFFIC_CODE;
 pub use profile_boundary::ProfileBoundary;
 pub use resolve_now::ResolvedNow;
 pub use worker::{NetworkClient, ProviderCredential};
@@ -345,6 +347,8 @@ pub struct SchedulerHandle {
     host_blocks: hostblock::HostBlocks,
     /// Accounts whose traffic is used up, and what the setting makes of that (RD-1190-14).
     traffic_holds: account_traffic::TrafficHolds,
+    /// Packages whose start snapshot of their account's traffic is logged (RD-1591-05).
+    package_traffic: package_traffic::PackageTraffic,
     /// Which account a hoster link starts on, the pairs of an account and a hoster held for
     /// now, and the files that wait because every account of their hoster is (RD-1540-01).
     routing: account_route::AccountRouting,

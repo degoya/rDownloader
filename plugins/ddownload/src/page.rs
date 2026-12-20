@@ -179,15 +179,33 @@ pub(crate) fn diagnose(html: &str) -> String {
 /// The site words a premium account's quota the way it words a guest's free limit — "You have
 /// reached the download-limit: 200000 Mb for last 1 days" (the owner's account, 2026-10-08) —
 /// so only who asked tells the two apart. A guest's page goes to `ip_block_seconds`.
+///
+/// Read without regard to case, and in the phrasings a quota page of an XFS site words it in
+/// besides the measured one (RD-1591-02: the site added an "Ultra" plan beside "Ultimate"'s
+/// 200 GB a day, and a quota page this did not read became `no_premium_file`). Each is a
+/// sentence addressed to the account — "you have reached …", "… exceeded …", "… used up …" —
+/// never the bare words "traffic limit", which a price list or a footer carries on any page.
+/// No page of the new plan has been measured yet; one that words it otherwise still lands on
+/// `premium_page_unrecognized`, which names the page.
 #[must_use]
 pub(crate) fn traffic_limit(html: &str) -> Option<String> {
-    const MARKERS: [&str; 2] = [
-        "You have reached the download-limit",
-        "You have reached the download limit",
+    const MARKERS: [&str; 9] = [
+        "you have reached the download-limit",
+        "you have reached the download limit",
+        "you have reached your download limit",
+        "you have reached the traffic limit",
+        "you have reached your traffic limit",
+        "you have reached the daily traffic limit",
+        "you have reached your daily traffic limit",
+        "you have exceeded your traffic",
+        "you have used up your traffic",
     ];
+    // ASCII lower-casing keeps every byte where it was, so an offset found in the lowered copy
+    // is one in `html` too.
+    let lowered = html.to_ascii_lowercase();
     let start = MARKERS
         .iter()
-        .find_map(|marker| html.find(marker).map(|at| at + marker.len()))?;
+        .find_map(|marker| lowered.find(marker).map(|at| at + marker.len()))?;
     let detail: String = html[start..]
         .chars()
         .take_while(|character| *character != '<')

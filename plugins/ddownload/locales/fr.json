@@ -34,6 +34,7 @@
     "ddownload.no_free_form": "Le formulaire de téléchargement gratuit DDownload n’a pas été trouvé : {diagnosis}",
     "ddownload.no_free_link": "Le téléchargement gratuit DDownload n’a produit aucun lien de fichier : {diagnosis}",
     "ddownload.no_premium_file": "La session de cookies DDownload n’a pas renvoyé de fichier premium : {diagnosis}",
+    "ddownload.premium_page_unrecognized": "DDownload a répondu au téléchargement premium par une page que cette version ne reconnaît pas : {diagnosis}",
     "ddownload.session_unconfirmed": "session de cookies non confirmée : la page du compte n’était ni connectée ni une page invité",
     "ddownload.traffic_exhausted": "Le trafic du compte DDownload est épuisé pour le moment ; le téléchargement attend et réessaiera plus tard",
     "ddownload.unsupported_link": "Lien DDownload non pris en charge"

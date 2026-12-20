@@ -16,6 +16,13 @@ user notices says only: Maintenance release: internal changes only, no change in
 
 <!-- draft: the notes of the version in the making -->
 
+## 1.59.1
+
+- After a hoster refused a download for a moment, the retry no longer asks the hoster for a second download link, which some hosters count as traffic.
+- DDownload: a page the plugin does not recognize no longer leads to a second download link and no longer blocks the account; it is reported as unrecognized, with the page named.
+- DDownload and KatFile with an API key: one request less per download attempt, and requests are spaced to the hoster's limit, so many files starting at once no longer fail.
+- The log and the diagnostic bundle record a hoster account's remaining traffic at the start and end of each package, so what a package cost can be read off.
+
 ## 1.59.0
 
 - Security fix: the engine that runs plugins is updated for three flaws through which a faulty or hostile plugin could crash the program or damage its memory.

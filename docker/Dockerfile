@@ -12,7 +12,7 @@
 # Every base image is pinned by its tag and the digest of its multi-platform index (RD-191-09), so
 # a tag moved upstream changes nothing here until Dependabot's `docker` update moves both.
 
-FROM node:26-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS web
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS web
 WORKDIR /src/web
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 # pnpm in the version web/package.json pins (`packageManager`, RD-150-14). Node 25 stopped shipping
@@ -22,7 +22,7 @@ RUN pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm run build
 
-FROM rust:1.100.1-bookworm@sha256:348bbd81d9ca743b08e1093f830fb4c0460cedbf34e99689bb8f68872a33efd8 AS builder
+FROM rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS builder
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
@@ -50,7 +50,7 @@ RUN cargo build --locked --release ${RD_BUILD_JOBS:+-j ${RD_BUILD_JOBS}} -p rdow
 # it on ubuntu-24.04 (glibc 2.39), and a binary linked against a newer glibc than the image has
 # does not start ("GLIBC_2.xx not found"). Moving the release runners to a newer Ubuntu therefore
 # means checking this line first; the `--version` guard below fails the build if it was not.
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime-base
+FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS runtime-base
 # The Python tools — yt-dlp, streamlink, gallery-dl, apprise — and every dependency, pinned with
 # their hashes in docker/requirements.txt, which scripts/docker-tools.sh compiles from
 # docker/requirements.in (RD-191-09). `--bump` there moves them; yt-dlp in particular ages fast.

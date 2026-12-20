@@ -16,6 +16,7 @@ pub(crate) mod granted;
 mod host;
 #[cfg(test)]
 mod live_tests;
+mod pace;
 mod references;
 mod signin;
 mod transfer_auth;

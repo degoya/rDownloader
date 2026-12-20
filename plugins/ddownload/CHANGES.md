@@ -1,5 +1,13 @@
 # Changes
 
+## 0.10.38
+
+An API key no longer asks for the undocumented direct-link endpoint, which saves a request on every download attempt; API requests with one key are spaced to three a second, so many files starting together no longer fail.
+
+## 0.10.37
+
+An account no longer asks DDownload for a second download link after a page it does not recognize; such a page is reported as unrecognized instead of as an invalid account, and more wordings of a used-up traffic quota are read as one.
+
 ## 0.10.36
 
 Links whose path starts with /file/ before the file code are recognised too, and fetched exactly as given.

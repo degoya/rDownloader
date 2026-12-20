@@ -19,7 +19,7 @@ use crate::{
     DEFAULT_AUTO_RETRY_INTERVAL_HOURS, DEFAULT_AUTO_RETRY_MAX_ROUNDS, DEFAULT_MAX_RETRIES,
     DEFAULT_RETRY_LONG_WAIT_MINUTES, DEFAULT_RETRY_MIDDLE_ATTEMPTS, ExternalRunner,
     SchedulerConfig, SchedulerHandle, account_route, account_traffic, active::ActiveState, holds,
-    hostblock, rates, runner,
+    hostblock, package_traffic, rates, runner,
 };
 
 /// Marks the start's storage recovery as run when it is dropped, panic or not.
@@ -142,6 +142,7 @@ impl SchedulerHandle {
             queue_pause: Arc::new(Mutex::new(None)),
             host_blocks: hostblock::HostBlocks::default(),
             traffic_holds: account_traffic::TrafficHolds::default(),
+            package_traffic: package_traffic::PackageTraffic::default(),
             routing: account_route::AccountRouting::default(),
             host_limits,
             provider_slots: Arc::new(Mutex::new(HashMap::new())),

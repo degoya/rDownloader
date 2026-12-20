@@ -126,6 +126,7 @@ pub(super) fn install_providers() {
                     domains: vec![format!("api.{slug}.test")],
                     mode: None,
                     filled_by: SecretFilledBy::Person,
+                    requests_per_second: None,
                 }],
                 request_domains: vec![format!("{slug}.test")],
                 cookie_scope: None,

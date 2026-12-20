@@ -105,6 +105,12 @@ pub(crate) const INVALID_RESPONSE: (&str, &str) =
 /// The cookie session returned an HTML page instead of the file; carries a `diagnosis`.
 pub(crate) const NO_PREMIUM_FILE: &str = "ddownload.no_premium_file";
 
+/// The premium form was sent and the answer was neither the file, nor a page this plugin knows
+/// (the quota page, a guest or login page); carries a `diagnosis`. Reported as `unsupported`,
+/// so the file waits for a person instead of a retry: the form may already have made a link,
+/// and a hoster that counts traffic per link counts every further form (RD-1591-02).
+pub(crate) const PREMIUM_PAGE_UNRECOGNIZED: &str = "ddownload.premium_page_unrecognized";
+
 /// The account's traffic quota is used up for now; carries the page's `limit` ("200000 Mb for
 /// last 1 days"), empty when it named none. Reported as `rate-limited` with an hour's wait: the
 /// window rolls, so traffic frees up a little at a time, and the host holds the account's other
@@ -191,6 +197,12 @@ pub(crate) fn traffic_exhausted(limit: &str) -> String {
 
 pub(crate) fn no_premium_file(diagnosis: &str) -> String {
     format!("DDownload cookie session did not return a premium file: {diagnosis}")
+}
+
+pub(crate) fn premium_page_unrecognized(diagnosis: &str) -> String {
+    format!(
+        "DDownload answered the premium download with a page this version does not recognize: {diagnosis}"
+    )
 }
 
 pub(crate) fn login_unavailable(diagnosis: &str) -> String {

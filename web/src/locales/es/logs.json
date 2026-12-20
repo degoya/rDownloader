@@ -62,7 +62,7 @@
           "description": "las mismas comprobaciones tal como las imprime `rdownloader doctor`"
         },
         "recent_errors": {
-          "description": "las advertencias y los errores más recientes del almacén de registros"
+          "description": "las advertencias y los errores más recientes del almacén de registros, y el tráfico restante de las cuentas al principio y al final de cada paquete"
         },
         "notifications": {
           "description": "destinos y reglas de notificación sin puntos de conexión ni textos, entregas de los últimos 7 días por evento y estado, y las 50 entregas más recientes"

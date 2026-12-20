@@ -62,7 +62,7 @@
           "description": "dieselben Prüfungen, wie `rdownloader doctor` sie ausgibt"
         },
         "recent_errors": {
-          "description": "die neuesten Warnungen und Fehler aus dem Protokollspeicher"
+          "description": "die neuesten Warnungen und Fehler aus dem Protokollspeicher und das Restvolumen der Konten zu Beginn und Ende jedes Pakets"
         },
         "notifications": {
           "description": "Benachrichtigungsziele und -regeln ohne Endpunkte und Wortlaut, Zustellungen der letzten 7 Tage je Ereignis und Zustand und die neuesten 50 Zustellungen"

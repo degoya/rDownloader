@@ -116,10 +116,10 @@ fn row(slug: &str, username_required: bool) -> DynamicProvider {
             transfer_auth: TransferAuth::Basic,
             secrets: vec![SecretSlot {
                 reference: format!("{slug}_secret"),
-                // The provider's one secret domain. `localhost` is deliberately not here.
-                domains: vec!["127.0.0.1".to_owned()],
+                domains: vec!["127.0.0.1".to_owned()], // the one secret domain, not `localhost`
                 mode: None,
                 filled_by: SecretFilledBy::Person,
+                requests_per_second: None,
             }],
             request_domains: vec!["127.0.0.1".to_owned()],
             cookie_scope: None,

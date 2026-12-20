@@ -39,8 +39,19 @@ use crate::{
 
 /// The manifest format this crate writes; bump when an entry changes meaning.
 pub(crate) const MANIFEST_FORMAT: u32 = 1;
-/// Records `recent-errors.json` holds at most.
+/// Warnings and errors `recent-errors.json` holds at most.
 pub const RECENT_ERRORS_LIMIT: usize = 200;
+
+/// Account traffic snapshots (`scheduler.account_traffic`, `info`) it holds beside them at
+/// most (RD-1591-05): two per package and account, so the last fifty packages.
+pub const ACCOUNT_TRAFFIC_LIMIT: usize = 100;
+
+/// Adds `more` to `records`, newest first by id, each record once.
+pub fn merge_newest_first(records: &mut Vec<LogRecord>, more: Vec<LogRecord>) {
+    records.extend(more);
+    records.sort_by_key(|record| std::cmp::Reverse(record.id));
+    records.dedup_by_key(|record| record.id);
+}
 
 /// Everything the bundle can be built from, collected by the caller.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -53,7 +64,8 @@ pub struct BundleInput {
     /// The settings document as stored; scrubbed here before it is written.
     pub configuration: serde_json::Value,
     pub checks: Vec<Check>,
-    /// The newest records at `warn` and above, newest first.
+    /// The newest records at `warn` and above, and the newest account traffic snapshots
+    /// ([`merge_newest_first`]), newest first.
     pub recent_errors: Vec<LogRecord>,
     /// How many records the whole store holds.
     pub log_records_total: u64,

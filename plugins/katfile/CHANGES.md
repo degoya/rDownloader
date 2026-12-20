@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.33
+
+An API key no longer asks for the undocumented direct-link endpoint, which saves a request on every download attempt; API requests with one key are spaced to three a second, so many files starting together no longer fail.
+
 ## 0.9.32
 
 Links whose path starts with /file/ before the file code are recognised too, and fetched exactly as given.

@@ -58,6 +58,7 @@ pub(crate) async fn run(
         headers,
         replay.as_ref(),
         address_policy,
+        resolved_by_plugin,
         &cancellation,
     )
     .await?

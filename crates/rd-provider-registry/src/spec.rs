@@ -130,6 +130,9 @@ pub struct SecretSlot {
     /// Who fills this slot (RD-106-03). [`SecretFilledBy::Person`] for every slot written
     /// before the distinction existed, and for all but one of them since.
     pub filled_by: SecretFilledBy,
+    /// How many requests a second one account may send this slot's secret with, when the
+    /// provider limits it (RD-1591-03); the plugin host spaces them. `None`: no limit.
+    pub requests_per_second: Option<u32>,
 }
 
 /// Who puts a value into a credential slot (RD-106-03).

@@ -20,10 +20,8 @@ use plugin_common::{
     HttpResponse, PluginHost,
 };
 
-mod direct_link;
 mod session_trace;
 
-pub use direct_link::{CODE, DirectLinkCase};
 pub use session_trace::{TraceCase, assert_nothing_written};
 
 /// A host that answers from a queue and records requests and log lines.

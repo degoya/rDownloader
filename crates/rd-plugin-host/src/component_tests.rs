@@ -522,7 +522,7 @@ async fn real_ddownload_component_parses_a_large_page_within_its_fuel_budget() {
         error.message
     );
     assert!(
-        error.message.contains("did not return a premium file"),
+        error.message.contains("does not recognize"),
         "{}",
         error.message
     );

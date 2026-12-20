@@ -22,6 +22,47 @@ use super::super::references::{Secrets, secret_references};
 use super::{NO_AUTH_PROFILE, NativeHost};
 
 impl NativeHost {
+    /// Waits for the moment the provider's limit on one key leaves this request (RD-1591-03):
+    /// for each named reference whose slot declares `requests_per_second`, a reservation in
+    /// the process's [`PACER`](super::super::pace::PACER). Called after the references passed
+    /// their gate, so only a request that really carries the key waits.
+    pub(in crate::native) async fn pace_keyed_request(
+        &self,
+        identity: &ClientIdentity,
+        request: &HostHttpRequest,
+    ) -> Result<(), Failure> {
+        let Some(account_id) = identity.account_id else {
+            return Ok(());
+        };
+        let references = secret_references(request)?;
+        if references.is_empty() {
+            return Ok(());
+        }
+        let (provider, _) = super::account_credentials(&self.database, account_id).await?;
+        let Some(spec) = rd_provider_registry::by_slug(&provider) else {
+            return Ok(());
+        };
+        let account = account_id.to_string();
+        for reference in references {
+            let Some(per_second) = spec
+                .secret_slot(reference)
+                .and_then(|slot| slot.requests_per_second)
+            else {
+                continue;
+            };
+            let wait = super::super::pace::PACER.reserve(
+                &account,
+                reference,
+                per_second,
+                std::time::Instant::now(),
+            );
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+        }
+        Ok(())
+    }
+
     /// Every credential the request names, each loaded on its own (RD-120-39).
     ///
     /// Each distinct reference goes through [`Self::named_secret`], the same gate one reference

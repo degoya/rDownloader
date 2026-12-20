@@ -22,6 +22,7 @@ impl SchedulerHandle {
         cancellation: CancellationToken,
         runner: Option<Arc<dyn ExternalRunner>>,
     ) {
+        self.package_traffic_before(&file);
         let attempt = {
             let scheduler = self.clone();
             let file = file.clone();
@@ -93,6 +94,7 @@ impl SchedulerHandle {
             active.pooled.remove(&file.id);
             active.host.finished(&file.id);
         }
+        self.package_traffic_after(&file).await;
         // A category change that had to leave this file behind can carry on now that it is no
         // longer running; the last file of the package sweeps the former directory. Cheap and
         // silent when the package has no outstanding move, which is the normal case.

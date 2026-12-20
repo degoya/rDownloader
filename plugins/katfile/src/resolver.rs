@@ -20,9 +20,6 @@
 pub(crate) mod api;
 mod free;
 
-#[cfg(test)]
-mod direct_link_tests;
-
 use plugin_common::address::Parts;
 use plugin_common::{
     Account, CheckInput, Failure, FailureKind, HttpRequest, HttpResponse, Label, LabelPart,
@@ -226,9 +223,6 @@ pub(crate) async fn resolve<H: PluginHost>(
     let has_api_key = host
         .secret_available(account_id, api::API_KEY_REFERENCE)
         .await;
-    if has_api_key && let Some(resolved) = SITE.direct_link(host, &code).await {
-        return Ok(resolved);
-    }
     if SITE.cookie_count(host, account_id).await == 0 {
         return Err(coded(
             FailureKind::AuthRequired,

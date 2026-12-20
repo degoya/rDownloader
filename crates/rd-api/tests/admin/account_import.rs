@@ -46,6 +46,7 @@ fn provider(slug: &str, kind: ProviderKind, credentials: CredentialKind) -> Dyna
                     domains: vec![format!("api.{slug}.example.invalid")],
                     mode: None,
                     filled_by: SecretFilledBy::Person,
+                    requests_per_second: None,
                 }]
             },
             request_domains: vec![format!("{slug}.example.invalid")],

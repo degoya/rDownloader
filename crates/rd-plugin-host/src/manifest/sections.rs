@@ -328,6 +328,10 @@ pub struct SecretSlotManifest {
     /// RD-106-03.
     #[serde(default, skip_serializing_if = "is_person")]
     pub filled_by: SecretFilledByManifest,
+    /// How many requests a second one account may send this credential with, 1 to 20; the host
+    /// spaces them (RD-1591-03). Absent: no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requests_per_second: Option<u32>,
 }
 
 fn is_person(filled_by: &SecretFilledByManifest) -> bool {
@@ -383,6 +387,7 @@ impl ProviderManifest {
                 domains: self.secret_domains.clone(),
                 mode: None,
                 filled_by: SecretFilledByManifest::Person,
+                requests_per_second: None,
             })
             .collect()
     }

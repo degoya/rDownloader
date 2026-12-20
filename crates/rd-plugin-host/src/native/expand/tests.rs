@@ -157,8 +157,7 @@ fn a_basic_marker_takes_an_empty_name_only_where_the_row_allows_one() {
             value_template: "Basic {{basic:ddownload_password}}".to_owned(),
         });
         expand_single(&mut value, Some("api-key"), username, None, true).expect("expansion");
-        // base64(":api-key")
-        assert_eq!(value.headers[1].value_template, "Basic OmFwaS1rZXk=");
+        assert_eq!(value.headers[1].value_template, "Basic OmFwaS1rZXk="); // base64(":api-key")
     }
     for (secret, username, code) in [
         (None, None, "plugin.secret_missing"),
@@ -360,8 +359,8 @@ fn oauth_provider(
             reference: "google_drive_access_token".to_owned(),
             domains: domains.iter().map(|domain| (*domain).to_owned()).collect(),
             mode: None,
-            // The sign-in stores this one; nobody types an access token in (RD-106-03).
-            filled_by: rd_provider_registry::SecretFilledBy::Flow,
+            filled_by: rd_provider_registry::SecretFilledBy::Flow, // stored by the sign-in (RD-106-03)
+            requests_per_second: None,
         }],
         request_domains: vec!["www.googleapis.com".to_owned()],
         cookie_scope: None,
@@ -397,6 +396,7 @@ fn a_provider_that_registers_its_own_application_keeps_its_token_beside_the_flow
             domains: vec!["api.box.com".to_owned()],
             mode: None,
             filled_by: SecretFilledBy::Person,
+            requests_per_second: None,
         },
     );
     assert!(super::gates::token_beside_the_flow(&two_slots));

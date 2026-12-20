@@ -443,6 +443,7 @@ pub fn provider_spec_from_manifest(
                         }
                         SecretFilledByManifest::Flow => rd_provider_registry::SecretFilledBy::Flow,
                     },
+                    requests_per_second: slot.requests_per_second,
                 })
                 .collect(),
             request_domains: manifest.domains().to_vec(),
@@ -478,3 +479,7 @@ pub fn check_app_version(manifest: &PluginManifest, app_version: &str) -> Result
 #[cfg(test)]
 #[path = "manifest_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "manifest_pace_tests.rs"]
+mod manifest_pace_tests;

@@ -40,6 +40,7 @@ impl ResolverHost for NativeHost {
             validate_request_domain(&request.url)?;
         }
         let secrets = self.request_secrets(identity, &request).await?;
+        self.pace_keyed_request(identity, &request).await?;
         let (username, username_optional) = self.request_username(identity, &request).await?;
         let client_id = self.request_client_id(identity, &request).await?;
         note_expanded_credentials(secrets.values().chain(username.as_deref()));

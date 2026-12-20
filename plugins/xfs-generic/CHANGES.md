@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.30
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.1.29
 
 Links whose path starts with /file/ before the file code are recognised too, and fetched exactly as given.

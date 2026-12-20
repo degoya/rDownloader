@@ -158,7 +158,7 @@ async fn collect_input(state: &AppState) -> Result<BundleInput, ApiError> {
         refuse_unknown_archive_tool_version: settings.refuse_unknown_archive_tool_version,
     })
     .await;
-    let recent_errors = state
+    let mut recent_errors = state
         .database
         .query_log_records(&LogQuery {
             min_level: Some(LogLevel::Warn),
@@ -166,6 +166,17 @@ async fn collect_input(state: &AppState) -> Result<BundleInput, ApiError> {
             ..LogQuery::default()
         })
         .await?;
+    // Beside the warnings, the accounts' traffic at the start and end of each package, logged
+    // at `info` (RD-1591-05): numbers and ids only, the fields the allowlist keeps.
+    let traffic = state
+        .database
+        .query_log_records(&LogQuery {
+            code: Some(rd_scheduler::ACCOUNT_TRAFFIC_CODE.to_owned()),
+            limit: bundle::ACCOUNT_TRAFFIC_LIMIT as u32,
+            ..LogQuery::default()
+        })
+        .await?;
+    bundle::merge_newest_first(&mut recent_errors, traffic);
     let log_records_total = state.database.count_log_records().await?;
     // Read without a title, a text, an endpoint, a folder or a name (RD-1291-04).
     let notifications = state

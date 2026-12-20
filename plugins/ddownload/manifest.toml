@@ -4,7 +4,7 @@ name = "DDownload"
 # The version must rise with every change, or a running instance keeps the package it
 # already has (`sync_bundled` only installs newer ones). Pinned jobs are unaffected: the
 # older version stays installed.
-version = "0.10.36"
+version = "0.10.38"
 match_domains = ["ddownload.com", "www.ddownload.com"]
 download_domains = ["ddownload.com", "*.ddownload.com", "*.zeuscdn.org"]
 max_concurrent_downloads = 10
@@ -43,6 +43,9 @@ host_aliases = [
 reference = "ddownload_api_key"
 domains = ["api-v2.ddownload.com"]
 mode = "api_key"
+# DDownload's API allows three to four requests a second per key; the host spaces them
+# (RD-1591-03), so ten files that start together do not fail their metadata call.
+requests_per_second = 3
 
 [[provider.secrets]]
 reference = "ddownload_password"

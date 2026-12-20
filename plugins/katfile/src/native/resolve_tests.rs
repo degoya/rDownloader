@@ -232,43 +232,28 @@ async fn api_key_without_cookie_session_cannot_download() {
     );
 }
 
+/// An API key with no cookie session asks no undocumented `file/direct_link` any more
+/// (RD-1591-03): the call was answered with nothing on every attempt, cost one of the key's few
+/// requests a second, and its answer could only fall back to the premium page.
 #[tokio::test]
-async fn api_direct_link_is_used_without_cookies() {
-    let host = MockHost::full(
-        vec![HostHttpResponse {
-            status: 200,
-            final_url: "https://katfile.biz/api/file/direct_link"
-                .parse()
-                .expect("URL"),
-            headers: Vec::new(),
-            body: br#"{"status":200,"msg":"OK","result":{"url":"https://fs9.katfile.biz/d/tok/release.rar","size":"4096"}}"#.to_vec(),
-        }],
-        true,
-        false,
-    );
+async fn an_api_key_alone_asks_no_direct_link() {
+    let host = MockHost::full(Vec::new(), true, false);
     let resolver = KatfileResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver
+    let failure = resolver
         .resolve(resolve_request())
         .await
-        .expect("resolved via API");
-    assert_eq!(
-        resolved.url.as_str(),
-        "https://fs9.katfile.biz/d/tok/release.rar"
-    );
-    assert_eq!(resolved.file_name.as_deref(), Some("release.rar"));
+        .expect_err("no session to download with");
+    assert_eq!(failure.category, rd_plugin_types::FailureKind::AuthRequired);
     let requests = host.requests.lock().expect("mock lock");
-    assert_eq!(requests.len(), 1);
     assert!(
-        requests[0]
-            .url
-            .as_str()
-            .starts_with("https://katfile.biz/api/")
-    );
-    assert!(
-        requests[0]
-            .query
+        requests
             .iter()
-            .any(|q| q.name == "key" && q.value_template == "{{secret:katfile_api_key}}")
+            .all(|request| !request.url.as_str().contains("direct_link")),
+        "{:?}",
+        requests
+            .iter()
+            .map(|request| request.url.as_str())
+            .collect::<Vec<_>>()
     );
 }
 
@@ -276,11 +261,6 @@ async fn api_direct_link_is_used_without_cookies() {
 async fn file_info_reports_file_unavailable_for_non_200_item_status() {
     let host = MockHost::in_session(
         vec![
-            // `api_direct_link` attempt: no usable result -> silently falls through.
-            json(
-                "https://katfile.biz/api/file/direct_link",
-                br#"{"status":404,"msg":"no file"}"#,
-            ),
             // `file/info`: the single item reports the file is gone.
             json(
                 "https://katfile.biz/api/file/info",
@@ -296,5 +276,5 @@ async fn file_info_reports_file_unavailable_for_non_200_item_status() {
         .expect_err("offline file must fail");
     assert_eq!(failure.category, rd_plugin_types::FailureKind::Permanent);
     assert_eq!(failure.code.as_deref(), Some("katfile.file_unavailable"));
-    assert_eq!(host.requests.lock().expect("mock lock").len(), 2);
+    assert_eq!(host.requests.lock().expect("mock lock").len(), 1);
 }

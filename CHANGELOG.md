@@ -5,6 +5,65 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.59.1] - 2026-12-20
+
+### Added
+
+- The account's traffic at the start and end of a package, in the log and the diagnostic bundle
+  (RD-1591-05). When the first file of a package starts on an account, and again once no file
+  of it is queued or working there, the scheduler checks the account and logs `traffic_left` at
+  `info` under `scheduler.account_traffic` with `account_id`, `package_id`, `stage` and `bytes`
+  only (`rd-scheduler/src/package_traffic.rs`). `recent-errors.json` carries the newest 100 such
+  lines beside the warnings (`bundle::merge_newest_first`); the preview's description says so.
+  The difference of the two numbers is what a package cost a hoster that reports its traffic.
+
+### Changed
+
+- XFS API (RD-1591-03): `ddownload` 0.10.38 and `katfile` 0.9.33 no longer call the undocumented
+  `file/direct_link` before every premium attempt; `ApiSite::direct_link`, `DirectLinkSkip` and
+  the `DirectLinkCase` test support are gone. A secret slot may declare `requests_per_second`
+  (1..=20, `SecretSlot::requests_per_second`): the plugin host reserves each request that carries
+  that slot's marker in a process-wide book per account and reference (`native/pace.rs`) and
+  waits for its moment. Both plugins declare 3, after DDownload's limit of three to four a second
+  per key, so ten files that start together no longer fail their `file/info` call. `filejoker`,
+  `krakenfiles` and `xfs-generic` are maintenance releases.
+
+- Dependencies current before 1.59.1: Cargo `async-io` 2.7.0, `block-buffer` 0.12.3, `libc`
+  0.2.192, `notify` 9.0.1, `smallvec` 1.16.7, `ssh-key` 0.7.1; npm `@iconify-json/lucide`
+  1.2.168, `vue` 3.5.48, `vue-router` 5.7.6, `@vitejs/plugin-vue` 6.1.2, `playwright` 1.66.1;
+  the container's base images on their current digests (`node:26-bookworm-slim` 26.15.1,
+  `rust:1.100.1-bookworm`, `debian:trixie-slim`); licence list regenerated. No plugin component
+  links an updated crate. `cargo deny` and `scripts/advisories.sh` clean. Left: TypeScript 7 (a
+  major).
+
+- CI: `taiki-e/install-action` v2.91.0 → v2.91.2 and `softprops/action-gh-release` v3.0.5 →
+  v3.0.6, the two updates of Dependabot's public PR #57, taken over here so the next export closes
+  it; the copy in `sdk/ci/plugin.yml` moves with them. Each pin is the tag's resolved commit
+  (`v3.0.6` is an annotated tag). Newer versions within the majors (v2.91.5, v3.1.0) are left
+  to RD-1600-04.
+
+- **Plugin versions.** The versions this release raises: `krakenfiles` 0.1.27; `xfs-generic` 0.1.30;
+  `filejoker` 0.7.32; `katfile` 0.9.33; `ddownload` 0.10.38.
+
+### Fixed
+
+- A hoster link is resolved once per attempt again (RD-1591-01). The retry after a `401`/`403`
+  on the transfer of a partly downloaded file resolved it twice: the worker held the row as
+  `RetryWait` read it, with that failure as its last error, so `replay::before_resume` judged
+  the address the attempt had just been given stale. A premium hoster that counts a download
+  per link it makes (ddownload's `download2`) counted the file once more on every such retry.
+  An address a resolver or stream transform gave the attempt is no longer checked again;
+  `crates/rd-scheduler/tests/resolves_per_attempt.rs` pins resolutions and requested bytes
+  per file (four chunks; pause, account failure, resume; pause, `403`, retry).
+
+- ddownload 0.10.37 (RD-1591-02): a `login` account no longer signs in again and sends the
+  premium form `download2` a second time after an answer page from a session the site still
+  knows; only a guest's page (login form, guest header, free countdown) or no form at all
+  allows it. The form makes a premium link, and a hoster that counts traffic per link counted
+  the file twice without a byte loaded. Such a page is now `ddownload.premium_page_unrecognized`
+  (`unsupported`, no retry, no account block) instead of `no_premium_file`; the quota page is
+  read case-insensitively and in more phrasings (`page::traffic_limit`).
+
 ## [1.59.0] - 2026-12-18
 
 ### Added

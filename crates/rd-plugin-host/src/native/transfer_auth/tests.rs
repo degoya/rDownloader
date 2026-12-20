@@ -32,6 +32,7 @@ fn basic_provider(username_required: bool, domains: &[&str]) -> ProviderSpec {
             domains: domains.iter().map(|domain| (*domain).to_owned()).collect(),
             mode: None,
             filled_by: SecretFilledBy::Person,
+            requests_per_second: None,
         }],
         request_domains: vec!["www.seedr.cc".to_owned()],
         cookie_scope: None,

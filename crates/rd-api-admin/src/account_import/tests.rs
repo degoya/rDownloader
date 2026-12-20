@@ -67,6 +67,7 @@ fn slot(slug: &str, mode: Option<CredentialMode>) -> SecretSlot {
         domains: Vec::new(),
         mode,
         filled_by: SecretFilledBy::Person,
+        requests_per_second: None,
     }
 }
 

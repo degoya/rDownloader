@@ -71,12 +71,14 @@ mod tests {
                             domains: vec![format!("api.{slug}.test")],
                             mode: Some(CredentialMode::ApiKey),
                             filled_by: SecretFilledBy::Person,
+                            requests_per_second: None,
                         },
                         SecretSlot {
                             reference: format!("{slug}_password"),
                             domains: vec![format!("{slug}.test")],
                             mode: Some(CredentialMode::Login),
                             filled_by: SecretFilledBy::Person,
+                            requests_per_second: None,
                         },
                     ],
                     _ => vec![SecretSlot {
@@ -84,6 +86,7 @@ mod tests {
                         domains: vec![format!("api.{slug}.test")],
                         mode: None,
                         filled_by: SecretFilledBy::Person,
+                        requests_per_second: None,
                     }],
                 },
                 request_domains: vec![format!("{slug}.test")],

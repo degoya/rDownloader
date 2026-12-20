@@ -299,8 +299,10 @@ async fn direct_link_page_after_post_is_followed() {
     assert_eq!(host.requests.lock().expect("mock lock").len(), 3);
 }
 
+/// A page after the form that names neither a session nor a quota is no proof of a lapsed
+/// session: it is reported as unknown, not as `no_premium_file` (RD-1591-02).
 #[tokio::test]
-async fn guest_page_after_post_reports_missing_premium_session() {
+async fn an_unknown_page_after_post_is_reported_as_unrecognized() {
     let host = MockHost::in_session(
         vec![html(FORM_PAGE), html("<html>please wait 60 seconds</html>")],
         false,
@@ -309,16 +311,16 @@ async fn guest_page_after_post_reports_missing_premium_session() {
     let failure = resolver
         .resolve(resolve_request())
         .await
-        .expect_err("guest session");
+        .expect_err("no file");
+    assert_eq!(failure.category, rd_plugin_types::FailureKind::Unsupported);
     assert_eq!(
-        failure.category,
-        rd_plugin_types::FailureKind::AccountInvalid
+        failure.code.as_deref(),
+        Some("ddownload.premium_page_unrecognized")
     );
-    assert_eq!(failure.code.as_deref(), Some("ddownload.no_premium_file"));
     assert!(
         failure
             .message
-            .starts_with("DDownload cookie session did not return a premium file:"),
+            .starts_with("DDownload answered the premium download with a page"),
         "{}",
         failure.message
     );
@@ -344,31 +346,29 @@ async fn api_key_without_cookie_session_cannot_download() {
     );
 }
 
+/// An API key with no cookie session asks no undocumented `file/direct_link` any more
+/// (RD-1591-03): the call was answered with nothing on every attempt, cost one of the key's few
+/// requests a second, and its answer could only fall back to the premium page.
 #[tokio::test]
-async fn api_direct_link_is_used_without_cookies() {
-    let host = MockHost::full(
-        vec![HostHttpResponse {
-            status: 200,
-            final_url: "https://api-v2.ddownload.com/api/file/direct_link"
-                .parse()
-                .expect("URL"),
-            headers: Vec::new(),
-            body: br#"{"status":200,"msg":"OK","result":{"url":"https://fs9.ddownload.com/d/tok/release.rar","size":"4096"}}"#.to_vec(),
-        }],
-        true,
-        false,
-    );
+async fn an_api_key_alone_asks_no_direct_link() {
+    let host = MockHost::full(Vec::new(), true, false);
     let resolver = DdownloadResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
-    let resolved = resolver
+    let failure = resolver
         .resolve(resolve_request())
         .await
-        .expect("resolved via API");
-    assert_eq!(
-        resolved.url.as_str(),
-        "https://fs9.ddownload.com/d/tok/release.rar"
+        .expect_err("no session to download with");
+    assert_eq!(failure.category, rd_plugin_types::FailureKind::AuthRequired);
+    let requests = host.requests.lock().expect("mock lock");
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.url.as_str().contains("direct_link")),
+        "{:?}",
+        requests
+            .iter()
+            .map(|request| request.url.as_str())
+            .collect::<Vec<_>>()
     );
-    assert_eq!(resolved.file_name.as_deref(), Some("release.rar"));
-    assert_eq!(host.requests.lock().expect("mock lock").len(), 1);
 }
 
 #[path = "session_tests.rs"]
@@ -382,6 +382,9 @@ mod premium_tests;
 
 #[path = "login_tests.rs"]
 mod login_tests;
+
+#[path = "form_once_tests.rs"]
+mod form_once_tests;
 
 /// Stricter than the URL parser the plugin read links with before RD-1560-27: what that parser
 /// mapped onto a ddownload link — credentials, a `\`, a dot segment — is not claimed.

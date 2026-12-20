@@ -1,7 +1,7 @@
 //! The documented XFS JSON API and the cookie session around it, for a plugin that has both
 //! (RD-1120-10, PL-2).
 //!
-//! `katfile` cloned `ddownload`'s metadata call, its direct-link attempt, its link check and the
+//! `katfile` cloned `ddownload`'s metadata call, its link check and the
 //! handful of link helpers byte for byte, different in nothing but the provider's name, its
 //! domain, its API address and its translation codes. Those are an [`ApiSite`] now, and the code
 //! is here once; a plugin's `resolver.rs` keeps the flows that really are its own (the sign-in,
@@ -14,12 +14,11 @@ use plugin_common::address::Parts;
 use plugin_common::failure::HttpError;
 use plugin_common::{
     Failure, FailureKind, Header, HttpRequest, HttpResponse, LinkCheck, LinkStatus, PluginHost,
-    Resolved,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::api::{ApiEnvelope, DirectLinkSkip, FlexibleU64};
+use crate::api::{ApiEnvelope, FlexibleU64};
 use crate::glue::{ApiMessages, coded};
 
 /// How many file codes one `file/info` call carries.
@@ -31,13 +30,6 @@ pub struct AccountResult {
     pub email: String,
     pub premium_expire: String,
     pub traffic_left: Option<FlexibleU64>,
-}
-
-/// What `file/direct_link` answers.
-#[derive(Deserialize)]
-pub struct DirectLink {
-    pub url: String,
-    pub size: Option<FlexibleU64>,
 }
 
 /// One entry of what `file/info` answers.
@@ -122,66 +114,6 @@ impl ApiSite {
             return Err(coded(FailureKind::Permanent, self.file_unavailable));
         }
         Ok(info)
-    }
-
-    /// Some XFileSharing installations expose `file/direct_link` for premium API keys; neither
-    /// DDownload nor KatFile documents it, so any failure falls back to the cookie flow.
-    ///
-    /// The fallback stays quiet as far as the download is concerned, but it is no longer silent.
-    /// Four `.ok()?` in a row wrote nothing at all, which is why the running installation's error
-    /// log held not one line about ddownload while a user spent an evening on an expired session
-    /// (RD-120-13). The reason now goes out exactly once per attempt — one call, on the single
-    /// path that has an answer to report — and it is one of [`DirectLinkSkip`]'s fixed phrases,
-    /// so no file code, address or key can travel in it.
-    pub async fn direct_link<H: PluginHost>(&self, host: &H, code: &str) -> Option<Resolved> {
-        match self.direct_link_attempt(host, code).await {
-            Ok(resolved) => Some(resolved),
-            Err(skip) => {
-                // `info`, not `warn`: for these providers the endpoint is expected to produce
-                // nothing, so the fallback is normal and only its reason is diagnostic. `debug`
-                // would have left it exactly as invisible as it was.
-                host.log(
-                    "info",
-                    &crate::api::direct_link_skipped(self.provider, skip),
-                );
-                None
-            }
-        }
-    }
-
-    /// The attempt itself, with every way it can come to nothing named rather than swallowed.
-    async fn direct_link_attempt<H: PluginHost>(
-        &self,
-        host: &H,
-        code: &str,
-    ) -> Result<Resolved, DirectLinkSkip> {
-        let response = host
-            .http((self.api_request)(
-                "file/direct_link",
-                &[("file_code", code.to_owned())],
-            ))
-            .await
-            .map_err(|_| DirectLinkSkip::RequestFailed)?;
-        let envelope: ApiEnvelope<DirectLink> = self
-            .api_messages
-            .parse_json(&response)
-            .map_err(|_| DirectLinkSkip::NotJson)?;
-        let link = envelope
-            .into_result()
-            .map_err(|_| DirectLinkSkip::ApiError)?;
-        let url = Parts::http(&link.url).ok_or(DirectLinkSkip::UnparsableUrl)?;
-        if !url.host_within(self.primary_domain) {
-            return Err(DirectLinkSkip::ForeignHost);
-        }
-        Ok(Resolved {
-            // The last segment as written, as it was read before; a path with a dot segment
-            // names no file.
-            file_name: url.last_segment().map(str::to_owned),
-            size: link.size.and_then(FlexibleU64::into_u64),
-            url: link.url.trim().to_owned(),
-            headers: Vec::new(),
-            checksum: None,
-        })
     }
 
     /// How many cookies the account's jar holds for the site.

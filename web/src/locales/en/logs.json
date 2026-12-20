@@ -62,7 +62,7 @@
           "description": "the same checks as `rdownloader doctor` prints them"
         },
         "recent_errors": {
-          "description": "the newest warnings and errors from the log store"
+          "description": "the newest warnings and errors from the log store, and the accounts' remaining traffic at the start and end of each package"
         },
         "notifications": {
           "description": "notification targets and rules without endpoints or wording, deliveries of the last 7 days per event and state, and the newest 50 deliveries"

@@ -30,6 +30,7 @@ fn rapidgator() -> DynamicProvider {
                 domains: vec!["api.rapidgator.example.invalid".to_owned()],
                 mode: None,
                 filled_by: SecretFilledBy::Person,
+                requests_per_second: None,
             }],
             request_domains: vec!["rapidgator.example.invalid".to_owned()],
             cookie_scope: None,

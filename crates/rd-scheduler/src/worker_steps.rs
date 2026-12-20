@@ -116,16 +116,23 @@ pub(super) async fn adopt_resolution(
 
 /// Only a resume risks continuing a partial file that was fetched from a URL which has
 /// since expired. A fresh start has nothing to protect and pays nothing here.
+///
+/// Nor does an address a resolver gave this very attempt (RD-1591-01): it cannot have expired
+/// since, and renewing it resolves the link a second time. That happened on every retry after
+/// a `401`/`403` on the transfer — the worker holds the row as `RetryWait` read it, with that
+/// failure as its last error, which the check reads as "the address is stale" — and a hoster
+/// that counts a download per link it makes counted the file once more each time.
 async fn refresh_before_resume(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     source: Url,
     headers: Vec<(String, String)>,
     replay: Option<&ReplayContext>,
+    resolved_now: bool,
 ) -> Step<(Url, Vec<(String, String)>)> {
     let mut source = source;
     let mut headers = headers;
-    if file.committed_bytes.get() > 0 {
+    if file.committed_bytes.get() > 0 && !resolved_now {
         match crate::replay::before_resume(scheduler, file, &source, replay).await? {
             crate::replay::Refreshed::Fresh => {}
             crate::replay::Refreshed::Replaced {
@@ -181,7 +188,12 @@ pub(super) struct Connected {
 }
 
 /// The address the attempt starts from, refreshed for a resume and held to the address rule,
-/// with the client and the headers that go to it.
+/// with the client and the headers that go to it. `resolved_now`: a resolver or a
+/// stream-transform plugin gave `source` in this attempt.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one more flag of the attempt; a struct for a single caller would only rename them"
+)]
 pub(super) async fn connect(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
@@ -189,10 +201,11 @@ pub(super) async fn connect(
     headers: Vec<(String, String)>,
     replay: Option<&ReplayContext>,
     address_policy: Option<rd_http::AddressPolicy>,
+    resolved_now: bool,
     cancellation: &CancellationToken,
 ) -> Step<(Url, Connected)> {
     let ControlFlow::Continue((source, headers)) =
-        refresh_before_resume(scheduler, file, source, headers, replay).await?
+        refresh_before_resume(scheduler, file, source, headers, replay, resolved_now).await?
     else {
         return Ok(ControlFlow::Break(()));
     };

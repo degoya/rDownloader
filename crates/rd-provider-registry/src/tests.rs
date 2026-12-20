@@ -22,6 +22,7 @@ fn dynamic_row(plugin_id: &str, slug: &str) -> DynamicProvider {
                 domains: vec!["api.fixture.test".to_owned()],
                 mode: None,
                 filled_by: SecretFilledBy::Person,
+                requests_per_second: None,
             }],
             request_domains: vec!["fixture.test".to_owned(), "*.fixture.test".to_owned()],
             cookie_scope: Some("https://fixture.test/".to_owned()),
