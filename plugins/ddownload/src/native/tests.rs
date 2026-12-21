@@ -217,6 +217,43 @@ async fn remaining_traffic_is_reported_in_bytes() {
         Some(114_688 * 1024 * 1024),
         "112 GiB, not 112 KiB"
     );
+    assert_eq!(
+        status.traffic_used, None,
+        "an answer without it reports no use"
+    );
+}
+
+/// RD-1600-05: `traffic_used` beside `traffic_left`, both in megabytes, both handed on in bytes.
+#[tokio::test]
+async fn used_traffic_is_reported_in_bytes_beside_the_rest() {
+    let response = HostHttpResponse {
+        status: 200,
+        final_url: "https://api-v2.ddownload.com/api/account/info"
+            .parse()
+            .expect("URL"),
+        headers: Vec::new(),
+        body: br#"{"status":200,"msg":"OK","result":{"email":"user@example.test","premium_expire":"2028-01-01 00:00:00","traffic_left":"30720","traffic_used":10240}}"#.to_vec(),
+    };
+    let resolver = DdownloadResolver::new(MockHost::in_session(
+        vec![
+            response,
+            html(r#"<title>DDownload</title><a href="/?op=logout">Logout</a>"#),
+        ],
+        true,
+    ));
+    let status = resolver
+        .check_account(AccountId::new())
+        .await
+        .expect("account status");
+    assert_eq!(
+        status.traffic_left.map(rd_plugin_types::ByteCount::get),
+        Some(30_720 * 1024 * 1024)
+    );
+    assert_eq!(
+        status.traffic_used.map(rd_plugin_types::ByteCount::get),
+        Some(10_240 * 1024 * 1024),
+        "10 GiB used, a number as well as a numeric string"
+    );
 }
 
 #[tokio::test]
@@ -385,6 +422,17 @@ mod login_tests;
 
 #[path = "form_once_tests.rs"]
 mod form_once_tests;
+
+#[path = "slot_tests.rs"]
+mod slot_tests;
+
+/// No chunk limit of its own: a file alone may use every connection of the account, and the
+/// scheduler shares them out between several files (RD-1600-09).
+#[test]
+fn a_file_may_use_every_connection() {
+    let resolver = DdownloadResolver::new(MockHost::full(Vec::new(), false, false));
+    assert_eq!(resolver.metadata().max_chunks_per_file, None);
+}
 
 /// Stricter than the URL parser the plugin read links with before RD-1560-27: what that parser
 /// mapped onto a ddownload link — credentials, a `\`, a dot segment — is not claimed.

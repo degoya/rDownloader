@@ -48,6 +48,7 @@ pub(crate) async fn check_account<H: PluginHost>(
             .into(),
         // The API states no remaining traffic in bytes anywhere, and `points` counts loyalty
         // points. Inventing a figure from it would be a number the interface formats as bytes.
+        traffic_used: None,
         traffic_left: None,
     })
 }

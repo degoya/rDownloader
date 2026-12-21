@@ -42,7 +42,7 @@ PAGE="crates/rd-api/mcp-coverage.md"
 TEST="mcp_coverage::doc_tests::write_the_doc_table"
 
 # rd-api's integration binaries OOM this workspace when they are all built at once, so the run
-# is pinned to the library and to two jobs. See AGENTS.md.
+# is pinned to the library and to two jobs.
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 
 if [[ $check_only -eq 1 ]]; then

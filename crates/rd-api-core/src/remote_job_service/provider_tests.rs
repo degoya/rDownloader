@@ -15,7 +15,7 @@ use super::{RemoteJobService, tests::NoHost};
 const NOT_A_COMPONENT: &[u8] = b"not a component";
 
 /// The bundled manifest of `plugins/<directory>` as a package carries it, read at run time
-/// (AGENTS.md: a test binary outlives the worktree that built it): `plugins/metadata.toml`'s
+/// (a test binary can outlive the checkout that built it): `plugins/metadata.toml`'s
 /// shared fields filled in (RD-1280-18), which loading an installed manifest validates.
 fn bundled_manifest(directory: &str) -> String {
     let crate_root =

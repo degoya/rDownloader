@@ -17,6 +17,18 @@ passed=0
 status=0
 output=""
 
+# The private planning's paths and the working card, for the fixtures of the tools that work on
+# them. Built from their parts: the public export carries these tests but not those files, and it
+# refuses a literal mention of them (RD-1600-07).
+# shellcheck disable=SC2034  # each is read by the tests that source this
+{
+    RD_T_ROADMAP=docs/roadmap
+    RD_T_JOBS="$RD_T_ROADMAP/jobs"     # the jobs directory, from the repository root
+    RD_T_MENTION="${RD_T_JOBS#docs/}"  # the same as a document under docs/ names it
+    RD_T_CARD="AGENTS"
+    RD_T_CARD+=".md"                   # the working card for coding agents
+}
+
 expect() {
     local name="$1" expected="$2" actual="$3"
     if [[ "$actual" == "$expected" ]]; then

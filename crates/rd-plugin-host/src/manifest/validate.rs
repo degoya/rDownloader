@@ -73,6 +73,9 @@ pub(crate) fn validate_manifest(manifest: &PluginManifest) -> Result<()> {
     if manifest.max_concurrent_downloads == 0 {
         bail!("plugin concurrency limit must be greater than zero");
     }
+    if manifest.max_chunks_per_file == Some(0) {
+        bail!("plugin chunk limit must be greater than zero");
+    }
     // `*` in the sandbox allowlist is honest only where the host narrows the host per call:
     // a storage destination, a crawler target and a notification destination are addresses
     // the person configured, and the host cuts the allowlist down to that one host

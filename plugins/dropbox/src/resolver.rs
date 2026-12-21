@@ -98,6 +98,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         // Deliberately not `users/get_space_usage`. That is space left to *upload* into, and
         // reporting it as remaining traffic would tell somebody with a full Dropbox that they
         // cannot download from it — which is not true.
+        traffic_used: None,
         traffic_left: None,
     })
 }

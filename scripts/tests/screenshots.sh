@@ -120,7 +120,7 @@ expect_true "the wiki takes 1440x900 at scale 1, the website scale 2 WebP" \
 # --- alt texts ---------------------------------------------------------------------------------
 run_status python3 "$TOOL/alts.py" --lint
 expect_status "no alt text names a number" 0
-cp -r "$TOOL" "$SCRATCH/tool"
+cp -R "$TOOL" "$SCRATCH/tool"
 python3 - "$SCRATCH/tool/alts.json" <<'PY'
 import json, sys
 alts = json.load(open(sys.argv[1]))

@@ -12,7 +12,7 @@
 #
 # Several logs are followed together, for a run that writes one after the other (integrate.sh's
 # Windows lint, then --full); a log that does not exist yet is waited for. The verdict at the end
-# reads each log by its kind (RD-1300-03), as AGENTS.md says to judge a run: check.sh's — any log
+# reads each log by its kind (RD-1300-03), the way a run is judged: check.sh's — any log
 # with a `==> ` line — by its closing line `==> all requested checks passed`; public-ci.sh's, told
 # by its opening line, by its own green after its last opening (integrate.sh adds a second run),
 # both lines from scripts/lib/public-ci.sh; any other log by its last `REAL EXIT`, saying so. Each

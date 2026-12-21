@@ -4,7 +4,7 @@
 //! "message":"..."}`. The status line is therefore not the answer — the body is — and a
 //! reader that trusted the code would take `Not logged in` for a success. Measured against
 //! all four `transfer/*` endpoints on 2026-09-22 and recorded in
-//! `docs/roadmap/jobs/120-23-premiumize-nimmt-auftraege-entgegen.md`.
+//! RD-120-23.
 //!
 //! `message` is the provider's own English sentence. It is read so that its *presence* can be
 //! noticed and so an answer carrying no `code` can still be classified; it is never forwarded

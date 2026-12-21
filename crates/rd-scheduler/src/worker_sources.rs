@@ -220,6 +220,12 @@ async fn plan_chunks(
             .sum::<usize>()
             .clamp(1, MAX_CHUNKS)
     };
+    let budget = scheduler.plugin_chunk_budget(file, budget).await?;
+    // The account's share of its free connections, once its limit is known (RD-1600-09).
+    let budget = match file.account_id {
+        Some(account) => scheduler.account_connections.share(account, budget),
+        None => budget,
+    };
     let align = pieces.map_or(1, |pieces| pieces.length);
     let planned = plan_aligned_chunks(total, budget, align);
     scheduler
@@ -255,6 +261,14 @@ async fn transfer(
     else {
         return Ok(());
     };
+    if let Some(account) = file.account_id {
+        let open = plan
+            .chunks
+            .iter()
+            .filter(|chunk| !chunk.is_complete())
+            .count();
+        scheduler.account_connections.opened(account, file.id, open);
+    }
     let engine = DownloadEngine::new(network.client, scheduler.scoped_limiter(file).await)
         .with_host_limits(scheduler.host_limits().clone());
     scheduler.host_handed_over(file.id).await;

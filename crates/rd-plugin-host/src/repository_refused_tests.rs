@@ -9,7 +9,7 @@ use super::*;
 fn install_refused(root: &std::path::Path, version: &str) {
     let manifest = fixture_manifest(&public_key_base64(&plugin_key()))
         .replace(r#"version = "1.2.3""#, &format!(r#"version = "{version}""#))
-        .replace(r#"api_version = "0.11.0""#, r#"api_version = "0.10.0""#);
+        .replace(r#"api_version = "0.12.0""#, r#"api_version = "0.11.0""#);
     let directory = root
         .join("019d0000-0000-7000-8000-00000000abcd")
         .join(version);

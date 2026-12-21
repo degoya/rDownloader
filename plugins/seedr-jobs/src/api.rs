@@ -21,8 +21,8 @@
 //!
 //! **Nothing here has been run against a live Seedr account.** The shapes come from the
 //! provider's documentation and its own worked example, and the method matrix behind them was
-//! measured on 2026-09-22; `docs/roadmap/jobs/120-04-seedr-feasibility.md` records the run
-//! against a real, premium account as open.
+//! measured on 2026-09-22; the run against a real, premium account
+//! is still open.
 
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
 use seedr_common::folder::{Listing, Torrent};

@@ -85,6 +85,29 @@ rd_public_check_links() {
     echo "    none"
 }
 
+# What names the internal planning: the job files under the roadmap and the working card for coding
+# agents, neither of which the public repository has. Written so that the pattern does not name
+# them itself.
+RD_PUBLIC_PLANNING_PATTERN='roadmap[/]jobs|AGENTS[.]md'
+
+# Refuses tree $1 while a line in it names the internal planning (RD_PUBLIC_PLANNING_PATTERN): a
+# reader of the public repository would be sent to a file that is not there, and a warning that
+# nobody had to act on let it grow to 187 lines (RD-1600-07). The exclude list is the one file
+# that has to name what it leaves out, and is not read.
+rd_public_check_planning() {
+    local findings
+    echo "==> references to the internal planning"
+    findings="$(cd "$1" && grep -rnE "$RD_PUBLIC_PLANNING_PATTERN" . \
+        | grep -v '^\./scripts/public-exclude\.txt:' || true)"
+    if [[ -n "$findings" ]]; then
+        echo "!! $(wc -l <<< "$findings") line(s) in the export name the internal planning; nothing was committed:" >&2
+        sed 's/^/   /' <<< "$findings" >&2
+        echo "   Name a job by its id (RD-NNN-NN) and a rule by what it says, not by the file that keeps it." >&2
+        exit 1
+    fi
+    echo "    none"
+}
+
 # Brings the clone $1 of $2 to the tip of branch $3, cloning it when missing. An empty remote
 # — the very first export — leaves HEAD unborn on $3. `pub` runs git in it from then on.
 rd_public_prepare_clone() {

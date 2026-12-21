@@ -174,6 +174,15 @@ impl SchedulerHandle {
                 Some((runner, permit))
             }
         };
+        // An account whose connections are all held resolves nothing more: a link made now could
+        // not be used, and a hoster that bills by the link counts it anyway (RD-1600-09).
+        if external.is_none()
+            && file
+                .account_id
+                .is_some_and(|account| self.account_connections.is_full(account))
+        {
+            return Ok(None);
+        }
         let provider_permit = if external.is_some() {
             None
         } else {

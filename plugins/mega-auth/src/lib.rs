@@ -5,8 +5,8 @@
 //! which unwraps the RSA private key, which decrypts the session identifier. Every stage
 //! needs the password or something derived from it, and `interface auth` says in its own
 //! header that a plugin never sees a credential. Under `rdownloader:plugin@0.6.0` the
-//! sign-in was therefore not buildable at any fuel price; `docs/roadmap/jobs/120-11-mega.md`
-//! measured that and section 2 of it states the conclusion.
+//! sign-in was therefore not buildable at any fuel price; RD-120-11 measured
+//! that and section 2 of it states the conclusion.
 //!
 //! The contract answers it with `interface key-derivation`: the guest names the credential
 //! and the stages, the host runs them, and only the last stage's output comes back. This

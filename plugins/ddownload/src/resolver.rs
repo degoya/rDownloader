@@ -91,6 +91,7 @@ pub(crate) async fn check_account<H: PluginHost>(
                 // (RD-109-34).
                 premium: false,
                 label: session.premium_unchecked().into(),
+                traffic_used: None,
                 traffic_left: None,
             });
         };
@@ -102,6 +103,7 @@ pub(crate) async fn check_account<H: PluginHost>(
             valid: true,
             premium,
             label: Label::new().user(Some(&info.email)).into(),
+            traffic_used: xfs_common::api::traffic_used_bytes(info.traffic_used),
             traffic_left: xfs_common::api::traffic_left_bytes(info.traffic_left),
         });
     }
@@ -173,6 +175,7 @@ pub(crate) async fn check_account<H: PluginHost>(
                 .session_active()
                 .premium_unchecked()
                 .into(),
+            traffic_used: None,
             traffic_left: None,
         });
     }
@@ -188,6 +191,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         valid: true,
         premium,
         label: label.into(),
+        traffic_used: xfs_common::api::traffic_used_bytes(info.traffic_used),
         traffic_left: xfs_common::api::traffic_left_bytes(info.traffic_left),
     })
 }
@@ -435,7 +439,7 @@ async fn premium_transfer<H: PluginHost>(
     url_name: Option<&str>,
 ) -> Result<(HttpResponse, bool), Failure> {
     let page_response = host.http(range_probe(url)).await?;
-    ensure_http_status(&page_response)?;
+    ensure_http_status(&page_response).map_err(|failure| at_step(failure, "file_page"))?;
     if !is_html(&page_response) {
         return Ok((page_response, false));
     }
@@ -463,7 +467,7 @@ async fn premium_transfer<H: PluginHost>(
             .with_header("Range", "bytes=0-0"),
         )
         .await?;
-    ensure_http_status(&posted)?;
+    ensure_http_status(&posted).map_err(|failure| at_step(failure, "form"))?;
     if !is_html(&posted) {
         return Ok((posted, true));
     }
@@ -473,8 +477,15 @@ async fn premium_transfer<H: PluginHost>(
     };
     Parts::require(&link).map_err(|error| invalid_url(&error))?;
     let transfer = host.http(range_probe(link)).await?;
-    ensure_http_status(&transfer)?;
+    ensure_http_status(&transfer).map_err(|failure| at_step(failure, "link"))?;
     Ok((transfer, true))
+}
+
+/// `failure` with the step of the premium flow it came from (RD-1600-09): `file_page`, `form`
+/// (the `download2` post, which makes the link) or `link` (the probe of the link it made). The
+/// scheduler logs it beside the status, so a refusal names where the hoster gave it.
+fn at_step(failure: Failure, step: &str) -> Failure {
+    failure.with_param("step", step)
 }
 
 /// Whether `response` is a page the site shows a visitor who is not signed in: the login form,

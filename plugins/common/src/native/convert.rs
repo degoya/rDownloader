@@ -152,5 +152,8 @@ pub fn to_native_account(account: Account) -> rd_plugin_api::AccountStatus {
         traffic_left: account
             .traffic_left
             .and_then(|traffic| ByteCount::new(traffic).ok()),
+        traffic_used: account
+            .traffic_used
+            .and_then(|traffic| ByteCount::new(traffic).ok()),
     }
 }

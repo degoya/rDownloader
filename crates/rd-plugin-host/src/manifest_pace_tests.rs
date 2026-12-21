@@ -7,7 +7,7 @@ fn with_rate(rate: &str) -> String {
     format!(
         r#"manifest_version = 3
 plugin_type = "resolver"
-api_version = "0.11.0"
+api_version = "0.12.0"
 id = "019d0000-0000-7000-8000-00000000abcd"
 name = "Fixture"
 version = "1.2.3"

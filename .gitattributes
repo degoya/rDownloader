@@ -33,8 +33,8 @@
 CHANGELOG.md merge=rd-changelog
 # The job indexes: conflicts of table rows merged row by row against the base (RD-1250-02), then
 # archive-jobs.sh keeps one row per job where its file lies and recounts (RD-1220-01).
-docs/roadmap/jobs/README.md merge=rd-jobindex
-docs/roadmap/jobs/archive/README.md merge=rd-jobindex
+docs/roadmap/*/README.md merge=rd-jobindex
+docs/roadmap/*/archive/README.md merge=rd-jobindex
 # A plugin's release notes the same way: two branches raising one plugin to the same version both
 # add its section, and plugin-release-notes.sh --check names the second one to fold in.
 plugins/*/CHANGES.md merge=union

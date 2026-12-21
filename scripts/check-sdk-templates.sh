@@ -59,6 +59,7 @@ api_first_release() {
     case "$1" in
         0.10.0) echo 1.9.0 ;;
         0.11.0) echo 1.25.0 ;;
+        0.12.0) echo 1.60.0 ;;
     esac
 }
 

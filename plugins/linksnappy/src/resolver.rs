@@ -45,6 +45,7 @@ pub(crate) async fn check_account<H: PluginHost>(
             api::Subscription::Elite | api::Subscription::Unknown => Label::new(),
         }
         .into(),
+        traffic_used: None,
         traffic_left: api::traffic_left(details.trafficleft.as_ref()),
     })
 }

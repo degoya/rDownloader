@@ -23,7 +23,7 @@
 //!
 //! **Nothing here has been run against a live Seedr account.** The status mapping comes from
 //! the provider's documentation and from the method matrix measured on 2026-09-22, which is
-//! what `docs/roadmap/jobs/120-04-seedr-feasibility.md` records; the account record's own field
+//! what RD-120-04 recorded; the account record's own field
 //! names are read permissively for that reason, and a field this build does not recognise costs
 //! nothing.
 

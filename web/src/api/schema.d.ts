@@ -7825,6 +7825,7 @@ export interface components {
             label: components["schemas"]["AccountLabelPart"][];
             premium: boolean;
             traffic_left?: components["schemas"]["ByteCount"] | null;
+            traffic_used?: components["schemas"]["ByteCount"] | null;
             valid: boolean;
         };
         /**
@@ -8819,7 +8820,7 @@ export interface components {
             kind: components["schemas"]["SubscriptionKind"];
             mode: components["schemas"]["SubscriptionMode"];
             name: string;
-            priority?: components["schemas"]["DownloadPriority"];
+            priority?: components["schemas"]["DownloadPriority"] | null;
             source_categories?: string[];
             url: string;
             /**
@@ -8991,7 +8992,7 @@ export interface components {
             kind: components["schemas"]["SubscriptionKind"];
             mode: components["schemas"]["SubscriptionMode"];
             name: string;
-            priority?: components["schemas"]["DownloadPriority"];
+            priority?: components["schemas"]["DownloadPriority"] | null;
             /**
              * @description The cron expression replacing the interval (RD-130-19). Absent from a bundle written
              *     before it existed, which restores the interval every subscription had then. A script
@@ -18250,7 +18251,7 @@ export interface components {
             next_run_at?: string | null;
             /** @description Whether the first poll has happened. Until it has, the backlog policy applies. */
             primed?: boolean;
-            priority?: components["schemas"]["DownloadPriority"];
+            priority?: components["schemas"]["DownloadPriority"] | null;
             /**
              * @description A cron expression (five fields, the service's local time) that replaces the interval
              *     when set (RD-130-19). Only a script subscription carries one.
@@ -18561,7 +18562,7 @@ export interface components {
             kind: components["schemas"]["SubscriptionKind"];
             mode?: components["schemas"]["SubscriptionMode"];
             name: string;
-            priority?: components["schemas"]["DownloadPriority"];
+            priority?: components["schemas"]["DownloadPriority"] | null;
             /**
              * @description A cron expression that replaces the interval: five fields in the service's local time,
              *     e.g. `0 6 * * *` for six every morning (RD-130-19). Only a `script` subscription takes

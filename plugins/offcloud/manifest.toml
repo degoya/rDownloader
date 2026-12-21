@@ -1,7 +1,7 @@
 plugin_type = "resolver"
 id = "019d0000-0000-7000-8000-000000000138"
 name = "Offcloud"
-version = "0.1.25"
+version = "0.1.27"
 match_domains = ["*"]
 download_domains = ["*"]
 # Offcloud states no request budget of its own. Three is the figure the other multihosters
@@ -32,7 +32,7 @@ kind = "multihoster"
 # API key can then be read through -- and its own documentation calls that path obsolete and
 # recommends the key. A sign-in plugin around a flow the provider recommends against would be
 # a second place credentials live for no gain, so there is deliberately no `offcloud-auth`
-# sibling; `docs/roadmap/jobs/120-02-offcloud.md` records the decision.
+# sibling; RD-120-02 made that decision.
 credentials = "api_key"
 username_required = false
 secret_reference = "offcloud_api_key"

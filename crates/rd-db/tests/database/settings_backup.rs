@@ -148,7 +148,7 @@ fn replacement(label: &str) -> ConfigReplacement {
             enabled: true,
             mode: rd_core::SubscriptionMode::Review,
             category_id: Some(category_id),
-            priority: rd_core::DownloadPriority::default(),
+            priority: None,
             interval_seconds: 3_600,
             filters: rd_core::SubscriptionFilters::default(),
             backlog: rd_core::BacklogPolicy::FromNow,

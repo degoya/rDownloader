@@ -19,8 +19,8 @@ name: Installers
 #     built as release.yml builds it
 #
 # Not here, because a runner cannot show it: the MSI's dialogs, a Start menu click, the capture
-# agent under a graphical session, a link opened in a browser on a Mac (the live checklist in
-# docs/roadmap/jobs/archive/180-05-linux-arm64-und-installer.md).
+# agent under a graphical session, a link opened in a browser on a Mac (a live check by a
+# person, RD-180-05).
 #
 #   gh workflow run installers.yml --ref <branch>
 # The release candidate dispatches it before the tag, beside ci.yml, and a red run holds the tag
@@ -481,8 +481,8 @@ jobs:
           osacompile -o "stage/rDownloader Capture.app" resources/macos/rdownloader-capture.applescript
           cp resources/macos/capture-helper-Info.plist "stage/rDownloader Capture.app/Contents/Info.plist"
           plutil -lint "stage/rDownloader Capture.app/Contents/Info.plist"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" \
-            "stage/rDownloader Capture.app/Contents/Info.plist" | grep -qx rdownloader
+          grep -qx rdownloader <<< "$(/usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" \
+            "stage/rDownloader Capture.app/Contents/Info.plist")"
       - name: Register and remove the rdownloader:// scheme
         shell: bash
         run: |

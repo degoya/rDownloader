@@ -36,7 +36,7 @@ describe('formBody', () => {
       enabled: true,
       mode: 'review',
       category_id: null,
-      priority: 'normal',
+      priority: null,
       interval_seconds: 3600,
       backlog: { mode: 'from_now' },
       schedule: null,
@@ -80,6 +80,15 @@ describe('formBody', () => {
     expect(formBody(form, null, false).category_id).toBeNull()
     form.categoryId = 'cat-1'
     expect(formBody(form, null, false).category_id).toBe('cat-1')
+  })
+
+  it('sends the priority the form holds, none while it is the category default (RD-1600-02, RD-1600-08)', () => {
+    const form = emptyForm()
+    expect(formBody(form, null, false).priority).toBeNull()
+    form.priority = 'normal'
+    expect(formBody(form, null, false).priority).toBe('normal')
+    form.priority = 'high'
+    expect(formBody(form, null, false).priority).toBe('high')
   })
 
   it('keeps autoplay off behind the list and the card ratio either way', () => {
@@ -172,6 +181,20 @@ describe('fillForm', () => {
     expect(form.categoryId).toBe(NONE)
     fillForm(form, stored({ interval_seconds: 89 }))
     expect(form.intervalMinutes).toBe(1)
+  })
+
+  it('keeps the stored priority through an edit, so a save does not reset it (RD-1600-02)', () => {
+    const form = emptyForm()
+    fillForm(form, stored({ priority: 'high' }))
+    expect(form.priority).toBe('high')
+    expect(formBody(form, null, false).priority).toBe('high')
+  })
+
+  it('keeps an unset priority unset through an edit (RD-1600-08)', () => {
+    const form = emptyForm()
+    form.priority = 'high'
+    fillForm(form, stored({ priority: null }))
+    expect(formBody(form, null, false).priority).toBeNull()
   })
 
   it('never prefills the key and starts an edit without a take-over', () => {

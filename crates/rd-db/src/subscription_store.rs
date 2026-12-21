@@ -58,7 +58,8 @@ pub struct NewSubscription {
     pub enabled: bool,
     pub mode: SubscriptionMode,
     pub category_id: Option<CategoryId>,
-    pub priority: DownloadPriority,
+    /// `None`: the packages take their category's default (RD-1600-08).
+    pub priority: Option<DownloadPriority>,
     pub interval_seconds: u32,
     pub filters: SubscriptionFilters,
     pub backlog: BacklogPolicy,
@@ -117,7 +118,7 @@ pub struct PollResult {
     pub last_modified: Option<String>,
 }
 
-const COLUMNS: &str = "id, name, url, kind, enabled, mode, category_id, priority, \
+const COLUMNS: &str = "id, name, url, kind, enabled, mode, category_id, priority, priority_chosen, \
      interval_seconds, filters_json, backlog_json, category_map_json, \
      source_categories_json, every_release, view, autoplay, card_ratio, schedule, \
      script_arguments_json, indexer_search_json, git_release_json, primed, last_run_at, next_run_at, consecutive_failures, last_error, etag, last_modified, \

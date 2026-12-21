@@ -1667,8 +1667,8 @@ ordered-float 2.10.1 (MIT)
     source: https://crates.io/crates/ordered-float/2.10.1
     text:   [e0d942df] LICENSE-MIT
 
-ordered-stream 0.2.0 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/ordered-stream/0.2.0
+ordered-stream 0.2.1 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/ordered-stream/0.2.1
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -1863,8 +1863,8 @@ proc-macro2 1.0.107 (MIT OR Apache-2.0)
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-psl 2.1.281 (MIT/Apache-2.0)
-    source: https://crates.io/crates/psl/2.1.281
+psl 2.1.282 (MIT/Apache-2.0)
+    source: https://crates.io/crates/psl/2.1.282
     text:   [cbc6e69f] LICENSE
 
 psl-types 2.0.11 (MIT/Apache-2.0)
@@ -1927,8 +1927,8 @@ rand 0.9.5 (MIT OR Apache-2.0)
     text:   [2e2b9402] LICENSE-APACHE
     text:   [d13eb364] LICENSE-MIT
 
-rand_chacha 0.10.0 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/rand_chacha/0.10.0
+rand_chacha 0.10.1 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/rand_chacha/0.10.1
     text:   [fbe36b2f] COPYRIGHT
     text:   [2e2b9402] LICENSE-APACHE
     text:   [d13eb364] LICENSE-MIT
@@ -2500,8 +2500,8 @@ tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT)
     text:   [fe2a9817] LICENSE-MIT.md
     text:   [7ab00508] LICENSE-ZLIB.md
 
-tokio 1.54.2 (MIT)
-    source: https://crates.io/crates/tokio/1.54.2
+tokio 1.55.0 (MIT)
+    source: https://crates.io/crates/tokio/1.55.0
     text:   [1635eef3] LICENSE
 
 tokio-rustls 0.26.6 (MIT OR Apache-2.0)

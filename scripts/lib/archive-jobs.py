@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Moves finished roadmap job files into docs/roadmap/jobs/archive/ (RD-140-19).
+"""Moves finished roadmap job files into the jobs archive (RD-140-19).
 
     archive-jobs.py <repo> [--check [--due-ok]] [--release X.Y.Z]
 
-A job file directly in docs/roadmap/jobs/ is due when its first `- **Status:**` line begins with
+A job file directly in the jobs directory (JOBS) is due when its first `- **Status:**` line begins with
 `Implemented` or `Blocked/No-Go`. A working file without a status line — `<NNN>-00-*.md` such as
 `120-00-release-koordination.md` or `108-00-abnahme-checkliste.md` — is due once its release is
 tagged (`v1.2.0` for `120`), or is the release named by --release, which the release pipeline
@@ -16,9 +16,9 @@ For each due file, in one pass:
     href/src) is resolved against the page's location before the move and re-expressed from its
     location after it, so a moved page's own links and every link to a moved page stay right.
     A link whose target did not exist before is left as it was: it is not a file link (`/login`)
-    or it was already dead. Plain path mentions `roadmap/jobs/<file>` in any tracked text file
+    or it was already dead. Plain path mentions of a job file in any tracked text file
     get `archive/` inserted.
-  * Its row leaves the catalog of docs/roadmap/jobs/README.md for the same milestone's table in
+  * Its row leaves the catalog of the jobs index, README.md, for the same milestone's table in
     archive/README.md; a list item in the index's Open Work is dropped; a milestone left without
     rows or items loses its heading; the Job Inventory table is recounted.
 
@@ -51,8 +51,8 @@ way on every run, so neither the layout, the counts nor the words can drift. The
 the Rust test crates/rdownloader/tests/job_status_words.rs until RD-191-09: a branch run skips
 the Rust tests for a documentation-only change, which is exactly the change that sets a word.
 
-Exit 2 is a refusal: uncommitted changes under docs/roadmap/jobs/ that this run would mix into,
-or a jobs directory without its index. A tree without docs/roadmap/jobs/ at all — the public
+Exit 2 is a refusal: uncommitted changes in the jobs directory that this run would mix into,
+or a jobs directory without its index. A tree without a jobs directory at all — the public
 export — has nothing to archive and exits 0.
 """
 
@@ -341,7 +341,7 @@ def main(argv):
     if check:
         bad = bad_status_files(repo)
         for path, problem in bad:
-            print(f"status: {path}: {problem} (docs/roadmap/jobs/README.md, Rules)")
+            print(f"status: {path}: {problem} ({JOBS}/README.md, Rules)")
         # Every open box of the archive says where its rest went or is struck (RD-1490-01).
         refs = archive_ref_problems(repo)
         for problem in refs:
@@ -349,7 +349,7 @@ def main(argv):
         if refs:
             print(f"{len(refs)} archive reference problem(s): mark each open box `→ offen in RD-<id>` "
                   "under it or strike its text `~~…~~`, and name job files that exist "
-                  "(docs/roadmap/jobs/README.md, Rules)")
+                  f"({JOBS}/README.md, Rules)")
         for name, reason in due:
             hint = "the release's archive-jobs step moves it" if due_ok else "run scripts/archive-jobs.sh"
             print(f"due: {JOBS}/{name} ({reason}) — {hint}")

@@ -117,7 +117,10 @@
     "git_source_archives": "Télécharger les archives des sources",
     "git_token": "Jeton",
     "git_token_hint": "Uniquement pour les dépôts privés, et le droit minimal suffit : sur GitHub un jeton fine-grained avec « Contents: read », sur GitLab « read_api ». Stocké chiffré et jamais réaffiché.",
-    "git_token_keep": "Laisser vide pour conserver le jeton enregistré"
+    "git_token_keep": "Laisser vide pour conserver le jeton enregistré",
+    "priority": "Priorité",
+    "priority_hint": "Les paquets que crée cet abonnement reçoivent cette priorité ; elle reste quand leur catégorie change. Sans priorité propre, celle par défaut de la catégorie s’applique.",
+    "priority_default": "Par défaut de la catégorie"
   },
   "list": {
     "title": "Abonnements",

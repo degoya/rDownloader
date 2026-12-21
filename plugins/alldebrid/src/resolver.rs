@@ -44,6 +44,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         valid: true,
         premium: data.user.is_premium,
         label: Label::new().user(data.user.username.as_deref()).into(),
+        traffic_used: None,
         traffic_left: None,
     })
 }

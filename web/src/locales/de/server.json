@@ -1412,7 +1412,8 @@
     "category_import.default_not_created": "Die Vorgabe-Kategorie der Datei wird nicht angelegt, nur in die Vorgabe hier übernommen",
     "category_import.nothing_to_merge": "Hier gibt es keine Kategorie mit diesem Namen, in die übernommen werden könnte",
     "category_import.category_unknown": "Diese Kategorie steht nicht in der Datei",
-    "category_import.refused": "Diese Kategorie lässt sich nicht übernehmen"
+    "category_import.refused": "Diese Kategorie lässt sich nicht übernehmen",
+    "download.account_connections_full": "Alle Verbindungen des Kontos sind belegt; der Download startet, sobald eine frei ist."
   },
   "capabilities": {
     "media_download": "Mediendownloads",

@@ -5,6 +5,163 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.60.0] - 2026-12-21
+
+### Added
+
+- The traffic an account has used, beside what is left (RD-1600-05). The plugin contract moves to
+  `rdownloader:plugin@0.12.0`: `account-status` gains `traffic-used: option<u64>` (bytes), a new
+  record field and so a break by RD-170-08. `SUPPORTED_API_VERSIONS` is `["0.12.0"]`, a `0.11.0`
+  package is refused as `plugin.capability_unknown`, the host binds the `@0.12.0` interface names,
+  the thirteen SDK copies are byte-identical, and the templates' floor is 1.60.0
+  (`check-sdk-templates.sh`). `AccountStatus::traffic_used` (`rd-plugin-api`), the plugin side's
+  `Account::traffic_used`, and every resolver sets it (`None` where the provider does not say).
+  DDownload and KatFile read `account/info`'s `traffic_used` in megabytes like `traffic_left`
+  (`xfs_common::api::traffic_used_bytes`). The account test answers `traffic_used`, and the
+  account list shows it beside the rest (`network.messages.traffic_used`). The
+  `scheduler.account_traffic` lines of RD-1591-05 carry it as `used_bytes`, a field on the
+  diagnostics allowlist. Every bundled plugin raised its version by one patch step, these two
+  with a note: `ddownload` 0.10.40 (0.10.39 came with RD-1600-09), `katfile` 0.9.34
+
+- `scripts/actions-outdated.sh` (RD-1600-04): which pinned GitHub Actions are behind the newest
+  release of their major, or not the commit of the tag their comment names, and a branch pin
+  against the branch's head; each with the files and lines that carry it, a newer major as a
+  line for the owner's list. Read only over the GitHub API (`scripts/lib/actions-outdated.py`),
+  `GH_TOKEN` in the request header only; exit 1 a pin behind or mismatched, 3 a query not
+  answered, a reached rate limit included. It reaches the network, so neither `check.sh` nor
+  `--preflight` runs it: release skill step 1 does, beside the open Dependabot PRs.
+  `scripts/tests/actions-outdated.sh` runs it against a stand-in of the API.
+
+### Changed
+
+- Dependencies current before 1.60.0: `cargo update` (tokio 1.55.0, ordered-stream 0.2.1, psl
+  2.1.282, rand_chacha 0.10.1), the licence list and notices with them (`scripts/licenses.sh`),
+  and the container's `debian:trixie-slim` at its newest digest. The plugin components built from
+  the new lockfile are byte-identical to those before, so no plugin version moves. The web
+  packages, the container's Python tools (`scripts/docker-tools.sh --bump`), the Node and Rust
+  images and the GitHub Actions pins (`scripts/actions-outdated.sh`) were already the newest;
+  `cargo deny` and `scripts/advisories.sh` find nothing. Not taken (majors, for the owner):
+  wasmtime 52 and wasmparser 0.264, sevenz-rust2 0.29 with lzma-rust2 0.27, quick-xml 0.43,
+  notify-rust 4.19 (held below 4.19 in `Cargo.toml`), TypeScript 7 (RD-1600-01), x11rb 0.14
+  (RD-1590-08).
+
+- The public export refuses a line that names the internal planning (RD-1600-07). It used to list
+  them as a warning, 187 lines at 1.59.1; `rd_public_check_planning` (`scripts/lib/public.sh`)
+  now ends `export-public.sh` before its commit, and only `scripts/public-exclude.txt` may name
+  what it leaves out (`scripts/tests/public-planning.sh`). Comments in scripts, crates, plugins
+  and workflows name a job by its id and a rule by what it says; the job tools build their path
+  from its parts, `tool-versions.sh` reads the working card from `CLAUDE.md`, the script tests take
+  the names from `scripts/tests/lib/expect.sh`, and fourteen released CHANGELOG sections were
+  reworded without changing their sense (pinned in `scripts/lib/release-sections.py`).
+  `mega-auth` 0.1.25, `offcloud` 0.1.26
+
+- GitHub Actions: `taiki-e/install-action` v2.91.2 → v2.91.3 (commit `501bf3595e5f`, the tag's own
+  commit), in the workflows, `.github/actions/rust-tests-cache` and `sdk/ci/plugin.yml` — the update
+  of Dependabot's public PR #58, taken over here so the next export closes it.
+
+- A subscription's priority may be unset (RD-1600-08, owner 2026-12-20): `Subscription::priority`
+  is an `Option`, and without one its packages take their category's default, not chosen, as a
+  pasted link's do (RD-1590-06); a set one counts as chosen (RD-1600-02). Migration `0156` adds
+  `subscriptions.priority_chosen`; existing rows keep their value as chosen, because a picked
+  `normal` is stored like the default one. REST, MCP, both backups (`null`: unset) and the form
+  (“Category default”, the default of a new subscription) follow.
+  **For API users:** `priority` of a subscription (`GET /api/v1/subscriptions`), of a settings
+  backup's and of an area backup's subscription may now be `null`, meaning the category's
+  default; a request may leave it out or send `null` for the same. Acknowledged in
+  `scripts/compat-breaks.toml` for 1.60.0 (owner, 2026-12-20).
+
+- The GitHub Actions at their newest release in their major (RD-1600-04, after Dependabot PR
+  #57): `taiki-e/install-action` v2.91.5, `softprops/action-gh-release` v3.1.0 (it verifies the
+  uploaded assets before publishing and refuses two files under one asset name),
+  `actions/upload-pages-artifact` v5.0.1 (`sdk/ci/repository.yml`), and `dtolnay/rust-toolchain`
+  at the head of `stable`. Each SHA is the commit `git ls-remote` resolves the tag to; the
+  `sdk/ci/` copies moved with them.
+
+- shellcheck 0.12.0 (RD-1600-06): `RD_SHELLCHECK_VERSION` and its SHA-256 (the digest GitHub
+  publishes for `shellcheck-v0.12.0.linux.x86_64.tar.xz`), `docs/development.md`
+  (`shellcheck-py==0.12.0.1`). Its sixteen new warnings are fixed, none disabled. SC2337, a
+  `grep -q` at the end of a pipe under `pipefail`, could fail a pipe that matched, because `grep`
+  ends at its first match and the writer gets `SIGPIPE`. Its spots now read a string (`<<<`) or
+  a process substitution: `check.sh` (the `rd-api` clippy choice), `job-evidence.sh` (the platform
+  list, the wave evidence line), `screenshots/shots.sh` (the port's owner) and the capture
+  helper's URL scheme in `installers.yml`. The script tests copy with `cp -R` (SC2336) and empty
+  their stand-in folders with `"${FAKE:?}"/*` (SC2115).
+
+- **Plugin versions.** The versions this release raises: `example-stream-transform` 0.1.11;
+  `box-oauth`, `google-drive-crawler`, `google-drive-oauth` and `metadata-enricher` 0.1.22;
+  `directory-index-crawler`, `dropbox-oauth`, `offcloud-cloud`, `onedrive-oauth`, `pcloud-crawler`,
+  `pcloud-oauth`, `peeplink-crawler`, `pixeldrain-crawler`, `premiumize-crawler`, `putio-oauth` and
+  `torbox-auth` 0.1.23; `box-crawler`, `dropbox-crawler`, `mediafire-crawler`, `nextcloud-crawler`,
+  `onedrive-crawler` and `seedr-jobs` 0.1.24; `box`, `mediafire`, `mega` and `pcloud` 0.1.25;
+  `hitfile`, `mega-auth`, `mega-crawler`, `putio`, `putio-transfers`, `seedr`, `torbox` and
+  `turbobit` 0.1.26; `dropbox`, `google-drive`, `offcloud`, `onedrive` and `pixeldrain` 0.1.27;
+  `krakenfiles` 0.1.28; `xfs-generic` 0.1.31; `emby-notifier` 0.2.10; `plex-notifier` 0.2.11;
+  `jellyfin-notifier` 0.2.12; `example-oauth` 0.2.15; `realdebrid-auth` 0.2.20;
+  `realdebrid-torrents` 0.2.22; `premiumize-transfers`, `realdebrid` and `torbox-jobs` 0.2.23;
+  `example-transfer` 0.7.11; `debridlink`, `keep2share`, `linksnappy` and `rapidgator` 0.7.27;
+  `alldebrid` and `nitroflare` 0.7.28; `onefichier` and `premiumize` 0.7.30; `filejoker` 0.7.33;
+  `alldebrid-auth`, `crawljob-intake`, `discord-notifier` and `sponsorblock-enricher` 0.9.21;
+  `telegram-notifier` 0.9.22; `debridlink-auth`, `premiumize-auth` and `webdav-storage` 0.9.23;
+  `md5-postprocess` 0.9.24; `rename-postprocess` and `sha256-postprocess` 0.9.25; `katfile` 0.9.34;
+  `ntfy-notifier` 0.10.15; `metalink-intake` 0.10.20; `ddownload` 0.10.40.
+
+### Fixed
+
+- DDownload ran two files at once with ten chunks each, not ten (RD-1600-09, regression of
+  1.59.1). The hoster limits an account's connections; the third file's link answered `503`,
+  the retry sent the form again — a new link each time — and the file ended `failed`. A `503`
+  while the account's other files hold connections is now its limit: the file waits in
+  `retry_wait` without spending an attempt (`download.account_connections_full`, new store
+  command `wait_for_connection`) for at most 15 minutes, the limit is learned per account in
+  memory and lapses after an hour or once a file that opened beyond it completes
+  (`account_connections.rs`), an account whose connections are all held resolves no further
+  link, and files starting together share the free connections — free divided by the
+  starting files, at least one, at most the chunk budget, so one file alone keeps all of its
+  chunks. In the engine (`rd-http`), a `503` on a chunk while the file's other chunks run holds
+  that chunk until one of them ends instead of failing the file. A file whose probe or every
+  chunk was refused keeps its link in memory (ten minutes, never stored or logged,
+  `account_links.rs`) and its next attempt takes it instead of resolving again. A resolver
+  failure is now logged at `warn` with code, kind, `status` and step (`resolve_log.rs`); the
+  ddownload plugin names the step (`file_page`, `form`, `link`). New optional manifest field
+  `max_chunks_per_file` (`ResolverMetadata::max_chunks_per_file`, `ResolverService::chunk_limit`,
+  `plugin_chunks.rs`): the chunks one file of the plugin is fetched with stand above the chunk
+  setting. ddownload declares none (owner, 2026-12-21): a file alone takes every chunk the
+  setting allows, and several files share out the account's free connections. The account check shows remaining traffic of 1 PB and more as unlimited
+  (`network.messages.traffic_unlimited`, `formatTrafficLeft`): ddownload reports
+  4194077115416576 bytes for an account without a cap. `ddownload` 0.10.39
+
+- A subscription's priority applies to the packages it files (RD-1600-02). It was stored, set
+  over REST and backed up, but no path read it: the packages took their category's default.
+  `hand_urls_to_intake` hands `Subscription::priority` to the LinkGrabber intake
+  (`PlainIntake::priority`), on the poll's way and the review's, as a chosen priority (owner,
+  2026-12-18): the package keeps it in the queue and through a category change (RD-1590-06). The
+  subscription form gains the field (`subscriptions.form.priority`, with its hint) and keeps the
+  stored value through an edit — every save from the interface used to send `normal`. The MCP
+  tool `create_subscription` and the REST schema say what the setting does.
+
+- No Python bytecode in the tree: `scripts/lib/__pycache__/release-sections.cpython-314.pyc` came
+  in with RD-1600-07 and would have reached the public export. It is removed, `.gitignore`
+  covers `__pycache__/` and `*.pyc`, and `scripts/tests/merge-after-release.sh`, which left it, runs
+  the helper with `-B` as `release-sections.sh` does.
+
+- Three tests that failed on a busy machine (RD-1600-03), each for a cause of its own.
+  - `rd-limits` `a_large_request_is_served_beside_small_ones_that_draw_without_pause` assumed an
+    empty bucket. When the four small drawers got no CPU in their 200 ms, the bucket refilled, and
+    the article was served in 168 ms. The lower bound now counts only the bytes the bucket cannot
+    have held: what flowed in since it was emptied, less what the drawers were served.
+  - `rd-http` `a_limited_package_loads_at_its_limit_while_another_runs_at_full_speed` paces at
+    100 000 B/s, for 5 s instead of 2 s. A transfer slowed by load (2.12 s once) now stays well
+    apart from one the limit holds, and the free package's bound is 3 s.
+  - `scripts/tests/ci-published-repo.sh`: the stand-in of a service that ignores SIGTERM wrote its
+    database, which the health check answers on, before it set the trap. A SIGTERM in between
+    ended it, and the case "a service that does not stop fails the check" saw exit 0. The trap now
+    comes first. A second race in the same stand-ins: the fake health check answered as soon as the
+    database existed, which the upgrade keeps from the first start, so the script stopped the
+    second start before it had written its call, and "the older one installed and started,
+    upgraded, the newest started" missed `serve 1.11.0` (seen in RD-1600-04's check). Each start
+    now leaves a marker the health check waits for and takes; a pause at the start of the
+    stand-in fails the old test in both cases and passes the new one.
+
 ## [1.59.1] - 2026-12-20
 
 ### Added
@@ -1430,7 +1587,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   reference for their open boxes are reviewed and grouped in the job.
 
 - **Every open box of an archived job says where it went (RD-1490-01).** The 301 open boxes of
-  `docs/roadmap/jobs/archive/` outside `Blocked/No-Go` are ticked with their evidence (138), struck
+  archived jobs outside `Blocked/No-Go` are ticked with their evidence (138), struck
   with a reason (119) or marked `→ offen in RD-…` (44: RD-130-20, RD-191-01, RD-1120-24, RD-190-03);
   RD-1120-24 takes one new check, the tab title of RD-106-07.
 
@@ -1625,7 +1782,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Planning kept from drifting (RD-1480-24).** A job whose core criterion is open on one platform is
   `Partial`; criteria are changed before they are ticked and stay measurable
-  (`docs/roadmap/jobs/README.md`). `scripts/archive-jobs.sh` writes the job index's status words from
+  (the jobs index). `scripts/archive-jobs.sh` writes the job index's status words from
   the job files. The milestones 1.4 to 1.40.1, the review of 2026-09-25 and the roadmap's old head
   moved to `docs/roadmap-archive.md`; `ROADMAP.md` names 2.0 and the research ideas only. The 137
   open boxes of the collecting jobs are a proposal list for the owner.
@@ -1789,7 +1946,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Node 26 is the floor, `@types/node` 26 (RD-1470-02).** `web/package.json` asks for Node
   `>=26.0.0` (jsdom accepts it from there), `@types/node` follows to `^26.6.6`; CI's `setup-web`
   and the reproducibility run install Node 26, the Dockerfile builds the frontend in
-  `node:26-bookworm-slim` (pinned by digest). `AGENTS.md`, `design.md`, `docs/development.md` and
+  `node:26-bookworm-slim` (pinned by digest). The working card, `design.md`, `docs/development.md` and
   `docs/reproducible-builds.md` name Node 26.
 
 - `@iconify-json/lucide` 1.2.158 (semver-compatible web update before 1.47.0).
@@ -3431,7 +3588,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `docs/adr/README.md` indexes all records with their status. `scripts/README.md` lists
   `check.sh`'s modes as a table and `owner-site-rules.sh`; `docs/development.md` lists every
   `RD_*` knob. Each wave rule now stands once (`wave-worker.md` for agents, the `wave` skill for
-  the coordinator, `AGENTS.md` for the three every session keeps), and `AGENTS.md` drops the
+  the coordinator, the working card for the three every session keeps), and the working card drops the
   incident recipes and tool versions for pointers (305 to 272 lines). A repo lint,
   `repo_lints/http_area_graph.rs`, holds the eight HTTP crates to their area graph, with
   `rd-api-compat`'s and `rd-api-mcp`'s edges written down as exceptions.
@@ -3569,8 +3726,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   standing rule of a wave (an agent ticks its own job file and sets `In progress`, writes no
   `RELEASE-NOTES.md`, reports in at most 30 lines; the coordinator makes the worktrees, sets
   `Implemented` and writes the release-note points), a wave's own rules file shrinks to the
-  15-line template in the `wave` skill, and `AGENTS.md` points to the skills for coordinator and
-  release details (337 to 301 lines). The hand-kept crash-matrix counts leave `AGENTS.md` for the
+  15-line template in the `wave` skill, and the working card points to the skills for coordinator and
+  release details (337 to 301 lines). The hand-kept crash-matrix counts leave the working card for the
   rule that each crate lists more tests with its feature, held by `scripts/tests/crash-matrix.sh`;
   `design.md` names the German privacy page's "Sie" exception; `docs/architecture.md` no longer
   calls the CHANGELOG merge git's `union`.
@@ -4974,7 +5131,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   for each module the 2026-10-08 audit found missing in `rd-core`, `rd-scheduler`,
   `rd-api-intake` and `rd-api-mcp`, the archive password on the tool's command line as a named
   trade-off, the renumbered ids beside the old ones, and the post-processing paragraph a merge had
-  left twice as one; the roadmap's head names 1.18.0, `AGENTS.md` names the `handoff` skill, the
+  left twice as one; the roadmap's head names 1.18.0, the working card names the `handoff` skill, the
   docs index lists `extension-store.md` and `audit-2026-10-08.md`, `scripts/README.md`
   `generate-icons.sh`, the 1.18.0 section the `doc-facts` fix, and RD-1120-18's head what is
   still open.
@@ -4984,7 +5141,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `web/src/fileLength.test.ts` (web and extension) and `scripts/tests/file-length.sh` (scripts)
   list the 74, 10 and 0 test files over the limit with their counts, which may only shrink, and
   the three production tables that stay whole with their reasons (the settings DTO, the scope
-  table, the MCP coverage table); `AGENTS.md` and `docs/development.md` state the rule. Pure moves:
+  table, the MCP coverage table); the working card and `docs/development.md` state the rule. Pure moves:
   rd-core's shortcut grammar to `capture_shortcut.rs` (`capture_agent.rs` 587 → 268 lines),
   rd-extract's `UnpackTarget` to `unpack_target.rs` (`unpack_job.rs` 502 → 447), the site rule
   draft to `web/src/utils/siteRuleDraft.ts` (`useSiteRules.ts` 539 → 186), each re-exported from
@@ -8000,7 +8157,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   New: `scripts/prune-target.sh` removes old hash variants, stale split debug info and
   `incremental/` from `target/` (`--dry-run`; never the plugin components), and
   `scripts/release-start.sh <version> [--push]` starts web build, `check.sh --full` and the
-  pipeline detached, with log, PID and exit code in one directory. `AGENTS.md` says the macOS
+  pipeline detached, with log, PID and exit code in one directory. The working card says the macOS
   half is checked only in CI.
 - **Parallel check lanes (RD-140-06, part B).** The build lock is one lock per target directory
   plus `RD_LANES` lanes (default 2, `/tmp/rd-build.lock.lane<i>`): checkouts sharing the main
@@ -8510,7 +8667,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   has no such field, and on Windows two test imports of the post-processing script runner and
   the log-capture helpers of a Linux-only RAR test were unused. Each now carries the platform
   gate of the code that uses it. `cargo xwin clippy` with `--all-targets --all-features`
-  reproduces the Windows findings locally, and AGENTS.md now runs it that way.
+  reproduces the Windows findings locally, and the working card now runs it that way.
 - **The Put.io rate-limit tests no longer race the wall clock (RD-120-67).** They expected the
   wait from Put.io's `X-RateLimit-Reset` to be within five seconds of five minutes, measured
   against the system clock, and a slow runner that took six seconds to load the plugin got 294.
@@ -8781,7 +8938,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   does not import it at all). An `api_key` slot would be a field a person fills in that nothing
   can ever send, so `manifest.toml` carries `credentials = "none"` and records why. **The premium
   path Pixeldrain requires for hotlinking is therefore not reachable**, and
-  `docs/roadmap/jobs/archive/120-07-pixeldrain.md` records that as open rather than closing it quietly.
+  RD-120-07 records that as open rather than closing it quietly.
   *Closed before release by RD-120-38 (under Fixed): Pixeldrain now takes an optional API key.*
 
   **The limits are reported, never worked around.** The per-IP allowance, the transfer volume,
@@ -8831,7 +8988,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   What is deliberately **not** built: a Seedr download address carries no credential, because
   the transfer engine attaches an account's own only for OAuth providers. The bytes are fetched
   with an HTTP Basic authentication profile a person configures once for `www.seedr.cc`, which
-  rDownloader already matches by address. `docs/roadmap/jobs/archive/120-04-seedr-feasibility.md` records
+  rDownloader already matches by address. RD-120-04 records
   that, and the run against a real premium account, as open. *Closed before release by
   RD-120-38 (under Fixed): the engine attaches the account's own Basic pair, no profile needed.
   The run against a real account is still open.*
@@ -8910,7 +9067,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   What is deliberately **not** built is the cached-item display. `enum link-status` can say
   online, offline or unknown and nothing else, and a magnet never reaches a resolver at all
   because dispatch runs on domains — so a cache badge needs contract work rather than TorBox
-  work, and `docs/roadmap/jobs/archive/120-01-torbox.md` names exactly what. Rather than show a cache
+  work, and RD-120-01 names exactly what. Rather than show a cache
   status that could be stale, nothing shows one. A run against a real TorBox account is open too.
 
 - **Put.io, the third provider whose job runs at the provider (RD-120-03).** Three sibling
@@ -8981,7 +9138,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
 
   **No run against a real Offcloud account is claimed.** Every shape comes from the provider's
   published API documentation and from two independent, maintained clients of it;
-  `docs/roadmap/jobs/archive/120-02-offcloud.md` records that gap and the three endpoints the published
+  RD-120-02 records that gap and the three endpoints the published
   README does not list.
 - **Logs, audit records and statistics can be emptied from the settings (RD-120-34).** Testing
   against the running service meant reading the interesting part out of what earlier runs had
@@ -9610,7 +9767,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   same version is a plain rebuild and passes, and an absent `dist/plugins/` has nothing to
   compare against. `scripts/check.sh` asks the same question earlier and without signing
   (`build-plugins.sh --list-unbumped`), right after the staleness check, for the plugins the
-  change touches, and `AGENTS.md` states the rule: a plugin change raises its version in the same
+  change touches, and the working card states the rule: a plugin change raises its version in the same
   commit.
 
 - **A subscription hit shows its genre in the row, before anything is expanded.** Every Newznab
@@ -9754,10 +9911,10 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
 ### Added
 
 - **The status word of every job file is now checked by a test.**
-  `docs/roadmap/jobs/README.md` has fixed five words since RD-109-33 — `Open`, `In progress`,
+  The jobs index has fixed five words since RD-109-33 — `Open`, `In progress`,
   `Partial`, `Implemented`, `Blocked/No-Go` — and expressly not `Done`; nothing enforced it, and
   `Done` came back twice within two days. `crates/rdownloader/tests/job_status_words.rs` reads the
-  first `- **Status:**` line of every `docs/roadmap/jobs/*.md`, accepts a qualifier after the word
+  first `- **Status:**` line of every job file, accepts a qualifier after the word
   and names file, found word and the five allowed ones when one does not fit. A job file with no
   status line fails too, unless it is one of the release working files that carry none on purpose.
   Run it with `cargo nextest run -j 4 -p rdownloader --test job_status_words` (RD-120-14).
@@ -9789,7 +9946,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   `scripts/web-dist-stale.sh` answers whether `web/dist` is current instead of merely present.
   `build-plugins.sh` and both packaging scripts finally respect `CARGO_TARGET_DIR`, so
   `--list-missing` in a worktree no longer reports every plugin as missing.
-- **`AGENTS.md` is 200 lines instead of 537.** The crate-by-crate account with its job history and
+- **The working card is 200 lines instead of 537.** The crate-by-crate account with its job history and
   the reasoning behind every rule moved, complete and unshortened, to the new
   `docs/architecture.md`, one section per crate so a rule can point at it
   (`docs/architecture.md#rd-siterules`). What stayed is the working card: the rules, the commands
@@ -9834,7 +9991,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   plugin never sees a credential, the host substitutes secrets on the way *out* of the guest, and
   MEGA's `us` call wants a value derived from the password rather than the password. The sign-in
   is therefore a decision with three named options rather than a task, it is written up in
-  `docs/roadmap/jobs/archive/120-11-mega.md` and `docs/adr/0011-*`, and **no `mega-auth` plugin was
+  RD-120-11 and `docs/adr/0011-*`, and **no `mega-auth` plugin was
   shipped** — a signed package that cannot do its own job would be worse than none. Measure it
   again with `scripts/measure-mega-login-fuel.sh`.
 
@@ -9853,7 +10010,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   wait out a wrong number literally.
 
 - **Version set to 1.2.0, and the milestone's working file exists.**
-  `docs/roadmap/jobs/archive/120-00-release-koordination.md` records the base, the waves, the pre-assigned
+  RD-120-00 records the base, the waves, the pre-assigned
   migration numbers and the per-branch verification chain for all fourteen jobs of milestone 1.2 —
   the ten hoster and remote-download jobs plus the four carried over from 1.1 (`120-11` MEGA,
   `120-12` rule format, `120-13` account test, `120-14` status-word lint). None of the fourteen has
@@ -9962,7 +10119,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   decrypted with one key over bytes written under another. Deleting the download forgets the key,
   as deleting it already forgot the link fragment.
 
-- **Three documents said something that had stopped being true.** `AGENTS.md` claimed
+- **Three documents said something that had stopped being true.** The working card claimed
   `remote-job` has no adapter in `rd-plugin-ext`; it has had one since RD-108-03
   (`rd-plugin-ext/src/remote_job.rs`), and the durable half — migration `0065_remote_jobs.sql`
   with its pre-network duplicate guard, `rd-db/src/remote_job_store.rs` and
@@ -9976,7 +10133,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   jobs are still open or partial`; measured on 2026-09-22 it is `57 of 322`. The line now states
   how to recompute it — every job file except `README.md`, minus the six without a status line
   (the five release-coordination working files and `108-00-abnahme-checkliste.md`).
-- **The jobs index counted wrong in five places.** `docs/roadmap/jobs/README.md`'s inventory said
+- **The jobs index counted wrong in five places.** The jobs index's inventory said
   20, 31, 46, 43 and 10 for milestones 1.0.7, 1.0.8, 1.0.9, 1.1 and 1.2 where its own catalogue
   lists 21, 33, 47, 45 and 15; the total moves from 317 to 328. The catalogue also gained the row
   for `120-00`, as `110-00` has.
@@ -10219,7 +10376,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   `lupaste.com`, `gpaste.us`, `pasfox.co`, `pasfox.com`, `hopepaste.download` and
   `fullpaste.todofullxd.com` are gone, and the three that still answer deliver nothing but
   advertising shorteners, which this job excludes.
-  `docs/roadmap/jobs/archive/110-12-paste-und-linklisten.md` records every measurement and its date.
+  RD-110-12 records every measurement and its date.
 - **A release and its mirrors are one thing, not five** (RD-110-18). Links in one LinkGrabber
   package that point at the same file now carry a mirror group, so the five hosters a release
   page lists arrive as one file with five mirrors instead of five candidates of which four get
@@ -10269,7 +10426,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   The third site the job named, `warez-world.org`, **no longer exists**: it and every address
   under it now redirect to a parked "for sale" page, and its two sister domains are a JS bot
   wall and a domain that changed owner. The captcha branch of that site went with it, so no
-  shipped rule has one yet; `docs/roadmap/jobs/archive/110-10-die-ersten-drei-seiten.md` records the
+  shipped rule has one yet; RD-110-10 records the
   measurement and names the candidate for RD-110-11.
 - **Rules take their place in the crawler selection** (RD-110-06). A pasted address is now
   offered to three kinds of source in one fixed order: the crawler plugins that name a service,
@@ -10687,7 +10844,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   gate the contract could answer (a password, or a 100×40 GD image captcha) but has no container
   identifier in any public source, its forum being behind Cloudflare. No shared ADR: the class
   did not end as a No-Go, and a single reason would have been invented. Every measurement,
-  command and byte count is in `docs/roadmap/jobs/archive/110-17-die-uebrigen-protektoren.md`.
+  command and byte count is in RD-110-17.
 
 - **Five sites behind a browser gate get no rules** (RD-110-14, ADR 0012). The feasibility
   measurement of 2026-09-21 looked at real content pages rather than domain roots, and found
@@ -10705,7 +10862,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   fingerprint, the line ADR 0010 drew for filecrypt. Nothing behind the gate was ever seen,
   which is a second and independent reason: a rule describes a response, and there is no
   response to describe. All five jobs' verdicts, every command and every byte count are in
-  `docs/roadmap/jobs/archive/110-14-seiten-mit-bot-schutz.md`; `docs/site-rules.md` gains "No browser,
+  RD-110-14; `docs/site-rules.md` gains "No browser,
   either" beside "No JavaScript interpreter". The error code for the case was already there and
   is confirmed rather than changed: `site_rules.blocked`, in all four catalogues, which is what
   RD-110-09's `blockiert` state is fed from. The extension question — may it read a gated page
@@ -10768,7 +10925,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   Open; both now say `Blocked/No-Go` for the reason the appendix gives — there is no installed
   base to migrate. RD-110-22 is settled through RD-110-23, the real event resume, rather than
   through a candidate counter on the capture surface. The working file is
-  `docs/roadmap/jobs/archive/110-00-release-koordination.md` (RD-110-00).
+  the one of RD-110-00.
 
 ### Fixed
 
@@ -11006,7 +11163,7 @@ window toolkit arriving behind an innocent name is invisible to any manifest.
   Separately, 32 job files carried `Status: Done`, a word no document defines; it marked nothing
   `Implemented` does not — its files carry open acceptance boxes exactly like the others — so they
   are normalised, along with the 64 index cells and four statuses that stood outside any vocabulary.
-  `docs/roadmap/jobs/README.md` now names the five words in use and the two forms around them, its
+  The jobs index now names the five words in use and the two forms around them, its
   catalog lists all 294 files exactly once (five were missing from a listing, the way `RD-108-31`
   was), and its recounted totals still read 290 (RD-109-33).
 - **The capture agent's `main.rs` is an entry point again, not the whole agent.** It had grown to
@@ -11695,7 +11852,7 @@ what is left of the captcha window now that the extension carries the work (`108
 acceptances 1.0.7 owed (`108-11`) were not caught up either: every single one needs a real
 account, a real server, a browser or a Windows desktop, and none of that exists where this
 release was built. They are listed, with what each one needs, in
-`docs/roadmap/jobs/archive/108-00-abnahme-checkliste.md` — together with the twenty-odd checks from these
+RD-108-00 — together with the twenty-odd checks from these
 nine jobs that a person still has to make.
 
 Five further findings turned up while verifying and were written down rather than quietly fixed:
@@ -11717,7 +11874,7 @@ date moved; the version did not, because nothing in it had been published.
   both things that are easy to get wrong: it takes effect at the next start, and the author's
   signing key stays trusted, so every other plugin signed with it keeps loading.
 - **A fifth audit pass, and the plan behind it
-  (`docs/roadmap/jobs/archive/108-31-was-der-audit-offen-liess.md`).** What was left needed decisions
+  (RD-108-31).** What was left needed decisions
   rather than fixes, so the decisions are written down with their reasoning — what a plugin
   withdrawal may and may not do, why the Windows key-file permission stays open, why the 103
   overlong files are not split in one go. `docs/backend-audit.md` covers all five passes and
@@ -11743,7 +11900,7 @@ date moved; the version did not, because nothing in it had been published.
   for each call — why blocked downloads from an older version are not migrated automatically,
   why a corrupt subscription filter fails loudly instead of defaulting, why the event log was
   kept rather than dropped, and why the shared FTP/SFTP transfer became a crate of its own
-  rather than living in either runner. The failpoint test counts in `AGENTS.md` and
+  rather than living in either runner. The failpoint test counts in the working card and
   `docs/recovery-matrix.md` disagreed with each other and with the suite; those numbers are the
   only evidence that the crash tests have not compiled away to nothing, so all six were
   re-measured.
@@ -12700,7 +12857,7 @@ directory instead.
   that something is waiting and nothing more.
 
   **Not yet accepted.** The behavioural criteria are ticked on a Windows or macOS desktop, and
-  this was written on Linux. `docs/roadmap/jobs/archive/107-03-widget-captchas-selbst-loesen.md` lists
+  this was written on Linux. RD-107-03 lists
   exactly what a person has to run there.
 
 - **A job that runs at the provider now has a place to live (RD-107-06).** RD-106-03 left
@@ -13297,7 +13454,7 @@ none of its cases, because enabling `rd-core/failpoints` does not enable the own
   It claims http(s) and deliberately **not** `magnet:`: a torrent has to be uploaded, waited for
   and have its files chosen before any address exists, which is a remote job with a state machine
   and not a link that resolves. That half is **RD-107-06** in 1.0.7 rather than half delivered
-  here; `docs/roadmap/jobs/archive/107-06-real-debrid-torrents.md` carries the three criteria unchanged,
+  here; RD-107-06 carries the three criteria unchanged,
   the four reasons a torrent is not a folder crawler, and the finding underneath them — that no
   plugin world carries a persistent remote job, which is an ADR of its own.
 
@@ -13556,7 +13713,7 @@ none of its cases, because enabling `rd-core/failpoints` does not enable the own
   own credential may reach.
 
 - **The crash-and-restart matrix was running none of its cases (found while adding one for
-  RD-106-13).** `AGENTS.md`, `scripts/check.sh` and the CI job all invoked the Axis-A suite as
+  RD-106-13).** The working card, `scripts/check.sh` and the CI job all invoked the Axis-A suite as
   `cargo nextest run --features rd-core/failpoints -p rd-core -p rd-http`, which is exactly one
   step short: every crash-test file is gated on the `failpoints` feature of the crate that
   *owns* the point, and enabling a dependency's feature does not enable its dependants'. So
@@ -14280,7 +14437,7 @@ the compiled copy had any effect.
 
 - **Row actions look and behave the same everywhere, and the subscriptions list was brought in
   line.** Reported as an inconsistency and a question: shouldn't this be in the design document?
-  It wasn't. The document is `design.md` at the repository root, `AGENTS.md` never mentioned it,
+  It wasn't. The document is `design.md` at the repository root, the working card never mentioned it,
   and so there was no findable place for such a convention to live — which is how the
   subscriptions list ended up with five text buttons, an accordion that did not look like one,
   and a delete that fired without asking, something the design document had forbidden in
@@ -14289,7 +14446,7 @@ the compiled copy had any effect.
   The convention already existed in the code, unwritten, across half a dozen components. It is
   written down now — icon-only edit and delete with both a label and a title, a chevron pair with
   `aria-expanded` for expanding, a switch for anything that takes effect immediately, confirmation
-  for anything destructive — and `AGENTS.md` points at it. The reported list follows it, and the
+  for anything destructive — and the working card points at it. The reported list follows it, and the
   deviations still out there are listed in the job rather than quietly left.
 
 - **A subscription can be duplicated.** Entirely client-side on the ordinary create endpoint, the

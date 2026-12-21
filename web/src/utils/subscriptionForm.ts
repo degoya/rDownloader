@@ -1,4 +1,5 @@
-import type { CategoryMapping, Subscription, SubscriptionRequest } from '@/api/types'
+import type { CategoryMapping, DownloadPriority, Subscription, SubscriptionRequest } from '@/api/types'
+import { INHERIT_LEVEL } from '@/utils/format'
 import { NO_INDEXER, maxAgeDays, type IndexerSearchFields } from '@/utils/indexerSearch'
 import { emptyGitRelease, gitReleaseFields, gitReleaseOptions, type GitReleaseFields } from '@/utils/gitRelease'
 import { joinArguments } from '@/utils/scriptArguments'
@@ -21,6 +22,11 @@ export interface SubscriptionFormFields {
   kind: SubscriptionRequest['kind']
   mode: SubscriptionRequest['mode']
   categoryId: string
+  /**
+   * The priority of the packages it files, kept as chosen when their category changes
+   * (RD-1600-02); `INHERIT_LEVEL` leaves it to the category's default (RD-1600-08).
+   */
+  priority: string
   intervalMinutes: number
   backlog: 'from_now' | 'review_all'
   titleContains: string
@@ -53,6 +59,7 @@ export function emptyForm(): SubscriptionFormFields {
     kind: 'media',
     mode: 'review',
     categoryId: NONE,
+    priority: INHERIT_LEVEL,
     intervalMinutes: 60,
     backlog: 'from_now',
     titleContains: '',
@@ -97,7 +104,7 @@ export function formBody(
     enabled: true,
     mode: form.mode,
     category_id: form.categoryId === NONE ? null : form.categoryId,
-    priority: 'normal',
+    priority: form.priority === INHERIT_LEVEL ? null : form.priority as DownloadPriority,
     // Stored in seconds; entered in minutes, because nobody thinks in seconds per day.
     interval_seconds: Math.round(form.intervalMinutes * 60),
     filters: {
@@ -153,6 +160,7 @@ export function fillForm(form: SubscriptionFormFields, subscription: Subscriptio
   form.kind = subscription.kind
   form.mode = subscription.mode
   form.categoryId = subscription.category_id ?? NONE
+  form.priority = subscription.priority ?? INHERIT_LEVEL
   form.intervalMinutes = Math.round(subscription.interval_seconds / 60)
   form.backlog = subscription.backlog?.mode === 'review_all' ? 'review_all' : 'from_now'
   form.titleContains = (subscription.filters?.title_contains ?? []).join(', ')

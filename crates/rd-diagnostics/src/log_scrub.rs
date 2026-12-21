@@ -78,6 +78,8 @@ pub const KEPT_FIELDS: &[&str] = &[
     "target_version",
     "task",
     "trace_id",
+    // Traffic used in bytes, beside `bytes` left in an account traffic snapshot (RD-1600-05).
+    "used_bytes",
     "version",
 ];
 

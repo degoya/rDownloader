@@ -7,6 +7,8 @@
 #[cfg(test)]
 mod encoding_tests;
 mod failure;
+#[cfg(test)]
+mod limit_tests;
 mod request;
 mod resume;
 #[cfg(test)]
@@ -320,17 +322,33 @@ impl DownloadEngine {
                 macs: Arc::clone(&macs),
                 stall: self.stall,
             };
-            tasks.spawn(async move { worker.run(chunk).await });
+            spawn_worker(&mut tasks, worker, chunk);
         }
 
+        // Chunks a server refused with `503` while it served this file's others: its
+        // connection limit, met (RD-1600-09). They wait for one of those to end, and from then
+        // on no more run at once than ran when it refused.
+        let mut held = std::collections::VecDeque::new();
+        let mut at_most: Option<usize> = None;
         while let Some(result) = tasks.join_next().await {
             match result {
-                Ok(Ok(DownloadOutcome::Complete)) => {}
-                Ok(Ok(DownloadOutcome::Paused)) => {
+                Ok((_, _, Ok(DownloadOutcome::Complete))) => {}
+                Ok((worker, chunk, Err(error)))
+                    if !tasks.is_empty() && failure::is_service_unavailable(&error) =>
+                {
+                    let running = tasks.len();
+                    tracing::info!(
+                        running,
+                        "the server refused one more connection; the chunk waits for a free one"
+                    );
+                    at_most = Some(at_most.map_or(running, |limit| limit.min(running)));
+                    held.push_back((worker, chunk));
+                }
+                Ok((_, _, Ok(DownloadOutcome::Paused))) => {
                     wind_down(&mut tasks, &workers).await;
                     return Ok(DownloadOutcome::Paused);
                 }
-                Ok(Err(error)) => {
+                Ok((_, _, Err(error))) => {
                     wind_down(&mut tasks, &workers).await;
                     return Err(error);
                 }
@@ -338,6 +356,11 @@ impl DownloadEngine {
                     wind_down(&mut tasks, &workers).await;
                     return Err(anyhow::Error::new(error).into());
                 }
+            }
+            while at_most.is_none_or(|limit| tasks.len() < limit)
+                && let Some((worker, chunk)) = held.pop_front()
+            {
+                spawn_worker(&mut tasks, worker, chunk);
             }
         }
         part.sync_data().await.map_err(HttpDownloadError::Local)?;
@@ -356,6 +379,23 @@ impl DownloadEngine {
         }
         Ok(DownloadOutcome::Complete)
     }
+}
+
+/// A chunk's fetch; it hands back its worker and chunk, so a refused one can run again.
+fn spawn_worker(
+    tasks: &mut JoinSet<(
+        Worker,
+        ChunkSpec,
+        Result<DownloadOutcome, HttpDownloadError>,
+    )>,
+    worker: Worker,
+    chunk: ChunkSpec,
+) {
+    tasks.spawn(async move {
+        let again = worker.clone();
+        let result = worker.run(chunk.clone()).await;
+        (again, chunk, result)
+    });
 }
 
 impl DownloadEngine {

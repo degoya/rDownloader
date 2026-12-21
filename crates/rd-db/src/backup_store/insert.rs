@@ -208,14 +208,15 @@ pub(super) async fn insert_subscriptions(
     for value in values {
         sqlx::query(
             "INSERT INTO subscriptions (id, name, url, kind, enabled, mode, category_id, \
-             priority, interval_seconds, filters_json, backlog_json, category_map_json, \
-             source_categories_json, every_release, view, autoplay, card_ratio, schedule, \
-             script_arguments_json, indexer_search_json, git_release_json, primed, \
-             consecutive_failures, secret_ref, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?) \
+             priority, priority_chosen, interval_seconds, filters_json, backlog_json, \
+             category_map_json, source_categories_json, every_release, view, autoplay, \
+             card_ratio, schedule, script_arguments_json, indexer_search_json, git_release_json, \
+             primed, consecutive_failures, secret_ref, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?) \
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, url = excluded.url, \
              kind = excluded.kind, enabled = excluded.enabled, mode = excluded.mode, \
              category_id = excluded.category_id, priority = excluded.priority, \
+             priority_chosen = excluded.priority_chosen, \
              interval_seconds = excluded.interval_seconds, filters_json = excluded.filters_json, \
              backlog_json = excluded.backlog_json, \
              category_map_json = excluded.category_map_json, \
@@ -253,7 +254,8 @@ pub(super) async fn insert_subscriptions(
             rd_core::SubscriptionMode::Review => "review",
         })
         .bind(value.category_id.map(|id| id.to_string()))
-        .bind(i64::from(value.priority.as_i32()))
+        .bind(i64::from(value.priority.unwrap_or_default().as_i32()))
+        .bind(i64::from(value.priority.is_some()))
         .bind(i64::from(value.interval_seconds))
         .bind(serde_json::to_string(&value.filters)?)
         .bind(serde_json::to_string(&value.backlog)?)

@@ -76,6 +76,7 @@ fn loaded(version: &str) -> Arc<dyn Resolver> {
         provider_slug: "ddownload".to_owned(),
         domains: vec!["ddownload.com".to_owned()],
         max_concurrent_downloads: 1,
+        max_chunks_per_file: None,
         requires_account: true,
     }))
 }

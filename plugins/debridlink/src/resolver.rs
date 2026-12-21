@@ -49,6 +49,7 @@ pub(crate) async fn check_account<H: PluginHost>(
                 data.email.as_deref(),
             ))
             .into(),
+        traffic_used: None,
         traffic_left: None,
     })
 }

@@ -34,9 +34,9 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 export PYTHONDONTWRITEBYTECODE=1
 
 TREE="$SCRATCH/repo"
-JOBS="$TREE/docs/roadmap/jobs"
+JOBS="$TREE/$RD_T_JOBS"
 archive_jobs() { python3 "$ROOT/scripts/lib/archive-jobs.py" "$TREE" "$@"; }
-sections() { python3 "$ROOT/scripts/lib/release-sections.py" "$TREE"; }
+sections() { python3 -B "$ROOT/scripts/lib/release-sections.py" "$TREE"; }
 commit() { git -C "$TREE" add -A && git -C "$TREE" commit -qm "$1"; }
 # The `## [<version>]` section of CHANGELOG.md in file $1, heading to the line before the next.
 section() { awk -v v="## [$2]" 'index($0, v) == 1 { on = 1; print; next } /^## / { on = 0 } on' "$1"; }
@@ -56,7 +56,7 @@ cat > "$TREE/CHANGELOG.md" <<'EOF'
 
 ### Added
 
-- **Alpha.** Recorded in `docs/roadmap/jobs/1200-01-alpha.md`.
+- **Alpha.** Recorded in `@JOBS@/1200-01-alpha.md`.
 
 ## [1.19.0] - 2026-10-08
 
@@ -64,6 +64,7 @@ cat > "$TREE/CHANGELOG.md" <<'EOF'
 
 - **Older.** Released before.
 EOF
+sed -i "s|@JOBS@|$RD_T_JOBS|" "$TREE/CHANGELOG.md"
 cat > "$JOBS/README.md" <<'EOF'
 # Jobs
 
@@ -214,7 +215,7 @@ sed -i '/^| \[RD-1210-01/p' "$JOBS/README.md"
 printf '| [RD-1190-01 — Old](./1190-01-old.md) | P2 | Implemented |\n' >> "$JOBS/README.md"
 run_status archive_jobs --check
 expect_status "archive-jobs --check refuses a doubled and a misplaced row" 1
-expect_output "naming the doubled one" "twice: docs/roadmap/jobs/README.md lists 1210-01-beta.md 2 times under ## Catalog"
-expect_output "and the misplaced one" "misplaced: docs/roadmap/jobs/README.md lists 1190-01-old.md under ## Catalog, which lies in docs/roadmap/jobs/archive/ with its row there"
+expect_output "naming the doubled one" "twice: $RD_T_JOBS/README.md lists 1210-01-beta.md 2 times under ## Catalog"
+expect_output "and the misplaced one" "misplaced: $RD_T_JOBS/README.md lists 1190-01-old.md under ## Catalog, which lies in $RD_T_JOBS/archive/ with its row there"
 
 finish_tests merge-after-release

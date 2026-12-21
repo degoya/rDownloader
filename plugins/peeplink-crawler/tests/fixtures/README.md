@@ -9,7 +9,7 @@ curl -sS -L -A "$UA" <url>
 
 — no account, no session taken from a browser, no cookie jar, nothing solved and no hurdle
 worked around. These are the same four entry pages, two `404` pages and one deleted entry that
-the measurement in `docs/roadmap/jobs/110-17-die-uebrigen-protektoren.md` reports, fetched again
+the measurement of RD-110-17 reported, fetched again
 so the bytes themselves are in the tree. Every identifier here comes from a public source (published
 URL patterns and the CDX index of the Internet Archive).
 

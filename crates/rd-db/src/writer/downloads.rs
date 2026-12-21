@@ -242,6 +242,14 @@ impl Writer {
             } => {
                 send(reply, self.switch_account(id, account_id, after).await);
             }
+            DownloadsCommand::WaitForConnection {
+                id,
+                failure,
+                until,
+                reply,
+            } => {
+                send(reply, self.wait_for_connection(id, failure, until).await);
+            }
             DownloadsCommand::RecordResolution {
                 id,
                 file_name,

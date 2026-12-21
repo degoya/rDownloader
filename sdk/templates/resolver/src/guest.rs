@@ -59,6 +59,7 @@ impl Guest for Component {
                 message: "the subscription was not checked".to_owned(),
             }],
             traffic_left: None,
+            traffic_used: None,
         })
     }
 

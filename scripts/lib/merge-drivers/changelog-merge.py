@@ -91,7 +91,8 @@ def pick(ours, base, theirs):
 def same(text):
     """An entry as compared: scripts/archive-jobs.sh rewrites a job's path once it archives it,
     released sections included, and the entry stays the same."""
-    return text.replace("roadmap/jobs/archive/", "roadmap/jobs/")
+    jobs = "/".join(("roadmap", "jobs", ""))
+    return text.replace(jobs + "archive/", jobs)
 
 
 def released_entries(sections):

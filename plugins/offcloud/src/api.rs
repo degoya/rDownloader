@@ -25,8 +25,8 @@
 //!   the provider writes is prose and is dropped rather than forwarded.
 //!
 //! **Nothing here has been run against a live Offcloud account.** The shapes come from the
-//! provider's documentation and from two independent clients of it; `docs/roadmap/jobs/
-//! 120-02-offcloud.md` records the run against a real account as open.
+//! provider's documentation and from two independent clients of it; the run against a
+//! real account is still open.
 
 use offcloud_common::{BUSY_SECONDS, QUOTA_SECONDS, Words};
 pub use offcloud_common::{ErrorEnvelope, error_envelope};

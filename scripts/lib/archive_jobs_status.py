@@ -6,7 +6,8 @@ import os
 import re
 import subprocess
 
-JOBS = "docs/roadmap/jobs"
+ROADMAP = "docs/roadmap"
+JOBS = f"{ROADMAP}/jobs"
 ARCHIVE = f"{JOBS}/archive"
 FINISHED_WORDS = ("Implemented", "Blocked/No-Go")
 STATUS_WORDS = ("Blocked/No-Go", "In progress", "Implemented", "Partial", "Open")
@@ -61,7 +62,7 @@ def bad_status_files(repo):
 
 
 def due_files(repo, release):
-    """(name, reason) for every file of docs/roadmap/jobs/ that belongs in the archive."""
+    """(name, reason) for every file of the jobs directory that belongs in the archive."""
     tags = set(git(repo, "tag", "-l", "v*").split())
     due = []
     for name in sorted(os.listdir(os.path.join(repo, JOBS))):

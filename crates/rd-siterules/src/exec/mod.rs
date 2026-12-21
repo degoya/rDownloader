@@ -8,7 +8,7 @@
 //! logic and stay Wasm (RD-110-16, RD-110-17).
 //!
 //! **No HTTP client, no captcha broker, no clock.** Those are [`ports`], supplied by the
-//! caller, so this crate stays the leaf `AGENTS.md` describes and so every limit below has a
+//! caller, so this crate stays a leaf of the dependency graph and so every limit below has a
 //! test that neither waits nor reaches the network. The adapters live with RD-110-06, where
 //! the client already is.
 //!

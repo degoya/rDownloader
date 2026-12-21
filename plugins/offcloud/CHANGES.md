@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.27
+
+Maintenance release: internal changes only, no change in behaviour.
+
+## 0.1.26
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.1.25
 
 Links are read without a general address parser now, which makes the plugin smaller. A link carrying a user name or a backslash is no longer sent to the service.

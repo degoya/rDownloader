@@ -15,6 +15,7 @@ use super::{
     failure::{network_failure, stalled},
 };
 
+#[derive(Clone)]
 pub(super) struct Worker {
     pub(super) client: Client,
     pub(super) limiter: ScopedLimiter,

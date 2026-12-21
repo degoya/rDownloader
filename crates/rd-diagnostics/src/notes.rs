@@ -1,6 +1,6 @@
 //! The lines a person reads about the diagnostic bundle, as codes rather than prose.
 //!
-//! `AGENTS.md`: user-facing text never lives in Rust as prose, it lives as a stable code
+//! The project's rule: user-facing text never lives in Rust as prose, it lives as a stable code
 //! translated in `web/src/locales/`. The bundle used to break that rule -- the interface drew a
 //! translated frame around English sentences that this crate had written, including the lines
 //! that say what was redacted (RD-120-15).

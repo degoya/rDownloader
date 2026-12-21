@@ -117,7 +117,10 @@
     "git_source_archives": "Descargar archivos del código fuente",
     "git_token": "Token",
     "git_token_hint": "Solo para repositorios privados, y basta el permiso mínimo: en GitHub un token fine-grained con «Contents: read», en GitLab «read_api». Se guarda cifrado y no se vuelve a mostrar.",
-    "git_token_keep": "Déjalo vacío para conservar el token guardado"
+    "git_token_keep": "Déjalo vacío para conservar el token guardado",
+    "priority": "Prioridad",
+    "priority_hint": "Los paquetes que crea esta suscripción reciben esta prioridad; se mantiene si cambia su categoría. Sin una propia, rige la prioridad predeterminada de la categoría.",
+    "priority_default": "Predeterminada de la categoría"
   },
   "list": {
     "title": "Suscripciones",

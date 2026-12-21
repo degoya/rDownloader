@@ -6,7 +6,7 @@ lapsed: its paragraph — the `- [ ]` line and the indented lines below it — c
 writes the mark under every box it leaves open when it closes a job. A file whose status is
 `Blocked/No-Go` is exempt (the job was never built); a working file without a status line
 (`<NNN>-00-*.md`) is not. Every `→ offen in RD-<id>` in the archive names a job file that exists,
-here or in docs/roadmap/jobs/.
+here or in the jobs directory.
 """
 
 import os

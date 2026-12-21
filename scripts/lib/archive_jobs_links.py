@@ -9,6 +9,10 @@ import urllib.parse
 
 from archive_jobs_status import ARCHIVE, JOBS, git
 
+# How a path mention of a job file begins, wherever it is written from: the jobs directory
+# without its `docs/`.
+MENTION = JOBS.removeprefix("docs/") + "/"
+
 EXCLUDED_PREFIXES = ("crates/rd-db/migrations/", "plugins/")
 EXCLUDED_FILES = ("docs/ideas_and_infos.md",)
 
@@ -55,9 +59,9 @@ def rewrite_references(repo, moved):
         return rel + suffix
 
     alternatives = "|".join(re.escape(n) for n in sorted(moved, key=len, reverse=True))
-    mention = re.compile(r"(roadmap/jobs/)(" + alternatives + r")(?![\w-])")
+    mention = re.compile("(" + re.escape(MENTION) + ")(" + alternatives + r")(?![\w-])")
     ids = {n.split("-")[0] + "-" + n.split("-")[1] for n in moved if re.match(r"^\d{3,4}-\d{2}-", n)}
-    glob = re.compile(r"(roadmap/jobs/)(\d{3,4}-\d{2})(-\*\.md)")
+    glob = re.compile("(" + re.escape(MENTION) + r")(\d{3,4}-\d{2})(-\*\.md)")
     counts = {"links": 0, "mentions": 0, "files": 0}
 
     def mentioned(m):

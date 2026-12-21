@@ -190,6 +190,40 @@ impl ResolverService {
         }))
     }
 
+    /// The most chunks one file of `url` may have, as the manifest of the resolver that serves
+    /// it states (RD-1600-09): the account's provider resolver, or without an account the free
+    /// one — the same choice [`Self::resolve`] makes. `None` when that states nothing, or when
+    /// no resolver serves the link and it goes out as direct HTTP.
+    pub async fn chunk_limit(
+        &self,
+        url: &Url,
+        account_id: Option<AccountId>,
+        pin: Option<&ResolverPin>,
+    ) -> Option<u32> {
+        let resolver = match account_id {
+            Some(account_id) => {
+                let provider = account_provider(&self.database, account_id).await.ok()?;
+                self.resolver_for_provider(&provider, pin).ok()??
+            }
+            None => {
+                let chain = self.chain();
+                chain
+                    .resolvers
+                    .iter()
+                    .find(|resolver| {
+                        !resolver.metadata().requires_account
+                            && chain.admits(resolver, pin)
+                            && resolver.matches(url)
+                    })
+                    .cloned()?
+            }
+        };
+        if !resolver.matches(url) {
+            return None;
+        }
+        resolver.metadata().max_chunks_per_file
+    }
+
     /// The unpinned resolver of an account's provider, or why there is none.
     fn provider_resolver(&self, provider: &str) -> Result<Arc<dyn Resolver>, Failure> {
         self.resolver_for_provider(provider, None)?

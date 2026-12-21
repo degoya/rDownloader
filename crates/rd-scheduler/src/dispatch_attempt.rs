@@ -23,6 +23,9 @@ impl SchedulerHandle {
         runner: Option<Arc<dyn ExternalRunner>>,
     ) {
         self.package_traffic_before(&file);
+        if let Some(account) = file.account_id {
+            self.account_connections.starting(account, file.id);
+        }
         let attempt = {
             let scheduler = self.clone();
             let file = file.clone();
@@ -94,6 +97,28 @@ impl SchedulerHandle {
             active.pooled.remove(&file.id);
             active.host.finished(&file.id);
         }
+        if let Some(account) = file.account_id {
+            // Read only for a file that ran beyond its account's learned limit (RD-1600-09).
+            let completed = self.account_connections.is_beyond(account, file.id)
+                && self
+                    .database
+                    .get_download(file.id)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some_and(|row| {
+                        matches!(
+                            row.state,
+                            DownloadState::Verifying
+                                | DownloadState::Repairing
+                                | DownloadState::Extracting
+                                | DownloadState::Completed
+                        )
+                    });
+            self.account_connections
+                .finished(account, file.id, completed);
+        }
+        self.account_links.ended(file.id);
         self.package_traffic_after(&file).await;
         // A category change that had to leave this file behind can carry on now that it is no
         // longer running; the last file of the package sweeps the former directory. Cheap and

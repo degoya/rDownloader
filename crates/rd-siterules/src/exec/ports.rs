@@ -1,6 +1,6 @@
 //! What the executor needs from the outside, as four small traits.
 //!
-//! The crate stays a leaf (see `AGENTS.md` and RD-110-05, decision 3): it owns the three
+//! The crate stays a leaf (RD-110-05, decision 3): it owns the three
 //! bolts — host narrowing, redirect checking, the ban on private address ranges — and it owns
 //! the steps, but it owns no HTTP client, no captcha broker and no clock it cannot be lied
 //! to about. The caller supplies those; the tests supply recorded answers instead, which is

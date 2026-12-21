@@ -78,6 +78,13 @@ pub fn traffic_left_bytes(megabytes: Option<FlexibleU64>) -> Option<u64> {
         .and_then(|value| value.checked_mul(1024 * 1024))
 }
 
+/// Converts an XFS `traffic_used` field into bytes (RD-1600-05). Read in megabytes like
+/// `traffic_left`, the unit the account endpoint gives its traffic in.
+#[must_use]
+pub fn traffic_used_bytes(megabytes: Option<FlexibleU64>) -> Option<u64> {
+    traffic_left_bytes(megabytes)
+}
+
 /// XFS API envelope; error responses (e.g. `{"status":400,"msg":"Invalid key"}`) omit `result`.
 #[derive(Deserialize)]
 pub struct ApiEnvelope<T> {

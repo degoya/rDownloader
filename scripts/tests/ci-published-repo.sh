@@ -50,9 +50,14 @@ cat > "$SCRATCH/bin/curl" <<'EOF'
 echo "curl $*" >> "$FAKE/calls"
 if [[ "$*" == *"/api/v1/health"* ]]; then
     # Up to 30 s: under a full run's load the fake service took longer than the 5 s this was
-    # (the 1.12.0 release chain, 2026-10-06). It answers as soon as the database is there.
+    # (the 1.12.0 release chain, 2026-10-06). It answers once the service of this start is up:
+    # the database alone is kept from the start before the upgrade, so a check on it answered
+    # before the second start had written its call, and the call went missing (RD-1600-03).
     for _ in $(seq 1 300); do
-        [[ -s "$RD_PUBLISHED_REPO_FS/home/tester/.local/share/rdownloader/data/rdownloader.sqlite3" ]] && exit 0
+        if [[ -f "$FAKE/up" && -s "$RD_PUBLISHED_REPO_FS/home/tester/.local/share/rdownloader/data/rdownloader.sqlite3" ]]; then
+            rm -f "$FAKE/up"
+            exit 0
+        fi
         sleep 0.1
     done
     exit 7
@@ -115,13 +120,18 @@ case "$1" in
     --version) echo "rdownloader $(cat "$FAKE/installed")" ;;
     serve)
         echo "serve $(cat "$FAKE/installed")" >> "$FAKE/calls"
-        mkdir -p "$HOME/.local/share/rdownloader/data"
-        echo sqlite > "$HOME/.local/share/rdownloader/data/rdownloader.sqlite3"
         # A service that outlives SIGTERM, standing in for one the container never reaps: `ps`
-        # below calls it a zombie, `kill -0` keeps answering for it.
+        # below calls it a zombie, `kill -0` keeps answering for it. It ignores the signal before
+        # its database exists, since the database is what the health check answers on: written
+        # first, a SIGTERM on a busy machine could come before the trap and end it (RD-1600-03).
         if [[ -f "$FAKE/stubborn" ]]; then
             echo $$ >> "$FAKE/stubborn-pids"
             trap '' TERM
+        fi
+        mkdir -p "$HOME/.local/share/rdownloader/data"
+        echo sqlite > "$HOME/.local/share/rdownloader/data/rdownloader.sqlite3"
+        touch "$FAKE/up"
+        if [[ -f "$FAKE/stubborn" ]]; then
             while :; do sleep 1; done
         fi
         exec sleep 30 ;;
@@ -137,7 +147,7 @@ chmod +x "$SCRATCH/bin/"*
 export PATH="$SCRATCH/bin:$PATH"
 BASE=https://example.invalid/packages
 published() {
-    rm -rf "$RD_PUBLISHED_REPO_FS" "$FAKE/calls" "$FAKE/installed" "$FAKE/looks" "$FAKE/tester-dirs"
+    rm -rf "$RD_PUBLISHED_REPO_FS" "$FAKE/calls" "$FAKE/installed" "$FAKE/looks" "$FAKE/tester-dirs" "$FAKE/up"
     mkdir -p "$RD_PUBLISHED_REPO_FS/etc/apt/sources.list.d" "$RD_PUBLISHED_REPO_FS/etc/yum.repos.d"
     run_status "$ROOT/scripts/ci-published-repo.sh" "$@"
 }

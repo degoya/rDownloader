@@ -22,7 +22,7 @@ LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800
 # The API sets: names the loader maps to a DLL of Windows itself, never to a file beside the exe.
 API_SETS = ("api-ms-win-", "ext-ms-win-")
 # What rdownloader.exe and rdownloader-capture.exe are linked against (the 1.58.0 test package of
-# 2026-12, inventory in docs/roadmap/jobs/1590-11-schutz-gegen-untergeschobene-dlls.md). The C
+# 2026-12, inventory taken for RD-1590-11). The C
 # runtime is linked in (+crt-static, .cargo/config.toml), so no vcruntime140.dll.
 SYSTEM32 = frozenset(
     """

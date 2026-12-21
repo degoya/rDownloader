@@ -43,6 +43,7 @@ impl Multihoster {
                 provider_slug: slug.to_owned(),
                 domains: Vec::new(),
                 max_concurrent_downloads: 1,
+                max_chunks_per_file: None,
                 requires_account: true,
             },
             limited,
@@ -68,6 +69,7 @@ impl Resolver for Multihoster {
             premium: true,
             label: Vec::new(),
             traffic_left: None,
+            traffic_used: None,
         })
     }
 

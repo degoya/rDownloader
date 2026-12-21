@@ -73,6 +73,7 @@ async fn to_linkgrabber(context: &ActionContext, urls: Vec<url::Url>) -> anyhow:
             source: rd_core::IngressSource::Api,
             source_label: Some("automation".to_owned()),
             category_id: None,
+            priority: None,
             reach: Some(AUTOMATION_REACH_LOCAL_NETWORK),
         },
         links,

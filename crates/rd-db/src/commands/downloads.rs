@@ -254,4 +254,12 @@ pub(crate) enum DownloadsCommand {
         after: Option<(rd_core::Failure, Option<Timestamp>)>,
         reply: Reply<DownloadFile>,
     },
+    /// A starting download waits for a free connection of its account, counting nothing
+    /// (RD-1600-09).
+    WaitForConnection {
+        id: DownloadId,
+        failure: rd_core::Failure,
+        until: Timestamp,
+        reply: Reply<DownloadFile>,
+    },
 }

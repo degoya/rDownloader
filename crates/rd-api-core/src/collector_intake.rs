@@ -35,6 +35,10 @@ pub(crate) struct PlainIntake<'a> {
     /// Destination for every link in this batch; `None` lets the routing rules decide, as
     /// they do for a pasted link.
     pub category_id: Option<rd_core::CategoryId>,
+    /// The priority somebody chose for these links; `None` lets each package take its
+    /// category's default, as a pasted link's does (RD-1590-06). A subscription's own priority
+    /// counts as chosen (RD-1600-02).
+    pub priority: Option<rd_core::DownloadPriority>,
     /// How far the online check and the transfer of these links may reach (RD-150-03): `None`
     /// for links the person chose, `Some(local_network)` for links nobody looked at when they
     /// went in -- an automation's (RD-1240-10). Set before the check starts, as the `.rdlinks`
@@ -89,6 +93,7 @@ pub(crate) async fn submit_plain_links_as(
         source,
         source_label,
         category_id,
+        priority,
         reach,
     } = intake;
     if links.is_empty() {
@@ -157,7 +162,7 @@ pub(crate) async fn submit_plain_links_as(
             password: None,
             passwords,
             category_id,
-            priority: None,
+            priority,
             providers,
             file_names,
             sizes: Vec::new(),

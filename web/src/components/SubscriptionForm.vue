@@ -26,6 +26,7 @@ import { useRegexEditor } from '@/composables/useRegexEditor'
 import { translateServerMessage } from '@/i18n/server'
 import { usePostprocessStore } from '@/stores/postprocess'
 import { useSubscriptionsStore } from '@/stores/subscriptions'
+import { INHERIT_LEVEL, priorityItems } from '@/utils/format'
 import { NO_INDEXER, maxAgeDays, queryProblem } from '@/utils/indexerSearch'
 import { WHOLE } from '@/utils/numberInput'
 import { argumentsProblem, splitArguments } from '@/utils/scriptArguments'
@@ -125,6 +126,11 @@ const minimumMinutes = computed(() => (form.kind === 'site_rule' ? 30 : form.kin
 
 /** Where a key or token is entered at all: an indexer's key, a private repository's token. */
 const takesSecret = computed(() => form.kind === 'indexer' || form.kind === 'git_release')
+
+const priorityOptions = computed(() => [
+  { label: t('subscriptions.form.priority_default'), value: INHERIT_LEVEL },
+  ...priorityItems()
+])
 
 const modeItems = computed(() => [
   { value: 'review', label: t('subscriptions.modes.review') },
@@ -330,6 +336,9 @@ defineExpose({ edit, reset, dirty: baseline.dirty })
       </UFormField>
       <UFormField :label="t('subscriptions.form.category')">
         <SearchableSelect v-model="form.categoryId" class="w-full" :items="categoryItems" />
+      </UFormField>
+      <UFormField :label="t('subscriptions.form.priority')" :description="t('subscriptions.form.priority_hint')">
+        <USelect v-model="form.priority" class="w-full" :items="priorityOptions" value-key="value" />
       </UFormField>
       <UFormField :label="t('subscriptions.form.interval')">
         <UInputNumber v-model="form.intervalMinutes" required class="w-full" :min="minimumMinutes" :step="5" :format-options="WHOLE" />

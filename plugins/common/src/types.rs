@@ -242,6 +242,8 @@ pub struct Account {
     pub label: Vec<crate::LabelPart>,
     /// Remaining traffic **in bytes**, whatever unit the provider's API happens to use.
     pub traffic_left: Option<u64>,
+    /// Traffic used **in bytes**, where the provider reports it beside the rest (RD-1600-05).
+    pub traffic_used: Option<u64>,
 }
 
 /// A batch of links to check.

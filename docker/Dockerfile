@@ -50,7 +50,7 @@ RUN cargo build --locked --release ${RD_BUILD_JOBS:+-j ${RD_BUILD_JOBS}} -p rdow
 # it on ubuntu-24.04 (glibc 2.39), and a binary linked against a newer glibc than the image has
 # does not start ("GLIBC_2.xx not found"). Moving the release runners to a newer Ubuntu therefore
 # means checking this line first; the `--version` guard below fails the build if it was not.
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS runtime-base
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime-base
 # The Python tools — yt-dlp, streamlink, gallery-dl, apprise — and every dependency, pinned with
 # their hashes in docker/requirements.txt, which scripts/docker-tools.sh compiles from
 # docker/requirements.in (RD-191-09). `--bump` there moves them; yt-dlp in particular ages fast.

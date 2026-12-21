@@ -12,7 +12,7 @@
 //! needs its API key, which never goes into a file — so a package carries those as the NZB
 //! document itself (`nzbs`, RD-1220-02): its name and the XML, written out from its files, groups
 //! and articles. The member is additive in `rdownloader-links/1`: there is no installed base to
-//! keep a reader of the older shape working for (AGENTS.md), and a sealed file seals the NZBs
+//! keep a reader of the older shape working for, and a sealed file seals the NZBs
 //! with the links because they are part of the same packages document.
 //!
 //! The document is JSON with a `format` marker. It is either readable (`packages`) or sealed

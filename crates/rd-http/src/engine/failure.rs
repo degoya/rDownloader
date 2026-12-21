@@ -87,6 +87,17 @@ pub(super) fn stalled(detail: &str) -> HttpDownloadError {
     .into()
 }
 
+/// Whether `error` is a `503 Service Unavailable` answer: from a server that limits the
+/// connections of one client, its refusal of one more (RD-1600-09).
+pub(crate) fn is_service_unavailable(error: &HttpDownloadError) -> bool {
+    matches!(error, HttpDownloadError::Failure(failure)
+        if failure.code.as_deref() == Some("download.http_status")
+            && failure
+                .params
+                .get("status")
+                .is_some_and(|status| status.starts_with("503")))
+}
+
 pub(crate) fn status_failure(status: StatusCode, headers: &header::HeaderMap) -> HttpDownloadError {
     let retry_after_seconds = headers
         .get(header::RETRY_AFTER)

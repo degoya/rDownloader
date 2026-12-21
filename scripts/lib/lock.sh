@@ -4,7 +4,7 @@
 # One heavy job per target directory and at most RD_LANES at once, as code rather than as a
 # sentence somebody has to remember.
 #
-# Until RD-120-25 the serialisation existed only as prose in AGENTS.md and in the job files:
+# Until RD-120-25 the serialisation existed only as prose in the contributor notes:
 # every agent and every person had to check by hand whether another build was running, and
 # `grep -rn flock scripts/` found nothing at all. Two full runs in two checkouts against the
 # same target/ is how this machine goes into swap.

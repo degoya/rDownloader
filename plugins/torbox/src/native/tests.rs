@@ -12,7 +12,7 @@
 //! | Error | `ITEM_NOT_FOUND` | offline, so the LinkGrabber can act on it |
 //!
 //! A run against the real provider is deliberately **not** claimed here: it needs an account
-//! with an API key, and `docs/roadmap/jobs/120-01-torbox.md` records that as open.
+//! with an API key, and that run is still open.
 
 use std::sync::Arc;
 

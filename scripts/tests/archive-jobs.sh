@@ -22,10 +22,10 @@ SCRIPT="$ROOT/scripts/lib/archive-jobs.py"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 TREE="$SCRATCH/repo"
-JOBS="$TREE/docs/roadmap/jobs"
 
 # shellcheck source=lib/expect.sh
 source "$ROOT/scripts/tests/lib/expect.sh"
+JOBS="$TREE/$RD_T_JOBS"
 # shellcheck disable=SC2034  # `status` is read inside the eval of expect()
 run() { python3 "$SCRIPT" "$TREE" "$@" > "$SCRATCH/out" 2>&1 && status=0 || status=$?; }
 has() { grep -qF -- "$2" "$1"; }
@@ -86,10 +86,10 @@ Builds on [RD-140-01](./140-01-done.md) and [the index](README.md).
 EOF
 printf '# Koordination 1.3.0\n\nKein Job. [RD-140-01](140-01-done.md)\n' > "$JOBS/130-00-release-koordination.md"
 printf '# Koordination 1.4.0\n\nKein Job.\n' > "$JOBS/140-00-release-koordination.md"
-printf '# Roadmap\n\n[RD-140-01](roadmap/jobs/140-01-done.md) and [open](roadmap/jobs/140-02-open.md#x)\n' \
+printf '# Roadmap\n\n[RD-140-01](%s/140-01-done.md) and [open](%s/140-02-open.md#x)\n' "$RD_T_MENTION" "$RD_T_MENTION" \
     > "$TREE/docs/roadmap.md"
-printf '//! `docs/roadmap/jobs/140-01-done.md` records it.\n' > "$TREE/crates/x/src/lib.rs"
-printf '//! `docs/roadmap/jobs/140-01-done.md` records it.\n' > "$TREE/plugins/p/src/lib.rs"
+printf '//! `%s/140-01-done.md` records it.\n' "$RD_T_JOBS" > "$TREE/crates/x/src/lib.rs"
+printf '//! `%s/140-01-done.md` records it.\n' "$RD_T_JOBS" > "$TREE/plugins/p/src/lib.rs"
 git -C "$TREE" init -q
 git -C "$TREE" -c user.name=t -c user.email=t@t add -A
 git -C "$TREE" -c user.name=t -c user.email=t@t commit -qm fixture
@@ -107,7 +107,7 @@ expect_true "check --due-ok names what is due and exits 0" '[[ $status -eq 0 ]] 
 echo "edit in progress" >> "$JOBS/140-02-open.md"
 run
 expect_true "uncommitted work under the jobs directory is refused" '[[ $status -eq 2 ]] && [[ -f "$JOBS/140-01-done.md" ]]'
-git -C "$TREE" checkout -q -- docs/roadmap/jobs
+git -C "$TREE" checkout -q -- "$RD_T_JOBS"
 
 run
 expect_true "the run succeeds" '[[ $status -eq 0 ]]'
@@ -117,9 +117,9 @@ expect_true "a moved job links the open one from one level down" 'has "$JOBS/arc
 expect_true "a moved job keeps its anchor and its root-relative link" 'has "$JOBS/archive/140-01-done.md" "(../../../roadmap.md#a)" && has "$JOBS/archive/140-01-done.md" "(/login)"'
 expect_true "an open job links into the archive" 'has "$JOBS/140-02-open.md" "(./archive/140-01-done.md)"'
 expect_true "two moved files link each other in place" 'has "$JOBS/archive/130-00-release-koordination.md" "(140-01-done.md)"'
-expect_true "a document elsewhere follows the move" 'has "$TREE/docs/roadmap.md" "(roadmap/jobs/archive/140-01-done.md)" && has "$TREE/docs/roadmap.md" "(roadmap/jobs/140-02-open.md#x)"'
-expect_true "a path in a source comment follows the move" 'has "$TREE/crates/x/src/lib.rs" "docs/roadmap/jobs/archive/140-01-done.md"'
-expect_true "plugins/ is left alone" 'has "$TREE/plugins/p/src/lib.rs" "docs/roadmap/jobs/140-01-done.md"'
+expect_true "a document elsewhere follows the move" 'has "$TREE/docs/roadmap.md" "($RD_T_MENTION/archive/140-01-done.md)" && has "$TREE/docs/roadmap.md" "($RD_T_MENTION/140-02-open.md#x)"'
+expect_true "a path in a source comment follows the move" 'has "$TREE/crates/x/src/lib.rs" "$RD_T_JOBS/archive/140-01-done.md"'
+expect_true "plugins/ is left alone" 'has "$TREE/plugins/p/src/lib.rs" "$RD_T_JOBS/140-01-done.md"'
 expect_true "the index keeps only the open rows" '! has "$JOBS/README.md" "140-01-done" && ! has "$JOBS/README.md" "### Milestone 1.3" && has "$JOBS/README.md" "| [RD-140-02 — Open](./140-02-open.md) | P2 | Open |"'
 expect_true "the archive has the row under its milestone, status taken from the file" 'has "$JOBS/archive/README.md" "### Milestone 1.4 — Plugin Distribution" && has "$JOBS/archive/README.md" "| [RD-140-01 — Done](./140-01-done.md) | P1 | Implemented |"'
 expect_true "the archive lists milestones in order" '[[ "$(grep -n "^### " "$JOBS/archive/README.md" | cut -d: -f1 | head -1)" -lt "$(grep -n "^### Milestone 1.4" "$JOBS/archive/README.md" | cut -d: -f1)" ]]'
@@ -160,9 +160,9 @@ git -C "$TREE" -c user.name=t -c user.email=t@t commit -qam recounted
 
 sed -i 's/^- \*\*Status:\*\* Implemented.*/- **Status:** Partial (reopened)/' "$JOBS/archive/140-01-done.md"
 run --check
-expect_true "check refuses an open job left in the archive" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "open again: docs/roadmap/jobs/archive/140-01-done.md (Partial)"'
+expect_true "check refuses an open job left in the archive" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "open again: $RD_T_JOBS/archive/140-01-done.md (Partial)"'
 
-git -C "$TREE" checkout -q -- docs/roadmap/jobs
+git -C "$TREE" checkout -q -- "$RD_T_JOBS"
 
 # The status words (RD-120-14, a Rust test until RD-191-09): five words, each standing alone.
 printf -- '- **Status:** Done (2026-10-04)\n' > "$JOBS/140-03-done-word.md"
@@ -170,7 +170,7 @@ printf -- '- **Status:** Openish\n' > "$JOBS/140-04-openish.md"
 printf '# RD-140-05\n\n- **Milestone:** 1.4\n' > "$JOBS/140-05-no-line.md"
 printf -- '- **Status:** Erledigt\n' > "$JOBS/archive/140-06-archived.md"
 run --check
-expect_true "check refuses \`Done\`" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "status: docs/roadmap/jobs/140-03-done-word.md: status word \`Done\`"'
+expect_true "check refuses \`Done\`" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "status: $RD_T_JOBS/140-03-done-word.md: status word \`Done\`"'
 expect_true "a word that merely starts with an allowed one is refused" 'has "$SCRATCH/out" "140-04-openish.md: status word \`Openish\`"'
 expect_true "a job file without a status line is refused" 'has "$SCRATCH/out" "140-05-no-line.md: no \`- **Status:**\` line"'
 expect_true "the archive is read too" 'has "$SCRATCH/out" "archive/140-06-archived.md: status word \`Erledigt\`"'
@@ -189,13 +189,13 @@ expect_true "a working file that grows a status line is checked like any other" 
 
 # A counted status line (RD-1270-17): the numbers come from the file's own checkboxes.
 rm -f "$JOBS/140-07-word.md"
-git -C "$TREE" checkout -q -- docs/roadmap/jobs
+git -C "$TREE" checkout -q -- "$RD_T_JOBS"
 printf -- '- **Status:** Open (gezählt: 1 offen, 0 abgehakt)\n\n- [ ] a\n  - [x] b\n- [X] c\n- [ ] d\n* [ ] e\n' \
     > "$JOBS/140-08-live.md"
 printf -- '- **Status:** Open (Stand: 3 offen)\n\n- [ ] a\n' > "$JOBS/140-09-plain.md"
 git -C "$TREE" add -A && git -C "$TREE" -c user.name=t -c user.email=t@t commit -qm counted
 run --check
-expect_true "check refuses a counted status line its checkboxes do not bear out" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "miscounted: docs/roadmap/jobs/140-08-live.md status says \`gezählt: 1 offen, 0 abgehakt\`, its checkboxes \`gezählt: 3 offen, 2 abgehakt\`"'
+expect_true "check refuses a counted status line its checkboxes do not bear out" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "miscounted: $RD_T_JOBS/140-08-live.md status says \`gezählt: 1 offen, 0 abgehakt\`, its checkboxes \`gezählt: 3 offen, 2 abgehakt\`"'
 expect_true "a status line without the counted form is left alone" '! has "$SCRATCH/out" 140-09-plain.md'
 run
 expect_true "a run writes the count" '[[ $status -eq 0 ]] && has "$JOBS/140-08-live.md" "- **Status:** Open (gezählt: 3 offen, 2 abgehakt)" && has "$JOBS/140-09-plain.md" "(Stand: 3 offen)"'
@@ -292,14 +292,14 @@ cat > "$ARC/140-15-dangling.md" <<'EOF'
   → offen in RD-999-99
 EOF
 run --check
-expect_true "check refuses an unreferenced box and names it file:line: text" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "unreferenced: docs/roadmap/jobs/archive/140-13-unreferenced.md:5: Still open"'
+expect_true "check refuses an unreferenced box and names it file:line: text" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "unreferenced: $RD_T_JOBS/archive/140-13-unreferenced.md:5: Still open"'
 expect_true "a box partly struck is not struck" 'has "$SCRATCH/out" "140-13-unreferenced.md:9: Struck only ~~in part~~"'
 expect_true "a mark belongs to the box above it, a fenced box is no box" '! has "$SCRATCH/out" "140-13-unreferenced.md:7:" && ! has "$SCRATCH/out" "140-13-unreferenced.md:11:"'
 expect_true "a marked box passes, also with the mark on a continuation line" '! has "$SCRATCH/out" "140-11-referenced.md"'
 expect_true "a struck box passes, and prose quoting the mark's form is no reference" '! has "$SCRATCH/out" "140-12-struck.md"'
 expect_true "a Blocked/No-Go file is exempt" '! has "$SCRATCH/out" "140-14-blocked.md"'
-expect_true "a working file without a status is checked" 'has "$SCRATCH/out" "unreferenced: docs/roadmap/jobs/archive/150-00-release-koordination.md:3: A box of a working file"'
-expect_true "a mark that names no job file is refused" 'has "$SCRATCH/out" "dangling: docs/roadmap/jobs/archive/140-15-dangling.md:6: \`→ offen in RD-999-99\` names no job file"'
+expect_true "a working file without a status is checked" 'has "$SCRATCH/out" "unreferenced: $RD_T_JOBS/archive/150-00-release-koordination.md:3: A box of a working file"'
+expect_true "a mark that names no job file is refused" 'has "$SCRATCH/out" "dangling: $RD_T_JOBS/archive/140-15-dangling.md:6: \`→ offen in RD-999-99\` names no job file"'
 expect_true "the run counts them" 'has "$SCRATCH/out" "4 archive reference problem(s)"'
 rm "$ARC/140-13-unreferenced.md" "$ARC/150-00-release-koordination.md" "$ARC/140-15-dangling.md"
 run --check

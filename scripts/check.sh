@@ -347,12 +347,12 @@ if [[ "$run_rust" -eq 1 ]]; then
             step "clippy on the touched crates (${names[*]})"
             attempt env CARGO_BUILD_JOBS="$JOBS" cargo clippy "${args[@]}" --all-targets -j "$JOBS" -- -D warnings
         fi
-        if printf '%s\n' "${clippy_auto[@]}" | grep -qx rd-api; then
+        if grep -qx rd-api <<< "$(printf '%s\n' "${clippy_auto[@]}")"; then
             args=(-p rd-api --lib)
             if [[ ${#rd_api_selected[@]} -lt ${#rd_api_all[@]} ]]; then
                 for binary in "${rd_api_binaries[@]+"${rd_api_binaries[@]}"}"; do args+=(--test "$binary"); done
             else
-                skip "clippy on rd-api's integration binaries" "every one is selected, and linting all at once is what AGENTS.md forbids"
+                skip "clippy on rd-api's integration binaries" "every one is selected, and linting all at once overloads the machine"
             fi
             step "clippy on rd-api (library$([[ ${#args[@]} -gt 3 ]] && echo ' and the selected binaries'))"
             attempt env CARGO_BUILD_JOBS="$JOBS" cargo clippy "${args[@]}" -j "$JOBS" -- -D warnings

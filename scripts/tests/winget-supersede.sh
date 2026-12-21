@@ -36,7 +36,7 @@ export PATH="$SCRATCH/bin:$PATH"
 
 title() { printf 'New version: degoya.rDownloader version %s' "$1"; }
 reset() {
-    rm -f "$FAKE"/*
+    rm -f "${FAKE:?}"/*
     echo degoya > "$FAKE/login"
     {
         printf '451400\tdegoya\t%s\n' "$(title 1.28.0)"

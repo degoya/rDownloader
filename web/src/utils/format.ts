@@ -125,6 +125,22 @@ export function formatBytes(value: string | bigint | null | undefined): string {
 }
 
 /**
+ * Remaining traffic from here on is no balance but a hoster's way of saying "no cap": one
+ * reports 4194077115416576 bytes for an account without a limit. Shown as unlimited rather
+ * than as a figure of petabytes (owner, 2026-12-20).
+ */
+const UNLIMITED_TRAFFIC = 10n ** 15n
+
+/** An account's remaining traffic, as the account check shows it. */
+export function formatTrafficLeft(value: string | bigint): string {
+  const bytes = toBytes(value)
+  if (bytes !== null && bytes >= UNLIMITED_TRAFFIC) {
+    return i18n.global.t('network.messages.traffic_unlimited')
+  }
+  return i18n.global.t('network.messages.traffic_left', { amount: formatBytes(value) })
+}
+
+/**
  * Renders "done / total" compactly: the unit is printed once when both values share it.
  *
  * Checkpointed `committed_bytes` can overshoot `total_bytes`, so the done value is clamped

@@ -2,8 +2,8 @@
 //!
 //! Three calls carry both plugins: `a=g` for a shared file, the same with `n=` for a file
 //! inside a shared folder, and `a=f` for the folder's node list. Measured on 2026-09-21 and
-//! again on 2026-09-22 -- see `docs/roadmap/jobs/103-02-mega.md`, section "Messung und
-//! Entwurf".
+//! again on 2026-09-22 (RD-103-02, the measurement and the draft that
+//! followed it).
 //!
 //! Two properties of the endpoint a parser has to know, both measured rather than read:
 //! **every answer is `200`**, with the failure as a negative number in the body, and that

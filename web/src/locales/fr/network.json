@@ -79,7 +79,9 @@
     "updated": "Compte fournisseur mis à jour.",
     "premium_active": "Premium actif",
     "premium_inactive": "statut premium non confirmé",
-    "traffic_left": "{amount} disponibles"
+    "traffic_left": "{amount} disponibles",
+    "traffic_used": "{amount} utilisés",
+    "traffic_unlimited": "Trafic illimité"
   },
   "delete": {
     "title": "Supprimer le compte fournisseur",

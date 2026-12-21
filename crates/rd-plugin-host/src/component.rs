@@ -99,6 +99,7 @@ impl ComponentResolver {
             provider_slug,
             domains: match_domains,
             max_concurrent_downloads: manifest.max_concurrent_downloads,
+            max_chunks_per_file: manifest.max_chunks_per_file,
             requires_account: manifest.requires_account,
         };
         Ok(Self {
@@ -238,6 +239,11 @@ impl ComponentResolver {
             label: crate::account_label::from_wit_label(result.label)?,
             traffic_left: result
                 .traffic_left
+                .map(ByteCount::new)
+                .transpose()
+                .map_err(permanent)?,
+            traffic_used: result
+                .traffic_used
                 .map(ByteCount::new)
                 .transpose()
                 .map_err(permanent)?,

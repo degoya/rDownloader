@@ -29,19 +29,23 @@ async fn drained() -> BandwidthLimiter {
     limiter
 }
 
-/// `count` tasks drawing small pieces back to back until `stop`, as HTTP downloads do.
+/// `count` tasks drawing small pieces back to back until `stop`, as HTTP downloads do; `drawn`
+/// counts the bytes they were served.
 fn small_drawers(
     limiter: &BandwidthLimiter,
     count: usize,
     stop: &Arc<AtomicBool>,
+    drawn: &Arc<AtomicU64>,
 ) -> Vec<tokio::task::JoinHandle<()>> {
     (0..count)
         .map(|_| {
             let limiter = limiter.clone();
             let stop = Arc::clone(stop);
+            let drawn = Arc::clone(drawn);
             tokio::spawn(async move {
                 while !stop.load(Ordering::Relaxed) {
                     limiter.acquire(SMALL).await.expect("a small piece");
+                    drawn.fetch_add(SMALL as u64, Ordering::Relaxed);
                 }
             })
         })
@@ -51,12 +55,20 @@ fn small_drawers(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_large_request_is_served_beside_small_ones_that_draw_without_pause() {
     let limiter = drained().await;
+    let emptied = Instant::now();
     let stop = Arc::new(AtomicBool::new(false));
-    let drawers = small_drawers(&limiter, 4, &stop);
+    let drawn = Arc::new(AtomicU64::new(0));
+    let drawers = small_drawers(&limiter, 4, &stop, &drawn);
     // Let the small ones settle into drawing the bucket empty first.
     tokio::time::sleep(Duration::from_millis(200)).await;
 
     let started = Instant::now();
+    // What the bucket can hold now, at most: what flowed in since it was emptied, less what the
+    // small ones were served. On a busy machine they may not have run at all in those 200 ms
+    // and the bucket refilled (RD-1600-03); the article's lower bound below counts only the
+    // bytes it cannot have found there.
+    let refilled = (RATE as f64 * started.duration_since(emptied).as_secs_f64()).min(RATE as f64);
+    let held = (refilled - drawn.load(Ordering::Relaxed) as f64).max(0.0);
     // At its turn among the four it gets about half the rate: 0.7 s. The old batch never came.
     tokio::time::timeout(Duration::from_secs(5), limiter.acquire(ARTICLE))
         .await
@@ -68,9 +80,12 @@ async fn a_large_request_is_served_beside_small_ones_that_draw_without_pause() {
     for drawer in drawers {
         drawer.await.expect("drawer");
     }
+    // The rest has to flow in at the rate: 0.34 s from a bucket the small ones keep empty. A
+    // fifth below it for the limiter's rounding of its cells.
+    let earliest = (ARTICLE as f64 - held).max(0.0) / RATE as f64 * 0.8;
     assert!(
-        waited >= Duration::from_millis(250),
-        "an empty bucket cannot serve {ARTICLE} bytes in {waited:?}"
+        waited.as_secs_f64() >= earliest,
+        "{ARTICLE} bytes in {waited:?} from a bucket holding at most {held:.0}: faster than {RATE} B/s"
     );
 }
 

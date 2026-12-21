@@ -99,7 +99,7 @@ expect "the rpm config asks for glibc's floor" "      - glibc >= 2.39" \
     "$(grep -F 'glibc >= 2.39' "$SCRATCH/out/nfpm-rpm-aarch64.yaml")"
 
 mkdir -p "$SCRATCH/nested"
-cp -r "$stage" "$SCRATCH/nested/linux"
+cp -R "$stage" "$SCRATCH/nested/linux"
 tar --directory "$SCRATCH/nested" --create --gzip --file "$SCRATCH/nested/rdownloader-linux-x86_64.tar.gz" linux
 run_status "$SCRIPT" --render-only "$SCRATCH/nested/rdownloader-linux-x86_64.tar.gz" "$SCRATCH/out2"
 expect_status "a tarball in the layout package-linux.sh wrote until 1.8" 1

@@ -92,14 +92,27 @@ impl SchedulerHandle {
                     let Some(left) = status.traffic_left.map(rd_core::ByteCount::get) else {
                         return;
                     };
-                    tracing::info!(
-                        code = ACCOUNT_TRAFFIC_CODE,
-                        account_id = %account,
-                        package_id = %package,
-                        stage,
-                        bytes = left,
-                        "account traffic left"
-                    );
+                    // What is used beside what is left, where the provider reports it
+                    // (RD-1600-05): two `bytes` alone hide traffic that grows back.
+                    match status.traffic_used.map(rd_core::ByteCount::get) {
+                        Some(used) => tracing::info!(
+                            code = ACCOUNT_TRAFFIC_CODE,
+                            account_id = %account,
+                            package_id = %package,
+                            stage,
+                            bytes = left,
+                            used_bytes = used,
+                            "account traffic left"
+                        ),
+                        None => tracing::info!(
+                            code = ACCOUNT_TRAFFIC_CODE,
+                            account_id = %account,
+                            package_id = %package,
+                            stage,
+                            bytes = left,
+                            "account traffic left"
+                        ),
+                    }
                 }
                 Err(failure) => {
                     tracing::debug!(account_id = %account, package_id = %package, stage, error = %failure, "the account's traffic was not read");

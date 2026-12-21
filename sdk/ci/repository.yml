@@ -34,7 +34,7 @@ env:
   # The rDownloader release whose `rd-pack plugin index build` runs here: the release this SDK
   # was published with (`scripts/set-version.sh` writes it); `rd-pack` is a release file from
   # 1.56.0 on.
-  RDOWNLOADER_VERSION: 1.59.1
+  RDOWNLOADER_VERSION: 1.60.0
   # The key id your index names. Choose it once: people approve your key under this id, and a
   # different id or key later means they remove and add the repository again.
   KEY_ID: example-repository-v1
@@ -133,7 +133,7 @@ jobs:
             --valid-days "${VALID_DAYS}" \
             "${extra[@]}"
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
 

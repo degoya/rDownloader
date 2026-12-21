@@ -4,7 +4,7 @@
 //! and compares it on every start. One changed byte -- a comment is enough -- and every
 //! installation that applied the file refuses to start with "migration N was previously applied
 //! but has been modified". That happened to the owner's instance on 2026-09-23 over one comment
-//! line in `0065_remote_jobs.sql`. The rule had been prose in `AGENTS.md`; this file is the rule.
+//! line in `0065_remote_jobs.sql`. The rule had been prose only; this file is the rule.
 //!
 //! `crates/rd-db/migrations.sha384` pins every migration's checksum, one line per number, in
 //! plain `sha384sum` format. It is written only by `scripts/migration-pin.sh`, which appends and

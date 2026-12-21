@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.59.1"
+    "version": "1.60.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -37648,6 +37648,17 @@
               }
             ]
           },
+          "traffic_used": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ByteCount",
+                "description": "Traffic used, where the provider reports it beside the rest (RD-1600-05)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "valid": {
             "type": "boolean"
           }
@@ -40534,7 +40545,15 @@
             "type": "string"
           },
           "priority": {
-            "$ref": "#/components/schemas/DownloadPriority"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "`null`: the category's default (RD-1600-08)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source_categories": {
             "type": "array",
@@ -41067,7 +41086,15 @@
             "type": "string"
           },
           "priority": {
-            "$ref": "#/components/schemas/DownloadPriority"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "`null`: the category's default (RD-1600-08). A bundle from before names a value, which\nstays chosen, as the migration keeps it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "schedule": {
             "type": [
@@ -62591,7 +62618,15 @@
             "description": "Whether the first poll has happened. Until it has, the backlog policy applies."
           },
           "priority": {
-            "$ref": "#/components/schemas/DownloadPriority"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "The priority of the packages it files. It counts as chosen (RD-1600-02): a package\nkeeps it rather than its category's default, also when its category changes. Unset\n(`null`): the packages take their category's default, like a pasted link's (RD-1600-08)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "schedule": {
             "type": [
@@ -63143,7 +63178,15 @@
             "type": "string"
           },
           "priority": {
-            "$ref": "#/components/schemas/DownloadPriority"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DownloadPriority",
+                "description": "The priority of the packages the subscription files, kept as chosen when their category\nchanges (RD-1600-02). Left out or `null`: they take their category's default\n(RD-1600-08)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "schedule": {
             "type": [

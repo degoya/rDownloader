@@ -116,6 +116,7 @@ pub(crate) async fn check_account<H: PluginHost>(
                 .session_active()
                 .premium_unchecked()
                 .into(),
+            traffic_used: None,
             traffic_left: None,
         });
     }
@@ -141,6 +142,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         valid: true,
         premium,
         label: label.into(),
+        traffic_used: xfs_common::api::traffic_used_bytes(info.traffic_used),
         traffic_left: xfs_common::api::traffic_left_bytes(info.traffic_left),
     })
 }

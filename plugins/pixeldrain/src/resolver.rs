@@ -84,6 +84,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         valid: true,
         premium: api::user_is_premium(&user),
         label: Vec::new(),
+        traffic_used: None,
         traffic_left: None,
     })
 }

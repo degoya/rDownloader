@@ -19,7 +19,7 @@ fn install_refused(root: &Path, version: &str) {
     std::fs::create_dir_all(&directory).expect("version dir");
     let manifest = String::from_utf8(manifest(version))
         .expect("utf-8")
-        .replace(r#"api_version = "0.11.0""#, r#"api_version = "0.10.0""#);
+        .replace(r#"api_version = "0.12.0""#, r#"api_version = "0.11.0""#);
     std::fs::write(directory.join("manifest.toml"), manifest).expect("manifest");
     std::fs::write(directory.join(crate::COMPONENT_MEMBER), EMPTY_COMPONENT).expect("component");
 }

@@ -18,7 +18,7 @@ fn subscription() -> NewSubscription {
         enabled: true,
         mode: rd_core::SubscriptionMode::AutoQueue,
         category_id: None,
-        priority: rd_core::DownloadPriority::default(),
+        priority: None,
         interval_seconds: 3_600,
         filters: rd_core::SubscriptionFilters {
             title_excludes: vec!["sample".to_owned()],

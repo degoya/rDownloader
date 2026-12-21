@@ -22,11 +22,17 @@ pub struct SubscriptionIntake<'a> {
 /// not have. Both ways an item can be accepted come through here — the automatic poll, and a
 /// person queueing a reviewed item — because an item that only changed state in the database
 /// never reaches the LinkGrabber at all.
+///
+/// `priority` is the subscription's own. Set, it counts as chosen (owner, 2026-12-18;
+/// RD-1600-02): the packages keep it, and a category change leaves it as it is, the same as a
+/// priority a person picked (RD-1590-06). `None`: they take their category's default, as a
+/// pasted link's do (owner, 2026-12-20; RD-1600-08).
 pub async fn hand_urls_to_intake(
     intake: &SubscriptionIntake<'_>,
     subscription_name: &str,
     links: Vec<crate::collector_intake::DeclaredLink>,
     category_id: Option<rd_core::CategoryId>,
+    priority: Option<rd_core::DownloadPriority>,
 ) -> Result<(), ApiError> {
     let media = intake.media_settings.read().await.clone();
     let gallery = intake.gallery_settings.read().await.clone();
@@ -39,6 +45,7 @@ pub async fn hand_urls_to_intake(
             source: rd_core::IngressSource::Subscription,
             source_label: Some(subscription_name.to_owned()),
             category_id,
+            priority,
             reach: None,
         },
         links,

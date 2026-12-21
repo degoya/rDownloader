@@ -36,7 +36,7 @@ reason = "TOTP enrolment takes the password again (step-up), so a token alone ca
 
 # Site rules without signature (RD-1230-03, 1.23.0, owner 2026-10-09): the signed rule file, its
 # signer and pack sequence are gone, and rules are exchanged as a versioned export file that
-# carries each rule's switch. No installed base, so no transition (AGENTS.md).
+# carries each rule's switch. No installed base, so no transition.
 [[break]]
 release = "1.23.0"
 finding = "rest:response-property-removed:schemas.ImportSiteRulesResponse.signed"
@@ -63,7 +63,7 @@ finding = "rest:request-property-required:schemas.SiteRuleImportRequest.document
 reason = "An import names the exchange file and, after the preview, the rules it may replace."
 
 # 1.42.0: reissuing the recovery codes is a step-up action like adding or removing a factor
-# (GitHub #33). No installed base, so no transition (AGENTS.md).
+# (GitHub #33). No installed base, so no transition.
 [[break]]
 release = "1.42.0"
 finding = "rest:request-body-required:POST /api/v1/mfa/recovery-codes"
@@ -71,7 +71,7 @@ reason = "Reissuing the recovery codes asks for the password again; the request 
 
 # Dead code (RD-1560-33, 1.56.0): seven reasons a captured request cannot be replayed were never
 # set by the service; they leave the enumeration with their translations. No installed base, so
-# no transition (AGENTS.md).
+# no transition.
 [[break]]
 release = "1.56.0"
 finding = "rest:enum-narrowed:schemas.ReplayBlockReason"
@@ -79,8 +79,26 @@ reason = "method_unsupported, streamed_body, body_missing, origin_not_approved, 
 
 # MCP like the routes (RD-1560-15, 1.56.0): enqueueing a LinkGrabber package that fails answers
 # with that failure's own code, the same on the route and the tool. No installed base, so no
-# transition (AGENTS.md).
+# transition.
 [[break]]
 release = "1.56.0"
 finding = "rest:code-removed:collector.enqueue_failed"
 reason = "A failed enqueue carries the code of what failed (each package's code in errors[]) instead of one generic code."
+
+# A subscription's priority may be unset (RD-1600-08, 1.60.0; owner, 2026-12-20): unset, its
+# packages take their category's default. The subscription, the settings backup and the area
+# backup answer `null` for it.
+[[break]]
+release = "1.60.0"
+finding = "rest:response-nullable:schemas.Subscription.priority"
+reason = "unset means the category default (RD-1600-08)"
+
+[[break]]
+release = "1.60.0"
+finding = "rest:response-nullable:schemas.BundleSubscription.priority"
+reason = "unset means the category default (RD-1600-08)"
+
+[[break]]
+release = "1.60.0"
+finding = "rest:response-nullable:schemas.BundleAreaSubscription.priority"
+reason = "unset means the category default (RD-1600-08)"

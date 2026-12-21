@@ -57,7 +57,9 @@ if [[ "$check" -eq 0 ]]; then
 fi
 
 V='([0-9]+\.[0-9]+\.[0-9]+)'
-DOCS=(AGENTS.md docs/development.md docs/architecture.md docs/reproducible-builds.md sdk/README.md)
+# The working card CLAUDE.md includes (`@<card>`) names the tools first; neither is in the public tree.
+card="$(sed -n 's/^@//p' "$tree/CLAUDE.md" 2> /dev/null | sed -n 1p || true)"
+DOCS=(${card:+"$card"} docs/development.md docs/architecture.md docs/reproducible-builds.md sdk/README.md)
 copies=0
 wrong=0
 

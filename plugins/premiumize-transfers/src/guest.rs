@@ -15,7 +15,7 @@
 //! ever. So every file a finished transfer produced is handed over, as one package rooted at
 //! the transfer's name, and the person takes what they want there -- the LinkGrabber is this
 //! application's selection surface, and `awaiting-choice` exists for providers that have to
-//! be told *before* they fetch. `docs/roadmap/jobs/120-23-*.md` records the contract change
+//! be told *before* they fetch. RD-120-23 names the contract change
 //! this would need instead.
 
 use plugin_guest_remote_job::{

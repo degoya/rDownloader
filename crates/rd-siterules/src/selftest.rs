@@ -13,7 +13,7 @@
 //!
 //! **No network of its own.** This module runs on the same four ports the executor takes, so
 //! its tests drive it through recorded answers rather than a live site, and the crate stays
-//! the leaf `AGENTS.md` describes.
+//! a leaf of the dependency graph.
 
 use url::Url;
 

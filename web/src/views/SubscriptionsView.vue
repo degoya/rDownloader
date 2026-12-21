@@ -125,7 +125,7 @@ async function duplicate(subscription: Subscription): Promise<void> {
     category_id: subscription.category_id ?? null,
     // The response marks these optional; the request does not. Defaulted to what the form
     // itself would send for a subscription that never set them.
-    priority: subscription.priority ?? 'normal',
+    priority: subscription.priority ?? null,
     interval_seconds: subscription.interval_seconds,
     filters: subscription.filters ?? {
       title_contains: [],

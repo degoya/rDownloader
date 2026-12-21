@@ -1,6 +1,6 @@
 //! Reading MediaFire addresses and building the ones the plugins hand out.
 //!
-//! The forms are the ones measured live on 2026-09-21 (`docs/roadmap/jobs/103-06-mediafire.md`,
+//! The forms are the ones measured live on 2026-09-21 (RD-103-06,
 //! section 5) plus the older forms links still carry:
 //! `/file/<key>[/<name>[/file]]`, `/file_premium/<key>`, `/download/<key>`, `/view/<key>`,
 //! `/listen/<key>`, `/watch/<key>`, `/download.php?<key>` (a file), `/?<key>`, `/?<key>,<key>`,

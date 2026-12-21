@@ -15,8 +15,11 @@ pub struct SubscriptionRequest {
     pub mode: SubscriptionMode,
     #[serde(default)]
     pub category_id: Option<rd_core::CategoryId>,
+    /// The priority of the packages the subscription files, kept as chosen when their category
+    /// changes (RD-1600-02). Left out or `null`: they take their category's default
+    /// (RD-1600-08).
     #[serde(default)]
-    pub priority: DownloadPriority,
+    pub priority: Option<DownloadPriority>,
     #[serde(default = "default_interval")]
     pub interval_seconds: u32,
     #[serde(default)]

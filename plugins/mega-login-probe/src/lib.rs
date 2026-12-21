@@ -8,7 +8,7 @@
 //!
 //! ## Why it exists
 //!
-//! `docs/roadmap/jobs/120-11-mega.md`, section 7, arrived at "roughly 200 Wasm instructions
+//! RD-120-11, section 7, arrived at "roughly 200 Wasm instructions
 //! per AES block" and said plainly that the number was arithmetic rather than a measurement.
 //! That estimate is what moved this job out of 1.1. The account sign-in is the part it was
 //! never taken for at all: MEGA's `us0`/`us` pair is not an AES loop over a file but four

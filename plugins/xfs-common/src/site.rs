@@ -30,6 +30,10 @@ pub struct AccountResult {
     pub email: String,
     pub premium_expire: String,
     pub traffic_left: Option<FlexibleU64>,
+    /// Traffic used, where the installation reports it (RD-1600-05); megabytes like
+    /// `traffic_left`.
+    #[serde(default)]
+    pub traffic_used: Option<FlexibleU64>,
 }
 
 /// One entry of what `file/info` answers.

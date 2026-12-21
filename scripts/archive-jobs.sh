@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 #
-# Moves finished roadmap job files into docs/roadmap/jobs/archive/ (RD-140-19), so the index and
+# Moves finished roadmap job files into the jobs archive, archive/ (RD-140-19), so the index and
 # the directory show only what is still open.
 #
 # Due is a job file whose status begins with `Implemented` or `Blocked/No-Go`, and a working file
 # (`<NNN>-00-*.md`, no status line) whose release is tagged or is the one named by --release.
 # Each is moved with `git mv`, its name unchanged; every relative Markdown link and every
-# `roadmap/jobs/<file>` path mention in the repository is rewritten to the new place; its index
+# job-file path mention in the repository is rewritten to the new place; its index
 # row moves to archive/README.md under the same milestone, and the Job Inventory is recounted.
 # plugins/, crates/rd-db/migrations/ and docs/ideas_and_infos.md are never touched. The logic
 # and the full rules are in scripts/lib/archive-jobs.py.
 #
 # Idempotent: with nothing due it writes nothing and exits 0. It refuses (exit 2) to run over
-# uncommitted changes under docs/roadmap/jobs/, so it never mixes into someone's work. It stages
+# uncommitted changes in the jobs directory, so it never mixes into someone's work. It stages
 # the moves only; the rewritten files are left for the commit that takes them. With nothing due
 # it still recounts a Job Inventory that disagrees with the catalogs (RD-140-24) and writes the
 # index's status words from the job files (RD-1480-24); --check names those without failing.

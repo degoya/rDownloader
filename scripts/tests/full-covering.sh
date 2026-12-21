@@ -29,7 +29,7 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 # reads among them, and a few the tree may lack: per half, the paths the predicate reads are the
 # ones the pipeline prints.
 paths="$({ git -C "$ROOT" ls-files
-    printf '%s\n' crates/rd-core/recovery-matrix.md crates/rd-api/mcp-coverage.md docs/roadmap/jobs/x.md \
+    printf '%s\n' crates/rd-core/recovery-matrix.md crates/rd-api/mcp-coverage.md $RD_T_JOBS/x.md \
         plugins/p/CHANGES.md private/site-rules/x.toml .github/readme/x.png dist/plugins/x.rdplug \
         "${RD_GENERATED_FILES[@]}"; } | sort -u)"
 rd_read_patterns_load

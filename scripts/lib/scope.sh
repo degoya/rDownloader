@@ -8,7 +8,7 @@
 # its answer to stdout. `bash -c 'source scripts/lib/scope.sh; rd_scope_crates <<< crates/rd-files/src/lib.rs'`
 # is a complete test case.
 #
-# The honest limit, stated once here and again in AGENTS.md: the reverse-dependency step is ONE
+# The honest limit, stated once here and again in the contributor notes: the reverse-dependency step is ONE
 # level, not a transitive hull. A crate three edges downstream of the change is not tested by a
 # scoped run. That is what `--full` is for, and that is why the merge and the release chain run
 # it rather than trusting a scoped green.

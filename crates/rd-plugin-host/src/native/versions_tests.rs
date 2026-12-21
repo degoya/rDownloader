@@ -29,6 +29,7 @@ impl Versioned {
                 provider_slug: "versioned".to_owned(),
                 domains: hosts.iter().map(|host| (*host).to_owned()).collect(),
                 max_concurrent_downloads: 1,
+                max_chunks_per_file: None,
                 requires_account: false,
             },
             hosts,

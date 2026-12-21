@@ -11,6 +11,8 @@ pub struct AccountTestResponse {
     /// joined with a separator of its own. Empty when the check has nothing to add to the flags.
     pub label: Vec<AccountLabelPart>,
     pub traffic_left: Option<rd_core::ByteCount>,
+    /// Traffic used, where the provider reports it beside the rest (RD-1600-05).
+    pub traffic_used: Option<rd_core::ByteCount>,
 }
 
 /// One translatable part of an account label, in the shape of every coded server message:

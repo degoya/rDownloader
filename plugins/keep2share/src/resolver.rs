@@ -83,6 +83,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         label: Label::new()
             .premium_until(api::premium_until(premium, info.account_expires.as_ref()).as_deref())
             .into(),
+        traffic_used: None,
         traffic_left: api::traffic_left(info.available_traffic.as_ref()),
     })
 }

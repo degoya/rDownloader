@@ -1,4 +1,4 @@
-package rdownloader:plugin@0.11.0;
+package rdownloader:plugin@0.12.0;
 
 interface types {
   variant failure-kind {
@@ -81,6 +81,10 @@ interface types {
     /// Remaining traffic **in bytes**. A provider whose API reports another unit has to
     /// convert; the host stores this verbatim and the interface formats it as bytes.
     traffic-left: option<u64>,
+    /// Traffic used **in bytes**, where the provider reports it beside the rest (RD-1600-05).
+    /// The difference of two `traffic-left` hides traffic that grows back in a rolling window;
+    /// this does not. `none` when the provider does not say.
+    traffic-used: option<u64>,
   }
 
   enum link-status {

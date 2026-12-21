@@ -5,7 +5,7 @@ jobs - states in its status line how many are left. Written by hand, that figure
 within days (RD-1120-24 said 81 open points while the file held 131 open boxes). A status line
 that carries `gezählt: <n> offen, <m> abgehakt` therefore has the two numbers counted from the
 file's own checkboxes (`- [ ]` and `- [x]`, at any indentation): a run of archive-jobs.sh writes
-them, --check names a line whose numbers the file does not bear out. Only docs/roadmap/jobs/
+them, --check names a line whose numbers the file does not bear out. Only the jobs directory
 itself is read; a file in archive/ is finished and keeps its last count.
 """
 
@@ -36,7 +36,7 @@ def counted_status(text):
 
 
 def stale_counts(repo, write):
-    """[(path, written, counted)] for every counted status line in docs/roadmap/jobs/ that
+    """[(path, written, counted)] for every counted status line in the jobs directory that
     disagrees with its file's checkboxes; with `write` each is corrected in place."""
     stale = []
     directory = os.path.join(repo, JOBS)

@@ -273,8 +273,11 @@ pub struct Subscription {
     pub mode: SubscriptionMode,
     /// Destination category of accepted items; `None` = the default category.
     pub category_id: Option<CategoryId>,
+    /// The priority of the packages it files. It counts as chosen (RD-1600-02): a package
+    /// keeps it rather than its category's default, also when its category changes. Unset
+    /// (`null`): the packages take their category's default, like a pasted link's (RD-1600-08).
     #[serde(default)]
-    pub priority: DownloadPriority,
+    pub priority: Option<DownloadPriority>,
     /// Seconds between polls, clamped to [`MIN_POLL_INTERVAL_SECONDS`]..=
     /// [`MAX_POLL_INTERVAL_SECONDS`].
     pub interval_seconds: u32,

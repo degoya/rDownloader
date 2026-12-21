@@ -13,7 +13,7 @@ fn subscription(interval: u32) -> Subscription {
         enabled: true,
         mode: SubscriptionMode::Review,
         category_id: None,
-        priority: crate::DownloadPriority::default(),
+        priority: None,
         interval_seconds: interval,
         filters: super::SubscriptionFilters::default(),
         backlog: super::BacklogPolicy::default(),

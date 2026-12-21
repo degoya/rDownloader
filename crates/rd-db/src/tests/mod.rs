@@ -37,6 +37,7 @@ mod priority_chosen;
 mod recovery_volumes;
 mod remote_jobs;
 mod subscription_pages;
+mod subscription_priority;
 mod subscriptions;
 mod token_expiry;
 mod torrent_state;

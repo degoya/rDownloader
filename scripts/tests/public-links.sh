@@ -23,7 +23,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 cat > "$SCRATCH/exclude.txt" <<'LIST'
 # The shape of scripts/public-exclude.txt: comments, a folder, a file.
 docs/
-AGENTS.md   # a trailing comment
+NOTES.md   # a trailing comment
 LIST
 
 failures=0
@@ -60,14 +60,14 @@ check "html anchor"                      repo README.md 1 '<a href="docs/README.
 check "link from a subfolder"            repo sdk/README.md 1 "Read [this](../docs/plugins.md)."
 check "root-relative link"               repo sdk/README.md 1 "Read [this](/docs/plugins.md)."
 check "reference definition"             repo README.md 1 "[plugins]: docs/plugins.md"
-check "excluded file"                    repo CONTRIBUTING.md 1 "The [card](AGENTS.md)."
+check "excluded file"                    repo CONTRIBUTING.md 1 "The [card](NOTES.md)."
 check "wrapped link text"                repo README.md 1 "The [plugin
 reference](docs/plugins.md) says so."
 check "two links on one line"            repo README.md 2 "[a](docs/a.md) and [b](docs/b.md)"
 check "inside a code fence"              repo README.md 0 "$FENCE
 [a](docs/a.md)
 $FENCE"
-check "a path that only starts alike"    repo README.md 0 "[a](docs-public/a.md) and [b](AGENTS.md.bak)"
+check "a path that only starts alike"    repo README.md 0 "[a](docs-public/a.md) and [b](NOTES.md.bak)"
 check "a public path"                    repo README.md 0 "[s](sdk/README.md) and [c](CHANGELOG.md)"
 check "outside the tree"                 repo README.md 0 "[w](../other/docs/a.md)"
 check "github address in yaml"           repo .github/ISSUE_TEMPLATE/x.yml 1 "see [p]($REPO/blob/main/docs/plugins.md) now"

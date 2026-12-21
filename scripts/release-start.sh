@@ -16,7 +16,7 @@
 # chain of 2026-09-28 ran --full again for commits that changed only the changelog and job files.
 #
 # Nothing here takes the build lock itself: check.sh and release-pipeline.sh each take it, and a
-# wrapper around them in `flock` would deadlock (AGENTS.md).
+# wrapper around them in `flock` would deadlock.
 #
 # Before anything detaches it refuses, compiling nothing, a tree the chain would stop on later:
 # baselines behind the version, the release documents (scripts/release-docs.sh --check), a dirty

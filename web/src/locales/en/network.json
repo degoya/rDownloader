@@ -79,7 +79,9 @@
     "updated": "Provider account updated.",
     "premium_active": "Premium active",
     "premium_inactive": "premium status not confirmed",
-    "traffic_left": "{amount} available"
+    "traffic_left": "{amount} available",
+    "traffic_used": "{amount} used",
+    "traffic_unlimited": "Unlimited traffic"
   },
   "delete": {
     "title": "Delete provider account",

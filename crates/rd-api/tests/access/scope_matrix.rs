@@ -11,7 +11,7 @@
 //! the table against the OpenAPI document in both directions.
 //!
 //! One test binary, deliberately. Each `rd-api` integration binary links the whole dependency
-//! graph, and AGENTS.md is explicit about what thirty of them do to this machine.
+//! graph, and thirty of them would overload the build machine.
 
 use crate::common;
 

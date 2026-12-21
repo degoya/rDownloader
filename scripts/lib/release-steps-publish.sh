@@ -19,14 +19,14 @@ step_doc_facts() { scripts/doc-facts.sh; }
 
 # Not a generator — a gate. A changelog entry is judgement, and a pipeline that writes its own
 # release notes is a pipeline that certifies its own work. This only refuses to continue when
-# the documents AGENTS.md names have not been brought up to date by hand.
+# the release documents have not been brought up to date by hand.
 step_docs_gate() {
     local failed=0
 
     # The version's CHANGELOG.md section, its finished RELEASE-NOTES.md section (RD-1150-02: the
     # update dialog, the Updates page and the GitHub release show it, and rd-pack refuses to sign a
     # manifest over a draft) and docs/roadmap.md naming it (a roadmap that still calls the milestone
-    # planned after it shipped is the drift AGENTS.md forbids): the checks release-start.sh made
+    # planned after it shipped is drift the project forbids): the checks release-start.sh made
     # before anything detached, from the same source (RD-1300-04), so a change since is found here.
     scripts/release-docs.sh --check "$VERSION" || failed=1
 
@@ -90,7 +90,7 @@ step_docs_gate() {
     [[ "$failed" -eq 0 ]]
 }
 
-# The job files this release finished move into docs/roadmap/jobs/archive/, with their links and
+# The job files this release finished move into the jobs archive, with their links and
 # index rows (RD-140-19). After docs-gate, so the hand-written status changes are in; before
 # commit-guard, whose `git add -A` takes the moves into the release commit. --release makes the
 # working file of this release count as tagged, because the tag comes later. With nothing due it

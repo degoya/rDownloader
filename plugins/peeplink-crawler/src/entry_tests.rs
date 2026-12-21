@@ -3,7 +3,7 @@
 //! Every fixture here is a real answer of the live service; see
 //! `tests/fixtures/README.md` for how each one was taken and what was removed. The counts
 //! asserted below — 24, 1, 9 and 14 links — are the counts the measurement in
-//! `docs/roadmap/jobs/110-17-die-uebrigen-protektoren.md` reports, so a change in this parser
+//! of RD-110-17 reported, so a change in this parser
 //! that quietly loses a link fails here rather than in a package that is short two files.
 
 use super::{article, asks_for_password, links};

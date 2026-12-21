@@ -19,6 +19,8 @@ struct BundledManifest {
     #[serde(default)]
     match_domains: Vec<String>,
     max_concurrent_downloads: u32,
+    #[serde(default)]
+    max_chunks_per_file: Option<u32>,
     #[serde(default = "requires_account_default")]
     requires_account: bool,
     capabilities: BundledCapabilities,
@@ -80,6 +82,7 @@ pub fn metadata_from_manifest(source: &str) -> ResolverMetadata {
         provider_slug: manifest.provider.slug,
         domains,
         max_concurrent_downloads: manifest.max_concurrent_downloads,
+        max_chunks_per_file: manifest.max_chunks_per_file,
         requires_account: manifest.requires_account,
     }
 }

@@ -285,7 +285,16 @@ also re-signs once a month. Hosting, withdrawing a version and a lost key are in
 manifest names the WIT package version you built against, and a core that does not support it
 refuses your package rather than running it against a contract you did not write for.
 
-The current package is `rdownloader:plugin@0.11.0` (RD-1250-01). It changes the `notifier`
+The current package is `rdownloader:plugin@0.12.0` (RD-1600-05). It changes the `resolver`
+world: `account-status` carries `traffic-used`, the traffic the account has used in bytes, beside
+`traffic-left` -- `none` where the provider does not report it. A resolver sets it in
+`check-account` when its provider says so; the account list shows it beside what is left. Every
+plugin has to be rebuilt, of any world: a plugin built against `0.11.0` does not load any more and
+is refused as `plugin.capability_unknown`. Rebuild it against the new `wit/`, add the field where
+your resolver builds an `account-status`, and raise `api_version` together with your plugin's
+`version`. A template's `min_app_version` is 1.60.0 for `0.12.0`.
+
+`0.11.0` (RD-1250-01) changed the `notifier`
 world: `notification` carries `package-path`, the folder of the finished package as the service
 sees it, set for `package_completed` and `none` for every other event -- its braces made inert
 like the title's, so a folder that held one is not the folder on disk. A destination setting may

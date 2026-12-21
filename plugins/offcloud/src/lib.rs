@@ -18,7 +18,7 @@
 //! /api/login` with an address and a password, is called obsolete by the provider's own
 //! documentation. A sign-in plugin around it would put a password in the vault to obtain a key
 //! the person can paste in one step, which is more credential in more places for nothing.
-//! `docs/roadmap/jobs/120-02-offcloud.md` records the decision and what it leaves open.
+//! RD-120-02 made that decision; a run against a real account is still open.
 
 pub(crate) mod api;
 mod messages;

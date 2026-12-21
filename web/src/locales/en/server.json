@@ -1412,7 +1412,8 @@
     "category_import.default_not_created": "The file's default category is not created, only merged into the default here",
     "category_import.nothing_to_merge": "There is no category of this name here to merge into",
     "category_import.category_unknown": "This category is not in the file",
-    "category_import.refused": "This category cannot be taken over"
+    "category_import.refused": "This category cannot be taken over",
+    "download.account_connections_full": "Every connection of the account is in use; the download starts when one is free."
   },
   "capabilities": {
     "media_download": "media downloads",

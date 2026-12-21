@@ -5,8 +5,8 @@
 # Development happens in the private repository; github.com/degoya/rDownloader carries one fresh
 # commit per release and no history. This script builds that commit: it takes `git archive` of
 # the release tag, drops what scripts/public-exclude.txt names, refuses a link from what is left
-# into what was dropped, scans the rest with gitleaks, lists every remaining reference to the
-# internal planning as a warning, and replaces the tree of a local clone of the public
+# into what was dropped, scans the rest with gitleaks, refuses a line naming the internal
+# planning (RD-1600-07), and replaces the tree of a local clone of the public
 # repository with it — never touching the clone's `.git`. The commit
 # is "Release <version>", authored by the git identity of this repository, and tagged v<version>.
 #
@@ -143,14 +143,7 @@ rd_public_check_links "$STAGE" "$EXCLUDE_LIST"
 # sees in the public repository.
 rd_public_scan "$STAGE"
 
-echo "==> references to the internal planning that remain (a warning, not a refusal)"
-warnings="$(cd "$STAGE" && grep -rnE 'roadmap/jobs|AGENTS\.md' . || true)"
-if [[ -n "$warnings" ]]; then
-    echo "WARNING: $(wc -l <<< "$warnings") line(s) in the export name an internal path:"
-    sed 's/^/    /' <<< "$warnings"
-else
-    echo "    none"
-fi
+rd_public_check_planning "$STAGE"
 
 # --- the clone -------------------------------------------------------------------------------
 

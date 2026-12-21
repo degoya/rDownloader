@@ -64,6 +64,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         label: crate::account::label(account.customer_id, account.limit_used.as_ref()).into(),
         // Premiumize exposes only the consumed fraction of the fair-use limit, never the limit
         // itself, so remaining traffic stays unknown and is reported in the label.
+        traffic_used: None,
         traffic_left: None,
     })
 }

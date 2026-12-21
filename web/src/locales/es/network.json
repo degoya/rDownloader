@@ -79,7 +79,9 @@
     "updated": "Cuenta de proveedor actualizada.",
     "premium_active": "Premium activo",
     "premium_inactive": "estado premium sin confirmar",
-    "traffic_left": "{amount} disponibles"
+    "traffic_left": "{amount} disponibles",
+    "traffic_used": "{amount} usados",
+    "traffic_unlimited": "Tráfico ilimitado"
   },
   "delete": {
     "title": "Eliminar cuenta de proveedor",

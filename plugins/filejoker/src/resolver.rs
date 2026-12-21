@@ -110,6 +110,7 @@ pub(crate) async fn check_account<H: PluginHost>(
             .session_active()
             .premium_unchecked()
             .into(),
+        traffic_used: None,
         traffic_left: None,
     })
 }

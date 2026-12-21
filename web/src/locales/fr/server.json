@@ -1412,7 +1412,8 @@
     "category_import.default_not_created": "La catégorie par défaut du fichier n’est pas créée, seulement fusionnée avec celle d’ici",
     "category_import.nothing_to_merge": "Il n’y a ici aucune catégorie de ce nom avec laquelle fusionner",
     "category_import.category_unknown": "Cette catégorie ne figure pas dans le fichier",
-    "category_import.refused": "Cette catégorie ne peut pas être reprise"
+    "category_import.refused": "Cette catégorie ne peut pas être reprise",
+    "download.account_connections_full": "Toutes les connexions du compte sont utilisées ; le téléchargement démarre dès qu’une se libère."
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Runs the service locally against a scratch database, the way AGENTS.md describes.
+# Runs the service locally against a scratch database.
 #
 # Usage:
 #   scripts/dev.sh                 # serve on 127.0.0.1:8710

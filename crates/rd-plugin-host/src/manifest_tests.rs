@@ -6,7 +6,7 @@ fn extension_toml(plugin_type: &str, extra: &str) -> String {
     format!(
         r#"manifest_version = 3
 plugin_type = "{plugin_type}"
-api_version = "0.11.0"
+api_version = "0.12.0"
 id = "019d0000-0000-7000-8000-00000000abce"
 name = "Fixture Extension"
 version = "0.1.0"
@@ -37,7 +37,7 @@ fn toplevel_toml(plugin_type: &str, extra: &str) -> String {
     format!(
         r#"manifest_version = 3
 plugin_type = "{plugin_type}"
-api_version = "0.11.0"
+api_version = "0.12.0"
 id = "019d0000-0000-7000-8000-00000000abcf"
 name = "Fixture Extension"
 version = "0.1.0"
@@ -222,7 +222,7 @@ fn manifest_toml(extra: &str) -> String {
     format!(
         r#"manifest_version = 3
 plugin_type = "resolver"
-api_version = "0.11.0"
+api_version = "0.12.0"
 id = "019d0000-0000-7000-8000-00000000abcd"
 name = "Fixture"
 version = "1.2.3"
@@ -466,7 +466,7 @@ fn a_manifest_spells_the_oauth_credential_kind_the_way_the_documentation_does() 
 
 #[test]
 fn an_unsupported_api_version_is_refused() {
-    let toml = manifest_toml("").replace(r#"api_version = "0.11.0""#, r#"api_version = "0.5.0""#);
+    let toml = manifest_toml("").replace(r#"api_version = "0.12.0""#, r#"api_version = "0.5.0""#);
     let manifest: PluginManifest = toml::from_str(&toml).expect("parse");
     assert!(validate_manifest(&manifest).is_err());
 }
@@ -477,7 +477,7 @@ fn an_unsupported_api_version_is_refused() {
 /// again for the finished package's folder on a notification.)
 #[test]
 fn a_package_built_for_the_previous_contract_is_refused_by_name() {
-    let toml = manifest_toml("").replace(r#"api_version = "0.11.0""#, r#"api_version = "0.10.0""#);
+    let toml = manifest_toml("").replace(r#"api_version = "0.12.0""#, r#"api_version = "0.11.0""#);
     let manifest: PluginManifest = toml::from_str(&toml).expect("parse");
     let error = validate_manifest(&manifest).expect_err("0.10.0 no longer links");
     let rejection = error

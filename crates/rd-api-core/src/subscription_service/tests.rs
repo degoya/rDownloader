@@ -173,7 +173,7 @@ fn daily_at_six() -> rd_db::NewSubscription {
         enabled: true,
         mode: rd_core::SubscriptionMode::Review,
         category_id: None,
-        priority: rd_core::DownloadPriority::default(),
+        priority: None,
         interval_seconds: 3_600,
         filters: rd_core::SubscriptionFilters::default(),
         // The default, which for a channel would record the first poll as history.

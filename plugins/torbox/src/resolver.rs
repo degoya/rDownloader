@@ -54,6 +54,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         // TorBox counts jobs and speed rather than a byte budget, and it states no remaining
         // figure in bytes anywhere. Inventing one would be a number the interface formats as
         // bytes and nobody can act on.
+        traffic_used: None,
         traffic_left: None,
     })
 }

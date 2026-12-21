@@ -22,6 +22,7 @@ pub(super) struct SubscriptionRow {
     mode: String,
     category_id: Option<String>,
     priority: i64,
+    priority_chosen: i64,
     interval_seconds: i64,
     filters_json: Option<String>,
     backlog_json: Option<String>,
@@ -74,7 +75,9 @@ impl TryFrom<SubscriptionRow> for Subscription {
                 .category_id
                 .map(|value| value.parse().map(CategoryId::from_uuid))
                 .transpose()?,
-            priority: DownloadPriority::from_i32(i32::try_from(row.priority).unwrap_or_default()),
+            priority: (row.priority_chosen != 0).then(|| {
+                DownloadPriority::from_i32(i32::try_from(row.priority).unwrap_or_default())
+            }),
             interval_seconds: u32::try_from(row.interval_seconds).unwrap_or_default(),
             // The one field that must not fall back: an empty filter set means "accept
             // everything", so a blob that fails to parse would silently turn an exclusion

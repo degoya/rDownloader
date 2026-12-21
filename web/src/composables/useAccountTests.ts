@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { api, responseError } from '@/api/client'
 import type { Account, AccountTest } from '@/api/types'
 import { translateAccountLabel } from '@/i18n/server'
-import { formatBytes } from '@/utils/format'
+import { formatBytes, formatTrafficLeft } from '@/utils/format'
 
 /**
  * The account checks of the accounts tab: which one runs, and the last result per account.
@@ -22,13 +22,23 @@ export function useAccountTests(error: Ref<string | null>, message: Ref<string |
     testResults.value = rest
   }
 
-  /** Remaining traffic when the provider reports it, otherwise the translated label parts. */
+  /**
+   * The traffic the provider reports: what is left and, where it says so, what is used
+   * (RD-1600-05). Empty when it reports neither.
+   */
+  function trafficParts(result: AccountTest): string[] {
+    const parts: string[] = []
+    if (result.traffic_left) parts.push(formatTrafficLeft(result.traffic_left))
+    if (result.traffic_used) parts.push(t('network.messages.traffic_used', { amount: formatBytes(result.traffic_used) }))
+    return parts
+  }
+
+  /** The traffic when the provider reports it, otherwise the translated label parts. */
   function testBadge(accountId: string): string {
     const result = testResults.value[accountId]
     if (!result) return ''
-    return result.traffic_left
-      ? t('network.messages.traffic_left', { amount: formatBytes(result.traffic_left) })
-      : translateAccountLabel(result.label)
+    const traffic = trafficParts(result)
+    return traffic.length > 0 ? traffic.join(' · ') : translateAccountLabel(result.label)
   }
 
   /// Checks an account right after it was saved, without making the dialog wait for the answer.
@@ -71,7 +81,7 @@ export function useAccountTests(error: Ref<string | null>, message: Ref<string |
       ...(label ? [label] : []),
       result.premium ? t('network.messages.premium_active') : t('network.messages.premium_inactive')
     ]
-    if (result.traffic_left) parts.push(t('network.messages.traffic_left', { amount: formatBytes(result.traffic_left) }))
+    parts.push(...trafficParts(result))
     return t('common.text.labelled', { label: account.label, value: parts.join(' · ') })
   }
 

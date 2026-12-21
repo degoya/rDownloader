@@ -29,8 +29,7 @@
 //! | Removing reaches Seedr only when asked | `transfer_removed.json` | one `DELETE`, and never a side effect |
 //!
 //! **A run against the real provider is not claimed here.** It needs a premium Seedr account --
-//! the API is a paid feature by Seedr's own documentation -- and
-//! `docs/roadmap/jobs/archive/120-04-seedr-feasibility.md` records that as open.
+//! the API is a paid feature by Seedr's own documentation -- and that run is still open.
 
 use std::{
     collections::VecDeque,

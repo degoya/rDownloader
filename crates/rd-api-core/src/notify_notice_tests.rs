@@ -31,6 +31,7 @@ fn status(valid: bool, label: Vec<LabelPart>) -> AccountStatus {
         premium: valid,
         label,
         traffic_left: None,
+        traffic_used: None,
     }
 }
 

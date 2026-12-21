@@ -70,6 +70,12 @@ pub(super) async fn resolve_source(
         .database
         .transition_download(file.id, DownloadState::Resolving)
         .await?;
+    // The link the last attempt made and could not use, for want of a free connection: taken
+    // up again rather than sending the hoster's form once more (RD-1600-09).
+    if let Some(kept) = scheduler.account_links.take(file.id) {
+        scheduler.account_links.made(file.id, &kept);
+        return Ok(ControlFlow::Continue((Some(kept), None)));
+    }
     let resolver_pin = scheduler.database.resolver_pin(file.id).await?;
     // A span of its own inside the download's trace (RD-110-03), so a slow or failing
     // resolver is visible as a step rather than as a gap. No address goes on it: the span
@@ -87,8 +93,21 @@ pub(super) async fn resolve_source(
         () = cancellation.cancelled() => return stopped(scheduler, file).await,
         result = resolve => result,
     } {
-        Ok(resolved) => resolved,
-        Err(failure) => return recorded(scheduler, file, failure).await,
+        Ok(resolved) => {
+            if let Some(resolved) = &resolved
+                && file.account_id.is_some()
+            {
+                scheduler.account_links.made(file.id, resolved);
+            }
+            resolved
+        }
+        Err(failure) => {
+            crate::resolve_log::resolve_failed(file, &failure);
+            if scheduler.waits_for_connection(file, &failure).await? {
+                return Ok(ControlFlow::Break(()));
+            }
+            return recorded(scheduler, file, failure).await;
+        }
     };
     // A provider that encrypts on the client answers with an address *and* how its bytes
     // become a file (RD-103-02, ADR 0011). Asked only where the resolver chain said nothing,
@@ -202,11 +221,14 @@ pub(super) async fn plan_transfer(
     }
 
     let chunks = if transfer.chunks.is_empty() || !committed {
-        let planned = plan_chunks(
-            total_bytes,
-            probe_result.accepts_ranges,
-            scheduler.chunk_budget(&probe_result.final_url),
-        );
+        let budget = scheduler.chunk_budget(&probe_result.final_url);
+        let budget = scheduler.plugin_chunk_budget(file, budget).await?;
+        // The account's share of its free connections, once its limit is known (RD-1600-09).
+        let budget = match file.account_id {
+            Some(account) => scheduler.account_connections.share(account, budget),
+            None => budget,
+        };
+        let planned = plan_chunks(total_bytes, probe_result.accepts_ranges, budget);
         let persisted = planned.iter().map(to_persisted).collect::<Vec<_>>();
         scheduler
             .database
@@ -231,6 +253,10 @@ pub(super) async fn plan_transfer(
             })
             .collect()
     };
+    if let Some(account) = file.account_id {
+        let open = chunks.iter().filter(|chunk| !chunk.is_complete()).count();
+        scheduler.account_connections.opened(account, file.id, open);
+    }
     Ok(ControlFlow::Continue((total_bytes, chunks)))
 }
 

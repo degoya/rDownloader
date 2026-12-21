@@ -140,6 +140,7 @@ pub fn to_wit_account(account: Account) -> wit::AccountStatus {
             })
             .collect(),
         traffic_left: account.traffic_left,
+        traffic_used: account.traffic_used,
     }
 }
 

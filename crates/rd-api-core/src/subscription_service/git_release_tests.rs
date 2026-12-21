@@ -59,7 +59,7 @@ fn releases(mode: rd_core::SubscriptionMode) -> rd_db::NewSubscription {
         enabled: true,
         mode,
         category_id: None,
-        priority: rd_core::DownloadPriority::default(),
+        priority: None,
         interval_seconds: 3_600,
         filters: rd_core::SubscriptionFilters::default(),
         // Everything published from a day before the clock on is new.

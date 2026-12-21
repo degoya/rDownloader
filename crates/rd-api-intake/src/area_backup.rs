@@ -48,8 +48,9 @@ pub struct BundleAreaSubscription {
     pub mode: rd_core::SubscriptionMode,
     #[serde(default)]
     pub category_name: Option<String>,
+    /// `null`: the category's default (RD-1600-08).
     #[serde(default)]
-    pub priority: rd_core::DownloadPriority,
+    pub priority: Option<rd_core::DownloadPriority>,
     pub interval_seconds: u32,
     #[serde(default)]
     pub filters: rd_core::SubscriptionFilters,

@@ -6,7 +6,7 @@
 //! is a private operation over ciphertext -- nothing derived from the password, and nothing a
 //! host primitive is needed for. It was measured at 189 444 831 fuel with the Chinese
 //! remainder theorem, which is under a tenth of a default budget
-//! (`docs/roadmap/jobs/120-11-mega.md`, Phase 3).
+//! (RD-120-11, Phase 3).
 //!
 //! `privk` is four MPIs in MEGA's own framing: a two-byte big-endian *bit* length, then that
 //! many bits rounded up to whole bytes, four times over, in the order `p`, `q`, `d`, `u`.

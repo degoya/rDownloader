@@ -41,7 +41,7 @@ pub(crate) use validate::validate_manifest;
 pub const MANIFEST_VERSION: u32 = 3;
 
 /// WIT package versions of `rdownloader:plugin` this core can link a plugin against.
-pub const SUPPORTED_API_VERSIONS: &[&str] = &["0.11.0"];
+pub const SUPPORTED_API_VERSIONS: &[&str] = &["0.12.0"];
 
 /// A manifest this core refuses, in the two shapes a user can act on.
 ///
@@ -274,6 +274,11 @@ pub struct PluginManifest {
     /// to state a number would be asking authors to write something that means nothing.
     #[serde(default = "default_concurrency")]
     pub max_concurrent_downloads: u32,
+    /// The most chunks one file of this plugin is fetched with; absent leaves it to the
+    /// settings (RD-1600-09). A hoster that limits an account's connections declares 1, and
+    /// the setting does not apply to its files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chunks_per_file: Option<u32>,
     /// Whether resolving requires a provider account; `false` opts the plugin into
     /// account-less (free) resolve calls. Absent in older manifests, so it defaults to `true`.
     #[serde(default = "default_requires_account")]
@@ -483,3 +488,7 @@ mod tests;
 #[cfg(test)]
 #[path = "manifest_pace_tests.rs"]
 mod manifest_pace_tests;
+
+#[cfg(test)]
+#[path = "manifest_chunks_tests.rs"]
+mod manifest_chunks_tests;

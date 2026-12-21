@@ -30,7 +30,7 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 export PYTHONDONTWRITEBYTECODE=1
 
 TREE="$SCRATCH/repo"
-JOBS="$TREE/docs/roadmap/jobs"
+JOBS="$TREE/$RD_T_JOBS"
 INDEX="$JOBS/README.md"
 archive_jobs() { python3 "$ROOT/scripts/lib/archive-jobs.py" "$TREE" "$@"; }
 commit() { git -C "$TREE" add -A && git -C "$TREE" commit -qm "$1"; }

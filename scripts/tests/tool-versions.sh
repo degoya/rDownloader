@@ -14,13 +14,14 @@ trap 'rm -rf "$SCRATCH"' EXIT
 # shellcheck source=lib/expect.sh
 source "$ROOT/scripts/tests/lib/expect.sh"
 
-# A fresh copy of what the check reads.
+# A fresh copy of what the check reads; the working card is the file CLAUDE.md includes.
+CARD="$(sed -n 's/^@//p' "$ROOT/CLAUDE.md" | sed -n 1p)"
 fresh() {
     rm -rf "$SCRATCH/tree"
     mkdir -p "$SCRATCH/tree"
     (cd "$ROOT" && git ls-files --cached --others --exclude-standard rust-toolchain.toml \
         scripts/lib/tool-versions.sh scripts/lib/plugin-stamp.sh web/package.json .github sdk/ci \
-        docker/Dockerfile AGENTS.md docs/development.md docs/architecture.md \
+        docker/Dockerfile CLAUDE.md "$CARD" docs/development.md docs/architecture.md \
         docs/reproducible-builds.md sdk/README.md) \
         | while IFS= read -r file; do
             [[ -f "$ROOT/$file" ]] || continue
@@ -81,7 +82,7 @@ expect_status "a copy no rule finds any more fails" 1
 expect_output "saying the rule has to follow it" "the copy moved"
 
 fresh
-rm -rf "$SCRATCH/tree/docs" "$SCRATCH/tree/AGENTS.md"
+rm -rf "$SCRATCH/tree/docs" "$SCRATCH/tree/CLAUDE.md" "${SCRATCH:?}/tree/$CARD"
 check
 expect_status "a tree without docs/ (the public export) passes" 0
 

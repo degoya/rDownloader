@@ -1412,7 +1412,8 @@
     "category_import.default_not_created": "La categoría predeterminada del archivo no se crea, solo se fusiona con la predeterminada de aquí",
     "category_import.nothing_to_merge": "Aquí no hay ninguna categoría con este nombre con la que fusionar",
     "category_import.category_unknown": "Esta categoría no está en el archivo",
-    "category_import.refused": "Esta categoría no se puede tomar"
+    "category_import.refused": "Esta categoría no se puede tomar",
+    "download.account_connections_full": "Todas las conexiones de la cuenta están en uso; la descarga empieza en cuanto quede una libre."
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

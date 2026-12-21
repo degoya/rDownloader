@@ -2,7 +2,7 @@
 //! RD-120-38).
 //!
 //! The route is the one measured on 2026-09-22 and recorded in
-//! `docs/roadmap/jobs/120-07-pixeldrain.md`: `GET /api/file/{id}/info` for the metadata,
+//! RD-120-07: `GET /api/file/{id}/info` for the metadata,
 //! `GET /api/file/{id}` for the bytes with byte-range support, and stable machine-readable
 //! refusals whose `value` field is the code this project translates. `robots.txt` on that host
 //! reads `# Go ahead robots, do your worst`, so nothing here works around a stated wish.

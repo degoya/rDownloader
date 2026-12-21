@@ -7,7 +7,7 @@
 //! HTTP Basic credential is anywhere in the request.
 //!
 //! **A run against the real provider is not claimed here.** It needs a premium Seedr account;
-//! `docs/roadmap/jobs/120-04-seedr-feasibility.md` records that as open.
+//! That run is still open.
 
 use std::sync::Arc;
 

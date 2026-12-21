@@ -1,7 +1,7 @@
 plugin_type = "stream-transform"
 id = "019d0000-0000-7000-8000-0000000000e3"
 name = "Example Stream Transform"
-version = "0.1.10"
+version = "0.1.11"
 
 # The reference plugin ships with a host nobody can reach. It exists to be driven by the
 # contract tests in `crates/rd-plugin-ext/tests/contract/stream_transform_contract.rs`, and a usable

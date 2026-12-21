@@ -15,7 +15,7 @@
 //! - `plugins/realdebrid-torrents/` runs magnets and torrent files as jobs on the account.
 //! - There is deliberately **no** crawler sibling. A Real-Debrid torrent is not a folder that
 //!   can be listed in one call: it has to be uploaded, waited for, and have its files chosen
-//!   before any address exists at all. `docs/roadmap/jobs/106-03-real-debrid.md` records why
+//!   before any address exists at all. RD-106-03 decided, as
 //!   that makes it a persistent remote job rather than a `crawl`.
 
 pub(crate) mod api;

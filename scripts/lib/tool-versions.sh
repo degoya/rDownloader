@@ -22,9 +22,9 @@ RD_SQLX_CLI_VERSION="0.9.0"
 RD_CARGO_XWIN_VERSION="0.23.1"
 # CI downloads both linters and checks them against these SHA-256 (scripts/ci-tools.sh linters).
 # shellcheck disable=SC2034
-RD_SHELLCHECK_VERSION="0.11.0"
+RD_SHELLCHECK_VERSION="0.12.0"
 # shellcheck disable=SC2034
-RD_SHELLCHECK_SHA256="8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
+RD_SHELLCHECK_SHA256="28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
 # shellcheck disable=SC2034
 RD_ACTIONLINT_VERSION="1.7.12"
 # shellcheck disable=SC2034

@@ -60,7 +60,7 @@ TOKEN="ya29.access-token-never-printed"
 ITEM="https://cws.test/v2/publishers/pub-7/items/nfdbhbkjnbdnaaekabaochlhgkaafnda"
 
 reset() {
-    rm -f "$FAKE"/*
+    rm -f "${FAKE:?}"/*
     answer token 200 "{\"access_token\":\"$TOKEN\",\"expires_in\":3599}"
     answer status 200 '{"publishedItemRevisionStatus":{"state":"PUBLISHED","distributionChannels":[{"crxVersion":"1.2.2"}]}}'
     answer upload 200 '{"crxVersion":"1.2.3","uploadState":"SUCCEEDED"}'

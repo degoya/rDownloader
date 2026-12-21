@@ -179,7 +179,7 @@ fn no_rust_source_outgrows_the_limit() {
     }
     assert!(
         offenders.is_empty(),
-        "these Rust sources are over {LIMIT} lines (AGENTS.md, Conventions): split them into \
+        "these Rust sources are over {LIMIT} lines (the 500-line convention): split them into \
          modules of their own, re-exported where the old path was public; a test file on \
          BASELINE may shrink, never grow\n  {}",
         offenders.join("\n  ")

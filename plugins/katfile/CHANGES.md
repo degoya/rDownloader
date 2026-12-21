@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.34
+
+The account check also reports how much traffic the account has used, and the account list shows it beside the traffic left.
+
 ## 0.9.33
 
 An API key no longer asks for the undocumented direct-link endpoint, which saves a request on every download attempt; API requests with one key are spaced to three a second, so many files starting together no longer fail.

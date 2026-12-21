@@ -3,7 +3,7 @@
 //! RD-160-06 split one 63,500-line `rd-api` into eight crates so that rustc compiles the four
 //! areas side by side once `rd-api-core` is done. That holds only while no area depends on
 //! another: one sideways edge serialises two areas again, and a change to one handler rebuilds
-//! its neighbour. The rule stood in `AGENTS.md` and `docs/architecture.md#rd-api` with nothing
+//! its neighbour. The rule stood in the contributor notes and the architecture notes with nothing
 //! holding it (audit 2026-10-13, RD-1280-16). A helper two areas share goes down into
 //! `rd-api-core`, never sideways.
 //!

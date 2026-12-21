@@ -1,6 +1,6 @@
 """The rows side of scripts/lib/archive-jobs.py (RD-1220-01): each index lists a job once, and only
-where its file lies — docs/roadmap/jobs/README.md (its Open Work and its Catalog) the files of
-docs/roadmap/jobs/, archive/README.md those of archive/.
+where its file lies — the jobs index README.md (its Open Work and its Catalog) the files of
+the jobs directory, archive/README.md those of archive/.
 
 A merge of a branch that forked before archive-jobs moved finished jobs, or a conflict resolved by
 keeping both sides, breaks that: in 1.21 the archived 1.20 rows came back into the open index and

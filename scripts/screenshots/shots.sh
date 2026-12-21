@@ -117,7 +117,7 @@ step_start() {
     for _ in $(seq 1 60); do
         if curl -fsS "http://127.0.0.1:$PORT/api/v1/auth/status" > /dev/null 2>&1; then
             # The answer has to come from the process just started, not from one left over.
-            if ! ss -ltnp | grep ":$PORT " | grep -q "pid=$(cat "$LOGS/serve.pid"),"; then
+            if ! grep -q "pid=$(cat "$LOGS/serve.pid")," < <(ss -ltnp | grep ":$PORT "); then
                 echo "port $PORT is held by another process" >&2
                 return 1
             fi

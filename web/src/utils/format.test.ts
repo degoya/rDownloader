@@ -5,7 +5,7 @@ import { i18n, setLocale } from '@/i18n'
 import { setByteDisplay, setByteUnit } from '@/utils/byteDisplay'
 import { unitName } from '@/utils/units'
 
-import { GIB, MIB, byteModel, formatByteProgress, formatBytes, formatDay, formatDuration, formatMoment, formatPauseEnd, formatPercent, formatRate, formatRatio, hasExtractable, isRecoveryVolume, progressOf, stateLabel } from './format'
+import { GIB, MIB, byteModel, formatByteProgress, formatBytes, formatDay, formatDuration, formatMoment, formatPauseEnd, formatPercent, formatRate, formatRatio, formatTrafficLeft, hasExtractable, isRecoveryVolume, progressOf, stateLabel } from './format'
 import { loadEveryLocale } from '@/test/locales'
 
 beforeAll(loadEveryLocale)
@@ -84,6 +84,18 @@ describe('transfer formatting', () => {
     expect(hasExtractable([file('data.r01', 'completed'), file('notes.txt', 'completed')])).toBe(true)
     expect(hasExtractable([file('movie.rar', 'downloading')])).toBe(false)
     expect(hasExtractable([file('notes.txt', 'completed')])).toBe(false)
+  })
+})
+
+describe('remaining traffic', () => {
+  it('shows a real balance as a figure', () => {
+    expect(formatTrafficLeft(String(1_500_000_000n))).toBe('1.4 GiB available')
+  })
+
+  it('shows a petabyte and more as unlimited, never as a balance', () => {
+    expect(formatTrafficLeft('4194077115416576')).toBe('Unlimited traffic')
+    expect(formatTrafficLeft(String(10n ** 15n))).toBe('Unlimited traffic')
+    expect(formatTrafficLeft(String(10n ** 15n - 1n))).toContain('available')
   })
 })
 

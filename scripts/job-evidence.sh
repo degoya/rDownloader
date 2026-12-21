@@ -26,7 +26,7 @@
 # Idempotent: the status is set, a box already marked is not marked again, an evidence line for
 # the same branch and commit and a "### Aus RD-…" section that exists are left as they are, and a
 # file is only rewritten when it changes — a second run writes nothing, also after
-# `archive-jobs.sh` moved the jobs (they are looked up in docs/roadmap/jobs/ and archive/).
+# `archive-jobs.sh` moved the jobs (they are looked up in the jobs directory and its archive/).
 # Next: commit, then `scripts/archive-jobs.sh` moves the Implemented jobs, commit again.
 #
 # Usage:
@@ -39,7 +39,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/verified.sh
 source "$ROOT/scripts/lib/verified.sh"
 
-JOBS="$ROOT/docs/roadmap/jobs"
+ROADMAP="$ROOT/docs/roadmap"
+JOBS="$ROADMAP/jobs"
 LIVE_ID="RD-1120-24"
 MARK="→ offen in $LIVE_ID"
 
@@ -173,13 +174,15 @@ if [[ -f "$record" ]]; then
     done < <(awk '{ print $1 }' "$record" | sort -u |
         awk '/^ubuntu-/ { print 1, $0; next } /^windows-/ { print 2, $0; next } { print 3, $0 }' | sort | cut -d' ' -f2)
 fi
-# Linux without a GitHub green: the local --full green of the Rust half (RD-1280-14).
+# Linux without a GitHub green: the local --full green of the Rust half (RD-1280-14). The list as
+# a string, not a pipe: `grep -q` ends at its first match and pipefail would see printf's SIGPIPE.
+listed="$(printf '%s\n' "${platforms[@]}")"
 linux_local=0
-if ! printf '%s\n' "${platforms[@]}" | grep -q '^ubuntu-' && [[ -n "$(rd_full_covering "$ROOT" rust "$tree")" ]]; then
+if ! grep -q '^ubuntu-' <<< "$listed" && [[ -n "$(rd_full_covering "$ROOT" rust "$tree")" ]]; then
     linux_local=1
 fi
-if { ! printf '%s\n' "${platforms[@]}" | grep -q '^ubuntu-' && [[ "$linux_local" -eq 0 ]]; } \
-    || ! printf '%s\n' "${platforms[@]}" | grep -q '^windows-'; then
+if { ! grep -q '^ubuntu-' <<< "$listed" && [[ "$linux_local" -eq 0 ]]; } \
+    || ! grep -q '^windows-' <<< "$listed"; then
     die "no GitHub green on Linux and Windows recorded for tree ${tree:0:12} in $record (Linux counts by a local --full green of the Rust half too, RD-1280-14) — a wave goes through scripts/public-ci.sh before its merge (RD-140-23)"
 fi
 run=""
@@ -210,7 +213,7 @@ if [[ -n "$generators" ]]; then
                     mcp-coverage:crates/rd-api/mcp-coverage.md | \
                     web-declarations:web/components.d.ts | web-declarations:web/auto-imports.d.ts | \
                     licenses:crates/rd-api/licenses/third-party.json | \
-                    licenses:crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt | archive-jobs:docs/roadmap/jobs/*)
+                    licenses:crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt | archive-jobs:"${JOBS#"$ROOT/"}"/*)
                     if [[ "$generator" == web-declarations ]]; then
                         generated+=(Web-Deklarationen)
                     else
@@ -295,7 +298,7 @@ for arg in "$@"; do
             print
         }
         END { flush() }' "$file" > "$scratch/$number.md"
-    if ! grep -F -- "\`$branch\` @ $commit):" "$scratch/$number.md" | grep -q '^— Nachweis der Welle ('; then
+    if ! grep -q '^— Nachweis der Welle (' < <(grep -F -- "\`$branch\` @ $commit):" "$scratch/$number.md"); then
         line="$evidence${note:+; $note}."
         printf '\n%s\n' "$line" >> "$scratch/$number.md"
     fi

@@ -1,6 +1,6 @@
 manifest_version = 3
 plugin_type = "remote-job"
-api_version = "0.11.0"
+api_version = "0.12.0"
 id = "{{PLUGIN_ID}}"
 name = "{{PLUGIN_NAME}}"
 version = "0.1.0"
@@ -39,7 +39,7 @@ author = "Your name"
 license = "MIT"
 # The release this SDK came with, whose contract `wit/` is (scripts/set-version.sh writes it in
 # rDownloader's tree); an older core refuses this manifest rather than half-loading it.
-min_app_version = "1.59.1"
+min_app_version = "1.60.0"
 
 [limits]
 memory_bytes = 33554432

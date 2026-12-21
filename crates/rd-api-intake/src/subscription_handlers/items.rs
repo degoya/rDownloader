@@ -233,6 +233,7 @@ pub(super) async fn hand_item_to_intake(
             attributes: rd_subscription::retain_attributes(&item.attributes, None).attributes,
         }],
         category_id,
+        subscription.priority,
     )
     .await
 }

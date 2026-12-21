@@ -15,6 +15,10 @@ node_modules/
 # the next time somebody merges. That happened once; these two lines are why it cannot again.
 /web/dist
 /web/node_modules
+# Python's bytecode, which a helper under scripts/lib/ run without -B leaves beside it (one was
+# committed with RD-1600-07).
+__pycache__/
+*.pyc
 /data/
 /artifacts/
 *.part

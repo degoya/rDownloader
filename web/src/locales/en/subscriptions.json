@@ -117,7 +117,10 @@
     "git_source_archives": "Download source archives",
     "git_token": "Token",
     "git_token_hint": "Private repositories only, and the smallest right suffices: a GitHub fine-grained token with “Contents: read”, GitLab “read_api”. Stored encrypted and never shown again.",
-    "git_token_keep": "Leave empty to keep the stored token"
+    "git_token_keep": "Leave empty to keep the stored token",
+    "priority": "Priority",
+    "priority_hint": "The packages this subscription files get this priority; it stays when their category changes. Without one, the category's default applies.",
+    "priority_default": "Category default"
   },
   "list": {
     "title": "Subscriptions",

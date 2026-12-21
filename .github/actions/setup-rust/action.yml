@@ -43,7 +43,7 @@ runs:
     # dtolnay/rust-toolchain has no release tags: pinned to a commit of its `stable` branch, the
     # toolchain named explicitly (docs/development.md, "GitHub CI").
     - id: toolchain
-      uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable (branch; the action has no release tags)
+      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (branch; the action has no release tags)
       with:
         toolchain: ${{ steps.channel.outputs.version }}
         components: ${{ inputs.components }}

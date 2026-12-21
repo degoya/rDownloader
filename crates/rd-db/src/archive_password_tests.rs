@@ -103,7 +103,7 @@ fn subscription() -> NewSubscription {
         enabled: true,
         mode: rd_core::SubscriptionMode::Review,
         category_id: None,
-        priority: DownloadPriority::default(),
+        priority: None,
         interval_seconds: 3_600,
         filters: rd_core::SubscriptionFilters::default(),
         backlog: rd_core::BacklogPolicy::FromNow,

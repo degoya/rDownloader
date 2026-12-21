@@ -1,7 +1,7 @@
 plugin_type = "auth"
 id = "019d0000-0000-7000-8000-000000000134"
 name = "MEGA sign-in"
-version = "0.1.24"
+version = "0.1.26"
 
 # The command endpoint, and nothing else. This list is also what bounds the key-derivation
 # grant below: a plugin may compute over a credential only when everything it can reach is a
@@ -31,7 +31,7 @@ memory_bytes = 33554432
 # Three derivations, each charged at the measured guest price of PBKDF2-HMAC-SHA512 with
 # MEGA's 100 000 rounds (3 338 300 549 fuel, RD-120-11), plus the RSA private operation the
 # guest performs itself (189 444 831). The manifest declares what the sign-in costs; that is
-# the intended way, and `docs/roadmap/jobs/120-11-mega.md` measured it rather than guessing.
+# the intended way, and RD-120-11 measured it rather than guessing.
 fuel = 12000000000
 timeout_milliseconds = 60000
 max_response_bytes = 262144

@@ -83,7 +83,7 @@ step_preflight() {
     # message names how many commits have never been through a green run.
     rd_verified_gate "$ROOT" "$RELEASE_BRANCH" || return 1
 
-    # Everything that compiles nothing (RD-1120-06, audit A2): the script tests read AGENTS.md and
+    # Everything that compiles nothing (RD-1120-06, audit A2): the script tests read the contributor notes and
     # docs/development.md, and since documentation and .github/readme/ no longer cost a --full
     # (rd_inert_path), this is where a documentation change that breaks one is found. No lock of
     # its own, minutes. The job layout is the archive-jobs step's, after the docs gate.
@@ -154,8 +154,8 @@ rd_prebump_reuse() {
     echo "  carried: $half half recorded for the bumped tree $bumped"
 }
 
-# Deliberately the full workspace, deliberately alone, deliberately at 2 jobs. AGENTS.md calls
-# this the run that has needed a hard restart; nothing else is running beside it here. Not again
+# Deliberately the full workspace, deliberately alone, deliberately at 2 jobs. This is
+# the run that has needed a hard restart; nothing else is running beside it here. Not again
 # after a bump of version lines only when a `clippy` green covers the tree before it (RD-1120-06,
 # audit A5): the one check.sh --full records there, linting what changed since the integration
 # gate's green — the migration baselines above all (lib/lint.sh, RD-1410-04) — or --clippy-all's.

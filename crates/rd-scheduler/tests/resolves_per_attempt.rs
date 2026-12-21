@@ -97,6 +97,7 @@ fn install(scheduler: &SchedulerHandle, server: &FileServer) -> Hoster {
             provider_slug: "countinghoster".to_owned(),
             domains: vec![HOSTER.to_owned()],
             max_concurrent_downloads: 1,
+            max_chunks_per_file: None,
             requires_account: false,
         },
         link: server.link(),

@@ -46,7 +46,7 @@ mkdir -p "$MAIN/scripts/lib" "$MAIN/web/node_modules" "$MAIN/web/dist" "$MAIN/cr
 cp "$ROOT/scripts/integrate.sh" "$ROOT/scripts/worktree.sh" "$MAIN/scripts/"
 cp "$ROOT/scripts/lib/"{integrate,verified,verified-ci,lanes,inert-paths,web-dist}.sh \
     "$ROOT/scripts/lib/workspace-version.sh" "$MAIN/scripts/lib/"
-cp -r "$ROOT/scripts/lib/merge-drivers" "$MAIN/scripts/lib/"
+cp -R "$ROOT/scripts/lib/merge-drivers" "$MAIN/scripts/lib/"
 cp "$ROOT/.gitattributes" "$MAIN/"
 printf 'node_modules/\ndist/\n' > "$MAIN/web/.gitignore"
 echo '{"version": "base"}' > "$MAIN/web/openapi.json"
@@ -56,9 +56,9 @@ mkdir -p "$MAIN/plugins/base"
 echo 'id = "019d-0001"' > "$MAIN/plugins/base/manifest.toml"
 printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n## [1.0.0]\n' > "$MAIN/CHANGELOG.md"
 echo 'aaa  0001_a.sql' > "$MAIN/crates/rd-db/migrations.sha384"
-mkdir -p "$MAIN/web/src/locales/de" "$MAIN/docs/roadmap/jobs"
+mkdir -p "$MAIN/web/src/locales/de" "$MAIN/$RD_T_JOBS"
 printf '{\n  "a": {\n    "x": "1"\n  }\n}\n' > "$MAIN/web/src/locales/de/common.json"
-echo '| Job Inventory | 1 |' > "$MAIN/docs/roadmap/jobs/README.md"
+echo '| Job Inventory | 1 |' > "$MAIN/$RD_T_JOBS/README.md"
 
 # Stand-ins for everything past the merges: each logs its call. check.sh fails --preflight while
 # $FAKE/preflight-red exists and --gate while $FAKE/gate-red does, each with a failure list as the
@@ -89,7 +89,7 @@ stub api-contract.sh
 stub mcp-coverage.sh
 stub web-declarations.sh
 stub licenses.sh
-stub archive-jobs.sh 'echo "| Job Inventory | 2 |" > docs/roadmap/jobs/README.md'
+stub archive-jobs.sh "echo '| Job Inventory | 2 |' > $RD_T_JOBS/README.md"
 # build-plugins.sh: --list-stale names what $FAKE/stale lists, --components-only builds it, after
 # which --list-unbumped names what $FAKE/drift-after-build lists — components that differ from
 # their signed package only once they are built (RD-1430-10); before the build it names nothing.
@@ -246,7 +246,7 @@ expect "the preflight and the gate first, then the generators, archive-jobs amon
     "check.sh --preflight|check.sh --gate|api-contract.sh |mcp-coverage.sh |web-declarations.sh |archive-jobs.sh " \
     "$(grep -E '^(check|api-contract|mcp-coverage|web-declarations|archive-jobs)' "$FAKE/calls" | paste -sd'|' -)"
 expect_true "archive-jobs' rewrite is in the generated commit" \
-    'git -C "$TREE3" log -1 --format=%s | grep -q "^chore(generated)" && git -C "$TREE3" show --name-only HEAD | grep -qx "docs/roadmap/jobs/README.md"'
+    'git -C "$TREE3" log -1 --format=%s | grep -q "^chore(generated)" && git -C "$TREE3" show --name-only HEAD | grep -qx "$RD_T_JOBS/README.md"'
 
 # Components that only differ once built (RD-1430-10): a lock-file update leaves the previous
 # components in place, so the question goes after the build, and its answer stops the run before

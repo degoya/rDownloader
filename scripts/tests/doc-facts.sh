@@ -73,7 +73,7 @@ printf '| Bundled plugins | 2 signed WebAssembly components |\n' > "$WIKI/home.m
 printf 'The contract is the WIT package `rdownloader:plugin@0.9.0`.\n' > "$WIKI/plugins/overview.md"
 printf '# MCP server\n\nIt exposes **2 tools**.\n' > "$WIKI/integrations/mcp-server.md"
 printf 'Through the built-in MCP server, 2\ntools — everything the interface can do.\n' > "$WIKI/reference/faq.md"
-cp -r "$TREE" "$SCRATCH/pristine"
+cp -R "$TREE" "$SCRATCH/pristine"
 
 run --check --wiki "$WIKI"
 expect_true "a current tree passes, wiki included" '[[ $status -eq 0 ]] && has "$SCRATCH/out" "doc facts current: version 1.3.1, 2 plugins, 2 MCP tools, rdownloader:plugin@0.9.0 (with the wiki)"'

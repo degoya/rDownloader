@@ -7,7 +7,7 @@
 # is edited by hand. The reader and the rules are in scripts/lib/wit-reference.py.
 #
 # A contract change runs this in the same change as the WIT, the template copies and the wiki
-# page of the type it touches (AGENTS.md, Conventions).
+# page of the type it touches.
 #
 # Usage:
 #   scripts/wit-reference.sh --check                        # the WIT is read completely (CI)

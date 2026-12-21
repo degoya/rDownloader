@@ -132,8 +132,10 @@ pub struct BundleSubscription {
     pub enabled: bool,
     pub mode: rd_core::SubscriptionMode,
     pub category_id: Option<rd_core::CategoryId>,
+    /// `null`: the category's default (RD-1600-08). A bundle from before names a value, which
+    /// stays chosen, as the migration keeps it.
     #[serde(default)]
-    pub priority: rd_core::DownloadPriority,
+    pub priority: Option<rd_core::DownloadPriority>,
     pub interval_seconds: u32,
     #[serde(default)]
     pub filters: rd_core::SubscriptionFilters,

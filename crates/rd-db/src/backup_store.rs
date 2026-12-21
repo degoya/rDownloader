@@ -81,7 +81,8 @@ pub struct ReplacementSubscription {
     pub enabled: bool,
     pub mode: rd_core::SubscriptionMode,
     pub category_id: Option<rd_core::CategoryId>,
-    pub priority: rd_core::DownloadPriority,
+    /// `None`: the category's default (RD-1600-08).
+    pub priority: Option<rd_core::DownloadPriority>,
     pub interval_seconds: u32,
     pub filters: rd_core::SubscriptionFilters,
     pub backlog: rd_core::BacklogPolicy,

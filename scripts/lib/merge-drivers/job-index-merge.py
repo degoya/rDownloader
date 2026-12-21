@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The `rd-jobindex` merge driver for the two job indexes, docs/roadmap/jobs/README.md and its
+"""The `rd-jobindex` merge driver for the two job indexes, the jobs directory's README.md and its
 archive/README.md (RD-1220-01), which .gitattributes names and scripts/integrate.sh registers.
 
     job-index-merge.py <base> <ours> <theirs> [<path>]    # git's %O %A %B %P
@@ -140,7 +140,7 @@ def single(text):
 
 def main(argv):
     base, ours, theirs = argv[1:4]
-    path = argv[4] if len(argv) > 4 else "docs/roadmap/jobs/README.md"
+    path = argv[4] if len(argv) > 4 else os.path.join("docs", "roadmap", "jobs", "README.md")
     run = subprocess.run(["git", "merge-file", "-p", "--diff3", "-L", "ours", "-L", "base",
                           "-L", "theirs", ours, base, theirs],
                          capture_output=True, text=True, check=False)

@@ -11,7 +11,7 @@
 # Third-party plugins have no such file; their manifests state all of this themselves
 # (sdk/templates/*/manifest.toml).
 manifest_version = 3
-api_version = "0.11.0"
+api_version = "0.12.0"
 # The release key's name and public half. Signing with it writes the same line; signing with
 # another key writes that key's public half instead (`complete_manifest`).
 key_id = "rdownloader-release-v1"

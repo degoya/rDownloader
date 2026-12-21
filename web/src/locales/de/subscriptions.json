@@ -117,7 +117,10 @@
     "git_source_archives": "Quellarchive laden",
     "git_token": "Token",
     "git_token_hint": "Nur für private Repositorys, und das kleinste Recht reicht: bei GitHub ein fine-grained Token mit „Contents: read“, bei GitLab „read_api“. Wird verschlüsselt gespeichert und nie wieder angezeigt.",
-    "git_token_keep": "Leer lassen, um das gespeicherte Token zu behalten"
+    "git_token_keep": "Leer lassen, um das gespeicherte Token zu behalten",
+    "priority": "Priorität",
+    "priority_hint": "Die Pakete, die das Abo anlegt, bekommen diese Priorität; sie bleibt, wenn ihre Kategorie wechselt. Ohne eigene gilt die Standard-Priorität der Kategorie.",
+    "priority_default": "Standard der Kategorie"
   },
   "list": {
     "title": "Abos",

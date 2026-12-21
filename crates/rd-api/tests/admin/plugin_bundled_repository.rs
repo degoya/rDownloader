@@ -26,7 +26,7 @@ fn package(author: &GeneratedKey, id: &str, slug: &str, version: &str) -> Vec<u8
     let manifest = format!(
         r#"manifest_version = 3
 plugin_type = "resolver"
-api_version = "0.11.0"
+api_version = "0.12.0"
 id = "{id}"
 name = "Repository fixture {slug}"
 version = "{version}"

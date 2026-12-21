@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# .claude/hooks/guard-bash.sh (RD-1270-17): the Bash guard refuses the command shapes AGENTS.md
+# .claude/hooks/guard-bash.sh (RD-1270-17): the Bash guard refuses the command shapes the contributor rules
 # forbids only where the forbidden word stands in command position, and lets the same words pass
 # as an argument, inside a quoted string, in a comment or in a heredoc's text. Each case feeds the
 # hook the JSON Claude Code sends and reads whether it answered with a deny decision.
@@ -41,7 +41,7 @@ denied 'ps -ef; pgrep --full serve'
 denied 'pid=$(pgrep -f watch-run)'
 denied 'bash -c "pkill -f rdownloader"'
 allowed 'pgrep -x rdownloader | while read -r pid; do kill "$pid"; done'
-allowed 'grep -n "pkill -f" AGENTS.md'
+allowed 'grep -n "pkill -f" notes.md'
 allowed 'git log --oneline --grep="pgrep -f"'
 allowed 'git commit -m "docs: never pkill -f, it matches its own shell"'
 allowed 'echo ok # pkill -f would match this shell'

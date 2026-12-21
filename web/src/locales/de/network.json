@@ -79,7 +79,9 @@
     "updated": "Providerkonto wurde aktualisiert.",
     "premium_active": "Premium aktiv",
     "premium_inactive": "Premiumstatus nicht bestätigt",
-    "traffic_left": "{amount} verfügbar"
+    "traffic_left": "{amount} verfügbar",
+    "traffic_used": "{amount} verbraucht",
+    "traffic_unlimited": "Traffic unbegrenzt"
   },
   "delete": {
     "title": "Providerkonto löschen",

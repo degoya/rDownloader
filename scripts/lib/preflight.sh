@@ -35,7 +35,7 @@ rd_file_checks() {
     local -a covered_checks=()
     rd_tree_check "git diff --check" git diff --check "$boundary"
 
-    # The job layout (RD-140-19): a finished job left in docs/roadmap/jobs/, or an open one in its
+    # The job layout (RD-140-19): a finished job left in the jobs directory, or an open one in its
     # archive/, fails here, whatever the change touched — a status line is edited in a
     # documentation commit, and that is exactly the change that must not leave the file where it
     # was.

@@ -89,6 +89,7 @@ pub(crate) async fn check_account<H: PluginHost>(
         // as remaining traffic would tell somebody with a full account that they cannot
         // download from it — which is not true, and is exactly the kind of wrong number an
         // account row is believed on sight.
+        traffic_used: None,
         traffic_left: None,
     })
 }

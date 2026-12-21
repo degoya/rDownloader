@@ -60,6 +60,7 @@ pub(crate) async fn check_account<H: PluginHost>(
                 .as_deref(),
             )
             .into(),
+        traffic_used: None,
         traffic_left: user
             .as_ref()
             .and_then(|user| user.traffic.as_ref())

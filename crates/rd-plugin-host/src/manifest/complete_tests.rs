@@ -15,7 +15,7 @@ fn other_key() -> String {
 
 const DEFAULTS: &str = r#"# The shared fields.
 manifest_version = 3
-api_version = "0.11.0"
+api_version = "0.12.0"
 key_id = "rdownloader-release-v1"
 public_key = "5C0fhOCoSaW9Ucdh1x3lUw05IX8YfNzJcgXkgnwjzeY="
 
@@ -57,7 +57,7 @@ fn manifest(text: &str) -> PluginManifest {
 fn every_missing_field_is_written_where_its_table_is() {
     let completed = complete_manifest(SOURCE, Some(&defaults()), None).expect("complete");
     let expected = format!(
-        "{COMPLETED_MARKER}\nmanifest_version = 3\napi_version = \"0.11.0\"\n\
+        "{COMPLETED_MARKER}\nmanifest_version = 3\napi_version = \"0.12.0\"\n\
          key_id = \"rdownloader-release-v1\"\npublic_key = \"{KEY}\"\n"
     );
     assert!(completed.starts_with(&expected), "{completed}");

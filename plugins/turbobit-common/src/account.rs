@@ -171,6 +171,7 @@ pub async fn check_account<H: PluginHost>(
         valid: true,
         premium,
         label: label.into(),
+        traffic_used: None,
         traffic_left,
     })
 }

@@ -10,7 +10,7 @@
 //! and `a_missing_file_is_offline_rather_than_a_wait`.
 //!
 //! **A run against the live service is not claimed here.**
-//! `docs/roadmap/jobs/120-07-pixeldrain.md` records that as open.
+//! That run is still open.
 
 use std::sync::Arc;
 

@@ -3,7 +3,8 @@
 //! The real scheduler downloads a package of two files on one account from a local file server;
 //! a resolver reports the account's traffic, which falls by each file's size. The log must carry
 //! exactly two lines under `scheduler.account_traffic` -- the start and the end, with ids and
-//! numbers only -- not one pair per file.
+//! numbers only -- not one pair per file. A hoster that reports its used traffic too has it in
+//! both lines beside what is left (RD-1600-05).
 
 use std::{
     path::Path,
@@ -78,6 +79,8 @@ struct TrafficHoster {
     port: u16,
     left: Arc<AtomicU64>,
     checks: Arc<AtomicUsize>,
+    /// Whether `check_account` reports the traffic used beside what is left (RD-1600-05).
+    reports_used: bool,
 }
 
 #[async_trait]
@@ -97,6 +100,10 @@ impl Resolver for TrafficHoster {
             premium: true,
             label: Vec::new(),
             traffic_left: rd_core::ByteCount::new(self.left.load(Ordering::SeqCst)).ok(),
+            traffic_used: self
+                .reports_used
+                .then(|| START_TRAFFIC - self.left.load(Ordering::SeqCst))
+                .and_then(|used| rd_core::ByteCount::new(used).ok()),
         })
     }
 
@@ -121,14 +128,15 @@ impl Resolver for TrafficHoster {
 #[derive(Clone, Default)]
 struct Lines(Arc<Mutex<Vec<Line>>>);
 
-/// One line: its stage, its bytes and the names of all its fields.
-type Line = (String, u64, Vec<String>);
+/// One line: its stage, its bytes, its used bytes and the names of all its fields.
+type Line = (String, u64, Option<u64>, Vec<String>);
 
 #[derive(Default)]
 struct Fields {
     code: Option<String>,
     stage: Option<String>,
     bytes: Option<u64>,
+    used_bytes: Option<u64>,
     names: Vec<String>,
 }
 
@@ -144,8 +152,10 @@ impl Visit for Fields {
 
     fn record_u64(&mut self, field: &Field, value: u64) {
         self.names.push(field.name().to_owned());
-        if field.name() == "bytes" {
-            self.bytes = Some(value);
+        match field.name() {
+            "bytes" => self.bytes = Some(value),
+            "used_bytes" => self.used_bytes = Some(value),
+            _ => {}
         }
     }
 
@@ -162,6 +172,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Lines {
             self.0.lock().expect("lines").push((
                 fields.stage.unwrap_or_default(),
                 fields.bytes.unwrap_or_default(),
+                fields.used_bytes,
                 fields.names,
             ));
         }
@@ -251,8 +262,9 @@ async fn lines_until(lines: &Lines, count: usize) -> Vec<Line> {
     lines.0.lock().expect("lines").clone()
 }
 
-#[tokio::test]
-async fn a_package_on_an_account_logs_its_traffic_at_the_start_and_the_end() {
+/// Downloads a package of two files on one account and returns the traffic lines it logged and
+/// the account checks it made, after a half second in which nothing more may come.
+async fn two_file_package(reports_used: bool) -> (Vec<Line>, usize) {
     let lines = Lines::default();
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(lines.clone()));
@@ -275,11 +287,13 @@ async fn a_package_on_an_account_logs_its_traffic_at_the_start_and_the_end() {
                 provider_slug: "traffichoster".to_owned(),
                 domains: vec![HOSTER.to_owned()],
                 max_concurrent_downloads: 1,
+                max_chunks_per_file: None,
                 requires_account: false,
             },
             port: file_server().await,
             left: Arc::clone(&left),
             checks: Arc::clone(&checks),
+            reports_used,
         }) as Arc<dyn Resolver>]);
     let account = database
         .create_account(rd_db::NewAccount {
@@ -309,14 +323,28 @@ async fn a_package_on_an_account_logs_its_traffic_at_the_start_and_the_end() {
         completed(&database, downloaded.id).await;
     }
     let seen = lines_until(&lines, 2).await;
-
     assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(checks.load(Ordering::SeqCst), 2);
+    // Nothing follows: one start and one end per package, not one per file.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(lines.0.lock().expect("lines").len(), 2);
+    (seen, checks.load(Ordering::SeqCst))
+}
+
+#[tokio::test]
+async fn a_package_on_an_account_logs_its_traffic_at_the_start_and_the_end() {
+    let (seen, checks) = two_file_package(false).await;
+
     assert_eq!(seen[0].0, "package_start");
     assert_eq!(seen[1].0, "package_end");
     // The start may be read before or after the first link was made; the end after both.
     assert!(seen[0].1 >= START_TRAFFIC - SIZE, "{seen:?}");
     assert_eq!(seen[1].1, START_TRAFFIC - 2 * SIZE, "{seen:?}");
-    for (_, _, names) in &seen {
+    for (_, _, used, names) in &seen {
+        assert_eq!(
+            *used, None,
+            "a hoster that does not report its use has none in the line"
+        );
         let mut names = names.clone();
         names.sort();
         assert_eq!(
@@ -332,10 +360,37 @@ async fn a_package_on_an_account_logs_its_traffic_at_the_start_and_the_end() {
             "only ids and numbers"
         );
     }
-    assert_eq!(checks.load(Ordering::SeqCst), 2);
+    assert_eq!(checks, 2);
+}
 
-    // Nothing follows: one start and one end per package, not one per file.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(lines.0.lock().expect("lines").len(), 2);
-    assert_eq!(checks.load(Ordering::SeqCst), 2);
+/// RD-1600-05: both numbers in the start and the end line.
+#[tokio::test]
+async fn the_traffic_used_stands_beside_what_is_left_in_both_lines() {
+    let (seen, checks) = two_file_package(true).await;
+
+    assert_eq!(seen[0].0, "package_start");
+    assert_eq!(seen[1].0, "package_end");
+    for (_, left, used, _) in &seen {
+        assert_eq!(*used, Some(START_TRAFFIC - left), "{seen:?}");
+    }
+    assert_eq!(seen[1].2, Some(2 * SIZE), "{seen:?}");
+    // `used_bytes` is a number on the diagnostics allowlist (`rd_diagnostics::log_scrub`).
+    for (_, _, _, names) in &seen {
+        let mut names = names.clone();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "account_id",
+                "bytes",
+                "code",
+                "message",
+                "package_id",
+                "stage",
+                "used_bytes"
+            ],
+            "only ids and numbers"
+        );
+    }
+    assert_eq!(checks, 2);
 }

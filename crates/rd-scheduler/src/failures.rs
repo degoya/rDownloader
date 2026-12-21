@@ -319,6 +319,11 @@ pub(crate) async fn record_http_error_with_replay(
     is_post_replay: bool,
 ) -> Result<()> {
     let failure = from_http_error_with_replay(error, is_post_replay);
+    // A `503` while the account's other files hold its connections: the file waits for one
+    // without spending an attempt (RD-1600-09).
+    if scheduler.waits_for_connection(file, &failure).await? {
+        return Ok(());
+    }
     // A captured browser link has no account, which used to exclude it from the one
     // reactive refresh after a 401/403 -- exactly the case this feature exists for.
     let has_template = scheduler

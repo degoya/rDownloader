@@ -31,7 +31,7 @@ RD_NOT_INERT_PATTERN='^crates/rd-core/recovery-matrix\.md$|^crates/rd-api/mcp-co
 # RELEASE-NOTES.md and every plugin's CHANGES.md, scripts/tests/workflow-shape.sh the documents
 # that name the wasm-tools version. No build and no Rust or web test reads them, so for every other
 # half they stay inert, and they are listed here rather than in RD_NOT_INERT_PATTERN.
-RD_PREFLIGHT_DOCS_PATTERN='^docs/roadmap/jobs/|^RELEASE-NOTES\.md$|^plugins/[^/]+/CHANGES\.md$|^AGENTS\.md$|^docs/(development|architecture)\.md$|^sdk/README\.md$'
+RD_PREFLIGHT_DOCS_PATTERN='^docs/roadmap/[^/]+/|^RELEASE-NOTES\.md$|^plugins/[^/]+/CHANGES\.md$|^AGENTS\.md$|^docs/(development|architecture)\.md$|^sdk/README\.md$'
 
 # What the Rust build and its tests read: the sources, the manifests and lock file, the toolchain,
 # cargo's, nextest's and cargo-deny's configuration, the migrations — and every path

@@ -113,7 +113,7 @@ LOG="$ROOT/artifacts/release-evidence-$VERSION.log"
 # artifact. Signing first and verifying the packaged result afterwards keeps both halves honest.
 #
 # archive-jobs sits between docs-gate and commit-guard: the job files the release finished move
-# into docs/roadmap/jobs/archive/ once their status is written, and are staged with the rest.
+# into the jobs archive once their status is written, and are staged with the rest.
 #
 # compat sits right after preflight (RD-170-08): a break of the REST API or the plugin contract
 # that nobody acknowledged is a decision still to take, and it is cheaper to learn that before

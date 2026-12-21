@@ -3,7 +3,7 @@
 //! file belongs.
 //!
 //! Written against the measurement of 2026-09-22 recorded in
-//! `docs/roadmap/jobs/120-23-premiumize-nimmt-auftraege-entgegen.md`:
+//! RD-120-23:
 //!
 //! - **Auth flavour**: `Authorization: Bearer <api key>`, the same key the resolver sibling
 //!   uses. This plugin never sees it -- every request carries the template

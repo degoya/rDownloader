@@ -43,6 +43,7 @@ mod facade_bandwidth;
 mod facade_candidates;
 mod facade_collector;
 mod facade_collector_mirrors;
+mod facade_connection_wait;
 mod facade_credentials;
 mod facade_destinations;
 mod facade_diagnostics;
@@ -133,6 +134,7 @@ mod vault_sweep;
 mod web_push_store;
 mod writer;
 mod writer_account_switch;
+mod writer_connection_wait;
 mod writer_jobs;
 mod writer_pins;
 

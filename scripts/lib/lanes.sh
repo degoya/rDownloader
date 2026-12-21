@@ -15,7 +15,7 @@
 # working set is ~52 GiB (48 GiB of the newest variant per stem in target/debug/deps, 279 test
 # binaries at up to 585 MB each, plus build/ and examples/), 596 GiB were free, and a wave had ten
 # worktrees open. Ten own targets would need ~520 GiB; two lanes need ~105 GiB (three since
-# RD-1580-23, not measured again). The numbers are in docs/roadmap/jobs/archive/140-06-schneller-bauen-rest.md.
+# RD-1580-23, not measured again; the numbers were measured for RD-140-06).
 
 # The main checkout of the repository checkout $1 belongs to — itself for the main checkout.
 rd_main_root() {

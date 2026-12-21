@@ -134,6 +134,9 @@ pub struct ResolverMetadata {
     pub provider_slug: String,
     pub domains: Vec<String>,
     pub max_concurrent_downloads: u32,
+    /// The most chunks one file is fetched with; `None` leaves it to the settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chunks_per_file: Option<u32>,
     pub requires_account: bool,
 }
 
@@ -212,6 +215,10 @@ pub struct AccountStatus {
     /// Remaining traffic in bytes. Providers reporting megabytes or gigabytes convert
     /// before returning; passing another unit through shows the wrong figure to the user.
     pub traffic_left: Option<ByteCount>,
+    /// Traffic used in bytes, where the provider reports it beside the rest (RD-1600-05); the
+    /// difference of two `traffic_left` hides what grows back in a rolling window.
+    #[serde(default)]
+    pub traffic_used: Option<ByteCount>,
 }
 
 /// Batch availability probe without downloading anything.

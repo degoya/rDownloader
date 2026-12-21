@@ -250,7 +250,7 @@ expect_status "WIT: after 1.0 a major bump versions the break" 0
 # names <path in the tree> <sed script>: the fixture tree, changed, as new-tree.
 names() {
     rm -rf "$SCRATCH/new-tree"
-    cp -r "$FIXTURES/tree" "$SCRATCH/new-tree"
+    cp -R "$FIXTURES/tree" "$SCRATCH/new-tree"
     sed -i "$2" "$SCRATCH/new-tree/$1"
 }
 named() {
@@ -331,7 +331,7 @@ mkdir -p "$TREE/scripts/lib" "$TREE/web" "$TREE/crates/rd-plugin-api/wit"
 cp "$ROOT/scripts/compat-check.sh" "$TREE/scripts/"
 cp "$ROOT/scripts/lib/"{compat-check,compat_names,compat_rest,compat_wit}.py "$ROOT/scripts/lib/release-tag.sh" \
     "$ROOT/scripts/lib/workspace-version.sh" "$TREE/scripts/lib/"
-cp -r "$FIXTURES/tree/." "$TREE/"
+cp -R "$FIXTURES/tree/." "$TREE/"
 cp "$FIXTURES/base.json" "$TREE/web/openapi.json"
 cp "$FIXTURES/base.wit" "$TREE/crates/rd-plugin-api/wit/rdownloader.wit"
 cargo_version() { printf '[workspace.package]\nversion = "%s"\n' "$1" > "$TREE/Cargo.toml"; }

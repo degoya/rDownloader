@@ -65,6 +65,7 @@ pub(crate) async fn check_account<H: PluginHost>(
             )
             .premium_until(info.subscription_end.as_deref().filter(|_| premium))
             .into(),
+        traffic_used: None,
         traffic_left: info
             .cdn
             .and_then(api::FlexibleU64::into_u64)

@@ -12,9 +12,17 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.60.0
+## 1.61.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.60.0
+
+- Plugins: the plugin contract moves to version 0.12.0. Plugins built for 0.11.0 are refused and no longer load; every bundled plugin is updated, and third-party plugins have to be rebuilt.
+- The account list shows how much traffic an account has used beside what is left, for DDownload and KatFile.
+- DDownload: up to ten files run at once again; they share the account's connections, and a file alone still uses them all. At the limit, files wait instead of failing.
+- The account check shows "unlimited traffic" for an account without a traffic cap, instead of a figure of several petabytes.
+- A subscription's priority now applies to the packages it creates. Left on "Category default", they follow their category; a chosen priority stays when the category changes.
 
 ## 1.59.1
 

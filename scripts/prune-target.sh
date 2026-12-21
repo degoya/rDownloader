@@ -7,7 +7,7 @@
 # `<crate>-<16 hex>` variant of a crate beside the ones before it, and nothing ever removes them:
 # target/debug/deps held 4.28 million entries on 2026-09-23, past the point where ext4 refuses
 # every create in the directory and cargo reports "No space left on device" with 300 GB free
-# (AGENTS.md). Run this before it gets there; it was a hand-typed loop until now.
+# Run this before it gets there; it was a hand-typed loop until now.
 #
 # The rule: files named `<stem>-<16 hex><anything>` are grouped by their stem — `lib` prefix
 # included, so a library's `.rlib`/`.rmeta` and a test binary of the same crate are separate
@@ -46,13 +46,13 @@
 #
 # Removing entries does not shrink a directory that is already past the ext4 limit — ext4
 # directories never shrink. The script reports each `deps` directory's own size; past 256 MiB it
-# says so, and the remedy is AGENTS.md's rename-and-delete.
+# says so, and the remedy is to rename the directory and delete it.
 #
 # Never beside a build: run on the shared target while tests ran, it deleted test binaries in
 # use, and the shared target was left alone after that. The lock keeps a scripted build out, so
 # --if-free prunes a directory only when its lock is free at that moment and otherwise skips it
 # with a note and exit 0 — for the end of a wave (scripts/integrate.sh runs it after a green
-# check). A bare `cargo` outside the lock is not protected; AGENTS.md wraps those in `flock`.
+# check). A bare `cargo` outside the lock is not protected; wrap those in `flock`.
 #
 # Usage:
 #   scripts/prune-target.sh              # prune (takes the build lock)
@@ -242,7 +242,7 @@ for deps in candidates("deps"):
     print(f"{deps}: {verb} {files_here} files, {human(bytes_here)}; directory itself {human(directory_size)}")
     if directory_size > DIRECTORY_WARNING:
         print(f"  !! the directory's own blocks are past {human(DIRECTORY_WARNING)} and ext4 never shrinks them;")
-        print(f"     recreate it as AGENTS.md describes (mv deps deps.doomed, then rm -rf in the background)")
+        print(f"     recreate it: mv deps deps.doomed, then rm -rf it in the background")
     total_files += files_here
     total_bytes += bytes_here
 

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.10.40
+
+The account check also reports how much traffic the account has used, and the account list shows it beside the traffic left.
+
+## 0.10.39
+
+Several files of one account share its connections, so ten files run at once without failing, and a file alone still uses all of them; a refused download now says at which step DDownload refused it (file page, form or link).
+
 ## 0.10.38
 
 An API key no longer asks for the undocumented direct-link endpoint, which saves a request on every download attempt; API requests with one key are spaced to three a second, so many files starting together no longer fail.

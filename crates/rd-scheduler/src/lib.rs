@@ -3,6 +3,8 @@
 #![warn(unreachable_pub)]
 
 mod account_choice;
+mod account_connections;
+mod account_links;
 mod account_route;
 mod account_traffic;
 mod active;
@@ -52,12 +54,14 @@ pub mod mirrors;
 mod naming;
 mod network;
 mod package_traffic;
+mod plugin_chunks;
 mod profile_boundary;
 mod provider;
 mod queue_pause;
 mod queue_reads;
 mod rates;
 mod replay;
+mod resolve_log;
 mod resolve_now;
 mod retry;
 #[cfg(test)]
@@ -349,6 +353,10 @@ pub struct SchedulerHandle {
     traffic_holds: account_traffic::TrafficHolds,
     /// Packages whose start snapshot of their account's traffic is logged (RD-1591-05).
     package_traffic: package_traffic::PackageTraffic,
+    /// The connections each hoster account may hold, learned from its `503` (RD-1600-09).
+    account_connections: account_connections::AccountConnections,
+    /// The link a file waits with for a free connection, for its next attempt (RD-1600-09).
+    account_links: account_links::AccountLinks,
     /// Which account a hoster link starts on, the pairs of an account and a hoster held for
     /// now, and the files that wait because every account of their hoster is (RD-1540-01).
     routing: account_route::AccountRouting,

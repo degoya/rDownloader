@@ -143,7 +143,7 @@ async fn a_subscription_keeps_its_search_parameters() {
             enabled: true,
             mode: rd_core::SubscriptionMode::Review,
             category_id: None,
-            priority: rd_core::DownloadPriority::default(),
+            priority: None,
             interval_seconds: 3_600,
             filters: rd_core::SubscriptionFilters::default(),
             backlog: rd_core::BacklogPolicy::FromNow,

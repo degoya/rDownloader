@@ -6,7 +6,7 @@
 //! template `{{secret:offcloud_api_key}}` and never as a value.
 //!
 //! **A run against the real provider is not claimed here.** It needs an Offcloud account;
-//! `docs/roadmap/jobs/120-02-offcloud.md` records that as open.
+//! That run is still open.
 
 use std::sync::Arc;
 

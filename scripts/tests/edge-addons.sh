@@ -71,7 +71,7 @@ CLIENT="client-id-never-printed"
 PRODUCT="https://edge.test/v1/products/prod-42"
 
 reset() {
-    rm -f "$FAKE"/*
+    rm -f "${FAKE:?}"/*
     answer upload 202 ''
     answer upload-op 200 '{"id":"op-upload-1","status":"Succeeded","message":"Successfully updated package to rdownloader-chrome.zip","errorCode":"","errors":null}'
     answer publish 202 ''

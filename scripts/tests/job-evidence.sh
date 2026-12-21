@@ -26,7 +26,7 @@ export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export CARGO_TARGET_DIR="$SCRATCH/target"
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 TREE="$SCRATCH/tree"
-JOBS="$TREE/docs/roadmap/jobs"
+JOBS="$TREE/$RD_T_JOBS"
 mkdir -p "$TREE/scripts/lib" "$JOBS" "$TREE/web" "$TREE/crates/rd-api/licenses"
 cp "$ROOT/scripts/job-evidence.sh" "$TREE/scripts/"
 cp "$ROOT/scripts/lib/"{verified,verified-ci,lanes,inert-paths,workspace-version}.sh "$TREE/scripts/lib/"
@@ -77,7 +77,7 @@ NOTE='`alpha_tests.rs` ist darin'
 run_status evidence RD-1299-01="$NOTE" 1299-02
 expect_status "a green wave: the jobs are closed" 0
 expect_output "naming the run" "integration/1.99-w1 @ $COMMIT (tree ${TREE_ID:0:12}): --full, GitHub ubuntu-24.04 und windows-2025 (run 123456)"
-expect_output "and what it wrote" "written:   docs/roadmap/jobs/1120-24-die-offenen-live-abnahmen.md"
+expect_output "and what it wrote" "written:   $RD_T_JOBS/1120-24-die-offenen-live-abnahmen.md"
 for file in 1299-01-alpha.md 1299-02-beta.md 1120-24-die-offenen-live-abnahmen.md; do
     if diff_out="$(diff <(fill "$FIXTURES/expected/$file.in") "$JOBS/$file")"; then
         ok "$file as expected"
@@ -90,7 +90,7 @@ before="$(digest)"
 run_status evidence RD-1299-01="$NOTE" 1299-02
 expect_status "a second run" 0
 expect "writes nothing" "$before" "$(digest)"
-expect_output "and says so" "unchanged: docs/roadmap/jobs/1299-01-alpha.md"
+expect_output "and says so" "unchanged: $RD_T_JOBS/1299-01-alpha.md"
 
 mkdir -p "$JOBS/archive"
 mv "$JOBS/1299-01-alpha.md" "$JOBS/1299-02-beta.md" "$JOBS/archive/"

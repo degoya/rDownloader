@@ -197,6 +197,7 @@ pub async fn test_account(
         premium: status.premium,
         label: status.label.into_iter().map(Into::into).collect(),
         traffic_left: status.traffic_left,
+        traffic_used: status.traffic_used,
     }))
 }
 
