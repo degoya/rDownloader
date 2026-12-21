@@ -33,7 +33,8 @@ const HOSTER: &str = "slots.test";
 const PROVIDER: &str = "slotshoster";
 
 /// A hoster resolver that makes a link for each call — the form a premium flow sends — and
-/// probes it with `bytes=0-0`, answering the probe's `503` the way the plugin does.
+/// probes it with `bytes=0-0`, handing a link the probe found refused with `503` out the way the
+/// plugin does (RD-1610-01).
 struct ProbingHoster {
     metadata: ResolverMetadata,
     server: LimitedServer,
@@ -76,8 +77,11 @@ impl Resolver for ProbingHoster {
             })?;
         let status = probe.status().as_u16();
         drop(probe);
-        if status >= 500 {
+        // A `503` is a busy account, not a broken link: the plugin hands the link out, and the
+        // scheduler's own request meets the same refusal and keeps it (RD-1610-01).
+        if status == 503 {
             self.refused.fetch_add(1, Ordering::SeqCst);
+        } else if status >= 500 {
             return Err(Failure::coded(
                 FailureKind::Transient {
                     retry_after_seconds: None,
@@ -99,7 +103,8 @@ impl Resolver for ProbingHoster {
     }
 }
 
-/// What the hoster was asked: the links it made, and those its own probe found refused.
+/// What the hoster was asked: the links it made, and those its own probe found refused and
+/// handed out all the same.
 struct Asked {
     links: Arc<AtomicUsize>,
     refused: Arc<AtomicUsize>,
@@ -173,6 +178,17 @@ async fn hoster_files(
     account_id: AccountId,
     count: usize,
 ) -> Vec<DownloadFile> {
+    hoster_files_from(scheduler, directory, account_id, 0, count).await
+}
+
+/// [`hoster_files`] in a package of its own, numbered from `first`.
+async fn hoster_files_from(
+    scheduler: &SchedulerHandle,
+    directory: &Path,
+    account_id: AccountId,
+    first: usize,
+    count: usize,
+) -> Vec<DownloadFile> {
     let spec = PackageSpec {
         name: format!("package {}", DownloadId::new()),
         destination: directory.join("storage"),
@@ -184,7 +200,7 @@ async fn hoster_files(
         script: None,
         enrichment: Vec::new(),
     };
-    let files = (0..count)
+    let files = (first..first + count)
         .map(|index| FileSpec {
             source: format!("https://{HOSTER}/file{index:02}")
                 .parse()
@@ -268,8 +284,8 @@ async fn a_full_account_resolves_no_further_link_and_spends_no_attempt() {
     );
     assert_eq!(
         asked.links.load(Ordering::SeqCst),
-        files.len() + refused,
-        "one form per file; one more only for a link the hoster refused at once"
+        files.len(),
+        "one form per file, also for a link the plugin's own probe found refused ({refused})"
     );
     scheduler.shutdown().await.expect("shutdown");
 }
@@ -311,8 +327,8 @@ async fn a_limit_between_two_files_chunks_costs_no_attempt() {
     );
     assert_eq!(
         asked.links.load(Ordering::SeqCst),
-        files.len() + refused,
-        "one form per file; one more only for a link the hoster refused at once"
+        files.len(),
+        "one form per file, also for a link the plugin's own probe found refused ({refused})"
     );
     scheduler.shutdown().await.expect("shutdown");
 }
@@ -373,5 +389,70 @@ async fn ten_files_share_the_accounts_connections() {
     }
     assert_eq!(asked.refused.load(Ordering::SeqCst), 0, "no link refused");
     assert_eq!(asked.links.load(Ordering::SeqCst), 10, "one link a file");
+    scheduler.shutdown().await.expect("shutdown");
+}
+
+/// The plugin's own probe meets the limit (RD-1610-01): the first file holds four connections,
+/// the account's other four are held elsewhere, and the second file's link is refused at the
+/// probe. The plugin hands it out all the same, the scheduler keeps it while the file waits,
+/// and the file completes on that link: one form per file, no attempt spent.
+#[tokio::test]
+async fn a_link_refused_at_the_plugins_probe_costs_no_second_form() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = rd_db::Database::open(directory.path().join("probe.sqlite3"))
+        .await
+        .expect("database");
+    let server = LimitedServer::start(16 * MIB, 8).await;
+    let scheduler = start(directory.path(), &database, 4).await;
+    let asked = install(&scheduler, &server, None);
+    let account = account(&database).await;
+
+    let mut files = hoster_files_from(&scheduler, directory.path(), account, 0, 1).await;
+    for _ in 0..100 {
+        if server.peak.load(Ordering::SeqCst) >= 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        server.peak.load(Ordering::SeqCst) >= 4,
+        "the first file holds its chunks"
+    );
+    server.occupy(4);
+    files.extend(hoster_files_from(&scheduler, directory.path(), account, 1, 1).await);
+    for _ in 0..100 {
+        if asked.refused.load(Ordering::SeqCst) >= 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        asked.refused.load(Ordering::SeqCst),
+        1,
+        "the second file's link was refused at the plugin's probe"
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    server.release();
+
+    let rows = settled(&database, &files).await;
+    for file in &rows {
+        assert_eq!(
+            file.state,
+            DownloadState::Completed,
+            "{}: {:?}",
+            file.file_name,
+            file.last_error
+        );
+        assert_eq!(
+            file.retry_count, 0,
+            "{}: an attempt was spent: {:?}",
+            file.file_name, file.last_error
+        );
+    }
+    assert_eq!(
+        asked.links.load(Ordering::SeqCst),
+        2,
+        "one form per file, also for the link the probe found refused"
+    );
     scheduler.shutdown().await.expect("shutdown");
 }

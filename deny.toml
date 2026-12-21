@@ -101,7 +101,7 @@ skip = [
   { crate = "signature:2", reason = "rsa 0.9 (openidconnect)" },
   { crate = "spki:0.7", reason = "rsa 0.9 (openidconnect)" },
 
-  # The same generation, also held by wasmtime 51 / cranelift 0.138 (sha2 0.10), sqlx 0.9
+  # The same generation, also held by wasmtime 52 / cranelift 0.139 (sha2 0.10), sqlx 0.9
   # (sqlx-core: sha2 0.10) and object_store 0.14 (crc-fast: digest 0.10).
   { crate = "block-buffer:0.10", reason = "digest 0.10: openidconnect, wasmtime, cranelift, sqlx-core, crc-fast (object_store)" },
   { crate = "const-oid:0.9", reason = "digest 0.10, der 0.7, rsa 0.9 (openidconnect)" },
@@ -148,17 +148,8 @@ skip = [
   { crate = "foldhash:0.1", reason = "hashbrown 0.15 via petgraph 0.8 (arboard)" },
   { crate = "hashbrown:0.16", reason = "gimli 0.33 (wasmtime), sqlx-core and hashlink 0.11 (sqlx), governor 0.10" },
 
-  # wasmtime 51 / cranelift 0.138 (rd-plugin-host).
-  { crate = "itertools:0.14", reason = "wasmtime-internal-cranelift 51, openidconnect 4.1" },
-  # The wasm-tools line: wasmtime 51.0.0 is on 0.263, the wit-bindgen 0.64 proc macro the plugin
-  # crates compile with on 0.264 (RD-160-08, RD-1520-04). The service ships 0.263 only; 0.264
-  # lives in the plugins' build. They leave when wasmtime and wit-bindgen share a line again.
-  { crate = "wasmparser:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wasm-encoder:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wasm-metadata:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wit-component:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
-  { crate = "wit-parser:0.264", reason = "wit-bindgen 0.64 (plugin crates); wasmtime 51 uses 0.263" },
-
+  # wasmtime 52 / cranelift 0.139 (rd-plugin-host).
+  { crate = "itertools:0.14", reason = "wasmtime-internal-cranelift 52, openidconnect 4.1" },
   # tao 0.38 / tray-icon 0.28 / muda 0.22 (rd-capture). The GTK3 stack is a Linux dependency of
   # crates rd-capture only builds on Windows and macOS: a graph artefact, compiled for no target we
   # ship.

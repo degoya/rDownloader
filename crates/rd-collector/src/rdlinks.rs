@@ -33,7 +33,8 @@ pub const RDLINKS_FORMAT: &str = "rdownloader-links/1";
 /// writes comes back through either body. Links alone stay far below it; the embedded NZBs are
 /// what needs the room (RD-1220-02).
 pub const MAX_RDLINKS_BYTES: usize = 48 * 1024 * 1024;
-/// The most links and NZBs one document carries together, on the way out and on the way back in.
+/// The most links and NZBs one document carries together, on the way out and on the way back in;
+/// every other container import (DLC, CCF, RSDF, `.crawljob`, a text list) is held to it too.
 pub const MAX_RDLINKS_LINKS: usize = 2_000;
 /// The longest name, password, category, comment, file name or mirror group kept.
 const MAX_TEXT_CHARS: usize = 1_024;

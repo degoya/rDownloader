@@ -1,5 +1,9 @@
 # Changes
 
+## 0.10.41
+
+When an account's connections are all in use, the link DDownload made is kept for the next attempt instead of being asked for again, so a file costs one link.
+
 ## 0.10.40
 
 The account check also reports how much traffic the account has used, and the account list shows it beside the traffic left.

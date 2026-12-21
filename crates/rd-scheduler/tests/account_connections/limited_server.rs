@@ -25,6 +25,9 @@ pub(crate) struct LimitedServer {
     /// The most requests that were open at once, refused ones aside.
     pub(crate) peak: Arc<AtomicUsize>,
     pub(crate) refused: Arc<AtomicUsize>,
+    /// Connections the account holds elsewhere — another program, another device — counted
+    /// against the limit beside the open requests (RD-1610-01).
+    occupied: Arc<AtomicUsize>,
 }
 
 /// Counts an open request until it is dropped.
@@ -46,6 +49,7 @@ impl LimitedServer {
             open: Arc::new(AtomicUsize::new(0)),
             peak: Arc::new(AtomicUsize::new(0)),
             refused: Arc::new(AtomicUsize::new(0)),
+            occupied: Arc::new(AtomicUsize::new(0)),
         };
         let serving = server.clone();
         tokio::spawn(async move {
@@ -55,6 +59,15 @@ impl LimitedServer {
             }
         });
         server
+    }
+
+    /// Lets `count` connections be held elsewhere until [`Self::release`].
+    pub(crate) fn occupy(&self, count: usize) {
+        self.occupied.store(count, Ordering::SeqCst);
+    }
+
+    pub(crate) fn release(&self) {
+        self.occupied.store(0, Ordering::SeqCst);
     }
 
     /// The link of the file with code `code`; every file is the same bytes.
@@ -73,7 +86,8 @@ impl LimitedServer {
                 _ => return,
             }
         }
-        let now = self.open.fetch_add(1, Ordering::SeqCst) + 1;
+        let now =
+            self.open.fetch_add(1, Ordering::SeqCst) + 1 + self.occupied.load(Ordering::SeqCst);
         let _open = Open(Arc::clone(&self.open));
         if now > self.limit {
             self.refused.fetch_add(1, Ordering::SeqCst);

@@ -49,6 +49,9 @@ utoipa.workspace = true
 workspace = true
 
 [dev-dependencies]
+# The synthetic DLC of `intake/dlc_link_counts.rs` is encrypted in the test (RD-1610-04).
+aes.workspace = true
+cbc.workspace = true
 jiff.workspace = true
 # The harness's database and the fake servers the suites point the service at (RD-1280-04).
 rd-testkit = { path = "../rd-testkit" }

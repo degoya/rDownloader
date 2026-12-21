@@ -5,6 +5,72 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-21
+
+### Changed
+
+- wasmtime 52 (RD-1610-03, the first of its four majors). `wasmtime` 51.0.2 → 52.0.0 with
+  cranelift 0.139 and `wasmparser` 0.263 → 0.264, so the service and the plugins' wit-bindgen
+  0.64 share one wasm-tools line again: the second copies of `wasmparser`, `wasm-encoder`,
+  `wasm-metadata`, `wit-component` and `wit-parser` leave the lockfile and their five skips leave
+  `deny.toml`. Its notes change nothing the host uses: no fuel, epoch, limits or cache API
+  moved; `Linker::resource_concurrent`, which it removes, is not called here; Rust 1.98 is below
+  the toolchain's 1.100.1; the compile cache keys by the Wasmtime release, so the entries of 51
+  compile anew and are pruned. All 75 plugin components built again: 74 byte-identical, the 75th
+  (`ddownload`) differs only because the last build came from another branch. Tests:
+  `rd-plugin-host` and `rd-plugin-ext` (contract tests) 1043 passed, among them fuel
+  (`real_ddownload_component_parses_a_large_page_within_its_fuel_budget`, the two
+  `runs_out_of_fuel_leaves_a_row`, `the_derivation_is_charged_against_the_callers_fuel_budget`),
+  the sandbox (`a_spinning_guest_is_still_interrupted_at_its_deadline`,
+  `a_table_cannot_grow_past_its_element_cap`, `manifest_domain_is_checked_before_host_http`, the
+  `only_a_…_may_…` capability tests) and the new memory tests in `runtime_memory_tests.rs`: a
+  plugin's linear memory grows to its limit and traps one page past it, also under a smaller
+  manifest limit; with the limit lifted both fail. Licence list regenerated.
+
+- sevenz-rust2 0.29 (RD-1610-03, the second of its four majors). `sevenz-rust2` 0.28.0 →
+  0.29.0; its notes list only additions (`Block::bind_pairs`, `Coder::num_in_streams`, …) and
+  the move to `lzma-rust2` 0.27, but the published 0.29.0 still asks for 0.26, so `lzma-rust2`
+  stays on 0.26.1 and the build keeps one copy of it. `rd-postprocess`, `rd-tools` and
+  `rd-extract`: 323 tests passed, the 7z unpack and password cases among them. Licence list
+  regenerated.
+
+- DDownload keeps the link its own probe found refused (RD-1610-01). When the probe of the link
+  the premium form just made answers `503`, the account's connections are all in use: the link
+  is good, there is only no connection free for it now. The plugin hands it out as resolved
+  instead of failing, so the scheduler's own request meets the same `503` and keeps the link for
+  the next attempt, as RD-1600-09 does for every link it got; before, the next attempt sent the
+  form again and the hoster made, and billed, a second link. No change to the plugin contract:
+  the job had foreseen a WIT field for a failure's link, which this makes unnecessary. Every
+  other refusal of the link still fails with `step` `link`. The premium flow moves to
+  `resolver/premium.rs` for the file length. `account_connections.rs`: the stand-in hoster
+  behaves the same, and six files of four chunks against eight connections and ten against ten
+  now cost exactly one form per file; `a_link_refused_at_the_plugins_probe_costs_no_second_form`
+  forces the refusal at the plugin's probe (`LimitedServer::occupy` holds connections elsewhere)
+  and fails with the old behaviour, three forms for two files. `ddownload` 0.10.41
+
+- Dependencies checked before the release: `cargo update --dry-run` finds nothing
+  semver-compatible, `cargo deny` and `scripts/advisories.sh` find nothing, `pnpm outdated`
+  names only TypeScript 7, no Dependabot PR or alert is open, and the GitHub Actions pins are
+  current. Not taken (majors, for 1.62): quick-xml 0.43 and notify-rust 4.19 (RD-1620-01: a third
+  quick-xml through `object_store`, two zbus through `keyring`), TypeScript 7 (RD-1600-01) and
+  x11rb 0.14 (RD-1590-08).
+
+- **Plugin versions.** The versions this release raises: `ddownload` 0.10.41.
+
+### Fixed
+
+- A container with more than 100 links is imported whole (RD-1610-04). The container import
+  (`rd_api_core::dlc_import::import_document`: DLC, CCF, RSDF, `.crawljob` and uploaded text
+  lists, from the upload routes and the hotfolder) borrowed the capture batch's bound
+  `MAX_CAPTURE_LINKS` (100, sized for request bodies a browser replays) and refused every larger
+  file with `capture.links_limit`, "Provide at most 100 links per capture batch". It now takes
+  the bound of `.rdlinks`, `rd_collector::MAX_RDLINKS_LINKS` (2,000), and refuses more with
+  `rdlinks.links_limit`. Nothing else on the way cut at 100: the parser, the decryption service's
+  answer (it carries the key only, 64 KiB at most), the upload body limits, the LinkGrabber lists
+  (read whole) and the enqueue (sent in batches). `intake/dlc_link_counts.rs` imports synthetic
+  containers of 50, 100, 101, 150, 500, 2,000 and 2,001 links against a stand-in for the
+  decryption service; with the old bound it fails from 101 on.
+
 ## [1.60.0] - 2026-12-21
 
 ### Added

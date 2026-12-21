@@ -93,7 +93,7 @@
 ^crates/rd-api-compat/src/(lib\.rs|qbittorrent/)|^crates/rd-api-core/src/qbittorrent_sessions(\.rs$|/)   compat_qbittorrent compat_arr compat_arr_live compat_shared_category compat_upload_limits
 ^crates/rd-api-compat/src/(lib\.rs|sabnzbd/)                                              compat_sabnzbd compat_arr compat_arr_live history compat_shared_category compat_upload_limits
 ^crates/rd-api-compat/src/(lib\.rs|aria2/)                                                compat_aria2 scope_matrix scope_matrix_compat
-^crates/rd-api(-[a-z]+)?/src/(container_handlers|container_upload|dlc_import)(\.rs$|/)        containers container_json dlc capture_file capture_container package_export package_export_nzb input_limits compat_upload_limits
+^crates/rd-api(-[a-z]+)?/src/(container_handlers|container_upload|dlc_import)(\.rs$|/)        containers container_json dlc dlc_link_counts capture_file capture_container package_export package_export_nzb input_limits compat_upload_limits
 # Exporting packages as a link file, taking one back in, and re-resolving (RD-1210-01).
 ^crates/rd-api(-[a-z]+)?/src/(package_export|package_export_nzb|package_export_selection|links_file|links_nzb|container_enqueue|download_handlers/reresolve(_now)?)(\.rs$|/)   package_export package_export_nzb export_reads reresolve_now mcp scope_matrix collector_enqueue_flag
 ^crates/rd-scheduler/src/resolve_now\.rs$                                                     + reresolve_now
@@ -187,7 +187,7 @@
 ^crates/rd-api(-[a-z]+)?/src/plugin_live(\.rs$|/)                                             plugin_enabled plugin_bundled plugin_bundled_removal plugin_bundled_repository plugin_versions plugin_repositories plugin_auto_updates
 ^crates/rd-api(-[a-z]+)?/src/destination(\.rs$|/)                                             storage_roots storage_capacity protected_roots category_move_and_reset unique_names capture_intake compat_sabnzbd torrent hotfolder_poll automations stream_schedules
 ^crates/rd-api(-[a-z]+)?/src/hosters(\.rs$|/)                                                 canaries mirrors mcp
-^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      capture_intake capture_boundary containers container_json dlc mirrors media_manifest source_sets subscriptions torrent hotfolder_poll nzb_remote_job address_rule check_auth_profile indexer_grabs
+^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      capture_intake capture_boundary containers container_json dlc dlc_link_counts mirrors media_manifest source_sets subscriptions torrent hotfolder_poll nzb_remote_job address_rule check_auth_profile indexer_grabs
 ^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      link_check_deadline
 ^crates/rd-api(-[a-z]+)?/src/(link_check_service/account_routes|hosters)\.rs$                  multihoster_check
 ^crates/rd-scheduler/src/(account_route|account_choice|host_holds|hoster_catalogue)\.rs$        + multihoster_check

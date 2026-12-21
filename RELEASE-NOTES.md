@@ -12,9 +12,15 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.61.0
+## 1.62.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.61.0
+
+- DLC and other link containers with more than 100 files are now imported whole; one container may hold up to 2,000 links.
+- DDownload: when all of an account's connections are busy, the link already made is kept for the next try, so each file costs one link.
+- The plugin engine and the 7z unpacker are on their newest versions; plugins stay held to their memory limit.
 
 ## 1.60.0
 

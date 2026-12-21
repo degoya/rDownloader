@@ -160,10 +160,11 @@ pub async fn import_document(
             "The DLC contains no links",
         ));
     }
-    if total > rd_core::MAX_CAPTURE_LINKS {
-        return Err(crate::collector_intake::links_limit(
-            rd_core::MAX_CAPTURE_LINKS,
-        ));
+    // A container is a link file, not a capture batch: it takes the bound of `.rdlinks`. The
+    // capture batch's 100 (`MAX_CAPTURE_LINKS`) is sized for request bodies a browser replays,
+    // which a container never carries, and refused every DLC past 100 files (RD-1610-04).
+    if total > rd_collector::MAX_RDLINKS_LINKS {
+        return Err(links_limit());
     }
     let packages = document
         .packages
@@ -265,7 +266,8 @@ pub async fn import_links(
     Ok(outcome)
 }
 
-/// `400` for a link file or an export over [`rd_collector::MAX_RDLINKS_LINKS`].
+/// `400` for a link file, a container (DLC, CCF, RSDF, `.crawljob`, a text list) or an export
+/// over [`rd_collector::MAX_RDLINKS_LINKS`].
 #[must_use]
 pub fn links_limit() -> ApiError {
     ApiError::bad_request(

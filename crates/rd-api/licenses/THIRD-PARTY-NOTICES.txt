@@ -492,45 +492,45 @@ cpufeatures 0.3.2 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [192e528a] LICENSE-MIT
 
-cranelift-assembler-x64 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-assembler-x64/0.138.2
+cranelift-assembler-x64 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-assembler-x64/0.139.0
     The package carries no licence file; the standard text of what it declares applies.
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-cranelift-bforest 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-bforest/0.138.2
+cranelift-bforest 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-bforest/0.139.0
     text:   [f42a00ac] LICENSE
 
-cranelift-bitset 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-bitset/0.138.2
+cranelift-bitset 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-bitset/0.139.0
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Cranelift Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-cranelift-codegen 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-codegen/0.138.2
+cranelift-codegen 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-codegen/0.139.0
     text:   [f42a00ac] LICENSE
 
-cranelift-codegen-shared 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-codegen-shared/0.138.2
+cranelift-codegen-shared 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-codegen-shared/0.139.0
     text:   [f42a00ac] LICENSE
 
-cranelift-control 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-control/0.138.2
+cranelift-control 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-control/0.139.0
     text:   [f42a00ac] LICENSE
 
-cranelift-entity 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-entity/0.138.2
+cranelift-entity 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-entity/0.139.0
     text:   [f42a00ac] LICENSE
 
-cranelift-frontend 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-frontend/0.138.2
+cranelift-frontend 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-frontend/0.139.0
     text:   [f42a00ac] LICENSE
 
-cranelift-native 0.138.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/cranelift-native/0.138.2
+cranelift-native 0.139.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/cranelift-native/0.139.0
     text:   [f42a00ac] LICENSE
 
 crc 3.4.0 (MIT OR Apache-2.0)
@@ -1877,8 +1877,8 @@ publicsuffix 2.3.0 (MIT/Apache-2.0)
     text:   [cbc6e69f] LICENSE
     text:   [0ffddef9] LICENSE-APACHE
 
-pulley-interpreter 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/pulley-interpreter/51.0.2
+pulley-interpreter 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/pulley-interpreter/52.0.0
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Pulley Project Developers
     text:   [0ffddef9] Apache-2.0
@@ -2262,8 +2262,8 @@ serde_with 3.25.0 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [f6b06eca] LICENSE-MIT
 
-sevenz-rust2 0.28.0 (Apache-2.0)
-    source: https://crates.io/crates/sevenz-rust2/0.28.0
+sevenz-rust2 0.29.0 (Apache-2.0)
+    source: https://crates.io/crates/sevenz-rust2/0.29.0
     text:   [0ffddef9] LICENSE
 
 sha1 0.11.0 (MIT OR Apache-2.0)
@@ -2694,67 +2694,67 @@ want 0.3.2 (MIT)
     source: https://crates.io/crates/want/0.3.2
     text:   [d3ed37e8] LICENSE
 
-wasm-encoder 0.263.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
-    source: https://crates.io/crates/wasm-encoder/0.263.0
+wasm-encoder 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+    source: https://crates.io/crates/wasm-encoder/0.264.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [f42a00ac] LICENSE-Apache-2.0_WITH_LLVM-exception
     text:   [fe2a9817] LICENSE-MIT
 
-wasmparser 0.263.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
-    source: https://crates.io/crates/wasmparser/0.263.0
+wasmparser 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+    source: https://crates.io/crates/wasmparser/0.264.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [f42a00ac] LICENSE-Apache-2.0_WITH_LLVM-exception
     text:   [fe2a9817] LICENSE-MIT
 
-wasmprinter 0.263.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
-    source: https://crates.io/crates/wasmprinter/0.263.0
+wasmprinter 0.264.0 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+    source: https://crates.io/crates/wasmprinter/0.264.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [f42a00ac] LICENSE-Apache-2.0_WITH_LLVM-exception
     text:   [fe2a9817] LICENSE-MIT
 
-wasmtime 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime/51.0.2
+wasmtime 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime/52.0.0
     text:   [f42a00ac] LICENSE
 
-wasmtime-environ 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-environ/51.0.2
+wasmtime-environ 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-environ/52.0.0
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-cache 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-cache/51.0.2
+wasmtime-internal-cache 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-cache/52.0.0
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-component-util 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-component-util/51.0.2
+wasmtime-internal-component-util 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-component-util/52.0.0
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Wasmtime Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-wasmtime-internal-core 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-core/51.0.2
+wasmtime-internal-core 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-core/52.0.0
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Wasmtime Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-wasmtime-internal-cranelift 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-cranelift/51.0.2
+wasmtime-internal-cranelift 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-cranelift/52.0.0
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-fiber 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-fiber/51.0.2
+wasmtime-internal-fiber 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-fiber/52.0.0
     text:   [f42a00ac] LICENSE
 
-wasmtime-internal-jit-icache-coherence 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-jit-icache-coherence/51.0.2
+wasmtime-internal-jit-icache-coherence 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-jit-icache-coherence/52.0.0
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: The Wasmtime Project Developers
     text:   [0ffddef9] Apache-2.0
     text:   [453a29d2] LLVM-exception
 
-wasmtime-internal-unwinder 51.0.2 (Apache-2.0 WITH LLVM-exception)
-    source: https://crates.io/crates/wasmtime-internal-unwinder/51.0.2
+wasmtime-internal-unwinder 52.0.0 (Apache-2.0 WITH LLVM-exception)
+    source: https://crates.io/crates/wasmtime-internal-unwinder/52.0.0
     text:   [f42a00ac] LICENSE
 
 wayland-backend 0.3.17 (MIT)

@@ -27,6 +27,7 @@ mod collector_remote_job_unchecked;
 mod container_json;
 mod containers;
 mod dlc;
+mod dlc_link_counts;
 mod enqueue_cancellation;
 mod event_resume;
 mod hotfolder_poll;

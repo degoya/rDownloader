@@ -416,3 +416,7 @@ fn validate_limits(limits: PluginLimits) -> Result<()> {
 #[cfg(test)]
 #[path = "runtime_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "runtime_memory_tests.rs"]
+mod memory_tests;
