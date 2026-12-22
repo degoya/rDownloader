@@ -1413,7 +1413,12 @@
     "category_import.nothing_to_merge": "Hier gibt es keine Kategorie mit diesem Namen, in die übernommen werden könnte",
     "category_import.category_unknown": "Diese Kategorie steht nicht in der Datei",
     "category_import.refused": "Diese Kategorie lässt sich nicht übernehmen",
-    "download.account_connections_full": "Alle Verbindungen des Kontos sind belegt; der Download startet, sobald eine frei ist."
+    "download.account_connections_full": "Alle Verbindungen des Kontos sind belegt; der Download startet, sobald eine frei ist.",
+    "postprocess.par2_limits": "Der PAR2-Satz liegt außerhalb der unterstützten Grenzen und wurde nicht gelesen: {detail}",
+    "postprocess.interrupted_repeatedly": "Die Nachbearbeitung wurde {attempts}-mal begonnen und endete jedes Mal mit dem Dienst. Von selbst startet die Nachbearbeitung nicht mehr; von Hand kannst du sie erneut starten.",
+    "postprocess.interrupted_not_run": "Nicht ausgeführt: Die Nachbearbeitung wurde nach mehreren Unterbrechungen angehalten",
+    "mcp.code_mode_busy": "Alle Plätze für Programme (MCP Code Mode) sind belegt; versuch es später erneut",
+    "sftp.host_key_lookup_failed": "Die gespeicherten Hostschlüssel konnten nicht gelesen werden; die Verbindung zu {host} wird erneut versucht"
   },
   "capabilities": {
     "media_download": "Mediendownloads",

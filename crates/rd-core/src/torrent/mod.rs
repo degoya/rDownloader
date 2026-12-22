@@ -12,8 +12,8 @@ mod stats;
 pub use capabilities::TorrentEngineCapabilities;
 pub use metadata::{
     MAX_TORRENT_TRACKERS, MAX_TRACKER_URL, TRACKER_REDACTION_PLACEHOLDER, TorrentFileEntry,
-    TorrentMetadataInfo, TorrentTracker, TrackerOrigin, TrackerScrape, redact_tracker_url,
-    tracker_id,
+    TorrentMetadataInfo, TorrentTracker, TrackerBlock, TrackerOrigin, TrackerScrape,
+    redact_tracker_url, tracker_id,
 };
 pub use plan::{
     MAX_EXCLUSION_PATTERN_LENGTH, MAX_EXCLUSION_PATTERNS, ResolvedTorrentPlan, TorrentFileDecision,

@@ -59,7 +59,7 @@ pub use names::{
     package_directory, package_name_from_file_name, renamed_package_directory, sanitize_file_name,
     sanitize_file_name_within,
 };
-pub use part_file::{PartFile, existing_bytes, part_path};
+pub use part_file::{PartFile, existing_bytes, part_holds, part_path};
 pub use persistence::{PathPersistence, PersistenceProbe};
 pub use plain_path::{plain_name, relative_path};
 pub use private_dir::{

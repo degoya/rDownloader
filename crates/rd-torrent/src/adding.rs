@@ -14,13 +14,15 @@ use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, Session};
 use crate::TorrentService;
 
 impl TorrentService {
-    /// Adds `request` to `session` under a fresh id.
+    /// Adds `request` to `session` under a fresh id, without the trackers the settings leave out.
     pub(crate) async fn add_to(
         &self,
         session: &std::sync::Arc<Session>,
         request: AddTorrent<'_>,
         mut options: AddTorrentOptions,
     ) -> Result<AddTorrentResponse> {
+        let (request, trackers) = self.permitted(request, options.trackers.take()).await?;
+        options.trackers = trackers;
         options.preferred_id = Some(self.next_torrent_id(session));
         session.add_torrent(request, Some(options)).await
     }

@@ -6,6 +6,7 @@
 
 mod cookies;
 mod probe;
+mod resume;
 mod runner;
 mod schedule;
 mod segments;

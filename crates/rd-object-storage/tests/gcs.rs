@@ -30,7 +30,7 @@ use rd_extract::UploadReport;
 use rd_object_storage::error::{AUTH_FAILED, OBJECT_CHANGED, RATE_LIMITED};
 use rd_scheduler::RunOutcome;
 use rd_testkit::{lock, payload, respond};
-use support::{Harness, decode};
+use support::{Harness, decode, fetched};
 
 const BUCKET: &str = "media_bucket";
 const LAST_MODIFIED: &str = "Sun, 27 Sep 2026 10:00:00 GMT";
@@ -288,13 +288,8 @@ async fn a_public_bucket_is_listed_and_downloaded_without_any_credential() {
 
     let (file, package) = harness.queue("shows/e01.mkv", "e01.mkv").await;
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination().join("e01.mkv"))
-        .await
-        .expect("final");
+    let part = fetched(&outcome);
+    let written = tokio::fs::read(part).await.expect("part");
     assert_eq!(written, payload(70_000));
     // Nothing signed, and no application default credentials read on the way.
     assert!(lock(&fixture.authorizations).is_empty());
@@ -313,15 +308,10 @@ async fn a_resume_continues_the_same_generation_and_refuses_a_new_one() {
         .partial(&file, &body[..20_000], 80_000, &validator)
         .await;
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
+    let part = fetched(&outcome);
     assert_eq!(*lock(&fixture.ranges), vec!["bytes=20000-".to_owned()]);
     assert_eq!(*lock(&fixture.generations), vec![generation.to_string()]);
-    let written = tokio::fs::read(harness.destination().join("e03.mkv"))
-        .await
-        .expect("final");
+    let written = tokio::fs::read(part).await.expect("part");
     assert_eq!(written, body);
 
     // The same bytes written again are a new generation: the partial belongs to the old one.

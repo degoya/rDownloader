@@ -4,12 +4,10 @@
 use std::{ops::ControlFlow, path::PathBuf, sync::Arc};
 
 use anyhow::Result;
-use async_trait::async_trait;
 use rd_core::DownloadFile;
-use rd_db::Database;
 use rd_http::{
-    CheckpointSink, ChunkSpec, DownloadEngine, DownloadOutcome, DownloadRequest, HttpDownloadError,
-    ProbeResult, TransformPlan, probe_with_headers,
+    ChunkSpec, DownloadOutcome, DownloadRequest, HttpDownloadError, ProbeResult, TransformPlan,
+    probe_with_headers,
 };
 use rd_plugin_api::ResolvedDownload;
 use tokio_util::sync::CancellationToken;
@@ -26,6 +24,10 @@ use crate::{
     profile_boundary::admitted,
     replay::ReplayContext,
 };
+
+#[path = "worker_fetch.rs"]
+mod fetch;
+pub(super) use fetch::fetch;
 
 /// A file with several sources (RD-150-03) is fetched from them, unless a resolver or a
 /// transform plugin claimed its address (`unclaimed` is false): then the address is a
@@ -305,13 +307,16 @@ pub(super) async fn probe(
     // A resolver that hands back a landing page (expired direct link, hoster limit notice)
     // must not be written to disk as if it were the file.
     if resolved_by_plugin && !probe_result.looks_downloadable() {
-        let failure = not_a_file(
-            &connected.client,
-            &source,
-            &connected.headers,
-            &probe_result,
-        )
-        .await;
+        // Quoting the page takes another request, and a stop does not wait for it either.
+        let failure = tokio::select! {
+            () = cancellation.cancelled() => return stopped(scheduler, file).await,
+            failure = not_a_file(
+                &connected.client,
+                &source,
+                &connected.headers,
+                &probe_result,
+            ) => failure,
+        };
         return recorded(scheduler, file, failure).await;
     }
     Ok(ControlFlow::Continue(Probed {
@@ -397,37 +402,6 @@ pub(super) fn request(
     }
 }
 
-/// Runs the transfer, checkpointing into the database.
-pub(super) async fn fetch(
-    scheduler: &SchedulerHandle,
-    file: &DownloadFile,
-    client: reqwest::Client,
-    request: DownloadRequest,
-    cancellation: CancellationToken,
-) -> Result<DownloadOutcome, HttpDownloadError> {
-    // Which description the MACs this run produces belong to, so a continuation can tell its
-    // own state from somebody else's.
-    let mac_stream = request
-        .transform
-        .as_ref()
-        .map(|plan| (file.id, plan.transform.fingerprint().to_owned()));
-    let engine = DownloadEngine::new(client, scheduler.scoped_limiter(file).await)
-        .with_host_limits(scheduler.host_limits().clone());
-    // From here the chunks ask the limiter themselves; the dispatcher stops counting the
-    // connections this file promised (RD-1130-02).
-    scheduler.host_handed_over(file.id).await;
-    engine
-        .download(
-            request,
-            Arc::new(DatabaseCheckpoint {
-                database: scheduler.database.clone(),
-                mac_stream,
-            }),
-            cancellation,
-        )
-        .await
-}
-
 /// Records how the transfer ended: the finished file promoted, a stop, or the failure.
 pub(super) async fn settle(
     scheduler: &SchedulerHandle,
@@ -442,6 +416,7 @@ pub(super) async fn settle(
         staging,
         part_path,
         final_path,
+        restarted: _,
     } = destination;
     match outcome {
         Ok(DownloadOutcome::Complete) => {
@@ -461,29 +436,6 @@ pub(super) async fn settle(
     }
 }
 
-struct DatabaseCheckpoint {
-    database: Database,
-    /// Which download and which transform description the chunk MACs belong to. `None` for
-    /// an ordinary transfer, which produces none.
-    mac_stream: Option<(rd_core::DownloadId, String)>,
-}
-
-#[async_trait]
-impl CheckpointSink for DatabaseCheckpoint {
-    async fn commit(&self, chunk_id: rd_core::ChunkId, committed_offset: u64) -> Result<()> {
-        self.database
-            .checkpoint_chunk(chunk_id, committed_offset)
-            .await
-    }
-
-    async fn commit_chunk_mac(&self, index: u64, mac: [u8; 16]) -> Result<()> {
-        let Some((download_id, fingerprint)) = &self.mac_stream else {
-            // A run with no transform has no MAC to record; a call here would be a bug in
-            // the engine rather than something to write down.
-            return Ok(());
-        };
-        self.database
-            .checkpoint_chunk_mac(*download_id, fingerprint.clone(), index, mac)
-            .await
-    }
-}
+#[cfg(test)]
+#[path = "worker_transform_tests.rs"]
+mod transform_tests;

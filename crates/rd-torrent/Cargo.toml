@@ -17,6 +17,7 @@ futures-util.workspace = true
 hex.workspace = true
 network-interface.workspace = true
 librqbit.workspace = true
+librqbit-tracker-comms.workspace = true
 rd-core = { path = "../rd-core" }
 rd-db = { path = "../rd-db" }
 rd-files = { path = "../rd-files" }

@@ -38,6 +38,7 @@ mod postprocess;
 mod postprocess_ready;
 mod recording;
 mod redact;
+mod redact_remote;
 mod remote;
 mod remote_job;
 mod request_template;
@@ -211,6 +212,7 @@ pub use redact::{
     is_secret_parameter, is_signed_url, redact_failure, redact_header_value, redact_params,
     redact_text, redact_url, signed_url_expiry,
 };
+pub use redact_remote::{redact_remote, redact_remote_in};
 pub use remote::path as remote_path;
 pub use remote::{
     FTP_PROVIDER, ListingLimit, MAX_REMOTE_DEPTH, MAX_REMOTE_ENTRIES, MAX_REMOTE_HOST,
@@ -291,8 +293,8 @@ pub use torrent::{
     TorrentFilePlan, TorrentFilePriority, TorrentJobState, TorrentListenMode, TorrentMetadataInfo,
     TorrentMetadataState, TorrentPeerEntry, TorrentPeerPage, TorrentPieceAvailability,
     TorrentRecheck, TorrentRelocation, TorrentSequentialMode, TorrentSettings, TorrentTracker,
-    TrackerOrigin, TrackerScrape, glob_match, mask_peer_address, redact_tracker_url, resolve_plan,
-    resolve_seeding_policy, tracker_id,
+    TrackerBlock, TrackerOrigin, TrackerScrape, glob_match, mask_peer_address, redact_tracker_url,
+    resolve_plan, resolve_seeding_policy, tracker_id,
 };
 pub use trace::{
     DEFAULT_OTLP_TIMEOUT_SECONDS, OTLP_TIMEOUT_SECONDS_RANGE, OtelSettings, TRACE_FIELD,

@@ -208,6 +208,8 @@ pub(crate) async fn before_transfer(
 
 /// Where a verified part file is promoted to, and whether that replaces an existing file; or
 /// `Break` when the policy ended the attempt here.
+///
+/// Asked, and carried out, with the folder's turn held ([`crate::places::Places`]).
 pub(crate) async fn after_transfer(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
@@ -215,8 +217,60 @@ pub(crate) async fn after_transfer(
     final_path: PathBuf,
     computed: Option<&ExpectedChecksum>,
 ) -> Result<ControlFlow<(), (PathBuf, Option<Overwrite>)>> {
+    match decide(scheduler, file, part_path, final_path, computed, Rule::File).await? {
+        Decision::Place(path, overwrite) => Ok(ControlFlow::Continue((path, overwrite))),
+        Decision::Identical(path) => {
+            adopt_after(scheduler, file, &path, part_path, computed).await?;
+            Ok(ControlFlow::Break(()))
+        }
+        Decision::Ended => Ok(ControlFlow::Break(())),
+    }
+}
+
+/// Whose file the rule decides about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rule {
+    /// A file that stands for itself.
+    File,
+    /// A file of an NZB's set, whose archive and PAR2 names have to keep matching;
+    /// `own_name` when the name is taken by a file of the same set.
+    Set { own_name: bool },
+}
+
+impl Rule {
+    fn policy(self, applied: &Applied) -> CollisionPolicy {
+        match (self, applied.source, applied.policy) {
+            // Two files of one set under one name: neither may cost the other.
+            (Self::Set { own_name: true }, ..) => CollisionPolicy::Rename,
+            // A volume that is left out breaks the set, so a rule that says `skip` keeps the
+            // existing file only when it is the same one and files another beside it; a person
+            // who answers `skip` for this file gets it.
+            (Self::Set { .. }, Some(_), CollisionPolicy::Skip) => CollisionPolicy::Compare,
+            (_, _, policy) => policy,
+        }
+    }
+}
+
+/// What the rule makes of a complete part file and the name it is meant for.
+pub(crate) enum Decision {
+    /// It goes there, replacing the file there when an [`Overwrite`] comes with it.
+    Place(PathBuf, Option<Overwrite>),
+    /// The file there has the same content; nothing has been changed yet.
+    Identical(PathBuf),
+    /// The attempt is over and the row says so: skipped, or waiting for an answer.
+    Ended,
+}
+
+pub(crate) async fn decide(
+    scheduler: &SchedulerHandle,
+    file: &DownloadFile,
+    part_path: &Path,
+    final_path: PathBuf,
+    computed: Option<&ExpectedChecksum>,
+    rule: Rule,
+) -> Result<Decision> {
     let Ok(existing) = tokio::fs::metadata(&final_path).await else {
-        return Ok(ControlFlow::Continue((final_path, None)));
+        return Ok(Decision::Place(final_path, None));
     };
     let directory = final_path
         .parent()
@@ -228,11 +282,11 @@ pub(crate) async fn after_transfer(
         .context("final filename is not Unicode")?
         .to_owned();
     let applied = applicable(scheduler, file, &name).await?;
-    match for_existing(applied.policy, &existing) {
-        CollisionPolicy::Rename => Ok(ControlFlow::Continue((
+    match for_existing(rule.policy(&applied), &existing) {
+        CollisionPolicy::Rename => Ok(Decision::Place(
             rename(scheduler, file, &directory, &name).await?,
             None,
-        ))),
+        )),
         CollisionPolicy::Overwrite => {
             if scheduler.file_in_use(&final_path, Some(file.id)).await? {
                 ask(
@@ -243,28 +297,27 @@ pub(crate) async fn after_transfer(
                     Some(existing.len()),
                 )
                 .await?;
-                return Ok(ControlFlow::Break(()));
+                return Ok(Decision::Ended);
             }
             let overwrite = Overwrite {
                 replaced_bytes: existing.len(),
                 source: applied.source,
             };
-            Ok(ControlFlow::Continue((final_path, Some(overwrite))))
+            Ok(Decision::Place(final_path, Some(overwrite)))
         }
         CollisionPolicy::Skip => {
             skip(scheduler, file, part_path).await?;
-            Ok(ControlFlow::Break(()))
+            Ok(Decision::Ended)
         }
         CollisionPolicy::Compare => {
             // The part's own digest is reused when there is one.
             if rd_files::same_content(part_path, &final_path, computed).await? {
-                adopt_after(scheduler, file, &final_path, &name, part_path, computed).await?;
-                return Ok(ControlFlow::Break(()));
+                return Ok(Decision::Identical(final_path));
             }
-            Ok(ControlFlow::Continue((
+            Ok(Decision::Place(
                 rename(scheduler, file, &directory, &name).await?,
                 None,
-            )))
+            ))
         }
         CollisionPolicy::Ask => {
             ask(
@@ -275,7 +328,7 @@ pub(crate) async fn after_transfer(
                 Some(existing.len()),
             )
             .await?;
-            Ok(ControlFlow::Break(()))
+            Ok(Decision::Ended)
         }
     }
 }
@@ -369,9 +422,36 @@ async fn ask(
 
 #[cfg(test)]
 mod tests {
-    use rd_core::CollisionPolicy;
+    use rd_core::{CollisionPolicy, CollisionPolicySource};
 
-    use super::for_existing;
+    use super::{Applied, Rule, for_existing};
+
+    /// What the rule means for a file of an NZB's set (RD-1620-24): the five values,
+    /// minus the two ways it could break the set.
+    #[test]
+    fn a_set_is_never_broken_by_the_rule() {
+        let configured = |policy| Applied {
+            policy,
+            source: Some(CollisionPolicySource::Global),
+        };
+        let answered = |policy| Applied {
+            policy,
+            source: None,
+        };
+        let stranger = Rule::Set { own_name: false };
+        for policy in CollisionPolicy::ALL {
+            assert_eq!(Rule::File.policy(&configured(policy)), policy);
+            assert_eq!(stranger.policy(&answered(policy)), policy);
+            let expected = match policy {
+                CollisionPolicy::Skip => CollisionPolicy::Compare,
+                other => other,
+            };
+            assert_eq!(stranger.policy(&configured(policy)), expected);
+            let own = Rule::Set { own_name: true };
+            assert_eq!(own.policy(&configured(policy)), CollisionPolicy::Rename);
+            assert_eq!(own.policy(&answered(policy)), CollisionPolicy::Rename);
+        }
+    }
 
     #[test]
     fn a_directory_in_the_way_is_never_overwritten_or_compared() {

@@ -13,6 +13,7 @@ dunce.workspace = true
 rd-api = { path = "../rd-api" }
 rd-autostart = { path = "../rd-autostart" }
 rd-backup = { path = "../rd-backup" }
+rd-cnl = { path = "../rd-cnl" }
 rd-collector = { path = "../rd-collector" }
 rd-core = { path = "../rd-core" }
 rd-db = { path = "../rd-db" }

@@ -1,6 +1,4 @@
 //! Where Windows looks for a DLL that is asked for by its bare name (RD-1590-11).
-//!
-//! Adapted from rMail's `rm-platform/src/dll_search/sys.rs` (RM-030-006), copied, not shared.
 
 use std::io;
 

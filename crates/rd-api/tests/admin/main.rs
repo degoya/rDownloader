@@ -60,6 +60,7 @@ mod routing_backup;
 mod secret_hosts;
 mod service_lifecycle;
 mod settings_backup;
+mod settings_backup_usenet_quota;
 mod settings_patch;
 mod site_rule_exchange;
 mod site_rule_origin;

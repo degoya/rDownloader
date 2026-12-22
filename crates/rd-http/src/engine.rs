@@ -33,25 +33,18 @@ use rd_limits::ScopedLimiter;
 
 use crate::{
     ChunkSpec,
+    deadlines::STALL_TIMEOUT,
     hostlimit::HostLimits,
     transform::{StreamTransform, TransformCheckpoint, plan_resume},
     wind_down::wind_down,
 };
 
-pub(crate) use failure::{network_failure, status_failure};
+pub(crate) use failure::{network_failure, stalled, status_failure};
 use resume::layout_covers_file;
 use worker::Worker;
 
 pub(crate) const CHECKPOINT_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const CHECKPOINT_BYTES: u64 = 8 * 1024 * 1024;
-
-/// How long a server may send nothing — no answer to the request, no byte of the body —
-/// before the chunk gives up with a transient failure and the queue retries it (RD-1560-04).
-///
-/// Generous on purpose: a hoster that assembles a file before its first byte, or a slow link
-/// under load, is not a dead connection. Without any deadline a silently dropped connection
-/// held its file and its host slot until the process ended.
-pub(crate) const STALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Durable checkpoint target implemented by the scheduler/database adapter.
 #[async_trait]

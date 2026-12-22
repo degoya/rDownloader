@@ -19,6 +19,7 @@ mod steps;
 
 use client::provider_authorization;
 pub(crate) use client::{build_client, build_replay_client, build_test_client};
+pub(crate) use phases::finish_download;
 
 pub(crate) async fn run(
     scheduler: &SchedulerHandle,
@@ -115,7 +116,7 @@ async fn transfer(
         connected,
         probe_result,
     } = probed;
-    let ControlFlow::Continue((total_bytes, chunks)) =
+    let ControlFlow::Continue((mut total_bytes, mut chunks)) =
         phases::plan_transfer(scheduler, file, &probe_result, resolved_size).await?
     else {
         return Ok(());
@@ -125,6 +126,14 @@ async fn transfer(
     else {
         return Ok(());
     };
+    if destination.restarted {
+        let ControlFlow::Continue(planned) =
+            phases::plan_transfer(scheduler, file, &probe_result, resolved_size).await?
+        else {
+            return Ok(());
+        };
+        (total_bytes, chunks) = planned;
+    }
 
     // The description becomes something computable only here, where the key is checked
     // against the primitives this build implements and the previous attempt's chunk MACs are

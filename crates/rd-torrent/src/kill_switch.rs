@@ -47,6 +47,13 @@ pub(crate) struct SessionTorrent {
     handle: Arc<librqbit::ManagedTorrent>,
 }
 
+impl SessionTorrent {
+    /// The engine's name for the torrent.
+    pub(crate) fn id(&self) -> librqbit::api::TorrentIdOrHash {
+        librqbit::api::TorrentIdOrHash::Id(self.handle.id())
+    }
+}
+
 #[async_trait]
 impl Switched for SessionTorrent {
     fn info_hash(&self) -> String {
@@ -64,8 +71,9 @@ impl Switched for SessionTorrent {
             })
     }
 
+    /// A torrent asked to run while its files were checked for a paused start ends stopped too.
     fn paused(&self) -> bool {
-        self.handle.is_paused()
+        crate::resume::stands_still(&self.handle)
     }
 
     async fn pause(&self) -> anyhow::Result<()> {

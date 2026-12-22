@@ -4,7 +4,7 @@
 # build lock, the detached runs and the remotes say right now. Everything here is read, never
 # remembered — a handoff that writes these facts down by hand is stale by the next merge. The
 # decisions and next steps are the other half; the `handoff` skill writes them to
-# /var/tmp/rdownloader-session/HANDOFF.md and points here for the rest.
+# its note and points here for the rest.
 #
 #   branches   development and main against origin (as of the last fetch; no network)
 #   worktrees  each against development: ahead/behind, uncommitted paths, its last green
@@ -155,7 +155,7 @@ if [[ "$brief" -eq 1 ]]; then
     echo "green: branch $(branch_green "$MAIN"); full $(full_green "$MAIN")"
     running="$(runs | awk -F'\t' '$2 ~ /^running/ { print $1 }' | paste -sd' ')"
     echo "build lock: $(lock_state); running: ${running:-none}"
-    echo "facts in full: scripts/session-state.sh; decisions: /var/tmp/rdownloader-session/HANDOFF.md"
+    echo "facts in full: scripts/session-state.sh; decisions: the note of the handoff skill"
     exit 0
 fi
 

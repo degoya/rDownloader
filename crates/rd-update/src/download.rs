@@ -263,6 +263,69 @@ mod tests {
         );
     }
 
+    /// Serves one body without stating its length, in chunks of ten bytes, and counts them.
+    struct Unstated {
+        chunks: u64,
+        taken: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    }
+
+    #[async_trait::async_trait]
+    impl Fetcher for Unstated {
+        async fn fetch(&self, url: &url::Url, _limit: u64) -> anyhow::Result<Option<Vec<u8>>> {
+            anyhow::bail!("{url} is only opened here")
+        }
+
+        async fn open(&self, _url: &url::Url) -> anyhow::Result<crate::fetch::Download> {
+            let taken = self.taken.clone();
+            let chunks = (0..self.chunks).map(move |_| {
+                taken.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(bytes::Bytes::from_static(&[7; 10]))
+            });
+            Ok(crate::fetch::Download {
+                length: None,
+                chunks: futures_util::stream::iter(chunks).boxed(),
+            })
+        }
+    }
+
+    /// A server that states no length and sends more than the manifest's size is cut off at the
+    /// first byte past it, not read to its end (RD-1620-19).
+    #[tokio::test]
+    async fn a_download_without_a_length_is_cut_off_at_the_signed_size() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let fetcher = Unstated {
+            chunks: 1_000,
+            taken: std::sync::Arc::default(),
+        };
+        let artifact = artifact_for(&body());
+        let written = std::sync::Mutex::new(0);
+        let error = download_verified_with(&fetcher, &artifact, directory.path(), &|bytes| {
+            *written.lock().expect("written") = bytes;
+        })
+        .await
+        .expect_err("too long");
+        assert!(
+            matches!(
+                error,
+                UpdateError::SizeMismatch {
+                    expected: 200,
+                    saw: 210
+                }
+            ),
+            "{error}"
+        );
+        assert_eq!(*written.lock().expect("written"), 200);
+        assert_eq!(
+            fetcher.taken.load(std::sync::atomic::Ordering::Relaxed),
+            21,
+            "the rest of the body was read"
+        );
+        assert_eq!(
+            std::fs::read_dir(directory.path()).expect("list").count(),
+            0
+        );
+    }
+
     #[tokio::test]
     async fn an_unreachable_artifact_is_a_download_failure() {
         let directory = tempfile::tempdir().expect("tempdir");

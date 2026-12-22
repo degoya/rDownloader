@@ -10,7 +10,7 @@
 
 use anyhow::Result;
 use rd_core::Timestamp;
-use sqlx::SqlitePool;
+use sqlx::{Connection as _, SqliteConnection, SqliteExecutor, SqlitePool};
 use tokio::task::yield_now;
 
 use crate::{
@@ -53,7 +53,7 @@ impl Database {
         compact_before: Option<Timestamp>,
     ) -> Result<DatabaseStorage> {
         let pool = &self.readers;
-        let page_size = scalar(pool, "PRAGMA page_size").await?;
+        let shape = file_shape(&mut *pool.acquire().await?).await?;
         let item_rows = scalar(pool, "SELECT COUNT(*) FROM subscription_items").await?;
         let item_bytes = table_bytes(pool, "subscription_items").await?;
         let compactable = match compact_before {
@@ -61,9 +61,9 @@ impl Database {
             None => 0,
         };
         Ok(DatabaseStorage {
-            file_bytes: scalar(pool, "PRAGMA page_count").await? * page_size,
-            free_bytes: scalar(pool, "PRAGMA freelist_count").await? * page_size,
-            incremental: scalar(pool, "PRAGMA auto_vacuum").await? == 2,
+            file_bytes: shape.file_bytes,
+            free_bytes: shape.free_bytes,
+            incremental: shape.incremental,
             event_rows: scalar(pool, "SELECT COUNT(*) FROM events").await?,
             event_bytes: table_bytes(pool, "events").await?,
             item_rows,
@@ -115,9 +115,34 @@ impl Database {
     }
 }
 
+/// What the file header says: its size, its free pages, whether it hands them back.
+struct FileShape {
+    file_bytes: u64,
+    free_bytes: u64,
+    incremental: bool,
+}
+
+/// Reads the shape in one read transaction on one connection. The transaction is what makes
+/// `auto_vacuum` true: SQLite answers that pragma from what the connection remembers of the
+/// header, and only starting to read refreshes it, so a reader idle since before a rewrite would
+/// answer for the old file (RD-1620-03). `page_count` reads the file and comes first for that.
+async fn file_shape(reader: &mut SqliteConnection) -> Result<FileShape> {
+    let mut snapshot = reader.begin().await?;
+    let pages = scalar(&mut *snapshot, "PRAGMA page_count").await?;
+    let free = scalar(&mut *snapshot, "PRAGMA freelist_count").await?;
+    let page_size = scalar(&mut *snapshot, "PRAGMA page_size").await?;
+    let incremental = scalar(&mut *snapshot, "PRAGMA auto_vacuum").await? == 2;
+    snapshot.commit().await?;
+    Ok(FileShape {
+        file_bytes: pages * page_size,
+        free_bytes: free * page_size,
+        incremental,
+    })
+}
+
 /// The one number a pragma or a count answers.
-async fn scalar(pool: &SqlitePool, statement: &'static str) -> Result<u64> {
-    let value: i64 = sqlx::query_scalar(statement).fetch_one(pool).await?;
+async fn scalar<'c>(reader: impl SqliteExecutor<'c>, statement: &'static str) -> Result<u64> {
+    let value: i64 = sqlx::query_scalar(statement).fetch_one(reader).await?;
     Ok(u64::try_from(value).unwrap_or_default())
 }
 
@@ -141,6 +166,10 @@ fn share(bytes: u64, part: u64, count: u64) -> u64 {
     u64::try_from(u128::from(bytes) * u128::from(part.min(count)) / u128::from(count))
         .unwrap_or(bytes)
 }
+
+#[cfg(test)]
+#[path = "database_size_tests.rs"]
+mod reader_tests;
 
 #[cfg(test)]
 mod tests {

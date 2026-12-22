@@ -111,7 +111,8 @@ fn third_party_types(document: &Value, tool: &str) -> BTreeSet<String> {
 
 #[test]
 fn every_tool_answering_third_party_text_is_marked() {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     let unmarked: Vec<String> = rd_api_mcp::TOOL_POLICY
         .iter()
         .map(|entry| entry.tool)
@@ -133,7 +134,8 @@ fn every_tool_answering_third_party_text_is_marked() {
 /// A renamed type would check nothing, and an exemption that is no longer one reads as one.
 #[test]
 fn the_types_and_the_exemptions_are_real() {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     for name in THIRD_PARTY_TYPES {
         assert!(
             document["components"]["schemas"][name].is_object(),

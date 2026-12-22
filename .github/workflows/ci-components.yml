@@ -26,10 +26,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No `web/dist` here any more: the packager is `rd-pack` (RD-150-20), which does not build
-      # rd-api and its `#[derive(RustEmbed)]`.
       # ~90 wasm components, the test binaries of three plugin crates (rd-plugin-ext's one
-      # `contract` binary since RD-1120-08, 34 at ~175 MB each before), a debug rd-pack and eleven scaffold builds in a second target dir:
+      # `contract` binary since RD-1120-08, 34 at ~175 MB each before), two of rd-api's (~550 MB
+      # each, RD-1620-19), a debug rd-pack and eleven scaffold builds in a second target dir:
       # the same disk the `rust` job ran out of (RD-120-67).
       - name: Free runner disk
         uses: ./.github/actions/free-runner-disk
@@ -96,6 +95,27 @@ jobs:
         run: |
           cargo nextest run --locked --no-fail-fast -P components -p rd-plugin-transfer -p rd-plugin-ext -p rd-plugin-host
           cargo nextest run --locked --no-fail-fast -p rd-scheduler --lib -E 'test(/on_real_components$/)'
+      # RD-1620-19: two groups of tests the `rust` and `crash-matrix` jobs leave out for want of
+      # components, and this job did not run either. The transfer runner's crash cases exist only
+      # with the feature on, so the step above builds their file to nothing; and the service's
+      # tests that install a bundled plugin (`on_real_components` in two of rd-api's suites).
+      # Here rather than in a job of their own: this one has the components and ended 20 minutes
+      # before `rust` did (13 against 33, run 50893609222), and none waits for it.
+      # scripts/tests/workflow-shape.sh holds both lines to the tests there are.
+      - name: Crash cases of the plugin transfers
+        shell: bash
+        run: >-
+          cargo nextest run --locked --no-fail-fast --no-tests fail -P components
+          -p rd-plugin-transfer --features rd-plugin-transfer/failpoints --test crash_restart_contract
+      # rust-embed wants web/dist to exist; these tests never open the interface, so no `web` job.
+      # Two build jobs, as in `rust`: more of rd-api's links at once are more memory than there is.
+      - name: The service's tests on real components
+        shell: bash
+        env:
+          CARGO_BUILD_JOBS: 2
+        run: |
+          mkdir -p web/dist && printf '<!doctype html><title>rDownloader</title>\n' > web/dist/index.html
+          cargo nextest run --locked --no-fail-fast --no-tests fail -P components -p rd-api --test admin --test intake
       # The packager, `rd-pack` (RD-150-20): the `plugin` commands of `rdownloader` without the
       # service. In the dev profile, so it reuses the plugin host the contract tests above built;
       # built once and called by path, because the scaffold step below moves CARGO_TARGET_DIR and

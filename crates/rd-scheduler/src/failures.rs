@@ -118,7 +118,9 @@ async fn hand_over(
     // different build, a different encode, a padded copy. The staging file of the mirror
     // being given up goes, so nothing the next one writes can be laid on top of it. The new
     // mirror stages under its own id and starts from zero in any case; this is about the
-    // abandoned data, not about the new transfer.
+    // abandoned data, not about the new transfer. Its recorded progress goes first: this link
+    // can be retried by hand, and would continue behind bytes that are gone (RD-1620-07).
+    crate::part_progress::forget_progress(scheduler, file).await?;
     discard_partial_data(scheduler, file).await;
     let took_over = next
         .source

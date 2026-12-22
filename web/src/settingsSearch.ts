@@ -188,6 +188,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   field('torrent.port_test', 'torrent', 'settings.torrent.port_test.label', { descriptionKey: 'settings.torrent.port_test.description', terms: ['NAT', 'UPnP'] }),
   field('torrent.upnp', 'torrent', 'settings.torrent.upnp.label', { descriptionKey: 'settings.torrent.upnp.description', terms: ['UPnP', 'NAT-PMP'] }),
   field('torrent.blocklist', 'torrent', 'settings.torrent.blocklist.label', { descriptionKey: 'settings.torrent.blocklist.description' }),
+  field('torrent.local_trackers', 'torrent', 'settings.torrent.local_trackers.label', { descriptionKey: 'settings.torrent.local_trackers.description', terms: ['Tracker', 'LAN'] }),
   // Media
   card('media.media', 'media', 'settings.media.title', { tab: 'media', descriptionKey: 'settings.media.description', terms: ['yt-dlp', 'ffmpeg', 'YouTube'] }),
   card('media.gallery', 'media', 'settings.gallery.title', { tab: 'galleries', descriptionKey: 'settings.gallery.description', terms: ['gallery-dl'] }),

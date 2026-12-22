@@ -114,7 +114,8 @@ mod tests {
     /// Every collection with a create and a single read says so in the document, and no other.
     #[test]
     fn the_document_declares_the_header_where_it_is_sent() {
-        let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+        let document =
+            serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
         let paths = document["paths"].as_object().expect("paths");
         let mut declared = 0;
         for (path, item) in paths {

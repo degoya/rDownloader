@@ -61,9 +61,10 @@ rd_scope_changed() {
     } | sed '/^$/d' | sort -u
 }
 
-# The crate directories under crates/ that the paths on stdin touch.
+# The crate directories under crates/ that the paths on stdin touch. A copied crate under
+# crates/vendor/ is no member of the workspace: the member that tests it stands for it.
 rd_scope_crate_dirs() {
-    sed -n 's|^crates/\([^/]*\)/.*|\1|p' | sort -u
+    sed 's|^crates/vendor/librqbit-tracker-comms/|crates/rd-torrent/|' | sed -n 's|^crates/\([^/]*\)/.*|\1|p' | sort -u
 }
 
 # The cargo package name of the crate directory $1, from its own manifest rather than from the

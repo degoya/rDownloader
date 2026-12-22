@@ -37,7 +37,7 @@ impl BandwidthService {
         // that books in between leaves the copy's odometer at or past `total`, which then adds
         // nothing: what the cycle booked is in the counters already.
         let total = database.committed_bytes_total().await?;
-        let baseline = super::load_baseline(database).await?;
+        let baseline = super::odometer::load_baseline(database).await?;
         let state = self.state.read().await;
         let Some(profile) = state.active_profile() else {
             return Ok(None);

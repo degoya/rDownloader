@@ -8,7 +8,7 @@
 # into what was dropped, scans the rest with gitleaks, refuses a line naming the internal
 # planning (RD-1600-07), and replaces the tree of a local clone of the public
 # repository with it — never touching the clone's `.git`. The commit
-# is "Release <version>", authored by the git identity of this repository, and tagged v<version>.
+# is "Release <version>", authored by the identity set in that clone, and tagged v<version>.
 #
 # Nothing leaves this machine without --push. The public repository is what strangers read, so
 # publishing it is a step somebody takes on purpose, not a side effect of exporting.
@@ -124,7 +124,6 @@ COMMIT="$(git rev-parse --verify --quiet "$REF^{commit}")" \
 # --- the tools, before anything is written ---------------------------------------------------
 
 rd_public_find_gitleaks
-rd_public_find_author "$ROOT"
 
 # --- the tree --------------------------------------------------------------------------------
 
@@ -149,6 +148,7 @@ rd_public_check_planning "$STAGE"
 
 # The very first export meets an empty repository: no main anywhere, HEAD unborn.
 rd_public_prepare_clone "$PUBLIC_DIR" "$PUBLIC_REMOTE" "$PUBLIC_MAIN"
+rd_public_find_author "$PUBLIC_DIR"
 
 if [[ -n "$BRANCH" ]]; then
     if pub rev-parse --verify --quiet HEAD > /dev/null; then

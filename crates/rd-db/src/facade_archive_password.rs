@@ -269,6 +269,29 @@ impl Database {
         }
     }
 
+    /// Writes the archive password of a LinkGrabber package once more for every package a regroup
+    /// split off it, under an entry of its own (RD-1620-16). As at the intake a failure is logged
+    /// and never undoes the packages.
+    pub(crate) async fn copy_package_passwords(
+        &self,
+        copies: Vec<crate::collector_packages::PasswordCopy>,
+    ) {
+        let table = PasswordTable::CollectorPackages;
+        let mut entries = Vec::with_capacity(copies.len());
+        for copy in copies {
+            match self.archive_password(table, copy.from.to_string()).await {
+                Ok(None) => {}
+                Ok(password) => entries.push((copy.to.to_string(), password)),
+                Err(error) => {
+                    tracing::warn!(%error, package = %copy.to, "a regrouped package gets no archive password");
+                }
+            }
+        }
+        if let Err(error) = self.store_archive_passwords(table, entries).await {
+            tracing::warn!(%error, "the archive passwords of regrouped packages could not be put in the vault");
+        }
+    }
+
     /// Every archive password reference with the table and the row id that own it, for the
     /// full backup, which seals the values under its own key (RD-190-04). The table names are
     /// the ones `restore_copy::BUNDLED_SECRET_COLUMNS` matches them by.

@@ -41,4 +41,5 @@ mod subscription_filters;
 mod subscription_git_release;
 mod subscription_known_items;
 mod transform_key;
+mod usenet_quota_import;
 mod vault_references;

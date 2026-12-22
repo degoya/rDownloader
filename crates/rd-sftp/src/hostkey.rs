@@ -22,6 +22,8 @@ pub const HOST_KEY_UNKNOWN: &str = "sftp.host_key_unknown";
 pub const HOST_KEY_CHANGED: &str = "sftp.host_key_changed";
 /// The server offered a certificate; certificate-based host trust is not implemented.
 pub const HOST_KEY_UNSUPPORTED: &str = "sftp.host_key_unsupported";
+/// The stored host keys could not be read, so nothing is known about the server's key.
+pub const HOST_KEY_LOOKUP_FAILED: &str = "sftp.host_key_lookup_failed";
 
 /// What the handler observed during key exchange.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -43,6 +45,8 @@ pub(crate) enum Rejection {
     },
     /// A certificate, which this trust store has no way to pin.
     Unsupported,
+    /// The trust store gave no answer. Not a first sighting: the key may well be stored.
+    LookupFailed,
 }
 
 impl Rejection {
@@ -80,6 +84,14 @@ impl Rejection {
                 FailureKind::Permanent,
                 HOST_KEY_UNSUPPORTED,
                 "The SSH server authenticates with a certificate, which is not supported",
+            )
+            .with_param("host", host),
+            Self::LookupFailed => Failure::coded(
+                FailureKind::Transient {
+                    retry_after_seconds: None,
+                },
+                HOST_KEY_LOOKUP_FAILED,
+                "The stored SSH host keys could not be read; the connection is tried again",
             )
             .with_param("host", host),
         }
@@ -192,5 +204,13 @@ mod tests {
         // Retrying cannot help: nothing changes until a person confirms the key.
         let failure = Rejection::Unknown(key()).into_failure("box.example", 22);
         assert!(!failure.category.is_retryable());
+    }
+
+    #[test]
+    fn a_failed_lookup_is_tried_again_and_asks_nobody_to_confirm_a_key() {
+        let failure = Rejection::LookupFailed.into_failure("box.example", 22);
+        assert_eq!(failure.code.as_deref(), Some(super::HOST_KEY_LOOKUP_FAILED));
+        assert!(failure.category.is_retryable());
+        assert!(!failure.params.contains_key("fingerprint"));
     }
 }

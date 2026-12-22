@@ -40,6 +40,7 @@ pub(super) async fn reset_row(
         .bind(id)
         .execute(&mut *transaction)
         .await?;
+    crate::models::keep_traffic_of(&mut *transaction, id).await?;
     // The refresh counters go back to zero with everything else: a fresh attempt deserves
     // the same budget a new download gets, not the remainder of the last one.
     sqlx::query(

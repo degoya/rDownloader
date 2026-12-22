@@ -22,7 +22,7 @@ use futures_util::StreamExt;
 use reqwest::{Client, StatusCode, header};
 use url::Url;
 
-use crate::{HttpDownloadError, ProbeResult};
+use crate::{HttpDownloadError, ProbeResult, deadlines::ProbeDeadlines};
 
 /// What [`fetch_sniffed`] read.
 #[derive(Clone, Debug)]
@@ -68,7 +68,7 @@ pub async fn probe_keeping_answer(
     headers: &[(String, String)],
 ) -> Result<(ProbeResult, Option<WholeAnswer>), HttpDownloadError> {
     let (probe, response) =
-        crate::probe::probe_answer(client, url, headers, crate::probe::HEAD_DEADLINE).await?;
+        crate::probe::probe_answer(client, url, headers, ProbeDeadlines::PROBE).await?;
     Ok((probe, response.map(WholeAnswer)))
 }
 

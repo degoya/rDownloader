@@ -1413,7 +1413,12 @@
     "category_import.nothing_to_merge": "There is no category of this name here to merge into",
     "category_import.category_unknown": "This category is not in the file",
     "category_import.refused": "This category cannot be taken over",
-    "download.account_connections_full": "Every connection of the account is in use; the download starts when one is free."
+    "download.account_connections_full": "Every connection of the account is in use; the download starts when one is free.",
+    "postprocess.par2_limits": "The PAR2 set is outside the supported limits and was not read: {detail}",
+    "postprocess.interrupted_repeatedly": "Post-processing was started {attempts} times and ended with the service each time. It no longer starts by itself; you can start it again by hand.",
+    "postprocess.interrupted_not_run": "Not run: post-processing was halted after several interruptions",
+    "mcp.code_mode_busy": "Every place for a program (MCP Code Mode) is taken; try again later",
+    "sftp.host_key_lookup_failed": "The stored host keys could not be read; the connection to {host} is tried again"
   },
   "capabilities": {
     "media_download": "media downloads",

@@ -21,6 +21,8 @@ ROADMAP.md
 AGENTS.md
 CLAUDE.md
 .claude/
+# The test of a hook that lies in .claude/; it names what the hook protects.
+scripts/tests/guard-bash.sh
 
 # The owner's own site rules and their recorded pages (RD-1230-03): the project ships no rules for
 # content sites, only the example list for free sites inside rd-siterules. The script that writes

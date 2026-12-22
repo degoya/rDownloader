@@ -4,7 +4,7 @@
 //!   release 1.3 signed it with the plugin release key. Only the trust path is exercised — the
 //!   digest framing and the Ed25519 signature against the compiled-in root — not the component
 //!   compile, which a frozen component would fail the first time the WIT contract moves.
-//! - **Both PKCS#8 layouts load.** The keys in `~/.config/rdownloader/` come in two shapes:
+//! - **Both PKCS#8 layouts load.** The project's signing keys come in two shapes:
 //!   version 2 with the public key embedded, as `generate_signing_key` wrote it, and version 1
 //!   without, as `openssl genpkey` writes it. The fixtures are throw-away keys from fixed seeds
 //!   in exactly those two layouts. Ed25519 signing is deterministic, so the signatures pinned

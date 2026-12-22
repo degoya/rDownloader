@@ -3,8 +3,7 @@
 //! they start ([`system_program`]). On every other platform the first does nothing; the second
 //! is plain path arithmetic and is tested everywhere.
 //!
-//! The DLL half follows rMail's `rm-platform/src/dll_search.rs` (RM-030-006), copied and
-//! adapted: the one `unsafe` call lives in `rd_win32`, the one crate allowed it.
+//! The DLL half: the one `unsafe` call lives in `rd_win32`, the one crate allowed it.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

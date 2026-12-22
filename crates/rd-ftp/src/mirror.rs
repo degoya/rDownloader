@@ -53,7 +53,7 @@ impl RangeSource for FtpMirror {
     ) -> Result<u64, Failure> {
         let mut connection = self.open(target, policy).await?;
         let size = connection.size(&target.path).await;
-        let _ = connection.quit().await;
+        connection.quit().await;
         size.map(|size| size as u64)
             .map_err(|error| classify(&error))
     }
@@ -68,7 +68,7 @@ impl RangeSource for FtpMirror {
         if offset > 0 {
             let offset = usize::try_from(offset).map_err(|_| error::resume_unsupported())?;
             if let Err(refused) = connection.resume_from(offset).await {
-                let _ = connection.quit().await;
+                connection.quit().await;
                 return Err(match &refused {
                     // A refused REST means this mirror cannot serve a chunk that does not start
                     // at the beginning of the file.

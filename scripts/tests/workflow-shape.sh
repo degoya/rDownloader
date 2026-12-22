@@ -33,6 +33,10 @@
 # - cargo-deny runs through .github/actions/cargo-deny (RD-1580-13): bans, licences and sources
 #   stop every run, the advisories only where the caller says `stop`; ci.yml's `supply-chain` says
 #   so for the release candidate, `ci/<version>`, alone, and advisories.yml always stops.
+# - Every test that needs a built plugin component runs in ci-components.yml (RD-1620-19): the `ci`
+#   profile leaves out the ones named `…_on_real_components` and the `_contract` files, so a crate
+#   or suite that job does not name ran nowhere on GitHub, and a `_contract` file behind
+#   `failpoints` was built there to no test at all.
 #
 # Pure bash and awk over the YAML as this repository writes it (two-space indents, a block `on:`).
 # check.sh runs it when scripts/ change, and under --full.
@@ -85,6 +89,15 @@ passed_secrets() {
     ' "$1" | sort
 }
 
+# The lines of job $2 of workflow $1.
+job_text() {
+    awk -v job="$2" '
+        $0 == "  " job ":" { inside = 1; next }
+        inside && /^  [^[:space:]]/ { exit }
+        inside { print }
+    ' "$1"
+}
+
 called=0
 for workflow in "$WORKFLOWS"/*.yml; do
     while IFS=$'\t' read -r job path; do
@@ -98,8 +111,11 @@ for workflow in "$WORKFLOWS"/*.yml; do
             "$(awk '/^on:/ { on = 1; next } on && /^[^[:space:]#]/ { on = 0 } on && /^  [a-z_]+:/ { sub(/:.*/, ""); sub(/^  /, ""); print }' "$callee" | tr '\n' ' ' | sed 's/ $//')"
         expect "$name: declares every secret it reads" "$(used_secrets "$callee" | paste -sd, -)" \
             "$(declared_secrets "$callee" | paste -sd, -)"
-        expect "$name: passes every secret the called workflow declares" "$(declared_secrets "$callee" | paste -sd, -)" \
-            "$(passed_secrets "$workflow" "$job" | paste -sd, -)"
+        wanted="$(declared_secrets "$callee" | paste -sd, -)"
+        # A call for the packager alone signs nothing, so it gets no key at all (RD-1620-19).
+        if grep -q '^      packager-only: true$' <<< "$(job_text "$workflow" "$job")"; then wanted=""; fi
+        expect "$name: passes every secret the called workflow declares, and none to a call that signs nothing" \
+            "$wanted" "$(passed_secrets "$workflow" "$job" | paste -sd, -)"
     done < <(calls "$workflow")
 done
 expect "the repository has called workflows to check" "yes" "$([[ "$called" -gt 0 ]] && echo yes || echo no)"
@@ -279,5 +295,65 @@ expect "supply-chain stops for advisories on ci/<version> alone" \
 expect "nothing else runs cargo-deny but advisories.yml, which stops" \
     ".github/workflows/advisories.yml:0" \
     "$(cd "$ROOT" && grep -l 'cargo-deny-action' .github/workflows/*.yml | while read -r file; do echo "$file:$(grep -c 'continue-on-error' "$file" || true)"; done | paste -sd' ')"
+
+expect "and deny.toml asks about the whole graph, not the direct dependencies alone (RD-1620-19)" \
+    'unmaintained = "all"|unsound = "all"' \
+    "$(sed -n '/^\[advisories\]/,/^ignore/p' "$ROOT/deny.toml" | grep -E '^(unmaintained|unsound) ' | paste -sd'|')"
+
+# RD-1620-19: the tests on real components, as `<crate> <target>`, the target `lib` or the
+# integration binary, and the runs of ci-components.yml that take them.
+component_tests() {
+    (cd "$ROOT" && grep -rlE --include='*.rs' 'fn [a-z0-9_]+_on_real_components\(' crates) \
+        | sed -nE 's#^crates/([^/]+)/src/.*#\1 lib#p; s#^crates/([^/]+)/tests/([^/.]+)(\.rs|/.*)$#\1 \2#p' | sort -u
+}
+# The `_contract` files whose tests exist with `failpoints` alone.
+gated_contracts() {
+    (cd "$ROOT" && grep -lE '^#!\[cfg\((all\()?(test, )?feature = "failpoints"' crates/*/tests/*_contract.rs) \
+        | sed -E 's#^crates/([^/]+)/tests/([^/]+)\.rs$#\1 \2#'
+}
+# Each nextest run of workflow $1 on one line, a folded one (`>-`) joined.
+nextest_runs() {
+    awk '
+        /^ *#/ { next }
+        /cargo nextest run/ { if (run != "") print run; sub(/.*cargo nextest run/, ""); run = $0 " "; next }
+        run != "" && /^ +-[A-Za-z-]/ { sub(/^ +/, ""); run = run $0 " "; next }
+        run != "" { print run; run = "" }
+        END { if (run != "") print run }
+    ' "$1"
+}
+# Which of the lines `<crate> <target>` on stdin no run of workflow $1 takes; with $2 = failpoints
+# the run has to turn the crate's feature on too.
+untaken() {
+    local crate target runs run found scoped
+    runs="$(nextest_runs "$1")"
+    while read -r crate target; do
+        found=""
+        while IFS= read -r run; do
+            [[ "$run" == *" -P components "* || "$run" == *on_real_components* ]] || continue
+            [[ "$run" == *" -p $crate "* ]] || continue
+            [[ -z "${2:-}" || "$run" == *" --features $crate/$2 "* ]] || continue
+            scoped="--test $target"
+            [[ "$target" != lib ]] || scoped=--lib
+            if [[ "$run" == *" $scoped "* || ! "$run" =~ \ --(lib|test)\  ]]; then found=1; fi
+        done <<< "$runs"
+        [[ -n "$found" ]] || echo "$crate $target"
+    done
+}
+components_yml="$WORKFLOWS/ci-components.yml"
+expect "the service's suites are among the tests on real components" "rd-api admin,rd-api intake" \
+    "$(component_tests | grep '^rd-api ' | paste -sd, -)"
+expect "ci-components.yml runs every test on real components" "" \
+    "$(component_tests | untaken "$components_yml" | paste -sd, -)"
+expect "the plugin transfers' crash cases are a contract file behind failpoints" \
+    "rd-plugin-transfer crash_restart_contract" "$(gated_contracts | paste -sd, -)"
+expect "ci-components.yml runs such a file with the feature on" "" \
+    "$(gated_contracts | untaken "$components_yml" failpoints | paste -sd, -)"
+probe="$(mktemp)"
+grep -v -- '-p rd-api ' "$components_yml" > "$probe"
+expect "a suite no run names is found" "rd-api admin,rd-api intake" "$(component_tests | untaken "$probe" | paste -sd, -)"
+sed 's# --features rd-plugin-transfer/failpoints##' "$components_yml" > "$probe"
+expect "and a gated file run without its feature" "rd-plugin-transfer crash_restart_contract" \
+    "$(gated_contracts | untaken "$probe" failpoints | paste -sd, -)"
+rm -f "$probe"
 
 finish_tests "workflow-shape"

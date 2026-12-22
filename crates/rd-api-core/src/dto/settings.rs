@@ -333,6 +333,10 @@ pub struct SettingsResponse {
     /// Show full peer addresses in the torrent peer list instead of the network prefix.
     #[serde(default)]
     pub torrent_peer_addresses_visible: bool,
+    /// Ask trackers on the person's own network and on this machine. Off by default: they are
+    /// left out and marked in the torrent's tracker list.
+    #[serde(default)]
+    pub torrent_local_trackers_allowed: bool,
     /// Torrents downloading at once, 1 to 32; the queue holds the rest.
     #[serde(default = "default_torrent_max_active_downloads")]
     pub torrent_max_active_downloads: u32,

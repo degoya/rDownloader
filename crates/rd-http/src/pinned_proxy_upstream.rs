@@ -137,7 +137,9 @@ impl Upstream {
             Protocol::Http { tls, authorization } => {
                 let mut stream: Box<dyn Io> = match tls {
                     Some((connector, name)) => {
-                        Box::new(connector.connect(name.clone(), tcp).await?)
+                        let stream = connector.connect(name.clone(), tcp).await?;
+                        crate::log_key_exchange("proxy", &name.to_str(), stream.get_ref().1);
+                        Box::new(stream)
                     }
                     None => Box::new(tcp),
                 };

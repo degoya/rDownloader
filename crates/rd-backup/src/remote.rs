@@ -121,7 +121,7 @@ impl DestinationConfig {
         match self {
             Self::Local { path } => path.display().to_string(),
             Self::ObjectStorage { prefix, .. } => format!("object storage {prefix}"),
-            Self::Rclone { remote } => remote.clone(),
+            Self::Rclone { remote } => rd_core::redact_remote(remote),
         }
     }
 
@@ -356,7 +356,7 @@ impl BackupDestination for RcloneDestination {
     }
 
     fn describe(&self) -> String {
-        self.remote.remote().to_owned()
+        rd_core::redact_remote(self.remote.remote())
     }
 
     async fn store(&self, archive: &Path, name: &str) -> Result<StoredBackup, DestinationError> {
@@ -384,7 +384,7 @@ impl BackupDestination for RcloneDestination {
         let listed = self.list().await?;
         match listed.iter().find(|listed| listed.name == name) {
             Some(found) if found.size == expected => Ok(StoredBackup {
-                location: self.remote.path_of(name),
+                location: rd_core::redact_remote(&self.remote.path_of(name)),
             }),
             Some(found) => Err(DestinationError::Failed(format!(
                 "the remote holds {} bytes of a {expected}-byte archive",

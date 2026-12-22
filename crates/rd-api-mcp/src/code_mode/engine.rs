@@ -16,7 +16,16 @@
 //!
 //! **Where it runs.** On a thread of its own with a current-thread Tokio runtime, so a busy
 //! program never holds a worker of the service's runtime; the inner calls are spawned onto the
-//! service's runtime and awaited from here. Every way out of the thread is an [`Outcome`]: a
+//! service's runtime and awaited from here. The thread and each inner call hold the run's
+//! [`Place`], so it is free again once the run has really ended, not when its caller was
+//! answered (RD-1620-14).
+//!
+//! **What the time limit reaches.** QuickJS ends a program where it asks the interrupt handler,
+//! and a built-in function may run to its end before the next question. The caller is answered
+//! [`GRACE`] after the limit all the same; the thread ends at the next question, and the run
+//! keeps its place until then (`docs/security/mcp.md`, M-CODE-DOS).
+//!
+//! Every way out of the thread is an [`Outcome`]: a
 //! failure inside it -- a panic included -- is an answer, never a panic of the service.
 
 use std::{
@@ -36,7 +45,10 @@ use rquickjs::{
     function::{Async, Opt},
 };
 use serde_json::{Map, Value as Json};
-use tokio::{runtime::Handle, sync::Semaphore};
+use tokio::{
+    runtime::Handle,
+    sync::{OwnedSemaphorePermit, Semaphore, oneshot},
+};
 
 /// The file name QuickJS gives an evaluated script, which its error positions name.
 const FILE: &str = "eval_script";
@@ -50,6 +62,12 @@ const SCRIPT_STACK: usize = 1024 * 1024;
 /// without the engine's word. The interrupt handler ends a busy program well inside it; this
 /// covers a native operation that runs long between two polls.
 const GRACE: Duration = Duration::from_secs(2);
+
+/// How long the engine may take to come up before the program's first statement. Its own limit
+/// and not part of the program's: on a machine that is short of memory or processor time the
+/// first run waited seconds for the engine's code, and the program was answered as timed out
+/// before it had begun (RD-1620-02).
+const STARTUP: Duration = Duration::from_secs(30);
 
 /// What one run may use.
 #[derive(Clone, Copy, Debug)]
@@ -128,6 +146,10 @@ pub(crate) type Dispatch = Arc<
         + Sync,
 >;
 
+/// A run's place among those that may run at once: held by the engine's thread and by every
+/// inner call under way, given back with the last of them.
+pub(crate) type Place = Arc<OwnedSemaphorePermit>;
+
 /// What `rd.call` shares with the run: the limits it counts against and the way out.
 struct Bridge {
     limits: Limits,
@@ -137,29 +159,59 @@ struct Bridge {
     stopped: Arc<OnceLock<LimitKind>>,
     dispatch: Dispatch,
     handle: Handle,
+    place: Place,
 }
 
 /// Runs `source` -- the body of an `async` function -- under `limits`, its inner calls through
-/// `dispatch`, and answers how it ended along with the number of inner calls it made.
-pub(crate) async fn run(source: String, limits: Limits, dispatch: Dispatch) -> (Outcome, u32) {
+/// `dispatch`, and answers how it ended along with the number of inner calls it made. `place` is
+/// given back when the run has ended, which may be after the answer.
+pub(crate) async fn run(
+    source: String,
+    limits: Limits,
+    dispatch: Dispatch,
+    place: Place,
+) -> (Outcome, u32) {
+    run_after(|| {}, source, limits, dispatch, place).await
+}
+
+/// [`run`], with `before` called on the engine's thread ahead of everything else: how a test
+/// makes the engine slow to come up.
+pub(super) async fn run_after(
+    before: impl FnOnce() + Send + 'static,
+    source: String,
+    limits: Limits,
+    dispatch: Dispatch,
+    place: Place,
+) -> (Outcome, u32) {
     let handle = Handle::current();
-    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let (sender, receiver) = oneshot::channel();
+    let (begin, begun) = oneshot::channel();
     let spawned = std::thread::Builder::new()
         .name("rd-code-mode".to_owned())
         .stack_size(THREAD_STACK)
         .spawn(move || {
+            before();
             let answer = match tokio::runtime::Builder::new_current_thread()
                 .enable_time()
                 .build()
             {
-                Ok(local) => local.block_on(execute(source, limits, dispatch, handle)),
+                Ok(local) => {
+                    let place = Arc::clone(&place);
+                    local.block_on(execute(source, limits, dispatch, handle, place, begin))
+                }
                 Err(error) => (Outcome::internal(error), 0),
             };
+            // The engine is gone, so whoever waits for the place may have it.
+            drop(place);
             // The receiver is gone only when the caller stopped waiting; nobody is left to tell.
             let _ = sender.send(answer);
         });
     if let Err(error) = spawned {
         return (Outcome::internal(error), 0);
+    }
+    // An error is the thread's end before the program began; its answer below says why.
+    if tokio::time::timeout(STARTUP, begun).await.is_err() {
+        return (Outcome::internal("the engine did not start in time"), 0);
     }
     match tokio::time::timeout(limits.wall + GRACE, receiver).await {
         Ok(Ok(answer)) => answer,
@@ -169,14 +221,16 @@ pub(crate) async fn run(source: String, limits: Limits, dispatch: Dispatch) -> (
     }
 }
 
-/// The run itself, on the engine's thread.
+/// The run itself, on the engine's thread. `begin` is told when the engine is up and the
+/// program's time starts.
 async fn execute(
     source: String,
     limits: Limits,
     dispatch: Dispatch,
     handle: Handle,
+    place: Place,
+    begin: oneshot::Sender<()>,
 ) -> (Outcome, u32) {
-    let started = Instant::now();
     let runtime = match AsyncRuntime::new() {
         Ok(runtime) => runtime,
         Err(error) => return (Outcome::internal(error), 0),
@@ -184,16 +238,6 @@ async fn execute(
     runtime.set_memory_limit(limits.memory_bytes).await;
     runtime.set_max_stack_size(SCRIPT_STACK).await;
     let stopped: Arc<OnceLock<LimitKind>> = Arc::new(OnceLock::new());
-    let deadline = started + limits.wall;
-    let watched = Arc::clone(&stopped);
-    runtime
-        .set_interrupt_handler(Some(Box::new(move || {
-            if Instant::now() >= deadline {
-                let _ = watched.set(LimitKind::Time);
-            }
-            watched.get().is_some()
-        })))
-        .await;
     // Everything of the language, nothing of the host: no `Performance` (a second clock) and
     // no `Proxy`, which a read-only program does not need.
     type Language = (
@@ -217,7 +261,23 @@ async fn execute(
         stopped: Arc::clone(&stopped),
         dispatch,
         handle,
+        place,
     });
+    // The program's time starts here, with the engine up, not with the thread.
+    // A caller that stopped waiting for the engine has its answer; nothing runs after it.
+    let deadline = Instant::now() + limits.wall;
+    if begin.send(()).is_err() {
+        return (Outcome::internal("the caller stopped waiting"), 0);
+    }
+    let watched = Arc::clone(&stopped);
+    runtime
+        .set_interrupt_handler(Some(Box::new(move || {
+            if Instant::now() >= deadline {
+                let _ = watched.set(LimitKind::Time);
+            }
+            watched.get().is_some()
+        })))
+        .await;
     let shared = Arc::clone(&bridge);
     let evaluated = tokio::time::timeout_at(
         tokio::time::Instant::from_std(deadline),
@@ -320,9 +380,15 @@ impl Bridge {
         let Ok(place) = Arc::clone(&self.concurrent).acquire_owned().await else {
             return Err(Exception::throw_internal(&ctx, "the run is ending"));
         };
+        let made = (self.dispatch)(name.clone(), arguments);
+        let run = Arc::clone(&self.place);
         let answer = self
             .handle
-            .spawn((self.dispatch)(name.clone(), arguments))
+            .spawn(async move {
+                let answer = made.await;
+                drop(run);
+                answer
+            })
             .await;
         drop(place);
         match answer {

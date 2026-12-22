@@ -459,9 +459,12 @@ pub async fn serve_on(state: AppState, listener: tokio::net::TcpListener) -> Res
 }
 
 /// Returns the generated OpenAPI document.
-#[must_use]
-pub fn openapi_document() -> utoipa::openapi::OpenApi {
-    let mut document = openapi::document();
+///
+/// # Errors
+///
+/// When the system starts no thread to build it on.
+pub fn openapi_document() -> std::io::Result<utoipa::openapi::OpenApi> {
+    let mut document = openapi::document()?;
     created_location::declare(&mut document);
-    document
+    Ok(document)
 }

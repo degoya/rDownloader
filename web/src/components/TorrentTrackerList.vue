@@ -25,6 +25,9 @@ const draft = ref('')
 const entries = computed(() => props.trackers.trackers)
 const editable = computed(() => props.trackers.editable && !props.busy)
 
+/** Why trackers are left out, each reason once: a badge's title alone reaches no touch screen. */
+const blockReasons = computed(() => [...new Set(entries.value.flatMap(tracker => tracker.blocked ?? []))])
+
 /** Existing entries as id references, which is how they are kept without their URL. */
 function kept(): { id: string, tier: number }[] {
   return entries.value.map(tracker => ({ id: tracker.id, tier: tracker.tier }))
@@ -94,7 +97,15 @@ function counters(tracker: TrackerView): string {
         >{{ t('torrent.trackers.stale_badge') }}</UBadge>
         <span class="numeric w-28 shrink-0 text-right text-muted" :title="t('torrent.trackers.counters_hint')">{{ counters(tracker) }}</span>
         <UBadge
-          v-if="tracker.last_error"
+          v-if="tracker.blocked"
+          color="warning"
+          variant="subtle"
+          size="sm"
+          class="shrink-0"
+          :title="t(`torrent.trackers.blocked.${tracker.blocked}`)"
+        >{{ t('torrent.trackers.blocked_badge') }}</UBadge>
+        <UBadge
+          v-else-if="tracker.last_error"
           color="error"
           variant="subtle"
           size="sm"
@@ -113,6 +124,7 @@ function counters(tracker: TrackerView): string {
         />
       </li>
     </ul>
+    <p v-for="reason in blockReasons" :key="reason" class="text-xs text-muted">{{ t(`torrent.trackers.blocked.${reason}`) }}</p>
     <UFieldGroup v-if="props.trackers.editable" size="xs" class="w-full">
       <UInput
         v-model="draft"

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Writes a small PE file for scripts/tests/pe-imports.sh (RD-1590-11; copied from rMail's,
-RM-030-006): headers, one section, an import, a delay import and a load configuration directory,
+"""Writes a small PE file for scripts/tests/pe-imports.sh (RD-1590-11): headers, one section, an import, a delay import and a load configuration directory,
 and not one instruction.
 
     pe_fixture.py <out> [--flags 0x800] [--no-config] [--short-config] [--pe32]

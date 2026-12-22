@@ -270,6 +270,14 @@ const uploadLimitMiB = byteModel(
       <UInput v-model="blocklistUrl" type="url" placeholder="https://example.com/blocklist.txt" class="w-full" />
     </UFormField>
     <UFormField
+      data-settings-anchor="torrent.local_trackers"
+      :label="t('settings.torrent.local_trackers.label')"
+      :description="t('settings.torrent.local_trackers.description')"
+      orientation="horizontal"
+    >
+      <USwitch v-model="settings.torrent_local_trackers_allowed" />
+    </UFormField>
+    <UFormField
       :label="t('settings.torrent.peer_addresses.label')"
       :description="t('settings.torrent.peer_addresses.description')"
       orientation="horizontal"

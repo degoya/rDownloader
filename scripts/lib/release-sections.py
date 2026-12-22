@@ -15,7 +15,7 @@ it archives, released sections included.
 ACCEPTED pins the sections that already differed when this check came, by the digest of their
 text now — entries that landed in a released section before 1.21 and stay where they are (no
 history is rewritten). It grows only by a deliberate rewording with its reason beside it, such as
-the one for the public export (RD-1600-07); a further change to one of them is named all the same.
+the ones for the public export (RD-1600-07, RD-1620-23); a further change to one of them is named all the same.
 
 A version whose tag this clone does not have is skipped (CI checks out without tags), and so is a
 file the tag does not have yet. Prints every finding; exit 1 while there is any.
@@ -50,13 +50,17 @@ ACCEPTED = {
     ("CHANGELOG.md", "1.0.9"): "284efb03f0baed5a9d27df441e818e1efdd65c342e39c12cff680b1055d98cbd",
     ("CHANGELOG.md", "1.1.0"): "dc3463c03278797dba5cb2b142f6320177fda26a389b6ad874f54eefd977fea6",
     ("CHANGELOG.md", "1.2.0"): "58beb093b775429b3eaaf08fadd5e8456fbb16d5c9915866c20e27844c6e6a31",
-    ("CHANGELOG.md", "1.4.0"): "59c5b527e46f308a5a26bb4f7caf238b38a3464fdbc7684a105fa791c911c029",
+    ("CHANGELOG.md", "1.4.0"): "274cb0ab4334266b47bc3f33b82c8b45f5b445aa10ae70270f4c0d0e3dd27b1f",
     ("CHANGELOG.md", "1.19.0"): "b1fe9cfef0e78438e2e715cea0ecde4b8d73815f24c9d78c233703c03d338616",
     ("CHANGELOG.md", "1.27.0"): "802990955deeb31b8a00206147033d50482914465353c70b5eec05830f6a7f4e",
     ("CHANGELOG.md", "1.28.0"): "df230879433e146fc89361aaddd2d39bd0422f8cd9b8fb50fd57691e3c56cad1",
     ("CHANGELOG.md", "1.47.0"): "1236882933c476aa79d8e4ab3884123dcf53661144fba059ebdcaeaab7a0ed1a",
     ("CHANGELOG.md", "1.48.0"): "4e8e97af9fa27d18b6ec537729a0fa98034959b9f8cf6f0f962e52acfc47d0e9",
     ("CHANGELOG.md", "1.49.0"): "dd32f9242c36c6dff23a84d07b99c4e5eb0a2f29b9ee83b224bca9b65bf85fd2",
+    # Names and paths of the machines and projects around this one left out, the sense unchanged
+    # (RD-1620-23); 1.4.0 above as well.
+    ("CHANGELOG.md", "1.58.0"): "3427fef0b078fc2ad5a34bc6b113cd36377a5951738f8ff7e135a7779b724ca4",
+    ("CHANGELOG.md", "1.59.0"): "56cdbb05734e8dc8697cd174e7b2a8238d27d21d2886a9dc84931c95be0d03ad",
 }
 
 

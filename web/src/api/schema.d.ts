@@ -3586,7 +3586,7 @@ export interface paths {
          *     | Event | Permission area | `payload` |
          *     | --- | --- | --- |
          *     | `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |
-         *     | `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one |
+         *     | `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain |
          *     | `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |
          *     | `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |
          *     | `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |
@@ -9018,6 +9018,23 @@ export interface components {
              */
             view?: components["schemas"]["SubscriptionView"];
         };
+        /**
+         * @description The quota of a Usenet server as it was set. What is used of it stays behind: that is counted
+         *     on the installation, not configured.
+         */
+        BundleUsenetQuota: {
+            action?: components["schemas"]["UsenetQuotaAction"];
+            /**
+             * Format: int64
+             * @description The bytes the server may deliver; `null` for a server without a quota.
+             */
+            limit_bytes?: number | null;
+            /**
+             * Format: date
+             * @description The day (UTC) the used figure starts again at zero.
+             */
+            reset_on?: string | null;
+        };
         BundleUsenetServer: {
             enabled: boolean;
             host: string;
@@ -9031,6 +9048,7 @@ export interface components {
             /** Format: int32 */
             priority: number;
             proxy_profile_id?: components["schemas"]["ProxyProfileId"] | null;
+            quota?: components["schemas"]["BundleUsenetQuota"] | null;
             tls: boolean;
             username?: string | null;
         };
@@ -16036,9 +16054,9 @@ export interface components {
             adopt_completed: boolean;
             /**
              * @description A finished file that meets a taken name follows the collision policy. `false` for a
-             *     runner whose tool names and places its own files (a torrent's tree, yt-dlp's template,
-             *     an NZB's articles): those keep their own rule, which the interface states beside the
-             *     policy instead of pretending the policy decides.
+             *     runner whose tool names and places its own files (a torrent's tree, yt-dlp's template):
+             *     those keep their own rule, which the interface states beside the policy instead of
+             *     pretending the policy decides.
              */
             applies_collision_policy: boolean;
             /**
@@ -17415,6 +17433,12 @@ export interface components {
              * @default null
              */
             torrent_listen_port: number | null;
+            /**
+             * @description Ask trackers on the person's own network and on this machine. Off by default: they are
+             *     left out and marked in the torrent's tracker list.
+             * @default false
+             */
+            torrent_local_trackers_allowed: boolean;
             /**
              * Format: int32
              * @description Torrents downloading at once, 1 to 32; the queue holds the rest.
@@ -19389,6 +19413,11 @@ export interface components {
             /** @enum {string} */
             kind: "tool_unavailable";
         };
+        /**
+         * @description Why a tracker is not asked.
+         * @enum {string}
+         */
+        TrackerBlock: "local_network";
         /** @description One tracker in a replacement request. */
         TrackerEntryRequest: {
             /**
@@ -19437,6 +19466,7 @@ export interface components {
         };
         /** @description One tracker as the API exposes it. */
         TrackerView: {
+            blocked?: components["schemas"]["TrackerBlock"] | null;
             /** @description Stable id derived from the URL; safe to expose and used to address the entry. */
             id: string;
             /** Format: date-time */

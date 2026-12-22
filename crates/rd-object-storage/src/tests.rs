@@ -336,6 +336,14 @@ impl Harness {
     }
 }
 
+/// The staging file a run left complete for the queue to put in place.
+fn fetched(outcome: &RunOutcome) -> &std::path::Path {
+    match outcome {
+        RunOutcome::Fetched { part_path } => part_path,
+        other => panic!("{other:?}"),
+    }
+}
+
 async fn etag_of(harness: &Harness, key: &str) -> Option<String> {
     crate::head(
         &Store {
@@ -356,13 +364,8 @@ async fn an_object_downloads_in_full() {
     harness.put("shows/e01.mkv", payload(300_000)).await;
     let file = harness.queue("shows/e01.mkv", "e01.mkv").await;
     let outcome = harness.run(&file).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination().join("e01.mkv"))
-        .await
-        .expect("final");
+    let part = fetched(&outcome);
+    let written = tokio::fs::read(part).await.expect("part");
     assert_eq!(written, payload(300_000));
 }
 
@@ -383,13 +386,8 @@ async fn an_interrupted_download_continues_behind_the_partial_file() {
         )
         .await;
     let outcome = harness.run(&file).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination().join("e02.mkv"))
-        .await
-        .expect("final");
+    let part = fetched(&outcome);
+    let written = tokio::fs::read(part).await.expect("part");
     // The whole object, not a restart appended behind the quarter.
     assert_eq!(written, body);
 }
@@ -516,13 +514,8 @@ async fn every_provider_meets_the_download_contract() {
         );
         harness.partial(&file, &body[..100_000], version).await;
         let outcome = harness.run(&file).await;
-        assert!(
-            matches!(outcome, RunOutcome::Completed { .. }),
-            "{provider:?}: {outcome:?}"
-        );
-        let written = tokio::fs::read(harness.destination().join("e01.mkv"))
-            .await
-            .expect("final");
+        let part = fetched(&outcome);
+        let written = tokio::fs::read(part).await.expect("part");
         assert_eq!(written, body, "{provider:?}");
 
         // A new version under the same key refuses the resume and keeps the partial file.
@@ -964,5 +957,11 @@ async fn a_part_confirmed_but_not_recorded_before_a_crash_is_uploaded_again_and_
     assert_eq!(stored.as_ref(), payload(40 * MIB).as_slice());
 }
 
+/// A name that is already taken in the package folder (RD-1620-24).
+mod collisions;
+
 /// The folder the full backup's destinations use (RD-160-02).
 mod folder;
+
+/// Multipart uploads the service no longer knows (RD-1620-17).
+mod forgotten;

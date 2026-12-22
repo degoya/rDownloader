@@ -801,7 +801,11 @@
       "details": "Torrents activos: {torrents} · pares entrantes: {peers}",
       "proxy_hint": "Un proxy de pares solo lleva las conexiones salientes; los pares entrantes siempre llegan directamente."
     },
-    "port_in_use": "Otro programa ocupa el puerto {port}, así que el motor de torrents no escucha en él. Elige otro puerto o cierra ese programa."
+    "port_in_use": "Otro programa ocupa el puerto {port}, así que el motor de torrents no escucha en él. Elige otro puerto o cierra ese programa.",
+    "local_trackers": {
+      "label": "Permitir trackers en tu propia red",
+      "description": "Desactivado de forma predeterminada: no se consulta a los trackers de este equipo ni de tu red local, aunque un torrent o un enlace magnet los indique. Actívalo si tienes tu propio tracker."
+    }
   },
   "auth_profiles": {
     "approval_description": "Estas sesiones las envió la extensión del navegador. Solo se usan cuando tú las apruebas.",
@@ -861,7 +865,7 @@
     },
     "collision": {
       "label": "Ante una colisión de nombres",
-      "description": "Qué ocurre cuando un archivo terminado encuentra un nombre ya ocupado, para paquetes y categorías sin regla propia."
+      "description": "Qué ocurre cuando un archivo terminado encuentra un nombre ya ocupado, para paquetes y categorías sin regla propia. Se aplica a HTTP, FTP, SFTP, almacenamiento de objetos, transferencias de plugins y Usenet. «Omitir» no deja fuera ningún archivo de un paquete de Usenet, para que se pueda descomprimir: un archivo idéntico se conserva y uno distinto queda a su lado."
     },
     "activity": {
       "eyebrow": "Almacenamiento",

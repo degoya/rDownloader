@@ -80,10 +80,16 @@ async fn stalling_host() -> (url::Url, tokio::task::JoinHandle<()>) {
 #[tokio::test]
 async fn an_answer_that_stalls_after_its_headers_is_marked_and_ends() {
     let (url, _host) = stalling_host().await;
+    // Only reading the body is short: a machine under load may take a second for the headers,
+    // and the case is about what comes after them.
+    let deadlines = Deadlines {
+        read: SHORT.read,
+        ..Deadlines::CHECK
+    };
     let started = Instant::now();
-    let (result, probed) = probe_direct_within(&reqwest::Client::new(), &[], url, SHORT).await;
+    let (result, probed) = probe_direct_within(&reqwest::Client::new(), &[], url, deadlines).await;
     assert!(
-        started.elapsed() < Duration::from_secs(3),
+        started.elapsed() < Deadlines::CHECK.probe,
         "{:?}",
         started.elapsed()
     );

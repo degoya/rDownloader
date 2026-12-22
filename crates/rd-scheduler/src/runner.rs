@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashMap,
+    ops::ControlFlow,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -21,6 +22,13 @@ use crate::SchedulerHandle;
 pub enum RunOutcome {
     /// File is complete and stored under `final_name` inside the package destination.
     Completed { final_name: String },
+    /// Payload is complete at `part_path`, in staging: the queue verifies it, decides the name
+    /// by the collision rule and puts it in place, as for an HTTP download (RD-1620-24). Only
+    /// from a runner that [`ExternalRunner::leaves_in_staging`].
+    Fetched { part_path: std::path::PathBuf },
+    /// The attempt is over and the row already says how: a file the collision rule left out,
+    /// or one that waits for an answer ([`SchedulerHandle::place_late`]).
+    Settled,
     /// Payload is complete but the engine keeps working in the background (a seeding
     /// torrent); the slot is released now and the engine owns the terminal transition.
     Detached { state: DownloadState },
@@ -81,6 +89,12 @@ pub trait ExternalRunner: Send + Sync {
     /// No default on purpose: a runner added later has to say whether it resumes, rechecks
     /// and adopts, rather than inheriting an answer that is true of somebody else.
     fn reuse(&self) -> rd_core::ReuseCapability;
+    /// Whether the runner fetches into the staging file and hands it over with
+    /// [`RunOutcome::Fetched`], under the name its row had at the start (FTP, SFTP, object
+    /// storage). The queue then applies the collision rule before the first byte, too.
+    fn leaves_in_staging(&self) -> bool {
+        false
+    }
     /// How the multi-source transfer fetches a mirror of this transport (RD-150-03): FTP and
     /// SFTP answer with a source that opens a connection at a chunk's offset. `None` for a
     /// transport whose files cannot be read from an offset on demand.
@@ -300,6 +314,17 @@ impl SchedulerHandle {
             return crate::failures::record_error(self, file, crate::worker::internal_address())
                 .await;
         }
+        // Before a byte is fetched, as for HTTP: a file that is there already, a name that is
+        // taken (RD-1620-24).
+        let place = if runner.leaves_in_staging() {
+            match self.choose_place(file, &package.destination).await? {
+                ControlFlow::Continue(place) => Some(place),
+                ControlFlow::Break(()) => return Ok(()),
+            }
+        } else {
+            None
+        };
+        let file = place.as_ref().map_or(file, |place| &place.file);
         // Every non-HTTP transport passes through here, so one check covers Usenet,
         // torrent, media, gallery and stream instead of five separate ones.
         let remaining = crate::capacity::remaining_bytes(file);
@@ -339,6 +364,21 @@ impl SchedulerHandle {
                     .await;
                 Ok(())
             }
+            RunOutcome::Fetched { part_path } => {
+                let place = place
+                    .as_ref()
+                    .context("a runner left a file in staging without announcing it")?;
+                crate::worker::finish_download(
+                    self,
+                    &place.file,
+                    &place.root,
+                    &place.staging,
+                    &part_path,
+                    place.final_path.clone(),
+                )
+                .await
+            }
+            RunOutcome::Settled => Ok(()),
             RunOutcome::Detached { state } => {
                 self.database.transition_download(file.id, state).await?;
                 Ok(())

@@ -173,6 +173,7 @@ impl Default for SettingsResponse {
             torrent_upnp_enabled: false,
             torrent_announce_port: None,
             torrent_peer_addresses_visible: false,
+            torrent_local_trackers_allowed: false,
             torrent_max_active_downloads: default_torrent_max_active_downloads(),
             torrent_max_active_seeds: None,
             quiet_hours: rd_limits::QuietHours::default(),

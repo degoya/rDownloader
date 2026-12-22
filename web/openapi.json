@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.61.0"
+    "version": "1.62.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -17899,7 +17899,7 @@
           "system"
         ],
         "summary": "Live events as Server-Sent Events",
-        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
+        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
         "operationId": "events",
         "parameters": [
           {
@@ -41132,6 +41132,32 @@
           }
         }
       },
+      "BundleUsenetQuota": {
+        "type": "object",
+        "description": "The quota of a Usenet server as it was set. What is used of it stays behind: that is counted\non the installation, not configured.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/UsenetQuotaAction"
+          },
+          "limit_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The bytes the server may deliver; `null` for a server without a quota.",
+            "minimum": 0
+          },
+          "reset_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day (UTC) the used figure starts again at zero."
+          }
+        }
+      },
       "BundleUsenetServer": {
         "type": "object",
         "required": [
@@ -41181,6 +41207,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ProxyProfileId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quota": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BundleUsenetQuota",
+                "description": "The traffic quota (RD-1620-16). Absent in a bundle written before it travelled, whose\nimport leaves the quota of a server it finds alone."
               },
               {
                 "type": "null"
@@ -58677,7 +58714,7 @@
           },
           "applies_collision_policy": {
             "type": "boolean",
-            "description": "A finished file that meets a taken name follows the collision policy. `false` for a\nrunner whose tool names and places its own files (a torrent's tree, yt-dlp's template,\nan NZB's articles): those keep their own rule, which the interface states beside the\npolicy instead of pretending the policy decides."
+            "description": "A finished file that meets a taken name follows the collision policy. `false` for a\nrunner whose tool names and places its own files (a torrent's tree, yt-dlp's template):\nthose keep their own rule, which the interface states beside the policy instead of\npretending the policy decides."
           },
           "recheck_partial": {
             "type": "boolean",
@@ -60755,6 +60792,11 @@
             "description": "Incoming BitTorrent peer port; empty = a random port. Applied on the next start.",
             "default": null,
             "minimum": 0
+          },
+          "torrent_local_trackers_allowed": {
+            "type": "boolean",
+            "description": "Ask trackers on the person's own network and on this machine. Off by default: they are\nleft out and marked in the torrent's tracker list.",
+            "default": false
           },
           "torrent_max_active_downloads": {
             "type": "integer",
@@ -65035,6 +65077,13 @@
         ],
         "description": "Why a track selection cannot be honoured as asked."
       },
+      "TrackerBlock": {
+        "type": "string",
+        "description": "Why a tracker is not asked.",
+        "enum": [
+          "local_network"
+        ]
+      },
       "TrackerEntryRequest": {
         "type": "object",
         "description": "One tracker in a replacement request.",
@@ -65145,6 +65194,17 @@
           "scrape_stale"
         ],
         "properties": {
+          "blocked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackerBlock",
+                "description": "Why the tracker is not asked, or null when it is. `local_network`: it is on the person's\nown network or on this machine, and `torrent_local_trackers_allowed` is off."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "description": "Stable id derived from the URL; safe to expose and used to address the entry."

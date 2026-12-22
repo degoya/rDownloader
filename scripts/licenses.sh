@@ -126,7 +126,9 @@ packages = {package["id"]: package for package in metadata["packages"]}
 registry = {
     f"{package['name']}@{package['version']}": package
     for package in packages.values()
-    if package.get("source") is not None  # no source: a workspace member, rDownloader itself
+    # No source: a workspace member, rDownloader itself, or a crate copied to crates/vendor/ with
+    # changes, which is somebody else's all the same.
+    if package.get("source") is not None or "/crates/vendor/" in package["manifest_path"]
 }
 members = [packages[member] for member in metadata["workspace_members"]]
 plugins = [member["id"] for member in members if "/plugins/" in member["manifest_path"]]

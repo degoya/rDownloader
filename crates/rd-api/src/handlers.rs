@@ -56,7 +56,9 @@ pub(crate) async fn openapi(headers: HeaderMap) -> Result<Response, crate::ApiEr
     let (document, etag) = match OPENAPI.get() {
         Some(built) => built,
         None => {
-            let document = serde_json::to_vec(&crate::openapi_document())
+            let document = crate::openapi_document()
+                .map_err(|error| anyhow::anyhow!("build the OpenAPI document: {error}"))?;
+            let document = serde_json::to_vec(&document)
                 .map_err(|error| anyhow::anyhow!("serialise the OpenAPI document: {error}"))?;
             let etag = format!("\"{}\"", hex::encode(&Sha256::digest(&document)[..16]));
             OPENAPI.get_or_init(|| (Bytes::from(document), etag))
@@ -109,7 +111,7 @@ mod tests {
         let served: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
         assert_eq!(
             served,
-            serde_json::to_value(crate::openapi_document()).expect("serialise")
+            serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise")
         );
 
         let again = openapi(HeaderMap::from_iter([(

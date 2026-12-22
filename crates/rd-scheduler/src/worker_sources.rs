@@ -249,7 +249,7 @@ async fn transfer(
     network: NetworkClient,
     total: u64,
     endpoints: Vec<SourceEndpoint>,
-    plan: Plan,
+    mut plan: Plan,
     cancellation: CancellationToken,
 ) -> Result<()> {
     let ControlFlow::Continue(phases::Destination {
@@ -257,10 +257,19 @@ async fn transfer(
         staging,
         part_path,
         final_path,
+        restarted,
     }) = phases::prepare_destination(scheduler, file, Some(total)).await?
     else {
         return Ok(());
     };
+    if restarted {
+        let ControlFlow::Continue(planned) =
+            plan_transfer(scheduler, file, total, &endpoints).await?
+        else {
+            return Ok(());
+        };
+        plan = planned;
+    }
     if let Some(account) = file.account_id {
         let open = plan
             .chunks
@@ -362,3 +371,7 @@ fn nothing_ready(sources: &[DownloadSource], now: Timestamp) -> Failure {
         ),
     }
 }
+
+#[cfg(test)]
+#[path = "worker_sources_resume_tests.rs"]
+mod resume_tests;

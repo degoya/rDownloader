@@ -63,15 +63,19 @@ pub(crate) fn scrape_url(announce: &str) -> Option<String> {
 }
 
 /// Fetches the scrape counters of one tracker.
-pub(crate) async fn scrape(announce: &str, info_hash: &str) -> Result<TrackerScrape> {
+pub(crate) async fn scrape(
+    announce: &str,
+    info_hash: &str,
+    policy: &rd_http::AddressPolicy,
+) -> Result<TrackerScrape> {
     let url = url::Url::parse(announce).context("tracker URL is invalid")?;
     // A tracker URL can come straight out of an untrusted `.torrent`, so it is a
     // request target an attacker chooses. Refuse the ones that only make sense as an
     // attack before anything is sent.
-    let addresses = reject_internal_target(&url).await?;
+    let addresses = reject_internal_target(&url, policy).await?;
     let raw = hex::decode(info_hash).context("info hash is not hex")?;
     match url.scheme() {
-        "http" | "https" => scrape_http(announce, &raw).await,
+        "http" | "https" => scrape_http(announce, &raw, policy).await,
         "udp" => scrape_udp(announce, &raw, &addresses).await,
         other => bail!("scrape is not defined for {other} trackers"),
     }
@@ -86,10 +90,13 @@ pub(crate) async fn scrape(announce: &str, info_hash: &str) -> Result<TrackerScr
 /// reaches rDownloader's own API and anything else bound locally. The rule is the one a
 /// Metalink's mirrors keep to (`rd_http::AddressPolicy`).
 ///
-/// Private LAN ranges stay allowed on purpose — a self-hosted tracker on the local network
-/// is a legitimate setup, and blocking it would break more than it protects.
-async fn reject_internal_target(url: &url::Url) -> Result<Vec<std::net::IpAddr>> {
-    rd_http::check_target(&tracker_policy(), &rd_http::SystemLookup, url)
+/// The person's own network is reachable only with `torrent_local_trackers_allowed`
+/// (RD-1620-15); a self-hosted tracker on the LAN needs that switch.
+async fn reject_internal_target(
+    url: &url::Url,
+    policy: &rd_http::AddressPolicy,
+) -> Result<Vec<std::net::IpAddr>> {
+    rd_http::check_target(policy, &rd_http::SystemLookup, url)
         .await
         .map_err(|refusal| match refusal {
             rd_http::TargetRefusal::Refused(_) => {
@@ -101,13 +108,12 @@ async fn reject_internal_target(url: &url::Url) -> Result<Vec<std::net::IpAddr>>
         })
 }
 
-/// Public addresses and the person's own network; never this machine.
-fn tracker_policy() -> rd_http::AddressPolicy {
-    rd_http::AddressPolicy::new(true)
-}
-
 /// HTTP(S) scrape (BEP 48).
-async fn scrape_http(announce: &str, info_hash: &[u8]) -> Result<TrackerScrape> {
+async fn scrape_http(
+    announce: &str,
+    info_hash: &[u8],
+    policy: &rd_http::AddressPolicy,
+) -> Result<TrackerScrape> {
     let base = scrape_url(announce).context("tracker offers no scrape endpoint")?;
     // `info_hash` is raw bytes, so it has to be percent-encoded by hand: the query-pair
     // encoder would mangle the non-UTF-8 bytes.
@@ -124,7 +130,7 @@ async fn scrape_http(announce: &str, info_hash: &[u8]) -> Result<TrackerScrape> 
         .redirect(reqwest::redirect::Policy::none())
         // The name is resolved again to connect; the guard sees that answer too, so a name
         // that pointed elsewhere a moment ago cannot point inside now.
-        .dns_resolver(rd_http::GuardedResolver::system(tracker_policy()))
+        .dns_resolver(rd_http::GuardedResolver::system(policy.clone()))
         .build()
         .context("build scrape client")?;
     let response = client
@@ -372,23 +378,27 @@ impl TorrentService {
         let Some(_running) = ScrapeClaim::take(&self.inner.scraping, id) else {
             return Ok(self.job_state(id).await);
         };
-        let state = self.job_state(id).await;
+        let state = self.judge_trackers(id).await?;
         let metadata = state
             .metadata
             .as_ref()
             .context("torrent metadata is not known yet")?;
+        // Public addresses, and the person's own network when they allow it; never this machine.
+        let policy = rd_http::AddressPolicy::new(self.local_trackers_allowed().await);
         let info_hash = metadata.info_hash.clone();
         let urls: Vec<String> = metadata
             .trackers
             .iter()
+            .filter(|tracker| tracker.blocked.is_none())
             .map(|tracker| tracker.url.clone())
             .collect();
         let results = scrape_all(
             urls.clone(),
             move |url| {
                 let info_hash = info_hash.clone();
+                let policy = policy.clone();
                 async move {
-                    let result = scrape(&url, &info_hash).await;
+                    let result = scrape(&url, &info_hash, &policy).await;
                     (url, result)
                 }
             },
@@ -402,14 +412,18 @@ impl TorrentService {
             .await
     }
 
-    /// The tracker list applied when the torrent is added.
+    /// The tracker list applied when the torrent is added; [`Self::add_to`] leaves the blocked ones out.
     pub(crate) async fn tracker_urls(&self, id: DownloadId) -> Option<Vec<String>> {
-        let state = self.job_state(id).await;
-        let trackers = state.metadata.as_ref()?.trackers.clone();
-        if trackers.is_empty() {
-            return None;
-        }
-        Some(trackers.into_iter().map(|tracker| tracker.url).collect())
+        self.note_blocked_trackers(id).await;
+        let trackers: Vec<String> = self
+            .job_state(id)
+            .await
+            .metadata?
+            .trackers
+            .into_iter()
+            .map(|tracker| tracker.url)
+            .collect();
+        (!trackers.is_empty()).then_some(trackers)
     }
 }
 

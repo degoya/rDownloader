@@ -72,12 +72,9 @@ async fn zeros_behind_the_checkpoint_are_cut_off_and_the_file_comes_out_whole() 
         .await
         .expect("stream");
     let outcome = second.finish(sink, end).await.expect("finish");
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
+    assert!(matches!(outcome, RunOutcome::Fetched { .. }), "{outcome:?}");
     assert_eq!(
-        tokio::fs::read(fixture.final_path()).await.expect("final"),
+        tokio::fs::read(&fixture.part_path).await.expect("part"),
         payload
     );
 }
@@ -191,15 +188,11 @@ async fn a_crash_before_the_progress_is_recorded_resumes_at_the_checkpoint() {
         .await
         .expect("stream");
     let outcome = second.finish(sink, end).await.expect("finish");
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
+    assert!(matches!(outcome, RunOutcome::Fetched { .. }), "{outcome:?}");
     // Invariants 2 and 3: nothing before the checkpoint was rewritten, and the file is the
-    // source byte for byte. Invariant 4: no part file is left.
+    // source byte for byte. Invariant 4, no part file is left, is the queue's (RD-1620-24).
     assert_eq!(
-        tokio::fs::read(fixture.final_path()).await.expect("final"),
+        tokio::fs::read(&fixture.part_path).await.expect("part"),
         payload
     );
-    assert!(!fixture.part_path.exists());
 }

@@ -10,6 +10,7 @@
 #![warn(unreachable_pub)]
 
 mod decrypt;
+pub mod evaluator;
 pub mod jk;
 pub mod pace;
 
@@ -26,7 +27,8 @@ pub enum RefusalKind {
     NoLinks,
     /// The payload or a field exceeds its limit.
     TooLarge,
-    /// More hand-overs than [`pace::MAX_HAND_OVERS`] within [`pace::WINDOW`].
+    /// More hand-overs than [`pace::MAX_HAND_OVERS`] within [`pace::WINDOW`], or more scripts to
+    /// evaluate than [`evaluator`] takes at once or within the same window.
     RateLimited,
 }
 
@@ -49,5 +51,7 @@ impl Refusal {
     }
 }
 
+#[cfg(test)]
+mod evaluator_tests;
 #[cfg(test)]
 mod tests;

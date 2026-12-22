@@ -250,3 +250,34 @@ async fn a_stop_ends_the_child_the_tool_started_and_stderr_returns_at_once() {
         assert!(!left, "sleep {sleep} outlived the stop");
     }
 }
+
+/// A stop wins over a line that is ready as well (RD-1620-04): the choice between the two was
+/// random, so a tool that talks without a pause could go on for several lines after the stop - and
+/// the test above failed on Windows, where ping's second line was there already. The stop is
+/// ready every time here and so is the next line; at random, twenty stops in a row do not happen.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stop_wins_over_a_line_that_is_ready_too() {
+    for _ in 0..20 {
+        let mut command = tokio::process::Command::new("/bin/sh");
+        command.args(["-c", "echo one; echo two; exec sleep 30"]);
+        let mut process =
+            super::ToolProcess::spawn(&mut command, "chatty", super::Stdout::Read).expect("spawn");
+        // Both lines are in the pipe before the first is read, so the second is in the buffer.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            process
+                .next_line(std::future::pending())
+                .await
+                .expect("line"),
+            super::ToolLine::Line("one".to_owned())
+        );
+        assert_eq!(
+            process
+                .next_line(std::future::ready(()))
+                .await
+                .expect("stop"),
+            super::ToolLine::Stopped
+        );
+    }
+}

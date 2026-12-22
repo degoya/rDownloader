@@ -7,6 +7,9 @@
 //! deadline at all, on the one task every check job ran on. The hosts here behave like that one,
 //! like one that never sends a byte and like one that sends its headers and stalls the body. The
 //! links beside them in the batch, and a batch added after it, are checked while they still wait.
+//!
+//! RD-1620-13: the same for an FTP server: the check of a remote link ends at the step that gets
+//! no answer, and its place goes to the next one.
 
 use std::time::{Duration, Instant};
 
@@ -17,7 +20,7 @@ use axum::{
     routing::get,
 };
 use serde_json::json;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use crate::common;
 
@@ -211,4 +214,90 @@ async fn a_host_that_does_not_answer_holds_no_other_link() {
         "{:?}",
         started.elapsed()
     );
+}
+
+/// An FTP server that accepts every login and answers nothing after it.
+async fn silent_after_login() -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut socket = BufReader::new(socket);
+                let mut reply: &[u8] = b"220 ready\r\n";
+                loop {
+                    if socket.write_all(reply).await.is_err() {
+                        return;
+                    }
+                    let mut line = String::new();
+                    if !matches!(socket.read_line(&mut line).await, Ok(read) if read > 0) {
+                        return;
+                    }
+                    reply = match line.get(..4) {
+                        Some("USER") => b"331 password\r\n",
+                        Some("PASS") => b"230 logged in\r\n",
+                        Some("TYPE") => b"200 binary\r\n",
+                        _ => std::future::pending().await,
+                    };
+                }
+            });
+        }
+    });
+    address
+}
+
+#[tokio::test]
+async fn servers_that_stop_answering_give_every_place_of_the_check_back() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::test_harness(directory.path()).await;
+    let database = &harness.database;
+    // The shortest timeout the settings take, so the test does not wait out the default minute.
+    let (_, mut settings) = common::get_json(&harness.router, "/api/v1/settings").await;
+    settings["remote_timeout_seconds"] = json!(5);
+    // The harness runs with the login off, which the document has to say.
+    settings["admin_login_disabled"] = json!(true);
+    let (status, body) = common::put_json(&harness.router, "/api/v1/settings", settings).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let server = silent_after_login().await;
+    database
+        .create_remote_credential(rd_db::NewRemoteCredential {
+            name: "fixture".to_owned(),
+            protocol: rd_core::RemoteProtocol::Ftp,
+            host: server.ip().to_string(),
+            port: server.port(),
+            username: None,
+            auth_mode: rd_core::RemoteAuthMode::Anonymous,
+            passive: true,
+            enabled: true,
+            secret_ref: None,
+            key_ref: None,
+            passphrase_ref: None,
+        })
+        .await
+        .expect("login");
+    let file_server = rd_testkit::serve(files()).await;
+    let later = format!("http://{}/later.bin", file_server.addr());
+
+    let links = [0, 1, 2, 3].map(|index| format!("ftp://{server}/pub/{index}.bin"));
+    for link in &links {
+        add_batch(&harness.router, link.clone()).await;
+    }
+    add_batch(&harness.router, later.clone()).await;
+
+    let found = checked(database, &later, ENDS_WITHIN).await;
+    assert_eq!(
+        found.state,
+        rd_core::LinkCandidateState::Online,
+        "{found:?}"
+    );
+    for link in &links {
+        let found = checked(database, link, ENDS_WITHIN).await;
+        assert_eq!(
+            found.error_code.as_deref(),
+            Some("ftp.connect_failed"),
+            "{found:?}"
+        );
+    }
 }

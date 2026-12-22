@@ -397,26 +397,32 @@ pub(crate) async fn previous_destination(
     .flatten())
 }
 
-/// Marks the outstanding sweep of a package's former directory as done.
+/// Marks the outstanding sweep of a package's former directory as done, with the folders its
+/// move went through (RD-1580-20).
 pub(crate) async fn clear_previous_destination(
     connection: &mut SqliteConnection,
     id: PackageId,
 ) -> Result<()> {
+    let mut transaction = connection.begin().await?;
     sqlx::query("UPDATE packages SET previous_destination = NULL WHERE id = ?")
         .bind(id.to_string())
-        .execute(connection)
+        .execute(&mut *transaction)
         .await?;
+    crate::package_relocation_store::forget_move_targets(&mut transaction, id).await?;
+    transaction.commit().await?;
     Ok(())
 }
 
 /// Settles a move that carried the package's data to `reached` (RD-1580-11): the record of the
 /// outstanding move is cleared while the row still names `reached`, and names `reached` as the
 /// folder the data is in when the destination changed while the move ran. `true` when cleared.
+/// Everything is in `reached` either way, so the folders on the way are forgotten.
 pub(crate) async fn settle_move(
     connection: &mut SqliteConnection,
     id: PackageId,
     reached: &str,
 ) -> Result<bool> {
+    let mut transaction = connection.begin().await?;
     let settled: Option<bool> = sqlx::query_scalar(
         "UPDATE packages
          SET previous_destination = CASE WHEN destination = ?1 THEN NULL ELSE ?1 END
@@ -424,8 +430,10 @@ pub(crate) async fn settle_move(
     )
     .bind(reached)
     .bind(id.to_string())
-    .fetch_optional(connection)
+    .fetch_optional(&mut *transaction)
     .await?;
+    crate::package_relocation_store::forget_move_targets(&mut transaction, id).await?;
+    transaction.commit().await?;
     // A package that is gone has no move left to carry out.
     Ok(settled.unwrap_or(true))
 }

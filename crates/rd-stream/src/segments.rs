@@ -112,12 +112,15 @@ pub(crate) fn streamlink_command(
 }
 
 /// The arguments that record one segment into `output`, after the network options.
+///
+/// Without `--force` (RD-1620-09): `output` is a free name (`crate::resume::free_part`), and
+/// should a file have appeared there since, streamlink ends with exit code 1 and leaves it
+/// alone. It asks only when both its input and its output are a terminal, and neither is
+/// (`ToolProcess::spawn`).
 pub(crate) fn segment_args(tool: &SegmentTool<'_>, output: &Path) -> Vec<OsString> {
     vec![
         OsString::from("--output"),
         output.as_os_str().to_owned(),
-        // A retry after a failed attempt reuses the same segment name.
-        OsString::from("--force"),
         OsString::from("--"),
         OsString::from(tool.url),
         OsString::from(tool.quality),

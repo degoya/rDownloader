@@ -26,12 +26,14 @@ rd_public_find_gitleaks() {
     fi
 }
 
-# Sets AUTHOR_NAME and AUTHOR_EMAIL from the git identity of the repository in $1.
+# Sets AUTHOR_NAME and AUTHOR_EMAIL from the identity set in the public clone $1 itself. The
+# machine's or this repository's own is never taken: public commits and tags carry the owner's name.
 rd_public_find_author() {
-    AUTHOR_NAME="$(git -C "$1" config user.name || true)"
-    AUTHOR_EMAIL="$(git -C "$1" config user.email || true)"
+    AUTHOR_NAME="$(git -C "$1" config --local user.name || true)"
+    AUTHOR_EMAIL="$(git -C "$1" config --local user.email || true)"
     if [[ -z "$AUTHOR_NAME" || -z "$AUTHOR_EMAIL" ]]; then
-        echo "git user.name and user.email must be set in $1; they author the export" >&2
+        echo "nothing is committed: set the public identity in the clone itself, once:" >&2
+        echo "    git -C $1 config --local user.name <name>; the same for user.email" >&2
         exit 1
     fi
 }
@@ -86,9 +88,10 @@ rd_public_check_links() {
 }
 
 # What names the internal planning: the job files under the roadmap and the working card for coding
-# agents, neither of which the public repository has. Written so that the pattern does not name
+# agents, neither of which the public repository has; and what belongs to the machines and projects
+# around this one: their paths, where keys and access files lie, their names (RD-1620-23). Written so that the pattern does not name
 # them itself.
-RD_PUBLIC_PLANNING_PATTERN='roadmap[/]jobs|AGENTS[.]md'
+RD_PUBLIC_PLANNING_PATTERN='roadmap[/]jobs|AGENTS[.]md|/home/(degoya|claude)/|/srv/(ai|samba)/|[Oo]rchestrator|r[M]ail|[.]config/rdownloader/'
 
 # Refuses tree $1 while a line in it names the internal planning (RD_PUBLIC_PLANNING_PATTERN): a
 # reader of the public repository would be sent to a file that is not there, and a warning that

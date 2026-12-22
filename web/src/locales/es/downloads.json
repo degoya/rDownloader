@@ -384,7 +384,7 @@
     "prompts": {
       "title": "«{name}» ya existe",
       "before_transfer": "Paquete {package}: en el destino ya hay un archivo con este nombre ({size}). Aún no se ha descargado nada.",
-      "after_transfer": "Paquete {package}: el nombre se ocupó durante la transferencia ({size}). El archivo verificado espera en la carpeta temporal.",
+      "after_transfer": "Paquete {package}: el nombre estaba ocupado al terminar la transferencia ({size}). El archivo verificado espera en la carpeta temporal.",
       "only_this": "Solo espera esta descarga; el resto de la cola sigue.",
       "failed": "No se pudo guardar la decisión."
     },

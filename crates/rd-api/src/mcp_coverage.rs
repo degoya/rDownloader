@@ -195,6 +195,8 @@ pub(crate) static COVERAGE: &[Capability] = &[
     // description.
     // RD-1480-11: `notification_language` the same way, named in list_notification_rules'
     // description.
+    // RD-1620-15: `torrent_local_trackers_allowed` the same way, named in update_settings' and
+    // update_torrent_trackers' descriptions.
     // RD-1540-03: `multihoster_host_order` (the order per hoster) the same way, named in
     // get_settings' description.
     covered(

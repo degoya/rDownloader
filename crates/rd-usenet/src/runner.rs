@@ -3,7 +3,7 @@
 use std::{
     ops::ControlFlow,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use anyhow::{Context, Result};
@@ -14,7 +14,7 @@ use rd_core::{
 use rd_db::Database;
 use rd_files::StorageRoot;
 use rd_http::SharedNetworkDefaults;
-use rd_scheduler::{ExternalRunner, RunOutcome};
+use rd_scheduler::{ExternalRunner, RunOutcome, SchedulerHandle};
 use rd_secrets::SecretStore;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -24,7 +24,8 @@ use crate::{
     connections::UsenetConnections,
     hopeless::{Ending, Verdicts},
     parallel::{FileLoad, MAX_PARALLEL_FILES},
-    worker::{FileOutcome, download_file_counted, recovered_file_path},
+    placing::{Placing, forget_part, settle, take_back},
+    worker::{FileOutcome, download_file_counted, part_path, recovered_file_path},
 };
 
 #[path = "runner_pool.rs"]
@@ -73,6 +74,9 @@ pub struct UsenetRunner {
     traffic: UsenetTraffic,
     /// What the connections are doing right now, per server and per file (RD-1270-21).
     connections: UsenetConnections,
+    /// The queue this runner works for, which decides under which name a file is stored
+    /// (RD-1620-24). Set at its start.
+    queue: OnceLock<SchedulerHandle>,
 }
 
 impl UsenetRunner {
@@ -88,6 +92,7 @@ impl UsenetRunner {
             verdicts: Verdicts::default(),
             traffic: UsenetTraffic::default(),
             connections: UsenetConnections::default(),
+            queue: OnceLock::new(),
         }
     }
 
@@ -116,14 +121,15 @@ impl ExternalRunner for UsenetRunner {
 
     /// Article ranges already in the part file are proven by their checksums before they are
     /// kept, an already renamed output file is recognised after a restart, and yEnc checksums
-    /// verify every article; the names come from the NZB, so they keep their own rule.
+    /// verify every article. A taken name follows the collision rule once the articles have
+    /// said what the file is called.
     fn reuse(&self) -> rd_core::ReuseCapability {
         rd_core::ReuseCapability {
             resume_partial: true,
             recheck_partial: true,
             adopt_completed: true,
             verify_completed: true,
-            applies_collision_policy: false,
+            applies_collision_policy: true,
         }
     }
 
@@ -148,6 +154,11 @@ impl ExternalRunner for UsenetRunner {
     /// The busy lines of every server of the pool in force, and the files they work for.
     fn live_connections(&self) -> Option<rd_scheduler::LiveConnections> {
         Some(self.connections.reading())
+    }
+
+    fn attach(&self, scheduler: &SchedulerHandle) {
+        // Only the first queue counts; a runner serves one.
+        let _ = self.queue.set(scheduler.clone());
     }
 
     async fn run(
@@ -194,7 +205,11 @@ impl ExternalRunner for UsenetRunner {
         let (root, destination) = destination_root(package).await?;
         if let Some(path) = recovered_file_path(nzb_file, &destination).await? {
             let final_name = file_name_of(&path)?;
-            self.settle(file, &path, &final_name).await?;
+            settle(&self.database, file, &path, &final_name).await?;
+            // A stop between the record of the path and the end of the attempt.
+            let staging = root.resolve(&staging_name(import_id))?;
+            forget_part(&self.database, file, &part_path(&staging, nzb_file)).await?;
+            let _ = tokio::fs::remove_dir(&staging).await;
             return Ok(RunOutcome::Completed { final_name });
         }
         // A set given up while this file waited for its turn takes no new attempt, and one
@@ -207,10 +222,12 @@ impl ExternalRunner for UsenetRunner {
             ControlFlow::Continue(ready) => ready,
             ControlFlow::Break(outcome) => return Ok(outcome),
         };
+        take_back(nzb_file, &destination, &part_path(&staging, nzb_file)).await?;
         self.load.set_window(pool.max_parallel_requests());
         // The attempt stops for the queue's reason or for the set's, whichever comes first.
         let attempt = enrolment.abort().child_token();
         let link = link_cancellation(&cancellation, &attempt);
+        let placing = self.queue.get().map(|queue| Placing { queue, file });
         let outcome = download_file_counted(
             &self.database,
             &pool,
@@ -220,6 +237,7 @@ impl ExternalRunner for UsenetRunner {
             &destination,
             &limits,
             &open,
+            placing.as_ref(),
         )
         .await;
         link.abort();
@@ -240,7 +258,7 @@ impl UsenetRunner {
         import_id: NzbImportId,
         limits: &rd_scheduler::RunLimits,
     ) -> Result<ControlFlow<RunOutcome, (PathBuf, NntpPool)>> {
-        let staging = root.resolve(std::path::Path::new(&format!(".rdownloader-{import_id}")))?;
+        let staging = root.resolve(&staging_name(import_id))?;
         tokio::fs::create_dir_all(&staging).await?;
         // `0` is "as many as the servers allow" (RD-108-25); anything else caps one file.
         let cap = (limits.max_parallel_requests > 0).then_some(limits.max_parallel_requests);
@@ -304,6 +322,11 @@ impl UsenetRunner {
                 })
             }
             FileOutcome::Cancelled => Ok(RunOutcome::Stopped),
+            FileOutcome::Settled => {
+                // Still holds the file when it waits for an answer.
+                let _ = tokio::fs::remove_dir(staging).await;
+                Ok(RunOutcome::Settled)
+            }
             FileOutcome::Completed { path, missing } => {
                 self.completed(file, package, import_id, staging, &path, missing)
                     .await
@@ -323,7 +346,7 @@ impl UsenetRunner {
         missing: usize,
     ) -> Result<RunOutcome> {
         let final_name = file_name_of(path)?;
-        self.settle(file, path, &final_name).await?;
+        settle(&self.database, file, path, &final_name).await?;
         let _ = tokio::fs::remove_dir(staging).await;
         if missing > 0 {
             // RD-108-24: the verdict is the set's to give, not this file's. Asking
@@ -386,30 +409,6 @@ impl UsenetRunner {
         .await?;
         Ok(Some(failure))
     }
-
-    /// The name is known now, so the PAR2 question is asked again (RD-108-23).
-    ///
-    /// Every decision taken at enqueue time rested on the subject line; an obfuscated post
-    /// leaves that useless. The file on disk settles it: its name, and its header - SABnzbd's
-    /// `handle_par2` recognises the file by content, and so does this.
-    async fn settle(&self, file: &DownloadFile, path: &Path, final_name: &str) -> Result<()> {
-        let on_disk = path.to_path_buf();
-        let content_is_par2 =
-            tokio::task::spawn_blocking(move || rd_files::has_par2_magic(&on_disk)).await?;
-        let postponed = self
-            .database
-            .settle_nzb_recovery(file.id, final_name.to_owned(), content_is_par2)
-            .await?;
-        if postponed > 0 {
-            tracing::info!(
-                download_id = %file.id,
-                index = final_name,
-                postponed,
-                "main PAR2 index assembled; the set's waiting volumes are postponed"
-            );
-        }
-        Ok(())
-    }
 }
 
 /// Whether a coded failure says that no server had a single article of the file.
@@ -418,6 +417,11 @@ fn lost_everything(failure: &Failure) -> bool {
         failure.code.as_deref(),
         Some("usenet.all_segments_missing" | "usenet.recovery_unavailable")
     )
+}
+
+/// The staging directory of a set, below its package folder.
+fn staging_name(import_id: NzbImportId) -> PathBuf {
+    PathBuf::from(format!(".rdownloader-{import_id}"))
 }
 
 /// The package's destination as a storage root, created if it does not exist yet.

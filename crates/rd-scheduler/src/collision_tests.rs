@@ -410,3 +410,27 @@ async fn the_content_index_check_marks_missing_files_and_finds_them_again() {
             .is_none()
     );
 }
+
+/// RD-1620-07: a skip deletes the `.part`, so the row must not count on its bytes any more. A
+/// retry took a file of the same length under that name for its own, finished one.
+#[tokio::test]
+async fn a_skipped_download_keeps_no_progress_of_the_part_file_it_deleted() {
+    let temporary = tempfile::tempdir().expect("tempdir");
+    let (scheduler, database, file, destination) = colliding(temporary.path()).await;
+    database
+        .set_package_collision_policy(file.package_id, Some(CollisionPolicy::Skip))
+        .await
+        .expect("policy");
+    let part =
+        crate::pattern_server::half_loaded(&database, &file, &destination, b"existing").await;
+    let file = started(&database, &file).await;
+
+    let flow = before_transfer(&scheduler, &file, &destination, &part, Some(8))
+        .await
+        .expect("decision");
+
+    assert_eq!(flow, ControlFlow::Break(()));
+    assert!(!part.exists(), "the part file stayed");
+    let row = state_of(&database, &file).await;
+    assert_eq!(row.committed_bytes.get(), 0, "the row counts on it");
+}

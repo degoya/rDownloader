@@ -74,7 +74,7 @@
       "redaction": {
         "configuration_credentials": "fields named like a credential are replaced by [redacted]",
         "configuration_pem": "PEM material is replaced by [present]",
-        "configuration_text": "text values pass through the URL and header redaction",
+        "configuration_text": "addresses are cut to scheme and host and an upload target to its name; other text values pass through the URL and header redaction",
         "configuration_replaced": "replaced: {fields}",
         "paths": "paths pass through the text redaction",
         "log_records": "messages and fields were redacted when captured; nothing is re-read from the log file",

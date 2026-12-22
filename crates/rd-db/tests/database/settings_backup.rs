@@ -43,7 +43,6 @@ fn replacement(label: &str) -> ConfigReplacement {
             delete_par2: None,
             upload_enabled: Some(true),
             upload_remote: Some("archive:movies".to_owned()),
-            // Round-tripped so a category seeding override survives export and import.
             seeding: Some(rd_core::SeedingPolicyOverride {
                 enabled: Some(false),
                 ratio_milli: Some(2_500),
@@ -130,6 +129,7 @@ fn replacement(label: &str) -> ConfigReplacement {
             priority: 5,
             max_connections: 8,
             enabled: true,
+            quota: None,
         }],
         stream_channels: vec![ReplacementStreamChannel {
             id: StreamChannelId::new(),

@@ -27,7 +27,6 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use rd_core::{DownloadFile, Failure, FailureKind};
 use rd_db::Database;
-use rd_files::StorageRoot;
 use rd_limits::ScopedLimiter;
 use rd_scheduler::RunOutcome;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -98,16 +97,15 @@ pub struct Labels {
     pub stalled: &'static str,
     /// `anyhow` context for opening the staging file.
     pub open_part: &'static str,
-    /// `anyhow` context for the sync that has to precede the publishing rename.
+    /// `anyhow` context for the sync that has to precede the queue's publishing rename.
     pub flush_part: &'static str,
 }
 
-/// One remote file's staging area: the partial file, its validators and the rename that
-/// publishes it.
+/// One remote file's staging area: the partial file, its validators and the sync that ends
+/// it. The queue publishes it.
 pub struct Staging<'a> {
     database: &'a Database,
     file: &'a DownloadFile,
-    root: &'a StorageRoot,
     part_path: &'a Path,
     labels: Labels,
     committed: u64,
@@ -126,7 +124,6 @@ impl<'a> Staging<'a> {
     pub async fn open(
         database: &'a Database,
         file: &'a DownloadFile,
-        root: &'a StorageRoot,
         part_path: &'a Path,
         size: u64,
         labels: Labels,
@@ -158,7 +155,6 @@ impl<'a> Staging<'a> {
         Ok(Self {
             database,
             file,
-            root,
             part_path,
             labels,
             committed,
@@ -302,9 +298,9 @@ impl<'a> Staging<'a> {
     }
 
     /// Syncs the staging file, then either reports the stop or checks the delivered length
-    /// and publishes the file.
+    /// and hands the file over.
     pub async fn finish(&self, sink: tokio::fs::File, end: TransferEnd) -> Result<RunOutcome> {
-        // The rename below publishes this file. Without the sync, a crash straight after it
+        // The queue's rename publishes this file. Without the sync, a crash straight after it
         // leaves a file the queue calls Completed whose tail is still only in page cache.
         sink.sync_all().await.context(self.labels.flush_part)?;
         drop(sink);
@@ -331,18 +327,16 @@ impl<'a> Staging<'a> {
                 self.labels.length_mismatch_message,
             )));
         }
-        self.promote().await
+        Ok(self.hand_over())
     }
 
-    /// Moves the completed partial file to its final name inside the package folder.
-    pub async fn promote(&self) -> Result<RunOutcome> {
-        let name = rd_files::sanitize_file_name(&self.file.file_name);
-        let final_path = self.root.resolve(Path::new(&name))?;
-        if let Some(parent) = final_path.parent() {
-            tokio::fs::create_dir_all(parent).await?;
+    /// Leaves the completed partial file to the queue, which decides the name by the collision
+    /// rule and puts it in place (RD-1620-24).
+    #[must_use]
+    pub fn hand_over(&self) -> RunOutcome {
+        RunOutcome::Fetched {
+            part_path: self.part_path.to_path_buf(),
         }
-        tokio::fs::rename(self.part_path, &final_path).await?;
-        Ok(RunOutcome::Completed { final_name: name })
     }
 }
 

@@ -8,6 +8,8 @@
 #![warn(unreachable_pub)]
 
 mod adding;
+mod announce_guard;
+mod announce_list;
 mod bencode;
 mod builder;
 mod error;
@@ -26,11 +28,15 @@ mod proxy;
 mod recheck;
 mod registry;
 mod relocate;
+mod resume;
 mod runner;
 mod scrape_run;
 mod seeding;
 mod session;
 mod stats;
+#[cfg(test)]
+mod test_swarm;
+mod tracker_reach;
 mod trackers;
 mod upnp;
 
@@ -79,6 +85,11 @@ pub async fn shared_settings(database: &Database) -> Result<SharedTorrentSetting
     )))
 }
 
+/// Where uploaded and fetched `.torrent` files are kept below the service data directory.
+pub(crate) fn torrent_folder(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join("torrents")
+}
+
 pub(crate) struct ServiceInner {
     pub database: Database,
     pub settings: SharedTorrentSettings,
@@ -124,6 +135,8 @@ pub(crate) struct ServiceInner {
     pub(crate) trust_probe: upnp::TrustProbe,
     /// Whether the skipped UPnP request has been named in the log already.
     pub(crate) upnp_skip_logged: std::sync::atomic::AtomicBool,
+    /// Keeps every session on loopback, without DHT and local discovery; only a test sets it.
+    pub(crate) loopback_only: bool,
     pub shutdown: CancellationToken,
 }
 
@@ -141,7 +154,7 @@ impl TorrentService {
     /// Directory where uploaded `.torrent` files are stored.
     #[must_use]
     pub fn torrent_file_directory(&self) -> PathBuf {
-        self.inner.data_dir.join("torrents")
+        torrent_folder(&self.inner.data_dir)
     }
 
     /// Directory librqbit persists its session in; a full backup copies it (RD-160-01).
@@ -286,7 +299,7 @@ impl TorrentService {
             // Deselected files are never requested and never preallocated.
             only_files: self.only_files(id).await,
             // The engine has no runtime tracker API, so the persisted list is applied on
-            // every add and re-add.
+            // every add and re-add, without what the settings leave out.
             trackers: self.tracker_urls(id).await,
             ..Default::default()
         }

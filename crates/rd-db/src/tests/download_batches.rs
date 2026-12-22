@@ -168,6 +168,11 @@ async fn many_rows_go_in_one_answer_with_a_refusal_per_row() {
         removed[0].payload["download_ids"],
         serde_json::json!([rows[0], rows[2], last[0]])
     );
+    assert_eq!(
+        removed[0].payload["package_ids"],
+        serde_json::json!([kept_package]),
+        "the package that is still there, and not the one that went"
+    );
 }
 
 /// The rows of one enqueue are announced together: one event however many there are, naming

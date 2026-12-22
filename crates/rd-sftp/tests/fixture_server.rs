@@ -67,6 +67,15 @@ impl Fixture {
     }
 
     pub async fn start_on(host_key: PrivateKey, port: Option<u16>) -> Self {
+        Self::start_with(host_key, port, russh::Preferred::default().kex).await
+    }
+
+    /// A server that knows the key exchanges `kex` alone.
+    pub async fn start_with(
+        host_key: PrivateKey,
+        port: Option<u16>,
+        kex: Cow<'static, [russh::kex::Name]>,
+    ) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0)))
             .await
             .expect("bind");
@@ -81,6 +90,7 @@ impl Fixture {
             keys: vec![host_key],
             preferred: russh::Preferred {
                 key: Cow::Owned(signature_algorithms()),
+                kex,
                 ..russh::Preferred::default()
             },
             ..russh::server::Config::default()

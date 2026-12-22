@@ -50,6 +50,17 @@ pub(super) fn validate_references(bundle: &SettingsBundle) -> Result<(), ApiErro
             "The settings bundle contains a dangling configuration reference",
         ));
     }
+    if bundle.usenet_servers.iter().any(|value| {
+        value
+            .quota
+            .as_ref()
+            .is_some_and(|quota| quota.limit_bytes == Some(0))
+    }) {
+        return Err(ApiError::bad_request(
+            "usenet.quota_invalid",
+            "A quota needs a limit above zero and a reset day that is today or later",
+        ));
+    }
     Ok(())
 }
 
@@ -105,6 +116,7 @@ pub(super) fn into_replacement(
     bundle: SettingsBundle,
     minted: &BTreeMap<String, String>,
 ) -> rd_db::ConfigReplacement {
+    let today = rd_core::Date::from_jiff(rd_core::Timestamp::now().date());
     rd_db::ConfigReplacement {
         auth_profiles: crate::settings_backup_auth::into_replacement(bundle.auth_profiles, minted),
         indexers: crate::settings_backup_indexers::into_replacement(bundle.indexers, minted),
@@ -196,6 +208,14 @@ pub(super) fn into_replacement(
                 priority: value.priority,
                 max_connections: value.max_connections,
                 enabled: value.enabled,
+                quota: value.quota.map(|quota| rd_db::UsenetQuotaInput {
+                    limit_bytes: quota.limit_bytes,
+                    action: quota.action,
+                    // An export outlives its reset day; a day gone by would put the used
+                    // figure back to zero once more.
+                    reset_on: quota.reset_on.filter(|day| *day > today),
+                    reset_usage: false,
+                }),
             })
             .collect(),
     }

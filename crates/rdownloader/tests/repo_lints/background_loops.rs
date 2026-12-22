@@ -41,6 +41,11 @@ const EXCEPTIONS: &[(&str, usize, &str)] = &[
         "a reconnect waiting for the new address, bounded by the caller's timeout",
     ),
     (
+        "crates/rd-api-core/src/reconnect_service.rs",
+        1,
+        "a reconnect waiting for the transfers it paused to stop, bounded by its deadline",
+    ),
+    (
         "crates/rd-api-mcp/src/tools_collector.rs",
         1,
         "an MCP call waiting for its link check, bounded by its deadline",

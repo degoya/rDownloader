@@ -19,10 +19,6 @@ use tokio::sync::RwLock;
 
 use crate::SchedulerHandle;
 
-/// Odometer of all committed bytes at the last budget sample, so a restart adds no traffic
-/// that happened before it.
-const BUDGET_BASELINE_KEY: &str = "bandwidth.total_baseline";
-
 /// What the REST layer and the UI show about the current state.
 #[derive(Clone, Debug)]
 pub struct BandwidthStatus {
@@ -40,6 +36,8 @@ struct BandwidthState {
     schedule: WeeklySchedule,
     profiles: Vec<BandwidthProfile>,
     active: Option<BandwidthProfileId>,
+    /// Whether a profile, or none, was applied since the start; `active` alone cannot say.
+    applied: bool,
     /// The hand-made switch, while it holds; the schedule decides otherwise.
     manual: Option<ManualProfile>,
     budgets: BudgetStates,
@@ -134,6 +132,8 @@ impl BandwidthState {
 pub struct BandwidthService {
     limits: LimiterRegistry,
     state: Arc<RwLock<BandwidthState>>,
+    /// One reload or sample at a time: both read the stored odometer and write behind it.
+    sampling: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl BandwidthService {
@@ -228,6 +228,13 @@ impl SchedulerHandle {
     /// Called on start, on every supervision cycle and right after a profile or schedule
     /// edit, so a change takes effect without a restart.
     pub async fn reload_bandwidth(&self) -> Result<()> {
+        let service = self.bandwidth();
+        let _one_sample_at_a_time = service.sampling.lock().await;
+        self.reload_profiles().await
+    }
+
+    /// [`Self::reload_bandwidth`] with the sampling lock held.
+    async fn reload_profiles(&self) -> Result<()> {
         // Falls back to defaults rather than refusing: this runs on every supervision cycle,
         // and an unusable blob must not take the scheduler's reload loop down. Defaults mean
         // *no* limits, which is why the accessor reports the failure instead of swallowing it.
@@ -275,7 +282,7 @@ impl SchedulerHandle {
     }
 
     /// Evaluates the schedule and pushes the active profile's limits into the registry.
-    pub(crate) async fn apply_active_profile(&self) -> Result<()> {
+    async fn apply_active_profile(&self) -> Result<()> {
         let service = self.bandwidth();
         let (active, profile) = {
             let state = service.state.read().await;
@@ -285,10 +292,12 @@ impl SchedulerHandle {
                 .cloned();
             (active, profile)
         };
+        self.sample_before_switch(active).await;
         let (switched, budget_event) = {
             let mut state = service.state.write().await;
             let switched = state.active != active;
             state.active = active;
+            state.applied = true;
             // The gate follows the profile that is active *now* (RD-120-64). Left to the next
             // budget sample, a used-up budget outlived its profile: with no profile active the
             // sample returns early and never cleared it, and after a switch the old profile's
@@ -335,7 +344,7 @@ impl SchedulerHandle {
     }
 
     /// Adds the traffic since the last sample to the active profile's counters.
-    pub(crate) async fn record_bandwidth_budget(&self) -> Result<()> {
+    async fn record_bandwidth_budget(&self) -> Result<()> {
         let service = self.bandwidth();
         let Some(profile) = ({
             let state = service.state.read().await;
@@ -359,8 +368,9 @@ impl SchedulerHandle {
         let key = profile.id.to_string();
         let (state_to_store, exceeded, advanced, budget_event) = {
             let mut state = service.state.write().await;
-            // A profile counting for the first time starts from the current odometer, so it
-            // is not charged for everything downloaded before it existed.
+            // A profile counting for the first time starts from the odometer of the last
+            // sample, taken when it was switched on at the latest (RD-1580-01), so it is not
+            // charged for what was downloaded before.
             let budget = state.budgets.entry(key).or_insert_with(|| BudgetState {
                 last_total_bytes: baseline.unwrap_or(total),
                 ..BudgetState::default()
@@ -406,26 +416,6 @@ impl SchedulerHandle {
         }
         Ok(())
     }
-
-    /// Total committed bytes across the queue — the odometer the budget deltas come from.
-    ///
-    /// Using the persisted progress rather than the limiters covers every transport,
-    /// including the ones that run as external processes and never pass through a bucket.
-    async fn committed_total(&self) -> Result<u64> {
-        self.database.committed_bytes_total().await
-    }
-
-    /// The stored odometer, `None` before the first sample. A database error is the caller's
-    /// rather than a missing value (audit Q2).
-    async fn load_budget_baseline(&self) -> Result<Option<u64>> {
-        load_baseline(&self.database).await
-    }
-
-    async fn store_budget_baseline(&self, total: u64) -> Result<()> {
-        self.database
-            .set_setting(BUDGET_BASELINE_KEY.to_owned(), serde_json::json!(total))
-            .await
-    }
 }
 
 impl SchedulerHandle {
@@ -460,35 +450,21 @@ impl SchedulerHandle {
     /// One supervision cycle: reload, re-evaluate the schedule, count the traffic. The
     /// supervisor runs it every fifteen seconds; public so a test need not wait for that tick.
     pub async fn supervise_bandwidth(&self) -> Result<()> {
-        self.reload_bandwidth().await?;
+        let service = self.bandwidth();
+        let _one_sample_at_a_time = service.sampling.lock().await;
+        self.reload_profiles().await?;
         self.record_bandwidth_budget().await
     }
 }
 
 #[path = "bandwidth_manual.rs"]
 mod manual;
+#[path = "bandwidth_odometer.rs"]
+mod odometer;
 #[path = "bandwidth_reading.rs"]
 mod reading;
 #[path = "bandwidth_window.rs"]
 mod window;
-
-/// The stored odometer of `database`, `None` before the first sample.
-async fn load_baseline(database: &rd_db::Database) -> Result<Option<u64>> {
-    Ok(database
-        .get_setting(BUDGET_BASELINE_KEY)
-        .await?
-        .as_ref()
-        .and_then(baseline_of))
-}
-
-/// The odometer a stored value holds; any other shape is logged and reads as none.
-fn baseline_of(value: &serde_json::Value) -> Option<u64> {
-    let baseline = value.as_u64();
-    if baseline.is_none() {
-        tracing::warn!(key = BUDGET_BASELINE_KEY, %value, "the stored traffic odometer is unreadable");
-    }
-    baseline
-}
 
 #[cfg(test)]
 #[path = "bandwidth_budget_tests.rs"]

@@ -224,6 +224,7 @@ impl NntpClient {
                 .connect(server_name, tcp)
                 .await
                 .context("NNTP TLS handshake")?;
+            rd_http::log_key_exchange("nntp", &config.host, stream.get_ref().1);
             Box::pin(stream)
         } else {
             Box::pin(tcp)

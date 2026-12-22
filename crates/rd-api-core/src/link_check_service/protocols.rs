@@ -1,6 +1,7 @@
 //! The checks of links that are no hoster links: media pages, FTP, SFTP and WebDAV servers and
 //! object storage buckets.
 
+use super::process::{DIRECT_CHECK_DEADLINE, REMOTE_CHECK_DEADLINE, unanswered};
 use super::*;
 
 impl LinkCheckService {
@@ -121,39 +122,16 @@ impl LinkCheckService {
             .await;
             return;
         };
-        let probed = match target.protocol.family() {
-            rd_core::RemoteFamily::Ftp => self
-                .inner
-                .ftp
-                .probe(&target, candidate.remote_credential_id, guard)
-                .await
-                .map(|(probed, credential)| {
-                    (
-                        match probed {
-                            rd_ftp::Probed::Resolved(listing) => Ok(listing),
-                            rd_ftp::Probed::Failed(failure) => Err(failure),
-                        },
-                        credential,
-                    )
-                }),
-            rd_core::RemoteFamily::Sftp => self
-                .inner
-                .sftp
-                .probe(&target, candidate.remote_credential_id, guard)
-                .await
-                .map(|(probed, credential)| {
-                    (
-                        match probed {
-                            rd_sftp::Probed::Resolved(listing) => Ok(listing),
-                            rd_sftp::Probed::Failed(failure) => Err(failure),
-                        },
-                        credential,
-                    )
-                }),
-            rd_core::RemoteFamily::Webdav => {
-                self.probe_webdav(&target, candidate.auth_profile, guard)
-                    .await
-            }
+        // Only the asking is bounded: an answer is recorded however long the database takes.
+        let probing = self.probe_remote(&target, &candidate, guard);
+        let deadline = match target.protocol.family() {
+            // One HTTP request, no walk: it has what a direct link's check has.
+            rd_core::RemoteFamily::Webdav => DIRECT_CHECK_DEADLINE,
+            rd_core::RemoteFamily::Ftp | rd_core::RemoteFamily::Sftp => REMOTE_CHECK_DEADLINE,
+        };
+        let Ok(probed) = tokio::time::timeout(deadline, probing).await else {
+            self.record_unanswered(&candidate).await;
+            return;
         };
         let (outcome, credential_id) = match probed {
             Ok(value) => value,
@@ -201,12 +179,70 @@ impl LinkCheckService {
         self.record(&candidate, Some(result), None).await;
     }
 
+    /// Asks the server of a remote link what it holds, over the protocol the link names.
+    async fn probe_remote(
+        &self,
+        target: &rd_core::RemoteTarget,
+        candidate: &LinkCandidate,
+        guard: Option<&rd_http::AddressPolicy>,
+    ) -> anyhow::Result<(
+        Result<Box<rd_core::RemoteListing>, rd_core::Failure>,
+        Option<rd_core::RemoteCredentialId>,
+    )> {
+        match target.protocol.family() {
+            rd_core::RemoteFamily::Ftp => self
+                .inner
+                .ftp
+                .probe(target, candidate.remote_credential_id, guard)
+                .await
+                .map(|(probed, credential)| {
+                    (
+                        match probed {
+                            rd_ftp::Probed::Resolved(listing) => Ok(listing),
+                            rd_ftp::Probed::Failed(failure) => Err(failure),
+                        },
+                        credential,
+                    )
+                }),
+            rd_core::RemoteFamily::Sftp => self
+                .inner
+                .sftp
+                .probe(target, candidate.remote_credential_id, guard)
+                .await
+                .map(|(probed, credential)| {
+                    (
+                        match probed {
+                            rd_sftp::Probed::Resolved(listing) => Ok(listing),
+                            rd_sftp::Probed::Failed(failure) => Err(failure),
+                        },
+                        credential,
+                    )
+                }),
+            rd_core::RemoteFamily::Webdav => {
+                self.probe_webdav(target, candidate.auth_profile, guard)
+                    .await
+            }
+        }
+    }
+
+    /// Records a remote link whose check ran out of time.
+    async fn record_unanswered(&self, candidate: &LinkCandidate) {
+        tracing::warn!(candidate_id = %candidate.id, "a remote link check ran out of time");
+        let (result, message) = unanswered(candidate);
+        self.record(candidate, result, message).await;
+    }
+
     /// Resolves an object storage link (RD-150-04): one object, or the prefix it names.
     ///
     /// The profile is chosen here as it will be at the transfer's start, so a link that no
     /// profile serves is marked before anybody queues it.
     async fn check_object(&self, candidate: LinkCandidate) {
-        let listing = match self.inner.object_storage.probe(&candidate.url).await {
+        let probing = self.inner.object_storage.probe(&candidate.url);
+        let Ok(probed) = tokio::time::timeout(REMOTE_CHECK_DEADLINE, probing).await else {
+            self.record_unanswered(&candidate).await;
+            return;
+        };
+        let listing = match probed {
             Ok(Ok(listing)) => listing,
             Ok(Err(failure)) => {
                 self.record_failure(&candidate, &failure).await;

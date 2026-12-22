@@ -7,7 +7,7 @@ use cbc::{
     cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7},
 };
 
-use crate::{Refusal, RefusalKind, jk::resolve_key};
+use crate::{Refusal, RefusalKind, evaluator};
 
 /// Largest encrypted payload once decoded; its base64 may be twice as long before it is refused.
 pub const MAX_CRYPTED_BYTES: usize = 8 * 1024 * 1024;
@@ -17,9 +17,7 @@ pub const MAX_CRYPTED_BYTES: usize = 8 * 1024 * 1024;
 /// The key comes first, as it always did in the agent: a `jk` the sandbox refuses is reported as
 /// that whatever the payload holds.
 pub async fn decrypt(crypted: &str, jk: &str) -> Result<String, Refusal> {
-    let key = resolve_key(jk)
-        .await
-        .map_err(|error| Refusal::new(RefusalKind::InvalidKey, error))?;
+    let key = evaluator::resolve_key(jk, evaluator::installed()).await?;
     decrypt_with(crypted, &key)
 }
 

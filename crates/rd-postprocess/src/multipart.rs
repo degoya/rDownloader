@@ -39,9 +39,13 @@ impl ArchiveSet {
 /// order, so the extraction could start from a different volume between two runs. The numbered
 /// name wins now, and a tie is broken by the file name, so the choice is the same every time
 /// (RD-107-11).
+///
+/// The volumes of a set lie in one folder: `CD1/data.zip` and `CD2/data.zip` are two sets
+/// (RD-1620-11). Grouped by name alone, they claimed the same slot and one of them was dropped,
+/// or the parts of two sets were read as one.
 #[must_use]
 pub fn group_archive_sets(files: &[PathBuf]) -> Vec<ArchiveSet> {
-    let mut groups: BTreeMap<(u8, String), BTreeMap<u32, Candidate>> = BTreeMap::new();
+    let mut groups: BTreeMap<(u8, PathBuf, String), BTreeMap<u32, Candidate>> = BTreeMap::new();
     for path in files {
         let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
             continue;
@@ -49,7 +53,11 @@ pub fn group_archive_sets(files: &[PathBuf]) -> Vec<ArchiveSet> {
         let Some(volume) = parse_archive_volume(name) else {
             continue;
         };
-        let key = (kind_rank(volume.kind), volume.base.to_ascii_lowercase());
+        let key = (
+            kind_rank(volume.kind),
+            path.parent().map(Path::to_path_buf).unwrap_or_default(),
+            volume.base.to_ascii_lowercase(),
+        );
         let slot = groups.entry(key).or_default().entry(volume.index);
         let candidate = Candidate {
             path: path.clone(),
@@ -68,7 +76,7 @@ pub fn group_archive_sets(files: &[PathBuf]) -> Vec<ArchiveSet> {
         }
     }
     let mut sets = Vec::new();
-    for ((rank, _), volumes) in groups {
+    for ((rank, _, _), volumes) in groups {
         let Some(first) = volumes.get(&0) else {
             continue;
         };
@@ -284,6 +292,33 @@ mod tests {
         let forward = group_archive_sets(&paths(&["Release.rar", "release.RAR"]));
         let backward = group_archive_sets(&paths(&["release.RAR", "Release.rar"]));
         assert_eq!(forward[0].first(), backward[0].first());
+    }
+
+    /// RD-1620-11: the folder is part of what a set is, and volumes missing in one folder are
+    /// not taken from another.
+    #[test]
+    fn the_same_name_in_two_folders_is_two_sets() {
+        let sets = group_archive_sets(&paths(&[
+            "CD1/data.zip",
+            "CD2/data.zip",
+            "CD1/film.part1.rar",
+            "CD1/film.part2.rar",
+            "CD2/film.part1.rar",
+            "CD2/film.part2.rar",
+            "CD3/film.part1.rar",
+            "CD4/film.part2.rar",
+        ]));
+        let volumes: Vec<Vec<PathBuf>> = sets.into_iter().map(|set| set.volumes).collect();
+        assert_eq!(
+            volumes,
+            [
+                paths(&["CD1/data.zip"]),
+                paths(&["CD2/data.zip"]),
+                paths(&["CD1/film.part1.rar", "CD1/film.part2.rar"]),
+                paths(&["CD2/film.part1.rar", "CD2/film.part2.rar"]),
+                paths(&["CD3/film.part1.rar"]),
+            ]
+        );
     }
 
     #[test]

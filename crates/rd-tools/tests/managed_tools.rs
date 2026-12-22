@@ -347,7 +347,8 @@ async fn a_download_whose_hash_differs_is_refused_and_leaves_nothing_behind() {
     assert!(leftovers.is_empty(), "{leftovers:?}");
 }
 
-/// A body larger than the manifest declares is cut off rather than written out.
+/// A body larger than the manifest declares is cut off rather than written out: the reason is the
+/// cut-off's, not the one the length check after the last byte gives (RD-1620-19).
 #[tokio::test]
 async fn a_release_that_does_not_match_the_declared_size_is_refused() {
     let (_server, address) = serve_releases().await;
@@ -359,7 +360,8 @@ async fn a_release_that_does_not_match_the_declared_size_is_refused() {
         .adopt_unverified_manifest(manifest(2, vec![lying]));
     let result = fixture.service.install("yt-dlp", None).await;
     assert!(
-        matches!(result, Err(ToolError::DownloadFailed { .. })),
+        matches!(&result, Err(ToolError::DownloadFailed { reason, .. })
+            if reason == "the body exceeds the declared 4 bytes"),
         "{result:?}"
     );
     assert_eq!(result.expect_err("error").code(), "tools.download_failed");

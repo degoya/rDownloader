@@ -7,7 +7,8 @@ use super::{COVERAGE, Decision, Method, OWNER_LINE, capability_for, tools_for};
 /// Read out of the serialised document for the same reason `scope_policy` reads it there:
 /// the JSON is the contract, and it does not move when utoipa reshapes its types.
 pub(super) fn documented() -> BTreeSet<(String, Method)> {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     let paths = document
         .get("paths")
         .and_then(serde_json::Value::as_object)

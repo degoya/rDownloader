@@ -171,10 +171,42 @@ pub(crate) async fn set_quota(
         EventKind::UsenetChanged,
         serde_json::json!({ "resource": "usenet_server", "id": id }),
     );
+    let mut tx = connection.begin().await?;
+    apply_quota(&mut tx, id, &input, now).await?;
+    let row = sqlx::query_as::<_, ServerRow>(sqlx::AssertSqlSafe(format!(
+        "SELECT {SERVER_COLUMNS} FROM usenet_servers WHERE id = ?"
+    )))
+    .bind(id.to_string())
+    .fetch_one(&mut *tx)
+    .await?;
+    let server = row.into_server(now.date())?;
+    insert_event(&mut tx, &event).await?;
+    tx.commit().await?;
+    Ok((server, event))
+}
+
+/// Writes `input` to the server's row and marks a limit its figure already reaches; the part
+/// of [`set_quota`] the settings import shares.
+pub(crate) async fn apply_quota(
+    tx: &mut SqliteConnection,
+    id: UsenetServerId,
+    input: &UsenetQuotaInput,
+    now: Timestamp,
+) -> Result<()> {
     let limit = input
         .limit_bytes
         .map(|bytes| i64::try_from(bytes).unwrap_or(i64::MAX));
-    let mut tx = connection.begin().await?;
+    // A reset day that has come but was not flushed yet is applied first: every reader already
+    // says nothing is used, and the new input may no longer carry the day.
+    sqlx::query(
+        "UPDATE usenet_servers SET quota_used_bytes = 0, quota_reached_at = NULL, \
+         quota_reset_on = NULL WHERE id = ? AND quota_reset_on IS NOT NULL \
+         AND quota_reset_on <= ?",
+    )
+    .bind(id.to_string())
+    .bind(Date::from_jiff(now.date()).to_string())
+    .execute(&mut *tx)
+    .await?;
     let result = sqlx::query(
         "UPDATE usenet_servers SET quota_bytes = ?, quota_action = ?, quota_reset_on = ?, \
          quota_used_bytes = CASE WHEN ? OR ? IS NULL OR quota_bytes IS NULL THEN 0 \
@@ -205,16 +237,7 @@ pub(crate) async fn set_quota(
     .bind(id.to_string())
     .execute(&mut *tx)
     .await?;
-    let row = sqlx::query_as::<_, ServerRow>(sqlx::AssertSqlSafe(format!(
-        "SELECT {SERVER_COLUMNS} FROM usenet_servers WHERE id = ?"
-    )))
-    .bind(id.to_string())
-    .fetch_one(&mut *tx)
-    .await?;
-    let server = row.into_server(now.date())?;
-    insert_event(&mut tx, &event).await?;
-    tx.commit().await?;
-    Ok((server, event))
+    Ok(())
 }
 
 pub(crate) async fn delete(

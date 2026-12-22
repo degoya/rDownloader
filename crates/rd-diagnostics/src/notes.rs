@@ -50,7 +50,7 @@ pub(crate) const REDACTION_CONFIGURATION_CREDENTIALS: &str =
 /// PEM material of the configuration is replaced.
 pub(crate) const REDACTION_CONFIGURATION_PEM: &str =
     "diagnostics.bundle.redaction.configuration_pem";
-/// Text values of the configuration pass the URL and header redaction.
+/// Addresses and upload targets are shortened, other text values pass the redaction.
 pub(crate) const REDACTION_CONFIGURATION_TEXT: &str =
     "diagnostics.bundle.redaction.configuration_text";
 /// Which field names were actually replaced; carries the `fields` parameter.

@@ -49,6 +49,9 @@ pub struct ReplacementUsenetServer {
     pub priority: i32,
     pub max_connections: u16,
     pub enabled: bool,
+    /// The quota as somebody set it (RD-1620-16), never what is used of it. `None` for a bundle
+    /// written before quotas travelled: a server held under the same id keeps the one it has.
+    pub quota: Option<crate::usenet_store::UsenetQuotaInput>,
 }
 
 #[derive(Clone, Debug)]
@@ -214,10 +217,12 @@ async fn clear_replaced_rows(
     // named one keeps it; a dropped one's archive passwords reach the sweep through the
     // `subscription_items` delete trigger, and `Database::replace_config` sweeps them.
     drop_unnamed_subscriptions(&mut *tx, &replacement.subscriptions).await?;
+    // And Usenet servers (RD-1620-16): what one delivered and what is used of its quota are
+    // counted, not configured.
+    drop_unnamed_usenet_servers(&mut *tx, &replacement.usenet_servers).await?;
     for table in [
         "indexers",
         "auth_profiles",
-        "usenet_servers",
         "proxy_profiles",
         "hotfolders",
         "category_rules",
@@ -308,6 +313,26 @@ async fn drop_unnamed_stream_channels(
             .bind(&id)
             .execute(&mut *tx)
             .await?;
+    }
+    Ok(())
+}
+
+/// Deletes the Usenet servers the bundle does not name, their traffic with them. The others give
+/// up their unique names until they are written again, so two of them can trade names.
+async fn drop_unnamed_usenet_servers(
+    tx: &mut SqliteConnection,
+    kept: &[ReplacementUsenetServer],
+) -> Result<()> {
+    let existing: Vec<String> = sqlx::query_scalar("SELECT id FROM usenet_servers")
+        .fetch_all(&mut *tx)
+        .await?;
+    for id in existing {
+        let statement = if kept.iter().any(|server| server.id.to_string() == id) {
+            "UPDATE usenet_servers SET name = id WHERE id = ?"
+        } else {
+            "DELETE FROM usenet_servers WHERE id = ?"
+        };
+        sqlx::query(statement).bind(&id).execute(&mut *tx).await?;
     }
     Ok(())
 }

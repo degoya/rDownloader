@@ -1,6 +1,6 @@
 {
   "name": "rdownloader-web",
-  "version": "1.61.0",
+  "version": "1.62.0",
   "author": "Alexander Herling / DEGOYA.digital",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -48,6 +48,6 @@
     "typescript": "^5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.3"
+    "vue-tsc": "^3.4.4"
   }
 }

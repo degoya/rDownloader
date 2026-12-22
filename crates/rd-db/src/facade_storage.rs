@@ -70,6 +70,21 @@ impl Database {
         collision_store::list_collision_prompts(&self.readers).await
     }
 
+    /// Whether one of `files` is blocked until somebody answers its collision prompt.
+    pub async fn waits_for_collision_answer(
+        &self,
+        files: &[rd_core::DownloadFile],
+    ) -> Result<bool> {
+        for file in files {
+            if file.state == rd_core::DownloadState::Blocked
+                && self.collision_prompt(file.id).await?.is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Opens the prompt of a download whose file collided under `ask`.
     pub async fn open_collision_prompt(&self, prompt: NewCollisionPrompt) -> Result<()> {
         writer::request(&self.writer, |reply| StorageCommand::OpenCollisionPrompt {

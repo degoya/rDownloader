@@ -477,7 +477,7 @@ impl Database {
         models::startable_downloads(&self.readers).await
     }
 
-    /// The committed bytes of every download together — the traffic budget's odometer —
+    /// The bytes ever committed, removed downloads included — the traffic budget's odometer —
     /// without loading the rows.
     pub async fn committed_bytes_total(&self) -> Result<u64> {
         models::committed_bytes_total(&self.readers).await

@@ -74,7 +74,7 @@
       "redaction": {
         "configuration_credentials": "les champs dont le nom évoque un identifiant sont remplacés par [redacted]",
         "configuration_pem": "le matériel PEM est remplacé par [present]",
-        "configuration_text": "les valeurs textuelles passent par la purge des URL et des en-têtes",
+        "configuration_text": "les adresses sont réduites au schéma et à l’hôte, une cible d’envoi à son nom ; les autres valeurs textuelles passent par la purge des URL et des en-têtes",
         "configuration_replaced": "remplacés : {fields}",
         "paths": "les chemins passent par la purge du texte",
         "log_records": "les messages et les champs ont été purgés à la capture ; rien n’est relu depuis le fichier journal",

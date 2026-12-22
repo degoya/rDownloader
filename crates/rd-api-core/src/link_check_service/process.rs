@@ -7,6 +7,13 @@ use super::*;
 /// so the check of a host that answers slowly at every step ends too.
 pub(super) const DIRECT_CHECK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(120);
 
+/// The most the probing of one FTP, SFTP or object storage link may take, with every
+/// directory below it (RD-1620-13). A silent server ends much earlier, at the step it does not
+/// answer; this one ends a listing that goes on without coming to its end. Ten minutes, as the
+/// other listings of remote storage here have: a review of thousands of files in many folders is
+/// one request after the other, and slow is not wrong.
+pub(super) const REMOTE_CHECK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(600);
+
 impl LinkCheckService {
     pub(super) async fn process(&self, job: CheckJob) -> Result<()> {
         let (ids, batch_id) = match job {
@@ -185,15 +192,7 @@ impl LinkCheckService {
                     url = %rd_core::redact_url(&candidate.url),
                     "a direct link check ran out of time"
                 );
-                let result = LinkCheckResult {
-                    url: candidate.url.clone(),
-                    status: LinkStatus::Unknown,
-                    file_name: None,
-                    size: None,
-                    media: None,
-                };
-                let message = direct_message(Some(&result));
-                (Some(result), message)
+                unanswered(&candidate)
             }
         };
         self.record(&candidate, result, message).await;
@@ -311,4 +310,19 @@ impl LinkCheckService {
             }
         }
     }
+}
+
+/// What a check that ran out of time is recorded as: inconclusive, whatever the protocol.
+pub(super) fn unanswered(
+    candidate: &LinkCandidate,
+) -> (Option<LinkCheckResult>, Option<rd_core::CandidateMessage>) {
+    let result = LinkCheckResult {
+        url: candidate.url.clone(),
+        status: LinkStatus::Unknown,
+        file_name: None,
+        size: None,
+        media: None,
+    };
+    let message = direct_message(Some(&result));
+    (Some(result), message)
 }

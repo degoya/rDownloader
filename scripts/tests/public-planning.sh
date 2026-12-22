@@ -57,6 +57,13 @@ tree_with README.md "the roadmap (docs/roadmap.md), jobs and agents.md"
 gate
 expect_status "a path that only looks alike passes" 0
 
+# shellcheck disable=SC2088 # text to look for, not a path
+for named in "/home/cl""aude/projects/x" "/srv/sam""ba/x" "the Orch""estrator said so" "after rM""ail" "~/.con""fig/rdownloader/x.key"; do
+    tree_with scripts/x.sh "# $named"
+    gate
+    expect_status "a line naming '$named' is refused" 1
+done
+
 rm -rf "$SCRATCH/tree"
 mkdir -p "$SCRATCH/tree/scripts/lib"
 cp "$ROOT/scripts/lib/public.sh" "$ROOT/scripts/export-public.sh" "$SCRATCH/tree/scripts/lib/"

@@ -3,6 +3,11 @@
 
 #![warn(unreachable_pub)]
 
+mod attempts;
+#[cfg(all(test, feature = "failpoints"))]
+mod attempts_crash_tests;
+#[cfg(test)]
+mod attempts_tests;
 pub mod clamd;
 mod cleanup_job;
 mod completion;
@@ -44,6 +49,8 @@ mod scan_crash_tests;
 mod script_env_tests;
 mod script_job;
 mod settings;
+#[cfg(test)]
+mod settle_tests;
 mod sfv_job;
 #[cfg(all(test, feature = "failpoints"))]
 mod sort_crash_tests;
@@ -78,7 +85,7 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rd_core::{PackageId, PostprocessHold, PostprocessState};
+use rd_core::{PackageId, PostprocessHold};
 use rd_db::Database;
 use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
@@ -187,6 +194,8 @@ struct Inner {
     objects: Option<Arc<dyn object_upload::ObjectUploader>>,
     /// Sets being unpacked while their package still downloads (RD-1100-07).
     direct: direct_unpack::DirectUnpacks,
+    /// The run in progress, counted on its package until it ends (RD-1620-06).
+    attempts: attempts::Attempts,
 }
 
 impl Inner {
@@ -274,6 +283,7 @@ impl ExtractionService {
                 storage,
                 objects,
                 direct: direct_unpack::DirectUnpacks::default(),
+                attempts: attempts::Attempts::default(),
             }),
         };
         tokio::spawn(service.clone().run_jobs(receiver));
@@ -384,34 +394,10 @@ impl ExtractionService {
         script_job::execute_for_output(&script, &directory, arguments, environment, timeout).await
     }
 
-    /// Re-queues packages whose pipeline was interrupted.
-    ///
-    /// A queued step is the usual sign, and a package still recorded as `Postprocessing` is the
-    /// other one: nothing is running at startup, so that state can only have been left behind by
-    /// an interrupted run. Without it, a package killed between re-queueing its PAR2 volumes and
-    /// recording the wait (RD-107-04) would keep downloading them and then have nobody left to
-    /// ask for the repair.
-    pub async fn recover(&self) -> Result<()> {
-        for package in self.inner.database.list_packages().await? {
-            let steps = self
-                .inner
-                .database
-                .list_postprocess_steps(&package.id.to_string())
-                .await?;
-            if package.state == rd_core::PackageState::Postprocessing
-                || steps
-                    .iter()
-                    .any(|step| step.state == PostprocessState::Queued)
-            {
-                self.request(package.id, ExtractionTrigger::Auto).await?;
-            }
-        }
-        Ok(())
-    }
-
     /// Stops accepting jobs; the running job finishes its current step.
     pub async fn shutdown(&self) {
         self.inner.shutdown.cancel();
+        self.inner.attempts.stop(&self.inner.database).await;
     }
 
     async fn run_jobs(self, mut receiver: mpsc::Receiver<Job>) {
@@ -442,7 +428,7 @@ impl ExtractionService {
                 trigger = ?job.trigger,
             );
             let result = tracing::Instrument::instrument(
-                package_job::run_package(&self.inner, job.package_id, job.trigger),
+                attempts::run(&self.inner, job.package_id, job.trigger),
                 span,
             )
             .await;

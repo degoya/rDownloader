@@ -68,7 +68,8 @@ the automation version reset), one case; its count is measured with the next run
 
 the next run. RD-1100-05 added one `rd-usenet` case (`usenet.before_traffic_flushed`, in
 `src/traffic_crash_tests.rs`) behind the feature and four ordinary ones without it; both counts
-are measured with the next run.
+are measured with the next run. RD-1620-06 added two `rd-extract` cases
+(`postprocess.after_attempt_recorded`, in `src/attempts_crash_tests.rs`) behind the feature.
 
 Axis A returns an error at the crash point rather than killing the process. That drops the
 whole worker, the open file handle included, which is the state a restart finds — everything
@@ -126,6 +127,7 @@ row for a point that does not exist.
 | `plugin_transfer.after_pin_saved` | rd-plugin-transfer | a plugin transfer stopped after its backend version was pinned and before its first byte runs again on the pinned version and finishes with the source's bytes; when that version is gone it begins anew on the newest backend, never refused for bytes it does not have |
 | `plugin_transfer.before_checkpoint_saved` | rd-plugin-transfer | bytes a stopped plugin transfer wrote before its checkpoint was saved are continued by the next run from the part file, on the backend version pinned before its first byte and after the remote file was checked against what the first run saw; nothing past them is counted, and the finished file matches the source byte for byte |
 | `postprocess.before_direct_unpack_adopted` | rd-extract | a set unpacked directly while its package downloaded, stopped before the pipeline moved it into the package, has put nothing at the destination; the next start removes its staging directory, unpacks the set the normal way and completes the package with the same files |
+| `postprocess.after_attempt_recorded` | rd-extract | a package's post-processing run counted before it begins and stopped there is started again by the next start, and the run that ends takes the count back to nothing; a package whose runs end with the process three times in a row is marked failed by the start after them, with the step it was in saying so, instead of being started a fourth time |
 | `postprocess.after_sort_move` | rd-extract | a sort stopped after it placed a file and before it recorded the step is run again by the next start: the files still in the package are placed by the same templates, the ones already placed are neither moved again nor copied beside themselves, and the package leaves post-processing completed |
 | `postprocess.after_unwrap_move` | rd-extract | a dissolve of a folder named like the package stopped after an entry moved up and before the last one did leaves every entry either up or in the working folder, none lost and none overwritten; the next start moves the rest up, removes the working folder and completes the package |
 | `postprocess.before_scan_recorded` | rd-extract | a package whose malware scan ran before its verdict was recorded is scanned again by the next start and never released on a verdict nobody recorded; a finding fails it then, with the steps after the scan skipped and not run |
@@ -133,6 +135,7 @@ row for a point that does not exist.
 | `pre_update.before_archive_published` | rd-backup | an archive sealed and checked before an update but not yet moved into the pre-update folder never appears there; the next start removes the staging with the unencrypted copy it held, and the next preparation seals a whole one |
 | `pre_update.before_copy_published` | rd-backup | a database copy written before an update but not yet checked never carries a copy's name, so no rollback can pick it; the live database is untouched and opens as it was, the next start removes the partial file, and the next preparation writes a whole, checked copy |
 | `restore.after_live_set_aside` | rd-backup | a switch to a restored state stopped after a live item was set aside and before the restored one took its place is finished by the next start, which then opens the restored database; the previous installation stays in restore-previous until that start completes |
+| `scheduler.after_package_file_moved` | rd-scheduler | a package move stopped after one of its files arrived, whose category then changed again, ends with everything in the folder the package names now: the next pass collects from the former folder and from every folder a stopped pass carried files to, leaves no second copy and none of those folders |
 | `scheduler.after_package_row` | rd-scheduler | a package row written before any of its files is dropped by the next start, never left in the queue as an empty one |
 | `scheduler.after_queue_pause_recorded` | rd-scheduler | a timed pause recorded before its files were paused holds the queue from the next start until its end, so none of its files starts early; once the end has passed, every file it paused is queued again and none stays paused for good |
 | `scheduler.after_stop_mark_paused` | rd-scheduler | a stop mark acted on before it was cleared stays set with its pause recorded and the waiting files paused; the next start holds the queue before its first dispatch, acts on the mark once more without changing the pause, clears it and reports it reached once, and nothing new starts in between |
@@ -365,6 +368,13 @@ its record then names the folder the data is in now. The case stops between the 
 data and that write, and asserts that the record survives, that the next pass moves nothing a
 second time and that it clears the record.
 
+`scheduler.after_package_file_moved` lies between the two (RD-1580-20). One file is in the new
+folder, the rest is still in the old one, and the row knows only those two; a category changed
+again now names a third, and the files already moved would be in a folder no row names. A move
+therefore writes its target into `package_move_targets` before its first file moves. Its cases
+stop there and change the category again, back to the old folder, or twice with a second stop
+in between, and assert that the next pass brings everything into the folder the row names.
+
 `scheduler.before_move_source_removed` is the second half of the same move, one file at a
 time (RD-150-02). Across devices a file is copied under a temporary name, both sides are
 hashed, the verified copy is renamed into place, and only then is the original removed; the
@@ -453,6 +463,14 @@ start that follows runs the pipeline again. The scan is never taken from an earl
 on every pass, having no side effects — so the case asserts that the restart asks `clamd` again,
 that a finding then fails the package with the steps after the scan recorded as skipped, and that
 the package was at no point `Completed`. The case runs with `rd-extract/failpoints`.
+
+`postprocess.after_attempt_recorded` is the count of a package's runs between the run being counted
+and the pipeline beginning (RD-1620-06, `rd_extract::attempts`). A stop there leaves the count
+raised and the package `Postprocessing`, as does a stop anywhere in the run after it. The first case
+asserts that the restart runs the package to its end and that the count is then nothing; the second
+stops there three times and asserts that the start after them does not begin the pipeline, that the
+package is failed and that the step it was in names the reason. The cases run with
+`rd-extract/failpoints`.
 
 `postprocess.after_sort_move` is the sort between one file reaching its place and the next
 (RD-1100-08, `rd_extract::sort_job`). The sort writes nothing but the files it moves and its step,

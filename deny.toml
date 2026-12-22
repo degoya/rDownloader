@@ -13,6 +13,10 @@ targets = [
 
 [advisories]
 yanked = "warn"
+# Both for the whole graph, not the workspace's direct dependencies alone, which is cargo-deny's
+# default (RD-1620-19): almost every such crate comes in through another one.
+unmaintained = "all"
+unsound = "all"
 ignore = [
   # ringbuf 0.4.8 (RUSTSEC-2026-0293): `Consumer::skip`/`clear` double-drop an element whose
   # own `Drop` panics. Reached only through librqbit-utp 0.7.0 (the latest), whose one ring
@@ -83,6 +87,14 @@ allow = [
 # count (`multiple-versions-include-dev` is off); build scripts and proc macros do.
 multiple-versions = "deny"
 wildcards = "allow"
+# One provider for all cryptography, aws-lc-rs, whose key exchange prefers X25519MLKEM768
+# (RD-1580-22). A second one would answer some connections without it, and unnoticed.
+deny = [
+  { crate = "ring", reason = "aws-lc-rs is the one provider (RD-1580-22)" },
+  { crate = "openssl", reason = "rustls on aws-lc-rs is the one TLS stack (RD-1580-22)" },
+  { crate = "openssl-sys", reason = "rustls on aws-lc-rs is the one TLS stack (RD-1580-22)" },
+  { crate = "native-tls", reason = "rustls on aws-lc-rs is the one TLS stack (RD-1580-22)" },
+]
 skip = [
   # The previous RustCrypto generation (digest 0.10, rsa 0.9, rand 0.8). webauthn-rs 0.6.2 moved
   # to crypto-glue 0.2 (2026-11-01) and took about 35 duplicates with it; what stays is held by
@@ -112,7 +124,7 @@ skip = [
   { crate = "rand_core:0.6", reason = "rand 0.8 and rsa 0.9 (openidconnect)" },
   { crate = "sha2:0.10", reason = "openidconnect, oauth2, wasmtime-environ, wasmtime-internal-cache, cranelift-codegen, sqlx-core" },
   { crate = "base64:0.22", reason = "hyper-util 0.1 (axum, reqwest), sqlx-core, wasmtime-internal-cache" },
-  { crate = "getrandom:0.2", reason = "rand_core 0.6 (as above), oauth2 5, ring 0.17" },
+  { crate = "getrandom:0.2", reason = "rand_core 0.6 (as above), oauth2 5" },
 
   # rand 0.9 line: governor 0.10 (rd-limits), librqbit-utp 0.7 (librqbit); webauthn-rs-core 0.6.2
   # is on rand_chacha 0.10.
@@ -176,7 +188,7 @@ skip = [
   { crate = "windows-link:0.2", reason = "windows-sys 0.61 and the windows 0.62 line, chrono, parking_lot_core, jiff, libloading and others; windows 0.101 uses 0.101" },
 
   # One holder each.
-  { crate = "untrusted:0.7", reason = "aws-lc-rs 1.18 (object_store, librqbit-sha1-wrapper); ring uses 0.9" },
+  { crate = "untrusted:0.7", reason = "aws-lc-rs (rustls, russh, object_store, librqbit-sha1-wrapper); rustls-webpki uses 0.9" },
   { crate = "tower-http:0.6", reason = "reqwest 0.13" },
   { crate = "syn:2", reason = "about 55 proc macros are still on syn 2 (tracing-attributes, pin-project-internal, zerocopy-derive, sqlx-macros, wasmtime-internal-component-macro, …)" },
   { crate = "synstructure:0.13", reason = "yoke-derive, zerofrom-derive (url via icu), asn1-rs-derive (webauthn-rs)" },

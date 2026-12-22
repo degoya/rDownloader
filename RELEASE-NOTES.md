@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.62.0
+## 1.63.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.62.0
+
+- Interrupted downloads and live recordings resume more reliably: after a crash, a change of mirror or a package move, files no longer end up with missing data, and finished parts are kept.
+- Torrents: "Share data with other peers" switched off, the default, now also stops uploads while downloading. Until now, data was still uploaded during a download.
+- Torrents run again after a pause, a restart or changed settings. Trackers on your own network are left out by default; if you run one yourself, allow it under Settings > BitTorrent.
+- Unpacking: packages waiting at a restart are no longer forgotten, and archives of the same name in different folders are all unpacked. The first start may unpack packages forgotten earlier.
+- Two videos with the same title in one folder are both downloaded, and large files from MEGA keep their progress when interrupted.
+- Security: stricter limits for repair files, Click'n'Load scripts and answers of trackers and servers, and logins in addresses are hidden in more places. Updating is recommended.
+- Existing files: FTP, SFTP, object storage, plugin and Usenet downloads now follow your rule too, instead of replacing or renaming on their own. A category's own rule is saved now; please check yours.
+- The managed yt-dlp is 2026.12.12, which repairs downloads from Bilibili. Traffic budgets count correctly, and a settings import keeps the quota of Usenet servers.
 
 ## 1.61.0
 

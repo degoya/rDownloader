@@ -51,9 +51,18 @@ pub mod hoster_catalogue;
 #[cfg(test)]
 mod mirror_fallback_tests;
 pub mod mirrors;
+mod move_holds;
 mod naming;
 mod network;
 mod package_traffic;
+mod part_progress;
+#[cfg(test)]
+mod part_progress_tests;
+#[cfg(test)]
+mod pattern_server;
+mod places;
+#[cfg(test)]
+mod places_tests;
 mod plugin_chunks;
 mod profile_boundary;
 mod provider;
@@ -81,6 +90,7 @@ pub use account_route::AccountWait;
 pub use account_traffic::{AccountTrafficHold, TRAFFIC_CHECK_INTERVAL_MINUTES};
 pub use host_holds::HostHold;
 pub use package_traffic::ACCOUNT_TRAFFIC_CODE;
+pub use places::{FolderTurn, LateName, LatePlace, SetFile};
 pub use profile_boundary::ProfileBoundary;
 pub use resolve_now::ResolvedNow;
 pub use worker::{NetworkClient, ProviderCredential};
@@ -376,6 +386,8 @@ pub struct SchedulerHandle {
     /// the same package; two passes of the move protocol at once each found the other's files
     /// already gone (seen as `NotFound` in the scheduler's relocation tests under load).
     relocations: Arc<tokio::sync::Mutex<()>>,
+    /// Whose turn it is to put a finished file into a folder (RD-1620-24).
+    places: Arc<places::Places>,
     /// Becomes `true` once the start's background storage work (`recover_storage_work`) has
     /// run, so a caller can tell a move it starts itself from one the start resumed.
     storage_recovered: Arc<tokio::sync::watch::Sender<bool>>,
@@ -388,6 +400,9 @@ pub struct SchedulerHandle {
     /// supervision step to as many reads with many files as with one (RD-1560-20).
     #[cfg(test)]
     reads: Arc<queue_reads::ReadLog>,
+    /// Where a test stops a package move at one file (RD-1620-08).
+    #[cfg(test)]
+    move_gate: Arc<control::MoveGate>,
 }
 
 impl SchedulerHandle {

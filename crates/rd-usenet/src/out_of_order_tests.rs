@@ -104,6 +104,7 @@ async fn an_article_that_waits_does_not_stop_the_stream_from_asking_for_the_next
             path
         }
         FileOutcome::Cancelled => panic!("download was cancelled"),
+        FileOutcome::Settled => panic!("the collision rule ended the download"),
     };
     assert_eq!(
         tokio::fs::read(&path).await.expect("assembled file"),

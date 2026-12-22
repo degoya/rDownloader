@@ -59,7 +59,7 @@ use sqlx::{Connection, SqliteConnection, migrate::Migrator};
 /// until the next migration lands. Each row has its own test, a line of
 /// `every_release_baseline!` in `baselines.rs`; tests there hold the two equal and the newest row
 /// to the release this tree is.
-const BASELINES: &[(&str, i64)] = &[("1.60.0", 156), ("1.61.0", 156)];
+const BASELINES: &[(&str, i64)] = &[("1.61.0", 156), ("1.62.0", 159)];
 
 /// Migration numbers that were claimed and never shipped, and never will be.
 ///
@@ -108,6 +108,9 @@ const RESERVED_GAPS: &[i64] = &[66, 68, 88, 140, 141];
 /// Refilled a seventh time on 2026-10-01 with `0112`, which `feat/1.8-indexer-search` held
 /// while RD-190-04 took `0113` (archive passwords in the vault), and emptied the same day when
 /// RD-190-04 was rebased onto the `development` that had landed `0112`.
+///
+/// Refilled an eighth time on 2026-12-22 with `0157`, which another branch of the 1.62 wave
+/// holds while RD-1620-06 took `0158`, and emptied the same day when the two met.
 const PENDING_GAPS: &[i64] = &[];
 
 /// How many migrations a release that stopped at `version` actually shipped.

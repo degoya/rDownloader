@@ -12,8 +12,9 @@ use crate::{
 };
 
 pub use crate::settings_backup_dto::{
-    BundleAccount, BundleIndexer, BundleProxyProfile, BundleStreamChannel, BundleUsenetServer,
-    ExportSettingsRequest, ImportSettingsRequest, ImportSummaryResponse, SettingsBundle,
+    BundleAccount, BundleIndexer, BundleProxyProfile, BundleStreamChannel, BundleUsenetQuota,
+    BundleUsenetServer, ExportSettingsRequest, ImportSettingsRequest, ImportSummaryResponse,
+    SettingsBundle,
 };
 
 const BUNDLE_FORMAT: &str = "rdownloader-settings-bundle";

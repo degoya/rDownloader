@@ -188,13 +188,14 @@ mod tests {
         assert!(!store.revoke("release").expect("revoke"));
     }
 
-    /// The fingerprint is what a person compares, so it must not drift.
+    /// The fingerprint is what a person compares and what a withdrawn key is stored by, so it
+    /// must not drift: the value is written out, computed outside this code (RD-1620-19).
     #[test]
     fn fingerprints_are_stable_hex_sha256() {
-        let fingerprint = key_fingerprint(&key(3));
-        assert_eq!(fingerprint.len(), 64);
-        assert!(fingerprint.chars().all(|c| c.is_ascii_hexdigit()));
-        assert_eq!(fingerprint, key_fingerprint(&key(3)));
+        assert_eq!(
+            key_fingerprint(&key(3)),
+            "b62e867fa2f33afe62d5d6b1642e1621d543307846b2a57b897e710919b76709"
+        );
     }
 
     /// A key that is not 32 bytes is a typo or a different algorithm, never a key.

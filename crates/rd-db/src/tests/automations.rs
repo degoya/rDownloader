@@ -374,3 +374,68 @@ async fn a_time_trigger_keeps_its_schedule_across_a_reopen() {
             .all(|version| version.schedule.is_none())
     );
 }
+
+/// A package of many small files queues more runs than the history keeps before the first one is
+/// through; every one of them is still owed (RD-1620-16). Finished ones are trimmed as before.
+#[tokio::test]
+async fn trimming_the_run_history_never_drops_a_run_that_still_waits() {
+    const QUEUED: usize = 205;
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = Database::open(directory.path().join("trim.sqlite"))
+        .await
+        .expect("database");
+    let automation = database
+        .upsert_automation(None, new_automation("Many files", true))
+        .await
+        .expect("create");
+    let version = database
+        .active_automation_versions()
+        .await
+        .expect("active")
+        .remove(0);
+    let queue = || async {
+        let event = rd_core::EventId::new();
+        database
+            .queue_automation_run(crate::NewRun {
+                automation_id: automation.id,
+                automation_version_id: version.id,
+                event_id: event.to_string(),
+                package_id: None,
+                idempotency_key: rd_automation::idempotency_key(version.id, &event),
+            })
+            .await
+            .expect("queue")
+    };
+    let runs = || async {
+        database
+            .automation_runs(Some(automation.id), 1_000)
+            .await
+            .expect("runs")
+    };
+    for _ in 0..QUEUED {
+        assert!(queue().await);
+    }
+
+    let waiting = runs().await;
+    assert_eq!(waiting.len(), QUEUED);
+    for (index, run) in waiting.iter().enumerate() {
+        let state = if index % 2 == 0 {
+            rd_automation::RunState::Completed
+        } else {
+            rd_automation::RunState::Failed
+        };
+        database
+            .record_automation_attempt(run.id, state, 0, 1, None, None)
+            .await
+            .expect("record");
+    }
+    assert!(queue().await);
+    let kept = runs().await;
+    assert_eq!(kept.len(), 200, "the finished ones are trimmed again");
+    assert_eq!(
+        kept.iter()
+            .filter(|run| run.state == rd_automation::RunState::Queued)
+            .count(),
+        1
+    );
+}

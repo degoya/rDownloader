@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
 import { apiClientMock, eventStreamMock } from '@/test/mocks'
 
 import type { Settings } from '@/api/types'
@@ -189,5 +190,19 @@ describe('SettingsTorrentCard active limits and port test', () => {
 
     await waitFor(() => expect(screen.getByText('refused')).toBeTruthy())
     expect(screen.queryByTestId('torrent-port-test-result')).toBeNull()
+  })
+})
+
+/** RD-1620-15: trackers on the own network are a decision of their own. */
+describe('SettingsTorrentCard trackers', () => {
+  it('switches trackers on the own network on and off', async () => {
+    const settings = reactive({ torrent_local_trackers_allowed: false } as Settings)
+    mount(settings)
+    const toggle = screen.getByRole('switch', { name: en.torrent.local_trackers.label })
+
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await fireEvent.click(toggle)
+    expect(settings.torrent_local_trackers_allowed).toBe(true)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
   })
 })

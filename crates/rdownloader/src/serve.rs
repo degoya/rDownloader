@@ -113,6 +113,9 @@ async fn run_on_store(
         plugins,
     )
     .await;
+    // Now, not once the post-processing is stopped in its turn: a long unpack may still be
+    // running when the process ends, and that is no failed attempt of its package (RD-1620-06).
+    extraction.withdraw_attempt_on(shutdown.clone());
     let running = Running {
         scheduler,
         extraction,

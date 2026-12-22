@@ -48,8 +48,8 @@ impl BudgetState {
         self.monthly.used_bytes = self.monthly.used_bytes.saturating_add(bytes);
     }
 
-    /// Bytes to add from a new total, ignoring a total that shrank because downloads were
-    /// removed — deleted history is not negative traffic.
+    /// Bytes to add from a new total, ignoring a total that shrank: progress a transfer took
+    /// back is not negative traffic.
     #[must_use]
     pub fn delta_from_total(&mut self, total_bytes: u64) -> u64 {
         let delta = total_bytes.saturating_sub(self.last_total_bytes);

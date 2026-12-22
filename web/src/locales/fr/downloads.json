@@ -384,7 +384,7 @@
     "prompts": {
       "title": "« {name} » existe déjà",
       "before_transfer": "Paquet {package} : un fichier de ce nom se trouve déjà à la destination ({size}). Rien n’a encore été téléchargé.",
-      "after_transfer": "Paquet {package} : le nom a été pris pendant le transfert ({size}). Le fichier vérifié attend dans le dossier temporaire.",
+      "after_transfer": "Paquet {package} : le nom était déjà pris à la fin du transfert ({size}). Le fichier vérifié attend dans le dossier temporaire.",
       "only_this": "Seul ce téléchargement attend ; le reste de la file continue.",
       "failed": "La décision n’a pas pu être enregistrée."
     },

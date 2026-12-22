@@ -81,6 +81,8 @@ pub(crate) struct SessionConfig {
     pub announce_port: Option<u16>,
     /// Whether the engine uploads to peers at all.
     pub sharing: bool,
+    /// Whether trackers on the person's own network are asked (RD-1620-15).
+    pub local_trackers: bool,
 }
 
 impl SessionConfig {
@@ -106,6 +108,7 @@ impl SessionConfig {
             upnp: settings.torrent_upnp_enabled,
             announce_port: settings.torrent_announce_port,
             sharing: settings.torrent_sharing_enabled,
+            local_trackers: settings.torrent_local_trackers_allowed,
         }
     }
 
@@ -125,6 +128,8 @@ impl SessionConfig {
             // Uploading is a session option, not a live rate: turning sharing on or off
             // takes a rebuild.
             || self.sharing != next.sharing
+            // A torrent's tracker list is fixed once the session has it.
+            || self.local_trackers != next.local_trackers
     }
 }
 
@@ -142,6 +147,12 @@ pub(crate) struct SessionSlot {
     /// Incarnation counter, incremented on every rebuild. Handles and statistics samples
     /// carry it so a client can tell that the engine restarted underneath them.
     pub generation: u64,
+}
+
+/// Why the engine did not start, as the status and the log show it. The engine names the
+/// blocklist's address in it, and that address can carry a subscription's login.
+fn shown(error: &anyhow::Error) -> String {
+    rd_core::redact_text(&format!("{error:#}"))
 }
 
 impl TorrentService {
@@ -231,6 +242,8 @@ impl TorrentService {
         );
         let mut paused = HashSet::new();
         kill_switch::hold_torrents(&registered, &mut paused, REBUILD).await;
+        crate::resume::keep_verified_pieces(&self.inner, &slot.session, &registered).await;
+        let replaced = slot.session.cancellation_token().clone();
         let generation = slot.generation;
         let previous = slot.config.clone();
         let stopped = holds_port(slot.session.listen_addr().map(|addr| addr.port()), &next);
@@ -245,6 +258,9 @@ impl TorrentService {
                     "torrent session rebuilt for changed settings"
                 );
                 *guard = Some(rebuilt);
+                // Ends the old engine, whoever still holds it: a running download notices and
+                // goes on in the new one (RD-1620-10).
+                replaced.cancel();
                 drop(guard);
                 *self.inner.rebuild_error.write().await = None;
                 // Entries of the old incarnation refer to torrent ids that no longer exist.
@@ -254,39 +270,35 @@ impl TorrentService {
                     .write()
                     .await
                     .retire_before(generation + 1);
-                for (download_id, entry) in retired {
-                    tracing::debug!(
-                        %download_id,
-                        info_hash = %entry.info_hash,
-                        "torrent must be re-added after the session rebuild"
-                    );
-                }
+                self.take_up_seeds(retired);
                 Ok(())
             }
             Err(error) if stopped => {
-                *self.inner.rebuild_error.write().await = Some(format!("{error:#}"));
-                // The old engine is gone: bring it back as it was. Its torrents are re-added
-                // by their runners, as after any rebuild.
+                *self.inner.rebuild_error.write().await = Some(shown(&error));
+                // The old engine is gone: bring it back as it was. Its torrents are taken up
+                // again as after any rebuild.
                 match build(&self.inner, previous, false).await {
                     Ok(restored) => *guard = Some(restored),
                     Err(restore) => {
                         tracing::warn!(
-                            error = %format!("{restore:#}"),
+                            error = %shown(&restore),
                             "the previous torrent session could not be restored either"
                         );
                         *guard = None;
                     }
                 }
                 drop(guard);
-                self.inner
+                let retired = self
+                    .inner
                     .registry
                     .write()
                     .await
                     .retire_before(generation + 1);
+                self.take_up_seeds(retired);
                 Err(error).context("rebuild torrent session")
             }
             Err(error) => {
-                *self.inner.rebuild_error.write().await = Some(format!("{error:#}"));
+                *self.inner.rebuild_error.write().await = Some(shown(&error));
                 // Keep the old session and let what was paused here run again; a torrent the
                 // user had stopped stays stopped, and one the engine refuses is logged.
                 kill_switch::resume_held(&registered, &mut paused, REBUILD).await;
@@ -361,6 +373,9 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
         return Err(crate::TorrentError::port_in_use(port).into());
     }
     crate::forget::drop_orphans(inner).await;
+    crate::tracker_reach::settle_persisted(inner, config.local_trackers)
+        .await
+        .context("prepare the tracker lists of the stored torrents")?;
     let mut options = SessionOptions {
         fastresume: true,
         persistence: Some(SessionPersistenceConfig::Json {
@@ -382,6 +397,9 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
     // non-torrent download.
     options.blocklist_url = config.blocklist_url.clone();
     options.peer_limit = config.peer_limit;
+    // The only place sharing reaches the engine: without it peers are served while a torrent
+    // downloads, whatever the seeding policy says (RD-1620-25).
+    options.disable_upload = !config.sharing;
     if let Some(proxy) = config.proxy_url.clone() {
         // Outgoing peer connections only; tracker traffic goes out beside it.
         options.connect = Some(librqbit::ConnectionOptions {
@@ -391,13 +409,23 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
     }
     listen.enable_upnp_port_forwarding = crate::upnp::forwarding(inner, config.upnp);
     listen.announce_port = config.announce_port;
+    if inner.loopback_only {
+        options.dht = None;
+        options.disable_local_service_discovery = true;
+        listen
+            .listen_addr
+            .set_ip(std::net::Ipv4Addr::LOCALHOST.into());
+    }
     options.listen = Some(listen);
     options.ratelimits.upload_bps = config.upload_bps;
     options.ratelimits.download_bps = config.download_bps;
-    options.client_name_and_version = Some(format!(
+    let name = format!(
         "rDownloader {}",
         option_env!("CARGO_PKG_VERSION").unwrap_or("dev")
-    ));
+    );
+    // Before the session: it announces the torrents it restores as soon as it is there.
+    librqbit_tracker_comms::set_announce_guard(crate::announce_guard::for_session(&config, &name)?);
+    options.client_name_and_version = Some(name);
     let session = Session::new_with_opts(inner.default_output.clone(), options)
         .await
         .context("start torrent session")?;
@@ -417,75 +445,9 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
 mod rebuild_tests;
 
 #[cfg(test)]
-mod tests {
-    use rd_core::{ByteCount, TorrentSettings};
+#[path = "sharing_tests.rs"]
+mod sharing_tests;
 
-    use super::{CAPABILITIES, SessionConfig, holds_port};
-
-    #[test]
-    fn only_construction_time_settings_force_a_rebuild() {
-        let base = SessionConfig::from_settings(&TorrentSettings::default());
-        let faster = SessionConfig::from_settings(&TorrentSettings {
-            torrent_upload_limit_bytes_per_second: ByteCount::new(1_024).ok(),
-            ..TorrentSettings::default()
-        });
-        // A rate limit is live-settable.
-        assert!(!base.needs_rebuild(&faster));
-
-        let other_port = SessionConfig::from_settings(&TorrentSettings {
-            torrent_listen_port: Some(6_881),
-            ..TorrentSettings::default()
-        });
-        assert!(base.needs_rebuild(&other_port));
-    }
-
-    /// RD-1240-28: switching sharing off with a fixed port built the new session beside the
-    /// old one, which still listened on that port; the bind failed and the old engine, sharing
-    /// on, kept running.
-    #[test]
-    fn a_rebuild_on_the_running_session_s_port_releases_it_first() {
-        let fixed = SessionConfig::from_settings(&TorrentSettings {
-            torrent_listen_port: Some(51_413),
-            torrent_sharing_enabled: false,
-            ..TorrentSettings::default()
-        });
-        assert!(holds_port(Some(51_413), &fixed));
-        assert!(!holds_port(Some(6_881), &fixed));
-        assert!(!holds_port(None, &fixed));
-        let random = SessionConfig::from_settings(&TorrentSettings::default());
-        assert!(!holds_port(Some(51_413), &random));
-    }
-
-    #[test]
-    fn an_unsupported_rate_limit_is_dropped_rather_than_truncated() {
-        let huge = SessionConfig::from_settings(&TorrentSettings {
-            torrent_upload_limit_bytes_per_second: ByteCount::new(u64::from(u32::MAX) + 1).ok(),
-            ..TorrentSettings::default()
-        });
-        assert!(huge.upload_bps.is_none());
-    }
-
-    #[test]
-    fn the_capability_matrix_reports_the_known_engine_gaps() {
-        // Through `supports` rather than the fields directly, so these stay real
-        // assertions instead of constants the compiler folds away.
-        let capabilities = CAPABILITIES;
-        assert!(capabilities.supports("file_selection"));
-        assert!(capabilities.priorities_emulated);
-        for missing in [
-            "sequential_download",
-            "first_last_piece",
-            "protocol_encryption",
-            "per_class_proxy",
-            "natpmp",
-            "pcp",
-            "web_seeds",
-            "per_torrent_limits",
-        ] {
-            assert!(
-                !capabilities.supports(missing),
-                "{missing} is not supported"
-            );
-        }
-    }
-}
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod tests;

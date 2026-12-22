@@ -12,16 +12,30 @@ use suppaftp::tokio::{AsyncFtpStream, AsyncRustlsFtpStream};
 use suppaftp::types::FileType;
 use suppaftp::{FtpResult, Mode, types::Features};
 
+use crate::deadline::{GOODBYE, no_answer, unanswered, within};
+use crate::listing::{Dialect, Listed};
+
 /// Anonymous FTP convention: the user name is fixed and the password is a contact address.
 /// Sending a real-looking mail address is the norm, but it would be someone's data, so a
 /// literal placeholder goes out instead.
 const ANONYMOUS_USER: &str = "anonymous";
 const ANONYMOUS_PASSWORD: &str = "anonymous@example.invalid";
 
-/// An established, logged-in control connection.
-pub(crate) enum Connection {
+/// The control connection in its two types.
+enum Stream {
     Plain(Box<AsyncFtpStream>),
     Secure(Box<AsyncRustlsFtpStream>),
+}
+
+/// An established, logged-in control connection.
+///
+/// Every command has `step` for its reply (RD-1620-13). One that got none leaves the connection
+/// out of step, and the server has shown that it does not answer: from then on every command
+/// fails at once, so a caller that goes on to an alternative does not wait again.
+pub(crate) struct Connection {
+    stream: Stream,
+    step: Duration,
+    silent: bool,
 }
 
 /// Dispatches one method over both stream types.
@@ -30,11 +44,22 @@ pub(crate) enum Connection {
 /// removes without a trait `suppaftp` does not provide.
 macro_rules! dispatch {
     ($self:expr, $stream:ident => $call:expr) => {
-        match $self {
-            Self::Plain($stream) => $call,
-            Self::Secure($stream) => $call,
+        match &mut $self.stream {
+            Stream::Plain($stream) => $call,
+            Stream::Secure($stream) => $call,
         }
     };
+}
+
+/// Runs one command within the connection's step.
+macro_rules! command {
+    ($self:expr, $stream:ident => $call:expr) => {{
+        $self.still_answering()?;
+        let step = $self.step;
+        let result = dispatch!($self, $stream => within(step, $call).await);
+        $self.silent = unanswered(&result);
+        result
+    }};
 }
 
 impl Connection {
@@ -61,17 +86,12 @@ impl Connection {
     ) -> anyhow::Result<FtpResult<Self>> {
         match tokio::time::timeout(
             timeout,
-            Self::handshake(credential, password, custom_ca_pem, guard),
+            Self::handshake(credential, password, custom_ca_pem, timeout, guard),
         )
         .await
         {
             Ok(result) => result,
-            Err(_) => Ok(Err(suppaftp::FtpError::ConnectionError(
-                std::io::Error::new(
-                    std::io::ErrorKind::TimedOut,
-                    "the FTP server did not complete the login in time",
-                ),
-            ))),
+            Err(_) => Ok(Err(no_answer())),
         }
     }
 
@@ -79,6 +99,7 @@ impl Connection {
         credential: &RemoteCredential,
         password: Option<&SecretString>,
         custom_ca_pem: &[Vec<u8>],
+        step: Duration,
         guard: Option<&rd_http::AddressPolicy>,
     ) -> anyhow::Result<FtpResult<Self>> {
         let addresses =
@@ -87,9 +108,9 @@ impl Connection {
                 Err(error) => return Ok(Err(suppaftp::FtpError::ConnectionError(error))),
             };
         let address = addresses.as_slice();
-        let mut connection = match credential.protocol {
+        let stream = match credential.protocol {
             RemoteProtocol::Ftp => match AsyncFtpStream::connect(address).await {
-                Ok(stream) => Self::Plain(Box::new(stream)),
+                Ok(stream) => Stream::Plain(Box::new(stream)),
                 Err(error) => return Ok(Err(error)),
             },
             RemoteProtocol::Ftps => {
@@ -102,7 +123,7 @@ impl Connection {
                     Err(error) => return Ok(Err(error)),
                 };
                 match plain.into_secure(connector, &credential.host).await {
-                    Ok(stream) => Self::Secure(Box::new(stream)),
+                    Ok(stream) => Stream::Secure(Box::new(stream)),
                     Err(error) => return Ok(Err(error)),
                 }
             }
@@ -115,11 +136,16 @@ impl Connection {
                 )
                 .await
                 {
-                    Ok(stream) => Self::Secure(Box::new(stream)),
+                    Ok(stream) => Stream::Secure(Box::new(stream)),
                     Err(error) => return Ok(Err(error)),
                 }
             }
             other => anyhow::bail!("{} is not an FTP protocol", other.as_str()),
+        };
+        let mut connection = Self {
+            stream,
+            step,
+            silent: false,
         };
         connection.set_mode(if credential.passive {
             Mode::Passive
@@ -156,20 +182,35 @@ impl Connection {
         dispatch!(self, stream => stream.set_passive_nat_workaround(enabled));
     }
 
+    /// Refuses a command on a connection whose server has stopped answering.
+    fn still_answering(&self) -> FtpResult<()> {
+        if self.silent {
+            Err(no_answer())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Gives the connection up in the middle of a step, which leaves it out of step: nothing is
+    /// sent on it any more, not even the goodbye.
+    pub(crate) const fn abandon(&mut self) {
+        self.silent = true;
+    }
+
     async fn login(&mut self, user: &str, password: &str) -> FtpResult<()> {
-        dispatch!(self, stream => stream.login(user, password).await)
+        command!(self, stream => stream.login(user, password))
     }
 
     async fn transfer_type(&mut self, file_type: FileType) -> FtpResult<()> {
-        dispatch!(self, stream => stream.transfer_type(file_type).await)
+        command!(self, stream => stream.transfer_type(file_type))
     }
 
     pub(crate) async fn features(&mut self) -> FtpResult<Features> {
-        dispatch!(self, stream => stream.feat().await)
+        command!(self, stream => stream.feat())
     }
 
     pub(crate) async fn size(&mut self, path: &str) -> FtpResult<usize> {
-        dispatch!(self, stream => stream.size(path).await)
+        command!(self, stream => stream.size(path))
     }
 
     /// `MDTM`, which RFC 3659 gives in UTC, as an instant; `None` only for a civil time jiff
@@ -178,7 +219,7 @@ impl Connection {
         &mut self,
         path: &str,
     ) -> FtpResult<Option<rd_core::Timestamp>> {
-        let civil = dispatch!(self, stream => stream.mdtm(path).await)?;
+        let civil = command!(self, stream => stream.mdtm(path))?;
         Ok(utc_instant(
             (civil.year(), civil.month(), civil.day()),
             (
@@ -191,19 +232,22 @@ impl Connection {
     }
 
     pub(crate) async fn cwd(&mut self, path: &str) -> FtpResult<()> {
-        dispatch!(self, stream => stream.cwd(path).await)
+        command!(self, stream => stream.cwd(path))
     }
 
     pub(crate) async fn pwd(&mut self) -> FtpResult<String> {
-        dispatch!(self, stream => stream.pwd().await)
+        command!(self, stream => stream.pwd())
     }
 
-    pub(crate) async fn mlsd(&mut self, path: Option<&str>) -> FtpResult<Vec<String>> {
-        dispatch!(self, stream => stream.mlsd(path).await)
-    }
-
-    pub(crate) async fn list(&mut self, path: Option<&str>) -> FtpResult<Vec<String>> {
-        dispatch!(self, stream => stream.list(path).await)
+    /// The entries of the directory at `path`, asked for in `dialect` and read within the
+    /// bounds of [`crate::deadline`].
+    pub(crate) async fn entries(&mut self, path: &str, dialect: Dialect) -> FtpResult<Listed> {
+        self.still_answering()?;
+        let step = self.step;
+        let listed =
+            dispatch!(self, stream => crate::listing::read(stream, path, dialect, step).await);
+        self.silent = unanswered(&listed);
+        listed
     }
 
     /// Arms `REST <offset>` for the next `RETR`, after asking whether the server restarts at all.
@@ -214,7 +258,7 @@ impl Connection {
     /// it as it refuses every offset, so a refused resume stays an error of this call; the `350`
     /// leaves nothing behind that the `REST <offset>` before `RETR` does not replace.
     pub(crate) async fn resume_from(&mut self, offset: usize) -> FtpResult<()> {
-        dispatch!(self, stream => {
+        command!(self, stream => async {
             stream
                 .custom_command("REST 0", &[suppaftp::Status::RequestFilePending])
                 .await?;
@@ -222,17 +266,27 @@ impl Connection {
         })
     }
 
-    pub(crate) async fn quit(&mut self) -> FtpResult<()> {
-        dispatch!(self, stream => stream.quit().await)
+    /// Says goodbye, which frees the login at the server at once. Nothing depends on the reply,
+    /// so it is waited for no longer than [`GOODBYE`], and not sent where nothing is answered.
+    pub(crate) async fn quit(mut self) {
+        if !self.silent {
+            let limit = GOODBYE.min(self.step);
+            let _ = dispatch!(self, stream => within(limit, stream.quit()).await);
+        }
     }
 
     /// Opens `path` for reading from the offset a preceding [`Self::resume_from`] set, for a
     /// chunk of a multi-source download (RD-150-03). The reader owns this connection and
     /// closes both when it is dropped, whether or not the file was read to its end.
     pub(crate) async fn into_reader(mut self, path: &str) -> FtpResult<rd_http::RangeReader> {
-        let data: rd_http::RangeReader = match &mut self {
-            Self::Plain(stream) => Box::new(stream.retr_as_stream(path).await?),
-            Self::Secure(stream) => Box::new(stream.retr_as_stream(path).await?),
+        self.still_answering()?;
+        let data: rd_http::RangeReader = match &mut self.stream {
+            Stream::Plain(stream) => {
+                Box::new(within(self.step, stream.retr_as_stream(path)).await?)
+            }
+            Stream::Secure(stream) => {
+                Box::new(within(self.step, stream.retr_as_stream(path)).await?)
+            }
         };
         Ok(Box::new(Holding {
             data,
@@ -248,18 +302,20 @@ impl Connection {
         sink: &mut tokio::fs::File,
         limiter: &rd_limits::ScopedLimiter,
         cancellation: &tokio_util::sync::CancellationToken,
-        read_timeout: Duration,
     ) -> anyhow::Result<FtpResult<rd_transfer_file::TransferEnd>> {
-        dispatch!(self, stream => crate::transfer::retrieve(
+        let step = self.step;
+        let (end, answering) = dispatch!(self, stream => crate::transfer::retrieve(
             stream,
             path,
             staging,
             sink,
             limiter,
             cancellation,
-            read_timeout,
+            step,
         )
-        .await)
+        .await)?;
+        self.silent = !answering;
+        Ok(end)
     }
 }
 

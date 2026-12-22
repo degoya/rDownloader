@@ -1,5 +1,6 @@
 //! RD-1291-02: the traffic budget counts from the first sample, also when a profile has been
 //! active at every sample since the installation, and charges no profile for earlier traffic.
+//! RD-1580-01: it counts from the moment the profile is switched on, not from its first sample.
 //!
 //! Against a real database, with the supervisor stopped, so every sample is the test's own
 //! `supervise_bandwidth` — a reload from the database and a count, as the fifteen-second tick
@@ -10,7 +11,7 @@ use std::path::Path;
 use rd_core::{DownloadId, DownloadKind};
 use rd_limits::ManualEnd;
 
-use super::BUDGET_BASELINE_KEY;
+use super::odometer::BUDGET_BASELINE_KEY;
 use crate::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 
 async fn scheduler_over(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
@@ -74,7 +75,7 @@ async fn file(scheduler: &SchedulerHandle, directory: &Path) -> DownloadId {
 async fn capped(scheduler: &SchedulerHandle, database: &rd_db::Database, limit: u64) {
     let profile = database
         .create_bandwidth_profile(rd_db::NewBandwidthProfile {
-            name: "Tiny".to_owned(),
+            name: format!("Tiny {limit}"),
             download_bytes_per_second: None,
             upload_bytes_per_second: None,
             max_active_files: None,
@@ -125,7 +126,7 @@ async fn a_profile_active_from_the_first_sample_counts_and_runs_out_once() {
     capped(&scheduler, &database, 1000).await;
     let mut events = database.subscribe();
 
-    // Traffic from before the first sample is nobody's: the sample only sets the odometer.
+    // The profile was on before this traffic, so the first sample counts it (RD-1580-01).
     sample(&scheduler, &database, id, 300).await;
     assert_eq!(
         database
@@ -135,14 +136,14 @@ async fn a_profile_active_from_the_first_sample_counts_and_runs_out_once() {
         Some(serde_json::json!(300)),
         "the first sample stores the odometer"
     );
-    assert_eq!(used_today(&scheduler).await, 0);
+    assert_eq!(used_today(&scheduler).await, 300);
 
     sample(&scheduler, &database, id, 800).await;
-    assert_eq!(used_today(&scheduler).await, 500, "the budget counts");
+    assert_eq!(used_today(&scheduler).await, 800, "the budget counts");
     assert!(scheduler.bandwidth().budget_exceeded().await.is_none());
 
     sample(&scheduler, &database, id, 1500).await;
-    assert_eq!(used_today(&scheduler).await, 1200);
+    assert_eq!(used_today(&scheduler).await, 1500);
     let exceeded = scheduler
         .bandwidth()
         .budget_exceeded()
@@ -201,8 +202,8 @@ async fn a_reading_counts_the_traffic_since_the_last_sample_without_booking_it()
     let directory = tempfile::tempdir().expect("temp");
     let (scheduler, database) = scheduler_over(directory.path()).await;
     let id = file(&scheduler, directory.path()).await;
-    capped(&scheduler, &database, 1000).await;
     sample(&scheduler, &database, id, 300).await;
+    capped(&scheduler, &database, 1000).await;
     sample(&scheduler, &database, id, 800).await;
     assert_eq!(read(&scheduler, &database).await.used_bytes, 500);
 
@@ -253,4 +254,118 @@ async fn a_profile_not_sampled_yet_reads_from_the_odometer() {
         .await
         .expect("progress");
     assert_eq!(read(&scheduler, &database).await.used_bytes, 400);
+}
+
+/// The queue has committed `bytes` in all, and no cycle has looked yet.
+async fn commit(database: &rd_db::Database, id: DownloadId, bytes: u64) {
+    database
+        .set_download_progress(id, bytes, None)
+        .await
+        .expect("progress");
+}
+
+/// RD-1580-01: on an installation without a sample, a profile is switched on and the traffic
+/// runs before its first tick. It is read and booked in full, and the budget is used up.
+#[tokio::test]
+async fn traffic_between_the_switch_and_the_first_sample_counts() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler_over(directory.path()).await;
+    let id = file(&scheduler, directory.path()).await;
+    capped(&scheduler, &database, 1000).await;
+
+    commit(&database, id, 250).await;
+    let reading = read(&scheduler, &database).await;
+    assert_eq!((reading.used_bytes, reading.left_bytes()), (250, 750));
+
+    sample(&scheduler, &database, id, 1050).await;
+    assert_eq!(used_today(&scheduler).await, 1050);
+    assert!(scheduler.bandwidth().budget_exceeded().await.is_some());
+}
+
+/// Traffic since the last sample belongs to who was in force: nobody before the first profile,
+/// the old profile before the second.
+#[tokio::test]
+async fn a_switch_between_two_samples_charges_each_profile_its_own_traffic() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler_over(directory.path()).await;
+    let id = file(&scheduler, directory.path()).await;
+    sample(&scheduler, &database, id, 100).await;
+
+    commit(&database, id, 600).await;
+    capped(&scheduler, &database, 1000).await;
+    commit(&database, id, 900).await;
+    assert_eq!(read(&scheduler, &database).await.used_bytes, 300);
+
+    capped(&scheduler, &database, 2000).await;
+    assert_eq!(read(&scheduler, &database).await.used_bytes, 0);
+    sample(&scheduler, &database, id, 950).await;
+    assert_eq!(used_today(&scheduler).await, 50);
+    let mut booked = database
+        .bandwidth_budgets()
+        .await
+        .expect("budgets")
+        .values()
+        .map(|budget| budget.daily.used_bytes)
+        .collect::<Vec<_>>();
+    booked.sort_unstable();
+    assert_eq!(booked, [50, 300], "the old profile kept its own traffic");
+}
+
+/// What was committed between the last sample and a stop is the profile's still.
+#[tokio::test]
+async fn a_restart_keeps_the_traffic_since_the_last_sample() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler_over(directory.path()).await;
+    let id = file(&scheduler, directory.path()).await;
+    capped(&scheduler, &database, 1000).await;
+    sample(&scheduler, &database, id, 300).await;
+    commit(&database, id, 700).await;
+    drop((scheduler, database));
+
+    let (scheduler, _database) = scheduler_over(directory.path()).await;
+    scheduler.supervise_bandwidth().await.expect("supervise");
+    assert_eq!(used_today(&scheduler).await, 700);
+}
+
+/// RD-1620-16: the traffic of a removed download stays counted, and the traffic after the removal
+/// counts from its first byte, whether a sample ran in between or not.
+#[tokio::test]
+async fn removing_a_download_hides_no_later_traffic() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler_over(directory.path()).await;
+    let first = file(&scheduler, directory.path()).await;
+    let second = file(&scheduler, directory.path()).await;
+    let third = file(&scheduler, directory.path()).await;
+    capped(&scheduler, &database, 10_000).await;
+    sample(&scheduler, &database, first, 500).await;
+
+    // Between two samples: 100 more for the first, removed, and 200 for the second.
+    commit(&database, first, 600).await;
+    database.delete_download(first).await.expect("remove");
+    sample(&scheduler, &database, second, 200).await;
+    assert_eq!(used_today(&scheduler).await, 800);
+
+    // A sample right after the removal, before any new traffic.
+    database.delete_download(second).await.expect("remove");
+    scheduler.supervise_bandwidth().await.expect("supervise");
+    assert_eq!(used_today(&scheduler).await, 800, "a removal is no traffic");
+    assert_eq!(read(&scheduler, &database).await.used_bytes, 800);
+    sample(&scheduler, &database, third, 50).await;
+    assert_eq!(used_today(&scheduler).await, 850);
+}
+
+/// A download that starts over fetches its bytes again, and they count again.
+#[tokio::test]
+async fn a_download_that_starts_over_counts_its_traffic_again() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler_over(directory.path()).await;
+    let id = file(&scheduler, directory.path()).await;
+    capped(&scheduler, &database, 10_000).await;
+    sample(&scheduler, &database, id, 500).await;
+
+    database.reset_transfer(id).await.expect("start over");
+    scheduler.supervise_bandwidth().await.expect("supervise");
+    assert_eq!(used_today(&scheduler).await, 500);
+    sample(&scheduler, &database, id, 300).await;
+    assert_eq!(used_today(&scheduler).await, 800);
 }

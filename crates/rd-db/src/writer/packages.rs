@@ -50,6 +50,17 @@ impl Writer {
                         .await,
                 );
             }
+            PackagesCommand::RecordPackageMoveTarget { id, target, reply } => {
+                send(
+                    reply,
+                    crate::package_relocation_store::record_move_target(
+                        &mut self.connection,
+                        id,
+                        &target,
+                    )
+                    .await,
+                );
+            }
             PackagesCommand::SettlePackageMove { id, reached, reply } => {
                 send(
                     reply,
@@ -106,6 +117,12 @@ impl Writer {
             }
             PackagesCommand::SetPackageExtraction { id, result, reply } => {
                 send(reply, self.set_package_extraction(id, result).await);
+            }
+            PackagesCommand::ChangePostprocessAttempts { id, change, reply } => {
+                let result =
+                    crate::postprocess_attempts_store::change(&mut self.connection, id, change)
+                        .await;
+                send(reply, result);
             }
             PackagesCommand::RecordPackageOutputs { id, paths, reply } => {
                 let result = crate::package_outputs_store::record(

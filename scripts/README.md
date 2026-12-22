@@ -194,7 +194,7 @@ a worktree made with `scripts/worktree.sh new --own-target <branch>` (`<worktree
 `wasm32-unknown-unknown/` a link to the shared components, the flag in its git directory so it
 goes with the worktree) or the release chain's Windows package (`target/lanes/windows`). A fresh
 target is claimed without stamping. Three slots, `JOBS=12` and clippy at 4 are the owner's
-decision of 2026-12-14, after the orchestrator's measurement on rCommander's workspace (a cold
+decision of 2026-12-14, after a measurement on rCommander's workspace (a cold
 build holds 5 to 6 GiB; 8 and 16 jobs take the same time); `RD_MIN_FREE_MB` is checked per lane
 when it starts.
 Opt-in, because one lane's debug working set is ~52 GiB and a wave has up to ten worktrees
@@ -287,8 +287,9 @@ the workflows'
 shape — no file over 500 lines, every called workflow's secrets declared and passed, the jobs
 `ci-tree-greens.sh` names kept in `ci.yml` and the E2E and Recovery gates' in their own workflows,
 every rust-cache step saying whether it saves, `save: true` in `rust` and `warm-cache` alone and the
-linker variables in `rust-tests-cache` alone (`workflow-shape.sh`, RD-1101-07, RD-1120-07,
-RD-1270-11), every
+linker variables in `rust-tests-cache` alone, every test on real plugin components in a run of
+`ci-components.yml` (`workflow-shape.sh`, RD-1101-07, RD-1120-07, RD-1270-11, RD-1620-19), the
+release's packager held to its job's SHA-256 before `publish` runs it (`release-packager.sh`), every
 script at most 500 lines, a hard limit without a baseline (`file-length.sh`, RD-1190-07, RD-1280-22), the
 `gate` job's outputs (`ci-gate.sh`) and the `rust` job's test groups (`ci-rust-tests.sh`) against
 stubs,
@@ -731,7 +732,11 @@ deadline for a run that is going (RD-150-10; every job carries
 its own `timeout-minutes`): only a run that has not appeared after 15 minutes
 (`RD_PUBLIC_CI_TIMEOUT`) or is still going after six hours (`RD_PUBLIC_CI_CEILING`) fails it. The branch is deleted when
 the wait ends, green or red — the public repository keeps no branch but `main`; a failed run is
-read by its id (`scripts/ci-log.sh`). While the branch exists
+read by its id (`scripts/ci-log.sh`). A job GitHub cancelled because no runner took it is named
+apart from a failed one (RD-1580-04): it still holds the tag, but nothing needs fixing. Once its
+run has ended, `gh run rerun <id> --repo degoya/rDownloader --failed` runs only the missing jobs,
+also with the branch gone, and `--resume` then takes the green run over. The chain prints the
+command and never runs it itself. While the branch exists
 the candidate is public before it is a release; that is the price of the check. Needs `gh`,
 signed in to github.com.
 

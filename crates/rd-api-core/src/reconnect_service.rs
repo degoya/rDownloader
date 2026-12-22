@@ -13,7 +13,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use rd_core::{DownloadState, Timestamp};
+use rd_core::{DownloadId, DownloadState, Timestamp};
 use serde::Serialize;
 use tokio::sync::RwLock;
 use utoipa::ToSchema;
@@ -26,6 +26,11 @@ use crate::{
 /// Checked every fifteen seconds. An IP block lasts minutes at least, so there is nothing to
 /// gain from looking more often, and the check costs one settings read.
 const TICK: Duration = Duration::from_secs(15);
+
+/// How long the release waits for the paused transfers to have written their last checkpoint and
+/// their state, all of them together, and how often it looks.
+const SETTLE: Duration = Duration::from_secs(10);
+const SETTLE_POLL: Duration = Duration::from_millis(100);
 
 /// Where the last attempt got to, so the interface can say what is happening.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, ToSchema)]
@@ -74,6 +79,9 @@ struct State {
     phase: ReconnectPhase,
     last: Option<ReconnectAttempt>,
     last_attempt_at: Option<Timestamp>,
+    /// The transfers paused for the attempt under way, which are the ones it resumes. Kept here
+    /// and not in the attempt, which is dropped where it stands when its time is up.
+    paused: Vec<DownloadId>,
 }
 
 /// Cloneable handle of the reconnect loop.
@@ -234,7 +242,7 @@ impl ReconnectService {
         Ok((before, after))
     }
 
-    /// Pauses what a dropped connection would otherwise break, and reports what was paused.
+    /// Pauses what a dropped connection would otherwise break, and remembers what it paused.
     async fn pause_transfers(
         &self,
         app: &AppState,
@@ -248,6 +256,8 @@ impl ReconnectService {
                 file.state,
                 DownloadState::Downloading | DownloadState::Resolving
             ) {
+                // Noted first: a timeout may end this between the pause and the next line.
+                self.state.write().await.paused.push(file.id);
                 // Paused rather than cancelled: a resumable transfer picks up where it left off.
                 if let Err(error) = app.scheduler.pause(file.id).await {
                     tracing::warn!(
@@ -261,17 +271,18 @@ impl ReconnectService {
         Ok(())
     }
 
-    /// Releases the hold and resumes what was paused for the attempt.
+    /// Releases the hold and resumes what was paused for the attempt, and nothing else: a file
+    /// somebody paused stays paused (RD-1620-16).
     async fn release(&self, app: &AppState) -> usize {
         app.scheduler
             .set_network_hold(rd_scheduler::HoldSource::Reconnect, None)
             .await;
-        let Ok(downloads) = app.database.list_downloads().await else {
-            return 0;
-        };
+        let paused = std::mem::take(&mut self.state.write().await.paused);
+        let deadline = tokio::time::Instant::now() + SETTLE;
         let mut resumed = 0;
-        for file in downloads {
-            if file.state == DownloadState::Paused && app.scheduler.resume(file.id).await.is_ok() {
+        for id in paused {
+            if settled_as_paused(app, id, deadline).await && app.scheduler.resume(id).await.is_ok()
+            {
                 resumed += 1;
             }
         }
@@ -311,6 +322,27 @@ impl ReconnectService {
     /// Whether an attempt is in flight, so the manual trigger can refuse a second one.
     pub async fn busy(&self) -> bool {
         self.state.read().await.phase != ReconnectPhase::Idle
+    }
+}
+
+/// Whether a transfer asked to pause has done so. The request returns before the transfer has
+/// stopped, so an attempt that fails at once finds it still running; one that finished, or that
+/// somebody cancelled or resumed meanwhile, is left as it is.
+async fn settled_as_paused(app: &AppState, id: DownloadId, deadline: tokio::time::Instant) -> bool {
+    loop {
+        match app.database.get_download(id).await {
+            Ok(Some(file)) => match file.state {
+                DownloadState::Paused => return true,
+                DownloadState::Downloading | DownloadState::Resolving => {}
+                _ => return false,
+            },
+            Ok(None) | Err(_) => return false,
+        }
+        if tokio::time::Instant::now() >= deadline {
+            tracing::warn!(download = %id, "a transfer paused for the reconnect has not stopped");
+            return false;
+        }
+        tokio::time::sleep(SETTLE_POLL).await;
     }
 }
 

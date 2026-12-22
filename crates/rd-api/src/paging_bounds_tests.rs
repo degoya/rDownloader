@@ -30,7 +30,8 @@ const BOUNDS: &[(&str, u64)] = &[
 
 #[test]
 fn every_page_size_names_its_bounds() {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     let mut found: Vec<(String, u64)> = Vec::new();
     for (path, item) in document["paths"].as_object().expect("paths") {
         let Some(parameters) = item.pointer("/get/parameters").and_then(|it| it.as_array()) else {

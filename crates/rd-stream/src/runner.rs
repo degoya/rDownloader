@@ -279,43 +279,51 @@ impl StreamRunner {
         cancellation: &CancellationToken,
     ) -> Result<ControlFlow<RunOutcome, (rd_core::RecordingState, String)>> {
         let policy = recording.policy;
-        // Recorded segments accumulate here and are persisted after each one, so a crash
-        // mid-recording leaves a history that says what is on disk rather than nothing.
-        let mut state = rd_core::RecordingState::default();
-        let mut index: u32 = 0;
+        // Recorded segments accumulate here and are persisted before and after each one, so a
+        // crash mid-recording leaves a history that names every part on disk, and the next
+        // run goes on behind them (RD-1620-09).
+        let earlier = self.earlier_parts(file, recording).await?;
+        let mut state = earlier.state;
+        let mut next_index = earlier.next_index;
         let mut last_error = String::new();
 
         loop {
-            index += 1;
-            let name = crate::segments::next_name(&recording.stem, index);
-            let output = recording.directory.join(&name);
+            // Held until the segment has ended: the name is this recording's alone.
+            let part = crate::resume::free_part(&recording.directory, &recording.stem, next_index);
+            let index = part.index;
+            next_index = index + 1;
             let started_at = Timestamp::now();
             let carried = state.total_bytes();
+            let mut running = state.clone();
+            running.segments.push(crate::resume::open_segment(
+                index,
+                part.file_name.clone(),
+                Some(started_at),
+            ));
+            self.store_state(file, running).await;
 
             let (outcome, bytes, stderr_text) = self
-                .record_segment(file, recording, &output, carried, cancellation)
+                .record_segment(file, recording, &part.path, carried, cancellation)
                 .await?;
 
             if bytes > 0 {
                 crate::segments::push_segment(
                     &mut state,
                     index,
-                    name.clone(),
+                    part.file_name.clone(),
                     bytes,
                     started_at,
                     outcome,
                 );
-                let _ = self
-                    .database
-                    .set_download_recording_state(file.id, state.clone())
-                    .await;
             } else {
                 // An empty segment leaves no file behind to confuse the remux step.
-                let _ = tokio::fs::remove_file(&output).await;
+                let _ = tokio::fs::remove_file(&part.path).await;
                 last_error = stderr_text.clone();
             }
+            self.store_state(file, state.clone()).await;
 
-            if !crate::segments::should_continue(outcome, state.reconnects, index) {
+            let recorded = u32::try_from(state.segments.len()).unwrap_or(u32::MAX);
+            if !crate::segments::should_continue(outcome, state.reconnects, recorded) {
                 if outcome == crate::segments::SegmentOutcome::Cancelled
                     && state.segments.is_empty()
                 {
@@ -350,6 +358,34 @@ impl StreamRunner {
             }
         }
         Ok(ControlFlow::Continue((state, last_error)))
+    }
+
+    /// What an interrupted run of this recording left, looked up off the async threads: every
+    /// earlier part is opened once.
+    async fn earlier_parts(
+        &self,
+        file: &DownloadFile,
+        recording: &Recording,
+    ) -> Result<crate::resume::Earlier> {
+        let directory = recording.directory.clone();
+        let stem = recording.stem.clone();
+        let stored = file.recording.clone();
+        let recorded_before = file.committed_bytes.get() > 0;
+        Ok(tokio::task::spawn_blocking(move || {
+            crate::resume::take_stock(&directory, &stem, stored, recorded_before)
+        })
+        .await?)
+    }
+
+    /// Stores the recording's history. A write that fails costs the record, not the recording.
+    async fn store_state(&self, file: &DownloadFile, state: rd_core::RecordingState) {
+        if let Err(error) = self
+            .database
+            .set_download_recording_state(file.id, state)
+            .await
+        {
+            tracing::warn!(file = %file.file_name, %error, "the recording's history was not stored");
+        }
     }
 
     /// Records one segment into `output`, reporting progress on the way.
@@ -411,10 +447,7 @@ impl StreamRunner {
             )
             .await;
         }
-        let _ = self
-            .database
-            .set_download_recording_state(file.id, state.clone())
-            .await;
+        self.store_state(file, state.clone()).await;
 
         let total = state.total_bytes();
         let _ = self
@@ -442,41 +475,5 @@ impl StreamRunner {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::map_stream_error;
-    use rd_core::FailureKind;
-
-    #[test]
-    fn errors_map_to_retry_policy() {
-        assert!(matches!(
-            map_stream_error("error: No plugin can handle URL: https://x").category,
-            FailureKind::Unsupported
-        ));
-        let offline = map_stream_error("error: No playable streams found on this URL");
-        assert!(matches!(
-            offline.category,
-            FailureKind::Transient {
-                retry_after_seconds: Some(300)
-            }
-        ));
-        assert!(matches!(
-            map_stream_error("some transport error").category,
-            FailureKind::Transient { .. }
-        ));
-    }
-
-    /// RD-1240-29: streamlink's words for a proxy that refused the profile's password are the
-    /// proxy's permanent failure, not a recording retried every two minutes.
-    #[test]
-    fn a_proxy_refusing_its_password_is_a_proxy_failure() {
-        let failure = map_stream_error(
-            "[cli][info] Found matching plugin twitch for URL https://www.twitch.tv/example\n\
-             error: Unable to open URL: https://gql.twitch.tv/gql (HTTPSConnectionPool(host=\
-             'gql.twitch.tv', port=443): Max retries exceeded with url: /gql (Caused by \
-             ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 407 \
-             Proxy Authentication Required'))))",
-        );
-        assert_eq!(failure.code.as_deref(), Some("proxy.auth_failed"));
-        assert_eq!(failure.category, FailureKind::Permanent);
-    }
-}
+#[path = "runner_tests.rs"]
+mod tests;

@@ -73,6 +73,24 @@ pub struct BundleUsenetServer {
     pub enabled: bool,
     #[serde(default)]
     pub password_slot: Option<String>,
+    /// The traffic quota (RD-1620-16). Absent in a bundle written before it travelled, whose
+    /// import leaves the quota of a server it finds alone.
+    #[serde(default)]
+    pub quota: Option<BundleUsenetQuota>,
+}
+
+/// The quota of a Usenet server as it was set. What is used of it stays behind: that is counted
+/// on the installation, not configured.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct BundleUsenetQuota {
+    /// The bytes the server may deliver; `null` for a server without a quota.
+    #[serde(default)]
+    pub limit_bytes: Option<u64>,
+    #[serde(default)]
+    pub action: rd_core::UsenetQuotaAction,
+    /// The day (UTC) the used figure starts again at zero.
+    #[serde(default)]
+    pub reset_on: Option<rd_core::Date>,
 }
 
 /// One archive password a full backup carries (RD-190-04): the row it belongs to, and the slot

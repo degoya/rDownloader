@@ -74,7 +74,7 @@
       "redaction": {
         "configuration_credentials": "Felder, deren Name auf Zugangsdaten deutet, werden durch [redacted] ersetzt",
         "configuration_pem": "PEM-Material wird durch [present] ersetzt",
-        "configuration_text": "Textwerte durchlaufen die URL- und Header-Bereinigung",
+        "configuration_text": "Adressen werden auf Schema und Host gekürzt, ein Upload-Ziel auf seinen Namen; andere Textwerte durchlaufen die URL- und Header-Bereinigung",
         "configuration_replaced": "ersetzt: {fields}",
         "paths": "Pfade durchlaufen die Textbereinigung",
         "log_records": "Nachrichten und Felder wurden beim Aufzeichnen bereinigt; aus der Protokolldatei wird nichts nachgelesen",

@@ -330,7 +330,7 @@ async fn a_category_change_while_the_move_runs_is_carried_out_too() {
     let second = temporary.path().join("series").join("Example Package");
 
     point_at(&scheduler, &file, &first).await;
-    let mut running = std::pin::pin!(scheduler.relocate_package(file.package_id));
+    let mut running = std::pin::pin!(scheduler.carry_recorded_moves(file.package_id));
     let arrived = first.join(&file.file_name);
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !arrived.exists() {

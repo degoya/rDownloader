@@ -116,6 +116,28 @@ const CREDENTIAL_HEADERS: &[&str] = &[
     "www-authenticate",
 ];
 
+/// The addresses [`redact_text`] looks for in free text.
+///
+/// The transfer schemes are here because `ftp://user:password@host/` is the ordinary way people
+/// paste such a link; without them the password would survive into every log line and error
+/// message that quotes the source URL. The SOCKS schemes because a download tool handed a proxy
+/// profile may quote its address (RD-1240-08).
+const ADDRESS_SCHEMES: &[&str] = &[
+    "https://",
+    "http://",
+    "vault://",
+    "ftps://",
+    "ftp://",
+    "sftp://",
+    "ssh://",
+    "webdavs://",
+    "webdav://",
+    "davs://",
+    "dav://",
+    "socks5://",
+    "socks5h://",
+];
+
 /// Authentication schemes whose parameter is a credential.
 const CREDENTIAL_SCHEMES: &[&str] = &["bearer ", "basic ", "digest "];
 
@@ -232,11 +254,17 @@ pub fn redact_url(url: &Url) -> String {
         let _ = redacted.set_username("redacted");
     }
 
+    // A `pin` beside a `username` is a login, as list subscriptions write it. On its own it is
+    // the code a device sign-in shows on purpose, and that address has to stay usable.
+    let login_pair = url
+        .query_pairs()
+        .any(|(name, _)| name.trim().eq_ignore_ascii_case("username"));
     let mut secrets_found = false;
     let pairs: Vec<(String, String)> = url
         .query_pairs()
         .map(|(name, value)| {
-            if is_secret_parameter(&name) {
+            let pin = login_pair && name.trim().eq_ignore_ascii_case("pin");
+            if pin || is_secret_parameter(&name) {
                 secrets_found = true;
                 (name.into_owned(), REDACTION_PLACEHOLDER.to_owned())
             } else {
@@ -323,22 +351,10 @@ fn redact_inline(line: &str) -> String {
     let mut index = 0usize;
 
     while index < line.len() {
-        // The remote transfer schemes are here because `ftp://user:password@host/` is the
-        // ordinary way people paste an FTP link; without them the password would survive
-        // into every log line and error message that quotes the source URL. The SOCKS schemes
-        // because a download tool handed a proxy profile may quote its address (RD-1240-08).
-        if let Some(marker) = [
-            "https://",
-            "http://",
-            "vault://",
-            "ftps://",
-            "ftp://",
-            "sftp://",
-            "socks5://",
-            "socks5h://",
-        ]
-        .into_iter()
-        .find(|marker| lowered[index..].starts_with(marker))
+        if let Some(marker) = ADDRESS_SCHEMES
+            .iter()
+            .copied()
+            .find(|marker| lowered[index..].starts_with(marker))
         {
             let end = token_end(line, index);
             let token = &line[index..end];
@@ -355,7 +371,7 @@ fn redact_inline(line: &str) -> String {
                     out.push_str(&redacted);
                 }
             } else {
-                out.push_str(token);
+                out.push_str(&without_login(token, marker.len()));
             }
             index = end;
             continue;
@@ -381,6 +397,15 @@ fn redact_inline(line: &str) -> String {
         index = next;
     }
     out
+}
+
+/// An address `Url` cannot read, without the login in front of its host. Up to the last `@`,
+/// because a password with a `/` or `#` in it is one reason an address does not parse.
+fn without_login(token: &str, authority: usize) -> String {
+    match token.rfind('@').filter(|at| *at >= authority) {
+        Some(at) => format!("{}redacted{}", &token[..authority], &token[at..]),
+        None => token.to_owned(),
+    }
 }
 
 /// Whether the byte at `index` starts a word, so `member` does not look like `basic `.

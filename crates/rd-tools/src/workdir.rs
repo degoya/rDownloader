@@ -4,9 +4,15 @@
 //! its working directory when no `-P` names another: whoever could put a file wherever the
 //! service happened to be started handed every download options of their choosing - an
 //! `--exec`, a proxy, an output path. The tools now start in a directory of their own instead:
-//! created once per run of the service in the temporary directory, under a name nobody can
-//! guess and, on Unix, `0700` from its creation. Nothing writes into it; every tool is given
-//! absolute paths for what it writes.
+//! created by the service in the temporary directory, under a name nobody can guess and, on Unix,
+//! `0700` from its creation. Nothing writes into it; every tool is given absolute paths for what
+//! it writes.
+//!
+//! An empty directory nobody touches is what a system's cleaning of the temporary directory
+//! removes, after ten days with systemd's defaults, and no tool started any more until the
+//! service did (RD-1620-16). It is looked at before every start and made again when it is gone.
+//! Its name is no secret by then, so whatever else is found under it - a link, a directory of
+//! another account - is left alone and the tools get a directory under a new name.
 //!
 //! The configuration a tool reads from its own folders - the home and `XDG_CONFIG_HOME` files
 //! [`rd_files::TOOL_VARIABLES`] keeps reachable on purpose - is untouched: that is the
@@ -16,12 +22,52 @@
 use std::{
     fs::DirBuilder,
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Mutex, PoisonError},
 };
 
 use tokio::process::Command;
 
-static DIRECTORY: OnceLock<Option<PathBuf>> = OnceLock::new();
+static DIRECTORY: Mutex<Option<OwnDirectory>> = Mutex::new(None);
+
+/// A directory this process made for the tools.
+struct OwnDirectory {
+    path: PathBuf,
+    /// The account it was made as.
+    #[cfg(unix)]
+    owner: u32,
+}
+
+impl OwnDirectory {
+    /// Makes the directory at `path`. `create`, not `create_all`: whatever is there already is a
+    /// failure, never a place to start the tools in.
+    fn make(path: PathBuf) -> std::io::Result<Self> {
+        private_builder().create(&path)?;
+        #[cfg(unix)]
+        let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::symlink_metadata(&path)?);
+        Ok(Self {
+            path,
+            #[cfg(unix)]
+            owner,
+        })
+    }
+
+    /// Whether the directory itself is still there: not a link, and nobody else's.
+    fn is_there(&self) -> bool {
+        std::fs::symlink_metadata(&self.path)
+            .is_ok_and(|metadata| metadata.is_dir() && self.is_private(&metadata))
+    }
+
+    #[cfg(unix)]
+    fn is_private(&self, metadata: &std::fs::Metadata) -> bool {
+        use std::os::unix::fs::MetadataExt as _;
+        metadata.uid() == self.owner && metadata.mode() & 0o077 == 0
+    }
+
+    #[cfg(not(unix))]
+    fn is_private(&self, _metadata: &std::fs::Metadata) -> bool {
+        true
+    }
+}
 
 /// Starts `command` in the tools' own directory, unless its caller chose one.
 ///
@@ -35,28 +81,38 @@ pub(crate) fn isolate(command: &mut Command) {
     {
         return;
     }
-    if let Some(directory) = DIRECTORY.get_or_init(create) {
+    if let Some(directory) = directory() {
         command.current_dir(directory);
     }
+}
+
+/// The tools' directory, made on the first call and again whenever it is gone.
+fn directory() -> Option<PathBuf> {
+    let mut held = DIRECTORY.lock().unwrap_or_else(PoisonError::into_inner);
+    let usable = match held.take() {
+        Some(own) if own.is_there() => Some(own),
+        // The same name if nothing took it meanwhile.
+        Some(own) => OwnDirectory::make(own.path).ok().or_else(create),
+        None => create(),
+    };
+    *held = usable;
+    held.as_ref().map(|own| own.path.clone())
 }
 
 fn relative_with_folders(program: &Path) -> bool {
     program.is_relative() && program.components().count() > 1
 }
 
-/// The directory, or `None` when it cannot be made; the tools then start where they always
-/// did, which is a finding's worth of risk and no reason to stop every download.
-fn create() -> Option<PathBuf> {
-    let directory =
-        std::env::temp_dir().join(format!("rdownloader-tools-{}", uuid::Uuid::now_v7()));
-    // `create`, not `create_all`: a directory someone else made first under this name is a
-    // failure, never one to start the tools in.
-    match private_builder().create(&directory) {
-        Ok(()) => Some(directory),
+/// A directory under a new name, or `None` when it cannot be made; the tools then start where
+/// they always did, which is a finding's worth of risk and no reason to stop every download.
+fn create() -> Option<OwnDirectory> {
+    let path = std::env::temp_dir().join(format!("rdownloader-tools-{}", uuid::Uuid::now_v7()));
+    match OwnDirectory::make(path.clone()) {
+        Ok(own) => Some(own),
         Err(error) => {
             tracing::warn!(
                 %error,
-                path = %directory.display(),
+                path = %path.display(),
                 "the external tools have no working directory of their own and start in the service's"
             );
             None
@@ -122,6 +178,51 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o700);
+    }
+
+    /// Where a tool started now runs, by its own account.
+    #[cfg(unix)]
+    async fn start_a_tool() -> std::path::PathBuf {
+        let mut command = tokio::process::Command::new("/bin/sh");
+        command.args(["-c", "pwd -P"]);
+        let output = crate::run_to_output(&mut command, std::time::Duration::from_secs(10))
+            .await
+            .expect("in time")
+            .expect("the tool starts");
+        String::from_utf8(output.stdout)
+            .expect("a path")
+            .trim_end()
+            .into()
+    }
+
+    /// RD-1620-16: the system's cleaning of the temporary directory takes the empty directory
+    /// away under a service that runs for weeks, and no tool started after that.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_directory_the_system_removed_is_made_again() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let first = start_a_tool().await;
+        std::fs::remove_dir(&first).expect("removed");
+        let second = start_a_tool().await;
+        let metadata = std::fs::symlink_metadata(&second).expect("metadata");
+        assert!(metadata.is_dir());
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+
+        // Something else took the name meanwhile: it is neither used nor touched.
+        let elsewhere = tempfile::tempdir().expect("temporary directory");
+        std::fs::remove_dir(&second).expect("removed");
+        std::os::unix::fs::symlink(elsewhere.path(), &second).expect("link");
+        let third = start_a_tool().await;
+        assert_ne!(third, resolved(elsewhere.path()));
+        assert_ne!(third, second);
+        assert!(resolved(&third).starts_with(resolved(&std::env::temp_dir())));
+        assert!(
+            std::fs::symlink_metadata(&second)
+                .expect("still there")
+                .is_symlink()
+        );
+        std::fs::remove_file(&second).expect("removed");
     }
 
     /// A caller that chose a directory keeps it.

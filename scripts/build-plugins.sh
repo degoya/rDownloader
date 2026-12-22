@@ -53,9 +53,11 @@
 #
 set -euo pipefail
 
-KEY="${RDOWNLOADER_PLUGIN_KEY:-$HOME/.config/rdownloader/rdownloader-plugin.key}"
 TARGET="wasm32-unknown-unknown"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=lib/machine.sh
+source "$ROOT/scripts/lib/machine.sh"
+KEY="$(rd_machine_value RDOWNLOADER_PLUGIN_KEY)"
 # shellcheck source=lib/jobs.sh
 source "$ROOT/scripts/lib/jobs.sh"
 # Where cargo actually writes. Hard-wiring ./target made --list-missing report every plugin as
@@ -278,7 +280,7 @@ prune_superseded() {
 }
 
 if [[ "$development" -eq 0 && ! -f "$KEY" ]]; then
-    echo "signing key not found at $KEY" >&2
+    echo "signing key not found${KEY:+ at $KEY}" >&2
     echo "set RDOWNLOADER_PLUGIN_KEY, or pass --development for an unsigned build" >&2
     exit 1
 fi

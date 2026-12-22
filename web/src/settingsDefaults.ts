@@ -139,6 +139,7 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
     torrent_seeding_enabled: false,
     torrent_upload_limit_bytes_per_second: null,
   torrent_peer_addresses_visible: false,
+  torrent_local_trackers_allowed: false,
   torrent_bind_interface: null,
   torrent_kill_switch_enabled: false,
   torrent_ip_blocklist_url: null,

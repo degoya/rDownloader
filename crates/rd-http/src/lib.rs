@@ -7,9 +7,11 @@ mod client;
 mod client_pool;
 mod connect_target;
 mod cookies;
+mod deadlines;
 mod engine;
 mod hostlimit;
 mod multisource;
+mod peek;
 mod pinned_proxy;
 mod plan;
 mod probe;
@@ -46,6 +48,7 @@ pub use engine::{
 };
 pub use hostlimit::{DEFAULT_CONNECTIONS_PER_HOST, HostLimits, MAX_CONNECTIONS_PER_HOST};
 pub use multisource::{MultiSourceRequest, SourceEndpoint, SourceLedger};
+pub use peek::peek_body_text;
 pub use pinned_proxy::{
     CODE_NAME_UNRESOLVED, EnvironmentProxy, EnvironmentRoute, NameResolution, NameUnresolved,
     check_before_request, name_unresolved, unresolved_failure, with_proxy, with_proxy_lookup,
@@ -54,11 +57,13 @@ pub use plan::{ChunkSpec, chunks_aligned, plan_aligned_chunks, plan_chunks};
 pub use probe::{
     ConditionalBody, FetchedDocument, ProbeResult, UnfollowedRedirect, VerbatimBody,
     contradicts_announced_size, fetch_bytes, fetch_conditional, fetch_document,
-    fetch_text_verbatim, peek_body_text, probe, probe_with_headers,
+    fetch_text_verbatim, probe, probe_with_headers,
 };
 pub use range_source::{RangeReader, RangeSource, RangeTransport};
 pub use redirect::{RedirectGate, ReplayScope, is_approved, origin_of, with_redirect_gate};
 pub use sniff::{SniffedBody, WholeAnswer, fetch_sniffed, probe_keeping_answer};
-pub use tls::{client_config as tls_client_config, platform_trust_problem, tool_trust_bundle};
+pub use tls::{
+    client_config as tls_client_config, log_key_exchange, platform_trust_problem, tool_trust_bundle,
+};
 pub use transform::{MacWalker, ResumePlan, StreamTransform, TransformCheckpoint, plan_resume};
 pub use tunnel_refusal::{CODE_TUNNEL_REFUSED, TunnelRefused, tunnel_failure, tunnel_refusal};

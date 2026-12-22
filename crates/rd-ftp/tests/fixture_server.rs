@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -49,6 +50,14 @@ pub struct Behaviour {
     pub refuse_mdtm: bool,
     /// Name this address in the `PASV` reply instead of the one the data listener is on.
     pub passive_address: Option<[u8; 4]>,
+    /// Never answer this command, and hold the connection.
+    pub silent_on: Option<&'static str>,
+    /// Send the whole file and close the data connection, but never the closing reply.
+    pub silent_after_data: bool,
+    /// Wait this long before every reply.
+    pub reply_delay: Option<Duration>,
+    /// Answer a listing with this piece over and over, until the client hangs up.
+    pub endless_listing: Option<&'static [u8]>,
 }
 
 #[derive(Clone)]
@@ -56,6 +65,8 @@ pub struct Fixture {
     pub files: Arc<Mutex<HashMap<String, RemoteFile>>>,
     pub directories: Arc<Mutex<Vec<String>>>,
     pub behaviour: Arc<Mutex<Behaviour>>,
+    /// Every command received, over all connections, in order.
+    pub commands: Arc<Mutex<Vec<String>>>,
     pub port: u16,
 }
 
@@ -68,6 +79,7 @@ impl Fixture {
             files: Arc::new(Mutex::new(HashMap::new())),
             directories: Arc::new(Mutex::new(Vec::new())),
             behaviour: Arc::new(Mutex::new(Behaviour::default())),
+            commands: Arc::default(),
             port,
         };
         let served = fixture.clone();
@@ -158,6 +170,17 @@ impl Fixture {
             let trimmed = line.trim_end();
             let (command, argument) = trimmed.split_once(' ').unwrap_or((trimmed, ""));
             let command = command.to_ascii_uppercase();
+            let behaviour = self.behaviour();
+            self.commands
+                .lock()
+                .expect("commands")
+                .push(command.clone());
+            if behaviour.silent_on == Some(command.as_str()) {
+                std::future::pending::<()>().await;
+            }
+            if let Some(delay) = behaviour.reply_delay {
+                tokio::time::sleep(delay).await;
+            }
 
             match command.as_str() {
                 "USER" => write.write_all(b"331 need password\r\n").await?,
@@ -256,6 +279,11 @@ impl Fixture {
                     };
                     write.write_all(b"150 opening data connection\r\n").await?;
                     if let Ok((mut stream, _)) = data.accept().await {
+                        if let Some(piece) = behaviour.endless_listing {
+                            while stream.write_all(piece).await.is_ok() {}
+                            write.write_all(b"426 connection closed\r\n").await?;
+                            continue;
+                        }
                         stream.write_all(body.as_bytes()).await?;
                         stream.shutdown().await?;
                     }
@@ -282,6 +310,9 @@ impl Fixture {
                     if let Ok((mut stream, _)) = data.accept().await {
                         stream.write_all(&payload).await?;
                         stream.shutdown().await?;
+                    }
+                    if behaviour.silent_after_data {
+                        std::future::pending::<()>().await;
                     }
                     write.write_all(b"226 transfer complete\r\n").await?;
                 }

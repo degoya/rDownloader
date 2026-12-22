@@ -243,6 +243,7 @@ async fn apply_holding_turn(
         torrent_upnp_enabled: settings.torrent_upnp_enabled,
         torrent_announce_port: settings.torrent_announce_port,
         torrent_peer_addresses_visible: settings.torrent_peer_addresses_visible,
+        torrent_local_trackers_allowed: settings.torrent_local_trackers_allowed,
         torrent_max_active_downloads: settings.torrent_max_active_downloads,
         torrent_max_active_seeds: settings.torrent_max_active_seeds,
         keep_import_history: settings.keep_import_history,

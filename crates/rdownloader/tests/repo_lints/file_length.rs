@@ -117,13 +117,22 @@ fn rust_files(directory: &Path, out: &mut Vec<PathBuf>) {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if kind.is_dir() {
-            if !name.starts_with('.') && name != "target" && name != "node_modules" {
+            if !name.starts_with('.')
+                && name != "target"
+                && name != "node_modules"
+                && !copied(&path)
+            {
                 rust_files(&path, out);
             }
         } else if kind.is_file() && name.ends_with(".rs") {
             out.push(path);
         }
     }
+}
+
+/// The crates copied from elsewhere, kept as their project wrote them (RD-1620-15).
+fn copied(directory: &Path) -> bool {
+    directory.ends_with("crates/vendor")
 }
 
 /// A test file: below a `tests` directory, or named as one (`*_tests.rs`, `tests.rs`,

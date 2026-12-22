@@ -40,9 +40,14 @@ impl ExternalRunner for ObjectStorageRunner {
     }
 
     /// The staged part file resumes once the object's validator (ETag, or Google's generation)
-    /// still matches; a finished file is not adopted, and the ETag is no digest to verify.
+    /// still matches; the queue adopts, verifies and names the finished one. The ETag is no
+    /// digest to verify it with.
     fn reuse(&self) -> rd_core::ReuseCapability {
-        rd_core::ReuseCapability::STAGED
+        rd_core::ReuseCapability::STAGED_FOR_THE_QUEUE
+    }
+
+    fn leaves_in_staging(&self) -> bool {
+        true
     }
 
     fn slot_capacity(&self) -> usize {
@@ -82,15 +87,8 @@ impl ExternalRunner for ObjectStorageRunner {
             }
         };
 
-        let staging = Staging::open(
-            self.service.database(),
-            file,
-            &root,
-            &part_path,
-            meta.size,
-            LABELS,
-        )
-        .await?;
+        let staging =
+            Staging::open(self.service.database(), file, &part_path, meta.size, LABELS).await?;
         // The ETag is the object's version: compared as a string, never read as a digest.
         // Multipart and KMS-encrypted objects carry one that is not the content's MD5, and a
         // compatible service owes nothing either way.
@@ -102,7 +100,7 @@ impl ExternalRunner for ObjectStorageRunner {
             .await?
         {
             Resume::Refused => return Ok(RunOutcome::Failed(error::object_changed())),
-            Resume::Complete => return staging.promote().await,
+            Resume::Complete => return Ok(staging.hand_over()),
             other => other,
         };
         let offset = if matches!(resume, Resume::Continue) {

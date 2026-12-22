@@ -1,5 +1,7 @@
 //! Regrouping auto-named packages once the online check revealed the real file names.
 
+use std::collections::HashMap;
+
 use anyhow::Result;
 use rd_core::{BatchId, CollectorPackageId, DownloadPriority, EventEnvelope};
 use sqlx::{Connection, SqliteConnection};
@@ -31,12 +33,21 @@ type RegroupRow = (
 /// the read phase into the write transaction.
 type RegroupPlan = (BatchId, Vec<RegroupRow>, Vec<rd_collector::Group>);
 
+/// A package made by a regroup, and the one that holds the archive password it is still to get.
+/// Only the vault can write a second entry, and it is not reached from here, so the facade
+/// copies the value once the regroup is committed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PasswordCopy {
+    pub(crate) from: CollectorPackageId,
+    pub(crate) to: CollectorPackageId,
+}
+
 /// Re-derives auto-named packages of the given batches from current file names
 /// (multipart sets become one package once the online check revealed the real names).
 pub(crate) async fn regroup(
     connection: &mut SqliteConnection,
     batch_ids: &[BatchId],
-) -> Result<EventEnvelope> {
+) -> Result<(Vec<PasswordCopy>, EventEnvelope)> {
     // Read and group first, write afterwards. Grouping parses a URL and analyses a name for
     // every candidate of every batch, and it used to run inside the write transaction — the
     // one the serialized writer holds, so the whole database waited on it. Nothing can slip in
@@ -103,6 +114,8 @@ pub(crate) async fn regroup(
     let mut tx = connection.begin().await?;
     let mut changed = 0_usize;
     let mut touched: Vec<CollectorPackageId> = Vec::new();
+    // The new packages with the former packages of their links.
+    let mut created: Vec<(CollectorPackageId, Vec<String>)> = Vec::new();
     for (batch_id, candidates, groups) in &planned {
         for group in groups {
             let members: Vec<&RegroupRow> = group
@@ -122,7 +135,7 @@ pub(crate) async fn regroup(
                 Some(id) => id,
                 None => {
                     let (category, priority) = (&members[0].4, members[0].5);
-                    insert(
+                    let id = insert(
                         &mut tx,
                         *batch_id,
                         &group.name,
@@ -132,8 +145,16 @@ pub(crate) async fn regroup(
                             DownloadPriority::from_i32(i32::try_from(value).unwrap_or_default())
                         }),
                     )
-                    .await?
-                    .to_string()
+                    .await?;
+                    let mut former: Vec<String> = Vec::new();
+                    for member in &members {
+                        if !former.contains(&member.3) {
+                            former.push(member.3.clone());
+                        }
+                    }
+                    inherit_unpacking(&mut tx, id, &former).await?;
+                    created.push((id, former));
+                    id.to_string()
                 }
             };
             for (position, member) in members.iter().enumerate() {
@@ -158,9 +179,95 @@ pub(crate) async fn regroup(
     touched.sort_unstable();
     touched.dedup();
     crate::collector_mirrors::assign(&mut tx, &touched).await?;
+    // Before the emptied packages go: a deleted one releases its password.
+    let copies = inherit_passwords(&mut tx, &created).await?;
     delete_empty_packages(&mut tx).await?;
     let event = collector_event(serde_json::json!({ "regrouped_candidates": changed }));
     insert_event(&mut tx, &event).await?;
     tx.commit().await?;
-    Ok(event)
+    Ok((copies, event))
+}
+
+/// Gives a new package the unpack level and the script of the packages its links come from, the
+/// first one that states each.
+async fn inherit_unpacking(
+    tx: &mut SqliteConnection,
+    package: CollectorPackageId,
+    former: &[String],
+) -> Result<()> {
+    for source in former {
+        sqlx::query(
+            "UPDATE collector_packages SET \
+             postprocess_level = COALESCE(postprocess_level, \
+               (SELECT postprocess_level FROM collector_packages WHERE id = ?)), \
+             script = COALESCE(script, (SELECT script FROM collector_packages WHERE id = ?)) \
+             WHERE id = ?",
+        )
+        .bind(source)
+        .bind(source)
+        .bind(package.to_string())
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Hands the new packages the archive password of the packages their links come from.
+///
+/// Every row owns its vault entry (`crate::archive_password`). A former package left without an
+/// open link is about to be deleted, so the first new package takes its entry over, in this
+/// transaction: a stop right after it loses nothing. Every further one is answered for the facade
+/// to write an entry of its own.
+async fn inherit_passwords(
+    tx: &mut SqliteConnection,
+    created: &[(CollectorPackageId, Vec<String>)],
+) -> Result<Vec<PasswordCopy>> {
+    let mut taken: HashMap<&str, CollectorPackageId> = HashMap::new();
+    let mut copies = Vec::new();
+    for (package, former) in created {
+        for source in former {
+            if let Some(holder) = taken.get(source.as_str()) {
+                copies.push(PasswordCopy {
+                    from: *holder,
+                    to: *package,
+                });
+                break;
+            }
+            let held: Option<(Option<String>, bool)> = sqlx::query_as(
+                "SELECT password_ref, EXISTS (SELECT 1 FROM link_candidates c \
+                 WHERE c.package_id = collector_packages.id AND c.state != 'enqueued') \
+                 FROM collector_packages WHERE id = ?",
+            )
+            .bind(source)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let Some((Some(reference), stays)) = held else {
+                continue;
+            };
+            if stays {
+                copies.push(PasswordCopy {
+                    from: parse_id(source)?,
+                    to: *package,
+                });
+                break;
+            }
+            sqlx::query("UPDATE collector_packages SET password_ref = NULL WHERE id = ?")
+                .bind(source)
+                .execute(&mut *tx)
+                .await?;
+            // The trigger on the column has just released the entry; it is not free, it moves.
+            sqlx::query("DELETE FROM archive_password_sweep WHERE reference = ?")
+                .bind(&reference)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("UPDATE collector_packages SET password_ref = ? WHERE id = ?")
+                .bind(&reference)
+                .bind(package.to_string())
+                .execute(&mut *tx)
+                .await?;
+            taken.insert(source, *package);
+            break;
+        }
+    }
+    Ok(copies)
 }

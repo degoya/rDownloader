@@ -21,7 +21,7 @@ mod regrouping;
 pub(crate) use check::{claim_for_check, mark_unsupported, record_check, set_file_name};
 pub(crate) use enqueue::{claim_package_for_enqueue, finish_package_enqueue};
 pub(crate) use order::{move_candidates, reorder, reorder_candidates, reorder_entries};
-pub(crate) use regrouping::regroup;
+pub(crate) use regrouping::{PasswordCopy, regroup};
 
 /// Optional field changes for LinkGrabber packages.
 #[derive(Clone, Debug, Default)]

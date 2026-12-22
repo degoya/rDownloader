@@ -51,7 +51,7 @@ pub const GIT_RELEASE_MIN_POLL_INTERVAL_SECONDS: u32 = 900;
 pub const MAX_POLL_INTERVAL_SECONDS: u32 = 7 * 24 * 60 * 60;
 /// Default interval for a new subscription.
 pub const DEFAULT_POLL_INTERVAL_SECONDS: u32 = 3_600;
-/// Most items one poll may take from a source, however many it offers.
+/// Most new items one poll takes from a source; the rest waits for the next one.
 pub const MAX_ITEMS_PER_POLL: usize = 500;
 /// Longest accepted canonical item key.
 pub const MAX_ITEM_KEY: usize = 512;

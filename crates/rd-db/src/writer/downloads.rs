@@ -181,6 +181,24 @@ impl Writer {
                 }
                 send(reply, result);
             }
+            DownloadsCommand::ClaimMediaOutput {
+                id,
+                output,
+                file_name,
+                reply,
+            } => {
+                let result = crate::collector_media::claim_output(
+                    &mut self.connection,
+                    id,
+                    &output,
+                    &file_name,
+                )
+                .await;
+                if result.as_ref().is_ok_and(|claim| claim.renamed) {
+                    self.broadcast_row_changed(id, "renamed");
+                }
+                send(reply, result.map(|claim| claim.held));
+            }
             DownloadsCommand::SetTransformKeyRef {
                 id,
                 reference,

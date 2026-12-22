@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """The DLLs a Windows program is linked against, and where its loader may look for them
-(RD-1590-11), read from the built PE file; no Windows and no toolchain needed. Copied from rMail's
-scripts/lib/pe_imports.py (RM-030-006) and adapted: rDownloader's inventory and names.
+(RD-1590-11), read from the built PE file; no Windows and no toolchain needed.
 
     pe_imports.py <exe>...           lists each file's DependentLoadFlags and its DLLs
     pe_imports.py --check <exe>...   fails unless every file has DependentLoadFlags 0x800 (the

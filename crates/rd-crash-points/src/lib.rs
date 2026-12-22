@@ -135,6 +135,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "bytes a stopped plugin transfer wrote before its checkpoint was saved are continued by the next run from the part file, on the backend version pinned before its first byte and after the remote file was checked against what the first run saw; nothing past them is counted, and the finished file matches the source byte for byte",
     },
     CrashPoint {
+        name: "postprocess.after_attempt_recorded",
+        owner: "rd-extract",
+        invariant: "a package's post-processing run counted before it begins and stopped there is started again by the next start, and the run that ends takes the count back to nothing; a package whose runs end with the process three times in a row is marked failed by the start after them, with the step it was in saying so, instead of being started a fourth time",
+    },
+    CrashPoint {
         name: "postprocess.after_sort_move",
         owner: "rd-extract",
         invariant: "a sort stopped after it placed a file and before it recorded the step is run again by the next start: the files still in the package are placed by the same templates, the ones already placed are neither moved again nor copied beside themselves, and the package leaves post-processing completed",
@@ -173,6 +178,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         name: "restore.after_live_set_aside",
         owner: "rd-backup",
         invariant: "a switch to a restored state stopped after a live item was set aside and before the restored one took its place is finished by the next start, which then opens the restored database; the previous installation stays in restore-previous until that start completes",
+    },
+    CrashPoint {
+        name: "scheduler.after_package_file_moved",
+        owner: "rd-scheduler",
+        invariant: "a package move stopped after one of its files arrived, whose category then changed again, ends with everything in the folder the package names now: the next pass collects from the former folder and from every folder a stopped pass carried files to, leaves no second copy and none of those folders",
     },
     CrashPoint {
         name: "scheduler.after_package_row",

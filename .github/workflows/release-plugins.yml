@@ -22,9 +22,19 @@ name: Release plugins
 # an environment") has the steps; nothing here changes but one line in `sign`.
 on:
   workflow_call:
+    inputs:
+      packager-only:
+        description: The packager and its SHA-256 alone, for release-candidate.yml; no component, no signature
+        type: boolean
+        required: false
+        default: false
     secrets:
       RDOWNLOADER_PLUGIN_SIGNING_KEY: {required: false}
       RDOWNLOADER_REPOSITORY_SIGNING_KEY: {required: false}
+    outputs:
+      packager-sha256:
+        description: The SHA-256 of `rd-pack` as its job built it; release.yml's `publish` runs no other (RD-1620-19)
+        value: ${{ jobs.packager.outputs.sha256 }}
 
 # As in release.yml: read-only.
 permissions:
@@ -37,6 +47,7 @@ env:
 
 jobs:
   components:
+    if: ${{ !inputs.packager-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     outputs:
@@ -121,6 +132,7 @@ jobs:
           if-no-files-found: error
 
   sign:
+    if: ${{ !inputs.packager-only }}
     needs: [components, packager]
     runs-on: ubuntu-24.04
     timeout-minutes: 45

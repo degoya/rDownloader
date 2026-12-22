@@ -1,6 +1,12 @@
 //! End-to-end tests of the SFTP runner against the in-process SSH fixture.
 
+#[path = "transfer/collisions.rs"]
+mod collisions;
 mod fixture_server;
+#[path = "transfer/key_exchange.rs"]
+mod key_exchange;
+#[path = "transfer/key_lookup.rs"]
+mod key_lookup;
 mod support;
 
 use std::sync::Arc;
@@ -63,13 +69,10 @@ async fn a_confirmed_host_key_lets_the_transfer_through() {
         .expect("trust");
 
     let outcome = harness.run(&harness.reload(&file).await).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination.join("movie.bin"))
+    assert!(matches!(outcome, RunOutcome::Fetched { .. }), "{outcome:?}");
+    let written = tokio::fs::read(harness.part_path(&file))
         .await
-        .expect("final file");
+        .expect("part file");
     assert_eq!(written, payload());
 }
 
@@ -143,10 +146,10 @@ async fn an_interrupted_transfer_resumes_from_the_partial_file() {
 
     harness.fixture.set_behaviour(Behaviour::default());
     let second = harness.run(&harness.reload(&file).await).await;
-    assert!(matches!(second, RunOutcome::Completed { .. }), "{second:?}");
-    let written = tokio::fs::read(harness.destination.join("movie.bin"))
+    assert!(matches!(second, RunOutcome::Fetched { .. }), "{second:?}");
+    let written = tokio::fs::read(harness.part_path(&file))
         .await
-        .expect("final file");
+        .expect("part file");
     // The whole payload, not the tail appended to a restarted download.
     assert_eq!(written, payload());
 }
@@ -196,13 +199,10 @@ async fn a_stopped_transfer_keeps_its_partial_and_resumes() {
 
     harness.fixture.set_behaviour(Behaviour::default());
     let resumed = harness.run(&row).await;
-    assert!(
-        matches!(resumed, RunOutcome::Completed { .. }),
-        "{resumed:?}"
-    );
-    let written = tokio::fs::read(harness.destination.join("movie.bin"))
+    assert!(matches!(resumed, RunOutcome::Fetched { .. }), "{resumed:?}");
+    let written = tokio::fs::read(harness.part_path(&file))
         .await
-        .expect("final file");
+        .expect("part file");
     assert_eq!(written, payload());
 }
 

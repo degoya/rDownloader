@@ -28,7 +28,7 @@
 # `build-plugins.sh`.
 #
 # Environment:
-#   RDOWNLOADER_TOOLS_KEY     the tool-manifest key (default ~/.config/rdownloader/rdownloader-tools.key)
+#   RDOWNLOADER_TOOLS_KEY     the tool-manifest key (default: private/machine.sh's, where there is one)
 #   RDOWNLOADER_TOOLS_KEY_ID  the `key_id` signed under (default: rd-pack's, the embedded root's)
 #   RD_PACK                   a built `rd-pack` to sign with; nothing is built and no lock taken
 #   RD_TOOLS_MANIFEST         the signed manifest read and replaced (default: the embedded one)
@@ -39,7 +39,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KEY="${RDOWNLOADER_TOOLS_KEY:-$HOME/.config/rdownloader/rdownloader-tools.key}"
+# shellcheck source=lib/machine.sh
+source "$ROOT/scripts/lib/machine.sh"
+KEY="$(rd_machine_value RDOWNLOADER_TOOLS_KEY)"
 MANIFEST="${RD_TOOLS_MANIFEST:-$ROOT/crates/rd-tools/resources/tools-manifest.json}"
 CHECK="${RD_TOOLS_MANIFEST_CHECK:-$ROOT/scripts/tools-manifest-check.sh}"
 # shellcheck source=lib/jobs.sh
@@ -88,7 +90,7 @@ if [[ "$bump" -eq 0 && -z "$changes_file" && "${#sets[@]}" -eq 0 ]]; then
 fi
 [[ -f "$MANIFEST" ]] || { echo "no manifest at $MANIFEST" >&2; exit 2; }
 if [[ ! -f "$KEY" ]]; then
-    echo "signing key not found at $KEY" >&2
+    echo "signing key not found${KEY:+ at $KEY}" >&2
     echo "set RDOWNLOADER_TOOLS_KEY to the tool-manifest key (which one: the release skill)" >&2
     exit 1
 fi

@@ -427,6 +427,7 @@ pub(crate) fn extraction_inner(
         storage: None,
         objects: None,
         direct: crate::direct_unpack::DirectUnpacks::default(),
+        attempts: crate::attempts::Attempts::default(),
     })
 }
 

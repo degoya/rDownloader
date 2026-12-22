@@ -801,7 +801,11 @@
       "details": "Torrents running: {torrents} · peers connected in: {peers}",
       "proxy_hint": "A peer proxy carries outgoing connections only; incoming peers always arrive directly."
     },
-    "port_in_use": "Another program holds port {port}, so the torrent engine does not listen there. Choose another port or close that program."
+    "port_in_use": "Another program holds port {port}, so the torrent engine does not listen there. Choose another port or close that program.",
+    "local_trackers": {
+      "label": "Allow trackers on your own network",
+      "description": "Off by default: trackers on this machine or in your local network are not asked, even when a torrent or magnet link names them. Switch it on if you run a tracker of your own."
+    }
   },
   "auth_profiles": {
     "approval_description": "These sessions were sent by the browser extension. They are only used once you approve them.",
@@ -861,7 +865,7 @@
     },
     "collision": {
       "label": "On a name collision",
-      "description": "What happens when a finished file meets a name that is taken – for packages and categories without a policy of their own."
+      "description": "What happens when a finished file meets a name that is taken – for packages and categories without a policy of their own. Applies to HTTP, FTP, SFTP, object storage, plugin transfers and Usenet. “Skip” leaves no file out of a Usenet package, so that it can be unpacked: an identical file is kept, a different one lands beside it."
     },
     "activity": {
       "eyebrow": "Storage",

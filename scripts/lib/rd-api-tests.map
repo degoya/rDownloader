@@ -153,7 +153,7 @@
 ^crates/rd-api(-[a-z]+)?/src/session_handlers(\.rs$|/)                                        sessions auth reverse_proxy oidc
 ^crates/rd-api(-[a-z]+)?/src/stream_standing(\.rs$|/)                                         stream_revocation event_resume
 ^crates/rd-db/src/(session_store|capture_store)(\.rs$|/)                                      + stream_revocation token_expiry token_limits capture_agents
-^crates/rd-api(-[a-z]+)?/src/settings_backup[a-z_]*(\.rs$|/)                             settings_backup full_backup backup_destinations protected_roots archive_password_backup restore_step_up
+^crates/rd-api(-[a-z]+)?/src/settings_backup[a-z_]*(\.rs$|/)                             settings_backup settings_backup_usenet_quota full_backup backup_destinations protected_roots archive_password_backup restore_step_up
 ^crates/rd-api(-[a-z]+)?/src/protected_roots(\.rs$|/)                                         storage_roots protected_roots mcp
 ^crates/rd-api(-[a-z]+)?/src/(site_rules_[a-z_]+|routes/site_rules)(\.rs$|/)                  site_rules collector_picks site_rule_origin site_rule_exchange
 # The pick board of a two-stage rule (RD-1170-03): its routes, and the tools that drive them.
@@ -168,7 +168,7 @@
 # A pending restart and the restart itself (RD-1240-32): its routes, the tray's, the scope rows.
 ^crates/rd-api(-[a-z]+)?/src/(restart_service|restart_auto|restart_state|restart_handlers)(\.rs$|/)   restart capture_server_update scope_matrix
 ^crates/rd-api(-[a-z]+)?/src/capture_agents(\.rs$|/)                                         updates
-^crates/rd-api(-[a-z]+)?/src/(torrent_[a-z_]+|routes/torrent)(\.rs$|/)                        torrent compat_qbittorrent compat_arr compat_arr_live container_json service_switches capture_file torrent_resolve candidate_routes
+^crates/rd-api(-[a-z]+)?/src/(torrent_[a-z_]+|routes/torrent)(\.rs$|/)                        torrent compat_qbittorrent compat_arr compat_arr_live container_json service_switches capture_file torrent_local_trackers torrent_resolve candidate_routes
 ^crates/rd-api(-[a-z]+)?/src/(usenet_handlers|routes/usenet)(\.rs$|/)                         nzb_paused nzb_remote_job container_json indexers compat_sabnzbd unique_names unreadable_secrets usenet_connections usenet_import
 ^crates/rd-api(-[a-z]+)?/src/(usenet_import|import_upload|foreign_config)(_tests)?(\.rs$|/)     usenet_import category_import mcp
 ^crates/rd-api(-[a-z]+)?/src/(category_import(_plan)?(_tests)?|config_handlers/category_priority)\.rs$   category_import mcp
@@ -203,6 +203,7 @@
 # Added to whatever the rows above select; they still decide the rest of each path.
 ^crates/rd-api(-[a-z]+)?/src/(config_handlers|config_fields|remote_handlers|object_storage_(handlers|fields)|notify_(handlers|service)|backup_[a-z_]+|settings_backup[a-z_]*|diagnostics_[a-z_]+|captcha_handlers|api_tokens|auth_profile_handlers|usenet_handlers|login_handlers|password_handlers|password_reset_handlers|event_stream|oidc_handlers|oidc_settings_handlers|oidc_client)(\.rs$|/)   + canaries
 ^crates/(rd-secrets|rd-diagnostics|rd-backup|rd-notify|rd-object-storage|rd-ftp)/src/        + canaries
+^crates/rd-ftp/src/                                                                           + link_check_deadline
 ^crates/rd-notify/src/(model|placeholder|template|coalesce)                              + notification_templates notification_burst_templates
 ^crates/rd-notify/(src/(text|subject|summary)|locales/)                                   + notification_language notifications
 ^crates/(rd-secrets|rd-usenet)/src/                                                       + unreadable_secrets usenet_connections

@@ -384,7 +384,7 @@
     "prompts": {
       "title": "„{name}“ ist bereits vorhanden",
       "before_transfer": "Paket {package}: Am Ziel liegt bereits eine Datei dieses Namens ({size}). Noch wurde nichts heruntergeladen.",
-      "after_transfer": "Paket {package}: Der Name wurde während der Übertragung belegt ({size}). Die geprüfte Datei wartet im Staging-Ordner.",
+      "after_transfer": "Paket {package}: Am Ende der Übertragung war der Name belegt ({size}). Die geprüfte Datei wartet im Staging-Ordner.",
       "only_this": "Nur dieser Download wartet; die übrige Warteschlange läuft weiter.",
       "failed": "Die Entscheidung konnte nicht gespeichert werden."
     },

@@ -6,8 +6,7 @@
 //! deliberately small — it keeps objects and parts in memory and trusts every signature,
 //! recording the `Authorization` header so the test can check a request was signed at all.
 //!
-//! `RD_S3_LIVE_*` runs the same download against a real service (MinIO, AWS); see the ignored
-//! test at the end.
+//! `tests/s3_live.rs` runs a download, among others, against a real service (`RD_S3_LIVE_*`).
 
 use std::{
     collections::BTreeMap,
@@ -248,6 +247,14 @@ fn list(fixture: &Fixture, query: &BTreeMap<String, String>) -> Response {
     )
 }
 
+/// The staging file a run left complete for the queue to put in place.
+fn fetched(outcome: &RunOutcome) -> &std::path::Path {
+    match outcome {
+        RunOutcome::Fetched { part_path } => part_path,
+        other => panic!("{other:?}"),
+    }
+}
+
 struct Harness {
     /// The fixture S3 endpoint, answering for as long as the harness lives.
     _server: rd_testkit::TestServer,
@@ -404,13 +411,8 @@ async fn an_object_is_listed_and_downloaded_with_signed_path_style_requests() {
 
     let (file, package) = harness.queue("shows/e01.mkv", "e01.mkv").await;
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination().join("e01.mkv"))
-        .await
-        .expect("final");
+    let part = fetched(&outcome);
+    let written = tokio::fs::read(part).await.expect("part");
     assert_eq!(written, payload(70_000));
     let authorizations = lock(&harness.fixture.authorizations).clone();
     assert!(!authorizations.is_empty());
@@ -462,17 +464,12 @@ async fn a_resume_asks_for_the_rest_of_the_same_version_only() {
         .expect("checkpoint");
 
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
+    let part = fetched(&outcome);
     assert_eq!(
         *lock(&harness.fixture.ranges),
         vec!["bytes=20000-".to_owned()]
     );
-    let written = tokio::fs::read(harness.destination().join("e03.mkv"))
-        .await
-        .expect("final");
+    let written = tokio::fs::read(part).await.expect("part");
     assert_eq!(written, body);
 }
 
@@ -575,60 +572,4 @@ async fn a_refused_signature_is_an_authentication_failure() {
         failure.code.as_deref(),
         Some(rd_object_storage::error::ACCESS_DENIED)
     );
-}
-
-/// The same download against a real service, when one is named:
-/// `RD_S3_LIVE_ENDPOINT` (empty for AWS), `RD_S3_LIVE_REGION`, `RD_S3_LIVE_BUCKET`,
-/// `RD_S3_LIVE_KEY` (an existing object), `RD_S3_LIVE_ACCESS_KEY`, `RD_S3_LIVE_SECRET`.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs a live S3 service, named through RD_S3_LIVE_*"]
-async fn a_live_service_serves_a_download() {
-    let variable = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
-    let (Some(bucket), Some(key), Some(access), Some(secret)) = (
-        variable("RD_S3_LIVE_BUCKET"),
-        variable("RD_S3_LIVE_KEY"),
-        variable("RD_S3_LIVE_ACCESS_KEY"),
-        variable("RD_S3_LIVE_SECRET"),
-    ) else {
-        panic!(
-            "set RD_S3_LIVE_BUCKET, RD_S3_LIVE_KEY, RD_S3_LIVE_ACCESS_KEY and RD_S3_LIVE_SECRET"
-        );
-    };
-    let directory = tempfile::tempdir().expect("tempdir");
-    let database = rd_testkit::temp_database(directory.path()).await;
-    let secrets = rd_secrets::SecretStore::open(directory.path().join("secrets"))
-        .await
-        .expect("secrets");
-    let endpoint = variable("RD_S3_LIVE_ENDPOINT");
-    database
-        .create_object_storage_profile(NewObjectStorageProfile {
-            name: "live".to_owned(),
-            provider: ObjectStorageProvider::S3,
-            addressing: ObjectAddressing::default_for(endpoint.as_deref()),
-            endpoint,
-            region: variable("RD_S3_LIVE_REGION"),
-            bucket: Some(bucket.clone()),
-            credential_source: ObjectCredentialSource::Static,
-            access_key_id: Some(access),
-            account: None,
-            secret_ref: Some(secrets.put_string(secret).await.expect("secret")),
-            session_token_ref: None,
-            checksums: true,
-            enabled: true,
-            ambient_custom_endpoint: false,
-        })
-        .await
-        .expect("profile");
-    let service = ObjectStorageService::new(
-        database.clone(),
-        secrets,
-        Arc::new(RwLock::new(rd_core::RemoteSettings::default())),
-        Arc::new(RwLock::new(rd_http::NetworkDefaults::default())),
-    );
-    let listing = service
-        .probe(&format!("s3://{bucket}/{key}").parse().expect("url"))
-        .await
-        .expect("probe")
-        .expect("listing");
-    assert!(listing.single_file);
 }

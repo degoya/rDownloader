@@ -110,14 +110,14 @@ async fn a_tracker_pointing_at_an_internal_address_is_refused() {
         "udp://[fe80::1]:6969/announce",
     ] {
         let url = url::Url::parse(announce).expect("valid url");
-        let refused = super::reject_internal_target(&url).await;
+        let refused = super::reject_internal_target(&url, &rd_http::AddressPolicy::new(true)).await;
         assert!(refused.is_err(), "{announce} was not refused");
     }
 }
 
 #[tokio::test]
-async fn a_tracker_on_the_local_network_stays_allowed() {
-    // A self-hosted tracker on the LAN is a real setup; only this machine is refused.
+async fn a_tracker_on_the_local_network_is_asked_only_when_allowed() {
+    let public_only = rd_http::AddressPolicy::new(false);
     for announce in [
         "http://192.168.1.10:6969/announce",
         "udp://10.0.0.2:6969/announce",
@@ -125,8 +125,16 @@ async fn a_tracker_on_the_local_network_stays_allowed() {
     ] {
         let url = url::Url::parse(announce).expect("valid url");
         assert!(
-            super::reject_internal_target(&url).await.is_ok(),
+            super::reject_internal_target(&url, &rd_http::AddressPolicy::new(true))
+                .await
+                .is_ok(),
             "{announce} was refused"
+        );
+        assert!(
+            super::reject_internal_target(&url, &public_only)
+                .await
+                .is_err(),
+            "{announce} was not refused"
         );
     }
 }
@@ -134,7 +142,11 @@ async fn a_tracker_on_the_local_network_stays_allowed() {
 #[tokio::test]
 async fn a_host_that_does_not_resolve_is_refused_rather_than_attempted() {
     let url = url::Url::parse("http://tracker.invalid/announce").expect("valid url");
-    assert!(super::reject_internal_target(&url).await.is_err());
+    assert!(
+        super::reject_internal_target(&url, &rd_http::AddressPolicy::new(true))
+            .await
+            .is_err()
+    );
 }
 
 #[test]

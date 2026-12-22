@@ -41,6 +41,7 @@ pub const STORAGE_ROOT_PATH: CopyColumn = column("storage_roots", "path", "id");
 pub const PATH_COLUMNS: &[CopyColumn] = &[
     column("packages", "destination", "rowid"),
     column("packages", "previous_destination", "rowid"),
+    column("package_move_targets", "path", "rowid"),
     column("hotfolders", "path", "rowid"),
     column("hotfolders", "processed_path", "rowid"),
     column("hotfolders", "failed_path", "rowid"),

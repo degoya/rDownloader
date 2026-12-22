@@ -1413,7 +1413,12 @@
     "category_import.nothing_to_merge": "Il n’y a ici aucune catégorie de ce nom avec laquelle fusionner",
     "category_import.category_unknown": "Cette catégorie ne figure pas dans le fichier",
     "category_import.refused": "Cette catégorie ne peut pas être reprise",
-    "download.account_connections_full": "Toutes les connexions du compte sont utilisées ; le téléchargement démarre dès qu’une se libère."
+    "download.account_connections_full": "Toutes les connexions du compte sont utilisées ; le téléchargement démarre dès qu’une se libère.",
+    "postprocess.par2_limits": "Le jeu PAR2 dépasse les limites prises en charge et n’a pas été lu : {detail}",
+    "postprocess.interrupted_repeatedly": "Le post-traitement a été lancé {attempts} fois et s’est arrêté chaque fois avec le service. Il ne démarre plus de lui-même ; vous pouvez le relancer à la main.",
+    "postprocess.interrupted_not_run": "Non exécuté : le post-traitement a été arrêté après plusieurs interruptions",
+    "mcp.code_mode_busy": "Toutes les places pour les programmes (MCP Code Mode) sont prises ; réessayez plus tard",
+    "sftp.host_key_lookup_failed": "Les clés d’hôte enregistrées n’ont pas pu être lues ; la connexion à {host} sera retentée"
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

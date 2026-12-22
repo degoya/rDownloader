@@ -1,0 +1,4 @@
+librqbit-tracker-comms 9.1.0 from https://github.com/ikatson/rqbit, changed by the rDownloader
+project: announces follow rules the program sets, and the size and the duration of an answer are
+limited. The changed sources are in crates/vendor/librqbit-tracker-comms of rDownloader's source code,
+PATCHES.md there lists the changes.

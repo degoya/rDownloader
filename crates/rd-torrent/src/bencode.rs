@@ -1,8 +1,8 @@
 //! A minimal bencode reader.
 //!
-//! Only what two jobs need: the `url-list` key of a `.torrent` (BEP 19) and the nested
-//! counters of a tracker scrape response (BEP 48). librqbit's own decoder is not exposed
-//! for either, and pulling a general-purpose bencode crate in for two lookups would be a
+//! Only what three jobs need: the `url-list` key of a `.torrent` (BEP 19), its announce list
+//! (`announce_list`) and the nested counters of a tracker scrape response (BEP 48). librqbit's own decoder is not exposed
+//! for any of them, and pulling a general-purpose bencode crate in for these lookups would be a
 //! dependency for less code than this file.
 
 /// A decoded bencode value.
@@ -71,6 +71,23 @@ const MAX_DEPTH: usize = 32;
 /// `.torrent` files in the wild sometimes carry.
 pub(crate) fn decode(bytes: &[u8]) -> Option<Value<'_>> {
     read(bytes, 0, 0).map(|(value, _)| value)
+}
+
+/// The keys of the outer dictionary with their values as written, for a caller that copies a
+/// document and changes a part of it. `None` when the document is no dictionary.
+pub(crate) fn raw_entries(bytes: &[u8]) -> Option<Vec<(&[u8], &[u8])>> {
+    if *bytes.first()? != b'd' {
+        return None;
+    }
+    let mut cursor = 1;
+    let mut entries = Vec::new();
+    while *bytes.get(cursor)? != b'e' {
+        let (key, value) = read_bytes(bytes, cursor)?;
+        let (_, next) = read(bytes, value, 1)?;
+        entries.push((key, bytes.get(value..next)?));
+        cursor = next;
+    }
+    Some(entries)
 }
 
 /// Reads the value at `start`, which sits `depth` containers deep, returning it and the

@@ -27,7 +27,7 @@ export RD_WIKI_SRC="$SCRATCH/wiki"
 export RD_PUBLIC_WIKI_DIR="$SCRATCH/public-wiki"
 export RD_PUBLIC_WIKI_REMOTE="$SCRATCH/public-wiki.git"
 export GITLEAKS="$SCRATCH/gitleaks"
-# The export takes its author from `git config` of this checkout; a machine without one still runs.
+# The machine's own identity, which must not author the export: that comes from the clone.
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=test
 export GIT_CONFIG_KEY_1=user.email GIT_CONFIG_VALUE_1=test@example.invalid
 printf '#!/bin/sh\nexit 0\n' > "$GITLEAKS"
@@ -83,6 +83,16 @@ write_wiki
 commit_wiki
 rm -rf "$RD_PUBLIC_WIKI_DIR"
 export_wiki
+expect_status "a clone without an identity of its own: refused" 1
+expect_output "saying what to set" "set the public identity in the clone itself"
+expect_true "and nothing is committed" '! git -C "$RD_PUBLIC_WIKI_DIR" rev-parse --verify --quiet HEAD > /dev/null'
+git -C "$RD_PUBLIC_WIKI_DIR" config --local user.name owner
+git -C "$RD_PUBLIC_WIKI_DIR" config --local user.email owner@example.invalid
+export_wiki() {
+    run_status env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+        "$ROOT/scripts/export-wiki.sh" 1.0.0
+}
+export_wiki
 expect_status "a well-formed handbook is exported" 0
 # The export commits into the local clone; the test pushes it into the scratch "remote" itself.
 git -C "$RD_PUBLIC_WIKI_DIR" push -q origin master
@@ -92,6 +102,8 @@ expect "and its sidebar line with it" "- [Home](Home)|- [Downloads](downloads)|"
 expect "the private section is cut, one blank line where it stood" \
     "# Downloads||Public text.||## Queue||More public text.|" "$(exported using/downloads.md | tr '\n' '|')"
 expect_true "no marker text reaches the export" '! git -C "$RD_PUBLIC_WIKI_REMOTE" grep -q "private" master'
+expect "the commit carries the clone's identity" "owner owner@example.invalid owner owner@example.invalid" \
+    "$(git -C "$RD_PUBLIC_WIKI_REMOTE" log -1 --format='%an %ae %cn %ce' master)"
 expect "the commit names the version" "Handbook for 1.0.0" "$(git -C "$RD_PUBLIC_WIKI_REMOTE" log -1 --format=%s master)"
 
 refused() {

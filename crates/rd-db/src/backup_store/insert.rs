@@ -406,10 +406,18 @@ pub(super) async fn insert_usenet_servers(
     now: Timestamp,
 ) -> Result<()> {
     for value in values {
+        // A server that is still there is updated in place: its traffic and what is used of its
+        // quota stay (RD-1620-16).
         sqlx::query(
             "INSERT INTO usenet_servers (id, name, host, port, tls, username, password_ref, \
              proxy_profile_id, priority, max_connections, enabled, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(id) DO UPDATE SET name = excluded.name, host = excluded.host, \
+             port = excluded.port, tls = excluded.tls, username = excluded.username, \
+             password_ref = excluded.password_ref, \
+             proxy_profile_id = excluded.proxy_profile_id, priority = excluded.priority, \
+             max_connections = excluded.max_connections, enabled = excluded.enabled, \
+             updated_at = excluded.updated_at",
         )
         .bind(value.id.to_string())
         .bind(value.name)
@@ -426,6 +434,9 @@ pub(super) async fn insert_usenet_servers(
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        if let Some(quota) = value.quota {
+            crate::usenet_store::apply_quota(&mut *tx, value.id, &quota, now).await?;
+        }
     }
     Ok(())
 }

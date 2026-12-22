@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
+use crate::par2_limits::{self, LimitExceeded};
+
 /// Summary of verification and optional repair.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Par2Report {
@@ -24,6 +26,9 @@ pub struct Par2Report {
 pub enum Par2Error {
     /// The index could not be parsed. The recovery data is broken, not necessarily the data.
     IndexUnreadable(anyhow::Error),
+    /// The set declares figures outside what is read at all (RD-1620-06), with the limit it does
+    /// not keep. Nothing of the payload was looked at.
+    LimitsExceeded(String),
     /// Verification ran, and the recovery set is too small to close the gap.
     NotEnoughBlocks { needed: u32, available: u32 },
     /// Repair ran and did not succeed.
@@ -36,6 +41,9 @@ impl std::fmt::Display for Par2Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::IndexUnreadable(error) => write!(f, "PAR2 index could not be read: {error:#}"),
+            Self::LimitsExceeded(reason) => {
+                write!(f, "PAR2 set is outside the supported limits: {reason}")
+            }
             Self::NotEnoughBlocks { needed, available } => write!(
                 f,
                 "PAR2 repair needs {needed} blocks but only {available} are available"
@@ -60,6 +68,18 @@ impl Par2Error {
     pub const fn is_index_unreadable(&self) -> bool {
         matches!(self, Self::IndexUnreadable(_))
     }
+
+    /// Whether the payload was verified, so that no other check has to answer for it.
+    #[must_use]
+    pub const fn judges_payload(&self) -> bool {
+        !matches!(self, Self::IndexUnreadable(_) | Self::LimitsExceeded(_))
+    }
+}
+
+impl From<LimitExceeded> for Par2Error {
+    fn from(LimitExceeded(reason): LimitExceeded) -> Self {
+        Self::LimitsExceeded(reason)
+    }
 }
 
 /// Refuses a set that names a file outside the package directory.
@@ -78,17 +98,23 @@ fn confined<'a>(names: impl IntoIterator<Item = &'a str>) -> anyhow::Result<()> 
 }
 
 /// Runs CPU- and disk-heavy PAR2 work outside the async runtime.
+///
+/// The only way into `rust-par2`. Its three calls each stand behind a check of
+/// [`crate::par2_limits`]: the packets of every file it opens before the parse, the parsed
+/// figures before the verification, the damage counted before the repair (RD-1620-06).
 pub async fn verify_and_repair(
     index: PathBuf,
     directory: PathBuf,
 ) -> Result<Par2Report, Par2Error> {
-    tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || -> Result<Par2Report, Par2Error> {
+        par2_limits::check_files(&index, &directory)?;
         let file_set = rust_par2::parse(&index)
             .with_context(|| format!("parse PAR2 index {}", index.display()))
             .map_err(Par2Error::IndexUnreadable)?;
         confined(file_set.files.values().map(|file| file.filename.as_str()))
             .with_context(|| format!("PAR2 index {}", index.display()))
             .map_err(Par2Error::IndexUnreadable)?;
+        par2_limits::check_set(&file_set)?;
         let verification = rust_par2::verify(&file_set, &directory);
         let mut report = Par2Report {
             intact_files: verification.intact.len(),
@@ -107,6 +133,7 @@ pub async fn verify_and_repair(
                 available: verification.recovery_blocks_available,
             });
         }
+        par2_limits::check_repair(verification.blocks_needed())?;
         let repair = rust_par2::repair_from_verify(&file_set, &directory, &verification)
             .context("PAR2 repair")?;
         if !repair.success {
@@ -128,7 +155,8 @@ pub async fn verify_and_repair(
 /// whose payload may be perfectly intact (RD-104-04).
 ///
 /// Only an unreadable index moves on. "Not enough blocks" and "repair failed" are answers
-/// about the payload, and asking a sibling would produce the same answer more slowly.
+/// about the payload, and asking a sibling would produce the same answer more slowly. A set
+/// outside the limits ends here too: the files beside the index are part of what was checked.
 pub async fn verify_set(candidates: &[PathBuf], directory: &Path) -> Result<Par2Report, Par2Error> {
     let mut last = Par2Error::Other(anyhow::anyhow!("no PAR2 index to verify"));
     for candidate in candidates {

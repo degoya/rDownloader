@@ -15,7 +15,37 @@ use super::{
 /// per test, so cases running at once do not see each other's reads.
 static READS: LazyLock<Mutex<HashMap<PathBuf, u64>>> = LazyLock::new(Mutex::default);
 
+/// Copies to damage, by the original they are made from: see [`damage_copy_of`].
+static DAMAGED: LazyLock<Mutex<HashMap<PathBuf, PathBuf>>> = LazyLock::new(Mutex::default);
+
+/// Has the next copy of `original` hold one wrong byte when it is read back, as a disk that wrote
+/// something else than it was given would.
+///
+/// The change happens in [`count_read`] at the original's end: every byte of the copy is written
+/// by then and none is read back yet.
+fn damage_copy_of(original: &Path, copy: PathBuf) {
+    DAMAGED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(original.to_path_buf(), copy);
+}
+
+fn damage(copy: &Path) {
+    let mut bytes = std::fs::read(copy).expect("the copy is written");
+    bytes[0] ^= 0xff;
+    std::fs::write(copy, bytes).expect("damage the copy");
+}
+
 pub(super) fn count_read(path: &Path, bytes: usize) {
+    let damaged = DAMAGED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(path)
+        .cloned()
+        .filter(|_| bytes == 0);
+    if let Some(copy) = damaged {
+        damage(&copy);
+    }
     let mut reads = READS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -148,6 +178,25 @@ async fn a_different_file_under_the_target_name_is_never_touched() {
     assert_eq!(error.code(), "storage.move_target_taken");
     assert_eq!(tokio::fs::read(&from).await.expect("read"), b"payload");
     assert_eq!(tokio::fs::read(&to).await.expect("read"), b"another");
+}
+
+/// A copy that reads back differently is not put in place: the move fails with a code of its own,
+/// the damaged copy goes and the original, by then the only good one, stays (RD-1620-19).
+#[tokio::test]
+async fn a_copy_that_reads_back_differently_is_discarded_and_the_original_stays() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let from = directory.path().join("a.bin");
+    let to = directory.path().join("b.bin");
+    tokio::fs::write(&from, b"payload").await.expect("write");
+    damage_copy_of(&from, move_temporary_of(&to));
+
+    let error = copy_verified(&from, &to).await.expect_err("a wrong copy");
+
+    assert!(matches!(&error, VerifiedMoveError::Mismatch(path) if path == &from));
+    assert_eq!(error.code(), "storage.move_verification_failed");
+    assert_eq!(tokio::fs::read(&from).await.expect("read"), b"payload");
+    assert!(!to.exists(), "the damaged copy was put in place");
+    assert!(!move_temporary_of(&to).exists());
 }
 
 #[tokio::test]

@@ -1,10 +1,12 @@
-use std::time::Duration;
-
 use futures_util::StreamExt;
 use reqwest::{Client, StatusCode, header};
 use url::Url;
 
-use crate::{HttpDownloadError, engine::network_failure, engine::status_failure};
+use crate::{
+    HttpDownloadError,
+    deadlines::ProbeDeadlines,
+    engine::{network_failure, stalled, status_failure},
+};
 
 /// Payload size above which a text-ish content type is still accepted as a file: hoster
 /// error pages are small, real payloads are not.
@@ -97,24 +99,23 @@ pub async fn probe_with_headers(
     url: Url,
     headers: &[(String, String)],
 ) -> Result<ProbeResult, HttpDownloadError> {
-    Ok(probe_answer(client, url, headers, HEAD_DEADLINE).await?.0)
+    Ok(probe_answer(client, url, headers, ProbeDeadlines::PROBE)
+        .await?
+        .0)
 }
-
-/// How long a `HEAD` may go unanswered before the probe asks with its ranged GET instead:
-/// mega.nz never answers one, and a link check waited on it with no end (RD-1490-13).
-pub(crate) const HEAD_DEADLINE: Duration = Duration::from_secs(8);
 
 /// The probe, and the fallback GET's response when the server ignored its range: a `200`
 /// carries the whole entity, which a caller may read instead of asking again (RD-1490-02). A
-/// `HEAD` unanswered after `head_deadline` counts as refused.
+/// `HEAD` unanswered past its deadline counts as refused; a `GET` unanswered past its own is a
+/// transient failure (RD-1620-13).
 pub(crate) async fn probe_answer(
     client: &Client,
     url: Url,
     headers: &[(String, String)],
-    head_deadline: Duration,
+    deadlines: ProbeDeadlines,
 ) -> Result<(ProbeResult, Option<reqwest::Response>), HttpDownloadError> {
     let head = apply_headers(client.head(url.clone()), headers).send();
-    let head = tokio::time::timeout(head_deadline, head).await;
+    let head = tokio::time::timeout(deadlines.head, head).await;
     // `Response::content_length()` reflects the body size hint, which is always zero for
     // HEAD responses; the advertised entity length lives in the Content-Length header.
     if let Ok(Ok(response)) = head
@@ -124,10 +125,12 @@ pub(crate) async fn probe_answer(
         return Ok((from_response(&response, Some(total), false), None));
     }
 
-    let response = apply_headers(client.get(url), headers)
+    let get = apply_headers(client.get(url), headers)
         .header(header::RANGE, "bytes=0-0")
-        .send()
+        .send();
+    let response = tokio::time::timeout(deadlines.answer, get)
         .await
+        .map_err(|_| stalled("the server sent no answer"))?
         .map_err(network_failure)?;
     if !response.status().is_success() {
         return Err(status_failure(response.status(), response.headers()));
@@ -146,32 +149,9 @@ pub(crate) async fn probe_answer(
     Ok((result, (!ranged).then_some(response)))
 }
 
-/// Reads the beginning of a non-file response so the hoster's own wording ("you have to
-/// wait 30 minutes") reaches the user instead of a bare content type.
-pub async fn peek_body_text(
-    client: &Client,
-    url: Url,
-    headers: &[(String, String)],
-    limit: usize,
-) -> Option<String> {
-    let response = apply_headers(client.get(url), headers).send().await.ok()?;
-    let mut collected = Vec::new();
-    let mut stream = response.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        collected.extend_from_slice(&chunk.ok()?);
-        if collected.len() >= limit {
-            collected.truncate(limit);
-            break;
-        }
-    }
-    let text = String::from_utf8_lossy(&collected);
-    let condensed = strip_markup(&text);
-    (!condensed.is_empty()).then_some(condensed)
-}
-
 /// Reads the beginning of a response **verbatim**, with its line structure intact.
 ///
-/// [`peek_body_text`] exists to turn a hoster's HTML error page into one readable line, and
+/// [`crate::peek_body_text`] exists to turn a hoster's HTML error page into one readable line, and
 /// it strips tags and collapses whitespace to do that. A manifest is the opposite kind of
 /// document: every newline is load-bearing and an MPD is nothing but tags. This returns the
 /// bytes as they arrived, along with the content type and the URL the response actually came
@@ -366,7 +346,7 @@ pub struct ConditionalBody {
 }
 
 /// Collapses an HTML error page into a single line of readable text.
-fn strip_markup(text: &str) -> String {
+pub(crate) fn strip_markup(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
     let mut depth = 0_usize;
     for character in text.chars() {

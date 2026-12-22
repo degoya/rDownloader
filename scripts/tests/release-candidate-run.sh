@@ -137,12 +137,15 @@ git -C "$REPO" add -A
 git -C "$REPO" commit -qm release
 git init -q --bare -b main "$SCRATCH/public.git"
 git clone -q "$SCRATCH/public.git" "$SCRATCH/public" 2> /dev/null
+git -C "$SCRATCH/public" config --local user.name owner
+git -C "$SCRATCH/public" config --local user.email owner@example.invalid
 git -C "$SCRATCH/public" -c user.name=T -c user.email=t@example.invalid commit -q --allow-empty -m first
 git -C "$SCRATCH/public" push -q origin main
 printf '#!/bin/sh\nexit 0\n' > "$SCRATCH/gitleaks"
 chmod +x "$SCRATCH/gitleaks"
 export_public() {
-    run_status env RD_PUBLIC_DIR="$SCRATCH/public" RD_PUBLIC_REMOTE="$SCRATCH/public.git" \
+    run_status env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL \
+        RD_PUBLIC_DIR="$SCRATCH/public" RD_PUBLIC_REMOTE="$SCRATCH/public.git" \
         GITLEAKS="$SCRATCH/gitleaks" "$REPO/scripts/export-public.sh" 9.9.9 "$@"
 }
 export_public --branch ci/9.9.9 --candidate --skip-push-ci
@@ -156,6 +159,8 @@ git -C "$REPO" tag v9.9.9
 export_public --push
 expect_status "the release is exported" 0
 expect "the tagged commit is the candidate's" "$candidate" "$(git -C "$SCRATCH/public.git" rev-parse --verify --quiet 'refs/tags/v9.9.9^{commit}' || true)"
+expect "commit and tag carry the clone's identity" "owner owner owner <owner@example.invalid>" \
+    "$(git -C "$SCRATCH/public.git" log -1 --format='%an %cn' "$candidate") $(git -C "$SCRATCH/public.git" for-each-ref --format='%(taggername) %(taggeremail)' refs/tags/v9.9.9)"
 expect "and main's" "$candidate" "$(git -C "$SCRATCH/public.git" rev-parse refs/heads/main)"
 expect_true "the release chain exports its candidate with --candidate" \
     "grep -q -- '--branch \"\$branch\" --candidate' '$ROOT/scripts/lib/release-steps-publish.sh'"

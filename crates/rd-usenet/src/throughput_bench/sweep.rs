@@ -277,6 +277,7 @@ async fn run_file(
         &destination,
         &run_limits(),
         &open,
+        None,
     )
     .await
 }

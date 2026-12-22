@@ -6,10 +6,13 @@ use anyhow::{Context, Result, bail};
 use futures_util::{FutureExt, StreamExt};
 use rd_core::{Failure, FailureKind, NzbFileStatus, NzbSegmentState};
 use rd_db::Database;
-use rd_files::{collision_free_path, sanitize_file_name};
+use rd_files::sanitize_file_name;
 use tokio_util::sync::CancellationToken;
 
-use crate::{NntpPool, checkpoints::PendingCheckpoints, parallel::OpenArticles, pool::FetchError};
+use crate::{
+    NntpPool, checkpoints::PendingCheckpoints, parallel::OpenArticles, placing::Placing,
+    pool::FetchError,
+};
 
 #[path = "worker_assembly.rs"]
 mod assembly;
@@ -27,6 +30,24 @@ pub(crate) async fn recovered_file_path(
     {
         return Ok(None);
     }
+    let Some(canonical) = stored_output(file, destination)? else {
+        return Ok(None);
+    };
+    crate::assembly_resume::validates_completed_file(file, &canonical)
+        .await
+        .map(|valid| valid.then_some(canonical))
+}
+
+/// Where `file` is assembled below its set's staging directory.
+pub(crate) fn part_path(staging: &std::path::Path, file: &NzbFileStatus) -> PathBuf {
+    staging.join(format!("{}.part", file.id))
+}
+
+/// The file at the recorded output path, if there is one inside `destination`.
+pub(crate) fn stored_output(
+    file: &NzbFileStatus,
+    destination: &std::path::Path,
+) -> Result<Option<PathBuf>> {
     let Some(stored) = file.output_path.as_deref() else {
         return Ok(None);
     };
@@ -35,12 +56,7 @@ pub(crate) async fn recovered_file_path(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    if !canonical.starts_with(destination) || !canonical.is_file() {
-        return Ok(None);
-    }
-    crate::assembly_resume::validates_completed_file(file, &canonical)
-        .await
-        .map(|valid| valid.then_some(canonical))
+    Ok((canonical.starts_with(destination) && canonical.is_file()).then_some(canonical))
 }
 
 /// The failure for a file whose every segment was gone from every server.
@@ -104,12 +120,14 @@ pub(crate) async fn download_file(
         destination,
         limits,
         &OpenArticles::untracked(),
+        None,
     )
     .await
 }
 
 /// `download_file`, telling `open` about every article that is answered, so the runner
-/// knows how much work its running files still hold (RD-130-22).
+/// knows how much work its running files still hold (RD-130-22). The file's place is decided
+/// by the queue `placing` names.
 #[expect(clippy::too_many_arguments)]
 pub(crate) async fn download_file_counted(
     database: &Database,
@@ -120,8 +138,9 @@ pub(crate) async fn download_file_counted(
     destination: &std::path::Path,
     limits: &rd_scheduler::RunLimits,
     open: &OpenArticles,
+    placing: Option<&Placing<'_>>,
 ) -> Result<FileOutcome> {
-    let part_path = staging.join(format!("{}.part", nzb_file.id));
+    let part_path = part_path(staging, nzb_file);
     if nzb_file.segments.is_empty() {
         bail!("NZB file contains no segments");
     }
@@ -187,16 +206,27 @@ pub(crate) async fn download_file_counted(
     // Every article is confirmed before the file's output path is, so a file whose path is
     // recorded never has a segment that is written but not `Completed`.
     pending.flush(database, nzb_file.id, open).await?;
-    finish(
-        assembly,
+    let gaps = crate::bounds::Gaps {
         database,
-        shutdown,
-        nzb_file,
         staging,
-        destination,
+        shutdown,
+    };
+    let Some((final_name, missing)) = finish(assembly, &gaps, nzb_file).await? else {
+        return Ok(FileOutcome::Cancelled);
+    };
+    let placed = crate::placing::put_in_place(
+        database,
+        placing,
+        nzb_file,
         &part_path,
+        destination,
+        &final_name,
     )
-    .await
+    .await?;
+    Ok(match placed {
+        Some(path) => FileOutcome::Completed { path, missing },
+        None => FileOutcome::Settled,
+    })
 }
 
 /// One article asked of the pool, unless the shutdown comes first; the lines it is on count
@@ -329,17 +359,14 @@ async fn cancelled(
     Ok(ControlFlow::Break(FileOutcome::Cancelled))
 }
 
-/// Completes the assembled file: checks its size, fills the holes of missing articles,
-/// settles its name and moves it from staging to its place in `destination`.
+/// Completes the assembled file in staging: checks its size, fills the holes of missing
+/// articles and settles its name. Answers that name and the number of missing articles; `None`
+/// when it was stopped.
 async fn finish(
     assembly: Assembly,
-    database: &Database,
-    shutdown: &CancellationToken,
+    gaps: &crate::bounds::Gaps<'_>,
     nzb_file: &NzbFileStatus,
-    staging: &std::path::Path,
-    destination: &std::path::Path,
-    part_path: &std::path::Path,
-) -> Result<FileOutcome> {
+) -> Result<Option<(String, usize)>> {
     let Assembly {
         mut output,
         name,
@@ -365,13 +392,8 @@ async fn finish(
         let bytes: u64 = holes.iter().map(|(begin, end)| end - begin + 1).sum();
         bail!("assembled yEnc size mismatch: {bytes} bytes of {expected} were never written");
     }
-    let gaps = crate::bounds::Gaps {
-        database,
-        staging,
-        shutdown,
-    };
     if !gaps.fill(&mut output, expected, &holes).await? {
-        return Ok(FileOutcome::Cancelled);
+        return Ok(None);
     }
     output.sync_all().await?;
     drop(output);
@@ -387,25 +409,7 @@ async fn finish(
     let final_name = sanitize_file_name(chosen);
     // One line for the file, after the name is settled -- not one per article.
     deviations.report(&final_name);
-    let final_path = collision_free_path(destination, &final_name);
-    // Persist the intended path first: after a crash the worker can either resume the
-    // still-present `.part` file or recognize the already-renamed final file.
-    database
-        .checkpoint_nzb_file_output(
-            nzb_file.id,
-            final_path
-                .to_str()
-                .context("NZB output path is not UTF-8")?
-                .to_owned(),
-        )
-        .await?;
-    tokio::fs::rename(part_path, &final_path)
-        .await
-        .with_context(|| format!("commit decoded file {}", final_path.display()))?;
-    Ok(FileOutcome::Completed {
-        path: final_path,
-        missing,
-    })
+    Ok(Some((final_name, missing)))
 }
 
 enum FetchedSegment {
@@ -416,7 +420,12 @@ enum FetchedSegment {
 }
 
 pub(crate) enum FileOutcome {
-    Completed { path: PathBuf, missing: usize },
+    Completed {
+        path: PathBuf,
+        missing: usize,
+    },
+    /// The collision rule ended the attempt and the queue's row says how (RD-1620-24).
+    Settled,
     Cancelled,
 }
 

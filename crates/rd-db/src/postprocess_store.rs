@@ -452,12 +452,17 @@ impl TryFrom<StepRow> for PostprocessStep {
     }
 }
 
-/// Removes every checkpoint of one owner (package or import).
+/// Removes every checkpoint of one owner (package or import), and with them the count of a
+/// package's runs that did not end (RD-1620-06): it starts over.
 pub(crate) async fn delete_for_owner(
     connection: &mut SqliteConnection,
     owner_id: &str,
 ) -> Result<()> {
     sqlx::query("DELETE FROM postprocess_steps WHERE owner_id = ?")
+        .bind(owner_id)
+        .execute(&mut *connection)
+        .await?;
+    sqlx::query("UPDATE packages SET postprocess_attempts = 0 WHERE id = ?")
         .bind(owner_id)
         .execute(connection)
         .await?;

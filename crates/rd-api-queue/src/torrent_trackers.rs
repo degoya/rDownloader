@@ -6,7 +6,9 @@
 
 use axum::extract::State;
 use rd_api_core::extract::{Json, Path, Query};
-use rd_core::{DownloadId, TorrentTracker, TrackerOrigin, TrackerScrape, redact_tracker_url};
+use rd_core::{
+    DownloadId, TorrentTracker, TrackerBlock, TrackerOrigin, TrackerScrape, redact_tracker_url,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -29,10 +31,13 @@ pub struct TrackerView {
     /// Whether the scrape counters are older than the freshness window. Stale counters are
     /// still returned, but never presented as current.
     pub scrape_stale: bool,
+    /// Why the tracker is not asked, or null when it is. `local_network`: it is on the person's
+    /// own network or on this machine, and `torrent_local_trackers_allowed` is off.
+    pub blocked: Option<TrackerBlock>,
 }
 
 impl TrackerView {
-    fn new(tracker: &TorrentTracker, now: rd_core::Timestamp) -> Self {
+    fn new(tracker: &TorrentTracker, now: rd_core::Timestamp, local_allowed: bool) -> Self {
         Self {
             id: tracker.id.clone(),
             url: redact_tracker_url(&tracker.url),
@@ -44,6 +49,8 @@ impl TrackerView {
             scrape_stale: tracker
                 .scrape
                 .is_some_and(|scrape| rd_torrent::is_stale(scrape.scraped_at, now)),
+            // The note is renewed when the torrent is taken up; the switch counts at once.
+            blocked: tracker.blocked.filter(|_| !local_allowed),
         }
     }
 }
@@ -95,7 +102,7 @@ pub async fn list_trackers(
     Path(id): Path<DownloadId>,
 ) -> Result<Json<TrackerListResponse>, ApiError> {
     let stored = crate::torrent_control::require_download_state(&state, id).await?;
-    Ok(Json(view(&state, stored.metadata.as_ref())))
+    Ok(Json(view(&state, stored.metadata.as_ref()).await))
 }
 
 /// Replaces the tracker list of one torrent.
@@ -134,11 +141,12 @@ pub async fn put_trackers(
     }
     // Built inside the database writer against the list as stored at that moment, so a
     // concurrent scrape or seeding write is neither lost nor resurrected.
-    let (stored, ()) = state
+    state
         .database
         .update_download_torrent_state(id, move |stored| replace_trackers(stored, request))
         .await??;
-    Ok(Json(view(&state, stored.metadata.as_ref())))
+    let stored = state.queue.torrent.judge_trackers(id).await?;
+    Ok(Json(view(&state, stored.metadata.as_ref()).await))
 }
 
 /// Replaces the stored tracker list with the requested one, keeping the full URL of every
@@ -257,11 +265,20 @@ pub async fn scrape_trackers(
         .scrape_trackers(id)
         .await
         .map_err(|error| ApiError::bad_request("torrent.scrape_failed", format!("{error:#}")))?;
-    Ok(Json(view(&state, stored.metadata.as_ref())))
+    Ok(Json(view(&state, stored.metadata.as_ref()).await))
 }
 
 /// Builds the redacted list response.
-fn view(state: &AppState, metadata: Option<&rd_core::TorrentMetadataInfo>) -> TrackerListResponse {
+async fn view(
+    state: &AppState,
+    metadata: Option<&rd_core::TorrentMetadataInfo>,
+) -> TrackerListResponse {
+    let local_allowed = state
+        .queue
+        .torrent_settings
+        .read()
+        .await
+        .torrent_local_trackers_allowed;
     let now = rd_core::Timestamp::now();
     TrackerListResponse {
         trackers: metadata
@@ -269,7 +286,7 @@ fn view(state: &AppState, metadata: Option<&rd_core::TorrentMetadataInfo>) -> Tr
                 metadata
                     .trackers
                     .iter()
-                    .map(|tracker| TrackerView::new(tracker, now))
+                    .map(|tracker| TrackerView::new(tracker, now, local_allowed))
                     .collect()
             })
             .unwrap_or_default(),

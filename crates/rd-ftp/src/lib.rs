@@ -10,7 +10,29 @@
 #![warn(unreachable_pub)]
 
 mod client;
+mod deadline;
+#[cfg(test)]
+mod deadline_tests;
 mod error;
+// The fixture server and the harness of the transfer cases, for the tests that shorten the
+// timeout; the harness names the crate `rd_ftp`, as an integration binary sees it.
+#[cfg(test)]
+extern crate self as rd_ftp;
+#[cfg(test)]
+#[path = "../tests/fixture_server.rs"]
+#[allow(
+    dead_code,
+    unreachable_pub,
+    reason = "written for the integration binary, which uses all of it"
+)]
+mod fixture_server;
+#[cfg(test)]
+#[path = "../tests/transfer/harness.rs"]
+#[allow(
+    dead_code,
+    reason = "written for the integration binary, which uses all of it"
+)]
+mod harness;
 mod listing;
 mod mirror;
 mod probe;
@@ -44,6 +66,9 @@ pub struct FtpService {
     secrets: SecretStore,
     settings: rd_transfer_file::LiveRemoteSettings,
     network: SharedNetworkDefaults,
+    /// Stands in for the configured timeout where a test waits for it.
+    #[cfg(test)]
+    step: Option<Duration>,
 }
 
 impl FtpService {
@@ -59,7 +84,16 @@ impl FtpService {
             secrets,
             settings: rd_transfer_file::LiveRemoteSettings::new(settings),
             network,
+            #[cfg(test)]
+            step: None,
         }
+    }
+
+    /// The same service with a timeout shorter than any the settings allow.
+    #[cfg(test)]
+    pub(crate) fn with_step(mut self, step: Duration) -> Self {
+        self.step = Some(step);
+        self
     }
 
     pub(crate) const fn database(&self) -> &Database {
@@ -72,6 +106,10 @@ impl FtpService {
     }
 
     pub(crate) fn timeout(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(step) = self.step {
+            return step;
+        }
         self.settings.timeout()
     }
 
@@ -127,15 +165,15 @@ impl FtpService {
             Err(error) => return Ok((Probed::Failed(error::classify(&error)), None)),
         };
         let probed = probe::probe(&mut connection, target).await;
-        let _ = connection.quit().await;
+        connection.quit().await;
         Ok((probed?, Some(credential.id)))
     }
 
     /// Checks that a stored login can reach its server and log in, for the settings UI.
     pub async fn test_credential(&self, credential: &RemoteCredential) -> Result<Option<Failure>> {
         match self.connect(credential, None).await? {
-            Ok(mut connection) => {
-                let _ = connection.quit().await;
+            Ok(connection) => {
+                connection.quit().await;
                 Ok(None)
             }
             Err(error) => Ok(Some(error::classify(&error))),

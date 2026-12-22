@@ -9,6 +9,8 @@
 //!   store within the retention a person configured, deleting in bounded steps so a queue
 //!   mutation never waits behind a sweep.
 //! * [`bundle`] — the inventory a person approves and the deterministic archive built from it.
+//! * [`config_scrub`] — what `configuration.json` keeps of the settings: no value of a field named
+//!   like a credential, an address down to its host, an upload target down to its name.
 //! * [`activity`] — its `notifications.json` and `queue.json`: rules, deliveries and package
 //!   states by id, state and count, never by name (RD-1291-04).
 //! * [`log_scrub`] — what `recent-errors.json` keeps of a record: allowlisted fields, texts
@@ -33,6 +35,7 @@ pub mod activity;
 pub mod bundle;
 pub mod capture;
 pub mod checks;
+pub mod config_scrub;
 pub mod log_filter;
 pub mod log_scrub;
 pub mod notes;

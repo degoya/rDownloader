@@ -13,27 +13,36 @@ use std::{
 
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 
 use super::{
     CODE_MODE_ERROR, CODE_MODE_READ_ONLY, LIMITS, NEVER_FROM_CODE,
-    engine::{self, Dispatch, Failure, LimitKind, Limits, Outcome},
+    engine::{self, Dispatch, Failure, LimitKind, Limits, Outcome, Place},
     inner::answer_of,
     reachable_from_code, typescript,
 };
 use crate::{RdMcpServer, TOOL_ALSO_REACHES, TOOL_POLICY};
 
-/// Small limits, so a test of each ends quickly.
-const SMALL: Limits = Limits {
-    wall: Duration::from_secs(1),
+/// Small limits, so a test of each ends quickly - all but the time: a program that is to end by
+/// itself or at another limit has a minute, so a machine under load does not end it first
+/// (RD-1620-02). The tests of the time limit take [`BRIEF`].
+pub(super) const SMALL: Limits = Limits {
+    wall: Duration::from_secs(60),
     memory_bytes: 16 * 1024 * 1024,
     calls: 5,
     concurrent_calls: 3,
     result_bytes: 1024,
 };
 
+/// [`SMALL`] with a second of time.
+pub(super) const BRIEF: Limits = Limits {
+    wall: Duration::from_secs(1),
+    ..SMALL
+};
+
 /// A stand-in for the tools: `count` answers `{ "total": 3 }`, `refuse` fails with a code,
-/// `slow` takes five seconds, anything else answers its own arguments.
-fn tools() -> Dispatch {
+/// `slow` never answers, anything else answers its own arguments.
+pub(super) fn tools() -> Dispatch {
     Arc::new(|name, arguments| {
         Box::pin(async move {
             match name.as_str() {
@@ -43,10 +52,7 @@ fn tools() -> Dispatch {
                     message: "refused".to_owned(),
                     params: Some(json!({ "scope": "api:admin" })),
                 }),
-                "slow" => {
-                    tokio::time::sleep(Duration::from_secs(5)).await;
-                    Ok(Value::Null)
-                }
+                "slow" => std::future::pending().await,
                 _ => Ok(Value::Object(arguments)),
             }
         })
@@ -54,7 +60,13 @@ fn tools() -> Dispatch {
 }
 
 async fn run(source: &str, limits: Limits) -> (Outcome, u32) {
-    engine::run(source.to_owned(), limits, tools()).await
+    engine::run(source.to_owned(), limits, tools(), a_place()).await
+}
+
+/// A place of its own, for a run whose place is not what is tested.
+fn a_place() -> Place {
+    let places = Arc::new(Semaphore::new(1));
+    Arc::new(places.try_acquire_owned().expect("a free place"))
 }
 
 #[tokio::test]
@@ -70,23 +82,54 @@ async fn a_program_joins_two_answers_and_returns_only_the_sum() {
     assert_eq!(calls, 2);
 }
 
+/// The one inner call before the loop tells who ended the run: the engine's own answer counts it,
+/// the fallback for an engine that no longer answers knows of none. No upper bound on the clock
+/// is needed for that, and a machine under load cannot break it.
 #[tokio::test]
 async fn an_endless_loop_ends_at_the_time_limit() {
+    // Enough time to answer the call before the loop, on a machine under load as well.
+    let limits = Limits {
+        wall: Duration::from_secs(5),
+        ..SMALL
+    };
     let started = Instant::now();
-    let (outcome, _) = run("while (true) {}", SMALL).await;
-    assert_eq!(outcome, Outcome::Limit(LimitKind::Time));
-    assert!(started.elapsed() < SMALL.wall + Duration::from_millis(900));
-    // Catching does not help: the interrupt cannot be caught.
-    let (outcome, _) = run("for (;;) { try { while (true) {} } catch (e) {} }", SMALL).await;
-    assert_eq!(outcome, Outcome::Limit(LimitKind::Time));
+    // Catching does not help either: the interrupt cannot be caught.
+    let ((outcome, calls), caught) = tokio::join!(
+        run("await rd.call('count', {}); while (true) {}", limits),
+        run(
+            "await rd.call('count', {}); for (;;) { try { while (true) {} } catch (e) {} }",
+            limits,
+        ),
+    );
+    assert_eq!((outcome, calls), (Outcome::Limit(LimitKind::Time), 1));
+    assert!(started.elapsed() >= limits.wall);
+    let (outcome, calls) = caught;
+    assert_eq!((outcome, calls), (Outcome::Limit(LimitKind::Time), 1));
 }
 
 #[tokio::test]
 async fn waiting_on_a_slow_call_ends_at_the_time_limit() {
-    let started = Instant::now();
-    let (outcome, _) = run("await rd.call('slow', {}); return 1;", SMALL).await;
-    assert_eq!(outcome, Outcome::Limit(LimitKind::Time));
-    assert!(started.elapsed() < Duration::from_secs(3));
+    let (outcome, calls) = run("await rd.call('slow', {}); return 1;", BRIEF).await;
+    assert_eq!((outcome, calls), (Outcome::Limit(LimitKind::Time), 1));
+}
+
+/// The time an engine needs to come up is not the program's (RD-1620-02). Here it takes longer
+/// than the program's limit and the grace after it together.
+#[tokio::test]
+async fn an_engine_slow_to_start_takes_nothing_from_the_program_s_time() {
+    let limits = Limits {
+        wall: Duration::from_secs(2),
+        ..SMALL
+    };
+    let (outcome, calls) = engine::run_after(
+        || std::thread::sleep(Duration::from_millis(4_200)),
+        "return (await rd.call('count', {})).total;".to_owned(),
+        limits,
+        tools(),
+        a_place(),
+    )
+    .await;
+    assert_eq!((outcome, calls), (Outcome::Value(json!(3)), 1));
 }
 
 #[tokio::test]
@@ -133,6 +176,7 @@ async fn no_more_calls_are_in_flight_than_the_limit_allows() {
             .to_owned(),
         limits,
         dispatch,
+        a_place(),
     )
     .await;
     assert_eq!(outcome, Outcome::Value(json!(12)));

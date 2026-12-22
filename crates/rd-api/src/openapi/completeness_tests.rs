@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::{access, events, refusals};
 
 fn document() -> Value {
-    serde_json::to_value(super::document()).expect("serialise the document")
+    serde_json::to_value(super::document().expect("document")).expect("serialise the document")
 }
 
 /// Every operation: path, method and the operation itself.

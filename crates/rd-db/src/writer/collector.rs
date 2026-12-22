@@ -127,7 +127,7 @@ impl Writer {
             CollectorIntakeCommand::RegroupBatches { batch_ids, reply } => {
                 let result =
                     crate::collector_packages::regroup(&mut self.connection, &batch_ids).await;
-                publish_unit_event(reply, result, &self.events);
+                publish_config(reply, result, &self.events);
             }
             CollectorIntakeCommand::DeleteCandidate { id, reply } => {
                 let result =

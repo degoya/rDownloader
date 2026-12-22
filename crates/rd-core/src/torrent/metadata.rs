@@ -51,6 +51,14 @@ pub struct TrackerScrape {
     pub scraped_at: Timestamp,
 }
 
+/// Why a tracker is not asked.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TrackerBlock {
+    /// It is on the person's own network or on this machine, and the settings do not allow that.
+    LocalNetwork,
+}
+
 /// One tracker of a torrent. The URL is only ever exposed redacted; edits address the
 /// entry through [`TorrentTracker::id`].
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -65,6 +73,9 @@ pub struct TorrentTracker {
     pub last_announce_at: Option<Timestamp>,
     pub last_error: Option<String>,
     pub scrape: Option<TrackerScrape>,
+    /// Set while the tracker is left out of the engine's list (RD-1620-15).
+    #[serde(default)]
+    pub blocked: Option<TrackerBlock>,
 }
 
 impl TorrentTracker {
@@ -79,6 +90,7 @@ impl TorrentTracker {
             last_announce_at: None,
             last_error: None,
             scrape: None,
+            blocked: None,
         }
     }
 }
@@ -109,6 +121,7 @@ const TRACKER_SECRET_KEYS: &[&str] = &[
     "authkey",
     "torrent_pass",
     "pid",
+    "pin",
     "uk",
     "key",
     "secret",
@@ -236,6 +249,15 @@ mod tests {
         assert!(!redacted.contains("abc123"));
         assert!(redacted.contains("passkey="));
         assert!(redacted.contains("info_hash=x"));
+    }
+
+    #[test]
+    fn a_list_subscription_shows_its_name_and_not_its_pin() {
+        let redacted = redact_tracker_url(
+            "https://list.example/?list=abc&username=ann&pin=INVENTED1&archiveformat=gz",
+        );
+        assert!(!redacted.contains("INVENTED1"), "{redacted}");
+        assert!(redacted.contains("list=abc"), "{redacted}");
     }
 
     #[test]

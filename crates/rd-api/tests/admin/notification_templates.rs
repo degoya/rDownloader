@@ -348,11 +348,11 @@ async fn a_finished_package_names_the_traffic_budget_left() {
     );
 }
 
-/// RD-1291-02: a profile active from the very first sample counts its traffic, and the budget
-/// running out reaches the rule in the rule's own words. Before the fix every sample started
-/// again at the current total, and `budget_exhausted` never went out.
+/// RD-1291-02: a profile counts its traffic from the moment it is switched on, and the budget
+/// running out reaches the rule in the rule's own words. Once every sample started again at the
+/// current total, and `budget_exhausted` never went out.
 #[tokio::test]
-async fn a_budget_counted_from_the_first_sample_runs_out_and_reaches_the_rule() {
+async fn a_budget_counted_from_its_profile_s_start_runs_out_and_reaches_the_rule() {
     let directory = tempfile::tempdir().expect("tempdir");
     let harness = common::parked_harness(directory.path()).await;
     // The supervisor stops, so its fifteen-second bandwidth tick takes no sample of its own:
@@ -406,8 +406,8 @@ async fn a_budget_counted_from_the_first_sample_runs_out_and_reaches_the_rule() 
         .parse()
         .expect("download id");
 
-    // The first sample, with the profile already active: it sets the odometer and charges
-    // nothing from before it; the second counts the 2 KiB since.
+    // Both transfers come after the profile was switched on, so both count, the one before the
+    // first sample as well (RD-1580-01): 512 bytes and 2 KiB.
     for committed in [512, 512 + 2048] {
         harness
             .database
@@ -432,7 +432,7 @@ async fn a_budget_counted_from_the_first_sample_runs_out_and_reaches_the_rule() 
     let payload: serde_json::Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(payload["event"], "budget_exhausted", "{payload}");
     assert_eq!(payload["title"], "Budget used up (daily)", "{payload}");
-    assert_eq!(payload["body"], "2.0 KiB of 1.0 KiB", "{payload}");
+    assert_eq!(payload["body"], "2.5 KiB of 1.0 KiB", "{payload}");
     let deliveries = harness
         .database
         .list_notification_deliveries(100)

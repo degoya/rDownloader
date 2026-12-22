@@ -329,7 +329,20 @@ expect "at the look that saw it, while its run still goes on" "2" \
 expect "a job that did not change is not printed again" "1" \
     "$(grep -c 'rust (ubuntu-24.04): started' <<< "$output")"
 expect_true "and nothing is recorded" '[[ ! -s "$RECORD" ]]'
+expect_true "nothing claims the deleted branch is kept" '[[ "$output" != *"is kept"* ]]'
+expect_true "and a failed job is not one to run again" '[[ "$output" != *"gh run rerun"* ]]'
 rm -f "$FAKE/jobs-7"
+
+# --- a job GitHub cancelled without a runner is no failed one (RD-1580-04) -----------------------
+echo "8 in_progress - https://example.invalid/runs/8 CI" > "$FAKE/runs"
+echo "completed no-runner https://example.invalid/jobs/81 rust (macos-15)" > "$FAKE/jobs-8"
+public_ci integration/1.4-w4 --platforms macos
+expect_status "a job without a runner holds the gate" 1
+expect_output "it is named as such" "rust (macos-15): cancelled by GitHub, no runner took it"
+expect_output "with the way on" "gh run rerun 8 --repo owner/repo --failed"
+expect_true "and not as a failure to read" '[[ "$output" != *"!! rust (macos-15)"* ]]'
+expect_true "nothing is run again by itself" '! grep -q "^run rerun" "$FAKE/gh.calls"'
+rm -f "$FAKE/jobs-8"
 
 # --- a run seen, then an empty list and failed looks, then finished (RD-1120-06, audit A3) --------
 # 1.11 wave 2: the list came back empty after the run had been seen, and past the start deadline

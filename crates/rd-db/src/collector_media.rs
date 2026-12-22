@@ -1,16 +1,20 @@
-//! Media-specific LinkGrabber operations: playlist fan-out and variant selection.
+//! Media-specific LinkGrabber operations: playlist fan-out and variant selection; and the name a
+//! queued media download writes to.
 
 use anyhow::{Context, Result, bail};
 use rd_core::{
-    CandidateId, CollectorPackageId, EventEnvelope, EventKind, LinkCandidate, MediaCandidate,
-    MediaCandidateState, MediaInfo, MediaSelectionUpdate, Timestamp,
+    CandidateId, CollectorPackageId, DownloadId, EventEnvelope, EventKind, LinkCandidate,
+    MediaCandidate, MediaCandidateState, MediaInfo, MediaSelectionUpdate, Timestamp,
 };
 use sqlx::{Connection, SqliteConnection};
 
 use crate::{
+    Database,
     collector_store::{CandidateRow, GET_CANDIDATE, insert_event},
+    commands::DownloadsCommand,
     enum_string,
     error::{StoreError, StoreErrorKind},
+    writer,
 };
 
 /// Appends one candidate per probed playlist entry to the package (skips URLs already known).
@@ -328,6 +332,114 @@ pub(crate) async fn set_media_selection(
         .try_into()?;
     let _ = enum_string(candidate.state)?;
     Ok((candidate, event))
+}
+
+/// What [`claim_output`] did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct OutputClaim {
+    /// The path is this download's; `false` when another unfinished one holds it.
+    pub(crate) held: bool,
+    /// The row was given another file name.
+    pub(crate) renamed: bool,
+}
+
+/// Records that media download `id` alone writes to `output`, its path below the package folder
+/// without an extension, and names the row `file_name` (RD-1620-12).
+///
+/// The claim is a key of its own in `media_json`, beside the selection: only the runner asks for
+/// it, and no reader of the selection sees it. It lasts until the row goes, so a reset download
+/// comes back to its name; from a finished one another download may take it, because what is on
+/// disk speaks for that one. The writer runs one command at a time, which makes two downloads
+/// asking at once take turns.
+pub(crate) async fn claim_output(
+    connection: &mut SqliteConnection,
+    id: DownloadId,
+    output: &str,
+    file_name: &str,
+) -> Result<OutputClaim> {
+    let id = id.to_string();
+    let mut tx = connection.begin().await?;
+    let (destination, previous): (String, String) = sqlx::query_as(
+        "SELECT packages.destination, downloads.file_name FROM downloads \
+         JOIN packages ON packages.id = downloads.package_id WHERE downloads.id = ?",
+    )
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .context(StoreError::not_found("download not found"))?;
+    let others: Vec<(String, String)> = sqlx::query_as(
+        "SELECT downloads.id, downloads.state FROM downloads \
+         JOIN packages ON packages.id = downloads.package_id \
+         WHERE packages.destination = ? AND downloads.id <> ? AND downloads.kind = 'media' \
+         AND CASE WHEN json_valid(downloads.media_json) \
+             THEN json_extract(downloads.media_json, '$.claimed_output') END = ? COLLATE NOCASE",
+    )
+    .bind(&destination)
+    .bind(&id)
+    .bind(output)
+    .fetch_all(&mut *tx)
+    .await?;
+    if others.iter().any(|(_, state)| state != "completed") {
+        return Ok(OutputClaim {
+            held: false,
+            renamed: false,
+        });
+    }
+    for (other, _) in &others {
+        sqlx::query(
+            "UPDATE downloads SET media_json = json_remove(media_json, '$.claimed_output') \
+             WHERE id = ?",
+        )
+        .bind(other)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE downloads SET media_json = json_set(media_json, '$.claimed_output', ?), \
+         file_name = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(output)
+    .bind(file_name)
+    .bind(Timestamp::now())
+    .bind(&id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(OutputClaim {
+        held: true,
+        renamed: previous != file_name,
+    })
+}
+
+impl Database {
+    /// Claims `output` for media download `id` and names the row `file_name`; `false`, with
+    /// nothing changed, while another unfinished download of the same folder holds it.
+    pub async fn claim_media_output(
+        &self,
+        id: DownloadId,
+        output: String,
+        file_name: String,
+    ) -> Result<bool> {
+        writer::request(&self.writer, |reply| DownloadsCommand::ClaimMediaOutput {
+            id,
+            output,
+            file_name,
+            reply,
+        })
+        .await
+    }
+
+    /// What [`Self::claim_media_output`] recorded for `id`; `None` before its first run.
+    pub async fn claimed_media_output(&self, id: DownloadId) -> Result<Option<String>> {
+        let claimed: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT CASE WHEN json_valid(media_json) \
+             THEN json_extract(media_json, '$.claimed_output') END FROM downloads WHERE id = ?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.readers)
+        .await?;
+        Ok(claimed.flatten())
+    }
 }
 
 /// `<sanitised title>.<ext of the selected variant>`.

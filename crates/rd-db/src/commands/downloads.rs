@@ -180,6 +180,13 @@ pub(crate) enum DownloadsCommand {
         file_name: String,
         reply: Reply<()>,
     },
+    /// The name a media download writes to, its alone in the folder (RD-1620-12).
+    ClaimMediaOutput {
+        id: DownloadId,
+        output: String,
+        file_name: String,
+        reply: Reply<bool>,
+    },
     /// The vault reference of this download's transform key (RD-120-11).
     ///
     /// `None` clears it, which is what a download whose transform went away needs; the vault

@@ -5,6 +5,281 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-22
+
+### Changed
+
+- **The release chain tells a job without a runner from a failed one (RD-1580-04).** A job GitHub
+  cancelled before its first step is named as such, with the command that runs only the missing
+  jobs again; the tag stays held. The messages no longer say a `ci/` branch is kept that is deleted.
+
+- **The managed yt-dlp is 2026.12.12 (RD-1620-05).** The embedded tool manifest, re-signed as
+  sequence 5, names yt-dlp 2026.12.12 for Linux x86_64 and aarch64 and Windows x86_64 and arm64
+  (was 2026.12.06, with which downloads from Bilibili could fail with 403 or 567, yt-dlp #18203);
+  hash and size come from the downloaded files and match the release's signed checksum list.
+  Bilibili's 412 fix (yt-dlp PR #16889) is still not released, so RD-1270-01 stays open.
+
+- **`design.md` holds the interface's rules only (RD-1620-23).** Its architecture half had stopped at
+  0.4.0; the handbook describes the product. Machine paths and signing key locations are no longer in
+  public scripts: `build-plugins.sh` and `sign-tools-manifest.sh` take the key from
+  `RDOWNLOADER_PLUGIN_KEY` and `RDOWNLOADER_TOOLS_KEY`, and the public export refuses such lines.
+
+- **Trackers on your own network are left out unless you allow them (RD-1620-15).** A torrent or
+  magnet names its trackers itself; those on this machine or in the local network (private,
+  link-local, CGNAT and unique-local addresses, and names that resolve there) are no longer asked,
+  over HTTP and UDP, whether they come from the torrent, a magnet or were added by hand. The
+  tracker list marks them with the reason. **If you run a tracker of your own, switch on
+  "Allow trackers on your own network" under Settings > BitTorrent**
+  (`torrent_local_trackers_allowed`, off by default, also for existing installations); torrents
+  take their trackers up again by themselves.
+
+- **FTP, SFTP, object storage, plugin and Usenet downloads follow the collision policy (RD-1620-24).** What
+  happens when a file of the same name is already in the folder (rename, skip, overwrite, compare or
+  ask; set globally, per category or per package) held for HTTP only. **What you will see
+  differently:** an FTP, SFTP, object storage or plugin download used to replace such a file without a word;
+  with the default, *Rename*, it now lands beside it as `name (1)`. Choose *Overwrite* if you relied
+  on the replacement; it is recorded in the audit log. A Usenet download was always filed as
+  `name (1)`; it now replaces, compares or asks where the policy says so. *Skip* leaves no file
+  out of a Usenet package, because the package could then not be unpacked: an identical file is
+  kept, a different one lands beside it. Files of one Usenet package never replace each other, and unpacking
+  waits while one of them waits for your answer. FTP, SFTP, object storage and plugin downloads are also
+  held against a stated checksum now, get a SHA-256 where that is switched on, and a file that was
+  finished when the service stopped is recognised instead of fetched again. Two downloads of one
+  name that finish at the same moment no longer replace each other, for HTTP as well.
+
+### Fixed
+
+- **A tracker's answer is limited in size and time (RD-1620-15).** At most 1 MiB is read,
+  within 60 seconds. Trackers on your own network stay left out in every case. The engine's
+  tracker client (librqbit-tracker-comms 9.1.0, Apache-2.0) is included as a changed copy for this,
+  listed as such in the licence texts.
+
+- **A stop ends a tool that talks without a pause at once (RD-1620-04).** When a stop and the
+  tool's next line were ready together, one was picked at random, so the tool could go on for a few
+  lines; the stop and the time limit now come first, and a line that is there counts before the
+  silence limit. Seen as a flaky
+  `a_stop_ends_the_child_the_tool_started_and_stderr_returns_at_once` on Windows.
+
+- **A package whose category changes twice around an interrupted move ends up in one folder
+  (RD-1580-20).** A move recorded only where the package came from. Stopped by a crash, a full disk
+  or a running transfer, and followed by another change of category, it left the files already moved in
+  a folder nothing named any more. A move now records its target before its first file
+  (`package_move_targets`, migration `0157`), and the next pass collects from there as well. New
+  crash point `scheduler.after_package_file_moved` with four cases.
+
+- **Code Mode counts a program's time from the program (RD-1620-02).** `run_code`'s 10 s began with
+  the engine's thread, and the wait around it before that: on a machine short of processor time or
+  memory a program was answered `mcp.code_mode_limit` (`time`) before its first statement. The
+  clock starts once the engine is up; coming up has a limit of its own (30 s). QuickJS is optimised
+  in test builds, and only the tests of the time limit run under a short one — nine of them
+  failed together on a loaded machine.
+
+- **The database's state after a rewrite is the new one (RD-1620-03).** The maintenance page could
+  go on saying that free pages are not handed back: SQLite answers `PRAGMA auto_vacuum` from what a
+  connection remembers, and a reader idle since before the rewrite remembered the old file. The
+  file's size, free pages and `auto_vacuum` are now read in one transaction on one connection. Seen
+  as a flaky `a_rewrite_makes_an_older_file_incremental` on the public CI.
+
+- **A traffic budget counts from the moment its profile is switched on (RD-1580-01).** A profile that
+  counted for the first time started at its first sample, up to fifteen seconds later, so three
+  packages loaded right after creating it left a used-up daily budget at 0 B. The byte counter is
+  sampled at every profile switch now; between two profiles, each is charged its own traffic.
+
+- **Moving a package and downloading its files no longer get in each other's way (RD-1620-08).**
+  After a change of category and a restart, the recorded move and the queue began at the same time.
+  The queue started a half-loaded file in the new folder, the move then replaced it with the older
+  `.part`, and the file ended complete with holes in it. A move now holds each file for the time that
+  file takes, so no attempt starts on it meanwhile, and never the whole package. An attempt that
+  comes first fetches its `.part` from the former folder and continues it, and a move never replaces
+  a newer `.part`. Removing or resetting a file that is just being moved waits up to 30 seconds and is
+  then refused. A move also no longer ends halfway when the request that asked for it is gone.
+
+- **A download no longer continues behind bytes that are gone (RD-1620-07).** A mirror that handed
+  over lost its `.part` but kept its recorded progress. Retried later, it filled a new file from
+  there on, and the file ended with zeros at its start and counted as complete. The same happened
+  after a `.part` was deleted by hand. The progress is now reset before the `.part` goes, and every
+  HTTP transfer, from one source or several, checks first that its `.part` is there and long enough
+  for the recorded progress; otherwise it starts from zero. A download skipped by the collision rule
+  resets its progress as well.
+
+- **A live recording goes on behind its earlier parts after a crash (RD-1620-09).** The next start
+  counted the parts from 1 again and streamlink, started with `--force`, wrote over what had been
+  recorded. The recorder now stores each part before it starts, takes the next number from the
+  stored history and from the folder, and runs streamlink without `--force`, which then never
+  replaces a file (exit code 1, no question without a terminal). The earlier parts stay in the
+  history and in the joined file, in order; a part that is missing, empty or only zero bytes is
+  left out so that it costs none of the others. A stream that ended meanwhile completes with what
+  was recorded. Two recordings of one name that start in the same second no longer share a part.
+
+- **Two videos of one title in one folder are both downloaded (RD-1620-12).** yt-dlp found the first
+  video's file, answered "already downloaded" with success, and the second download stood as
+  finished without having been fetched; at the same time both wrote one `.part`. A media download
+  now claims its name before yt-dlp starts, the title or the next free `title (n)`, and the row
+  keeps it over a pause, a retry, a restart and a reset; a reset that keeps the finished file puts
+  the new copy beside it. The name counts without its extension, so a video and its soundtrack in
+  one folder are now `title.mp4` and `title (1).mp3`: yt-dlp may fetch the soundtrack as
+  `title.mp4` and delete that file after the conversion.
+
+- **The tools still start after the system cleaned the temporary directory (RD-1620-16).** yt-dlp,
+  gallery-dl and streamlink start in an empty directory of their own there; once the system had
+  removed it, after ten days with systemd's defaults, none of them started until the service was
+  restarted. The directory is now looked at before every start and made again, private as before.
+
+- **The numbers of a PAR2 set are checked before it is read (RD-1620-06).** Packet lengths, slice
+  size, the number of blocks and files and the size of a repair are held against limits that leave
+  room for the largest usual sets (128 MiB per slice, 32768 blocks, 16384 blocks repaired at once).
+  A set outside them fails its step with a translated reason, and SFV or the RAR test answers
+  instead.
+
+- **Post-processing that never comes to an end is not started for ever (RD-1620-06).** A package
+  whose post-processing was cut off with the service three times in a row is marked failed by the
+  next start and says so on the step it was in. A stop, restart or update that was asked for does
+  not count, and starting the package by hand begins anew. Migration `0158`.
+
+- **Packages waiting for post-processing are no longer forgotten (RD-1620-11).** The queue of
+  waiting packages was in memory only, so a restart lost it; the start now looks for finished
+  packages that never got their turn. **The first start after the update therefore also unpacks
+  packages that were forgotten long ago.** Removing the last unfinished file of an otherwise
+  finished package, alone or with others, starts its post-processing too. A package that was
+  already processed is left alone. The `download.state` event of a removal names the packages
+  that lost a file and remain (`package_ids`).
+
+- **Archives of the same name in different subfolders are all unpacked (RD-1620-11).**
+  `CD1/data.zip` and `CD2/data.zip` counted as one set, so one of them could stay packed; the
+  folder is part of the set now.
+
+- **A paused torrent runs again when it is resumed (RD-1620-10).** The engine keeps a paused
+  torrent and does not start it when it is added again, so a resumed row said "downloading" at
+  0 B/s and held its slot; torrents that ran during an orderly restart, and seeds the engine had
+  kept paused, ended the same way. They are started now, except while the kill switch holds torrent
+  traffic; then its release starts them, and it no longer starts one that was paused meanwhile. A
+  resumed magnet no longer needs a peer to look its file list up again.
+
+- **A changed torrent port, proxy, interface or peer limit no longer stops running torrents
+  (RD-1620-10).** Such a change replaces the engine, and downloads waited for the old one for ever
+  while seeds were not supervised any more. Both go on in the new engine from their verified data,
+  without a failed attempt, also when the change fails and the previous engine is brought back.
+
+- **With sharing switched off, the built-in torrent engine uploads nothing (RD-1620-25).** The
+  setting "Share data with other peers", off by default, ended seeding but did not reach the
+  engine, which still served pieces while a torrent was downloading. It is applied now, and
+  switching it takes effect at once.
+
+- **A Code Mode run keeps its place until it has ended (RD-1620-14).** The place was given back when
+  the caller was answered, though the program could still be running. It is held by the run's thread
+  and its inner calls now; a program that finds no place for 30 s is answered the new
+  `mcp.code_mode_busy`.
+
+- **A server that stops answering no longer keeps a place occupied (RD-1620-13).** Every
+  step of a link check, of an HTTP download before its first byte and of an FTP transfer has a time
+  limit now, and a pause ends the wait at once. The probe gives its server two minutes, as a running
+  transfer does, and the page quoted in an error message half a minute. Over FTP the configured
+  remote timeout holds for every step, limits on lines and size are checked while a listing is
+  read, and a whole file counts even if the closing reply never comes. The check of a remote link
+  ends after ten minutes at the latest, WebDAV after two. A slow server that keeps answering is
+  waited for as before.
+
+- **A large file from a provider that encrypts on the client keeps its progress (RD-1620-17).** Above
+  4 MiB, behind a storage that serves ranges, such a file (MEGA) was planned in several chunks and
+  then fetched over one connection, because its integrity value is computed in order. The database
+  refused the progress past the first chunk, so the attempt failed and the file started at zero
+  every time. The chunk plan now follows the connection, a file planned before that starts over
+  once, and one that was paused continues behind its last finished part.
+
+- **An upload the storage service has forgotten no longer fails for a week (RD-1620-17).** When the
+  service had removed an unfinished multipart upload, or its answer to the completion was lost,
+  every retry failed on the recorded upload until a sweep dropped it. The finished object now counts
+  if it is there with the size of the local file and is not older than the upload; otherwise the
+  file is sent anew in the same run.
+
+- **A reconnect resumes only what it paused (RD-1620-16).** After an attempt every paused download was
+  started again, those you had paused yourself included; and transfers paused by an attempt that
+  ran into its time limit stayed paused.
+
+- **A waiting download takes the plugin version installed when it starts (RD-1620-16).** Being offered
+  a place was enough to tie a hoster link of an account to the plugin version of that moment, so a
+  queue behind a limit went on with the old version after an update. The version is recorded right
+  before the link is first resolved. A download that already has a version keeps it;
+  *Re-resolve* moves it to the new one.
+
+- **A regrouped package keeps its archive password, unpack level and script (RD-1620-16).** Regrouping a
+  LinkGrabber package dropped all three, and the archives failed to unpack later. Every new package takes
+  over those of the package its links came from.
+
+- **A settings import keeps the quota of a Usenet server (RD-1620-16).** The export did not carry it and
+  the import removed it, together with the server's traffic figures. The export now holds limit,
+  action and reset day, never what is used; a server the installation already has keeps its
+  figures. Exports of earlier versions still import and leave the quota as it is.
+
+- **An automation's *matches (regex)* works with capital letters (RD-1620-16).** The value was put
+  into lower case and the pattern was not, so a pattern such as `S\d+E\d+` never matched. It is
+  compared regardless of case now, as the other operators are; patterns that matched still do.
+
+- **A traffic budget counts on after a download was removed (RD-1620-16).** The counter was the sum over
+  the downloads in the list: after a removal nothing counted until new traffic had made up for the
+  bytes that were gone. What removed downloads, and those started over, had transferred is kept
+  now (`traffic_odometer`, migration `0159`); a running day or month keeps its figure.
+
+- **A category's collision rule is saved (RD-1620-16).** The rule chosen in the category form was never
+  sent, and saving anything else about a category removed the rule it had. A category that lost its
+  rule has to be given it once more.
+
+- **A subscription takes the entries beyond the limit of one check (RD-1620-16).** Of more than 500 new
+  entries the rest never arrived, because the next check took them for seen or got "unchanged" from
+  the server. The next checks fetch them, oldest first; the limit counts only entries not known yet.
+
+- **A notification goes out once (RD-1620-16).** The retry sweep could read a delivery as due while its
+  first attempt was just ending, and send it again.
+
+- **Waiting automation runs survive the trimming of the history (RD-1620-16).** Beyond 200 runs the
+  oldest were deleted, also those not executed yet; only finished ones are now.
+
+- **Addresses and upload targets are shown and stored without their login (RD-1620-18).** A login in
+  a pasted WebDAV link is dropped when the link is stored (WebDAV signs in through an authentication
+  profile), and transfer links from subscriptions and automations are stored without their password.
+  Logs and messages recognise `webdav(s)`, `dav(s)` and `ssh` addresses, addresses that do not parse,
+  and a `username`/`pin` pair as list subscriptions use it, also in the torrent engine's status. The
+  diagnostic bundle cuts every address in the settings to scheme and host and the upload target to
+  its name. rclone connection parameters no longer appear in the queue's current item, the step's
+  result and error, or the names and places of backup destinations.
+
+- **An SFTP connection waits when the stored host keys cannot be read (RD-1620-18).** The connection
+  now fails with
+  `sftp.host_key_lookup_failed` and is tried again; no key is accepted or asked about meanwhile.
+
+- **A Click'n'Load script's time limit holds whatever the script does (RD-1620-14).** A script that puts
+  its key together is now evaluated in a process
+  of its own, the service's or the agent's own program started for it, which ends at the limit; its
+  place is free when the process is gone. A key written out in `jk` is read without that, as before.
+  At most 30 scripts a minute are evaluated, and one that finds no place is answered
+  `cnl.rate_limited` (`cnl_rate_limited` by the agent) instead of `cnl.jk_refused`.
+
+- **The API document is built on a stack of its own (RD-1620-26).** `GET /api/v1/openapi.json` built it
+  on the stack of the worker that answered. The code generated for the settings grows with each of
+  them and had reached the limit in debug builds on Windows; released builds had room left.
+
+### Security
+
+- **The web build's Vite is outside the ranges of CVE-2026-140097 (RD-1580-21).** The remote code
+  execution concerns Vite's development server, which no release contains; `web/` is on vite 8.4.4 with
+  rolldown 1.5.1, and the development server listens on 127.0.0.1 only.
+
+- **The hybrid post-quantum key exchange is held by tests (RD-1580-22).** TLS connections already
+  preferred `X25519MLKEM768` and SFTP `mlkem768x25519-sha256`, through default features of rustls and
+  russh that nothing here named. The workspace names rustls's `prefer-post-quantum` now; tests hold
+  the order, a completed handshake with a server that knows only the hybrid group, for the service's
+  own connections, the HTTP client and SFTP, and that a server without it is still served. FTPS, NNTP,
+  plugin transfers, `https://` proxies and SFTP log the agreed key exchange at `debug`. `deny.toml`
+  refuses `ring`, `openssl`, `openssl-sys` and `native-tls`, so aws-lc-rs stays the one provider.
+
+- **Checks that were there are held by tests, and the release compares its packager (RD-1620-19).**
+  New tests cover member names in 7z archives and backups, the look at what `unrar` and 7-Zip
+  unpacked, a trusted plugin key id at the installation, the comparison after a move to another
+  disk, the size limit of update and tool downloads and the key fingerprint. CI now runs the 13
+  tests of the service on real plugin components and the plugin transfers' crash cases, which only
+  ran locally. `cargo deny` reports unmaintained and unsound crates in the whole dependency graph,
+  and the release's `publish` job runs the packager only with the SHA-256 its build put out.
+
 ## [1.61.0] - 2026-12-21
 
 ### Changed
@@ -291,7 +566,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Windows: protection against planted DLLs (RD-1590-11, after rMail's RM-030-006). The service and
+- Windows: protection against planted DLLs (RD-1590-11). The service and
   the capture agent call `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)` as the first
   statement of `main` (`rd_win32::search_system32_only`, wrapped by
   `rd_files::search_dlls_in_system32_only`; the service builds its runtime after it) and link with
@@ -379,8 +654,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A chosen priority is kept against the category's default (RD-1590-06).** Lifts the known
   limitation of RD-1590-04: a package now stores whether its priority was chosen
   (`packages.priority_chosen`, and `collector_packages.priority_chosen` for the LinkGrabber,
-  migration 0155; existing packages count as not chosen; owner, 2026-12-18, confirmed through the
-  Orchestrator after the merge). Only a named priority
+  migration 0155; existing packages count as not chosen; owner, 2026-12-18). Only a named priority
   is chosen — the REST create and enqueue bodies, a LinkGrabber package's priority, an NZB
   import's, SABnzbd's `priority` 0–2 and −1 (−100 and −2 choose none) — so `normal` chosen in a
   category whose default is `high` stays `normal`; without a choice the package inherits the
@@ -398,7 +672,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   with a fresh stack limit, Winch's `table.*` desynchronising the native stack pointer, GC on
   another thread missing Wasm stack roots). `cargo deny` failed on `development` with 51.0.1;
   the workspace's floor in `Cargo.toml` is now `51.0.2`. The plugins run in Wasmtime. Owner,
-  2026-12-18 (through the Orchestrator): no 1.58.1, the fix ships in 1.59.0 and its release notes
+  2026-12-18: no 1.58.1, the fix ships in 1.59.0 and its release notes
   name it as a security fix.
 
 ## [1.58.0] - 2026-12-15
@@ -497,8 +771,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `scripts/lib/lock.sh` exports `SCCACHE_CACHE_SIZE`; any `SCCACHE_*` variable makes sccache take
   its disk cache from the environment instead of `~/.config/sccache/config`, and without
   `SCCACHE_DIR` it fell back to `~/.cache/sccache` on the system disk. `SCCACHE_DIR` now defaults
-  to `/srv/samba/internal256/claude-build/sccache` where that directory exists; elsewhere nothing
-  changes.
+  to that shared directory where it exists; elsewhere nothing changes.
 
 - **The build scripts take one of the machine's three build slots, shared with the other
   projects (RD-1580-23).** A run still takes the lock of its target directory first; the lane
@@ -8119,7 +8392,7 @@ The same program as 1.5.0; 1.5.0's release workflow stopped before publishing an
   their exit, or gone without one), the build lock, tags `origin` lacks and open GitHub runs;
   without the network or `gh` those parts say so and are skipped. `--brief` is five lines in well
   under a second. The project skill `handoff` writes only decisions and next steps to
-  `/var/tmp/rdownloader-session/HANDOFF.md` and points to the script for the facts.
+  the handover note and points to the script for the facts.
 
 ### Changed
 

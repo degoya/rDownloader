@@ -41,7 +41,11 @@
     "failed": "Échec",
     "remove": "Supprimer le tracker {url}",
     "add": "Ajouter",
-    "add_placeholder": "https://tracker.example/announce"
+    "add_placeholder": "https://tracker.example/announce",
+    "blocked_badge": "Bloqué",
+    "blocked": {
+      "local_network": "Les trackers bloqués se trouvent sur cette machine ou dans votre réseau local et ne sont pas contactés. Vous pouvez les autoriser dans les paramètres, sous BitTorrent."
+    }
   },
   "stats": {
     "ratio": "Ratio",

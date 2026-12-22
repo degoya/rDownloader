@@ -360,8 +360,8 @@ chrono 0.4.46 (MIT OR Apache-2.0)
     source: https://crates.io/crates/chrono/0.4.46
     text:   [737f4711] LICENSE.txt
 
-cipher 0.5.2 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/cipher/0.5.2
+cipher 0.5.3 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/cipher/0.5.3
     text:   [0ffddef9] LICENSE-APACHE
     text:   [54383a78] LICENSE-MIT
 
@@ -1308,8 +1308,8 @@ librqbit-sha1-wrapper 9.1.0 (Apache-2.0)
 
 librqbit-tracker-comms 9.1.0 (Apache-2.0)
     source: https://crates.io/crates/librqbit-tracker-comms/9.1.0
-    The package carries no licence file; the standard text of what it declares applies.
-    text:   [0ffddef9] Apache-2.0
+    text:   [0ffddef9] LICENSE
+    text:   [ff8345cd] NOTICE
 
 librqbit-upnp 9.1.0 (Apache-2.0)
     source: https://crates.io/crates/librqbit-upnp/9.1.0
@@ -2105,8 +2105,8 @@ rusticata-macros 4.1.0 (MIT/Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [090e8f3b] LICENSE-MIT
 
-rustix 1.1.6 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
-    source: https://crates.io/crates/rustix/1.1.6
+rustix 1.1.7 (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+    source: https://crates.io/crates/rustix/1.1.7
     text:   [175bdea6] COPYRIGHT
     text:   [0ffddef9] LICENSE-APACHE
     text:   [f42a00ac] LICENSE-Apache-2.0_WITH_LLVM-exception
@@ -34442,6 +34442,15 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------------------------
+[ff8345cd] NOTICE of librqbit-tracker-comms
+--------------------------------------------------------------------------------------------------
+
+librqbit-tracker-comms 9.1.0 from https://github.com/ikatson/rqbit, changed by the rDownloader
+project: announces follow rules the program sets, and the size and the duration of an answer are
+limited. The changed sources are in crates/vendor/librqbit-tracker-comms of rDownloader's source code,
+PATCHES.md there lists the changes.
 
 --------------------------------------------------------------------------------------------------
 [ff90230e] LICENSE of knitwork

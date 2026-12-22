@@ -74,7 +74,7 @@
       "redaction": {
         "configuration_credentials": "los campos cuyo nombre indica una credencial se sustituyen por [redacted]",
         "configuration_pem": "el material PEM se sustituye por [present]",
-        "configuration_text": "los valores de texto pasan por la depuración de URL y cabeceras",
+        "configuration_text": "las direcciones se reducen a esquema y host, y un destino de subida a su nombre; los demás valores de texto pasan por la depuración de URL y cabeceras",
         "configuration_replaced": "sustituidos: {fields}",
         "paths": "las rutas pasan por la depuración de texto",
         "log_records": "los mensajes y los campos se depuraron al capturarlos; no se vuelve a leer nada del archivo de registro",

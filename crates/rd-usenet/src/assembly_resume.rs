@@ -132,6 +132,28 @@ pub(crate) async fn validates_completed_file(file: &NzbFileStatus, path: &Path) 
     Ok(written == declared_size.get())
 }
 
+/// Whether the file at `path` is `file` with holes: as long as announced, and every confirmed
+/// article where it was written.
+pub(crate) async fn holds_confirmed_articles(file: &NzbFileStatus, path: &Path) -> Result<bool> {
+    let Some(declared_size) = file.declared_size.map(rd_core::ByteCount::get) else {
+        return Ok(false);
+    };
+    let mut input = File::open(path).await?;
+    if input.metadata().await?.len() != declared_size {
+        return Ok(false);
+    }
+    for segment in &file.segments {
+        if segment.state == NzbSegmentState::Completed
+            && proven_range(&mut input, segment, declared_size, Some(declared_size))
+                .await?
+                .is_none()
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn checkpoint_range(segment: &NzbSegmentStatus) -> Option<(u64, u64, u32)> {
     Some((
         segment.part_begin?.get(),

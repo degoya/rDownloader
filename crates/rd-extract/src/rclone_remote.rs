@@ -255,7 +255,7 @@ impl RcloneRemote {
             Some(3 | 4) => Err(RcloneFailure::NotFound),
             status => Err(RcloneFailure::Failed {
                 status,
-                output: tail(&output.stderr),
+                output: rd_core::redact_remote_in(&tail(&output.stderr), &self.remote),
             }),
         }
     }

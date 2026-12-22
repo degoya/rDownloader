@@ -229,6 +229,20 @@ async fn bundle_usenet_servers(
             max_connections: server.max_connections,
             enabled: server.enabled,
             password_slot: slots.add(state, password_ref).await?,
+            // Always written, without a limit for a server that has none: only a bundle of an
+            // earlier version leaves the field out.
+            quota: Some(server.quota.map_or_else(
+                || BundleUsenetQuota {
+                    limit_bytes: None,
+                    action: rd_core::UsenetQuotaAction::default(),
+                    reset_on: None,
+                },
+                |quota| BundleUsenetQuota {
+                    limit_bytes: Some(quota.limit_bytes),
+                    action: quota.action,
+                    reset_on: quota.reset_on,
+                },
+            )),
         });
     }
     Ok(bundled_servers)

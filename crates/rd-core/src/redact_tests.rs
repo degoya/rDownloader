@@ -126,6 +126,12 @@ fn remote_transfer_urls_lose_their_password_in_free_text() {
             "pr0xy",
         ),
         ("socks5://alice:pr0xy@10.0.0.5:1080 refused", "pr0xy"),
+        // RD-1620-18: every scheme a pasted transfer link may carry.
+        ("webdavs://ann:INV1@dav.example.com/x failed", "INV1"),
+        ("webdav://ann:INV1@dav.example.com/x failed", "INV1"),
+        ("davs://ann:INV1@dav.example.com/x failed", "INV1"),
+        ("dav://ann:INV1@dav.example.com/x failed", "INV1"),
+        ("ssh://ann:INV1@files.example.com/x failed", "INV1"),
     ] {
         let redacted = redact_text(input);
         assert!(!redacted.contains(secret), "{input} -> {redacted}");
@@ -250,4 +256,31 @@ fn a_url_in_free_text_with_nothing_to_hide_keeps_its_exact_text() {
 fn display_wrapper_matches_the_function() {
     let signed = url("https://c.example/f?X-Amz-Signature=abc");
     assert_eq!(Redacted(&signed).to_string(), redact_url(&signed));
+}
+
+/// RD-1620-18: an address with a port out of range or a `/` in its password does not parse, and
+/// is quoted exactly then, in the message that says so.
+#[test]
+fn an_address_that_does_not_parse_still_loses_its_login() {
+    for input in [
+        "not an address: ftp://ann:INVENTED1@files.example.com:99999/a",
+        "not an address: https://ann:INVENTED1/x@files.example.com/a",
+    ] {
+        let redacted = redact_text(input);
+        assert!(!redacted.contains("INVENTED1"), "{redacted}");
+        assert!(redacted.contains("files.example.com"), "{redacted}");
+        assert_eq!(redact_text(&redacted), redacted);
+    }
+    let plain = "not an address: ftp://files.example.com:99999/a";
+    assert_eq!(redact_text(plain), plain);
+}
+
+#[test]
+fn a_pin_is_a_login_beside_a_user_name_and_a_sign_in_code_alone() {
+    let list = redact_text("loading https://list.example/?list=abc&username=ann&pin=INVENTED1");
+    assert!(!list.contains("INVENTED1"), "{list}");
+    assert!(list.contains("list=abc"), "{list}");
+    // The page of a device sign-in, which a person has to be able to open.
+    let sign_in = "open https://hoster.example/pin/?pin=ABCD";
+    assert_eq!(redact_text(sign_in), sign_in);
 }

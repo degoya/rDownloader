@@ -76,7 +76,7 @@ pub(super) async fn resolve_source(
         scheduler.account_links.made(file.id, &kept);
         return Ok(ControlFlow::Continue((Some(kept), None)));
     }
-    let resolver_pin = scheduler.database.resolver_pin(file.id).await?;
+    let resolver_pin = scheduler.pin_for_resolving(file).await?;
     // A span of its own inside the download's trace (RD-110-03), so a slow or failing
     // resolver is visible as a step rather than as a gap. No address goes on it: the span
     // carries the download id, and the trace leads to the log records that name the rest.
@@ -197,8 +197,9 @@ pub(super) async fn plan_transfer(
         && committed
         && validators_changed(&transfer, probe_result)
     {
-        crate::failures::discard_partial_data(scheduler, file).await;
+        // The rows before the file, as everywhere (`part_progress.rs`).
         scheduler.database.reset_transfer(file.id).await?;
+        crate::failures::discard_partial_data(scheduler, file).await;
         transfer = scheduler.database.load_transfer(file.id).await?;
         committed = false;
     }
@@ -267,6 +268,9 @@ pub(super) struct Destination {
     pub(super) staging: PathBuf,
     pub(super) part_path: PathBuf,
     pub(super) final_path: PathBuf,
+    /// The recorded progress was given up, because the part file no longer held it: the chunks
+    /// planned before are void and have to be planned again.
+    pub(super) restarted: bool,
 }
 
 /// Creates the staging directory, adopts a file an earlier run already put in place, checks
@@ -300,6 +304,8 @@ pub(super) async fn prepare_destination(
     {
         return Ok(ControlFlow::Break(()));
     }
+    // Only now, since a missing part file is also what an interrupted promotion leaves.
+    let restarted = crate::part_progress::settle_part(scheduler, file, &part_path).await?;
     // The collision policy decides the name before a byte is fetched (RD-150-01): a `skip`,
     // an `ask` or a `compare` that can adopt the existing file ends the attempt right here.
     let ControlFlow::Continue(final_path) =
@@ -310,7 +316,12 @@ pub(super) async fn prepare_destination(
     };
     // The same policy every other runner passes through; an insufficient root is blocked
     // instead of letting the transfer fail on a write halfway through.
-    let remaining = total_bytes.map(|total| total.saturating_sub(file.committed_bytes.get()));
+    let committed = if restarted {
+        0
+    } else {
+        file.committed_bytes.get()
+    };
+    let remaining = total_bytes.map(|total| total.saturating_sub(committed));
     if !scheduler
         .ensure_capacity(root.path().to_string_lossy().as_ref(), remaining)
         .await?
@@ -330,6 +341,7 @@ pub(super) async fn prepare_destination(
         staging,
         part_path,
         final_path,
+        restarted,
     }))
 }
 
@@ -397,7 +409,7 @@ pub(super) async fn prepare_transform(
 
 /// Verifies a completely fetched part file and promotes it into the destination that is
 /// current now.
-pub(super) async fn finish_download(
+pub(crate) async fn finish_download(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     root: &StorageRoot,
@@ -420,6 +432,8 @@ pub(super) async fn finish_download(
     };
     let result: Result<()> = async {
         let computed = verify_part(scheduler, file, part_path).await?;
+        // Held until the file is in its place: two finishing files must not both find it free.
+        let _turn = scheduler.places.turn_for(&final_path).await;
         // The name may have been taken while the transfer ran; the policy is applied again
         // rather than letting the rename replace whatever arrived there in between.
         let ControlFlow::Continue((final_path, overwrite)) = crate::collision::after_transfer(

@@ -1,4 +1,4 @@
-//! What the host promotes after a backend calls a transfer complete (RD-1560-03): the length
+//! What the host hands to the queue after a backend calls a transfer complete (RD-1560-03): the length
 //! on disk, never a remainder of an earlier attempt.
 
 use rd_core::{DownloadFile, DownloadPackage};
@@ -6,7 +6,7 @@ use rd_files::PartFile;
 use rd_plugin_host::{RemoteFile, TransferOutcome};
 use rd_scheduler::RunOutcome;
 
-use super::{PluginTransferRunner, destination, unfinished};
+use super::{PluginTransferRunner, staging_file, unfinished};
 
 struct Fixture {
     runner: PluginTransferRunner,
@@ -74,7 +74,7 @@ async fn a_restart_without_resume_leaves_no_old_bytes_behind() {
         file,
         _directory,
     } = fixture().await;
-    let (root, part_path) = destination(&package, &file).await.expect("destination");
+    let part_path = staging_file(&package, &file).await.expect("staging file");
     tokio::fs::write(&part_path, b"an earlier, longer attempt")
         .await
         .expect("old bytes");
@@ -102,7 +102,6 @@ async fn a_restart_without_resume_leaves_no_old_bytes_behind() {
                 checkpoint: None,
             }),
             &file,
-            &root,
             part,
             &remote,
             ("019d0000-0000-7000-8000-0000000000e1", "0.7.0"),
@@ -110,14 +109,11 @@ async fn a_restart_without_resume_leaves_no_old_bytes_behind() {
         .await
         .expect("conclude");
 
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let promoted = tokio::fs::read(root.path().join("file.bin"))
-        .await
-        .expect("promoted");
-    assert_eq!(promoted, b"new");
+    let RunOutcome::Fetched { part_path: handed } = outcome else {
+        panic!("the file is the queue's to place, got {outcome:?}");
+    };
+    assert_eq!(handed, part_path);
+    assert_eq!(tokio::fs::read(&handed).await.expect("part file"), b"new");
 }
 
 /// A staging file longer than what the sink accepted is neither promoted nor kept.
@@ -129,7 +125,7 @@ async fn a_file_longer_than_its_transfer_is_not_promoted() {
         file,
         _directory,
     } = fixture().await;
-    let (root, part_path) = destination(&package, &file).await.expect("destination");
+    let part_path = staging_file(&package, &file).await.expect("staging file");
     tokio::fs::write(&part_path, b"newOLDTAIL")
         .await
         .expect("bytes");
@@ -149,7 +145,6 @@ async fn a_file_longer_than_its_transfer_is_not_promoted() {
                 checkpoint: None,
             }),
             &file,
-            &root,
             part,
             &remote,
             ("019d0000-0000-7000-8000-0000000000e1", "0.7.0"),
@@ -164,7 +159,6 @@ async fn a_file_longer_than_its_transfer_is_not_promoted() {
         failure.code.as_deref(),
         Some("plugin.transfer_length_mismatch")
     );
-    assert!(!root.path().join("file.bin").exists(), "nothing promoted");
     assert!(!part_path.exists(), "the stray bytes are dropped");
 }
 

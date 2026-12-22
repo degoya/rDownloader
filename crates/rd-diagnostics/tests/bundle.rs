@@ -6,7 +6,8 @@ use rd_core::{LogLevel, Timestamp};
 use rd_db::LogRecord;
 use rd_diagnostics::{
     BundleInput, Check, CheckStatus,
-    bundle::{self, is_file_name, scrub_configuration},
+    bundle::{self, is_file_name},
+    config_scrub::scrub_configuration,
 };
 
 fn input() -> BundleInput {
@@ -221,7 +222,7 @@ fn the_configuration_is_scrubbed_by_key_and_by_value() {
     assert_eq!(scrubbed["nested"]["keep"], true);
     assert_eq!(
         scrubbed["managed_tools_manifest_url"],
-        "https://tools.example/manifest.json?token=%5Bredacted%5D"
+        "https://tools.example/[removed]"
     );
     assert_eq!(replaced, ["admin_password", "api_key", "custom_ca_pem"]);
 }
@@ -237,4 +238,53 @@ fn only_a_generated_name_is_a_bundle_file_name() {
         "rdownloader-diagnostics-20260920T123000Z.zip/.."
     ));
     assert!(!is_file_name("rdownloader.sqlite3"));
+}
+
+/// RD-1620-18: a login does not have to sit in a field or a parameter that is named like one.
+#[test]
+fn an_address_keeps_its_host_and_an_upload_target_its_name() {
+    let kept = |field: &str, value: &str| {
+        let (scrubbed, _) = scrub_configuration(&serde_json::json!({ field: value }));
+        scrubbed[field].as_str().expect("text").to_owned()
+    };
+    for (field, value, shown) in [
+        (
+            "torrent_ip_blocklist_url",
+            "https://list.example/?list=abc&username=ann&pin=INVENTED1",
+            "https://list.example/[removed]",
+        ),
+        (
+            "otlp_endpoint",
+            "http://ann:INVENTED1@collector.example:4318/INVENTED1/v1/traces",
+            "http://collector.example:4318/[removed]",
+        ),
+        (
+            "dlc_service_endpoint",
+            "https://dlc.example/",
+            "https://dlc.example/",
+        ),
+        (
+            "upload_remote",
+            "nas,secret_access_key=INVENTED1:films",
+            "nas:[removed]",
+        ),
+        ("upload_remote", "gdrive:films", "gdrive:[removed]"),
+        (
+            "upload_remote",
+            "plugin:recording/https://dav.example/INVENTED1",
+            "plugin:recording/[removed]",
+        ),
+        ("clamd_address", "127.0.0.1:3310", "127.0.0.1:3310"),
+        ("clamd_address", "localhost:3310", "localhost:3310"),
+        ("vendor_directory", "C:\\Tools\\vendor", "C:\\Tools\\vendor"),
+    ] {
+        assert_eq!(kept(field, value), shown, "{field}");
+    }
+    let (scrubbed, _) = scrub_configuration(&serde_json::json!({
+        "reconnect_ip_check_urls": ["https://ip.example/?key2=INVENTED1"]
+    }));
+    assert_eq!(
+        scrubbed["reconnect_ip_check_urls"][0],
+        "https://ip.example/[removed]"
+    );
 }

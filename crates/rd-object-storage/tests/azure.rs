@@ -28,7 +28,7 @@ use rd_extract::UploadReport;
 use rd_object_storage::error::{ACCESS_DENIED, AUTH_FAILED, OBJECT_CHANGED};
 use rd_scheduler::RunOutcome;
 use rd_testkit::{lock, payload, respond};
-use support::{Harness, decode};
+use support::{Harness, decode, fetched};
 
 const ACCOUNT: &str = "devstoreaccount1";
 /// Azurite's published development key, not a secret of anybody's.
@@ -277,13 +277,8 @@ async fn a_container_is_listed_and_a_blob_downloaded_signed_with_the_account_key
 
     let (file, package) = harness.queue("shows/e01.mkv", "e01.mkv").await;
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination().join("e01.mkv"))
-        .await
-        .expect("final");
+    let part = fetched(&outcome);
+    let written = tokio::fs::read(part).await.expect("part");
     assert_eq!(written, payload(70_000));
     let authorizations = lock(&fixture.authorizations).clone();
     assert!(!authorizations.is_empty());
@@ -311,10 +306,7 @@ async fn a_shared_access_signature_travels_as_the_query_and_never_as_a_header() 
     fixture.put("a.bin", payload(5_000));
     let (file, package) = harness.queue("a.bin", "a.bin").await;
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
+    fetched(&outcome);
     assert!(lock(&fixture.authorizations).is_empty());
     let queries = lock(&fixture.queries).clone();
     assert!(!queries.is_empty());
@@ -342,14 +334,9 @@ async fn a_resume_asks_for_the_rest_of_the_same_blob_only() {
         .await;
 
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
+    let part = fetched(&outcome);
     assert_eq!(*lock(&fixture.ranges), vec!["bytes=20000-".to_owned()]);
-    let written = tokio::fs::read(harness.destination().join("e03.mkv"))
-        .await
-        .expect("final");
+    let written = tokio::fs::read(part).await.expect("part");
     assert_eq!(written, body);
 
     // Overwritten under the same name: the next partial of it is refused, not continued.

@@ -204,8 +204,16 @@ jobs:
         with:
           name: packager
           path: ${{ runner.temp }}/packager
-      - name: Set the packager aside
+      # It gets the update key below, so it has to be the file its job built (RD-1620-19), as in
+      # release-plugins.yml's `sign`: no digest or another one ends the release here.
+      - name: Check the packager and set it aside
+        shell: bash
+        env:
+          PACKAGER_SHA256: ${{ needs.plugins.outputs.packager-sha256 }}
         run: |
+          [[ "${PACKAGER_SHA256}" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no SHA-256 to compare the packager with"; exit 1; }
+          sha256sum --check --strict <<< "${PACKAGER_SHA256}  ${RUNNER_TEMP}/packager/rd-pack" \
+            || { echo "::error::the packager is not the one its job built"; exit 1; }
           mv "${RUNNER_TEMP}/packager/rd-pack" "${RUNNER_TEMP}/rd-pack"
           chmod +x "${RUNNER_TEMP}/rd-pack"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

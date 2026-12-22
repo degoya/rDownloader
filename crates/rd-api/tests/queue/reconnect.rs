@@ -2,13 +2,209 @@
 //!
 //! The decision rules are unit-tested next to them; what is checked here is that the feature
 //! stays inert until it is both switched on and configured, and that its settings are bounded.
-//! Running an actual reconnect needs a router, so no test here ever starts one.
+//! Running an actual reconnect needs a router, so the attempts here end at a script that is not
+//! there; what they pause and resume around it is real.
+
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use crate::common;
 
 use axum::http::StatusCode;
 use common::{get_json, post_json, put_json, test_router};
 use serde_json::json;
+
+/// Runs a file until it is told to stop, and notes every start.
+#[derive(Default)]
+struct RunsUntilStopped {
+    started: Mutex<Vec<rd_core::DownloadId>>,
+}
+
+impl RunsUntilStopped {
+    fn starts_of(&self, id: rd_core::DownloadId) -> usize {
+        rd_testkit::lock(&self.started)
+            .iter()
+            .filter(|started| **started == id)
+            .count()
+    }
+}
+
+#[async_trait::async_trait]
+impl rd_scheduler::ExternalRunner for RunsUntilStopped {
+    fn kind(&self) -> rd_core::DownloadKind {
+        rd_core::DownloadKind::Media
+    }
+
+    fn slot_capacity(&self) -> usize {
+        4
+    }
+
+    fn reuse(&self) -> rd_core::ReuseCapability {
+        rd_core::ReuseCapability {
+            resume_partial: false,
+            recheck_partial: false,
+            adopt_completed: false,
+            verify_completed: false,
+            applies_collision_policy: false,
+        }
+    }
+
+    async fn run(
+        &self,
+        file: &rd_core::DownloadFile,
+        _package: &rd_core::DownloadPackage,
+        cancellation: tokio_util::sync::CancellationToken,
+        _limits: rd_scheduler::RunLimits,
+    ) -> anyhow::Result<rd_scheduler::RunOutcome> {
+        rd_testkit::lock(&self.started).push(file.id);
+        cancellation.cancelled().await;
+        // A transfer writes its last checkpoint before it is gone.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        Ok(rd_scheduler::RunOutcome::Stopped)
+    }
+}
+
+async fn wait_until(what: &str, mut reached: impl AsyncFnMut() -> bool) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    while !reached().await {
+        assert!(tokio::time::Instant::now() < deadline, "{what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// One file runs and one was paused by hand; then a reconnect is attempted, with
+/// `reconnect_abort_active` as given. Answers the harness, the runner and the two files.
+async fn after_an_attempt(
+    directory: &std::path::Path,
+    abort_active: bool,
+) -> (
+    common::Harness,
+    Arc<RunsUntilStopped>,
+    rd_core::DownloadId,
+    rd_core::DownloadId,
+) {
+    let runner = Arc::new(RunsUntilStopped::default());
+    let harness = common::harness(
+        directory,
+        common::Options::default()
+            .runner(Arc::clone(&runner) as Arc<dyn rd_scheduler::ExternalRunner>),
+    )
+    .await;
+    let package = harness
+        .database
+        .create_package(rd_db::NewPackage {
+            id: rd_core::PackageId::new(),
+            name: "Reconnect".to_owned(),
+            destination: directory.join("Reconnect").to_string_lossy().into_owned(),
+            category_id: None,
+            priority: Some(rd_core::DownloadPriority::Normal),
+            postprocess_level: None,
+            script: None,
+            enrichment: Vec::new(),
+        })
+        .await
+        .expect("package");
+    let mut files = Vec::new();
+    for name in ["running.mkv", "paused.mkv"] {
+        let file = harness
+            .database
+            .create_download(rd_db::NewDownload {
+                id: rd_core::DownloadId::new(),
+                package_id: package.id,
+                source: format!("https://files.example.com/{name}")
+                    .parse()
+                    .expect("url"),
+                file_name: name.to_owned(),
+                total_bytes: None,
+                expected_checksum: None,
+                account_id: None,
+                proxy_profile_id: None,
+                auth_profile: rd_core::AuthProfileSelection::Auto,
+                initial_state: rd_core::DownloadState::Paused,
+                kind: rd_core::DownloadKind::Media,
+                media: None,
+                remote_credential_id: None,
+                replay: None,
+                mirror_group: None,
+                enrichment: Vec::new(),
+                secret_fragment: None,
+            })
+            .await
+            .expect("download");
+        files.push(file.id);
+    }
+    let (running, paused) = (files[0], files[1]);
+    harness.scheduler.resume(running).await.expect("resume");
+    wait_until("the first file runs", async || {
+        runner.starts_of(running) == 1
+    })
+    .await;
+
+    let address = rd_testkit::serve(axum::Router::new().fallback(|| async { "203.0.113.7" })).await;
+    let (_, mut settings) = get_json(&harness.router, "/api/v1/settings").await;
+    settings["admin_login_disabled"] = json!(true);
+    settings["reconnect_enabled"] = json!(true);
+    settings["reconnect_script"] = json!("no-such-script.sh");
+    settings["reconnect_abort_active"] = json!(abort_active);
+    settings["reconnect_ip_check_urls"] = json!([address.url("/")]);
+    let (status, saved) = put_json(&harness.router, "/api/v1/settings", settings).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, body) = post_json(&harness.router, "/api/v1/reconnect", json!({})).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    wait_until("the attempt ends", async || {
+        let (_, body) = get_json(&harness.router, "/api/v1/reconnect").await;
+        body["phase"] == "idle" && !body["last"].is_null()
+    })
+    .await;
+    (harness, runner, running, paused)
+}
+
+async fn state_of(harness: &common::Harness, id: rd_core::DownloadId) -> rd_core::DownloadState {
+    harness
+        .database
+        .get_download(id)
+        .await
+        .expect("read")
+        .expect("row")
+        .state
+}
+
+/// RD-1620-16: what a person paused is not the reconnect's to resume.
+#[tokio::test]
+async fn an_attempt_resumes_what_it_paused_and_leaves_the_rest_paused() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (harness, runner, running, paused) = after_an_attempt(directory.path(), true).await;
+
+    assert_eq!(
+        state_of(&harness, paused).await,
+        rd_core::DownloadState::Paused
+    );
+    wait_until(
+        "the transfer paused for the attempt runs again",
+        async || runner.starts_of(running) == 2,
+    )
+    .await;
+    assert_eq!(runner.starts_of(paused), 0);
+}
+
+#[tokio::test]
+async fn an_attempt_that_pauses_nothing_resumes_nothing() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (harness, runner, running, paused) = after_an_attempt(directory.path(), false).await;
+
+    assert_eq!(
+        state_of(&harness, paused).await,
+        rd_core::DownloadState::Paused
+    );
+    assert_eq!(
+        runner.starts_of(running),
+        1,
+        "the running one was left alone"
+    );
+    assert_eq!(runner.starts_of(paused), 0);
+}
 
 #[tokio::test]
 async fn the_status_reports_an_idle_feature_that_is_switched_off() {

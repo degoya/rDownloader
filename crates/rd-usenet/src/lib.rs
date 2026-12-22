@@ -12,6 +12,7 @@ mod health;
 mod hopeless;
 mod nntp;
 mod parallel;
+mod placing;
 mod pool;
 mod runner;
 mod segments;
@@ -25,6 +26,8 @@ mod assembly_resume_tests;
 mod bandwidth_wait_tests;
 #[cfg(test)]
 mod bounds_tests;
+#[cfg(test)]
+mod collision_tests;
 #[cfg(test)]
 mod connections_tests;
 #[cfg(all(test, feature = "failpoints"))]

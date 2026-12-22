@@ -384,7 +384,7 @@
     "prompts": {
       "title": "“{name}” already exists",
       "before_transfer": "Package {package}: a file of this name is already at the destination ({size}). Nothing has been downloaded yet.",
-      "after_transfer": "Package {package}: the name was taken while the transfer ran ({size}). The verified file waits in the staging folder.",
+      "after_transfer": "Package {package}: the name was taken when the transfer ended ({size}). The verified file waits in the staging folder.",
       "only_this": "Only this download waits; the rest of the queue keeps running.",
       "failed": "The decision could not be saved."
     },

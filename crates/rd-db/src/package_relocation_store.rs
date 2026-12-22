@@ -4,10 +4,12 @@
 //! originals not yet released. Unlike a category change or a folder rename it records no
 //! `previous_destination` — the torrent move owns its files and its own journal, and the
 //! scheduler's sweep must not run a second move over the same folder.
+//!
+//! And the folders the scheduler's own package move goes through (RD-1580-20).
 
 use anyhow::Result;
 use rd_core::{EventEnvelope, EventKind, PackageId, Timestamp};
-use sqlx::{Connection, SqliteConnection};
+use sqlx::{Connection, SqliteConnection, SqlitePool};
 
 use crate::writer::insert_event;
 
@@ -64,4 +66,40 @@ pub(crate) async fn switch_package_destination(
     insert_event(&mut transaction, &event).await?;
     transaction.commit().await?;
     Ok((true, event))
+}
+
+/// Records `target` as a folder the package's outstanding move carries files to.
+pub(crate) async fn record_move_target(
+    connection: &mut SqliteConnection,
+    id: PackageId,
+    target: &str,
+) -> Result<()> {
+    sqlx::query("INSERT OR IGNORE INTO package_move_targets (package_id, path) VALUES (?, ?)")
+        .bind(id.to_string())
+        .bind(target)
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+/// The recorded folders, oldest first.
+pub(crate) async fn move_targets(pool: &SqlitePool, id: PackageId) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT path FROM package_move_targets WHERE package_id = ? ORDER BY rowid",
+    )
+    .bind(id.to_string())
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Forgets them, in the transaction that ends the move.
+pub(crate) async fn forget_move_targets(
+    connection: &mut SqliteConnection,
+    id: PackageId,
+) -> Result<()> {
+    sqlx::query("DELETE FROM package_move_targets WHERE package_id = ?")
+        .bind(id.to_string())
+        .execute(connection)
+        .await?;
+    Ok(())
 }

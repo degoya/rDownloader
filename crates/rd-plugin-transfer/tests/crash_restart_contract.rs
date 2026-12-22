@@ -153,8 +153,8 @@ impl Case {
         assert!(guard.fired(), "the crash point was never reached");
     }
 
-    /// The restart on `manifest`: fresh backends, the same rows and folder. It has to finish
-    /// with the source's bytes and leave no pin behind.
+    /// The restart on `manifest`: fresh backends, the same rows and folder. It has to hand the
+    /// queue a file with the source's bytes, bound to its version without a checkpoint.
     async fn restart_finishes(&self, manifest: &str) {
         let second = runner(manifest, &self.component, &self.database);
         let outcome = rd_scheduler::ExternalRunner::run(
@@ -167,27 +167,26 @@ impl Case {
         .await
         .expect("second attempt");
         match outcome {
-            rd_scheduler::RunOutcome::Completed { final_name } => {
-                assert_eq!(final_name, "file.bin");
-            }
-            other => panic!("expected the restarted transfer to complete, got {other:?}"),
+            rd_scheduler::RunOutcome::Fetched { part_path } => assert_eq!(part_path, self.part),
+            other => panic!("expected the restarted transfer to finish, got {other:?}"),
         }
-        let promoted = tokio::fs::read(self.destination.join("file.bin"))
-            .await
-            .expect("the promoted file");
-        assert_eq!(promoted.len(), self.expected.len());
+        let fetched = tokio::fs::read(&self.part).await.expect("the part file");
+        assert_eq!(fetched.len(), self.expected.len());
         assert!(
-            promoted == self.expected,
+            fetched == self.expected,
             "the finished file differs from the source"
         );
-        assert!(!self.part.exists(), "the part file survived the promotion");
         assert!(
-            self.database
-                .plugin_transfer(self.file.id)
-                .await
-                .expect("read checkpoint")
-                .is_none()
+            !self.destination.join("file.bin").exists(),
+            "the name is the queue's to decide"
         );
+        let pin = self
+            .database
+            .plugin_transfer(self.file.id)
+            .await
+            .expect("read checkpoint")
+            .expect("bound until the queue has completed the row");
+        assert!(pin.checkpoint.is_none());
     }
 
     /// The pin the first attempt left: this manifest's version, and no checkpoint.

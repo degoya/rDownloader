@@ -20,9 +20,11 @@ impl TorrentService {
     /// uses, so both sources end up with an identical model.
     pub async fn resolve_metadata(&self, source: &Url) -> Result<TorrentMetadataInfo> {
         let session = self.session().await?;
+        let request = crate::fetch::add_request(source).await?;
+        let (request, _) = self.permitted(request, None).await?;
         let response = session
             .add_torrent(
-                crate::runner::add_request(source).await?,
+                request,
                 Some(librqbit::AddTorrentOptions {
                     list_only: true,
                     ..Default::default()
@@ -88,7 +90,8 @@ impl TorrentService {
             .context("apply file selection to the running torrent")
     }
 
-    /// The domain metadata of a managed torrent, once the engine has resolved it.
+    /// The domain metadata of a managed torrent, once the engine has resolved it. Without
+    /// trackers: the info dictionary has none, [`Self::name_trackers`] adds them.
     pub(crate) async fn metadata_of(
         &self,
         handle: &std::sync::Arc<librqbit::ManagedTorrent>,

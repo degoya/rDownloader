@@ -141,6 +141,25 @@ impl Database {
         .await
     }
 
+    /// The folders the package's outstanding move carried files to so far, or was about to, in
+    /// the order they were recorded (RD-1580-20).
+    pub async fn package_move_targets(&self, id: rd_core::PackageId) -> Result<Vec<String>> {
+        crate::package_relocation_store::move_targets(&self.readers, id).await
+    }
+
+    /// Records `target` as a folder the package's data may be in from now on. Written before the
+    /// first file moves; [`Self::settle_package_move`] forgets it.
+    pub async fn record_package_move_target(
+        &self,
+        id: rd_core::PackageId,
+        target: String,
+    ) -> Result<()> {
+        writer::request(&self.writer, |reply| {
+            PackagesCommand::RecordPackageMoveTarget { id, target, reply }
+        })
+        .await
+    }
+
     /// Ends a package move that carried the data to `reached` (RD-1580-11): clears the record of
     /// the outstanding move while the package still names `reached`. When its destination
     /// changed while the move ran, the record names `reached` instead — where the data is now

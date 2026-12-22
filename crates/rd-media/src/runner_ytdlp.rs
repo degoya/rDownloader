@@ -39,29 +39,30 @@ pub(super) fn progressive_format(format: &str) -> String {
         .to_owned()
 }
 
-/// Where yt-dlp writes the finished file.
+/// Where yt-dlp writes the finished file, without its extension.
 ///
-/// The result is a literal path plus yt-dlp's extension placeholder, and nothing else. Our
-/// own template grammar is expanded here, *before* the value is handed over, so none of
-/// yt-dlp's `%(field)s` syntax is reachable from anything a site or a user supplied — the
-/// `-o` argument stays an opaque literal.
+/// [`with_ext_placeholder`] turns the path into the `-o` argument once the name is claimed: a
+/// literal path plus yt-dlp's extension placeholder, and nothing else. Our own template grammar
+/// is expanded here, *before* the value is handed over, so none of yt-dlp's `%(field)s` syntax
+/// is reachable from anything a site or a user supplied — the `-o` argument stays an opaque
+/// literal.
 ///
 /// A template that cannot be expanded — an unknown field, traversal from a hostile title,
 /// nothing left after substitution — falls back to the plain file name rather than failing
 /// the download. The template was already validated when it was saved, so reaching this is
 /// a data problem with one particular page, not a configuration error worth stopping for.
-pub(super) fn output_template(
+pub(super) fn output_base(
     directory: &std::path::Path,
     stem: &str,
     template: Option<&str>,
     values: &rd_files::TemplateValues,
 ) -> PathBuf {
-    let plain = || with_ext_placeholder(&directory.join(stem));
+    let plain = || directory.join(stem);
     let Some(template) = template.map(str::trim).filter(|value| !value.is_empty()) else {
         return plain();
     };
     match rd_files::expand(directory, template, values, YTDLP_SUFFIX_RESERVE) {
-        Ok(path) => with_ext_placeholder(&path),
+        Ok(path) => path,
         Err(error) => {
             tracing::warn!(%error, "output template could not be expanded; using the file name");
             plain()
@@ -83,7 +84,7 @@ pub(super) fn output_template(
 ///
 /// The escaping belongs here rather than in `rd-files`: the rule is yt-dlp's, not a general
 /// file-name rule, and every other consumer of a sanitised name wants the `%` left alone.
-fn with_ext_placeholder(path: &std::path::Path) -> PathBuf {
+pub(super) fn with_ext_placeholder(path: &std::path::Path) -> PathBuf {
     let mut argument = match path.to_str() {
         Some(text) => std::ffi::OsString::from(text.replace('%', "%%")),
         // A path that is not valid UTF-8 cannot be rewritten without losing bytes, so it is

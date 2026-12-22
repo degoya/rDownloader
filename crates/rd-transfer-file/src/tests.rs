@@ -88,16 +88,9 @@ impl Fixture {
     }
 
     async fn staging(&self, size: u64) -> Staging<'_> {
-        Staging::open(
-            &self.database,
-            &self.file,
-            &self.root,
-            &self.part_path,
-            size,
-            LABELS,
-        )
-        .await
-        .expect("staging")
+        Staging::open(&self.database, &self.file, &self.part_path, size, LABELS)
+            .await
+            .expect("staging")
     }
 
     /// The row's checkpoint, as a run records it once the bytes are synced.
@@ -232,10 +225,10 @@ async fn a_long_delivery_is_refused_rather_than_promoted() {
 }
 
 #[tokio::test]
-async fn a_complete_delivery_is_synced_before_it_is_promoted() {
+async fn a_complete_delivery_is_synced_and_left_to_the_queue() {
     let fixture = Fixture::start().await;
     let payload = vec![7u8; 1000];
-    // Deliberately not flushed here: `finish` owns the sync, and the rename that
+    // Deliberately not flushed here: `finish` owns the sync, and the queue's rename that
     // publishes the file must not happen before it. Renaming first would publish a
     // file whose tail is still in a buffer this process has not handed to the kernel.
     let staging = fixture.staging(1000).await;
@@ -246,13 +239,13 @@ async fn a_complete_delivery_is_synced_before_it_is_promoted() {
         .expect("finish");
 
     match outcome {
-        RunOutcome::Completed { final_name } => assert_eq!(final_name, "movie.bin"),
-        other => panic!("a complete delivery must be promoted, got {other:?}"),
+        RunOutcome::Fetched { part_path } => assert_eq!(part_path, fixture.part_path),
+        other => panic!("a complete delivery must be handed over, got {other:?}"),
     }
-    let published = tokio::fs::read(fixture.final_path()).await.expect("final");
-    assert_eq!(published, payload);
-    // The staging file must not survive a completed transfer.
-    assert!(!fixture.part_path.exists());
+    let fetched = tokio::fs::read(&fixture.part_path).await.expect("part");
+    assert_eq!(fetched, payload);
+    // The name is the queue's to decide (RD-1620-24): nothing is in the folder yet.
+    assert!(!fixture.final_path().exists());
 }
 
 /// RA-TR-05: a stop records the part file's length, so a paused row does not lag behind what

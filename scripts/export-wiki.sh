@@ -84,7 +84,6 @@ fi
 SOURCE_COMMIT="$(git -C "$WIKI_SRC" rev-parse --verify --quiet HEAD)" \
     || { echo "$WIKI_SRC is not a git checkout with a commit" >&2; exit 1; }
 rd_public_find_gitleaks
-rd_public_find_author "$ROOT"
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/rd-wiki-export.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -292,6 +291,7 @@ rd_public_check_links "$STAGE" "$ROOT/scripts/public-exclude.txt" --wiki
 rd_public_scan "$STAGE"
 
 rd_public_prepare_clone "$WIKI_DIR" "$WIKI_REMOTE" "$WIKI_BRANCH"
+rd_public_find_author "$WIKI_DIR"
 rd_public_replace_tree "$WIKI_DIR" "$STAGE"
 
 if pub rev-parse --verify --quiet HEAD > /dev/null && pub diff --cached --quiet HEAD; then

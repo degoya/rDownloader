@@ -259,10 +259,11 @@ impl Database {
 
     /// Re-derives automatically named packages after an online check learned file names.
     pub async fn regroup_collector_batches(&self, batch_ids: Vec<BatchId>) -> Result<()> {
-        writer::request(&self.writer, |reply| {
+        let copies = writer::request(&self.writer, |reply| {
             CollectorIntakeCommand::RegroupBatches { batch_ids, reply }
         })
         .await?;
+        self.copy_package_passwords(copies).await;
         self.sweep_archive_passwords().await;
         Ok(())
     }

@@ -238,7 +238,8 @@ impl ToolProcess {
     ///
     /// `stop` is typically `cancellation.cancelled()`; whichever of the line, `stop`, the
     /// deadline and the silence limit comes first decides, and all but the line kill the process
-    /// and the processes it started before answering. Errors when stdout was
+    /// and the processes it started before answering. `stop` and the deadline win over a line
+    /// that is ready as well, a line wins over the silence limit. Errors when stdout was
     /// [`Stdout::Discarded`].
     pub async fn next_line(&mut self, stop: impl Future<Output = ()>) -> Result<ToolLine> {
         if self.lines.is_none() {
@@ -253,20 +254,24 @@ impl ToolProcess {
         };
         // The silence clock starts with every wait for a line, so each line resets it.
         let quiet_until = self.silence.map(|limit| Instant::now() + limit);
-        let deadline = match (self.deadline, quiet_until) {
-            (Some(deadline), Some(quiet_until)) => Some(deadline.min(quiet_until)),
-            (deadline, quiet_until) => deadline.or(quiet_until),
-        };
+        // In this order when several are ready at once, not at random (RD-1620-04): a stop and
+        // the time limit end a tool however fast it talks, while a line that is there is no
+        // silence, however late this task came to look.
         tokio::select! {
+            biased;
             () = stop => {
                 let _ = self.tree.kill().await;
                 Ok(ToolLine::Stopped)
             }
-            () = expiry(deadline) => {
+            () = expiry(self.deadline) => {
                 let _ = self.tree.kill().await;
                 Ok(ToolLine::TimedOut)
             }
             line = read_line_lossy(lines) => Ok(line?.map_or(ToolLine::End, ToolLine::Line)),
+            () = expiry(quiet_until) => {
+                let _ = self.tree.kill().await;
+                Ok(ToolLine::TimedOut)
+            }
         }
     }
 

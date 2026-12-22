@@ -144,11 +144,13 @@ pub(crate) async fn run(
     context: &UploadContext<'_>,
 ) -> Result<StepEnd> {
     let target = destination(context.remote, context.package_name);
+    // What the queue shows and the step keeps: the target without its connection parameters.
+    let shown = rd_core::redact_remote(&target);
     crate::steps::stage(
         inner,
         owner,
         PostprocessStage::Uploading,
-        Some(target.clone()),
+        Some(shown.clone()),
     )
     .await?;
     checkpoint(
@@ -167,7 +169,7 @@ pub(crate) async fn run(
         Ok(Ended::Uploaded) => (
             PostprocessState::Completed,
             StepEnd::Done,
-            Some(target),
+            Some(shown),
             None,
         ),
         Ok(Ended::Stopped) => (PostprocessState::Queued, StepEnd::Stopped, None, None),
@@ -272,7 +274,7 @@ pub(crate) async fn execute(
                         context.remote.to_owned(),
                         PostprocessStage::Uploading,
                         percent(bytes, total),
-                        Some(target.to_owned()),
+                        Some(rd_core::redact_remote(target)),
                     )
                     .await;
             }
@@ -285,13 +287,13 @@ pub(crate) async fn execute(
         tail.push(line.to_owned());
     }
     let status = child.wait().await.context("wait for rclone")?;
+    let tail = rd_core::redact_remote_in(&tail.join("\n"), context.remote);
     Ok(if status.success() {
         Ended::Uploaded
     } else {
         Ended::Failed(format!(
-            "rclone exit status {}\n{}",
-            status.code().unwrap_or(-1),
-            tail.join("\n")
+            "rclone exit status {}\n{tail}",
+            status.code().unwrap_or(-1)
         ))
     })
 }

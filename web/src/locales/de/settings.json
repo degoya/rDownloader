@@ -801,7 +801,11 @@
       "details": "Laufende Torrents: {torrents} · hereinverbundene Peers: {peers}",
       "proxy_hint": "Ein Peer-Proxy trägt nur ausgehende Verbindungen; eingehende Peers kommen immer direkt an."
     },
-    "port_in_use": "Ein anderes Programm hält Port {port}, deshalb lauscht die Torrent-Engine dort nicht. Wähle einen anderen Port oder beende dieses Programm."
+    "port_in_use": "Ein anderes Programm hält Port {port}, deshalb lauscht die Torrent-Engine dort nicht. Wähle einen anderen Port oder beende dieses Programm.",
+    "local_trackers": {
+      "label": "Tracker im eigenen Netz erlauben",
+      "description": "Standardmäßig aus: Tracker auf diesem Gerät oder in deinem lokalen Netz werden nicht gefragt, auch wenn ein Torrent oder Magnet-Link sie nennt. Schalte es ein, wenn du einen eigenen Tracker betreibst."
+    }
   },
   "auth_profiles": {
     "approval_description": "Diese Sitzungen wurden von der Browser-Erweiterung gesendet. Sie werden erst nach deiner Freigabe verwendet.",
@@ -861,7 +865,7 @@
     },
     "collision": {
       "label": "Bei Namenskonflikten",
-      "description": "Was geschieht, wenn eine fertige Datei auf einen belegten Namen trifft – für Pakete und Kategorien ohne eigene Regel."
+      "description": "Was geschieht, wenn eine fertige Datei auf einen belegten Namen trifft – für Pakete und Kategorien ohne eigene Regel. Gilt für HTTP, FTP, SFTP, Objektspeicher, Plugin-Übertragungen und Usenet. Aus einem Usenet-Paket lässt „Überspringen“ keine Datei weg, damit sich das Paket entpacken lässt: Eine gleiche Datei bleibt, eine andere kommt daneben."
     },
     "activity": {
       "eyebrow": "Speicher",

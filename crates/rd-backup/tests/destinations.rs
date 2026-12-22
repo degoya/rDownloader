@@ -321,7 +321,7 @@ root='{root}'
 verb="$1"; shift
 while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
 shift
-map() {{ case "$1" in stub:*) printf '%s/%s' "$root" "${{1#stub:}}" ;; *) printf '%s' "$1" ;; esac; }}
+map() {{ case "$1" in stub:*|stub,*:*) printf '%s/%s' "$root" "${{1#stub*:}}" ;; *) printf '%s' "$1" ;; esac; }}
 case "$verb" in
   copyto) from=$(map "$1"); to=$(map "$2"); [ -f "$from" ] || exit 4
           mkdir -p "$(dirname "$to")" && cp "$from" "$to" ;;
@@ -365,6 +365,30 @@ async fn an_rclone_remote_meets_the_contract() {
     assert!(root.join("backups/holiday.jpg").exists());
     // The temporary upload name never stays behind.
     assert!(!root.join(format!("backups/{NAME}.partial")).exists());
+}
+
+/// RD-1620-18: the parameters reach rclone, and nothing that names the destination shows them.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_rclone_remote_is_named_without_its_connection_parameters() {
+    let directory = tempfile::tempdir().expect("temp");
+    let root = directory.path().join("remote");
+    std::fs::create_dir_all(root.join("backups")).expect("remote");
+    let tool = stub_rclone(directory.path(), &root, false);
+    let remote = "stub,pass=INVENTED1:backups";
+    let destination = rd_backup::remote::RcloneDestination::new(rd_extract::RcloneRemote::new(
+        tool, remote, None,
+    ));
+    let archive = directory.path().join("staged.rdbackup");
+    std::fs::write(&archive, b"sealed").expect("stage");
+    let stored = destination.store(&archive, NAME).await.expect("stored");
+    assert!(root.join("backups").join(NAME).exists());
+    assert_eq!(stored.location, format!("stub,[redacted]:backups/{NAME}"));
+    assert_eq!(destination.describe(), "stub,[redacted]:backups");
+    let config = rd_backup::remote::DestinationConfig::Rclone {
+        remote: remote.to_owned(),
+    };
+    assert_eq!(config.describe(), "stub,[redacted]:backups");
 }
 
 #[cfg(unix)]

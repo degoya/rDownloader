@@ -34,6 +34,14 @@ pub async fn serve(app: Router) -> rd_testkit::TestServer {
     rd_testkit::serve(app.layer(axum::extract::DefaultBodyLimit::disable())).await
 }
 
+/// The staging file a run left complete for the queue to put in place.
+pub fn fetched(outcome: &RunOutcome) -> &std::path::Path {
+    match outcome {
+        RunOutcome::Fetched { part_path } => part_path,
+        other => panic!("{other:?}"),
+    }
+}
+
 pub struct Harness {
     pub directory: tempfile::TempDir,
     pub database: Database,

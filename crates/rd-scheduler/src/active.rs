@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use rd_core::{DownloadId, DownloadKind};
 use tokio_util::sync::CancellationToken;
 
-use crate::{StopReason, host_wait::HostAdmission};
+use crate::{StopReason, host_wait::HostAdmission, move_holds::MoveHolds};
 
 #[derive(Default)]
 pub(crate) struct ActiveState {
@@ -20,6 +20,8 @@ pub(crate) struct ActiveState {
     /// could be taken out by a resume or another call's `release_stop_guard` in the middle of
     /// the work (re-audit 1.9.1, RA-TR-02).
     pub(crate) held: HashMap<DownloadId, usize>,
+    /// The files a package move is carrying (RD-1620-08); each hold ends with its value.
+    pub(crate) moving: MoveHolds,
     /// HTTP files still on their way to their host's connections, and queued ones waiting for
     /// a free connection (RD-1130-02).
     pub(crate) host: HostAdmission,
@@ -27,9 +29,12 @@ pub(crate) struct ActiveState {
 
 impl ActiveState {
     /// Whether a dispatch pass has to leave `id` alone: it runs, it is being stopped, or a
-    /// reset or removal holds it.
+    /// reset, a removal or a package move holds it.
     pub(crate) fn untouchable(&self, id: &DownloadId) -> bool {
-        self.tokens.contains_key(id) || self.reasons.contains_key(id) || self.held.contains_key(id)
+        self.tokens.contains_key(id)
+            || self.reasons.contains_key(id)
+            || self.held.contains_key(id)
+            || self.moving.contains(id)
     }
 
     /// Lets go of one hold on `id`; the last one lets the dispatcher back at it.

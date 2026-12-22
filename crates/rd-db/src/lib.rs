@@ -107,6 +107,7 @@ mod plugin_repositories_store;
 mod plugin_revocations_store;
 mod plugin_transfer_store;
 mod plugin_versions_store;
+mod postprocess_attempts_store;
 mod postprocess_store;
 pub mod pre_migration;
 mod queue_search_store;

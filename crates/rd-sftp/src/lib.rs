@@ -30,7 +30,9 @@ pub use error::{
     AGENT_UNAVAILABLE, AUTH_FAILED, CONNECT_FAILED, FILE_CHANGED, KEY_INVALID, LISTING_TOO_LARGE,
     NO_CREDENTIAL, NO_USERNAME, PATH_NOT_FOUND, UNSAFE_PATH,
 };
-pub use hostkey::{HOST_KEY_CHANGED, HOST_KEY_UNKNOWN, HOST_KEY_UNSUPPORTED};
+pub use hostkey::{
+    HOST_KEY_CHANGED, HOST_KEY_LOOKUP_FAILED, HOST_KEY_UNKNOWN, HOST_KEY_UNSUPPORTED,
+};
 pub use runner::SftpRunner;
 
 /// Live remote settings shared between the API handlers and the runner.
@@ -120,7 +122,10 @@ impl SftpService {
                     database
                         .ssh_host_key_verdict(&host, port, &algorithm, &fingerprint)
                         .await
-                        .unwrap_or(rd_db::HostKeyVerdict::Unknown)
+                        .map_err(|error| {
+                            tracing::warn!(%host, %error, "the stored SSH host keys could not be read");
+                        })
+                        .ok()
                 })
             })
         });

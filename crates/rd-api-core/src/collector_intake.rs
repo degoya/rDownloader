@@ -118,7 +118,7 @@ pub(crate) async fn submit_plain_links_as(
             "All links were skipped by the domain blocklist",
         ));
     }
-    let urls: Vec<url::Url> = links.iter().map(|link| link.url.clone()).collect();
+    let urls = declared_addresses(&links);
     let file_names: Vec<Option<String>> = links
         .iter()
         .map(|link| {
@@ -263,6 +263,37 @@ pub fn providers_for(
         .collect()
 }
 
+/// Drops the part of a link's login that no transfer reads, so it is not stored with the link.
+///
+/// The transfer protocols sign in with a stored login or a profile, never with the password in
+/// the address. FTP and SFTP pick the stored login by the user name and an object storage link
+/// names its profile there, so that part stays; WebDAV uses neither. An `http(s)` address keeps
+/// both: there the login is part of the request.
+fn drop_unused_login(url: &mut url::Url) {
+    match rd_core::RemoteProtocol::from_url_scheme(url.scheme()) {
+        Some((rd_core::RemoteProtocol::Webdav, _)) => {
+            let _ = url.set_username("");
+        }
+        Some(_) => {}
+        None if rd_core::ObjectStorageProvider::from_scheme(url.scheme()).is_some() => {}
+        None => return,
+    }
+    let _ = url.set_password(None);
+}
+
+/// The addresses of declared links as they are stored: nobody typed these, so a login in one is
+/// dropped rather than kept as a login of this installation.
+fn declared_addresses(links: &[DeclaredLink]) -> Vec<url::Url> {
+    links
+        .iter()
+        .map(|link| {
+            let mut url = link.url.clone();
+            drop_unused_login(&mut url);
+            url
+        })
+        .collect()
+}
+
 /// Takes the credentials out of pasted `ftp://user:pw@host/…` links.
 ///
 /// Such a link is the ordinary way people share an FTP location, so it is accepted rather
@@ -292,8 +323,10 @@ pub async fn adopt_remote_credentials(
         let Some(target) = rd_core::RemoteTarget::parse(url) else {
             continue;
         };
-        // WebDAV authenticates through auth profiles, so it has no login to adopt.
+        // WebDAV authenticates through auth profiles, so it has no login to adopt; one in the
+        // link is never sent anywhere and is dropped, as for object storage.
         if target.protocol.family() == rd_core::RemoteFamily::Webdav {
+            drop_unused_login(url);
             continue;
         }
         let password = url.password().map(str::to_owned);
@@ -336,3 +369,7 @@ pub async fn adopt_remote_credentials(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "collector_intake_tests.rs"]
+mod tests;

@@ -24,12 +24,14 @@
 mod engine;
 mod inner;
 #[cfg(test)]
+mod place_tests;
+#[cfg(test)]
 mod tests;
 mod typescript;
 
 use std::{
     sync::{
-        Arc,
+        Arc, LazyLock,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -56,6 +58,8 @@ pub(crate) const CODE_MODE_READ_ONLY: &str = "mcp.code_mode_read_only";
 pub(crate) const CODE_MODE_LIMIT: &str = "mcp.code_mode_limit";
 /// The program failed: a syntax error or an exception it did not catch; `line` where known.
 pub(crate) const CODE_MODE_ERROR: &str = "mcp.code_mode_error";
+/// Every place was taken for [`PLACE_WAIT`]; the program did not run.
+pub(crate) const CODE_MODE_BUSY: &str = "mcp.code_mode_busy";
 
 /// The limits of every run (RD-1540-07).
 pub(crate) const LIMITS: Limits = Limits {
@@ -67,8 +71,14 @@ pub(crate) const LIMITS: Limits = Limits {
 };
 
 /// Runs at once across the service; one more waits. Each holds a thread and up to the memory
-/// limit, so a client firing programs in parallel cannot multiply that without bound.
-static RUNS: Semaphore = Semaphore::const_new(4);
+/// limit, so a client firing programs in parallel cannot multiply that without bound. A place is
+/// the run's until it has ended ([`engine::Place`]), its caller answered or not.
+static RUNS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(MAX_RUNS)));
+const MAX_RUNS: usize = 4;
+
+/// How long a program waits for a place: longer than the runs before it take, so only one that
+/// finds every place held past its limit is told to come back.
+const PLACE_WAIT: Duration = Duration::from_secs(30);
 
 /// Tools `describe_tools` answers at most in one call.
 const MAX_DESCRIBED: usize = 25;
@@ -186,23 +196,25 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Run a JavaScript program -- the body of an async function -- that calls reading tools with `await rd.call(name, args)` (the answer is the tool's JSON; a refusal throws an Error with code, tool and params), filters and joins their answers and returns only the result: one call instead of many, and the intermediate lists stay out of the conversation. describe_tools gives the signatures. Only tools that read are reachable; any other answers mcp.code_mode_read_only. The token's permissions apply to every inner call as to a direct one. No import, network, files, environment or timers. Limits per run: 10 s, 64 MiB, 500 calls (8 at once), 1 MiB result; beyond one the run ends with mcp.code_mode_limit naming it. A failure answers mcp.code_mode_error with the line. Answers {result, calls}."
+        description = "Run a JavaScript program -- the body of an async function -- that calls reading tools with `await rd.call(name, args)` (the answer is the tool's JSON; a refusal throws an Error with code, tool and params), filters and joins their answers and returns only the result: one call instead of many, and the intermediate lists stay out of the conversation. describe_tools gives the signatures. Only tools that read are reachable; any other answers mcp.code_mode_read_only. The token's permissions apply to every inner call as to a direct one. No import, network, files, environment or timers. Limits per run: 10 s, 64 MiB, 500 calls (8 at once), 1 MiB result; beyond one the run ends with mcp.code_mode_limit naming it. A failure answers mcp.code_mode_error with the line; mcp.code_mode_busy means no program could start, try again later. Answers {result, calls}."
     )]
     pub async fn run_code(
         &self,
         Parameters(params): Parameters<RunCodeParams>,
         context: RequestContext<RoleServer>,
     ) -> McpToolResult {
-        // The semaphore is never closed, so the place always comes.
-        let Ok(_place) = RUNS.acquire().await else {
-            return Ok(api_error(limit_error(LimitKind::Time)));
+        let Some(place) = place_in(&RUNS, PLACE_WAIT).await else {
+            return Ok(api_error(ApiError::too_many_requests(
+                CODE_MODE_BUSY,
+                "Every place for a program is taken; try again later",
+            )));
         };
         let audit = crate::audit::AuditContext::current();
         let untrusted = Arc::new(AtomicBool::new(false));
         let dispatch =
             inner::dispatch(self.clone(), context, audit.clone(), Arc::clone(&untrusted));
         let started = Instant::now();
-        let (outcome, calls) = engine::run(params.code, LIMITS, dispatch).await;
+        let (outcome, calls) = engine::run(params.code, LIMITS, dispatch, place).await;
         inner::record_run(&self.state, &audit, &outcome, calls, started.elapsed()).await;
         let mut answer = match outcome {
             Outcome::Value(result) => {
@@ -224,6 +236,15 @@ impl RdMcpServer {
         }
         Ok(answer)
     }
+}
+
+/// A place among `runs`, or none when all stay taken for `wait`.
+async fn place_in(runs: &Arc<Semaphore>, wait: Duration) -> Option<engine::Place> {
+    tokio::time::timeout(wait, Arc::clone(runs).acquire_owned())
+        .await
+        .ok()?
+        .ok()
+        .map(Arc::new)
 }
 
 /// The refusal a reached limit answers with, naming the limit and its size.

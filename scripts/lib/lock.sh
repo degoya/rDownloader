@@ -80,6 +80,8 @@ esac
 source "$(dirname "${BASH_SOURCE[0]}")/lanes.sh"
 # shellcheck source=build-slots.sh
 source "$(dirname "${BASH_SOURCE[0]}")/build-slots.sh"
+# shellcheck source=machine.sh
+source "$(dirname "${BASH_SOURCE[0]}")/machine.sh"
 
 # The checkout the sourcing script belongs to.
 rd_lock_root() {
@@ -177,9 +179,11 @@ rd_use_sccache() {
     export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-40G}"
     # Any SCCACHE_* variable makes sccache read its disk cache from the environment instead of
     # ~/.config/sccache/config, and without SCCACHE_DIR it falls back to ~/.cache/sccache on the
-    # system disk. The build machine's shared cache (all three projects) wins where it exists.
-    local shared_cache=/srv/samba/internal256/claude-build/sccache
-    if [[ -z "${SCCACHE_DIR:-}" && -d "$shared_cache" ]]; then
+    # system disk. The build machine's shared cache wins where it exists: RD_SCCACHE_DIR, which
+    # private/machine.sh sets (kept out of the public export).
+    local shared_cache
+    shared_cache="$(rd_machine_value RD_SCCACHE_DIR)"
+    if [[ -z "${SCCACHE_DIR:-}" && -n "$shared_cache" && -d "$shared_cache" ]]; then
         export SCCACHE_DIR="$shared_cache"
     fi
     echo "==> sccache in front of rustc ($sccache, cache ceiling $SCCACHE_CACHE_SIZE)"

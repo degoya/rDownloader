@@ -8,6 +8,7 @@ mod error;
 mod extract_set;
 mod multipart;
 mod par2;
+mod par2_limits;
 mod passwords;
 mod progress;
 mod rar;
@@ -23,6 +24,8 @@ mod boundary_tests;
 #[cfg(test)]
 mod direct_tests;
 #[cfg(test)]
+mod par2_limits_tests;
+#[cfg(test)]
 mod rar_args_tests;
 #[cfg(test)]
 mod rar_stdin_tests;
@@ -32,6 +35,8 @@ mod seven_zip_args_tests;
 mod seven_zip_password_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, unix))]
+mod tool_tree_tests;
 
 pub use archive::{ArchiveLimits, ExtractionReport, STAGING_PREFIX};
 pub use direct::{

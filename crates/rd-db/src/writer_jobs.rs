@@ -144,10 +144,6 @@ impl Writer {
                 "active download must be paused or cancelled before removal"
             ));
         }
-        let event = EventEnvelope::new(
-            EventKind::DownloadState,
-            serde_json::json!({ "download_id": id, "removed": true }),
-        );
         let mut transaction = self.connection.begin().await?;
         sqlx::query("DELETE FROM downloads WHERE id = ?")
             .bind(id.to_string())
@@ -155,6 +151,13 @@ impl Writer {
             .await?;
         let package_gone =
             remove_package_if_empty(&mut transaction, &current.package_id.to_string()).await?;
+        let mut payload = serde_json::json!({ "download_id": id, "removed": true });
+        // The row that would name the package is gone; whoever asks whether the package is
+        // settled now needs to know which one it was (RD-1620-11).
+        if !package_gone {
+            payload["package_ids"] = serde_json::json!([current.package_id]);
+        }
+        let event = EventEnvelope::new(EventKind::DownloadState, payload);
         crate::writer::insert_event(&mut transaction, &event).await?;
         transaction.commit().await?;
         let _ = self.events.send(event);
@@ -182,7 +185,8 @@ impl Writer {
     /// refuses it, and the others go ahead; the answer holds one entry per id, in order, and a
     /// second mention of an id finds its row gone. A package goes with its last file as it does
     /// there. The removed rows are announced with one `removed` event for the batch
-    /// ([`crate::writer::rows_event`]), not one each: 500 at once would overrun the bus.
+    /// ([`crate::writer::rows_event`]), not one each: 500 at once would overrun the bus. It
+    /// names every package that lost a file and is still there (`package_ids`, RD-1620-11).
     pub(crate) async fn delete_downloads(&mut self, ids: &[DownloadId]) -> Result<Vec<Result<()>>> {
         let mut outcomes = Vec::with_capacity(ids.len());
         let mut removed = Vec::new();
@@ -219,8 +223,13 @@ impl Writer {
                 remaining.push(package_id);
             }
         }
-        let event = (!removed.is_empty())
-            .then(|| crate::writer::rows_event(&removed, serde_json::json!({ "removed": true })));
+        let event = (!removed.is_empty()).then(|| {
+            let mut fields = serde_json::json!({ "removed": true });
+            if !remaining.is_empty() {
+                fields["package_ids"] = serde_json::json!(remaining);
+            }
+            crate::writer::rows_event(&removed, fields)
+        });
         if let Some(event) = &event {
             insert_event(&mut transaction, event).await?;
         }
@@ -387,6 +396,8 @@ impl Writer {
         .bind(id.to_string())
         .execute(&mut *transaction)
         .await?;
+        // A plugin transfer's pin and checkpoint are for a file that is not there yet.
+        crate::plugin_transfer_store::clear_plugin_transfer(&mut transaction, id).await?;
         // What the row now says it moved, after the line above settled the two figures.
         let bytes: i64 = sqlx::query_scalar("SELECT committed_bytes FROM downloads WHERE id = ?")
             .bind(id.to_string())

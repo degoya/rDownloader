@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# scripts/lib/pe_imports.py (RD-1590-11, copied from rMail's RM-030-006) on small PE files made
+# scripts/lib/pe_imports.py (RD-1590-11) on small PE files made
 # here (lib/pe_fixture.py): the load flag and the DLLs are read, a program without the flag or with
 # a DLL outside the inventory is refused, and so is what is no PE file. And both programs' builds
 # set the flag, both narrow the DLL search first, and the packaging checks the flag.

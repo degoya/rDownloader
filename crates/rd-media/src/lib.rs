@@ -9,6 +9,7 @@ mod cookies;
 mod format_inventory;
 mod manifest;
 mod merge;
+mod output_claim;
 mod pacing;
 mod probe;
 mod progress;

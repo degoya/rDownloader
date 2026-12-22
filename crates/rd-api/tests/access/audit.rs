@@ -327,7 +327,7 @@ async fn the_log_has_no_write_edit_or_delete_route() {
     // allows: it takes no filter, it empties the whole log, and it writes itself into the
     // emptied log as its first entry. What stays impossible is rewriting history by removing
     // the one record somebody did not want.
-    let document = serde_json::to_value(rd_api::openapi_document()).expect("openapi");
+    let document = serde_json::to_value(rd_api::openapi_document().expect("built")).expect("JSON");
     let paths = document["paths"].as_object().expect("paths");
     let audit: Vec<(&String, Vec<&String>)> = paths
         .iter()

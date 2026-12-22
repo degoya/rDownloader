@@ -37,12 +37,23 @@ fn par2_packet(payload: &[u8], digest: [u8; 16]) -> Vec<u8> {
 /// three needed and none available. Two packets are enough for that: `Main` supplies the
 /// slice size the parser insists on, `FileDesc` the file and its size.
 fn par2_index_bytes() -> Vec<u8> {
+    par2_index_with(
+        4,
+        [
+            0x23, 0x30, 0x8c, 0x6e, 0x64, 0x4e, 0x71, 0xfd, 0xea, 0xcb, 0xc9, 0xf9, 0xb7, 0xb4,
+            0x76, 0xcb,
+        ],
+    )
+}
+
+/// The same index with another slice size, and the digest of the `Main` packet that carries it.
+fn par2_index_with(slice_size: u64, main_digest: [u8; 16]) -> Vec<u8> {
     const SET_ID: &[u8; 16] = b"RDTESTSET0000001";
     const FILE_ID: &[u8; 16] = b"RDTESTFILE000001";
     let mut main = Vec::new();
     main.extend_from_slice(SET_ID);
     main.extend_from_slice(b"PAR 2.0\0Main\0\0\0\0");
-    main.extend_from_slice(&4_u64.to_le_bytes()); // slice size
+    main.extend_from_slice(&slice_size.to_le_bytes());
     main.extend_from_slice(&1_u32.to_le_bytes()); // number of files
     main.extend_from_slice(FILE_ID);
     let mut description = Vec::new();
@@ -54,13 +65,7 @@ fn par2_index_bytes() -> Vec<u8> {
     description.extend_from_slice(&12_u64.to_le_bytes());
     description.extend_from_slice(b"damaged.bin\0"); // padded to a multiple of four
 
-    let mut index = par2_packet(
-        &main,
-        [
-            0x23, 0x30, 0x8c, 0x6e, 0x64, 0x4e, 0x71, 0xfd, 0xea, 0xcb, 0xc9, 0xf9, 0xb7, 0xb4,
-            0x76, 0xcb,
-        ],
-    );
+    let mut index = par2_packet(&main, main_digest);
     index.extend_from_slice(&par2_packet(
         &description,
         [
@@ -326,4 +331,58 @@ async fn a_shortfall_with_nothing_left_to_fetch_fails_with_a_stable_code() {
     );
     assert_eq!(par2.params.get("needed").map(String::as_str), Some("3"));
     assert_eq!(par2.params.get("available").map(String::as_str), Some("0"));
+}
+
+/// RD-1620-06: a set whose figures are outside what is read fails its step and the package, with
+/// a code that says so. No recovery volume is fetched for it: a gap was never measured.
+#[tokio::test]
+async fn a_set_outside_the_limits_fails_the_package_and_fetches_nothing() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let database = Database::open(temp.path().join("extract.sqlite"))
+        .await
+        .expect("database");
+    let (package_id, destination) =
+        seed_usenet_package_short_of_blocks(&database, &temp.path().join("usenet")).await;
+    let index = par2_index_with(
+        1 << 46,
+        [
+            0x33, 0x13, 0x89, 0x46, 0x20, 0x83, 0xad, 0xa7, 0x40, 0xa8, 0x35, 0xc6, 0x30, 0x20,
+            0x0f, 0x35,
+        ],
+    );
+    std::fs::write(destination.join("release.par2"), index).expect("index");
+    let inner = extraction_inner(&database, temp.path());
+
+    crate::package_job::run_package(&inner, package_id, ExtractionTrigger::Auto)
+        .await
+        .expect("one pass");
+
+    assert_eq!(
+        package_state(&database, package_id).await,
+        rd_core::PackageState::Failed
+    );
+    let steps = database
+        .list_postprocess_steps(&package_id.to_string())
+        .await
+        .expect("steps");
+    let par2 = steps
+        .iter()
+        .find(|step| step.kind == PostprocessKind::Par2)
+        .expect("PAR2 step");
+    assert_eq!(par2.state, PostprocessState::Failed, "{par2:?}");
+    assert_eq!(par2.code.as_deref(), Some("postprocess.par2_limits"));
+    assert!(
+        par2.params
+            .get("detail")
+            .is_some_and(|detail| detail.contains("slice size")),
+        "{par2:?}"
+    );
+    let fetched = database
+        .list_downloads()
+        .await
+        .expect("downloads")
+        .into_iter()
+        .filter(|file| file.package_id == package_id && file.state == DownloadState::Queued)
+        .count();
+    assert_eq!(fetched, 0, "a recovery volume was re-queued");
 }

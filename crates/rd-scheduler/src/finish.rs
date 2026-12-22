@@ -135,6 +135,8 @@ pub(crate) async fn adopt_existing_final(
         .transition_download(file.id, DownloadState::Downloading)
         .await?;
     verify_and_complete(scheduler, file, &final_path).await?;
+    // The stop may have come right behind an answered `overwrite`, whose question is settled.
+    scheduler.database.clear_collision_prompt(file.id).await?;
     remove_if_empty(staging).await;
     Ok(true)
 }

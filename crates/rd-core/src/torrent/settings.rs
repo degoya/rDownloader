@@ -77,6 +77,9 @@ pub struct TorrentSettings {
     /// Show full peer addresses in the peer list. Off by default: a peer address is
     /// personal data of a third party, and the network prefix is enough to judge a swarm.
     pub torrent_peer_addresses_visible: bool,
+    /// Ask trackers on the person's own network and on this machine. **Off by default**
+    /// (RD-1620-15): a torrent or magnet names its trackers itself.
+    pub torrent_local_trackers_allowed: bool,
     /// Torrents downloading at once; the queue holds the rest (RD-1240-16).
     pub torrent_max_active_downloads: u32,
     /// Torrents seeding at once; `None` = no limit. Past it the longest seeds end first.
@@ -105,6 +108,7 @@ impl Default for TorrentSettings {
             torrent_upnp_enabled: false,
             torrent_announce_port: None,
             torrent_peer_addresses_visible: false,
+            torrent_local_trackers_allowed: false,
             torrent_max_active_downloads: DEFAULT_TORRENT_ACTIVE_DOWNLOADS,
             torrent_max_active_seeds: None,
             keep_import_history: true,

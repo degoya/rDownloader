@@ -47,6 +47,22 @@ pub async fn existing_bytes(part_path: &Path) -> u64 {
         .unwrap_or_default()
 }
 
+/// Whether the partial file is there and holds at least `needed` bytes.
+///
+/// For a transfer that continues at recorded offsets, where [`PartFile::open`] would create a
+/// missing file and size it: the length is right again and the bytes before the offsets are
+/// zeros. Only a missing file is a "no"; one whose metadata cannot be read is an error, since
+/// giving up its progress would be an answer to a question nobody could ask.
+pub async fn part_holds(part_path: &Path, needed: u64) -> Result<bool> {
+    match tokio::fs::metadata(part_path).await {
+        Ok(metadata) => Ok(metadata.is_file() && metadata.len() >= needed),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => {
+            Err(error).with_context(|| format!("inspect partial file {}", part_path.display()))
+        }
+    }
+}
+
 /// Preallocated partial file supporting positioned concurrent writes.
 #[derive(Clone)]
 pub struct PartFile {
@@ -109,6 +125,15 @@ impl PartFile {
     /// and on Unix it succeeds while the other handle keeps writing into a file that has
     /// already been published. Refusing is the only answer that is the same on both.
     pub async fn finalize(self, destination: &Path) -> Result<()> {
+        let path = self.close().await?;
+        tokio::fs::rename(&path, destination)
+            .await
+            .with_context(|| format!("rename {} to {}", path.display(), destination.display()))
+    }
+
+    /// Syncs and closes the partial file and returns its path, for a caller that leaves the
+    /// rename to somebody else. The precondition is [`Self::finalize`]'s, and is checked here.
+    pub async fn close(self) -> Result<PathBuf> {
         let Self { path, file } = self;
         let Some(file) = Arc::into_inner(file) else {
             anyhow::bail!(
@@ -117,7 +142,7 @@ impl PartFile {
             );
         };
         // Sync and close in the same blocking task. Dropping the last owner is what closes
-        // the handle, and the rename below needs that to have happened already, so the drop
+        // the handle, and the rename after it needs that to have happened already, so the drop
         // is spelled out rather than left to the end of the closure.
         let closed = tokio::task::spawn_blocking(move || {
             let synced = file.sync_data().context("sync partial file");
@@ -125,9 +150,7 @@ impl PartFile {
             synced
         });
         closed.await??;
-        tokio::fs::rename(&path, destination)
-            .await
-            .with_context(|| format!("rename {} to {}", path.display(), destination.display()))
+        Ok(path)
     }
 
     /// Returns the path of the partial file.
@@ -169,7 +192,7 @@ fn write_all_at(file: &std::fs::File, mut offset: u64, mut bytes: &[u8]) -> Resu
 mod tests {
     use rd_core::{DownloadId, StorageRootId};
 
-    use super::{PartFile, StorageRoot, existing_bytes, part_path};
+    use super::{PartFile, StorageRoot, existing_bytes, part_holds, part_path};
 
     #[tokio::test]
     async fn refuses_to_promote_while_a_second_holder_is_alive() {
@@ -241,5 +264,15 @@ mod tests {
 
         tokio::fs::write(&path, b"1234").await.expect("write");
         assert_eq!(existing_bytes(&path).await, 4);
+    }
+
+    #[tokio::test]
+    async fn a_part_file_holds_what_its_length_covers_and_a_missing_one_nothing() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = directory.path().join("payload.part");
+        assert!(!part_holds(&path, 1).await.expect("missing"));
+        tokio::fs::write(&path, b"1234").await.expect("write");
+        assert!(part_holds(&path, 4).await.expect("long enough"));
+        assert!(!part_holds(&path, 5).await.expect("too short"));
     }
 }

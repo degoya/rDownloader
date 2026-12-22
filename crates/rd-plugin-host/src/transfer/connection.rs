@@ -87,6 +87,7 @@ impl HostConnection {
                     "The TLS handshake with the server failed",
                 )
             })?;
+        rd_http::log_key_exchange("plugin", server_name, upgraded.get_ref().1);
         self.stream = Stream::Tls(Box::new(upgraded));
         Ok(())
     }

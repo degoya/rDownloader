@@ -181,6 +181,7 @@ pub(crate) async fn reset_transfer(
         .bind(id.to_string())
         .execute(&mut *tx)
         .await?;
+    crate::models::keep_traffic_of(&mut tx, &id.to_string()).await?;
     sqlx::query(
         "UPDATE downloads SET committed_bytes = 0, total_bytes = NULL, etag = NULL, \
          last_modified = NULL, updated_at = ? WHERE id = ?",

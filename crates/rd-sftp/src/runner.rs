@@ -40,9 +40,13 @@ impl ExternalRunner for SftpRunner {
     }
 
     /// The staged part file resumes after its length and the server's validators were checked
-    /// (`rd-transfer-file`); a finished file is not adopted and there is no digest to verify.
+    /// (`rd-transfer-file`); the queue adopts, verifies and names the finished one.
     fn reuse(&self) -> rd_core::ReuseCapability {
-        rd_core::ReuseCapability::STAGED
+        rd_core::ReuseCapability::STAGED_FOR_THE_QUEUE
+    }
+
+    fn leaves_in_staging(&self) -> bool {
+        true
     }
 
     fn slot_capacity(&self) -> usize {
@@ -91,7 +95,6 @@ impl ExternalRunner for SftpRunner {
             Transfer {
                 file,
                 target: &target,
-                root: &root,
                 part_path: &part_path,
                 cancellation,
                 bandwidth: &limits.bandwidth,
@@ -105,7 +108,6 @@ impl ExternalRunner for SftpRunner {
 struct Transfer<'a> {
     file: &'a DownloadFile,
     target: &'a RemoteTarget,
-    root: &'a StorageRoot,
     part_path: &'a std::path::Path,
     cancellation: CancellationToken,
     bandwidth: &'a rd_limits::ScopedLimiter,
@@ -116,7 +118,6 @@ impl SftpRunner {
         let Transfer {
             file,
             target,
-            root,
             part_path,
             cancellation,
             bandwidth,
@@ -142,8 +143,7 @@ impl SftpRunner {
         };
         let modified = listing::modified_at(&metadata).map(|value| value.to_rfc3339());
 
-        let staging =
-            Staging::open(self.service.database(), file, root, part_path, size, LABELS).await?;
+        let staging = Staging::open(self.service.database(), file, part_path, size, LABELS).await?;
         // Size and modification time are the only validators SFTP offers.
         let resume = match staging.plan_resume(modified).await? {
             Resume::Refused => {
@@ -151,7 +151,7 @@ impl SftpRunner {
                     error::FILE_CHANGED,
                 )));
             }
-            Resume::Complete => return staging.promote().await,
+            Resume::Complete => return Ok(staging.hand_over()),
             other => other,
         };
 

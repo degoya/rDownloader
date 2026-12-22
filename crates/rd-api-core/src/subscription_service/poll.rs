@@ -1,6 +1,9 @@
 //! One poll of one subscription: the request, the archive, the hand-over and the run record.
 
-use super::*;
+use super::{
+    take::{item_records, take_items},
+    *,
+};
 
 impl SubscriptionService {
     pub(super) async fn poll_one(&self, subscription: Subscription) {
@@ -73,17 +76,25 @@ impl SubscriptionService {
         let review_only = !primed && matches!(subscription.backlog, BacklogPolicy::ReviewAll);
         let auto_queue = subscription.mode == SubscriptionMode::AutoQueue && !review_only;
 
-        let cap = items_per_poll(subscription.kind);
-        if outcome.items.len() > cap {
-            // The rest is not lost: the next poll sees them again, since nothing was written.
+        let taken =
+            match take_items(&self.inner.database, &subscription, &outcome.items, primed).await {
+                Ok(taken) => taken,
+                Err(error) => {
+                    self.finish(&subscription, started_at, Err(error), seed)
+                        .await;
+                    return;
+                }
+            };
+        if taken.left > 0 {
+            // The rest is not lost: the next poll finds it unarchived and takes it then.
             tracing::warn!(
                 subscription = %subscription.name,
                 found,
-                limit = cap,
-                "more results than one poll takes; the remainder waits for the next poll"
+                left = taken.left,
+                "more new results than one poll takes; the remainder waits for the next poll"
             );
         }
-        let records = item_records(&subscription, &outcome.items, primed, now);
+        let records = item_records(&subscription, &taken.items, primed, now);
 
         // Only rows this call created come back; everything else was already archived, which
         // is what makes the whole poll safe to repeat.
@@ -126,8 +137,10 @@ impl SubscriptionService {
                 found,
                 accepted: u32::try_from(accepted).unwrap_or(u32::MAX),
                 skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
-                etag: outcome.etag,
-                last_modified: outcome.last_modified,
+                // With a remainder the document has to come again, unchanged or not: recorded as
+                // seen, it would be answered `304` and the remainder never arrive.
+                etag: outcome.etag.filter(|_| taken.left == 0),
+                last_modified: outcome.last_modified.filter(|_| taken.left == 0),
                 paused_until: outcome.paused_until,
             }),
             seed,
@@ -352,73 +365,6 @@ impl SubscriptionService {
             tracing::warn!(%error, "subscription run could not be recorded");
         }
     }
-}
-
-/// Most items one poll of `kind` archives.
-///
-/// An indexer poll is the exception (RD-1150-05): it stops paging where it meets its archive, so
-/// an entry it brought and this cap left out would sit below the next poll's stopping point and
-/// never come back. Everything one indexer poll can bring is taken.
-pub(super) fn items_per_poll(kind: rd_core::SubscriptionKind) -> usize {
-    match kind {
-        rd_core::SubscriptionKind::Indexer => rd_subscription::MAX_INDEXER_ITEMS,
-        _ => rd_core::MAX_ITEMS_PER_POLL,
-    }
-}
-
-/// The archive rows of one poll's items: each accepted or skipped, with the reason why.
-fn item_records(
-    subscription: &Subscription,
-    items: &[rd_subscription::DiscoveredItem],
-    primed: bool,
-    now: rd_core::Timestamp,
-) -> Vec<NewSubscriptionItem> {
-    let mut records = Vec::with_capacity(items.len());
-    let filters = rd_subscription::PreparedFilters::new(&subscription.filters);
-    for item in items.iter().take(items_per_poll(subscription.kind)) {
-        // The adapter's own refusal (RD-190-13) is as final as a filter's, and stored the
-        // same way.
-        let decision = match item.refused {
-            Some(reason) => Err(reason),
-            None => filters.evaluate(
-                &rd_subscription::candidate_of(item),
-                subscription.backlog,
-                primed,
-                now,
-            ),
-        };
-        let (state, reason) = match decision {
-            // Pending even when it is about to be queued: it becomes `Queued` once the
-            // LinkGrabber has it, and not a moment before.
-            Ok(()) => (SubscriptionItemState::Pending, None),
-            // Stored, not dropped: a rejected item that were simply not written would be
-            // rediscovered on every poll forever, and the reason is what makes an
-            // over-strict filter visible instead of looking like an empty channel.
-            Err(reason) => (SubscriptionItemState::Skipped, Some(reason)),
-        };
-        records.push(NewSubscriptionItem {
-            item_key: rd_subscription::key_of(item),
-            title: item.title.clone(),
-            url: item.url.clone(),
-            published_at: item.published_at,
-            duration_seconds: item.duration_seconds,
-            state,
-            reason,
-            source_category: item.source_category.clone(),
-            media_type: item.media_type.clone(),
-            attributes: item.attributes.clone(),
-            // Two sources, in this order (RD-101-17). The adapter reports a password only
-            // when the indexer wrote a real one where the specification wants its `0`/`1`
-            // flag; far more common is the SABnzbd convention in the title, which the NZB
-            // import already understands but only after the title has become a file name.
-            // Reading it here means a torrent hit keeps its password too.
-            password: item
-                .password
-                .clone()
-                .or_else(|| rd_files::strip_password_marker(&item.title).1),
-        });
-    }
-    records
 }
 
 /// What a successful poll counted.

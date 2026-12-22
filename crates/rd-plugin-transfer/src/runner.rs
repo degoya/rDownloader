@@ -159,10 +159,14 @@ impl ExternalRunner for PluginTransferRunner {
         DownloadKind::Plugin
     }
 
-    /// The backend's checkpoint is resumed after the remote file was validated against it; a
-    /// finished file is not adopted and the backend states no digest.
+    /// The backend's checkpoint is resumed after the remote file was validated against it; the
+    /// queue adopts, verifies and names the finished file (RD-1620-24).
     fn reuse(&self) -> rd_core::ReuseCapability {
-        rd_core::ReuseCapability::STAGED
+        rd_core::ReuseCapability::STAGED_FOR_THE_QUEUE
+    }
+
+    fn leaves_in_staging(&self) -> bool {
+        true
     }
 
     fn slot_capacity(&self) -> usize {
@@ -179,7 +183,7 @@ impl ExternalRunner for PluginTransferRunner {
     ) -> Result<RunOutcome> {
         let url = url::Url::parse(file.source.as_str())
             .with_context(|| format!("parse plugin transfer URL for {}", file.id))?;
-        let (root, part_path) = destination(package, file).await?;
+        let part_path = staging_file(package, file).await?;
         let Chosen {
             backend,
             checkpoint,
@@ -219,6 +223,12 @@ impl ExternalRunner for PluginTransferRunner {
                 .await?;
         }
 
+        // Fetched whole already: the file waited for an answer about its name, or a stop came
+        // before the queue put it in place. The remote file is still the one it was taken from.
+        if committed > 0 && remote.size == Some(committed) {
+            return Ok(RunOutcome::Fetched { part_path });
+        }
+
         // Not preallocated: the resume above reads how far the file got from its length, and a
         // file sized to the whole payload up front made a stopped transfer continue from its end,
         // with nothing but zeros behind the bytes that had arrived (RD-180-12).
@@ -227,11 +237,11 @@ impl ExternalRunner for PluginTransferRunner {
             &backend,
             file.id,
             TransferTarget {
-                // The guest gets a clone and the runner keeps the original, because the
-                // promotion below is the host's decision, not the backend's. The clone shares
-                // one file handle, so it has to be gone before the rename: it lives only in
-                // `state`, which is moved into `run` and dropped with the guest's store when
-                // that call returns. `finalize` checks that rather than trusting it.
+                // The guest gets a clone and the runner keeps the original, because whether the
+                // file is complete is the host's decision, not the backend's. The clone shares
+                // one file handle, so it has to be gone before the queue's rename: it lives only
+                // in `state`, which is moved into `run` and dropped with the guest's store when
+                // that call returns. `close` checks that rather than trusting it.
                 part: part.clone(),
                 committed,
                 total: remote.size,
@@ -247,7 +257,7 @@ impl ExternalRunner for PluginTransferRunner {
         let outcome = backend.run(state, job).await;
         // Before anything below writes the row, so no progress write lands after it.
         progress_writes.settle().await;
-        self.conclude(outcome, file, &root, part, &remote, (&plugin_id, &version))
+        self.conclude(outcome, file, part, &remote, (&plugin_id, &version))
             .await
     }
 }
@@ -281,13 +291,12 @@ impl PluginTransferRunner {
             .await)
     }
 
-    /// Writes how the attempt ended: a stop keeps the checkpoint, a complete file is promoted
-    /// out of staging, a failure keeps the pin to the backend build it started on.
+    /// Writes how the attempt ended: a stop keeps the checkpoint, a complete file is left to the
+    /// queue, a failure keeps the pin to the backend build it started on.
     async fn conclude(
         &self,
         outcome: std::result::Result<TransferOutcome, Failure>,
         file: &DownloadFile,
-        root: &StorageRoot,
         part: PartFile,
         remote: &RemoteFile,
         (plugin_id, version): (&str, &str),
@@ -327,26 +336,20 @@ impl PluginTransferRunner {
                     self.persist(file, plugin_id, version, None).await;
                     return Ok(RunOutcome::Failed(failure));
                 }
-                let name = rd_files::sanitize_file_name(&file.file_name);
-                let final_path = root.resolve(std::path::Path::new(&name))?;
-                if let Some(parent) = final_path.parent() {
-                    tokio::fs::create_dir_all(parent).await?;
-                }
-                // Fails rather than renaming if the guest's clone somehow outlived `run`.
+                // Fails rather than handing over if the guest's clone somehow outlived `run`.
                 // Promoting behind an open handle is a sharing violation on Windows and a
                 // silent write into an already published file everywhere else.
-                part.finalize(&final_path).await?;
-                logged(
-                    self.database.clear_plugin_transfer(file.id).await,
-                    "clear a finished plugin transfer's checkpoint",
-                );
+                let part_path = part.close().await?;
+                // The pin stays until the row is completed, which drops it: until then the
+                // bytes are still this build's, and a next attempt recognises them as whole.
+                self.persist(file, plugin_id, version, None).await;
                 logged(
                     self.database
                         .set_download_progress(file.id, committed, remote.size)
                         .await,
                     "record a finished plugin transfer's progress",
                 );
-                Ok(RunOutcome::Completed { final_name: name })
+                Ok(RunOutcome::Fetched { part_path })
             }
             Err(failure) => {
                 self.persist(file, plugin_id, version, None).await;
@@ -412,14 +415,10 @@ fn unfinished(committed: u64, on_disk: u64, size: Option<u64>) -> Option<(Failur
     ))
 }
 
-/// The package's destination as a storage root, and the staging file this row writes in it.
-async fn destination(
-    package: &DownloadPackage,
-    file: &DownloadFile,
-) -> Result<(StorageRoot, PathBuf)> {
+/// The staging file this row writes in its package's destination.
+async fn staging_file(package: &DownloadPackage, file: &DownloadFile) -> Result<PathBuf> {
     let root = StorageRoot::download_destination(&package.destination).await?;
-    let part_path = rd_files::part_path(&root, file.id).await?;
-    Ok((root, part_path))
+    rd_files::part_path(&root, file.id).await
 }
 
 #[cfg(test)]

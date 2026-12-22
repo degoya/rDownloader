@@ -5,7 +5,8 @@
 //! missing part rather than at byte zero. The record is keyed on the destination object and
 //! remembers the local file's size and modification time: a file that changed in between
 //! gets its old upload aborted and starts over, because its parts would describe a file that
-//! no longer exists.
+//! no longer exists. An upload the service no longer knows is settled at once, see
+//! `upload_forgotten.rs`.
 //!
 //! Nothing local is deleted on the strength of the upload call alone. After the completion a
 //! `HEAD` has to report the local size before the file counts as uploaded — the size and
@@ -26,7 +27,10 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::sync::CancellationToken;
 
 use crate::{ObjectStorageService, connect::Store, head};
+use forgotten::Sent;
 
+#[path = "upload_forgotten.rs"]
+mod forgotten;
 #[path = "upload_sweep.rs"]
 mod sweep;
 
@@ -215,20 +219,53 @@ impl FileUpload<'_> {
         }
         let record = match resumable {
             Some(record) => record,
-            None => {
-                let upload_id = match self.store.parts.create_multipart(&location).await {
-                    Ok(id) => id,
-                    Err(error) => return Ok(self.refused(&error)),
-                };
-                let record = self.record(upload_id.into(), modified, part_size);
-                database.begin_object_upload(record.clone()).await?;
-                record
-            }
+            None => match self.begin(&location, modified, part_size).await? {
+                Ok(record) => record,
+                Err(refused) => return Ok(refused),
+            },
         };
+        match self.send(&location, &record, stop, progress).await? {
+            Sent::Ended(outcome) => Ok(outcome),
+            Sent::Forgotten(forgotten) => {
+                self.settle_forgotten(&location, record, &forgotten, stop, progress)
+                    .await
+            }
+        }
+    }
+
+    /// Begins a multipart upload and records it; the service's refusal otherwise.
+    async fn begin(
+        &self,
+        location: &Path,
+        modified: Option<String>,
+        part_size: u64,
+    ) -> Result<std::result::Result<UploadRecord, FileOutcome>> {
+        let upload_id = match self.store.parts.create_multipart(location).await {
+            Ok(id) => id,
+            Err(error) => return Ok(Err(self.refused(&error))),
+        };
+        let record = self.record(upload_id.into(), modified, part_size);
+        self.service
+            .database()
+            .begin_object_upload(record.clone())
+            .await?;
+        Ok(Ok(record))
+    }
+
+    /// Sends the parts `record` has not confirmed yet and completes the upload.
+    async fn send(
+        &self,
+        location: &Path,
+        record: &UploadRecord,
+        stop: &CancellationToken,
+        progress: &(dyn Fn(u64) + Sync),
+    ) -> Result<Sent> {
+        let database = self.service.database();
+        let part_size = record.part_size;
         let Some(upload_id) = record.upload_id.clone() else {
-            return Ok(FileOutcome::Failed(
+            return Ok(Sent::Ended(FileOutcome::Failed(
                 "the upload record has no id".to_owned(),
-            ));
+            )));
         };
         let count = self.size.div_ceil(part_size).max(1);
         let mut parts: Vec<Option<String>> = vec![None; usize::try_from(count)?];
@@ -248,23 +285,23 @@ impl FileUpload<'_> {
                 continue;
             }
             if stop.is_cancelled() {
-                return Ok(FileOutcome::Stopped);
+                return Ok(Sent::Ended(FileOutcome::Stopped));
             }
             let offset = index as u64 * part_size;
             let length = part_size.min(self.size - offset);
             let Some(payload) =
                 read_part(&mut source, offset, length, self.bandwidth, stop).await?
             else {
-                return Ok(FileOutcome::Stopped);
+                return Ok(Sent::Ended(FileOutcome::Stopped));
             };
             let part = match self
                 .store
                 .parts
-                .put_part(&location, &upload_id, index, payload)
+                .put_part(location, &upload_id, index, payload)
                 .await
             {
                 Ok(part) => part,
-                Err(error) => return Ok(self.refused(&error)),
+                Err(error) => return Ok(self.unsent(error, false)),
             };
             rd_core::failpoint!("object_storage.after_part_upload", || anyhow::anyhow!(
                 "crash point"
@@ -284,20 +321,20 @@ impl FileUpload<'_> {
             progress(sent);
         }
         let Ok(ids) = part_ids(parts) else {
-            return Ok(FileOutcome::Failed(
+            return Ok(Sent::Ended(FileOutcome::Failed(
                 "a part of the upload has no id".to_owned(),
-            ));
+            )));
         };
         if let Err(error) = self
             .store
             .parts
-            .complete_multipart(&location, &upload_id, ids)
+            .complete_multipart(location, &upload_id, ids)
             .await
         {
-            return Ok(self.refused(&error));
+            return Ok(self.unsent(error, true));
         }
         database.complete_object_upload(record.id.clone()).await?;
-        self.verify(&location).await
+        Ok(Sent::Ended(self.verify(location).await?))
     }
 
     async fn single_request(

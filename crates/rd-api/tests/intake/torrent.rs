@@ -396,7 +396,7 @@ async fn an_empty_or_overlong_pattern_is_rejected() {
 }
 
 /// Imports the fixture, enqueues it and returns the created download id.
-async fn enqueue(router: &Router) -> String {
+pub(super) async fn enqueue(router: &Router) -> String {
     let candidate = import_fixture(router).await;
     let (status, packages) = send(
         router,

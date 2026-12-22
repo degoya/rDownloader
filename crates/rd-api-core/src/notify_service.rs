@@ -5,11 +5,7 @@
 //! They are separate so a hanging target can never delay the event stream, and every target
 //! gets its own task so one dead endpoint does not block the rest.
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use rd_core::NotificationTargetId;
 use rd_notify::{
@@ -21,6 +17,8 @@ use tokio_util::sync::CancellationToken;
 
 mod bursts;
 mod delivery;
+#[cfg(test)]
+mod delivery_tests;
 mod events;
 mod placeholders;
 // The package rule is the automations' too (RD-1270-03).

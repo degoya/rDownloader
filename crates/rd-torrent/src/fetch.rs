@@ -13,7 +13,7 @@
 
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use librqbit::AddTorrent;
 use rd_core::{DownloadFile, Failure, FailureKind};
 use rd_scheduler::TransferNetwork;
@@ -32,15 +32,13 @@ impl TorrentService {
         network: Option<&TransferNetwork>,
     ) -> Result<AddTorrent<'static>, Failure> {
         if !is_http(&file.source) {
-            return crate::runner::add_request(&file.source)
-                .await
-                .map_err(|error| {
-                    Failure::coded(
-                        FailureKind::Permanent,
-                        "torrent.source_invalid",
-                        format!("{error:#}"),
-                    )
-                });
+            return add_request(&file.source).await.map_err(|error| {
+                Failure::coded(
+                    FailureKind::Permanent,
+                    "torrent.source_invalid",
+                    format!("{error:#}"),
+                )
+            });
         }
         if let Some(path) = self.stored_copy_path(file).await
             && let Ok(bytes) = tokio::fs::read(&path).await
@@ -65,26 +63,73 @@ impl TorrentService {
     /// source the copy fetched for it, by the info hash its run recorded. `None` for a magnet
     /// and for an address whose torrent is not known yet.
     pub(crate) async fn stored_copy_path(&self, file: &DownloadFile) -> Option<PathBuf> {
-        if file.source.scheme() == "file" {
-            return file.source.to_file_path().ok();
-        }
-        if !is_http(&file.source) {
-            return None;
-        }
-        let state = self.job_state(file.id).await;
-        let info_hash = state.metadata?.info_hash;
-        // A hash is hex; anything else is no file name of ours.
-        if !info_hash
-            .chars()
-            .all(|character| character.is_ascii_hexdigit())
-        {
-            return None;
-        }
-        Some(
-            self.torrent_file_directory()
-                .join(format!("{info_hash}.torrent")),
+        let info_hash = if is_http(&file.source) {
+            self.job_state(file.id)
+                .await
+                .metadata
+                .map(|metadata| metadata.info_hash)
+        } else {
+            None
+        };
+        copy_path(
+            &self.torrent_file_directory(),
+            &file.source,
+            info_hash.as_deref(),
         )
     }
+}
+
+/// [`TorrentService::stored_copy_path`] for a source whose info hash is at hand.
+pub(crate) fn copy_path(
+    directory: &std::path::Path,
+    source: &url::Url,
+    info_hash: Option<&str>,
+) -> Option<PathBuf> {
+    if source.scheme() == "file" {
+        return source.to_file_path().ok();
+    }
+    if !is_http(source) {
+        return None;
+    }
+    // A hash is hex; anything else is no file name of ours.
+    info_hash
+        .filter(|hash| hash.chars().all(|character| character.is_ascii_hexdigit()))
+        .map(|hash| directory.join(format!("{hash}.torrent")))
+}
+
+/// Turns a source into a librqbit request: a magnet and an http(s) address go straight to
+/// the session, `file://` points at a stored `.torrent` file. Neither a queue row's nor a
+/// LinkGrabber link's http(s) address comes here: [`TorrentService::request_for`] and
+/// `rd_api_queue::torrent_candidate` fetch it on the row's or the link's own network (RD-1320-05).
+///
+/// A stored `.torrent` is read without blocking the runtime, and only when it is no larger
+/// than `MAX_TORRENT_BYTES`, the limit it was stored under.
+pub(crate) async fn add_request(source: &url::Url) -> Result<AddTorrent<'static>> {
+    if source.scheme() == "file" {
+        let path = source
+            .to_file_path()
+            .ok()
+            .context("stored .torrent path is invalid")?;
+        let length = tokio::fs::metadata(&path)
+            .await
+            .with_context(|| format!("read stored .torrent {}", path.display()))?
+            .len();
+        anyhow::ensure!(
+            length <= crate::MAX_TORRENT_BYTES as u64,
+            "stored .torrent {} exceeds the 16 MiB limit",
+            path.display()
+        );
+        let bytes = tokio::fs::read(&path)
+            .await
+            .with_context(|| format!("read stored .torrent {}", path.display()))?;
+        anyhow::ensure!(
+            bytes.len() <= crate::MAX_TORRENT_BYTES,
+            "stored .torrent {} exceeds the 16 MiB limit",
+            path.display()
+        );
+        return Ok(AddTorrent::from_bytes(bytes));
+    }
+    Ok(AddTorrent::from_url(source.to_string()))
 }
 
 fn is_http(source: &url::Url) -> bool {
@@ -127,6 +172,10 @@ fn add_failed(reason: impl Into<String>) -> Failure {
         format!("the .torrent file could not be fetched: {}", reason.into()),
     )
 }
+
+#[cfg(test)]
+#[path = "add_request_tests.rs"]
+mod add_request_tests;
 
 #[cfg(test)]
 #[path = "fetch_tests.rs"]

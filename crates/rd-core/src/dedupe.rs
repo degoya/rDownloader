@@ -195,22 +195,33 @@ pub struct ReuseCapability {
     /// The finished payload is verified against a digest before it counts as complete.
     pub verify_completed: bool,
     /// A finished file that meets a taken name follows the collision policy. `false` for a
-    /// runner whose tool names and places its own files (a torrent's tree, yt-dlp's template,
-    /// an NZB's articles): those keep their own rule, which the interface states beside the
-    /// policy instead of pretending the policy decides.
+    /// runner whose tool names and places its own files (a torrent's tree, yt-dlp's template):
+    /// those keep their own rule, which the interface states beside the policy instead of
+    /// pretending the policy decides.
     pub applies_collision_policy: bool,
 }
 
 impl ReuseCapability {
     /// A transfer that stages a part file and checks the source's validators before it resumes
-    /// (FTP, SFTP, object storage, a plugin transfer): no finished file is adopted, there is no
-    /// digest to verify, and the runner names its own target rather than following the policy.
+    /// and puts the finished file in place itself: no finished file is
+    /// adopted, there is no digest to verify, and the runner names its own target rather than
+    /// following the policy.
     pub const STAGED: Self = Self {
         resume_partial: true,
         recheck_partial: true,
         adopt_completed: false,
         verify_completed: false,
         applies_collision_policy: false,
+    };
+
+    /// [`Self::STAGED`] for a transfer that leaves the finished part file to the queue (FTP,
+    /// SFTP, object storage, a plugin transfer): the queue adopts, verifies and names it like an HTTP download
+    /// (RD-1620-24).
+    pub const STAGED_FOR_THE_QUEUE: Self = Self {
+        adopt_completed: true,
+        verify_completed: true,
+        applies_collision_policy: true,
+        ..Self::STAGED
     };
 }
 

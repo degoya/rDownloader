@@ -23,11 +23,10 @@ use std::sync::Arc;
 use rd_core::{ObjectAddressing, ObjectCredentialSource, ObjectStorageProvider};
 use rd_db::NewObjectStorageProfile;
 use rd_extract::{ObjectUpload, ObjectUploader, UploadReport};
-use rd_scheduler::RunOutcome;
 use tokio_util::sync::CancellationToken;
 
 use rd_testkit::payload;
-use support::Harness;
+use support::{Harness, fetched};
 
 struct Live {
     endpoint: Option<String>,
@@ -158,13 +157,8 @@ async fn a_live_service_takes_a_multipart_upload_and_serves_it_back_resumably() 
     // A whole download.
     let (file, package) = harness.queue(&key, "whole.bin").await;
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination().join("whole.bin"))
-        .await
-        .expect("final");
+    let part = fetched(&outcome);
+    let written = tokio::fs::read(part).await.expect("part");
     assert!(written == body, "the downloaded object differs");
 
     // A resume from 5 MiB, validated by the service's own (multipart) ETag.
@@ -173,13 +167,8 @@ async fn a_live_service_takes_a_multipart_upload_and_serves_it_back_resumably() 
         .partial(&file, &body[..5 * 1024 * 1024], body.len() as u64, &etag)
         .await;
     let outcome = harness.run(&file, &package).await;
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination().join("resumed.bin"))
-        .await
-        .expect("final");
+    let part = fetched(&outcome);
+    let written = tokio::fs::read(part).await.expect("part");
     assert!(written == body, "the resumed object differs");
 }
 

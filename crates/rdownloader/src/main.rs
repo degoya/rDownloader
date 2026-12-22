@@ -167,6 +167,9 @@ struct OpenapiArgs {
 fn main() -> Result<()> {
     // Before anything could load a DLL, the runtime's threads included (RD-1590-11).
     rd_files::search_dlls_in_system32_only().context("narrow the DLL search to System32")?;
+    // Before the runtime and the command line: a process started to evaluate one Click'n'Load
+    // script does that and ends here (RD-1620-14).
+    rd_cnl::evaluator::enter();
     tokio::runtime::Runtime::new()?.block_on(run_command())
 }
 
@@ -187,7 +190,7 @@ async fn run_command() -> Result<()> {
             doctor(args).await
         }
         Command::Openapi(args) => {
-            let document = serde_json::to_vec_pretty(&rd_api::openapi_document())?;
+            let document = serde_json::to_vec_pretty(&rd_api::openapi_document()?)?;
             if let Some(output) = args.output {
                 if let Some(parent) = output.parent()
                     && !parent.as_os_str().is_empty()

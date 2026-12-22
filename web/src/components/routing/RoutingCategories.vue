@@ -70,6 +70,8 @@ const pluginStepIds = ref<string[]>([])
  * its own endpoint like the plugin steps, sent once the category is saved and has an id.
  */
 const collisionPolicy = ref<CollisionPolicy | null>(null)
+/** What the form was opened with; only a choice that differs from it is sent. */
+const collisionStored = ref<CollisionPolicy | null>(null)
 const collisionPolicies = ref<Record<string, CollisionPolicy>>({})
 /**
  * The sort templates (RD-1100-08). They ride the post-processing endpoint like the plugin steps,
@@ -172,6 +174,7 @@ const list = useEditableList<Category, CreateCategory>({
     cleanupOverride.value = false
     cleanupExtensions.value = []
     collisionPolicy.value = null
+    collisionStored.value = null
     sortingOn.value = false
     sorting.value = sortingForm(null)
     sortingStored.value = null
@@ -203,6 +206,7 @@ async function submit(): Promise<void> {
     regex: packageRegex.value,
     stored: packageNamesStored.value !== null || packageRegexStored.value !== null
   }
+  const collision = { wanted: collisionPolicy.value, before: collisionStored.value }
   const windowWanted = windowChange()
   const priorityWanted = priority.change()
   const saved = await list.submit({
@@ -222,8 +226,8 @@ async function submit(): Promise<void> {
   if (extras.error) error.value = extras.error
   const withSteps = extras.category
   const current = withSteps ?? saved
-  if ((collisionPolicies.value[current.id] ?? null) !== collisionPolicy.value) {
-    const answer = await setCategoryCollisionPolicy(current.id, collisionPolicy.value)
+  if (collision.wanted !== collision.before) {
+    const answer = await setCategoryCollisionPolicy(current.id, collision.wanted)
     if (!answer.ok) error.value = translateServerMessage(answer.message)
     else await loadCollisionPolicies()
   }
@@ -258,6 +262,7 @@ function edit(category: Category): void {
   priority.fill(category)
   openRootOf(category)
   collisionPolicy.value = collisionPolicies.value[category.id] ?? null
+  collisionStored.value = collisionPolicy.value
   void focusForm()
 }
 

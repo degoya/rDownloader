@@ -726,7 +726,7 @@ pub(crate) async fn run(set: &Set, connections: u16, behaviour: FixtureBehaviour
 pub(crate) fn completed(outcome: anyhow::Result<FileOutcome>) -> (std::path::PathBuf, usize) {
     match outcome.expect("download") {
         FileOutcome::Completed { path, missing } => (path, missing),
-        FileOutcome::Cancelled => panic!("download was cancelled"),
+        FileOutcome::Cancelled | FileOutcome::Settled => panic!("no file came of the download"),
     }
 }
 

@@ -1,5 +1,7 @@
 //! End-to-end tests of the FTP runner against the in-process fixture server.
 
+#[path = "transfer/collisions.rs"]
+mod collisions;
 mod fixture_server;
 #[path = "transfer/harness.rs"]
 mod harness;
@@ -17,7 +19,7 @@ use rd_scheduler::{ExternalRunner, RunOutcome};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
-async fn a_whole_file_is_downloaded_and_promoted() {
+async fn a_whole_file_is_downloaded_and_left_to_the_queue() {
     let harness = Harness::start().await;
     harness
         .fixture
@@ -36,13 +38,13 @@ async fn a_whole_file_is_downloaded_and_promoted() {
         .await
         .expect("run");
 
-    assert!(matches!(outcome, RunOutcome::Completed { .. }));
-    let written = tokio::fs::read(harness.destination.join("movie.bin"))
+    assert!(matches!(outcome, RunOutcome::Fetched { .. }));
+    let written = tokio::fs::read(harness.part_path(&file))
         .await
-        .expect("final file");
+        .expect("part file");
     assert_eq!(written, payload());
-    // The staging file must not survive a completed transfer.
-    assert!(!harness.part_path(&file).exists());
+    // The queue decides the name and puts it in place (`transfer/collisions.rs`).
+    assert!(!harness.destination.join("movie.bin").exists());
 }
 
 /// RD-1420-01 (audit L-09): a `PASV` reply that names another address does not move the data
@@ -71,13 +73,10 @@ async fn a_passive_reply_naming_another_address_does_not_move_the_data_connectio
         .await
         .expect("run");
 
-    assert!(
-        matches!(outcome, RunOutcome::Completed { .. }),
-        "{outcome:?}"
-    );
-    let written = tokio::fs::read(harness.destination.join("movie.bin"))
+    assert!(matches!(outcome, RunOutcome::Fetched { .. }), "{outcome:?}");
+    let written = tokio::fs::read(harness.part_path(&file))
         .await
-        .expect("final file");
+        .expect("part file");
     assert_eq!(written, payload());
 }
 
@@ -131,10 +130,10 @@ async fn an_interrupted_transfer_resumes_from_the_partial_file() {
         )
         .await
         .expect("second run");
-    assert!(matches!(second, RunOutcome::Completed { .. }));
-    let written = tokio::fs::read(harness.destination.join("movie.bin"))
+    assert!(matches!(second, RunOutcome::Fetched { .. }));
+    let written = tokio::fs::read(harness.part_path(&file))
         .await
-        .expect("final file");
+        .expect("part file");
     // The whole payload, not the tail appended to a restarted download.
     assert_eq!(written, payload());
 }

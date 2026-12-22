@@ -161,7 +161,10 @@ async fn a_head_that_never_answers_falls_back_to_the_ranged_get() {
             &reqwest::Client::new(),
             url,
             &[],
-            std::time::Duration::from_millis(200),
+            crate::deadlines::ProbeDeadlines {
+                head: std::time::Duration::from_millis(200),
+                ..crate::deadlines::ProbeDeadlines::PROBE
+            },
         ),
     )
     .await

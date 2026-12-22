@@ -102,6 +102,34 @@ async fn a_rebuild_that_fails_keeps_an_engine_and_says_why() {
     assert_eq!(session.listen_addr().map(|addr| addr.port()), Some(port));
 }
 
+/// RD-1620-18: the reason names the blocklist's address, not the login in it.
+#[tokio::test]
+async fn a_blocklist_that_does_not_load_is_named_without_its_login() {
+    let scratch = Scratch::new();
+    let service = service(&scratch).await;
+    service.inner.settings.write().await.torrent_listen_port = Some(free_port());
+    service.session().await.expect("first session");
+
+    // Nothing listens there, so the engine cannot load the list.
+    let address = format!(
+        "http://127.0.0.1:{}/?list=abc&username=ann&pin=INVENTED1",
+        free_port()
+    );
+    service
+        .inner
+        .settings
+        .write()
+        .await
+        .torrent_ip_blocklist_url = Some(address);
+    assert!(service.reconfigure().await.is_err());
+    let status = service.network_status().await;
+    let reason = status.last_rebuild_error.expect("the reason is kept");
+    assert!(reason.contains("127.0.0.1"), "{reason}");
+    assert!(!reason.contains("INVENTED1"), "{reason}");
+    let configured = status.ip_blocklist_url.expect("the configured list");
+    assert!(!configured.contains("INVENTED1"), "{configured}");
+}
+
 /// A socket of another program, listening on a port the system picked.
 fn held_by_another_program() -> (std::net::TcpListener, u16) {
     let other = std::net::TcpListener::bind("0.0.0.0:0").expect("another program's socket");

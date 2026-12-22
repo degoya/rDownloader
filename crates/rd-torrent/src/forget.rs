@@ -155,7 +155,10 @@ impl TorrentService {
 }
 
 /// The info hash of a torrent row without asking the network.
-async fn info_hash_of(source: &Url, metadata: Option<&TorrentMetadataInfo>) -> Option<String> {
+pub(crate) async fn info_hash_of(
+    source: &Url,
+    metadata: Option<&TorrentMetadataInfo>,
+) -> Option<String> {
     if let Some(metadata) = metadata {
         return Some(metadata.info_hash.clone());
     }

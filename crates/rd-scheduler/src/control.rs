@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use rd_core::{DownloadId, DownloadState};
 use rd_db::StoreError;
 
-use crate::{SchedulerHandle, StopReason};
+use crate::{SchedulerHandle, StopReason, move_holds::MoveHold};
 
 #[path = "control_batches.rs"]
 mod batches;
@@ -17,10 +17,14 @@ mod reset_package;
 
 pub(crate) use payload::stored_name;
 #[cfg(test)]
+pub(crate) use relocate::gate::MoveGate;
+#[cfg(test)]
 use removal::discard_scratch_files;
 pub(crate) use removal::remove_part_file;
 pub use reset_package::PackageNotFailed;
 
+/// Why a removal, reset or discard is refused when a package move holds the file for longer.
+const MOVING_REFUSAL: &str = "the download's files are being moved to another folder right now";
 /// How long a removal, reset or discard waits for a worker whose row is already finished to
 /// let go of it (RD-1120-18).
 const WORKER_TAIL_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -129,23 +133,57 @@ impl SchedulerHandle {
     /// removal right after the list said "completed" was refused in that window, forced or not
     /// (RD-1120-18, the nightly soak of 2026-10-06). That tail is waited for now, up to
     /// [`WORKER_TAIL_WAIT`]; a row whose worker is still at work is refused at once, as before.
+    ///
+    /// A file a package move is carrying is waited for the same way (RD-1620-08): deleted or
+    /// reset in the middle of it, its data arrived in the new folder afterwards all the same.
     pub(crate) async fn hold(&self, id: DownloadId, refusal: &'static str) -> Result<()> {
         let deadline = tokio::time::Instant::now() + WORKER_TAIL_WAIT;
         loop {
-            {
+            let moving = {
                 let mut active = self.active.lock().await;
-                if !active.tokens.contains_key(&id) {
+                let moving = active.moving.contains(&id);
+                if !moving && !active.tokens.contains_key(&id) {
                     *active.held.entry(id).or_default() += 1;
                     return Ok(());
                 }
+                moving
+            };
+            if moving && tokio::time::Instant::now() >= deadline {
+                bail!(StoreError::wrong_state(MOVING_REFUSAL));
             }
-            let in_its_tail = self
-                .database
-                .get_download(id)
-                .await?
-                .is_some_and(|row| !row.state.is_working());
+            let in_its_tail = moving
+                || self
+                    .database
+                    .get_download(id)
+                    .await?
+                    .is_some_and(|row| !row.state.is_working());
             if !in_its_tail || tokio::time::Instant::now() >= deadline {
                 bail!(StoreError::wrong_state(refusal));
+            }
+            tokio::time::sleep(WORKER_TAIL_POLL).await;
+        }
+    }
+
+    /// Holds `id` for a package move, `None` when it has to be left out of this pass: a worker
+    /// runs it, or a reset or removal still holds it after [`WORKER_TAIL_WAIT`].
+    ///
+    /// Taken under the lock a start claims its file under, so of a move and a start only one
+    /// gets it. A caller holds nothing else while it waits here but the turn of the moves, and
+    /// no reset, removal, pause or cancel ever waits for that turn: there is no circle.
+    pub(crate) async fn hold_for_move(&self, id: DownloadId) -> Option<MoveHold> {
+        let deadline = tokio::time::Instant::now() + WORKER_TAIL_WAIT;
+        loop {
+            {
+                let active = self.active.lock().await;
+                if active.tokens.contains_key(&id) {
+                    return None;
+                }
+                if !active.held.contains_key(&id) {
+                    return active.moving.take(id);
+                }
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return None;
             }
             tokio::time::sleep(WORKER_TAIL_POLL).await;
         }

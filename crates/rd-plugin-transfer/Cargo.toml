@@ -34,6 +34,7 @@ rd-testkit = { path = "../rd-testkit", default-features = false }
 # Its own integration tests reach the `test-support` hooks this way.
 rd-plugin-transfer = { path = ".", features = ["test-support"] }
 rd-limits = { path = "../rd-limits" }
+rd-secrets = { path = "../rd-secrets" }
 # The contract tests load the built example backend (`artifact`, RD-191-06 PLUG-15).
 rd-plugin-host = { path = "../rd-plugin-host", features = ["test-support"] }
 tempfile.workspace = true

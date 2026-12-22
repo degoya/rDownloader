@@ -60,8 +60,31 @@ show, and the `params` the code's sentence names. A `429` that knows its wait sa
 `X-Total-Count`; without them the whole list comes back.\n\n\
 **Live changes.** `GET /api/v1/events` announces what changed as Server-Sent Events.";
 
+/// Room for the derived builders: one frame per struct with every field's schema in it, up to
+/// 1.1 MiB in a debug build and 0.4 MiB in a release build on Windows, and growing with each
+/// setting. Reserved address space, not memory in use.
+const BUILD_STACK: usize = 16 * 1024 * 1024;
+
 /// The complete document served at `/api/v1/openapi.json`.
-pub(crate) fn document() -> utoipa::openapi::OpenApi {
+///
+/// Built on a thread of its own: the route is public, and a request must not be able to bring
+/// a runtime worker near the end of its stack, which would end the whole service.
+///
+/// # Errors
+///
+/// When the system starts no thread.
+pub(crate) fn document() -> std::io::Result<utoipa::openapi::OpenApi> {
+    let builder = std::thread::Builder::new()
+        .name("openapi".to_owned())
+        .stack_size(BUILD_STACK)
+        .spawn(assemble)?;
+    match builder.join() {
+        Ok(document) => Ok(document),
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+fn assemble() -> utoipa::openapi::OpenApi {
     let mut doc = Base::openapi();
     doc.merge(schemas::Schemas::openapi());
     doc.merge(schemas_capture::CaptureSchemas::openapi());
@@ -132,6 +155,8 @@ fn describe_bare_responses(doc: &mut utoipa::openapi::OpenApi) {
 
 #[cfg(test)]
 mod completeness_tests;
+#[cfg(test)]
+mod stack_tests;
 
 #[cfg(test)]
 mod secret_boundary_tests {
@@ -171,7 +196,8 @@ mod secret_boundary_tests {
     /// readable by accident, so every other sensitive property stays `writeOnly`.
     #[test]
     fn only_the_archive_password_is_readable() {
-        let document = serde_json::to_value(super::document()).expect("serialize OpenAPI");
+        let document =
+            serde_json::to_value(super::document().expect("document")).expect("serialize OpenAPI");
         let schemas = document["components"]["schemas"]
             .as_object()
             .expect("component schemas");
@@ -223,7 +249,8 @@ mod paging_tests {
     /// `PageQuery` parameters, so a seventh paged list is held to the same.
     #[test]
     fn every_paged_list_declares_its_total_count_header() {
-        let document = serde_json::to_value(super::document()).expect("serialize OpenAPI");
+        let document =
+            serde_json::to_value(super::document().expect("document")).expect("serialize OpenAPI");
         let paths = document["paths"].as_object().expect("paths");
         let mut paged = 0;
         for (path, item) in paths {

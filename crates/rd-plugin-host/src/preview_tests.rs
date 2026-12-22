@@ -105,6 +105,45 @@ fn a_withdrawn_digest_and_a_withdrawn_key_are_reported() {
     assert_eq!(preview.key, KeyStatus::Withdrawn);
 }
 
+/// The verifier's half of the case above, and the installation behind it (RD-1620-19): a trusted
+/// id belongs to one key. A package another key signed under it, correct in itself, is refused --
+/// neither installed nor offered for trust -- while the same id with its own key installs.
+#[tokio::test]
+async fn another_key_under_a_trusted_id_is_not_installed() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let verifier = PluginVerifier::new(false);
+    verifier
+        .trust_key(
+            "fixture-v1".to_owned(),
+            SigningKey::from_bytes(&[4; 32]).verifying_key(),
+        )
+        .expect("trust");
+    let Err(VerifyError::Other(error)) = verifier.verify_bytes(&signed_package()) else {
+        panic!("another key under a trusted id was not refused");
+    };
+    assert!(
+        error.to_string().contains("does not match the trusted key"),
+        "{error}"
+    );
+
+    let root = directory.path().join("plugins");
+    let installer = crate::PluginInstaller::new(root.clone(), verifier);
+    assert!(matches!(
+        installer.install_bytes(signed_package()).await,
+        Err(VerifyError::Other(_))
+    ));
+    let installed = std::fs::read_dir(&root).map_or(0, Iterator::count);
+    assert_eq!(installed, 0, "something was written to the plugin folder");
+
+    let own = PluginVerifier::new(false);
+    own.trust_key("fixture-v1".to_owned(), signing().verifying_key())
+        .expect("trust");
+    crate::PluginInstaller::new(root, own)
+        .install_bytes(signed_package())
+        .await
+        .expect("the id's own key installs");
+}
+
 /// A withdrawn key is refused outright, not offered for trust on first use.
 #[test]
 fn the_verifier_refuses_a_withdrawn_key_before_asking_for_trust() {

@@ -1,7 +1,10 @@
 //! Seeding supervision: finished torrents keep uploading until the configured ratio or
 //! time limit is reached (or the user stops them), then their queue row completes.
 
+use std::sync::Arc;
+
 use anyhow::{Context, Result};
+use librqbit::{ManagedTorrent, Session};
 use rd_core::{
     DownloadFile, DownloadId, DownloadPackage, DownloadState, EffectiveSeedingPolicy,
     resolve_seeding_policy,
@@ -18,14 +21,22 @@ const CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 ///
 /// The runner already registered the row while it was downloading, so the common path only
 /// flips the phase; the resume path after a restart registers it from scratch.
+///
+/// `false` when `session` was replaced meanwhile: its entries are retired, or about to be, and
+/// the torrent has to be taken up in the new one. Asked under the registry's lock, which the
+/// rebuild takes after it has ended the old session, so no seed slips through between the two.
 pub(crate) async fn begin(
     service: &TorrentService,
+    session: &Session,
     download_id: DownloadId,
     torrent_id: usize,
     info_hash: String,
     generation: u64,
-) {
+) -> bool {
     let mut registry = service.inner.registry.write().await;
+    if session.cancellation_token().is_cancelled() {
+        return false;
+    }
     if registry.get(download_id).is_some() {
         registry.set_phase(download_id, TorrentPhase::Seeding);
     } else {
@@ -37,29 +48,56 @@ pub(crate) async fn begin(
             generation,
         );
     }
+    true
 }
 
-/// Re-adds one seeding row's torrent after a restart.
+/// How often a seed follows the engine into a rebuilt session before it is given up.
+const RESUME_ATTEMPTS: usize = 3;
+
+/// Takes one seeding row's torrent up after a restart, a rebuild, a recheck or a move: the one
+/// the session holds, or a new one, and starts it in either case.
 pub(crate) async fn resume(
     service: &TorrentService,
     file: &DownloadFile,
     package: &DownloadPackage,
 ) -> Result<()> {
-    let (session, generation) = service.session_slot().await?;
+    for _ in 0..RESUME_ATTEMPTS {
+        let (session, generation) = service.session_slot().await?;
+        let (torrent_id, handle) = match service.held_torrent(&session, file.id).await {
+            Some(held) => held,
+            None => add(service, &session, file, package).await?,
+        };
+        let info_hash = handle.info_hash().as_string();
+        if begin(
+            service, &session, file.id, torrent_id, info_hash, generation,
+        )
+        .await
+        {
+            service.start_held(file.id, &session, &handle).await?;
+            service.start_after_check(file.id, session, handle);
+            return Ok(());
+        }
+    }
+    anyhow::bail!("the torrent session was rebuilt again and again")
+}
+
+/// Adds one seeding row's torrent to `session`.
+async fn add(
+    service: &TorrentService,
+    session: &Arc<Session>,
+    file: &DownloadFile,
+    package: &DownloadPackage,
+) -> Result<(usize, Arc<ManagedTorrent>)> {
     let options = service.add_options(file.id, &package.destination).await;
     // No queue run, so no network: an http(s) source comes from the copy its run fetched.
     let request = service.request_for(file, None).await?;
     let response = service
-        .add_to(&session, request, options)
+        .add_to(session, request, options)
         .await
         .context("re-add seeding torrent")?;
     match response {
         librqbit::AddTorrentResponse::Added(id, handle)
-        | librqbit::AddTorrentResponse::AlreadyManaged(id, handle) => {
-            let info_hash = handle.info_hash().as_string();
-            begin(service, file.id, id, info_hash, generation).await;
-            Ok(())
-        }
+        | librqbit::AddTorrentResponse::AlreadyManaged(id, handle) => Ok((id, handle)),
         librqbit::AddTorrentResponse::ListOnly(_) => anyhow::bail!("unexpected list-only response"),
     }
 }

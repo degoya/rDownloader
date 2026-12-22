@@ -130,7 +130,8 @@ fn operation_id(document: &serde_json::Value, path: &str, method: &str) -> Strin
 
 #[test]
 fn every_tool_calls_the_handler_of_the_route_it_is_priced_by() {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     let modules = tool_modules();
     let mut failures = Vec::new();
     for entry in rd_api_mcp::TOOL_POLICY {

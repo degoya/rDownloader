@@ -29,6 +29,7 @@ pub struct TorrentServiceBuilder {
     bandwidth: Option<rd_scheduler::BandwidthService>,
     trust_probe: TrustProbe,
     bandwidth_interval: Duration,
+    loopback_only: bool,
 }
 
 impl TorrentService {
@@ -49,6 +50,7 @@ impl TorrentService {
             bandwidth: None,
             trust_probe: rd_http::platform_trust_problem,
             bandwidth_interval: BANDWIDTH_CHECK_INTERVAL,
+            loopback_only: false,
         }
     }
 
@@ -101,6 +103,14 @@ impl TorrentServiceBuilder {
         self
     }
 
+    /// Keeps every session the service builds on loopback: no DHT, no local discovery, and a
+    /// listener on `127.0.0.1`, so a test can transfer without reaching the network.
+    #[cfg(test)]
+    pub(crate) fn with_loopback_only(mut self) -> Self {
+        self.loopback_only = true;
+        self
+    }
+
     /// Creates the service and starts the seeding supervision, the statistics broadcast, the
     /// network watch and the bandwidth watcher.
     #[must_use]
@@ -125,6 +135,7 @@ impl TorrentServiceBuilder {
                 bandwidth: self.bandwidth,
                 trust_probe: self.trust_probe,
                 upnp_skip_logged: std::sync::atomic::AtomicBool::new(false),
+                loopback_only: self.loopback_only,
                 shutdown: CancellationToken::new(),
             }),
         };

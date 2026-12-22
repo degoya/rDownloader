@@ -61,6 +61,11 @@ impl Harness {
 
     /// Stores an anonymous login for the fixture and returns its id.
     pub(crate) async fn credential(&self) -> rd_core::RemoteCredentialId {
+        // One login per server, port and user: a second file is queued with the first one's.
+        let stored = self.database.list_remote_credentials().await;
+        if let Some(login) = stored.expect("credentials").first() {
+            return login.id;
+        }
         self.database
             .create_remote_credential(NewRemoteCredential {
                 name: "fixture".to_owned(),

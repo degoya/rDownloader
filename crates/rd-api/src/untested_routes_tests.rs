@@ -150,7 +150,8 @@ fn operation_ids(operations: &serde_json::Value) -> Vec<&str> {
 
 #[test]
 fn every_path_has_a_test_or_a_reason() {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     let sources = test_sources();
     let named: Vec<String> = sources
         .iter()
@@ -194,7 +195,8 @@ fn every_path_has_a_test_or_a_reason() {
 
 #[test]
 fn every_exemption_names_a_path_and_a_reason() {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     for (path, reason) in EXEMPT {
         assert!(
             document["paths"].get(path).is_some(),

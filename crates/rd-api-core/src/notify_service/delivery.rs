@@ -28,44 +28,50 @@ impl NotificationService {
         if self.inner.power.defers_notifications(now).await {
             return Ok(());
         }
-        let due = self.inner.database.due_notification_deliveries(now).await?;
-        if due.is_empty() {
+        let waiting = self.inner.database.due_notification_deliveries(now).await?;
+        if waiting.is_empty() {
             return Ok(());
         }
-        let targets: HashMap<_, _> = self
-            .inner
-            .database
-            .list_notification_targets()
-            .await?
-            .into_iter()
-            .map(|target| (target.id, target))
-            .collect();
-        // Per target, in the order they came due.
-        let mut per_target: Vec<(NotificationTargetId, Vec<Delivery>)> = Vec::new();
-        for delivery in due {
-            match per_target
-                .iter_mut()
-                .find(|(target, _)| *target == delivery.target_id)
-            {
-                Some((_, deliveries)) => deliveries.push(delivery),
-                None => per_target.push((delivery.target_id, vec![delivery])),
+        let targets = self.inner.database.list_notification_targets().await?;
+        // One attempt per target at a time: a target that times out must not stall the sweep for
+        // every other one. The targets are claimed in the order their deliveries came due.
+        let mut claimed: Vec<NotificationTarget> = Vec::new();
+        {
+            let mut in_flight = self.inner.in_flight.lock().await;
+            for delivery in &waiting {
+                if let Some(target) = targets
+                    .iter()
+                    .find(|target| target.id == delivery.target_id && target.enabled)
+                    && in_flight.insert(target.id)
+                {
+                    claimed.push(target.clone());
+                }
             }
         }
-        for (target_id, deliveries) in per_target {
-            let Some(target) = targets.get(&target_id) else {
-                continue;
-            };
-            if !target.enabled {
-                continue;
+        if claimed.is_empty() {
+            return Ok(());
+        }
+        // Read again now that the targets are ours: an attempt that ended between the read above
+        // and the claim has recorded its deliveries by now, and they are not due any more.
+        let due = match self.inner.database.due_notification_deliveries(now).await {
+            Ok(due) => due,
+            Err(error) => {
+                let mut in_flight = self.inner.in_flight.lock().await;
+                for target in &claimed {
+                    in_flight.remove(&target.id);
+                }
+                return Err(error);
             }
-            // One attempt per target at a time: a target that times out must not stall the
-            // sweep for every other one.
-            if !self.inner.in_flight.lock().await.insert(target.id) {
-                continue;
-            }
+        };
+        for target in claimed {
+            let deliveries = due
+                .iter()
+                .filter(|delivery| delivery.target_id == target.id)
+                .cloned()
+                .collect();
+            // Nothing left to deliver releases the target again.
             let batch = self.next_batch(deliveries).await;
             let service = self.clone();
-            let target = target.clone();
             tokio::spawn(async move {
                 service.attempt(batch, target).await;
             });
@@ -134,8 +140,6 @@ impl NotificationService {
                 Err(unreadable) => unreadable,
             }
         };
-        self.inner.in_flight.lock().await.remove(&target.id);
-
         for delivery in batch {
             let attempt = delivery.attempt.saturating_add(1);
             let (state, next) = settle(&outcome, attempt, rd_core::Timestamp::now());
@@ -165,5 +169,8 @@ impl NotificationService {
                 tracing::warn!(%error, "delivery attempt could not be recorded");
             }
         }
+        // Only now: until the outcome is recorded the deliveries still read as due, and a sweep
+        // that could claim the target would send them a second time.
+        self.inner.in_flight.lock().await.remove(&target.id);
     }
 }

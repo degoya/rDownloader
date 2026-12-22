@@ -156,6 +156,16 @@ impl SchedulerHandle {
         );
         tracing::Instrument::instrument(
             async {
+                // A package move on record has not come to this file yet. Should fetching its
+                // partial file fail, the attempt goes on without it: a move that never works
+                // must not keep the file from loading.
+                if let Err(error) = self.fetch_checkpoint(file).await {
+                    tracing::warn!(
+                        download_id = %file.id,
+                        %error,
+                        "the partial file was not fetched from the package's former folder"
+                    );
+                }
                 match runner {
                     Some(runner) => self.run_external(runner, file, cancellation).await,
                     None => worker::run(self, file, cancellation).await,

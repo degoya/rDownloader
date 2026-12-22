@@ -86,6 +86,9 @@ fn main() -> std::process::ExitCode {
     if rd_files::search_dlls_in_system32_only().is_err() {
         return std::process::ExitCode::FAILURE;
     }
+    // Before the console and the command line: a process started to evaluate one Click'n'Load
+    // script does that and ends here (RD-1620-14).
+    rd_cnl::evaluator::enter();
     // Before clap, which prints `--help` and its own errors.
     startup::attach_parent_console();
     let cli = Cli::parse();

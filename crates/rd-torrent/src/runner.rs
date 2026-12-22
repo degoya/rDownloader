@@ -3,13 +3,12 @@
 
 use std::{ops::ControlFlow, sync::Arc, time::Duration};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use async_trait::async_trait;
-use librqbit::{AddTorrent, AddTorrentResponse};
+use librqbit::AddTorrentResponse;
 use rd_core::{DownloadFile, DownloadKind, DownloadPackage, DownloadState, Failure, FailureKind};
 use rd_scheduler::{ExternalRunner, RunOutcome};
 use tokio_util::sync::CancellationToken;
-use url::Url;
 
 use crate::TorrentService;
 
@@ -36,41 +35,6 @@ impl TorrentRunner {
             scheduler: std::sync::OnceLock::new(),
         }
     }
-}
-
-/// Turns a source into a librqbit request: a magnet and an http(s) address go straight to
-/// the session, `file://` points at a stored `.torrent` file. Neither a queue row's nor a
-/// LinkGrabber link's http(s) address comes here: [`TorrentService::request_for`] and
-/// `rd_api_queue::torrent_candidate` fetch it on the row's or the link's own network (RD-1320-05).
-///
-/// A stored `.torrent` is read without blocking the runtime, and only when it is no larger
-/// than `MAX_TORRENT_BYTES`, the limit it was stored under.
-pub(crate) async fn add_request(source: &Url) -> Result<AddTorrent<'static>> {
-    if source.scheme() == "file" {
-        let path = source
-            .to_file_path()
-            .ok()
-            .context("stored .torrent path is invalid")?;
-        let length = tokio::fs::metadata(&path)
-            .await
-            .with_context(|| format!("read stored .torrent {}", path.display()))?
-            .len();
-        anyhow::ensure!(
-            length <= crate::MAX_TORRENT_BYTES as u64,
-            "stored .torrent {} exceeds the 16 MiB limit",
-            path.display()
-        );
-        let bytes = tokio::fs::read(&path)
-            .await
-            .with_context(|| format!("read stored .torrent {}", path.display()))?;
-        anyhow::ensure!(
-            bytes.len() <= crate::MAX_TORRENT_BYTES,
-            "stored .torrent {} exceeds the 16 MiB limit",
-            path.display()
-        );
-        return Ok(AddTorrent::from_bytes(bytes));
-    }
-    Ok(AddTorrent::from_url(source.to_string()))
 }
 
 #[async_trait]
@@ -112,27 +76,82 @@ impl ExternalRunner for TorrentRunner {
             .scheduler
             .get()
             .map(|scheduler| scheduler.transfer_network(file, limits.address_policy));
+        loop {
+            if cancellation.is_cancelled() {
+                return Ok(RunOutcome::Stopped);
+            }
+            match self
+                .pass(file, package, network.as_ref(), &cancellation)
+                .await?
+            {
+                Ended::With(outcome) => return Ok(outcome),
+                // The settings changed and took a new engine: the same run goes on in it, from
+                // the pieces that are verified, and nothing has failed (RD-1620-10).
+                Ended::EngineReplaced => tracing::info!(
+                    download_id = %file.id,
+                    "torrent goes on in the rebuilt session"
+                ),
+            }
+        }
+    }
+}
+
+/// A torrent the session took, with the slot it lives in.
+struct Added {
+    session: Arc<librqbit::Session>,
+    generation: u64,
+    torrent_id: usize,
+    handle: Arc<librqbit::ManagedTorrent>,
+}
+
+/// How one pass of a run through the engine ended.
+enum Ended {
+    /// The run is over.
+    With(RunOutcome),
+    /// A rebuild replaced the session under the run; it goes on in the new one.
+    EngineReplaced,
+}
+
+/// The end of a run whose attempt failed.
+fn failed(kind: FailureKind, code: &'static str, message: impl Into<String>) -> Ended {
+    Ended::With(RunOutcome::Failed(Failure::coded(kind, code, message)))
+}
+
+/// A failure worth another attempt after `seconds`.
+fn transient(seconds: u64) -> FailureKind {
+    FailureKind::Transient {
+        retry_after_seconds: Some(seconds),
+    }
+}
+
+impl TorrentRunner {
+    /// Takes the torrent through one session: added or taken up, checked, transferred.
+    async fn pass(
+        &self,
+        file: &DownloadFile,
+        package: &DownloadPackage,
+        network: Option<&rd_scheduler::TransferNetwork>,
+        cancellation: &CancellationToken,
+    ) -> Result<Ended> {
         // Its files are being carried to another folder right now; added here, the torrent
         // would start writing into the folder that is being emptied (RD-1100-10). The claim
         // keeps a move from starting until the torrent is in the session and the registry; a
         // move that starts after that takes it out again as it does any running torrent.
         let Some(adding) = self.service.begin_add(file.id) else {
-            return Ok(RunOutcome::Failed(Failure::coded(
-                FailureKind::Transient {
-                    retry_after_seconds: Some(60),
-                },
+            return Ok(failed(
+                transient(60),
                 "torrent.relocation_running",
                 "The torrent's files are being moved",
-            )));
+            ));
         };
         let Added {
             session,
             generation,
             torrent_id,
             handle,
-        } = match self.add_to_session(file, package, network.as_ref()).await? {
+        } = match self.add_to_session(file, package, network).await? {
             ControlFlow::Continue(added) => added,
-            ControlFlow::Break(outcome) => return Ok(outcome),
+            ControlFlow::Break(ended) => return Ok(ended),
         };
         let id_or_hash = librqbit::api::TorrentIdOrHash::Id(torrent_id);
         let info_hash = handle.info_hash().as_string();
@@ -145,19 +164,19 @@ impl ExternalRunner for TorrentRunner {
             generation,
         );
         drop(adding);
-        if let Some(outcome) = self
-            .initialize(file, &session, &handle, id_or_hash, &cancellation)
+        if let Some(ended) = self
+            .initialize(file, &session, &handle, id_or_hash, cancellation)
             .await
         {
-            return Ok(outcome);
+            return Ok(ended);
         }
         // Every piece has been hashed now; a recheck asked for reports what it found.
         self.service.finish_recheck(file.id, &handle).await;
-        if let Some(outcome) = self
+        if let Some(ended) = self
             .check_metadata(file, &session, &handle, id_or_hash, &info_hash)
             .await
         {
-            return Ok(outcome);
+            return Ok(ended);
         }
         // A single file's name as librqbit wrote it; otherwise the torrent's name, which names
         // nothing on disk. The queue stores either as one plain name (RD-1540-05).
@@ -170,11 +189,11 @@ impl ExternalRunner for TorrentRunner {
             .and_then(crate::metadata::disk_name)
             .or_else(|| handle.name().filter(|name| !name.is_empty()))
             .unwrap_or_else(|| file.file_name.clone());
-        if let Some(outcome) = self
-            .transfer(file, &session, &handle, id_or_hash, &cancellation)
+        if let Some(ended) = self
+            .transfer(file, &session, &handle, id_or_hash, cancellation)
             .await
         {
-            return Ok(outcome);
+            return Ok(ended);
         }
         let stats = handle.stats();
         let _ = self
@@ -191,7 +210,18 @@ impl ExternalRunner for TorrentRunner {
             .await
             .torrent_max_active_seeds;
         if crate::seeding::seeds_after_download(&self.service, file.id).await {
-            crate::seeding::begin(&self.service, file.id, torrent_id, info_hash, generation).await;
+            if !crate::seeding::begin(
+                &self.service,
+                &session,
+                file.id,
+                torrent_id,
+                info_hash,
+                generation,
+            )
+            .await
+            {
+                return Ok(Ended::EngineReplaced);
+            }
             self.service
                 .record_job_state(file.id, |state| state.seed.start(rd_core::Timestamp::now()))
                 .await;
@@ -199,64 +229,72 @@ impl ExternalRunner for TorrentRunner {
             if seed_limit.is_some() {
                 self.service.nudge_seeding();
             }
-            return Ok(RunOutcome::Detached {
+            return Ok(Ended::With(RunOutcome::Detached {
                 state: DownloadState::Seeding,
-            });
+            }));
         }
         let _ = session.delete(id_or_hash, false).await;
         self.service.inner.registry.write().await.forget(file.id);
         self.service.discard_stored_torrent_file(file).await;
-        Ok(RunOutcome::Completed { final_name: name })
+        Ok(Ended::With(RunOutcome::Completed { final_name: name }))
     }
-}
 
-/// A torrent the session took, with the slot it lives in.
-struct Added {
-    session: Arc<librqbit::Session>,
-    generation: u64,
-    torrent_id: usize,
-    handle: Arc<librqbit::ManagedTorrent>,
-}
-
-impl TorrentRunner {
-    /// Adds the row's torrent to the session, or names the outcome that ends the run first.
+    /// Adds the row's torrent to the session, or takes up the one it holds; otherwise names
+    /// what ends the pass first.
     async fn add_to_session(
         &self,
         file: &DownloadFile,
         package: &DownloadPackage,
         network: Option<&rd_scheduler::TransferNetwork>,
-    ) -> Result<ControlFlow<RunOutcome, Added>> {
+    ) -> Result<ControlFlow<Ended, Added>> {
         let (session, generation) = match self.service.session_slot().await {
             Ok(slot) => slot,
             Err(error) => {
-                return Ok(ControlFlow::Break(RunOutcome::Failed(Failure::coded(
-                    FailureKind::Transient {
-                        retry_after_seconds: Some(120),
-                    },
+                return Ok(ControlFlow::Break(failed(
+                    transient(120),
                     "torrent.session_failed",
                     format!("torrent session could not be started: {error:#}"),
-                ))));
+                )));
             }
         };
         tokio::fs::create_dir_all(&package.destination).await?;
+        // Paused, or restored by a restart or a rebuild: nothing to add and, for a magnet,
+        // nothing to resolve again.
+        if let Some((torrent_id, handle)) = self.service.held_torrent(&session, file.id).await {
+            return Ok(ControlFlow::Continue(Added {
+                session,
+                generation,
+                torrent_id,
+                handle,
+            }));
+        }
         let request = match self.service.request_for(file, network).await {
             Ok(request) => request,
-            Err(failure) => return Ok(ControlFlow::Break(RunOutcome::Failed(failure))),
+            Err(failure) => {
+                return Ok(ControlFlow::Break(Ended::With(RunOutcome::Failed(failure))));
+            }
         };
         let options = self
             .service
             .add_options(file.id, &package.destination)
             .await;
-        let response = match self.service.add_to(&session, request, options).await {
+        let replaced = session.cancellation_token();
+        let added = tokio::select! {
+            biased;
+            () = replaced.cancelled() => return Ok(ControlFlow::Break(Ended::EngineReplaced)),
+            added = self.service.add_to(&session, request, options) => added,
+        };
+        let response = match added {
             Ok(response) => response,
+            Err(_) if replaced.is_cancelled() => {
+                return Ok(ControlFlow::Break(Ended::EngineReplaced));
+            }
             Err(error) => {
-                return Ok(ControlFlow::Break(RunOutcome::Failed(Failure::coded(
-                    FailureKind::Transient {
-                        retry_after_seconds: Some(300),
-                    },
+                return Ok(ControlFlow::Break(failed(
+                    transient(300),
                     "torrent.add_failed",
                     format!("{error:#}"),
-                ))));
+                )));
             }
         };
         let (torrent_id, handle) = match response {
@@ -269,22 +307,20 @@ impl TorrentRunner {
                     .as_ref()
                     .map(|metadata| metadata.info_hash.as_str());
                 if crate::adding::is_foreign(&handle.info_hash().as_string(), expected) {
-                    return Ok(ControlFlow::Break(RunOutcome::Failed(Failure::coded(
-                        FailureKind::Transient {
-                            retry_after_seconds: Some(30),
-                        },
+                    return Ok(ControlFlow::Break(failed(
+                        transient(30),
                         "torrent.add_failed",
                         "the session answered with another torrent",
-                    ))));
+                    )));
                 }
                 (id, handle)
             }
             AddTorrentResponse::ListOnly(_) => {
-                return Ok(ControlFlow::Break(RunOutcome::Failed(Failure::coded(
+                return Ok(ControlFlow::Break(failed(
                     FailureKind::Permanent,
                     "torrent.add_failed",
                     "unexpected list-only response",
-                ))));
+                )));
             }
         };
         Ok(ControlFlow::Continue(Added {
@@ -295,7 +331,7 @@ impl TorrentRunner {
         }))
     }
 
-    /// Waits for the metadata (magnets) and the initial file checks; `Some` ends the run.
+    /// Waits for the metadata (magnets) and the initial file checks; `Some` ends the pass.
     async fn initialize(
         &self,
         file: &DownloadFile,
@@ -303,31 +339,56 @@ impl TorrentRunner {
         handle: &Arc<librqbit::ManagedTorrent>,
         id_or_hash: librqbit::api::TorrentIdOrHash,
         cancellation: &CancellationToken,
-    ) -> Option<RunOutcome> {
+    ) -> Option<Ended> {
+        if let Some(ended) = self.start(file, session, handle).await {
+            return Some(ended);
+        }
         // Metadata (magnets) and initial file checks happen here; bail out on stop.
         tokio::select! {
+            biased;
             () = cancellation.cancelled() => {
-                let _ = session.pause(handle).await;
-                return Some(RunOutcome::Stopped);
+                self.service.stop_held(file.id, session, handle).await;
+                return Some(Ended::With(RunOutcome::Stopped));
             }
+            () = session.cancellation_token().cancelled() => return Some(Ended::EngineReplaced),
             result = handle.wait_until_initialized() => {
                 if let Err(error) = result {
                     let _ = session.delete(id_or_hash, false).await;
                     // Out of the session, so out of the registry too (audit 1.9.1, TR-10).
                     self.service.inner.registry.write().await.forget(file.id);
-                    return Some(RunOutcome::Failed(Failure::coded(
-                        FailureKind::Transient { retry_after_seconds: Some(300) },
+                    return Some(failed(
+                        transient(300),
                         "torrent.init_failed",
                         format!("{error:#}"),
-                    )));
+                    ));
                 }
             }
         }
-        None
+        // A check that began while the torrent was paused leaves it paused.
+        self.start(file, session, handle).await
+    }
+
+    /// Starts a torrent the session holds stopped; `Some` ends the pass.
+    async fn start(
+        &self,
+        file: &DownloadFile,
+        session: &Arc<librqbit::Session>,
+        handle: &Arc<librqbit::ManagedTorrent>,
+    ) -> Option<Ended> {
+        let started = self.service.start_held(file.id, session, handle).await;
+        let error = started.err()?;
+        if session.cancellation_token().is_cancelled() {
+            return Some(Ended::EngineReplaced);
+        }
+        Some(failed(
+            transient(300),
+            "torrent.transfer_failed",
+            format!("{error:#}"),
+        ))
     }
 
     /// Holds the session's metadata against the stored one and keeps a magnet's file tree;
-    /// `Some` ends the run.
+    /// `Some` ends the pass.
     async fn check_metadata(
         &self,
         file: &DownloadFile,
@@ -335,7 +396,7 @@ impl TorrentRunner {
         handle: &Arc<librqbit::ManagedTorrent>,
         id_or_hash: librqbit::api::TorrentIdOrHash,
         info_hash: &str,
-    ) -> Option<RunOutcome> {
+    ) -> Option<Ended> {
         // The stored plan addresses files by index, which is only meaningful for the exact
         // metadata it was reviewed against. A different info hash means the source changed
         // underneath the row, so it is refused rather than applied to the wrong files.
@@ -345,11 +406,11 @@ impl TorrentRunner {
         {
             let _ = session.delete(id_or_hash, false).await;
             self.service.inner.registry.write().await.forget(file.id);
-            return Some(RunOutcome::Failed(Failure::coded(
+            return Some(failed(
                 FailureKind::Permanent,
                 "torrent.metadata_mismatch",
                 "The torrent metadata no longer matches the reviewed file list",
-            )));
+            ));
         }
         if state.metadata.is_none() {
             // A magnet only reveals its file tree here; store it so the detail view and a
@@ -363,10 +424,11 @@ impl TorrentRunner {
                     .await;
             }
         }
+        self.service.name_trackers(file).await;
         None
     }
 
-    /// Follows the transfer to its end, reporting progress; `Some` ends the run before it.
+    /// Follows the transfer to its end, reporting progress; `Some` ends the pass before it.
     async fn transfer(
         &self,
         file: &DownloadFile,
@@ -374,24 +436,28 @@ impl TorrentRunner {
         handle: &Arc<librqbit::ManagedTorrent>,
         id_or_hash: librqbit::api::TorrentIdOrHash,
         cancellation: &CancellationToken,
-    ) -> Option<RunOutcome> {
+    ) -> Option<Ended> {
         let mut ticker = tokio::time::interval(PROGRESS_INTERVAL);
         loop {
             tokio::select! {
+                biased;
                 () = cancellation.cancelled() => {
                     // Pause keeps the torrent in the persisted session for a later resume.
-                    let _ = session.pause(handle).await;
-                    return Some(RunOutcome::Stopped);
+                    self.service.stop_held(file.id, session, handle).await;
+                    return Some(Ended::With(RunOutcome::Stopped));
+                }
+                () = session.cancellation_token().cancelled() => {
+                    return Some(Ended::EngineReplaced);
                 }
                 result = handle.wait_until_completed() => {
                     if let Err(error) = result {
                         let _ = session.delete(id_or_hash, false).await;
                         self.service.inner.registry.write().await.forget(file.id);
-                        return Some(RunOutcome::Failed(Failure::coded(
-                            FailureKind::Transient { retry_after_seconds: Some(300) },
+                        return Some(failed(
+                            transient(300),
                             "torrent.transfer_failed",
                             format!("{error:#}"),
-                        )));
+                        ));
                     }
                     break;
                 }
@@ -400,11 +466,11 @@ impl TorrentRunner {
                     if let Some(error) = stats.error {
                         let _ = session.delete(id_or_hash, false).await;
                         self.service.inner.registry.write().await.forget(file.id);
-                        return Some(RunOutcome::Failed(Failure::coded(
-                            FailureKind::Transient { retry_after_seconds: Some(300) },
+                        return Some(failed(
+                            transient(300),
                             "torrent.transfer_failed",
                             error,
-                        )));
+                        ));
                     }
                     let _ = self
                         .service
@@ -422,33 +488,5 @@ impl TorrentRunner {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::add_request;
-
-    #[tokio::test]
-    async fn a_stored_torrent_over_the_limit_is_refused_before_it_is_read() {
-        let path = std::env::temp_dir().join(format!(
-            "rd-torrent-oversized-{}.torrent",
-            rd_core::DownloadId::new()
-        ));
-        let file = std::fs::File::create(&path).expect("create");
-        file.set_len(crate::MAX_TORRENT_BYTES as u64 + 1)
-            .expect("size");
-        drop(file);
-        let source = url::Url::from_file_path(&path).expect("file URL");
-        let refused = add_request(&source).await;
-        let _ = std::fs::remove_file(&path);
-        let error = refused.err().expect("refused");
-        assert!(error.to_string().contains("16 MiB"));
-    }
-
-    #[tokio::test]
-    async fn a_missing_stored_torrent_is_an_error() {
-        let path = std::env::temp_dir().join(format!(
-            "rd-torrent-missing-{}.torrent",
-            rd_core::DownloadId::new()
-        ));
-        let source = url::Url::from_file_path(&path).expect("file URL");
-        assert!(add_request(&source).await.is_err());
-    }
-}
+#[path = "resume_tests.rs"]
+mod resume_tests;

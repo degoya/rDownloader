@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Result;
-use rd_core::{AccountId, DownloadId};
+use rd_core::{AccountId, DownloadFile, DownloadId, ResolverPin};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use url::Url;
 
@@ -69,12 +69,15 @@ impl SchedulerHandle {
         if account_id.is_none() {
             return Ok(self.try_free_slot(source).await);
         }
-        let existing = self.database.resolver_pin(download_id).await?;
+        // Read, never claimed: a file that is only offered here may wait for hours, and it takes
+        // the version installed when it starts ([`Self::pin_for_resolving`]). The gate belongs to
+        // the plugin, whatever version the file will run on.
+        let pin = self.database.resolver_pin(download_id).await?;
         let route = self
             .resolvers
-            .concurrency_route(account_id, existing.as_ref())
+            .concurrency_route(account_id, pin.as_ref())
             .await;
-        let Some((suggested, mut limit)) = (match route {
+        let Some((version, limit)) = (match route {
             Ok(route) => route,
             Err(failure) => {
                 tracing::warn!(%download_id, %failure, "pinned resolver is unavailable");
@@ -83,28 +86,10 @@ impl SchedulerHandle {
         }) else {
             return Ok(ProviderSlot::Unrestricted);
         };
-        let pin = if existing.is_some() {
-            suggested
-        } else {
-            self.database
-                .claim_resolver_pin(download_id, suggested)
-                .await?
-        };
-        if existing.is_none() {
-            let Some((_, pinned_limit)) = self
-                .resolvers
-                .concurrency_route(account_id, Some(&pin))
-                .await
-                .map_err(anyhow::Error::new)?
-            else {
-                return Ok(ProviderSlot::Unrestricted);
-            };
-            limit = pinned_limit;
-        }
         let semaphore = {
             let mut slots = self.provider_slots.lock().await;
             let gate = slots
-                .entry(pin.plugin_id)
+                .entry(version.plugin_id)
                 .or_insert_with(|| ProviderGate::new(limit));
             // The manifest is re-read on every attempt, so this is where an upgraded plugin's
             // new limit reaches a gate that already exists.
@@ -115,6 +100,33 @@ impl SchedulerHandle {
             Ok(permit) => ProviderSlot::Acquired(permit),
             Err(_) => ProviderSlot::Busy,
         })
+    }
+
+    /// The version `file` is resolved with: the one it is pinned to, and for a file of an account
+    /// that has none yet the plugin's current one, which it is pinned to from here on.
+    ///
+    /// Asked right before the first resolution (RD-1620-16). From then on an update of the plugin
+    /// leaves the file on the version that made its link: the retained version serves the pin, and
+    /// "resolve again" is the way to the new one.
+    pub(crate) async fn pin_for_resolving(
+        &self,
+        file: &DownloadFile,
+    ) -> Result<Option<ResolverPin>> {
+        let pin = self.database.resolver_pin(file.id).await?;
+        if pin.is_some() || file.account_id.is_none() {
+            return Ok(pin);
+        }
+        match self
+            .resolvers
+            .concurrency_route(file.account_id, None)
+            .await
+        {
+            Ok(Some((version, _))) => Ok(Some(
+                self.database.claim_resolver_pin(file.id, version).await?,
+            )),
+            // No resolver for the account, or no account any more: the resolution says so.
+            Ok(None) | Err(_) => Ok(None),
+        }
     }
 
     /// Serialises a hoster's free downloads: one at a time, regardless of the plugin's

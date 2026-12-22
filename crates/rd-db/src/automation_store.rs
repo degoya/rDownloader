@@ -13,6 +13,7 @@ use crate::{error::StoreError, parse_id, writer::insert_event};
 
 /// Runs kept per automation. Older ones are trimmed on insert, as the plugin execution log
 /// does: a history nobody prunes is a table that grows until it is the biggest one there is.
+/// Only finished ones go: a waiting one is work still owed, however many wait with it.
 const MAX_RUNS_PER_AUTOMATION: i64 = 200;
 
 /// The editable part of an automation; the id and the version counter stay with the row.
@@ -375,7 +376,8 @@ pub(crate) async fn queue_run(connection: &mut SqliteConnection, input: NewRun) 
     let queued = result.rows_affected() == 1;
     if queued {
         sqlx::query(
-            "DELETE FROM automation_runs WHERE automation_id = ? AND id NOT IN (\
+            "DELETE FROM automation_runs WHERE automation_id = ? \
+                AND state IN ('completed', 'failed') AND id NOT IN (\
                 SELECT id FROM automation_runs WHERE automation_id = ? \
                 ORDER BY started_at DESC LIMIT ?)",
         )

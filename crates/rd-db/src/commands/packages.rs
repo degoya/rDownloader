@@ -28,6 +28,12 @@ pub(crate) enum PackagesCommand {
         id: rd_core::PackageId,
         reply: Reply<()>,
     },
+    /// The folder a package move is about to carry files to (RD-1580-20).
+    RecordPackageMoveTarget {
+        id: rd_core::PackageId,
+        target: String,
+        reply: Reply<()>,
+    },
     /// The end of a package move (RD-1580-11); `false` when the destination changed meanwhile
     /// and the record now names `reached`.
     SettlePackageMove {
@@ -64,6 +70,12 @@ pub(crate) enum PackagesCommand {
         id: rd_core::PackageId,
         result: Option<rd_core::ExtractionResult>,
         reply: Reply<()>,
+    },
+    /// Counts a post-processing run in or out (RD-1620-06); answers the count after it.
+    ChangePostprocessAttempts {
+        id: rd_core::PackageId,
+        change: crate::postprocess_attempts_store::AttemptChange,
+        reply: Reply<u32>,
     },
     /// Adds entries an unpack created in the package's folder to its record (RD-1390-07).
     RecordPackageOutputs {

@@ -11,6 +11,10 @@ use crate::{
     steps::{Outcome, checkpoint, checkpoint_coded, codes, find_step, path_string, truncate},
 };
 
+/// Stable code for a set whose figures are outside what is read at all (RD-1620-06), with the
+/// limit it does not keep as `detail`.
+pub(crate) const LIMITS_EXCEEDED: &str = "postprocess.par2_limits";
+
 /// Stable code for a recovery set that cannot close the gap it measured.
 pub(crate) const NOT_ENOUGH_BLOCKS: &str = "postprocess.par2_not_enough_blocks";
 
@@ -122,8 +126,9 @@ pub(crate) async fn run(
             Err(error) => {
                 ok = false;
                 // "Not enough blocks" and "repair failed" are verdicts; an index nobody in
-                // the set could read is not, and the substitute checks take over.
-                answered = answered || !error.is_index_unreadable();
+                // the set could read is not, nor is a set outside the limits, and the
+                // substitute checks take over.
+                answered = answered || error.judges_payload();
                 if let Par2Error::NotEnoughBlocks { needed, available } = &error {
                     shortfalls.push(BlockShortfall {
                         index: index.clone(),
@@ -153,6 +158,13 @@ pub(crate) async fn run(
                     .await?;
                     continue;
                 }
+                let outcome = match &error {
+                    Par2Error::LimitsExceeded(reason) => Outcome::detailed(LIMITS_EXCEEDED, reason),
+                    _ => Outcome::detailed(
+                        codes::PAR2_FAILED,
+                        par2_message(&error, candidates.len()),
+                    ),
+                };
                 checkpoint_coded(
                     inner,
                     owner,
@@ -160,7 +172,7 @@ pub(crate) async fn run(
                     &source,
                     PostprocessState::Failed,
                     None,
-                    Outcome::detailed(codes::PAR2_FAILED, par2_message(&error, candidates.len())),
+                    outcome,
                 )
                 .await?;
             }

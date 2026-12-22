@@ -63,7 +63,18 @@ pub(crate) async fn probe(connection: &mut Connection, target: &RemoteTarget) ->
     // Ask the server what it actually resolved the path to, so a relative link or a
     // symlinked directory is walked under its real name.
     let root = connection.pwd().await.unwrap_or(path);
-    let mut listing = crate::listing::walk(connection, &root).await?;
+    let mut listing = match crate::listing::walk(connection, &root).await {
+        Ok(listing) => listing,
+        Err(error) if error.is::<crate::listing::ListingTooLarge>() => {
+            return Ok(Probed::Failed(error::listing_too_large()));
+        }
+        // What the server answered, or that it did not, is a result like any other above.
+        Err(error) => {
+            return error
+                .downcast::<suppaftp::FtpError>()
+                .map(|failure| Probed::Failed(error::classify(&failure)));
+        }
+    };
     listing.supports_resume = supports_resume;
     Ok(Probed::Resolved(Box::new(listing)))
 }

@@ -33,7 +33,7 @@
 # cargo use them exhausted memory and took WSL down more than once; the release profile uses
 # thin LTO with codegen-units=1, so the peak is in the link step regardless of core count, and
 # scripts/lib/lock.sh lets three runs build side by side. The default moves only after a
-# measurement (RD-130-17, "Stabilität vor Tempo"). The last one is the orchestrator's of
+# measurement (RD-130-17, "Stabilität vor Tempo"). The last one is of
 # 2026-12-14 on rCommander's workspace, 32 cores: a cold build holds 5 to 6 GiB and takes 5:21 min
 # with 8 jobs, 5:14 with 16. Not measured on this workspace.
 #

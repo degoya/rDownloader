@@ -213,13 +213,29 @@ pub(crate) async fn failed_downloads(pool: &SqlitePool) -> Result<Vec<DownloadFi
     .collect()
 }
 
-/// The committed bytes of every download together, summed by SQLite.
+/// Everything the queue ever transferred, summed by SQLite: the committed bytes of every download
+/// and what those that are gone or started over had committed (`traffic_odometer`, RD-1620-16).
 pub(crate) async fn committed_bytes_total(pool: &SqlitePool) -> Result<u64> {
-    let total =
-        sqlx::query_scalar::<_, i64>("SELECT COALESCE(SUM(committed_bytes), 0) FROM downloads")
-            .fetch_one(pool)
-            .await?;
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE((SELECT SUM(committed_bytes) FROM downloads), 0) \
+             + COALESCE((SELECT past_bytes FROM traffic_odometer), 0)",
+    )
+    .fetch_one(pool)
+    .await?;
     Ok(u64::try_from(total).unwrap_or(0))
+}
+
+/// Keeps what `id` transferred in the odometer before its row is put back to zero: the bytes are
+/// fetched again, and that is traffic too. A removed row is kept by its delete trigger.
+pub(crate) async fn keep_traffic_of(connection: &mut SqliteConnection, id: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE traffic_odometer SET past_bytes = past_bytes \
+         + COALESCE((SELECT committed_bytes FROM downloads WHERE id = ?), 0) WHERE id = 1",
+    )
+    .bind(id)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 pub(crate) async fn get_download(

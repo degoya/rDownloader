@@ -254,11 +254,11 @@ async fn the_bandwidth_limit_reaches_a_plugin_protocol() {
 /// The host promotes only what it verified, and only into the package folder.
 ///
 /// The runner is the half a plugin cannot reach: it opens the part file, checks the length
-/// against what the probe reported, and renames. A backend that claims success on a short
+/// against what the probe reported, and hands the file to the queue. A backend that claims success on a short
 /// file therefore produces a failed attempt and leaves the partial data where a retry can
 /// continue from it — the file it lied about is never presented as finished.
 #[tokio::test]
-async fn the_host_verifies_the_length_before_it_promotes() {
+async fn the_host_verifies_the_length_before_it_hands_over() {
     let component = support::component();
     let expected = payload(64_000);
     let server = support::serve(expected.clone(), 16 * 1024, Duration::ZERO).await;
@@ -329,31 +329,17 @@ async fn the_host_verifies_the_length_before_it_promotes() {
     .expect("attempt");
 
     match outcome {
-        rd_scheduler::RunOutcome::Completed { final_name } => {
-            assert_eq!(final_name, "file.bin");
-            let promoted = tokio::fs::read(destination.join("file.bin"))
-                .await
-                .expect("the promoted file is inside the package folder");
-            assert_eq!(promoted, expected);
-            // The staging file is gone: promotion is a rename, not a copy.
-            assert!(
-                !destination
-                    .join(".rdownloader")
-                    .join(format!("{}.part", file.id))
-                    .exists()
-            );
+        rd_scheduler::RunOutcome::Fetched { part_path } => {
+            let staged = destination
+                .join(".rdownloader")
+                .join(format!("{}.part", file.id));
+            assert_eq!(part_path, staged);
+            let fetched = tokio::fs::read(&staged).await.expect("the staging file");
+            assert_eq!(fetched, expected);
+            assert!(!destination.join("file.bin").exists());
         }
-        other => panic!("expected a completed transfer, got {other:?}"),
+        other => panic!("expected a finished transfer, got {other:?}"),
     }
-
-    // A finished transfer keeps no resume state around.
-    assert!(
-        database
-            .plugin_transfer(file.id)
-            .await
-            .expect("read checkpoint")
-            .is_none()
-    );
 }
 
 /// A job that started on one backend version is never handed to another.

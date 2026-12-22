@@ -48,4 +48,5 @@ mod replay_restart;
 mod source_sets;
 mod subscription_remote_job;
 mod torrent;
+mod torrent_local_trackers;
 mod torrent_resolve;

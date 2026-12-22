@@ -23,7 +23,8 @@ const UNDOCUMENTED: &[(&str, &str)] = &[(
 /// the contract — it is what `scripts/api-contract.sh` writes and what the frontend types
 /// are generated from — and it does not move under us when utoipa reshapes `PathItem`.
 fn documented() -> BTreeSet<(String, Method)> {
-    let document = serde_json::to_value(crate::openapi_document()).expect("serialise");
+    let document =
+        serde_json::to_value(crate::openapi_document().expect("document")).expect("serialise");
     let paths = document
         .get("paths")
         .and_then(serde_json::Value::as_object)

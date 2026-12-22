@@ -95,7 +95,8 @@ mod tests {
     }
 
     /// `name@version` of every package in `Cargo.lock` that comes from somewhere — a registry
-    /// or git. Workspace members carry no `source` line and are rDownloader itself.
+    /// or git, or copied to `crates/vendor/` with changes. Workspace members carry no `source`
+    /// line and are rDownloader itself.
     fn locked_crates() -> BTreeSet<String> {
         let mut crates = BTreeSet::new();
         for block in read("Cargo.lock").split("[[package]]").skip(1) {
@@ -106,8 +107,9 @@ mod tests {
                         .and_then(|rest| rest.strip_suffix('"'))
                 })
             };
-            if field("source").is_some() {
-                let name = field("name").expect("a locked package has a name");
+            let name = field("name").expect("a locked package has a name");
+            let copied = workspace_file(&format!("crates/vendor/{name}/Cargo.toml")).is_file();
+            if field("source").is_some() || copied {
                 let version = field("version").expect("a locked package has a version");
                 crates.insert(format!("{name}@{version}"));
             }

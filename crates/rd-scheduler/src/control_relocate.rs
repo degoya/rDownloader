@@ -3,18 +3,23 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use rd_core::{DownloadFile, DownloadId, NzbImportId, PackageId, PackageState};
-use rd_files::{
-    VerifiedMoveError, collision_free_path, move_directory, move_file, place_verified,
-    release_source, verified_move_file,
-};
+use rd_core::{DownloadFile, NzbImportId, PackageId, PackageState};
+use rd_files::{collision_free_path, move_directory, verified_move_file};
 
+use self::files::staging_directory;
 use crate::SchedulerHandle;
+
+#[path = "control_relocate_files.rs"]
+mod files;
+#[cfg(test)]
+#[path = "control_relocate_gate.rs"]
+pub(crate) mod gate;
 
 impl SchedulerHandle {
     /// Carries a package's data over to the destination its new category resolved to.
     ///
-    /// Only files that are not transferring right now are moved. A running file keeps writing
+    /// Only files that are not transferring right now are moved, each held for the time its own
+    /// move takes, so that no attempt starts on it meanwhile (RD-1620-08). A running file keeps writing
     /// into the `.part` it already has open; because the destination is read again at promotion
     /// time, it lands in the new folder by itself when it finishes. The former directory is
     /// therefore swept only once nothing of the package is running any more — which is why this
@@ -38,6 +43,20 @@ impl SchedulerHandle {
         {
             return Ok(());
         }
+        // In a task of its own: a caller that goes away, a request whose client hung up, would
+        // end this between two steps while the copy it had begun runs on in its thread, and the
+        // file would be free to start under it.
+        let moving = {
+            let scheduler = self.clone();
+            async move { scheduler.carry_recorded_moves(package_id).await }
+        };
+        tokio::spawn(tracing::Instrument::in_current_span(moving))
+            .await
+            .map_err(|error| anyhow::anyhow!("the package move ended abnormally: {error}"))?
+    }
+
+    /// [`Self::relocate_package`] once it is this package's turn.
+    async fn carry_recorded_moves(&self, package_id: PackageId) -> Result<()> {
         let _one_move_at_a_time = self.relocations.lock().await;
         // One round carries one recorded move over. A round that ends on a destination the row
         // no longer names recorded where the data is now, and the next round goes on from
@@ -73,30 +92,43 @@ impl SchedulerHandle {
                 .await?;
             return Ok(false);
         }
-        if from == to {
+        let origins = self.move_origins(package_id, from, &to).await?;
+        if origins.is_empty() {
             return self.settled(package_id, package.destination).await;
         }
         let import_id = package.nzb_import_id;
         let files = self.database.downloads_for_package(package_id).await?;
-        if awaits_postprocess(&package, &files) {
+        // Nothing is due while a file waits for an answer about its name (RD-1620-24).
+        if awaits_postprocess(&package, &files)
+            && (package.state == PackageState::Postprocessing
+                || !self.database.waits_for_collision_answer(&files).await?)
+        {
             return Ok(false);
         }
-        let running = self
-            .active
-            .lock()
-            .await
-            .tokens
-            .keys()
-            .copied()
-            .collect::<Vec<_>>();
 
+        // On record before the first file moves (RD-1580-20): should the destination change while
+        // files are on their way and this pass end early, the next one looks here as well.
+        self.database
+            .record_package_move_target(package_id, package.destination.clone())
+            .await?;
         let mut outstanding = false;
-        for file in &files {
-            if file.state.is_working() || running.contains(&file.id) {
+        for listed in files {
+            let Some(_hold) = self.hold_for_move(listed.id).await else {
+                outstanding = true;
+                continue;
+            };
+            // Read again now that it stands still: since the list was read it may have run,
+            // finished or been removed.
+            let Some(file) = self.database.get_download(listed.id).await? else {
+                continue;
+            };
+            if file.state.is_working() {
                 outstanding = true;
                 continue;
             }
-            if let Err(error) = self.relocate_file(file, &from, &to, import_id).await {
+            #[cfg(test)]
+            self.move_gate.pass(file.id).await;
+            if let Err(error) = self.relocate_file(&file, &origins, &to, import_id).await {
                 outstanding = true;
                 tracing::warn!(
                     download_id = %file.id,
@@ -104,6 +136,11 @@ impl SchedulerHandle {
                     "file was not carried over to the new category directory"
                 );
             }
+            // One file is in `to`, the rest is where it was: the state a second change of the
+            // category must not lose track of.
+            rd_core::failpoint!("scheduler.after_package_file_moved", || anyhow::anyhow!(
+                "crash point: scheduler.after_package_file_moved"
+            ));
         }
         if outstanding {
             return Ok(false);
@@ -114,13 +151,17 @@ impl SchedulerHandle {
         // stayed behind while the package record claimed to have moved. Carry the rest over,
         // but only out of a directory that belongs to this package alone. Two packages of one
         // name share their folder: the other one's files are not this move's (RD-1540-05).
-        if owns_directory(&from, &to, &self.config.downloads_directory)
-            && !self.shares_directory(package_id, &previous).await?
-        {
-            carry_over_remaining(&from, &to).await;
+        for from in &origins {
+            if owns_directory(from, &to, &self.config.downloads_directory)
+                && !self
+                    .shares_directory(package_id, &from.to_string_lossy())
+                    .await?
+            {
+                carry_over_remaining(from, &to).await;
+            }
+            sweep_former_directory(from, &to, &self.config.downloads_directory, import_id).await;
         }
-        sweep_former_directory(&from, &to, &self.config.downloads_directory, import_id).await;
-        // The data is in `to` and the record still names `from`: stopping here must leave a
+        // The data is in `to` and the record still names the former folder: stopping here must leave a
         // move the next pass ends without moving anything a second time.
         rd_core::failpoint!("scheduler.before_package_move_settled", || anyhow::anyhow!(
             "crash point: scheduler.before_package_move_settled"
@@ -138,59 +179,6 @@ impl SchedulerHandle {
             .settle_package_move(package_id, reached)
             .await?;
         Ok(!settled)
-    }
-
-    /// Moves one file's payload or its incomplete staging file from `from` to `to`.
-    ///
-    /// Only the row's own payload moves (RD-1540-05): a row that never finished carries a name
-    /// that may be a stranger's (the collision rule's skipped row names the file that was
-    /// there before), and a name that is no plain name would reach outside `from`.
-    async fn relocate_file(
-        &self,
-        file: &DownloadFile,
-        from: &Path,
-        to: &Path,
-        import_id: Option<NzbImportId>,
-    ) -> Result<()> {
-        let own = self.payload(file, from).await?.and_then(|payload| {
-            payload
-                .single(&file.file_name)
-                .map(|entry| from.join(entry))
-        });
-        if let Some(payload) = own
-            && tokio::fs::try_exists(&payload).await?
-        {
-            tokio::fs::create_dir_all(to).await?;
-            let target = self.move_payload(file, &payload, to).await?;
-            if target.file_name() != payload.file_name()
-                && let Some(name) = target.file_name().and_then(|value| value.to_str())
-            {
-                self.database
-                    .set_download_file_name(file.id, name.to_owned())
-                    .await?;
-            }
-            self.database
-                .move_indexed_content(file.id, target.to_string_lossy().into_owned())
-                .await?;
-        }
-        // The checkpoint is carried over too, and not as an alternative to the payload: a job
-        // that has both would otherwise leave its `.part` behind, which both loses the resume
-        // point and keeps the old directory from ever being swept.
-        let part_name = match (import_id, file.nzb_file_id) {
-            (Some(_), Some(nzb_file_id)) => format!("{nzb_file_id}.part"),
-            _ => format!("{}.part", file.id),
-        };
-        let staging = match (import_id, file.nzb_file_id) {
-            (Some(import_id), Some(_)) => Some(import_id),
-            _ => None,
-        };
-        let source = staging_directory(from, staging).join(&part_name);
-        if !tokio::fs::try_exists(&source).await? {
-            return Ok(());
-        }
-        let target_staging = staging_directory(to, staging);
-        tokio::fs::create_dir_all(&target_staging).await?;
-        move_file(&source, &target_staging.join(&part_name)).await
     }
 
     /// Carries on every package move that is still recorded as outstanding.
@@ -273,129 +261,6 @@ fn postprocess_ended(event: &rd_core::EventEnvelope) -> Option<PackageId> {
         return None;
     }
     text("package_id")?.parse().ok()
-}
-
-impl SchedulerHandle {
-    /// Whether another package still names `directory` as its folder.
-    async fn shares_directory(&self, package_id: PackageId, directory: &str) -> Result<bool> {
-        Ok(self
-            .database
-            .list_packages()
-            .await?
-            .iter()
-            .any(|other| other.id != package_id && other.destination == directory))
-    }
-
-    /// Whether `path` is the payload another download's row names.
-    async fn owned_by_another(&self, path: &Path, this: DownloadId) -> Result<bool> {
-        let destinations = self
-            .database
-            .list_packages()
-            .await?
-            .into_iter()
-            .map(|package| (package.id, PathBuf::from(package.destination)))
-            .collect::<std::collections::HashMap<_, _>>();
-        Ok(self
-            .database
-            .list_downloads()
-            .await?
-            .iter()
-            .filter(|other| other.id != this && !other.file_name.is_empty())
-            .filter_map(|other| {
-                destinations
-                    .get(&other.package_id)
-                    .map(|destination| destination.join(&other.file_name))
-            })
-            .any(|payload| payload == path))
-    }
-
-    /// Carries one finished payload into `to` with a verified move, recorded in the storage
-    /// history (RD-150-02). Answers where it landed.
-    ///
-    /// The name it had is kept when that name is free in `to`, or when the file there is this
-    /// very payload — what a move that stopped after its copy leaves behind. A file of the same
-    /// name with other bytes belongs to somebody else and is never overwritten by a move; the
-    /// payload is filed beside it instead.
-    async fn move_payload(
-        &self,
-        file: &DownloadFile,
-        payload: &Path,
-        to: &Path,
-    ) -> Result<PathBuf> {
-        let mut target = to.join(&file.file_name);
-        // A file there that another download owns is that download's, however identical its
-        // bytes: taking it for this move's own copy would leave two rows naming one file and
-        // remove this payload. It is filed beside it instead, as before.
-        if self.owned_by_another(&target, file.id).await? {
-            target = collision_free_path(to, &file.file_name);
-        }
-        let operation = self
-            .database
-            .start_storage_operation(rd_db::NewStorageOperation {
-                kind: rd_core::StorageOperationKind::Move,
-                package_id: Some(file.package_id),
-                download_id: Some(file.id),
-                source_path: payload.to_string_lossy().into_owned(),
-                target_path: target.to_string_lossy().into_owned(),
-                size_bytes: None,
-            })
-            .await?;
-        let placed = match place_verified(payload, &target).await {
-            Err(VerifiedMoveError::TargetTaken(_)) => {
-                target = collision_free_path(to, &file.file_name);
-                place_verified(payload, &target).await
-            }
-            other => other,
-        };
-        let result = async {
-            let placed = placed?;
-            // The instant between a verified copy and the removal of the original: both are
-            // there, identical. The next pass must finish the move with one copy, not file a
-            // second one as `name (1)` and not lose either.
-            rd_core::failpoint!("scheduler.before_move_source_removed", || {
-                VerifiedMoveError::Io {
-                    from: payload.to_path_buf(),
-                    to: target.clone(),
-                    source: std::io::Error::other(
-                        "crash point: scheduler.before_move_source_removed",
-                    ),
-                }
-            });
-            release_source(payload, &placed).await?;
-            Ok::<_, VerifiedMoveError>(placed)
-        }
-        .await;
-        let outcome = match &result {
-            Ok(placed) => rd_db::StorageOperationOutcome {
-                target_path: Some(target.to_string_lossy().into_owned()),
-                ..rd_db::StorageOperationOutcome::completed(
-                    Some(placed.size_bytes),
-                    placed.digest.clone(),
-                )
-            },
-            Err(error) => rd_db::StorageOperationOutcome::failed(
-                error.code(),
-                rd_core::error_with_causes(error),
-            ),
-        };
-        if let Err(error) = self
-            .database
-            .finish_storage_operation(operation, outcome)
-            .await
-        {
-            tracing::warn!(%error, download_id = %file.id, "the move was not recorded in the history");
-        }
-        result?;
-        Ok(target)
-    }
-}
-
-/// The staging directory a file of this kind writes its `.part` into, below `base`.
-fn staging_directory(base: &Path, import_id: Option<NzbImportId>) -> PathBuf {
-    match import_id {
-        Some(import_id) => base.join(format!(".rdownloader-{import_id}")),
-        None => base.join(".rdownloader"),
-    }
 }
 
 /// Whether `from` holds this package's data alone, so its whole content may be carried over.
@@ -481,6 +346,9 @@ async fn sweep_former_directory(
     crate::finish::remove_if_empty(from).await;
 }
 
+#[cfg(test)]
+#[path = "control_relocate_race_tests.rs"]
+mod race_tests;
 #[cfg(test)]
 #[path = "control_relocate_tests.rs"]
 mod tests;

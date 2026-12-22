@@ -25,6 +25,8 @@ use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 
 #[path = "crash_restart/finished.rs"]
 mod finished;
+#[path = "crash_restart/second_change.rs"]
+mod second_change;
 #[path = "crash_restart/settled.rs"]
 mod settled;
 

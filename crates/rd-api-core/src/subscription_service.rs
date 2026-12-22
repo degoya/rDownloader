@@ -42,6 +42,9 @@ mod indexer_poll_tests;
 mod intake;
 mod poll;
 mod scheduled;
+mod take;
+#[cfg(test)]
+mod take_tests;
 #[cfg(test)]
 mod tests;
 

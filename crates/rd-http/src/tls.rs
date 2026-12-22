@@ -114,6 +114,22 @@ pub fn client_config(custom_ca_pem: &[Vec<u8>]) -> Result<ClientConfig> {
     Ok(builder.with_no_client_auth())
 }
 
+/// Writes which key exchange a finished handshake agreed on, at `debug` (RD-1580-22).
+///
+/// For the connections the service opens itself: FTPS, NNTP, plugin transfers and `https://`
+/// proxies. reqwest does not hand the group out, so its connections have no such line.
+pub fn log_key_exchange(via: &'static str, host: &str, connection: &rustls::CommonState) {
+    tracing::debug!(
+        via,
+        host,
+        protocol = ?connection.protocol_version(),
+        key_exchange = ?connection
+            .negotiated_key_exchange_group()
+            .map(|group| group.name()),
+        "TLS handshake finished"
+    );
+}
+
 /// The trust a download tool (yt-dlp, gallery-dl, streamlink) is handed as one PEM bundle: the
 /// platform roots plus `custom_ca_pem` (RD-1240-08).
 ///
@@ -158,6 +174,10 @@ pub fn tool_trust_bundle(custom_ca_pem: &[Vec<u8>]) -> Result<Option<String>> {
     }
     Ok(Some(bundle))
 }
+
+#[cfg(test)]
+#[path = "tls_key_exchange_tests.rs"]
+mod key_exchange_tests;
 
 #[cfg(test)]
 mod tests {

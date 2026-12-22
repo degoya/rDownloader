@@ -1,6 +1,16 @@
 use std::path::Path;
 
-use super::{final_path_line, output_template, progressive_format, timed_out};
+use super::{final_path_line, output_base, progressive_format, timed_out, with_ext_placeholder};
+
+/// The `-o` argument of a name that was free.
+fn output_template(
+    directory: &Path,
+    stem: &str,
+    template: Option<&str>,
+    values: &rd_files::TemplateValues,
+) -> std::path::PathBuf {
+    with_ext_placeholder(&output_base(directory, stem, template, values))
+}
 
 /// RA-TR-03: a deadline is a failure with a retry, not a stop.
 #[test]

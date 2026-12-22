@@ -14,14 +14,19 @@ use secrecy::{ExposeSecret, SecretString};
 use crate::error;
 use crate::hostkey::{self, Observed, Rejection};
 
+/// What the trust store says about an offered key; `None` when it could not be read.
+pub(crate) type Lookup = dyn Fn(&hostkey::OfferedKey) -> Option<HostKeyVerdict> + Send + Sync;
+
 /// The `russh` callback side of host-key checking.
 ///
 /// It only records what it saw; the decision text is produced by the caller, because a
 /// `false` here becomes an opaque protocol error that cannot explain itself.
 pub(crate) struct HostKeyHandler {
-    verdict: Arc<dyn Fn(&hostkey::OfferedKey) -> HostKeyVerdict + Send + Sync>,
+    verdict: Arc<Lookup>,
     auto_trust: bool,
     observed: Observed,
+    /// For the log line naming the key exchange.
+    host: String,
 }
 
 impl client::Handler for HostKeyHandler {
@@ -32,10 +37,10 @@ impl client::Handler for HostKeyHandler {
         server_public_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
         let decision = match hostkey::describe(server_public_key) {
-            Ok(offered) => {
-                let verdict = (self.verdict)(&offered);
-                hostkey::decide(&verdict, offered, self.auto_trust)
-            }
+            Ok(offered) => match (self.verdict)(&offered) {
+                Some(verdict) => hostkey::decide(&verdict, offered, self.auto_trust),
+                None => Err(Rejection::LookupFailed),
+            },
             Err(rejection) => Err(rejection),
         };
         let accepted = decision.is_ok();
@@ -44,6 +49,30 @@ impl client::Handler for HostKeyHandler {
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(decision);
         Ok(accepted)
+    }
+
+    /// Names the key exchange at `debug` (RD-1580-22). The shared secret stays unread.
+    async fn kex_done(
+        &mut self,
+        _shared_secret: Option<&[u8]>,
+        names: &russh::Names,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        tracing::debug!(
+            host = %self.host,
+            key_exchange = names.kex.as_ref(),
+            "SSH key exchange finished"
+        );
+        Ok(())
+    }
+}
+
+/// The SSH client's configuration. The key exchanges are russh's own order, which offers the
+/// hybrid `mlkem768x25519-sha256` first and keeps the classical ones for a server without it.
+fn config(timeout: Duration) -> client::Config {
+    client::Config {
+        inactivity_timeout: Some(timeout),
+        ..client::Config::default()
     }
 }
 
@@ -73,7 +102,7 @@ pub(crate) struct ConnectSpec<'a> {
 /// first sighting that `auto_trust` allowed through.
 pub(crate) async fn connect(
     spec: ConnectSpec<'_>,
-    verdict: Arc<dyn Fn(&hostkey::OfferedKey) -> HostKeyVerdict + Send + Sync>,
+    verdict: Arc<Lookup>,
 ) -> Result<Result<(Connection, hostkey::OfferedKey), Failure>> {
     let credential = spec.credential;
     let user = match login_user(credential) {
@@ -85,11 +114,9 @@ pub(crate) async fn connect(
         verdict,
         auto_trust: spec.auto_trust,
         observed: Arc::clone(&observed),
+        host: credential.host.clone(),
     };
-    let config = Arc::new(client::Config {
-        inactivity_timeout: Some(spec.timeout),
-        ..client::Config::default()
-    });
+    let config = Arc::new(config(spec.timeout));
     let addresses =
         match rd_http::socket_addresses(spec.guard, &credential.host, credential.port).await {
             Ok(addresses) => addresses,
@@ -345,7 +372,20 @@ fn take(observed: &Observed) -> Option<Result<hostkey::OfferedKey, Rejection>> {
 mod tests {
     use rd_core::{FailureKind, RemoteAuthMode, RemoteCredential, RemoteProtocol, Timestamp};
 
-    use super::login_user;
+    use super::{config, login_user};
+
+    /// RD-1580-22: russh's order is a matter of its features; this is what the service relies on.
+    #[test]
+    fn the_hybrid_key_exchange_is_offered_first() {
+        let config = config(std::time::Duration::from_secs(1));
+        let offered: Vec<&str> = config.preferred.kex.iter().map(AsRef::as_ref).collect();
+        assert_eq!(
+            offered.first(),
+            Some(&"mlkem768x25519-sha256"),
+            "{offered:?}"
+        );
+        assert!(offered.contains(&"curve25519-sha256"), "{offered:?}");
+    }
 
     fn credential(username: Option<&str>) -> RemoteCredential {
         RemoteCredential {

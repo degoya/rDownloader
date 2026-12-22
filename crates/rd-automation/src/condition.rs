@@ -229,6 +229,10 @@ impl Predicate {
         let Some(actual) = event.text.get(&self.field) else {
             return false;
         };
+        // An invalid pattern cannot get here: it is refused at save time.
+        if self.operator == Operator::Matches {
+            return pattern_matches(&self.value, actual);
+        }
         let actual = actual.to_lowercase();
         let expected = self.value.to_lowercase();
         match self.operator {
@@ -236,9 +240,7 @@ impl Predicate {
             Operator::Contains => actual.contains(&expected),
             Operator::StartsWith => actual.starts_with(&expected),
             Operator::EndsWith => actual.ends_with(&expected),
-            // An invalid pattern cannot get here: it is refused at save time.
-            Operator::Matches => pattern_matches(&self.value, &actual),
-            Operator::GreaterThan | Operator::LessThan => false,
+            Operator::Matches | Operator::GreaterThan | Operator::LessThan => false,
         }
     }
 }
@@ -248,28 +250,60 @@ impl Predicate {
 /// The automations are read afresh for every event, so without this a pattern was compiled
 /// once per event and automation. Emptied when full: the patterns in use are the handful the
 /// stored automations carry, and an edited one simply stops being asked for.
-static PATTERNS: LazyLock<Mutex<HashMap<String, regex::Regex>>> = LazyLock::new(Mutex::default);
+static PATTERNS: LazyLock<Mutex<HashMap<String, Pattern>>> = LazyLock::new(Mutex::default);
 const MAX_CACHED_PATTERNS: usize = 64;
 
-/// Whether `pattern` matches `text`; a pattern that does not compile matches nothing.
+/// One `matches` pattern, compiled the two ways it is asked.
+#[derive(Clone)]
+struct Pattern {
+    /// As written, asked about the lower-cased text. Kept beside the other because ignoring case
+    /// can also narrow a pattern: `^[^A-Z]+$` matches every lower-cased name, and no name at all
+    /// once its class covers both cases.
+    as_written: regex::Regex,
+    /// Regardless of case, asked about the text as it is, so that `S\d\dE\d\d` finds a name in
+    /// either spelling. `None` for a pattern that only fits the engine's size limit as written.
+    any_case: Option<regex::Regex>,
+}
+
+impl Pattern {
+    fn new(pattern: &str) -> Option<Self> {
+        Some(Self {
+            as_written: regex::Regex::new(pattern).ok()?,
+            any_case: regex::RegexBuilder::new(pattern)
+                .case_insensitive(true)
+                .build()
+                .ok(),
+        })
+    }
+
+    fn is_match(&self, text: &str) -> bool {
+        self.any_case
+            .as_ref()
+            .is_some_and(|regex| regex.is_match(text))
+            || self.as_written.is_match(&text.to_lowercase())
+    }
+}
+
+/// Whether `pattern` matches `text`, regardless of case like every other text comparison; a
+/// pattern that does not compile matches nothing.
 fn pattern_matches(pattern: &str, text: &str) -> bool {
     let cached = PATTERNS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(pattern)
         .cloned();
-    if let Some(regex) = cached {
-        return regex.is_match(text);
+    if let Some(compiled) = cached {
+        return compiled.is_match(text);
     }
-    let Ok(regex) = regex::Regex::new(pattern) else {
+    let Some(compiled) = Pattern::new(pattern) else {
         return false;
     };
-    let matched = regex.is_match(text);
+    let matched = compiled.is_match(text);
     let mut cache = PATTERNS.lock().unwrap_or_else(PoisonError::into_inner);
     if cache.len() >= MAX_CACHED_PATTERNS {
         cache.clear();
     }
-    cache.insert(pattern.to_owned(), regex);
+    cache.insert(pattern.to_owned(), compiled);
     matched
 }
 
@@ -300,7 +334,7 @@ impl EventContext {
 
 #[cfg(test)]
 mod tests {
-    use super::pattern_matches;
+    use super::{ConditionNode, EventContext, Field, Operator, Predicate, pattern_matches};
 
     #[test]
     fn a_cached_pattern_matches_as_a_fresh_one_and_an_invalid_one_never() {
@@ -309,5 +343,39 @@ mod tests {
             assert!(!pattern_matches(r"s\d\de\d\d", "show 2026.mkv"));
             assert!(!pattern_matches("(unclosed", "(unclosed"));
         }
+    }
+
+    fn name_matches(pattern: &str, name: &str) -> bool {
+        let mut event = EventContext::default();
+        event.set(Field::Name, name);
+        let condition = ConditionNode::Predicate {
+            predicate: Predicate {
+                field: Field::Name,
+                operator: Operator::Matches,
+                value: pattern.to_owned(),
+            },
+        };
+        assert_eq!(condition.validate(), Ok(()));
+        condition.matches(&event)
+    }
+
+    /// The other text operators ignore case, and so does a pattern: its capitals used to be
+    /// compared with a lower-cased text and never matched.
+    #[test]
+    fn a_pattern_with_capitals_matches_regardless_of_case() {
+        for name in ["Show.S01E02.mkv", "show.s01e02.mkv", "SHOW.S01E02.MKV"] {
+            assert!(name_matches(r"S\d\dE\d\d", name), "{name}");
+            assert!(name_matches(r"s\d\de\d\d", name), "{name}");
+            assert!(name_matches(r"^Show\.", name), "{name}");
+        }
+        assert!(!name_matches(r"S\d\dE\d\d", "Show.2026.mkv"));
+    }
+
+    /// A stored pattern that matched the lower-cased text goes on matching.
+    #[test]
+    fn a_pattern_written_for_lower_case_keeps_matching() {
+        assert!(name_matches(r"^[^A-Z]+$", "Show.Name"));
+        assert!(name_matches(r"^\P{Lu}+$", "Show.Name"));
+        assert!(name_matches(r"(?-i:show)", "Show.Name"));
     }
 }

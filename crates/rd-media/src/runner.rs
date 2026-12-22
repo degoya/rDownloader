@@ -35,8 +35,8 @@ mod ytdlp;
 #[cfg(test)]
 use ytdlp::progressive_format;
 use ytdlp::{
-    YTDLP_SUFFIX_RESERVE, final_path_line, output_template, resolve_format, template_values,
-    timed_out,
+    YTDLP_SUFFIX_RESERVE, final_path_line, output_base, resolve_format, template_values, timed_out,
+    with_ext_placeholder,
 };
 
 /// Downloads `DownloadKind::Media` files.
@@ -80,7 +80,7 @@ impl ExternalRunner for MediaRunner {
     }
 
     /// yt-dlp continues its own `.part` files (`--continue`) but proves nothing about them, and
-    /// its output template names the file, not the collision policy.
+    /// its output name is claimed for each download (`output_claim`), not by the collision policy.
     fn reuse(&self) -> rd_core::ReuseCapability {
         rd_core::ReuseCapability {
             resume_partial: true,
@@ -135,7 +135,7 @@ impl ExternalRunner for MediaRunner {
         let stem = media_stem(&directory, &file.file_name);
         let capabilities = ffmpeg.media_capabilities().await;
         let criteria = selection.effective_criteria();
-        let template = output_target(&directory, &stem, &selection, criteria.as_ref(), &settings);
+        let wanted = output_target(&directory, &stem, &selection, criteria.as_ref(), &settings);
         // Bound here, before the spawn, and dropped when `run` returns by any path — the
         // success return, an early `Failed`, and the cancellation branch that kills the
         // child all unwind through this binding, so the file cannot outlive the download.
@@ -164,6 +164,11 @@ impl ExternalRunner for MediaRunner {
             Ok(format) => format,
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
+        // The last step before yt-dlp starts: from here on the name on disk is this download's.
+        let claimed =
+            crate::output_claim::claim(&self.database, file, &directory, &wanted, &selection.ext)
+                .await?;
+        let template = with_ext_placeholder(&claimed);
         // A borrow, not a clone: `EMPTY` is a `const`, so it needs a binding to live long
         // enough for the plan to hold a reference to it.
         let empty_tracks = rd_core::TrackSelection::EMPTY;
@@ -388,8 +393,8 @@ async fn tool_failure(selection: &MediaSelection, ffmpeg: &FfmpegTools) -> Optio
     None
 }
 
-/// The `-o` argument: the per-job template or the configured default, expanded in
-/// `directory`.
+/// Where the file is to go, without its extension: the per-job template or the configured
+/// default, expanded in `directory`.
 fn output_target(
     directory: &std::path::Path,
     stem: &str,
@@ -401,7 +406,7 @@ fn output_target(
     let output_pattern = criteria
         .and_then(|criteria| criteria.output_template.clone())
         .or_else(|| settings.media_output_template.clone());
-    output_template(
+    output_base(
         directory,
         stem,
         output_pattern.as_deref(),

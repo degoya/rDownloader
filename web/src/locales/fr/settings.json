@@ -801,7 +801,11 @@
       "details": "Torrents actifs : {torrents} · pairs entrants : {peers}",
       "proxy_hint": "Un proxy de pairs ne transporte que les connexions sortantes ; les pairs entrants arrivent toujours directement."
     },
-    "port_in_use": "Un autre programme occupe le port {port} : le moteur torrent n’y écoute donc pas. Choisissez un autre port ou fermez ce programme."
+    "port_in_use": "Un autre programme occupe le port {port} : le moteur torrent n’y écoute donc pas. Choisissez un autre port ou fermez ce programme.",
+    "local_trackers": {
+      "label": "Autoriser les trackers sur votre propre réseau",
+      "description": "Désactivé par défaut : les trackers de cette machine ou de votre réseau local ne sont pas contactés, même si un torrent ou un lien magnet les indique. Activez cette option si vous exploitez votre propre tracker."
+    }
   },
   "auth_profiles": {
     "approval_description": "Ces sessions ont été envoyées par l’extension. Elles ne sont utilisées qu’après votre approbation.",
@@ -861,7 +865,7 @@
     },
     "collision": {
       "label": "En cas de collision de noms",
-      "description": "Ce qui se passe quand un fichier terminé rencontre un nom déjà pris – pour les paquets et catégories sans règle propre."
+      "description": "Ce qui se passe quand un fichier terminé rencontre un nom déjà pris – pour les paquets et catégories sans règle propre. S’applique à HTTP, FTP, SFTP, au stockage objet, aux transferts de plugins et à Usenet. « Ignorer » n’écarte aucun fichier d’un paquet Usenet, pour qu’il puisse être décompressé : un fichier identique est conservé, un autre est placé à côté."
     },
     "activity": {
       "eyebrow": "Stockage",

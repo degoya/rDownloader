@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rd_core::{
     ChecksumAlgorithm, DownloadFile, DownloadId, DownloadState, ExpectedChecksum, Failure,
     FailureKind,
@@ -11,7 +11,11 @@ use rd_core::{
 use rd_files::compute_checksum;
 
 use super::INDEX_ALGORITHM;
-use crate::{SchedulerHandle, failures::record_error};
+use crate::{
+    SchedulerHandle,
+    failures::record_error,
+    part_progress::{discard_part, forget_progress},
+};
 
 /// Ends the download without writing: the existing file stays exactly as it was.
 pub(super) async fn skip(
@@ -19,6 +23,7 @@ pub(super) async fn skip(
     file: &DownloadFile,
     part_path: &Path,
 ) -> Result<()> {
+    forget_progress(scheduler, file).await?;
     discard_part(part_path).await;
     scheduler.database.clear_collision_prompt(file.id).await?;
     record_error(
@@ -76,26 +81,22 @@ pub(super) async fn adopt_after(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     existing: &Path,
-    name: &str,
     part_path: &Path,
     computed: Option<&ExpectedChecksum>,
 ) -> Result<()> {
+    let name = existing
+        .file_name()
+        .and_then(|value| value.to_str())
+        .context("final filename is not Unicode")?
+        .to_owned();
     discard_part(part_path).await;
     scheduler
         .database
-        .complete_download(file.id, name.to_owned(), computed.cloned())
+        .complete_download(file.id, name, computed.cloned())
         .await?;
     index_finished(scheduler, file.id, existing, computed).await;
     scheduler.database.clear_collision_prompt(file.id).await?;
     Ok(())
-}
-
-async fn discard_part(part_path: &Path) {
-    if let Err(error) = tokio::fs::remove_file(part_path).await
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(path = %part_path.display(), %error, "the part file was not discarded");
-    }
 }
 
 /// Puts a finished file into the content index when its SHA-256 is known.
