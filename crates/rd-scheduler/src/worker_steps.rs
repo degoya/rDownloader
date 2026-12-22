@@ -16,7 +16,7 @@ use url::Url;
 use super::{
     NetworkClient, ProviderCredential, build_replay_client, internal_address,
     phases::{self, Step, recorded, stopped},
-    provider_authorization, sources, transition_stopped,
+    provider_authorization, provider_query_parameters, sources, transition_stopped,
 };
 use crate::{
     ProfileBoundary, SchedulerHandle,
@@ -186,7 +186,112 @@ pub(super) struct Connected {
     unauthenticated: Vec<(String, String)>,
     profile_headers: Vec<(String, String)>,
     profile_boundary: Option<ProfileBoundary>,
-    provider_credential: Option<ProviderCredential>,
+    pub(super) provider_credential: Option<ProviderCredential>,
+}
+
+/// `url` with the account's query credential appended, for the one request that goes to a host
+/// the provider's gate allows. A pair the URL already carries is not added twice.
+///
+/// The result is a credential: it is built immediately before a request and never stored, put
+/// in a [`ProbeResult`], or written into a failure or a log line.
+pub(super) fn with_query_credentials(url: &Url, params: &[(String, String)]) -> Url {
+    if params.is_empty() {
+        return url.clone();
+    }
+    let existing: Vec<(String, String)> = url
+        .query_pairs()
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect();
+    let mut credentialed = url.clone();
+    {
+        let mut query = credentialed.query_pairs_mut();
+        for (name, value) in params {
+            if !existing
+                .iter()
+                .any(|(present, present_value)| present == name && present_value == value)
+            {
+                query.append_pair(name, value);
+            }
+        }
+    }
+    credentialed
+}
+
+/// `url` without the query pairs `params` names and carries. Used on the URL a probe ended at
+/// when that host is again the credential's own: reqwest keeps the request's query in
+/// `final-url`, and everything downstream — resolution records, logs, failures — must see the
+/// address without the credential. A redirect's own pre-signed parameters, or a parameter of the
+/// same name with another value, stay untouched.
+///
+/// Kept off a redirect target the credential gate refuses: what that target's URL carries is
+/// the provider's own `Location`, not something this engine added. premium.to answers
+/// `getfile.php` with a redirect to a per-account CDN host whose `Location` already carries
+/// `userid` and `apikey`; following it as written is what makes the transfer work. The engine
+/// itself never attaches the pair there, and the address stays transient — it is never stored,
+/// broadcast or logged.
+fn without_query_credentials(url: &Url, params: &[(String, String)]) -> Url {
+    if params.is_empty() {
+        return url.clone();
+    }
+    let present: Vec<(String, String)> = url
+        .query_pairs()
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect();
+    let kept: Vec<&(String, String)> = present
+        .iter()
+        .filter(|(name, value)| {
+            !params
+                .iter()
+                .any(|(secret_name, secret_value)| secret_name == name && secret_value == value)
+        })
+        .collect();
+    if kept.len() == present.len() {
+        return url.clone();
+    }
+    let mut clean = url.clone();
+    clean.set_query(None);
+    if !kept.is_empty() {
+        let mut query = clean.query_pairs_mut();
+        for (name, value) in kept {
+            query.append_pair(name, value);
+        }
+    }
+    clean
+}
+
+/// The query credential for one target: the provider's pairs, an empty list when its gate does
+/// not allow this host, or the attempt ends with the recorded failure (a required user name is
+/// missing).
+async fn query_parameters(
+    scheduler: &SchedulerHandle,
+    file: &DownloadFile,
+    credential: Option<&ProviderCredential>,
+    target: &Url,
+) -> Step<Vec<(String, String)>> {
+    match provider_query_parameters(scheduler, credential, target).await? {
+        Ok(params) => Ok(ControlFlow::Continue(params.unwrap_or_default())),
+        Err(failure) => recorded(scheduler, file, failure).await,
+    }
+}
+
+/// The URL the chunks of an attempt go to: the address the probe ended at, with the account's
+/// query credential attached when the provider's gate allows it for that host. It is decided
+/// afresh for where the bytes actually come from, never copied from the first request, so a
+/// redirect to a foreign host does not inherit the credential.
+pub(super) async fn credentialed_chunk_url(
+    scheduler: &SchedulerHandle,
+    file: &DownloadFile,
+    credential: Option<&ProviderCredential>,
+    final_url: &Url,
+) -> Step<Url> {
+    let ControlFlow::Continue(query) =
+        query_parameters(scheduler, file, credential, final_url).await?
+    else {
+        return Ok(ControlFlow::Break(()));
+    };
+    Ok(ControlFlow::Continue(with_query_credentials(
+        final_url, &query,
+    )))
 }
 
 /// The address the attempt starts from, refreshed for a resume and held to the address rule,
@@ -293,9 +398,23 @@ pub(super) async fn probe(
     resolved_by_plugin: bool,
     cancellation: &CancellationToken,
 ) -> Step<Probed> {
-    let probe_result = match tokio::select! {
+    let ControlFlow::Continue(query) = query_parameters(
+        scheduler,
+        file,
+        connected.provider_credential.as_ref(),
+        &source,
+    )
+    .await?
+    else {
+        return Ok(ControlFlow::Break(()));
+    };
+    // The credential is ours on this request. Cleared from the result's `final_url` below when
+    // the probe ended on a host the gate allows again; on another host, query parameters there
+    // came from the provider's own `Location` and are followed as written.
+    let request_url = with_query_credentials(&source, &query);
+    let mut probe_result = match tokio::select! {
         () = cancellation.cancelled() => return stopped(scheduler, file).await,
-        result = probe_with_headers(&connected.client, source.clone(), &connected.headers) => result,
+        result = probe_with_headers(&connected.client, request_url.clone(), &connected.headers) => result,
     } {
         Ok(result) => result,
         Err(error) => {
@@ -304,6 +423,23 @@ pub(super) async fn probe(
                 .map(ControlFlow::Break);
         }
     };
+    // Our own pairs are removed only where the chunk request would attach them again. On a
+    // different final host the URL is the provider's `Location` verbatim: premium.to redirects
+    // to its CDN with the pair already in the query, and stripping it would turn a working
+    // download into a 401. The engine adds nothing to that host (`credentialed_chunk_url` asks
+    // the same gate), and the transient address is never persisted or logged.
+    let final_host_takes_query = connected
+        .provider_credential
+        .as_ref()
+        .is_some_and(|credential| {
+            rd_plugin_host::provider_download_uses_query(
+                &credential.provider,
+                &probe_result.final_url,
+            )
+        });
+    if final_host_takes_query {
+        probe_result.final_url = without_query_credentials(&probe_result.final_url, &query);
+    }
     // A resolver that hands back a landing page (expired direct link, hoster limit notice)
     // must not be written to disk as if it were the file.
     if resolved_by_plugin && !probe_result.looks_downloadable() {
@@ -312,7 +448,7 @@ pub(super) async fn probe(
             () = cancellation.cancelled() => return stopped(scheduler, file).await,
             failure = not_a_file(
                 &connected.client,
-                &source,
+                &request_url,
                 &connected.headers,
                 &probe_result,
             ) => failure,
@@ -370,8 +506,17 @@ pub(super) async fn transfer_headers(
 }
 
 /// The engine's request for the probed address.
+///
+/// `url` is the address the chunks go to, which is the probe's `final-url` plus the account's
+/// query credential when the provider's gate allows it for that host; keeping it apart from
+/// `probe_result.final_url` keeps the credential out of the value records and failures read.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one more argument separates the credentialed chunk URL from the probed address"
+)]
 pub(super) fn request(
     probe_result: ProbeResult,
+    url: Url,
     part_path: PathBuf,
     total_bytes: Option<u64>,
     chunks: Vec<ChunkSpec>,
@@ -380,7 +525,7 @@ pub(super) fn request(
     transform: Option<TransformPlan>,
 ) -> DownloadRequest {
     DownloadRequest {
-        url: probe_result.final_url,
+        url,
         part_path,
         total_bytes,
         etag: probe_result.etag,
@@ -433,6 +578,58 @@ pub(super) async fn settle(
             }
             record_http_error_with_replay(scheduler, file, error, is_post_replay).await
         }
+    }
+}
+
+#[cfg(test)]
+mod credential_url_tests {
+    use url::Url;
+
+    use super::{with_query_credentials, without_query_credentials};
+
+    fn url(value: &str) -> Url {
+        Url::parse(value).expect("url")
+    }
+
+    #[test]
+    fn query_credentials_are_encoded_appended_once_and_removed_again() {
+        let params = vec![
+            ("userid".to_owned(), "a+b&c=d".to_owned()),
+            ("apikey".to_owned(), "key/with spaces".to_owned()),
+        ];
+        let base =
+            url("https://api.premium.to/api/2/getfile.php?link=https%3A%2F%2Fexample.test%2Ff%2F1");
+        let credentialed = with_query_credentials(&base, &params);
+        let pairs: Vec<(String, String)> = credentialed
+            .query_pairs()
+            .map(|(name, value)| (name.into_owned(), value.into_owned()))
+            .collect();
+        assert_eq!(
+            pairs,
+            vec![
+                ("link".to_owned(), "https://example.test/f/1".to_owned()),
+                ("userid".to_owned(), "a+b&c=d".to_owned()),
+                ("apikey".to_owned(), "key/with spaces".to_owned()),
+            ],
+            "{credentialed}"
+        );
+        // Attaching again changes nothing: a redirect may already have copied the pair.
+        assert_eq!(with_query_credentials(&credentialed, &params), credentialed);
+        assert_eq!(without_query_credentials(&credentialed, &params), base);
+    }
+
+    #[test]
+    fn only_the_exact_pair_is_removed_and_other_query_parameters_survive() {
+        let params = vec![("apikey".to_owned(), "ours".to_owned())];
+        let redirect = url("https://cdn.example/file?token=signed&apikey=theirs&apikey=ours");
+        let clean = without_query_credentials(&redirect, &params);
+        assert_eq!(
+            clean.as_str(),
+            "https://cdn.example/file?token=signed&apikey=theirs"
+        );
+        // Nothing matched: the URL is returned untouched, spelling and order intact.
+        let other = url("https://cdn.example/file?x=%2F&y=a+b");
+        assert_eq!(without_query_credentials(&other, &params), other);
     }
 }
 

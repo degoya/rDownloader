@@ -1,0 +1,25 @@
+{
+  "name": "premium.to",
+  "description": "Résout les liens d'autres hébergeurs via un compte premium.to.",
+  "account": {
+    "secret_label": "Clé API",
+    "secret_hint": "Saisissez l'ID utilisateur de premium.to → Account comme nom d'utilisateur et la clé API de la même page comme secret."
+  },
+  "codes": {
+    "premiumto.account_missing": "Le compte premium.to est manquant",
+    "premiumto.api_error": "Erreur de l'API premium.to : {message}",
+    "premiumto.api_key_missing": "La clé API premium.to est manquante",
+    "premiumto.auth_invalid": "Les identifiants de l'API premium.to sont invalides",
+    "premiumto.file_offline": "Le fichier premium.to n'est pas disponible",
+    "premiumto.host_unavailable": "premium.to n'a actuellement aucun compte premium disponible pour cet hébergeur",
+    "premiumto.host_unsupported": "premium.to ne prend pas en charge cet hébergeur",
+    "premiumto.http_error": "Statut HTTP premium.to {status}",
+    "premiumto.invalid_link": "premium.to ne peut télécharger que des liens http(s)",
+    "premiumto.invalid_parameters": "premium.to a rejeté les paramètres de la requête",
+    "premiumto.invalid_response": "Réponse premium.to invalide",
+    "premiumto.rate_limited": "La limite de requêtes de l'API premium.to a été atteinte",
+    "premiumto.server_error": "Erreur du serveur premium.to",
+    "premiumto.too_many_connections": "premium.to a rejeté la requête ; trop de connexions ouvertes",
+    "premiumto.traffic_exhausted": "Le trafic du compte premium.to est épuisé"
+  }
+}

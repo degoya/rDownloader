@@ -9,7 +9,7 @@ use super::{
     CredentialKindManifest, CredentialModeManifest, MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS,
     MAX_LICENSE_CHARS, MAX_SLUG_CHARS, MAX_URL_CHARS, MIN_SLUG_CHARS, PluginMetadata,
     ProviderKindManifest, ProviderManifest, SecretFilledByManifest, SecretSlotManifest,
-    TransferAuthManifest,
+    TransferAuthManifest, TransferAuthModeManifest,
 };
 
 pub(super) fn validate_metadata(metadata: &PluginMetadata) -> Result<()> {
@@ -153,27 +153,66 @@ fn validate_secret_slots(slots: &[SecretSlotManifest], domains: &[String]) -> Re
 /// The highest `requests_per_second` a secret slot may declare.
 const MAX_REQUESTS_PER_SECOND: u32 = 20;
 
-/// HTTP Basic on the transfer needs one typed credential with the hosts it goes to.
+/// A credential on the transfer — HTTP Basic or query parameters — needs one typed credential
+/// with the hosts it goes to.
 fn validate_transfer_auth(provider: &ProviderManifest, slots: &[SecretSlotManifest]) -> Result<()> {
-    // HTTP Basic on the transfer is built from exactly one credential the person typed, and it
-    // goes to exactly the hosts that credential's slot names (RD-120-38). So it needs one slot,
-    // with hosts, of a kind whose secret *is* that credential: not a token a flow obtained, not
-    // a cookie jar, not one of two modes the engine would have to choose between.
-    if provider.transfer_auth == TransferAuthManifest::Basic {
-        if !matches!(
-            provider.credentials,
-            CredentialKindManifest::ApiKey | CredentialKindManifest::UsernamePassword
-        ) {
-            bail!(
-                "provider.transfer_auth = \"basic\" requires credentials = \"api_key\" or \"username_password\""
-            );
+    match &provider.transfer_auth {
+        TransferAuthManifest::Mode(TransferAuthModeManifest::None) => Ok(()),
+        TransferAuthManifest::Mode(TransferAuthModeManifest::Basic) => {
+            validate_transfer_secret(provider, slots, "basic")
         }
-        match slots {
-            [slot] if !slot.domains.is_empty() => {}
-            _ => bail!(
-                "provider.transfer_auth = \"basic\" requires one secret_reference with secret_domains"
-            ),
+        TransferAuthManifest::Query(query) => {
+            validate_transfer_secret(provider, slots, "query")?;
+            validate_transfer_query_param("username_param", &query.username_param)?;
+            validate_transfer_query_param("secret_param", &query.secret_param)?;
+            if query.username_param == query.secret_param {
+                bail!(
+                    "provider.transfer_auth must name two different query parameters, not {:?} twice",
+                    query.username_param
+                );
+            }
+            Ok(())
         }
+    }
+}
+
+/// The credential shape both declared transfer-auth modes share: exactly one secret the person
+/// typed, with the hosts it may go to (RD-120-38). Not a token a flow obtained, not a cookie
+/// jar, not one of two modes the engine would have to choose between.
+fn validate_transfer_secret(
+    provider: &ProviderManifest,
+    slots: &[SecretSlotManifest],
+    mode: &str,
+) -> Result<()> {
+    if !matches!(
+        provider.credentials,
+        CredentialKindManifest::ApiKey | CredentialKindManifest::UsernamePassword
+    ) {
+        bail!(
+            "provider.transfer_auth = {mode:?} requires credentials = \"api_key\" or \"username_password\""
+        );
+    }
+    match slots {
+        [slot] if !slot.domains.is_empty() => Ok(()),
+        _ => bail!(
+            "provider.transfer_auth = {mode:?} requires one secret_reference with secret_domains"
+        ),
+    }
+}
+
+/// A query parameter name the engine will write: short, plain ASCII, and never empty. The
+/// value is percent-encoded by the URL layer; this keeps a typo in the manifest from naming a
+/// parameter that would change the shape of the query instead of adding one.
+fn validate_transfer_query_param(field: &str, value: &str) -> Result<()> {
+    let valid = !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'));
+    if !valid {
+        bail!(
+            "provider.transfer_auth.{field} must be 1 to 64 ASCII letters, digits, '_', '-' or '.'; got {value:?}"
+        );
     }
     Ok(())
 }

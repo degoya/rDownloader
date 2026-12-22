@@ -11,6 +11,11 @@
 //! `localhost` is the foreign host a redirect points at. Different hosts to reqwest and to the
 //! domain gate, one certificate and no hosts-file entry.
 //!
+//! The query-parameter shape (premium.to) passes the same cases: the engine appends `userid`
+//! and `apikey` to requests for the provider's own host and adds nothing on a redirect to
+//! another host. A `Location` the provider itself wrote — premium.to's redirect to its CDN
+//! already carries the pair there — is followed as written, which is what lets the transfer run.
+//!
 //! The canary: every case runs under a subscriber that records everything down to `TRACE`,
 //! and neither the password nor the encoded pair may appear in it or in any failure.
 
@@ -40,6 +45,10 @@ const PAYLOAD: &[u8] = b"the file itself, all of it";
 /// A provider that requires a user name (Seedr's shape) and one that does not (Pixeldrain's).
 const REQUIRED: &str = "fixture_named";
 const OPTIONAL: &str = "fixture_keyed";
+/// A provider whose credential travels as query parameters on its own host (premium.to's shape).
+const QUERY: &str = "fixture_query";
+const QUERY_USERNAME_PARAM: &str = "userid";
+const QUERY_SECRET_PARAM: &str = "apikey";
 
 fn pair(username: &str) -> String {
     BASE64_STANDARD.encode(format!("{username}:{PASSWORD}"))
@@ -113,7 +122,14 @@ fn row(slug: &str, username_required: bool) -> DynamicProvider {
                 CredentialKind::ApiKey
             },
             username_required,
-            transfer_auth: TransferAuth::Basic,
+            transfer_auth: if slug == QUERY {
+                TransferAuth::Query {
+                    username_param: QUERY_USERNAME_PARAM.to_owned(),
+                    secret_param: QUERY_SECRET_PARAM.to_owned(),
+                }
+            } else {
+                TransferAuth::Basic
+            },
             secrets: vec![SecretSlot {
                 reference: format!("{slug}_secret"),
                 domains: vec!["127.0.0.1".to_owned()], // the one secret domain, not `localhost`
@@ -136,8 +152,11 @@ fn row(slug: &str, username_required: bool) -> DynamicProvider {
 fn register_providers() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        let rejected =
-            rd_provider_registry::replace_dynamic(vec![row(REQUIRED, true), row(OPTIONAL, false)]);
+        let rejected = rd_provider_registry::replace_dynamic(vec![
+            row(REQUIRED, true),
+            row(OPTIONAL, false),
+            row(QUERY, true),
+        ]);
         assert!(rejected.is_empty(), "{rejected:?}");
     });
 }
@@ -239,12 +258,27 @@ async fn tls_fixture() -> Fixture {
                     .expect("seen")
                     .push((host.clone(), path.clone(), authorization.clone()));
                 let port = address.port();
-                let response = match path.as_str() {
+                // The log keeps the full target (query included); routing ignores the query.
+                let route = path.split('?').next().unwrap_or_default();
+                let response = match route {
                     "/redirect" => format!(
                         "HTTP/1.1 302 Found\r\nlocation: https://localhost:{port}/payload\r\n\
                          content-length: 0\r\nconnection: close\r\n\r\n"
                     )
                     .into_bytes(),
+                    // premium.to's shape: the provider redirects to a per-account CDN host and
+                    // writes the query credential into the `Location` itself.
+                    "/redirect-with-query" => {
+                        let query = url::form_urlencoded::Serializer::new(String::new())
+                            .append_pair(QUERY_USERNAME_PARAM, USERNAME)
+                            .append_pair(QUERY_SECRET_PARAM, PASSWORD)
+                            .finish();
+                        format!(
+                            "HTTP/1.1 302 Found\r\nlocation: https://localhost:{port}/payload?{query}\r\n\
+                             content-length: 0\r\nconnection: close\r\n\r\n"
+                        )
+                        .into_bytes()
+                    }
                     "/payload" => {
                         let mut head = format!(
                             "HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\n\
@@ -526,6 +560,267 @@ async fn a_provider_that_requires_a_name_refuses_an_account_without_one() {
     let failure = failed.last_error.expect("a failure");
     assert_eq!(failure.code.as_deref(), Some("plugin.username_missing"));
     assert!(fixture.seen().is_empty(), "{:?}", fixture.seen());
+    assert_no_credential_in(
+        "the failure",
+        &serde_json::to_string(&failure).expect("json"),
+    );
+    assert_log_clean(log);
+}
+
+// -- the query-parameter shape (premium.to) ---------------------------------------------------
+
+/// The query pairs a request target carried, as the listener saw them.
+fn query_of(target: &str) -> Vec<(String, String)> {
+    url::Url::parse(&format!("https://fixture.test{target}"))
+        .expect("target")
+        .query_pairs()
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect()
+}
+
+fn has_query_credential(target: &str, username: &str) -> bool {
+    let pairs = query_of(target);
+    pairs.contains(&(QUERY_USERNAME_PARAM.to_owned(), username.to_owned()))
+        && pairs.contains(&(QUERY_SECRET_PARAM.to_owned(), PASSWORD.to_owned()))
+}
+
+fn carries_any_query_credential(target: &str) -> bool {
+    query_of(target)
+        .iter()
+        .any(|(name, _)| name == QUERY_USERNAME_PARAM || name == QUERY_SECRET_PARAM)
+}
+
+/// The acceptance case for a query-parameter provider: `userid` and `apikey` ride on every
+/// request to the provider's own host — probe and chunks — and never on the foreign host the
+/// redirect leads to, where the bytes come from.
+#[tokio::test]
+async fn the_query_credential_reaches_its_host_and_not_the_one_a_redirect_leads_to() {
+    let log = captured_log();
+    register_providers();
+    let fixture = tls_fixture().await;
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database, secrets) = scheduler_over(directory.path(), &fixture.ca_pem).await;
+    let account = account(&database, &secrets, QUERY, Some(USERNAME)).await;
+
+    let finished = download(
+        &scheduler,
+        &database,
+        directory.path(),
+        fixture.origin("/redirect"),
+        account,
+    )
+    .await;
+    assert_eq!(
+        finished.state,
+        DownloadState::Completed,
+        "{:?}",
+        finished.last_error
+    );
+
+    let seen = fixture.seen();
+    let at_origin: Vec<_> = seen
+        .iter()
+        .filter(|(host, _, _)| host.starts_with("127.0.0.1"))
+        .collect();
+    assert!(
+        !at_origin.is_empty(),
+        "the provider was never asked: {seen:?}"
+    );
+    for (_, target, _) in &at_origin {
+        assert!(
+            has_query_credential(target, USERNAME),
+            "the provider request {target} carried no complete credential"
+        );
+    }
+    let foreign: Vec<_> = seen
+        .iter()
+        .filter(|(host, _, _)| host.starts_with("localhost"))
+        .collect();
+    assert!(foreign.len() >= 2, "{seen:?}");
+    for (_, target, _) in &foreign {
+        assert!(
+            !carries_any_query_credential(target),
+            "the credential followed a redirect to a foreign host at {target}"
+        );
+    }
+    assert_log_clean(log);
+}
+
+/// Without a redirect every request — the probe and each chunk — goes to the provider's own
+/// host and carries the pair. The `final-url` the probe reports is cleaned afterwards, so the
+/// chunk URL is built with the credential again for the one request that needs it rather than
+/// fetched from a stored copy.
+#[tokio::test]
+async fn the_query_credential_rides_on_every_request_to_the_providers_host() {
+    let log = captured_log();
+    register_providers();
+    let fixture = tls_fixture().await;
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database, secrets) = scheduler_over(directory.path(), &fixture.ca_pem).await;
+    let account = account(&database, &secrets, QUERY, Some(USERNAME)).await;
+
+    let finished = download(
+        &scheduler,
+        &database,
+        directory.path(),
+        fixture.origin("/payload"),
+        account,
+    )
+    .await;
+    assert_eq!(
+        finished.state,
+        DownloadState::Completed,
+        "{:?}",
+        finished.last_error
+    );
+    let seen = fixture.seen();
+    assert!(
+        seen.len() >= 2,
+        "expected the probe and at least one chunk request: {seen:?}"
+    );
+    for (_, target, _) in &seen {
+        assert!(
+            has_query_credential(target, USERNAME),
+            "request {target} carried no complete credential"
+        );
+    }
+    assert_log_clean(log);
+}
+
+/// premium.to's real redirect shape: the provider answers `302` with a `Location` on a
+/// per-account CDN host that already carries `userid` and `apikey` in its query. The engine
+/// follows that `Location` as written for the chunks — it adds nothing to the foreign host
+/// itself — and the download completes without the credential reaching any log or failure.
+#[tokio::test]
+async fn a_query_redirect_whose_location_carries_the_credential_keeps_working() {
+    let log = captured_log();
+    register_providers();
+    let fixture = tls_fixture().await;
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database, secrets) = scheduler_over(directory.path(), &fixture.ca_pem).await;
+    let account = account(&database, &secrets, QUERY, Some(USERNAME)).await;
+
+    let finished = download(
+        &scheduler,
+        &database,
+        directory.path(),
+        fixture.origin("/redirect-with-query"),
+        account,
+    )
+    .await;
+    assert_eq!(
+        finished.state,
+        DownloadState::Completed,
+        "{:?}",
+        finished.last_error
+    );
+
+    let seen = fixture.seen();
+    let at_origin: Vec<_> = seen
+        .iter()
+        .filter(|(host, _, _)| host.starts_with("127.0.0.1"))
+        .collect();
+    assert!(!at_origin.is_empty(), "{seen:?}");
+    for (_, target, _) in &at_origin {
+        assert!(has_query_credential(target, USERNAME), "{target}");
+    }
+    let foreign: Vec<_> = seen
+        .iter()
+        .filter(|(host, _, _)| host.starts_with("localhost"))
+        .collect();
+    assert!(foreign.len() >= 2, "{seen:?}");
+    for (_, target, _) in &foreign {
+        assert!(
+            has_query_credential(target, USERNAME),
+            "the provider's own Location query was lost at {target}"
+        );
+    }
+    assert_log_clean(log);
+}
+
+/// A query-parameter provider whose download address is on a foreign host from the start:
+/// nothing is sent, not even to the probe.
+#[tokio::test]
+async fn a_query_source_on_a_foreign_host_carries_nothing() {
+    register_providers();
+    let fixture = tls_fixture().await;
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database, secrets) = scheduler_over(directory.path(), &fixture.ca_pem).await;
+    let account = account(&database, &secrets, QUERY, Some(USERNAME)).await;
+    let source: url::Url = format!("https://localhost:{}/payload", fixture.address.port())
+        .parse()
+        .expect("url");
+
+    let finished = download(&scheduler, &database, directory.path(), source, account).await;
+    assert_eq!(finished.state, DownloadState::Completed);
+    assert!(!fixture.seen().is_empty());
+    assert!(
+        fixture
+            .seen()
+            .iter()
+            .all(|(_, target, _)| !carries_any_query_credential(target)),
+        "{:?}",
+        fixture.seen()
+    );
+}
+
+/// A query-parameter provider that requires a user name refuses an account without one before
+/// anything is sent, with the same stable code as the Basic path.
+#[tokio::test]
+async fn a_query_provider_that_requires_a_name_refuses_an_account_without_one() {
+    let log = captured_log();
+    register_providers();
+    let fixture = tls_fixture().await;
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database, secrets) = scheduler_over(directory.path(), &fixture.ca_pem).await;
+    let account = account(&database, &secrets, QUERY, None).await;
+
+    let failed = download(
+        &scheduler,
+        &database,
+        directory.path(),
+        fixture.origin("/payload"),
+        account,
+    )
+    .await;
+    let failure = failed.last_error.expect("a failure");
+    assert_eq!(failure.code.as_deref(), Some("plugin.username_missing"));
+    assert!(fixture.seen().is_empty(), "{:?}", fixture.seen());
+    assert_no_credential_in(
+        "the failure",
+        &serde_json::to_string(&failure).expect("json"),
+    );
+    assert_log_clean(log);
+}
+
+/// The canary for query parameters: the provider received the pair, refused the request, and
+/// neither the pair nor the secret appears in any persisted failure or log line.
+#[tokio::test]
+async fn a_refused_query_credential_appears_in_no_failure_and_no_log() {
+    let log = captured_log();
+    register_providers();
+    let fixture = tls_fixture().await;
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database, secrets) = scheduler_over(directory.path(), &fixture.ca_pem).await;
+    let account = account(&database, &secrets, QUERY, Some(USERNAME)).await;
+
+    let failed = download(
+        &scheduler,
+        &database,
+        directory.path(),
+        fixture.origin("/denied"),
+        account,
+    )
+    .await;
+    let failure = failed.last_error.expect("a failure");
+    assert!(
+        fixture
+            .seen()
+            .iter()
+            .any(|(_, target, _)| has_query_credential(target, USERNAME)),
+        "the listener never saw the credential, so the canary proves nothing: {:?}",
+        fixture.seen()
+    );
     assert_no_credential_in(
         "the failure",
         &serde_json::to_string(&failure).expect("json"),

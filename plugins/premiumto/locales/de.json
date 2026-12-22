@@ -1,0 +1,25 @@
+{
+  "name": "premium.to",
+  "description": "Löst Links anderer Hoster über ein premium.to-Konto auf.",
+  "account": {
+    "secret_label": "API-Schlüssel",
+    "secret_hint": "Gib die Benutzer-ID von premium.to → Account als Benutzernamen und den API-Schlüssel von derselben Seite als Secret ein."
+  },
+  "codes": {
+    "premiumto.account_missing": "Das premium.to-Konto fehlt",
+    "premiumto.api_error": "premium.to-API-Fehler: {message}",
+    "premiumto.api_key_missing": "Der premium.to-API-Schlüssel fehlt",
+    "premiumto.auth_invalid": "Die premium.to-API-Zugangsdaten sind ungültig",
+    "premiumto.file_offline": "Die premium.to-Datei ist nicht verfügbar",
+    "premiumto.host_unavailable": "premium.to hat für diesen Hoster aktuell kein Premium-Konto verfügbar",
+    "premiumto.host_unsupported": "premium.to unterstützt diesen Hoster nicht",
+    "premiumto.http_error": "premium.to-HTTP-Status {status}",
+    "premiumto.invalid_link": "premium.to kann nur http(s)-Links herunterladen",
+    "premiumto.invalid_parameters": "premium.to hat die Anfrageparameter abgelehnt",
+    "premiumto.invalid_response": "Ungültige premium.to-Antwort",
+    "premiumto.rate_limited": "Das premium.to-API-Ratenlimit wurde ausgelöst",
+    "premiumto.server_error": "premium.to-Serverfehler",
+    "premiumto.too_many_connections": "premium.to hat die Anfrage abgelehnt; zu viele offene Verbindungen",
+    "premiumto.traffic_exhausted": "Der Traffic des premium.to-Kontos ist aufgebraucht"
+  }
+}

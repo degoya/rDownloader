@@ -32,7 +32,7 @@ pub use sections::{
 };
 pub(crate) use sections::{
     CredentialModeManifest, ExtensionManifest, NetStreamCapability, REMOTE_JOB_CONTAINERS,
-    SecretSlotManifest, TransferAuthManifest, TransferManifest,
+    SecretSlotManifest, TransferAuthManifest, TransferAuthModeManifest, TransferManifest,
 };
 pub use settings::{MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS};
 pub(crate) use validate::validate_manifest;
@@ -421,9 +421,17 @@ pub fn provider_spec_from_manifest(
                 }
             },
             username_required: provider.username_required,
-            transfer_auth: match provider.transfer_auth {
-                TransferAuthManifest::None => rd_provider_registry::TransferAuth::None,
-                TransferAuthManifest::Basic => rd_provider_registry::TransferAuth::Basic,
+            transfer_auth: match &provider.transfer_auth {
+                TransferAuthManifest::Mode(TransferAuthModeManifest::None) => {
+                    rd_provider_registry::TransferAuth::None
+                }
+                TransferAuthManifest::Mode(TransferAuthModeManifest::Basic) => {
+                    rd_provider_registry::TransferAuth::Basic
+                }
+                TransferAuthManifest::Query(query) => rd_provider_registry::TransferAuth::Query {
+                    username_param: query.username_param.clone(),
+                    secret_param: query.secret_param.clone(),
+                },
             },
             secrets: provider
                 .secret_slots()

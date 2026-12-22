@@ -265,9 +265,47 @@ pub enum CredentialKindManifest {
 
 /// How the account's credential travels on a transfer; `transfer_auth` in `[provider]`
 /// (RD-120-38). See [`rd_provider_registry::TransferAuth`].
+///
+/// Two spellings share the field: the named modes as a string (`"none"`, `"basic"`), and the
+/// query-parameter mode as a table naming the two parameters
+/// (`transfer_auth = { username_param = "userid", secret_param = "apikey" }`).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum TransferAuthManifest {
+    /// Absent, `transfer_auth = "none"`, or `transfer_auth = "basic"`.
+    Mode(TransferAuthModeManifest),
+    /// `transfer_auth = { username_param = "…", secret_param = "…" }`: the engine appends the
+    /// account's user name and its one secret to every request to the secret's own host.
+    Query(TransferQueryManifest),
+}
+
+impl Default for TransferAuthManifest {
+    fn default() -> Self {
+        Self::Mode(TransferAuthModeManifest::None)
+    }
+}
+
+impl TransferAuthManifest {
+    /// The named mode, when this is one.
+    #[must_use]
+    pub fn mode(&self) -> Option<TransferAuthModeManifest> {
+        match self {
+            Self::Mode(mode) => Some(*mode),
+            Self::Query(_) => None,
+        }
+    }
+
+    /// Whether this is the "attach nothing" default.
+    #[must_use]
+    pub fn is_none(&self) -> bool {
+        self.mode() == Some(TransferAuthModeManifest::None)
+    }
+}
+
+/// The string spellings of `transfer_auth`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum TransferAuthManifest {
+pub enum TransferAuthModeManifest {
     /// Absent, or written `transfer_auth = "none"`: the download engine attaches nothing.
     #[default]
     None,
@@ -276,8 +314,17 @@ pub enum TransferAuthManifest {
     Basic,
 }
 
+/// The table spelling of `transfer_auth`: query parameters carrying the account's credential.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TransferQueryManifest {
+    /// Query parameter that receives the account's user name.
+    pub username_param: String,
+    /// Query parameter that receives the account's secret.
+    pub secret_param: String,
+}
+
 fn is_no_transfer_auth(value: &TransferAuthManifest) -> bool {
-    *value == TransferAuthManifest::None
+    value.is_none()
 }
 
 /// Which credential mode a `[[provider.secrets]]` slot belongs to.

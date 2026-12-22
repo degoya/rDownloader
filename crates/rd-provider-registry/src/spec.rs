@@ -53,8 +53,8 @@ pub enum CredentialKind {
 /// slot names, checked against the address the transfer actually goes to.
 ///
 /// An OAuth provider needs no declaration: its token is always a `Bearer` credential and has
-/// been attached that way since RD-106-04. This enum is for the other shape.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// been attached that way since RD-106-04. This enum is for the other shapes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum TransferAuth {
     /// The transfer carries nothing the account holds. Every provider row written before
     /// RD-120-38 means this.
@@ -64,6 +64,18 @@ pub enum TransferAuth {
     /// row does not require one ([`ProviderSpec::username_required`]), which is how Pixeldrain
     /// takes an API key; for every other provider an empty name is half a credential.
     Basic,
+    /// Two query parameters on every request to the provider's own host: the account's user
+    /// name under `username_param` (absent when the account has none and the row does not
+    /// require one) and its secret under `secret_param`. premium.to's multihoster API takes
+    /// `userid` and `apikey` this way and offers no header or Basic form, so its download
+    /// address is the API endpoint itself. The engine adds the pair per request and nowhere
+    /// else; the URL a resolver returns never carries either value.
+    Query {
+        /// Query parameter that receives the account's user name.
+        username_param: String,
+        /// Query parameter that receives the account's secret.
+        secret_param: String,
+    },
 }
 
 /// Which of a provider's credential modes an account uses.

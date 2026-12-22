@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Query-parameter credentials on a transfer, for multihosters whose download endpoint authenticates that way.**
+  A provider row can now declare `transfer_auth = { username_param = "userid", secret_param = "apikey" }`.
+  The download engine appends the account's user name and secret to every probe and chunk request
+  to the secret's own host over TLS, adds nothing to another host, follows a provider's redirect
+  `Location` as written (premium.to redirects to its CDN with the pair already in it), and never
+  puts the pair in a resolved URL, a stored download, a failure or a log line.
+
+- **The bundled `premiumto` plugin resolves links of other hosters through a premium.to account.**
+  It reports the account's remaining traffic from `traffic.php`, takes its multihoster catalogue
+  from `hosts.php`, checks hoster and traffic before queueing, and downloads through premium.to's
+  `getfile.php` endpoint with the query credential above.
+
 ## [1.62.0] - 2026-12-22
 
 ### Changed

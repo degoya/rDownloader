@@ -582,6 +582,60 @@ secret_domains = ["api.example.test"]"#,
     assert!(validate_manifest(&manifest).is_err());
 }
 
+/// `transfer_auth = { username_param, secret_param }` names the two query parameters the engine
+/// appends to a transfer, and obeys the same one-secret-with-hosts rule as Basic.
+#[test]
+fn transfer_auth_query_names_two_plain_parameters() {
+    let query = r#"transfer_auth = { username_param = "userid", secret_param = "apikey" }
+secret_reference = "fixture_api_key"
+secret_domains = ["api.example.test"]"#;
+    let manifest = parse(query).expect("valid manifest");
+    let spec = provider_spec_from_manifest(&manifest)
+        .expect("a provider row")
+        .spec;
+    assert_eq!(
+        spec.transfer_auth,
+        rd_provider_registry::TransferAuth::Query {
+            username_param: "userid".to_owned(),
+            secret_param: "apikey".to_owned(),
+        }
+    );
+    // The table spelling survives a round trip through the serializer that writes a completed
+    // manifest into its package.
+    let written = toml::to_string(&manifest).expect("serialize");
+    let read: PluginManifest = toml::from_str(&written).expect("parse written manifest");
+    assert_eq!(
+        read.provider.expect("provider").transfer_auth,
+        manifest.provider.expect("provider").transfer_auth
+    );
+
+    // No hosts, no secret, or a kind whose secret is not the credential: refused.
+    let cookies = manifest_toml(query).replace(
+        r#"credentials = "api_key""#,
+        r#"credentials = "api_key_or_cookies""#,
+    );
+    let manifest: PluginManifest = toml::from_str(&cookies).expect("parse");
+    assert!(validate_manifest(&manifest).is_err());
+    for broken in [
+        r#"transfer_auth = { username_param = "userid", secret_param = "apikey" }
+secret_reference = "fixture_api_key""#,
+        r#"transfer_auth = { username_param = "", secret_param = "apikey" }
+secret_reference = "fixture_api_key"
+secret_domains = ["api.example.test"]"#,
+        r#"transfer_auth = { username_param = "userid", secret_param = "api&key" }
+secret_reference = "fixture_api_key"
+secret_domains = ["api.example.test"]"#,
+        r#"transfer_auth = { username_param = "same", secret_param = "same" }
+secret_reference = "fixture_api_key"
+secret_domains = ["api.example.test"]"#,
+        r#"transfer_auth = { username_param = "userid" }
+secret_reference = "fixture_api_key"
+secret_domains = ["api.example.test"]"#,
+    ] {
+        assert!(parse(broken).is_err(), "{broken}");
+    }
+}
+
 #[test]
 fn cookie_scope_must_be_https_and_inside_the_sandbox() {
     assert!(parse(r#"cookie_scope = "https://example.test/""#).is_ok());

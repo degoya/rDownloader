@@ -1,0 +1,40 @@
+plugin_type = "resolver"
+id = "019d0000-0000-7000-8000-000000000185"
+name = "premium.to"
+version = "0.1.0"
+# premium.to is a multihoster: its account decides which hosters it serves, so the plugin claims
+# any http(s) link at intake and lets the hosters catalogue route it.
+match_domains = ["*"]
+# The resolved address is premium.to's own download endpoint. A 302 it answers with points at a
+# per-account CDN host and already carries `userid` and `apikey` in its `Location`; the transfer
+# engine follows that redirect as written and adds no credential of its own on the CDN host.
+download_domains = ["api.premium.to"]
+# premium.to answers a fourth simultaneous connection with "Too many open connections" (429).
+max_concurrent_downloads = 3
+
+[capabilities]
+# The API key from premium.to's Account page (`apikey`). The user id (`userid`) is the account's
+# user name, sent as `{{username}}`; neither value enters the plugin.
+secrets = ["premiumto_api_key"]
+
+[capabilities.net_http]
+domains = ["api.premium.to"]
+
+[metadata]
+description = "Resolves links of other hosters through a premium.to account."
+# The first release with query-parameter transfer authentication, which this plugin's
+# `transfer_auth` table needs.
+min_app_version = "1.63.0"
+
+[provider]
+slug = "premiumto"
+kind = "multihoster"
+# The person enters their premium.to user id as the user name and the API key as the secret.
+credentials = "username_password"
+username_required = true
+secret_reference = "premiumto_api_key"
+secret_domains = ["api.premium.to"]
+# premium.to authenticates every API call, including the download endpoint, with `userid` and
+# `apikey` as query parameters. The transfer engine appends them to each request to the host
+# above; the download URL the resolver returns carries neither value.
+transfer_auth = { username_param = "userid", secret_param = "apikey" }

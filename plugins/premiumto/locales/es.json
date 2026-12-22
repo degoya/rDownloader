@@ -1,0 +1,25 @@
+{
+  "name": "premium.to",
+  "description": "Resuelve enlaces de otros servidores mediante una cuenta de premium.to.",
+  "account": {
+    "secret_label": "Clave API",
+    "secret_hint": "Introduce el ID de usuario de premium.to → Account como nombre de usuario y la clave API de la misma página como secreto."
+  },
+  "codes": {
+    "premiumto.account_missing": "Falta la cuenta de premium.to",
+    "premiumto.api_error": "Error de la API de premium.to: {message}",
+    "premiumto.api_key_missing": "Falta la clave API de premium.to",
+    "premiumto.auth_invalid": "Las credenciales de la API de premium.to no son válidas",
+    "premiumto.file_offline": "El archivo de premium.to no está disponible",
+    "premiumto.host_unavailable": "premium.to no tiene ninguna cuenta premium disponible para este servidor en este momento",
+    "premiumto.host_unsupported": "premium.to no admite este servidor de archivos",
+    "premiumto.http_error": "Estado HTTP de premium.to {status}",
+    "premiumto.invalid_link": "premium.to solo puede descargar enlaces http(s)",
+    "premiumto.invalid_parameters": "premium.to ha rechazado los parámetros de la solicitud",
+    "premiumto.invalid_response": "Respuesta de premium.to no válida",
+    "premiumto.rate_limited": "Se ha alcanzado el límite de solicitudes de la API de premium.to",
+    "premiumto.server_error": "Error del servidor de premium.to",
+    "premiumto.too_many_connections": "premium.to ha rechazado la solicitud; demasiadas conexiones abiertas",
+    "premiumto.traffic_exhausted": "El tráfico de la cuenta de premium.to está agotado"
+  }
+}

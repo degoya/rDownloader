@@ -17,8 +17,8 @@ mod sources;
 #[path = "worker_steps.rs"]
 mod steps;
 
-use client::provider_authorization;
 pub(crate) use client::{build_client, build_replay_client, build_test_client};
+use client::{provider_authorization, provider_query_parameters};
 pub(crate) use phases::finish_download;
 
 pub(crate) async fn run(
@@ -149,6 +149,19 @@ async fn transfer(
     let transfer_url = probe_result.final_url.clone();
     // Likewise where the source's redirects led.
     scheduler.host_turned_to(file.id, &transfer_url).await;
+    // The chunk address carries the account's query credential when the provider's gate allows
+    // it for the host the probe ended at. `transfer_url` stays the clean address for records
+    // and failures; only the engine's request sees the credential.
+    let ControlFlow::Continue(request_url) = steps::credentialed_chunk_url(
+        scheduler,
+        file,
+        connected.provider_credential.as_ref(),
+        &transfer_url,
+    )
+    .await?
+    else {
+        return Ok(());
+    };
     let ControlFlow::Continue((client, headers)) =
         steps::transfer_headers(scheduler, file, connected, &source, &transfer_url).await?
     else {
@@ -156,6 +169,7 @@ async fn transfer(
     };
     let request = steps::request(
         probe_result,
+        request_url,
         destination.part_path.clone(),
         total_bytes,
         chunks,

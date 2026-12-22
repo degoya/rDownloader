@@ -7665,6 +7665,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rd-plugin-premiumto"
+version = "1.2.2"
+dependencies = [
+ "async-trait",
+ "plugin-common",
+ "plugin-guest",
+ "rd-plugin-api",
+ "rd-plugin-types",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "rd-plugin-putio"
 version = "1.2.2"
 dependencies = [

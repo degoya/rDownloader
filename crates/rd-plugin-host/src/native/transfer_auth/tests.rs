@@ -8,7 +8,7 @@ use rd_provider_registry::{
 };
 use url::Url;
 
-use super::{basic_allowed, download_authorization};
+use super::{basic_allowed, download_authorization, download_query, query_allowed};
 
 fn url(value: &str) -> Url {
     Url::parse(value).expect("url")
@@ -72,6 +72,75 @@ fn a_basic_credential_rides_only_to_the_hosts_its_slot_names() {
                 .expect("no refusal"),
             None,
             "{elsewhere}"
+        );
+    }
+}
+
+/// A premium.to-shaped row: the credential travels as two query parameters on the API host,
+/// and the same TLS/exact-host gate decides where they may go.
+fn query_provider(username_required: bool, domains: &[&str]) -> ProviderSpec {
+    let mut spec = basic_provider(username_required, domains);
+    spec.transfer_auth = TransferAuth::Query {
+        username_param: "userid".to_owned(),
+        secret_param: "apikey".to_owned(),
+    };
+    spec
+}
+
+#[test]
+fn query_credentials_ride_only_to_the_hosts_the_slot_names() {
+    let spec = query_provider(true, &["api.premium.to"]);
+    let target =
+        url("https://api.premium.to/api/2/getfile.php?link=https%3A%2F%2Fexample.test%2Ff%2F1");
+    assert!(query_allowed(&spec, &target));
+    assert_eq!(
+        download_query(&spec, &target, Some("AB12"), "secret-key").expect("a pair"),
+        Some(vec![
+            ("userid".to_owned(), "AB12".to_owned()),
+            ("apikey".to_owned(), "secret-key".to_owned()),
+        ])
+    );
+    // A sibling host, a foreign redirect target, a look-alike and cleartext: no parameters,
+    // and the vault is never asked for the secret.
+    for elsewhere in [
+        "https://s1.premium.to/api/2/getfile.php",
+        "https://cdn.foreign.test/file.bin",
+        "https://api.premium.to.evil.test/api/2/getfile.php",
+        "http://api.premium.to/api/2/getfile.php",
+    ] {
+        assert!(!query_allowed(&spec, &url(elsewhere)), "{elsewhere}");
+        assert_eq!(
+            download_query(&spec, &url(elsewhere), Some("AB12"), "secret-key").expect("no refusal"),
+            None,
+            "{elsewhere}"
+        );
+    }
+}
+
+#[test]
+fn a_query_row_without_a_required_name_sends_only_the_secret() {
+    let spec = query_provider(false, &["api.premium.to"]);
+    let target = url("https://api.premium.to/api/2/getfile.php");
+    for username in [None, Some("")] {
+        assert_eq!(
+            download_query(&spec, &target, username, "secret-key").expect("an optional name"),
+            Some(vec![("apikey".to_owned(), "secret-key".to_owned())])
+        );
+    }
+}
+
+#[test]
+fn a_query_row_that_requires_a_name_refuses_an_account_without_one() {
+    let spec = query_provider(true, &["api.premium.to"]);
+    let target = url("https://api.premium.to/api/2/getfile.php");
+    for username in [None, Some("")] {
+        let failure =
+            download_query(&spec, &target, username, "secret-key").expect_err("half a credential");
+        assert_eq!(failure.code.as_deref(), Some("plugin.username_missing"));
+        assert!(
+            !failure.message.contains("secret-key"),
+            "{}",
+            failure.message
         );
     }
 }

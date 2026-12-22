@@ -123,9 +123,13 @@ fn plugin_directories() -> Vec<PathBuf> {
     // switched off on its own. Jellyfin and Emby speak the same request and share no crate: the
     // request is a dozen lines, and a shared one would raise both for a change to either.
     //
+    // The seventy-sixth is `premiumto`: a multihoster whose download endpoint authenticates by
+    // query parameters, which the provider row hands to the transfer engine through
+    // `transfer_auth = { username_param, secret_param }` rather than through a header.
+    //
     // Read this number, never add to a remembered one: every provider branch lands here and
     // the figure has been stale more than once. `ls plugins/*/manifest.toml | wc -l`.
-    assert_eq!(directories.len(), 75, "expected 75 bundled plugins");
+    assert_eq!(directories.len(), 76, "expected 76 bundled plugins");
     directories
 }
 

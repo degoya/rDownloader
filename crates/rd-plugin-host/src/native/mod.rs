@@ -30,7 +30,10 @@ pub use expand::{
 pub(crate) use granted::GrantedHost;
 use host::NativeHost;
 pub(crate) use host::{with_expanded_credentials, with_own_network, with_response_allowance};
-pub use transfer_auth::{provider_download_authorization, provider_download_carries_credential};
+pub use transfer_auth::{
+    provider_download_authorization, provider_download_carries_credential, provider_download_query,
+    provider_download_uses_query,
+};
 
 /// The resolver chain: the installed resolver components, on the application's own host.
 #[derive(Clone)]

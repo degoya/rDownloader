@@ -285,6 +285,39 @@ pub(super) async fn provider_authorization(
     .map(|value| value.map(|value| ("authorization".to_owned(), value))))
 }
 
+/// The query parameters the account's own credential puts on a request to `target`.
+///
+/// The third shape beside [`provider_authorization`]: a provider whose row declares
+/// `transfer_auth = { username_param, secret_param }` takes its credential as two query
+/// parameters on the request to its own host, and nowhere else. The same gate applies — TLS
+/// and an exact host from `secret_domains`, checked against the address the request actually
+/// goes to — and the vault is opened only after it has said yes. The inner `Err` is a provider
+/// that requires a user name and an account without one, exactly as on the Basic path.
+///
+/// The returned pairs are the credential. Callers attach them to the URL of one request and
+/// keep them out of every stored address, log line and failure.
+pub(super) async fn provider_query_parameters(
+    scheduler: &SchedulerHandle,
+    credential: Option<&ProviderCredential>,
+    target: &url::Url,
+) -> Result<std::result::Result<Option<Vec<(String, String)>>, Failure>> {
+    let Some(credential) = credential else {
+        return Ok(Ok(None));
+    };
+    // The gate first: a host outside `secret_domains` does not even open the vault, and a row
+    // with another transfer-auth shape is not asked for the secret at all.
+    if !rd_plugin_host::provider_download_uses_query(&credential.provider, target) {
+        return Ok(Ok(None));
+    }
+    let secret = scheduler.secrets.get(&credential.reference).await?;
+    Ok(rd_plugin_host::provider_download_query(
+        &credential.provider,
+        target,
+        credential.username.as_deref(),
+        secret.expose_secret(),
+    ))
+}
+
 /// Renders the `Authorization` value for a profile.
 pub(super) fn authorization_value(
     profile: &rd_core::AuthProfile,

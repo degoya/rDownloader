@@ -132,6 +132,7 @@ members = [
   "plugins/peeplink-crawler",
   "plugins/pixeldrain",
   "plugins/pixeldrain-crawler",
+  "plugins/premiumto",
   "plugins/premiumize",
   "plugins/premiumize-auth",
   "plugins/premiumize-common",
