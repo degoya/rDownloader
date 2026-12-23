@@ -306,3 +306,54 @@ async fn a_download_renamed_by_hand_takes_the_new_name() {
     assert_eq!(harness.run(first).await, "Teaser.mp4");
     assert_eq!(harness.content("Teaser.mp4"), whole(FIRST));
 }
+
+/// A download that finishes in the same folder has the turn there from asking whether its name
+/// is free to taking it; yt-dlp's name is chosen before or after, not in between (RD-1630-04).
+#[tokio::test]
+async fn a_video_takes_its_name_when_nobody_is_putting_a_file_there() {
+    let harness = Harness::open().await;
+    let first = harness.trailer(FIRST).await;
+    let scheduler = rd_scheduler::SchedulerHandle::start(
+        harness.database.clone(),
+        rd_scheduler::SchedulerConfig {
+            max_active_files: 0,
+            ..rd_scheduler::SchedulerConfig::for_directory(harness.temp.path().join("downloads"))
+        },
+        harness.secrets.clone(),
+        None,
+        Vec::new(),
+    )
+    .await
+    .expect("scheduler");
+    let runner = harness.runner();
+    runner.attach(&scheduler);
+    harness.mode("slow");
+
+    let turn = scheduler
+        .folder_turn(PathBuf::from(&harness.package.destination).as_path())
+        .await;
+    let running = tokio::spawn({
+        let (file, package) = (harness.row(first).await, harness.package.clone());
+        async move {
+            runner
+                .run(&file, &package, CancellationToken::new(), limits())
+                .await
+        }
+    });
+    // Long enough to take the name, too short to finish: that is when it went wrong.
+    for _ in 0..20 {
+        let claimed = harness.database.claimed_media_output(first).await;
+        if claimed.expect("claim").is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    std::fs::write(harness.path("Trailer.mp4"), "the finished download").expect("file");
+    drop(turn);
+    let RunOutcome::Completed { final_name } = running.await.expect("task").expect("run") else {
+        panic!("the video was not completed");
+    };
+    assert_eq!(harness.content("Trailer.mp4"), "the finished download");
+    assert_eq!(harness.content(&final_name), whole(FIRST));
+    scheduler.shutdown().await.expect("shutdown");
+}

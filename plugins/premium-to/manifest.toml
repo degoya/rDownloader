@@ -1,0 +1,36 @@
+plugin_type = "resolver"
+id = "019d0000-0000-7000-8000-000000000185"
+name = "Premium.to"
+version = "0.1.0"
+match_domains = ["*"]
+# The address `resolve` answers with is always the API's own. It either answers with the file or
+# redirects "to another server"; the download engine follows that, and this list does not judge it.
+download_domains = ["api.premium.to"]
+# The description states no limit of its own, only that too many open connections are refused.
+max_concurrent_downloads = 3
+
+[capabilities]
+secrets = ["premiumto_api_key"]
+
+[capabilities.net_http]
+domains = ["api.premium.to"]
+
+[metadata]
+description = "Resolves links of other hosters through a Premium.to account."
+# The first version that reads `transfer_auth = "query"`; an older one refuses the package.
+min_app_version = "1.63.0"
+
+[provider]
+slug = "premiumto"
+kind = "multihoster"
+# Two values from the account page: the user ID is the account's user name, the API key its
+# secret.
+credentials = "api_key"
+username_required = true
+secret_reference = "premiumto_api_key"
+secret_domains = ["api.premium.to"]
+# There is no call that only creates a link: the method that delivers the file takes the user ID
+# and the key as parameters of its address. The download engine adds them to the request, over
+# TLS and to `secret_domains` only; the address in the queue never holds them.
+transfer_auth = "query"
+transfer_query = { username = "userid", secret = "apikey" }

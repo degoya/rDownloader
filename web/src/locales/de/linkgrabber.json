@@ -69,7 +69,9 @@
     "unverified": "{count} nicht prüfbar",
     "enqueue_paused_hint": "Dieses Paket pausiert in die Downloadliste übernehmen",
     "queue_name_hint": "Wird mit aufgeräumtem Namen hinzugefügt (Paketnamen aufräumen); ursprünglich: {name}",
-    "actions": "Paketaktionen"
+    "actions": "Paketaktionen",
+    "playlist_cut": "nur die ersten {limit}",
+    "playlist_cut_hint": "Die Playlist hat mehr Einträge: Übernommen wurden nur die ersten {limit}."
   },
   "candidate": {
     "select": "Link auswählen",

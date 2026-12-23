@@ -33,7 +33,7 @@ use crate::{ExtractionTrigger, Inner, package_settings::PackageSettings, setting
 #[path = "direct_unpack_volumes.rs"]
 mod volumes;
 
-use volumes::{arriving, await_volume};
+use volumes::{arriving, await_volume, moved_away};
 
 /// A finished direct unpack, waiting for the pipeline to adopt or discard it.
 #[derive(Clone, Debug)]
@@ -372,7 +372,24 @@ async fn run(
                 %error,
                 "direct unpack given up; the set is unpacked after the download"
             );
+            sweep_left_folder(&inner, package_id, &directory).await;
             None
         }
+    }
+}
+
+/// The pipeline sweeps the folder the package has then. One it left while its unpack ran is
+/// swept here, unless another package has it as well.
+async fn sweep_left_folder(inner: &Inner, package_id: PackageId, directory: &Path) {
+    if !matches!(moved_away(inner, package_id, directory).await, Ok(true)) {
+        return;
+    }
+    let shared = inner.database.list_packages().await.map(|packages| {
+        packages
+            .iter()
+            .any(|package| Path::new(&package.destination) == directory)
+    });
+    if matches!(shared, Ok(false)) {
+        sweep(directory, &[]).await;
     }
 }

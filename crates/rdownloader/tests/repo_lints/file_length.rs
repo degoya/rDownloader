@@ -96,7 +96,7 @@ const BASELINE: &[(&str, usize)] = &[
     ("crates/rd-plugin-host/src/repository_trust_tests.rs", 509),
     ("crates/rd-plugin-host/tests/krakenfiles_parity.rs", 521),
     ("crates/rd-plugin-host/tests/turbobit_hitfile_contract.rs", 587),
-    ("crates/rd-scheduler/src/control_tests.rs", 678),
+    ("crates/rd-scheduler/src/control_tests.rs", 612),
     ("crates/rd-scheduler/tests/crash_restart.rs", 552),
     ("crates/rd-scheduler/tests/provider_transfer_credential.rs", 571),
     ("crates/rd-tools/tests/managed_tools.rs", 804),

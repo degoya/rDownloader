@@ -36,7 +36,9 @@ print_final_path() {
 
 prev=""
 cookies=""
+last=250
 for arg in "$@"; do
+  if [ "$prev" = "--playlist-end" ] && [ "$arg" -lt "$last" ]; then last="$arg"; fi
   if [ "$prev" = "-o" ]; then output="$arg"; fi
   if [ "$prev" = "--cookies" ]; then cookies="$arg"; fi
   prev="$arg"
@@ -46,7 +48,17 @@ case " $* " in
     # As real yt-dlp: `--flat-playlist` changes how a playlist's entries are listed, while a
     # single page is probed in full either way (RD-1240-37). The listing carries one of
     # YouTube's stand-ins for a private video, which is never offered.
-    if echo "$url" | grep -q "list=" && [ "$flat" = "1" ]; then
+    if echo "$url" | grep -q "list=PLlong" && [ "$flat" = "1" ]; then
+      # 250 videos, listed up to `--playlist-end`; as often, the page does not state its length.
+      printf '%s' '{"_type":"playlist","title":"Long list","playlist_count":null,"entries":['
+      n=1
+      while [ "$n" -le "$last" ]; do
+        if [ "$n" -gt 1 ]; then printf ','; fi
+        printf '{"title":"Video %s","id":"v%s","duration":10}' "$n" "$n"
+        n=$((n+1))
+      done
+      printf ']}'
+    elif echo "$url" | grep -q "list=" && [ "$flat" = "1" ]; then
       printf '%s' '{"_type":"playlist","title":"List","entries":[{"title":"First","url":"https://www.youtube.com/watch?v=one","duration":10},{"_type":"url","title":"[Private video]","url":"https://www.youtube.com/watch?v=gone","duration":null},{"title":"Second","id":"two","duration":20}]}'
     elif echo "$url" | grep -q "list="; then
       printf '%s' '{"_type":"playlist","title":"List","entries":[]}'

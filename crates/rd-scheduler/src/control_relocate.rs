@@ -4,10 +4,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use rd_core::{DownloadFile, NzbImportId, PackageId, PackageState};
-use rd_files::{collision_free_path, move_directory, verified_move_file};
+use rd_files::{move_directory, verified_move_file};
 
-use self::files::staging_directory;
-use crate::SchedulerHandle;
+pub(crate) use self::files::staging_directory;
+use crate::{
+    SchedulerHandle,
+    promised::{Own, PromisedNames},
+};
 
 #[path = "control_relocate_files.rs"]
 mod files;
@@ -41,6 +44,7 @@ impl SchedulerHandle {
             .await?
             .is_none()
         {
+            self.drives.move_goes_on(package_id);
             return Ok(());
         }
         // In a task of its own: a caller that goes away, a request whose client hung up, would
@@ -96,6 +100,9 @@ impl SchedulerHandle {
         if origins.is_empty() {
             return self.settled(package_id, package.destination).await;
         }
+        if self.move_waits_for_drive(package_id, &origins, &to).await {
+            return Ok(false);
+        }
         let import_id = package.nzb_import_id;
         let files = self.database.downloads_for_package(package_id).await?;
         // Nothing is due while a file waits for an answer about its name (RD-1620-24).
@@ -142,7 +149,9 @@ impl SchedulerHandle {
                 "crash point: scheduler.after_package_file_moved"
             ));
         }
-        if outstanding {
+        // Looked for once more: a drive that went while the files were on their way failed the
+        // move of one, or left an empty folder that looks like one with nothing to carry.
+        if self.move_waits_for_drive(package_id, &origins, &to).await || outstanding {
             return Ok(false);
         }
         // Only the files the database knows about were moved above, and only from the top
@@ -157,7 +166,9 @@ impl SchedulerHandle {
                     .shares_directory(package_id, &from.to_string_lossy())
                     .await?
             {
-                carry_over_remaining(from, &to).await;
+                let _turn = self.folder_turn(&to).await;
+                let promised = self.promised_names(&to, Own::Package(package_id)).await?;
+                carry_over_remaining(from, &to, &promised).await;
             }
             sweep_former_directory(from, &to, &self.config.downloads_directory, import_id).await;
         }
@@ -278,7 +289,7 @@ fn owns_directory(from: &Path, to: &Path, downloads_directory: &Path) -> bool {
 /// Best-effort: a leftover that cannot be moved is logged and skipped, which leaves the old
 /// directory standing rather than losing the file. Staging directories are skipped because
 /// `relocate_file` already carried their checkpoints over.
-async fn carry_over_remaining(from: &Path, to: &Path) {
+async fn carry_over_remaining(from: &Path, to: &Path, promised: &PromisedNames) {
     // The listing is taken in full before anything moves: moving entries out of a directory
     // that is still being iterated makes the reader skip the ones behind them.
     let mut leftovers = Vec::new();
@@ -305,7 +316,7 @@ async fn carry_over_remaining(from: &Path, to: &Path) {
         return;
     }
     for (name, path, is_directory) in leftovers {
-        let target = collision_free_path(to, &name);
+        let target = promised.free_path(to, &name);
         let result = if is_directory {
             move_directory(&path, &target).await
         } else {

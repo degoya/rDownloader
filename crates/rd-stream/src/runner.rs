@@ -86,19 +86,31 @@ impl StreamRunner {
     }
 }
 
+/// Whether streamlink says that none of its plugins takes the address.
+pub(crate) fn no_plugin(output: &str) -> bool {
+    output
+        .to_ascii_lowercase()
+        .contains("no plugin can handle url")
+}
+
+/// The reason an address no plugin takes is given.
+pub(crate) const NO_PLUGIN: &str = "streamlink has no plugin for this URL";
+
 /// Maps a streamlink failure (no bytes recorded) onto the retry policy.
-pub(crate) fn map_stream_error(stderr: &str) -> Failure {
+///
+/// `output` is what `segments::record` hands back: stderr and the errors of stdout.
+pub(crate) fn map_stream_error(output: &str) -> Failure {
     // A proxy refusing the profile's password was a failure retried every two minutes, never
     // the proxy's (RD-1240-29).
-    if let Some(failure) = rd_scheduler::proxy_auth_failed(stderr) {
+    if let Some(failure) = rd_scheduler::proxy_auth_failed(output) {
         return failure;
     }
-    let lower = stderr.to_ascii_lowercase();
-    if lower.contains("no plugin can handle url") {
+    let lower = output.to_ascii_lowercase();
+    if no_plugin(output) {
         return Failure::coded(
             FailureKind::Unsupported,
             "record.unsupported_url",
-            "streamlink has no plugin for this URL",
+            NO_PLUGIN,
         );
     }
     if lower.contains("no playable streams") {
@@ -111,7 +123,7 @@ pub(crate) fn map_stream_error(stderr: &str) -> Failure {
             "The channel is not live",
         );
     }
-    rd_tools::tool_failed("record.tool_failed", stderr, "streamlink failed")
+    rd_tools::tool_failed("record.tool_failed", output, "streamlink failed")
 }
 
 impl StreamRunner {
@@ -302,7 +314,7 @@ impl StreamRunner {
             ));
             self.store_state(file, running).await;
 
-            let (outcome, bytes, stderr_text) = self
+            let (outcome, bytes, errors) = self
                 .record_segment(file, recording, &part.path, carried, cancellation)
                 .await?;
 
@@ -318,7 +330,7 @@ impl StreamRunner {
             } else {
                 // An empty segment leaves no file behind to confuse the remux step.
                 let _ = tokio::fs::remove_file(&part.path).await;
-                last_error = stderr_text.clone();
+                last_error = errors;
             }
             self.store_state(file, state.clone()).await;
 

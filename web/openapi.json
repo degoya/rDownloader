@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.62.0"
+    "version": "1.63.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -51608,6 +51608,15 @@
           "page_url": {
             "type": "string",
             "format": "uri"
+          },
+          "playlist_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many entries of a playlist are taken at most; set on every entry of a playlist that\nholds more, so the LinkGrabber can say that it was cut (RD-1630-07).",
+            "minimum": 0
           },
           "playlist_title": {
             "type": [

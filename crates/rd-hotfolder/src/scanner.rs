@@ -41,7 +41,7 @@ impl Scanner<'_> {
     /// unreadable entry stopped the folder importing anything until the service was
     /// restarted, with nothing but a dead `JoinHandle` to say so.
     pub(crate) async fn scan(&mut self) -> Result<()> {
-        for path in list_files(&self.root, self.config.recursive).await? {
+        for path in self.files().await? {
             if let Err(error) = self.inspect(path.clone()).await {
                 tracing::warn!(
                     %error,
@@ -51,6 +51,12 @@ impl Scanner<'_> {
             }
         }
         Ok(())
+    }
+
+    /// The files one pass looks at.
+    pub(crate) async fn files(&self) -> Result<Vec<PathBuf>> {
+        let handled = [self.processed.as_path(), self.failed.as_path()];
+        list_files(&self.root, self.config.recursive, &handled).await
     }
 
     pub(crate) async fn inspect(&mut self, path: PathBuf) -> Result<()> {
@@ -170,7 +176,10 @@ impl Scanner<'_> {
 /// The root has to be readable - if it is not, the folder itself failed and the watcher starts
 /// over after a backoff. A single sub-directory that is not is skipped instead, so one
 /// permission problem somewhere in the tree does not stop the whole folder.
-async fn list_files(root: &Path, recursive: bool) -> Result<Vec<PathBuf>> {
+///
+/// The `handled` folders are not entered: everything this watcher took in stays there for good,
+/// and `inspect` passes over it anyway (RD-1630-01).
+async fn list_files(root: &Path, recursive: bool, handled: &[&Path]) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut directories = vec![root.to_owned()];
     while let Some(directory) = directories.pop() {
@@ -191,7 +200,10 @@ async fn list_files(root: &Path, recursive: bool) -> Result<Vec<PathBuf>> {
                 continue;
             };
             if kind.is_dir() && recursive {
-                directories.push(entry.path());
+                let path = entry.path();
+                if !handled.contains(&path.as_path()) {
+                    directories.push(path);
+                }
             } else if kind.is_file() {
                 files.push(entry.path());
             }
@@ -295,3 +307,7 @@ pub(crate) fn is_candidate(path: &Path) -> bool {
                 && !name.ends_with(".tmp")
         })
 }
+
+#[cfg(test)]
+#[path = "scanner_tests.rs"]
+mod tests;

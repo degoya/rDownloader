@@ -387,8 +387,15 @@ async fn ten_files_share_the_accounts_connections() {
             row.file_name, row.last_error
         );
     }
-    assert_eq!(asked.refused.load(Ordering::SeqCst), 0, "no link refused");
-    assert_eq!(asked.links.load(Ordering::SeqCst), 10, "one link a file");
+    // How many probes met the full account is timing, not a promise (RD-1630-03): until a `503`
+    // taught the limit, a file that resolves faster opens its chunks while another still probes.
+    // Such a link is kept, so the promise is one link a file and no attempt spent.
+    let refused = asked.refused.load(Ordering::SeqCst);
+    assert_eq!(
+        asked.links.load(Ordering::SeqCst),
+        10,
+        "one link a file, {refused} of them refused at the probe"
+    );
     scheduler.shutdown().await.expect("shutdown");
 }
 

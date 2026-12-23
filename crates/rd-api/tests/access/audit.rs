@@ -193,13 +193,13 @@ async fn every_named_action_leaves_a_record() {
     // --- a download and its package
     //
     // Two downloads, because a package disappears with its last file: the first is deleted as
-    // a download, the second's package as a package.
+    // a download, the second's package as a package. Paused: one being fetched answers `409`.
     let mut added = Vec::new();
     for index in 0..2 {
         let (status, body) = post_json(
             router,
             "/api/v1/downloads",
-            serde_json::json!({ "url": format!("https://example.invalid/matrix-{index}.bin") }),
+            serde_json::json!({ "url": format!("https://example.invalid/{index}.bin"), "paused": true }),
         )
         .await;
         assert!(status.is_success(), "{body}");

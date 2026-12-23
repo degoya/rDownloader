@@ -23,7 +23,7 @@ fn plugin_directories() -> Vec<PathBuf> {
         .collect();
     directories.sort();
     // Counted, not reasoned about, and re-measured on 2026-09-23 with
-    // `grep -h '^plugin_type' plugins/*/manifest.toml | sort | uniq -c`: twenty-seven resolvers,
+    // `grep -h '^plugin_type' plugins/*/manifest.toml | sort | uniq -c`: twenty-eight resolvers,
     // twelve folder crawlers, eight `oauth` sign-ins, five `auth` sign-ins, the reference
     // transfer plugin, two intake parsers, three notification destinations (six since
     // RD-1240-12), three post-processing steps, the WebDAV destination, two enrichers, six
@@ -125,7 +125,7 @@ fn plugin_directories() -> Vec<PathBuf> {
     //
     // Read this number, never add to a remembered one: every provider branch lands here and
     // the figure has been stale more than once. `ls plugins/*/manifest.toml | wc -l`.
-    assert_eq!(directories.len(), 75, "expected 75 bundled plugins");
+    assert_eq!(directories.len(), 76, "expected 76 bundled plugins");
     directories
 }
 

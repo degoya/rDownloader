@@ -55,15 +55,29 @@ pub(crate) async fn begin(
 const RESUME_ATTEMPTS: usize = 3;
 
 /// Takes one seeding row's torrent up after a restart, a rebuild, a recheck or a move: the one
-/// the session holds, or a new one, and starts it in either case.
+/// the session holds, or a new one, and starts it in either case. One that fails is tried again
+/// at the supervisor's next pass (`dropped_seeds.rs`).
 pub(crate) async fn resume(
+    service: &TorrentService,
+    file: &DownloadFile,
+    package: &DownloadPackage,
+) -> Result<()> {
+    let taken_up = take_up(service, file, package).await;
+    match &taken_up {
+        Ok(()) => service.inner.dropped_seeds.settle(file.id),
+        Err(_) => service.inner.dropped_seeds.wait(file.id),
+    }
+    taken_up
+}
+
+async fn take_up(
     service: &TorrentService,
     file: &DownloadFile,
     package: &DownloadPackage,
 ) -> Result<()> {
     for _ in 0..RESUME_ATTEMPTS {
         let (session, generation) = service.session_slot().await?;
-        let (torrent_id, handle) = match service.held_torrent(&session, file.id).await {
+        let (torrent_id, handle) = match service.current_torrent(&session, file.id).await? {
             Some(held) => held,
             None => add(service, &session, file, package).await?,
         };
@@ -92,7 +106,7 @@ async fn add(
     // No queue run, so no network: an http(s) source comes from the copy its run fetched.
     let request = service.request_for(file, None).await?;
     let response = service
-        .add_to(session, request, options)
+        .add_row(session, file.id, request, options)
         .await
         .context("re-add seeding torrent")?;
     match response {
@@ -111,26 +125,11 @@ impl TorrentService {
     pub async fn effective_policy(&self, id: DownloadId) -> EffectiveSeedingPolicy {
         let settings = self.inner.settings.read().await.clone();
         let torrent = self.job_state(id).await.seeding;
-        let category = self.category_policy(id).await;
+        // One narrow read, and a fresh one for every seed: a pass that ended a seed by a limit
+        // raised meanwhile could not take that back (RD-1630-01).
+        let category = self.inner.database.category_seeding_of(id).await;
+        let category = category.ok().flatten();
         resolve_seeding_policy(&settings, category.as_ref(), Some(&torrent))
-    }
-
-    /// The seeding override of the category the row's package belongs to.
-    async fn category_policy(&self, id: DownloadId) -> Option<rd_core::SeedingPolicyOverride> {
-        let file = self.inner.database.get_download(id).await.ok()??;
-        let packages = self.inner.database.list_packages().await.ok()?;
-        let category = packages
-            .iter()
-            .find(|package| package.id == file.package_id)?
-            .category_id?;
-        self.inner
-            .database
-            .list_categories()
-            .await
-            .ok()?
-            .into_iter()
-            .find(|candidate| candidate.id == category)?
-            .seeding
     }
 
     /// Closes the seed clock of one row, folding the running stretch into the total.
@@ -210,6 +209,8 @@ pub(crate) async fn supervise(service: TorrentService) {
             () = tokio::time::sleep(CHECK_INTERVAL) => {}
             () = service.inner.seeding_nudge.notified() => {}
         }
+        // They are not in the registry, so they are no candidates below.
+        service.retry_dropped_seeds();
         let candidates: Vec<(DownloadId, TorrentEntry)> = service
             .inner
             .registry
@@ -235,6 +236,16 @@ pub(crate) async fn supervise(service: TorrentService) {
                 active -= 1;
                 continue;
             };
+            if service.trackers_changed(download_id).await {
+                if let Err(error) = service.take_up_seed(download_id).await {
+                    tracing::warn!(
+                        %download_id,
+                        error = %format!("{error:#}"),
+                        "a seed could not be taken up with its changed trackers"
+                    );
+                }
+                continue;
+            }
             let stats = handle.stats();
             if !stats.finished {
                 // Its data is being hashed — after a restart, a recheck or a move — or a recheck

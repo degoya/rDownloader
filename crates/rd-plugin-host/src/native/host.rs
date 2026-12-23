@@ -10,7 +10,7 @@ use rd_http::{ClientPool, SharedNetworkDefaults};
 use rd_plugin_api::{CaptchaSolver, HostHttpResponse, ResolvedHeader};
 use url::Url;
 
-use super::expand::{http_failure, transient, validate_redirect};
+use super::expand::{downgrade_refused, http_failure, is_downgrade, transient, validate_redirect};
 // The impls in `resolver_host.rs` and `requests.rs` reach these as `super::name`, the path they
 // had when they lived in this file.
 use super::{account_credentials, account_username, permanent, vault_failure};
@@ -238,6 +238,9 @@ struct Limits {
 
 /// Sends one plugin request and reads its answer in full: at most `limit` bytes of it, the
 /// headers within `limits.head` and all of it within `limits.whole`.
+///
+/// A request that carries a credential over `https` takes no redirect to `http`, on its own
+/// host either: the hop is refused before it is requested.
 async fn exchange(
     builder: reqwest::RequestBuilder,
     source: &Url,
@@ -247,13 +250,24 @@ async fn exchange(
     own: &crate::OwnEndpoints,
 ) -> Result<HostHttpResponse, Failure> {
     let exchange = async {
-        let mut response = tokio::time::timeout(limits.head, builder.send())
+        let sent_to = source.clone();
+        let gate: rd_http::RedirectGate =
+            Arc::new(move |hop: &Url| !carries_credential || !is_downgrade(&sent_to, hop));
+        let sent = rd_http::with_redirect_gate(gate, builder.send());
+        let mut response = tokio::time::timeout(limits.head, sent)
             .await
             .map_err(|_| transient("plugin.http_timeout", "Resolver HTTP request timed out"))?
             .map_err(|error| send_failure(error, own, source))?;
         let status = response.status().as_u16();
         let final_url = response.url().clone();
         validate_redirect(source, &final_url, carries_credential)?;
+        // The hop the gate refused comes back as the redirect itself.
+        if carries_credential
+            && let Some(target) = redirect_target(&response)
+            && is_downgrade(source, &target)
+        {
+            return Err(downgrade_refused(&target));
+        }
         let headers = response
             .headers()
             .iter()
@@ -286,6 +300,19 @@ async fn exchange(
         .await
         .map_err(|_| transient("plugin.http_timeout", "Resolver HTTP request timed out"))?
 }
+
+/// Where a redirect that was not followed points.
+fn redirect_target(response: &reqwest::Response) -> Option<Url> {
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let location = response.headers().get(reqwest::header::LOCATION)?;
+    response.url().join(location.to_str().ok()?).ok()
+}
+
+#[cfg(test)]
+#[path = "downgrade_tests.rs"]
+mod downgrade_tests;
 
 #[cfg(test)]
 #[path = "host_tests.rs"]

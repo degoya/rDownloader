@@ -2,6 +2,7 @@
 //! a byte of it is believed.
 
 use reqwest::{StatusCode, header};
+use url::Url;
 
 use crate::ChunkSpec;
 
@@ -51,24 +52,26 @@ impl Worker {
     }
 
     /// Refuses a response from an unapproved origin, a changed remote and an error status.
+    /// `url` is where the response came from.
     pub(super) fn check_response(
         &self,
         response: &reqwest::Response,
+        url: &Url,
     ) -> Result<(), HttpDownloadError> {
         // Belt and braces. The client's redirect policy already refuses an unapproved hop,
         // but only the final URL proves that no header and no body reached a foreign
         // origin, and a stopped redirect arrives here as an ordinary 3xx response.
         if !self.approved_origins.is_empty() {
-            if !crate::redirect::is_approved(&self.approved_origins, response.url()) {
-                return Err(crate::redirect::not_allowed(response.url()));
+            if !crate::redirect::is_approved(&self.approved_origins, url) {
+                return Err(crate::redirect::not_allowed(url));
             }
             if response.status().is_redirection() {
                 let target = response
                     .headers()
                     .get(header::LOCATION)
                     .and_then(|value| value.to_str().ok())
-                    .and_then(|value| response.url().join(value).ok())
-                    .unwrap_or_else(|| response.url().clone());
+                    .and_then(|value| url.join(value).ok())
+                    .unwrap_or_else(|| url.clone());
                 return Err(crate::redirect::not_allowed(&target));
             }
         }

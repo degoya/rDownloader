@@ -53,8 +53,8 @@ pub enum CredentialKind {
 /// slot names, checked against the address the transfer actually goes to.
 ///
 /// An OAuth provider needs no declaration: its token is always a `Bearer` credential and has
-/// been attached that way since RD-106-04. This enum is for the other shape.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// been attached that way since RD-106-04. This enum is for the other shapes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum TransferAuth {
     /// The transfer carries nothing the account holds. Every provider row written before
     /// RD-120-38 means this.
@@ -64,6 +64,11 @@ pub enum TransferAuth {
     /// row does not require one ([`ProviderSpec::username_required`]), which is how Pixeldrain
     /// takes an API key; for every other provider an empty name is half a credential.
     Basic,
+    /// The account's user name and its secret as two parameters of the address itself
+    /// (RD-1630-08), for a provider whose file method knows no other way. The strings are the
+    /// parameters' *names*; the values are added to the request as it is sent and are never part
+    /// of an address anything else sees.
+    Query { username: String, secret: String },
 }
 
 /// Which of a provider's credential modes an account uses.

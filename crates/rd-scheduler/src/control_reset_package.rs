@@ -91,10 +91,13 @@ impl SchedulerHandle {
         let files = self.database.downloads_for_package(package.id).await?;
         refuse(package, &files)?;
         let plan = self.database.package_reset_plan(package.id).await?;
-        let packages = self.database.list_packages().await?;
+        let current = self.database.get_package(package.id).await?;
         let folder = Path::new(&package.destination);
         for file in &files {
-            let in_folder = self.discard_unfinished(file, &packages).await?.is_some();
+            let in_folder = self
+                .discard_unfinished(file, current.as_ref())
+                .await?
+                .is_some();
             // Only a finished file is in its final place under its own name: before that the
             // name may still be a stranger's the collision rule moves it away from. A torrent's
             // payload is its file list (RD-1540-05, RD-1540-06).

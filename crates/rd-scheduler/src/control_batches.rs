@@ -16,6 +16,9 @@ impl SchedulerHandle {
     /// in one transaction, and their stop reasons go again afterwards. A file in any other
     /// state is left as it is and answered as done, as the single pause answers it.
     pub async fn pause_many(&self, ids: &[DownloadId]) -> Vec<Result<()>> {
+        // As in `pause`: held to the end.
+        let mut pauses = self.reconnect_pauses.lock().await;
+        pauses.retain(|id| !ids.contains(id));
         let mut idle = Vec::new();
         let mut positions = Vec::new();
         let running: Vec<_> = {
@@ -67,6 +70,10 @@ impl SchedulerHandle {
     /// waiting mirror goes the single resume afterwards, file by file: starting it is a choice
     /// between links, which stands its siblings down first.
     pub async fn resume_many(&self, ids: &[DownloadId]) -> Vec<Result<()>> {
+        self.reconnect_pauses
+            .lock()
+            .await
+            .retain(|id| !ids.contains(id));
         let mut outcomes: Vec<Result<()>> = Vec::with_capacity(ids.len());
         let mut batch = Vec::new();
         let mut positions = Vec::new();

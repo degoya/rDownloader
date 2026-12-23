@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     ops::ControlFlow,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -251,11 +252,16 @@ impl SchedulerHandle {
     /// because the runner states no digest. Only while SHA-256 generation is on — the same
     /// switch that decides whether HTTP payloads are hashed — and only for a regular file: a
     /// torrent's or a gallery's tree is not one file with one digest.
-    async fn index_external_payload(&self, id: rd_core::DownloadId, destination: &str, name: &str) {
-        if !self.generate_sha256() || destination.is_empty() {
+    async fn index_external_payload(
+        &self,
+        id: rd_core::DownloadId,
+        destination: &Path,
+        name: &str,
+    ) {
+        if !self.generate_sha256() || destination.as_os_str().is_empty() {
             return;
         }
-        let path = std::path::Path::new(destination).join(name);
+        let path = destination.join(name);
         if !tokio::fs::metadata(&path)
             .await
             .is_ok_and(|metadata| metadata.is_file())
@@ -283,6 +289,9 @@ impl SchedulerHandle {
         file: &DownloadFile,
         cancellation: CancellationToken,
     ) -> Result<()> {
+        if let Some(failure) = self.waits_for_drive(file).await? {
+            return crate::failures::record_error(self, file, failure).await;
+        }
         let package = self
             .database
             .get_package(file.package_id)
@@ -360,7 +369,13 @@ impl SchedulerHandle {
                 self.database
                     .complete_download(file.id, final_name.clone(), None)
                     .await?;
-                self.index_external_payload(file.id, &package.destination, &final_name)
+                let folder = if file.kind == DownloadKind::Usenet {
+                    self.set_folder(file.package_id, Path::new(&package.destination))
+                        .await?
+                } else {
+                    PathBuf::from(&package.destination)
+                };
+                self.index_external_payload(file.id, &folder, &final_name)
                     .await;
                 Ok(())
             }

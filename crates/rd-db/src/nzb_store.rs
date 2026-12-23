@@ -13,7 +13,7 @@ mod files;
 #[path = "nzb_store_imports.rs"]
 mod imports;
 
-pub(crate) use files::{list_files, set_segment_state};
+pub(crate) use files::{get_file, list_files, set_segment_state};
 pub(crate) use imports::{
     delete_import, forget_import_for_package, get_import, imports_page, list_imports,
     mark_remote_job, package_of_import, update_import,

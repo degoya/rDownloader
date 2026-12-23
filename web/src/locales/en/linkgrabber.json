@@ -69,7 +69,9 @@
     "unverified": "{count} not checkable",
     "enqueue_paused_hint": "Add this package to the download list without starting it",
     "queue_name_hint": "Added with a tidied name (Tidy package names); originally: {name}",
-    "actions": "Package actions"
+    "actions": "Package actions",
+    "playlist_cut": "first {limit} only",
+    "playlist_cut_hint": "The playlist has more entries: only the first {limit} were added."
   },
   "candidate": {
     "select": "Select link",

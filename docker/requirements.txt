@@ -297,9 +297,9 @@ click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
     # via apprise
-gallery-dl==1.32.22 \
-    --hash=sha256:4f5aa4ce08a192783bae93c97107faf93541a39b5780a979ea6a2e4793f4bc91 \
-    --hash=sha256:f174599733cb80aa579efc14304850de9b1704f217b220b52bbd34f9d5187655
+gallery-dl==1.32.23 \
+    --hash=sha256:b965261f9f5680313683c6f50b8f55b4add428206f7a400ac6755eb02111f378 \
+    --hash=sha256:f21e8e5f821e631f5c0e4a38fb33603ce5c00a7cb7ff16866327296133eeac8c
     # via -r docker/requirements.in
 h11==0.16.0 \
     --hash=sha256:4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1 \

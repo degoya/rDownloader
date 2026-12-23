@@ -259,7 +259,7 @@ impl ReconnectService {
                 // Noted first: a timeout may end this between the pause and the next line.
                 self.state.write().await.paused.push(file.id);
                 // Paused rather than cancelled: a resumable transfer picks up where it left off.
-                if let Err(error) = app.scheduler.pause(file.id).await {
+                if let Err(error) = app.scheduler.pause_for_reconnect(file.id).await {
                     tracing::warn!(
                         download = %file.id,
                         error = %format!("{error:#}"),
@@ -272,7 +272,7 @@ impl ReconnectService {
     }
 
     /// Releases the hold and resumes what was paused for the attempt, and nothing else: a file
-    /// somebody paused stays paused (RD-1620-16).
+    /// somebody paused stays paused (RD-1620-16), also one paused meanwhile (RD-1630-06).
     async fn release(&self, app: &AppState) -> usize {
         app.scheduler
             .set_network_hold(rd_scheduler::HoldSource::Reconnect, None)
@@ -281,11 +281,20 @@ impl ReconnectService {
         let deadline = tokio::time::Instant::now() + SETTLE;
         let mut resumed = 0;
         for id in paused {
-            if settled_as_paused(app, id, deadline).await && app.scheduler.resume(id).await.is_ok()
-            {
-                resumed += 1;
+            if !settled_as_paused(app, id, deadline).await {
+                continue;
+            }
+            match app.scheduler.resume_after_reconnect(id).await {
+                Ok(true) => resumed += 1,
+                Ok(false) => {}
+                Err(error) => tracing::warn!(
+                    download = %id,
+                    error = %format!("{error:#}"),
+                    "a transfer paused for the reconnect could not be resumed"
+                ),
             }
         }
+        app.scheduler.keep_reconnect_pauses().await;
         resumed
     }
 

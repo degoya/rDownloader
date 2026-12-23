@@ -39,8 +39,8 @@ macro_rules! every_release_baseline {
 }
 
 every_release_baseline! {
-    the_1_61_0_baseline_upgrades_with_its_queue_intact => "1.61.0",
     the_1_62_0_baseline_upgrades_with_its_queue_intact => "1.62.0",
+    the_1_63_0_baseline_upgrades_with_its_queue_intact => "1.63.0",
 }
 
 /// A row added to BASELINES gets its test above; without this it would upgrade nowhere.

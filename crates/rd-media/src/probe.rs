@@ -35,6 +35,10 @@ pub(crate) use error::map_tool_error;
 /// Maximum playlist entries expanded into separate candidates.
 pub(crate) const MAX_PLAYLIST_ENTRIES: usize = 200;
 
+/// Entries yt-dlp is asked to list: one more than are taken, which tells a playlist that was cut
+/// from one that ends at the limit (RD-1630-07).
+const LISTED_ENTRIES: usize = MAX_PLAYLIST_ENTRIES + 1;
+
 /// Source of media metadata (mockable in tests).
 #[async_trait]
 pub trait MediaProbe: Send + Sync {
@@ -111,6 +115,8 @@ struct Metadata {
     /// Speech-recognition tracks, keyed by language.
     #[serde(default)]
     automatic_captions: RawSubtitleMap,
+    /// How many entries the playlist states to have; many a page states none.
+    playlist_count: Option<u64>,
     #[serde(default)]
     entries: Vec<PlaylistEntry>,
 }
@@ -214,12 +220,23 @@ fn candidates(
         return Ok(vec![single(metadata, url, preferred, capabilities)]);
     }
     let playlist = playlist_title(&metadata);
-    let entries: Vec<MediaCandidate> = metadata
+    let listed = metadata.entries.len();
+    let count = metadata.playlist_count;
+    let available: Vec<PlaylistEntry> = metadata
         .entries
         .into_iter()
         .filter(|entry| !unavailable(entry))
+        .collect();
+    let limit = was_cut(listed, available.len(), count)
+        .then(|| u32::try_from(MAX_PLAYLIST_ENTRIES).unwrap_or(u32::MAX));
+    let entries: Vec<MediaCandidate> = available
+        .into_iter()
         .take(MAX_PLAYLIST_ENTRIES)
-        .filter_map(|entry| playlist_entry(entry, playlist.clone(), preferred, capabilities))
+        .filter_map(|entry| {
+            let mut candidate = playlist_entry(entry, playlist.clone(), preferred, capabilities)?;
+            candidate.info.playlist_limit = limit;
+            Some(candidate)
+        })
         .collect();
     if entries.is_empty() {
         return Err(Failure::coded(
@@ -229,6 +246,15 @@ fn candidates(
         ));
     }
     Ok(entries)
+}
+
+/// Whether a playlist holds more than is taken of it (RD-1630-07): more `available` entries
+/// than the limit, or a full listing with something after it, which is only ruled out by a
+/// stated `count` the listing reaches.
+fn was_cut(listed: usize, available: usize, count: Option<u64>) -> bool {
+    available > MAX_PLAYLIST_ENTRIES
+        || (listed >= LISTED_ENTRIES
+            && count.is_none_or(|count| usize::try_from(count).unwrap_or(usize::MAX) > listed))
 }
 
 /// What the LinkGrabber names a playlist's package (RD-1250-03): its title, else its channel.
@@ -280,10 +306,10 @@ async fn run_json(
     // one video.
     command.args(["-J", "--no-warnings", "--no-color", "--no-playlist"]);
     if flat {
-        // Entries are listed, not resolved, and the listing stops where the expansion would.
+        // Entries are listed, not resolved, and the listing stops right behind the expansion.
         command
             .args(["--flat-playlist", "--playlist-end"])
-            .arg(MAX_PLAYLIST_ENTRIES.to_string());
+            .arg(LISTED_ENTRIES.to_string());
     }
     // The path, never the cookies: the file is the credential (`cookies.rs`).
     if let Some(cookies) = cookies {
@@ -349,6 +375,7 @@ fn single(
         extractor: metadata.extractor,
         video_id: metadata.id,
         playlist_title: None,
+        playlist_limit: None,
     };
     MediaCandidate {
         info,
@@ -428,6 +455,7 @@ fn playlist_entry(
         extractor: None,
         video_id: entry.id,
         playlist_title,
+        playlist_limit: None,
     };
     Some(MediaCandidate {
         info,

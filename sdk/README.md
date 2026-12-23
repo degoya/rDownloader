@@ -54,6 +54,16 @@ properties an author has to write against. Two of them the scaffold shows in cod
 in the link's fragment, so the file host goes into `secret_fragment_domains` — or intake strips
 the key before `resolve` is ever asked — and the key never goes into a request.
 
+A resolver whose service wants the account's credential on the download itself, not only on its
+API, says so in the manifest's `[provider]` table; the plugin never sees the value.
+`transfer_auth = "basic"` sends it as an `Authorization` header. `transfer_auth = "query"` with
+`transfer_query = { username = "userid", secret = "apikey" }` adds it to the address as the two
+parameters named there, over HTTPS and only to the exact hosts in `secret_domains`: `resolve`
+returns the address without them. A redirect the service itself wrote them into is followed as it is,
+over HTTPS only. The second form needs `min_app_version = "1.63.0"`; which answers
+count as an error and what happens at a redirect is in `docs/plugins.md`, section "Sending a
+credential you never see".
+
 ## Start
 
 ```bash

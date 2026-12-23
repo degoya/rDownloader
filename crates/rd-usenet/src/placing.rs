@@ -5,7 +5,8 @@
 //! one there is nothing sure to ask about. The file belongs to a set whose archive and PAR2
 //! names have to keep matching, which is why a file of the same set is never replaced and a
 //! rule that leaves files out files them beside the existing one instead
-//! ([`SchedulerHandle::place_late`]).
+//! ([`SchedulerHandle::place_late`]). Beside means the set as a whole, in a folder of its own,
+//! which every file still on its way looks up when it is done (RD-1630-04).
 
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,9 @@ use anyhow::{Context, Result};
 use rd_core::{DownloadFile, DownloadState, NzbFileStatus, NzbSegmentState};
 use rd_db::Database;
 use rd_files::collision_free_path;
-use rd_scheduler::{LateName, LatePlace, SchedulerHandle, SetFile};
+use rd_scheduler::{FolderTurn, LateName, LatePlace, SchedulerHandle, SetFile};
+
+use crate::{nzb_reads, runner::file_name_of};
 
 /// The queue the file is placed for, and its row there.
 pub(crate) struct Placing<'a> {
@@ -34,7 +37,7 @@ pub(crate) async fn put_in_place(
     destination: &Path,
     name: &str,
 ) -> Result<Option<PathBuf>> {
-    let Some(&Placing { queue, file }) = placing else {
+    let Some(placing @ &Placing { queue, file }) = placing else {
         let path = collision_free_path(destination, name);
         commit(database, nzb_file, part_path, &path).await?;
         return Ok(Some(path));
@@ -47,14 +50,57 @@ pub(crate) async fn put_in_place(
         .filter(|prompt| prompt.decision.is_some())
         .map(|prompt| prompt.target_name);
     let name = answered.as_deref().unwrap_or(name);
+    let alone = nzb_reads::is_alone(database, nzb_file.import_id).await?;
+    let mut folder = queue.set_folder(file.package_id, destination).await?;
+    loop {
+        let turn = queue.folder_turn(&folder).await;
+        // The set may have gone to a folder of its own while this waited for its turn.
+        let now = queue.set_folder(file.package_id, &folder).await?;
+        if now != folder {
+            folder = now;
+            continue;
+        }
+        let set = Set { alone, turn };
+        match put_into(database, placing, nzb_file, part_path, &folder, name, set).await? {
+            Put::Done(path) => return Ok(path),
+            Put::Elsewhere(other) => folder = other,
+        }
+    }
+}
+
+/// What became of the file in one folder.
+enum Put {
+    /// It is there, or the rule ended the attempt.
+    Done(Option<PathBuf>),
+    /// Its set has another folder now.
+    Elsewhere(PathBuf),
+}
+
+/// What [`put_into`] is asked with besides the file: whether it is its set's only one, and the
+/// turn at the folder.
+struct Set {
+    alone: bool,
+    turn: FolderTurn,
+}
+
+/// [`put_in_place`] for one folder, whose turn is held until the file is there.
+async fn put_into(
+    database: &Database,
+    &Placing { queue, file }: &Placing<'_>,
+    nzb_file: &NzbFileStatus,
+    part_path: &Path,
+    destination: &Path,
+    name: &str,
+    Set { alone, turn }: Set,
+) -> Result<Put> {
+    let _turn = turn;
     let path = destination.join(name);
-    let _turn = queue.folder_turn(destination).await;
-    let mut set = SetFile::StrangersName;
+    let mut set = SetFile::StrangersName { alone };
     if tokio::fs::try_exists(&path).await? {
         // The file may have to wait for an answer. What it is has to be on record before: the
         // verdict on the rest of the set asks whether there is recovery data.
         settle(database, file, part_path, name).await?;
-        set = whose_name(database, nzb_file, file, &path, name).await?;
+        set = whose_name(database, nzb_file, file, &path, name, alone).await?;
     }
     let late = LateName {
         file,
@@ -66,16 +112,21 @@ pub(crate) async fn put_in_place(
         LatePlace::Take { path, replaces } => {
             commit(database, nzb_file, part_path, &path).await?;
             queue.placed(file, &path, replaces).await?;
-            Ok(Some(path))
+            // Under the turn: a sibling may take the set elsewhere next, and this looks into the
+            // file.
+            settle(database, file, &path, &file_name_of(&path)?).await?;
+            Ok(Put::Done(Some(path)))
         }
         LatePlace::Identical { path } => {
             // On record first, like a rename: stopped in between, the next attempt recognises
             // the file by its checksums.
             record(database, nzb_file, &path).await?;
             forget_part(database, file, part_path).await?;
-            Ok(Some(path))
+            settle(database, file, &path, &file_name_of(&path)?).await?;
+            Ok(Put::Done(Some(path)))
         }
-        LatePlace::Ended => Ok(None),
+        LatePlace::Elsewhere { folder } => Ok(Put::Elsewhere(folder)),
+        LatePlace::Ended => Ok(Put::Done(None)),
     }
 }
 
@@ -86,13 +137,9 @@ async fn whose_name(
     file: &DownloadFile,
     path: &Path,
     name: &str,
+    alone: bool,
 ) -> Result<SetFile> {
-    let assembled_there = database
-        .list_nzb_files(nzb_file.import_id)
-        .await?
-        .iter()
-        .filter(|other| other.id != nzb_file.id)
-        .any(|other| other.output_path.as_deref().map(Path::new) == Some(path));
+    let assembled_there = nzb_reads::is_another_files_output(database, nzb_file, path).await?;
     // The package may have moved since: then the rows name the files, not the output paths.
     let own = assembled_there
         || database
@@ -110,7 +157,7 @@ async fn whose_name(
     Ok(if own {
         SetFile::OwnName
     } else {
-        SetFile::StrangersName
+        SetFile::StrangersName { alone }
     })
 }
 

@@ -8,8 +8,8 @@
 # Two answers, for two questions:
 #
 #   * rd_preflight_green — for `check.sh --preflight`: a green of this very tree, or of HEAD's
-#     tree while the working tree differs from HEAD by a version bump only (rd_prebump_green, the
-#     rule the release's test, clippy and web steps apply). The run then checks only the file
+#     tree (RD_PREBUMP_BASE's in the release chain) while the working tree differs from it by a
+#     version bump only (rd_prebump_green, the rule the release's test, clippy and web steps apply). The run then checks only the file
 #     checks, which read the environment (the job layout) and the version copies, and ends.
 #   * rd_preflight_covered — for a --full's script stages (lib/check-reuse.sh): what
 #     rd_full_covering says, the generators' output excepted, or the same version-bump carry.

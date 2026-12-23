@@ -7,6 +7,12 @@ mod fixture_server;
 mod key_exchange;
 #[path = "transfer/key_lookup.rs"]
 mod key_lookup;
+#[path = "transfer/key_type.rs"]
+mod key_type;
+#[path = "transfer/long_listing.rs"]
+mod long_listing;
+#[path = "transfer/server_side.rs"]
+mod server_side;
 mod support;
 
 use std::sync::Arc;

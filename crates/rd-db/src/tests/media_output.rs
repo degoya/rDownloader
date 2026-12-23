@@ -135,3 +135,60 @@ async fn a_finished_download_gives_its_name_to_the_next_and_a_reset_one_keeps_it
         None
     );
 }
+
+/// Every file that ends asks this with its folder's turn held (RD-1630-01), so the statement
+/// goes to the unfinished videos by `downloads_state_kind_idx` and never through the whole queue.
+#[tokio::test]
+async fn the_unfinished_claims_are_read_along_the_state_index() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = crate::tests::temp_database(directory.path()).await;
+    let plan: Vec<(i64, i64, i64, String)> =
+        crate::collector_media::unfinished_outputs_query("EXPLAIN QUERY PLAN ")
+            .build_query_as()
+            .fetch_all(&database.readers)
+            .await
+            .expect("plan");
+    let steps: Vec<&str> = plan.iter().map(|step| step.3.as_str()).collect();
+    println!("{steps:#?}");
+    assert!(
+        steps.contains(
+            &"SEARCH downloads USING INDEX downloads_state_kind_idx (state=? AND kind=?)"
+        ),
+        "{steps:#?}"
+    );
+    assert!(
+        !steps.iter().any(|step| step.starts_with("SCAN")),
+        "{steps:#?}"
+    );
+}
+
+/// A download in any state but `completed` holds its claim.
+#[tokio::test]
+async fn a_claim_counts_in_every_state_but_completed() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = crate::tests::temp_database(directory.path()).await;
+    let id = video(&database, "/downloads/clip").await;
+    assert!(claim(&database, id, "clip").await);
+    let mut connection = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(
+        &sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(directory.path().join(crate::tests::DATABASE_FILE)),
+    )
+    .await
+    .expect("connect");
+    for state in DownloadState::ALL {
+        sqlx::query("UPDATE downloads SET state = ? WHERE id = ?")
+            .bind(state.to_string())
+            .bind(id.to_string())
+            .execute(&mut connection)
+            .await
+            .expect("state");
+        let held = database.unfinished_media_outputs().await.expect("claims");
+        let held: Vec<_> = held.iter().map(|held| held.output.as_str()).collect();
+        let expected: &[&str] = if state == DownloadState::Completed {
+            &[]
+        } else {
+            &["clip"]
+        };
+        assert_eq!(held, expected, "{state}");
+    }
+}

@@ -40,6 +40,8 @@ rd-testkit = { path = "../rd-testkit", default-features = false }
 rd-crash-points = { path = "../rd-crash-points" }
 # The provider tests load the built components (`artifact`, RD-191-06 PLUG-15).
 rd-plugin-host = { path = "../rd-plugin-host", features = ["test-support"] }
+# The TLS origins of the query credential's tests (RD-1630-08).
+rd-http = { path = "../rd-http", features = ["test-support"] }
 rcgen.workspace = true
 rd-provider-registry = { path = "../rd-provider-registry" }
 rustls.workspace = true

@@ -9,8 +9,11 @@ use super::{
     CredentialKindManifest, CredentialModeManifest, MAX_AUTHOR_CHARS, MAX_DESCRIPTION_CHARS,
     MAX_LICENSE_CHARS, MAX_SLUG_CHARS, MAX_URL_CHARS, MIN_SLUG_CHARS, PluginMetadata,
     ProviderKindManifest, ProviderManifest, SecretFilledByManifest, SecretSlotManifest,
-    TransferAuthManifest,
 };
+
+#[path = "checks_transfer_auth.rs"]
+mod transfer_auth;
+use transfer_auth::validate_transfer_auth;
 
 pub(super) fn validate_metadata(metadata: &PluginMetadata) -> Result<()> {
     bounded_text(
@@ -152,31 +155,6 @@ fn validate_secret_slots(slots: &[SecretSlotManifest], domains: &[String]) -> Re
 
 /// The highest `requests_per_second` a secret slot may declare.
 const MAX_REQUESTS_PER_SECOND: u32 = 20;
-
-/// HTTP Basic on the transfer needs one typed credential with the hosts it goes to.
-fn validate_transfer_auth(provider: &ProviderManifest, slots: &[SecretSlotManifest]) -> Result<()> {
-    // HTTP Basic on the transfer is built from exactly one credential the person typed, and it
-    // goes to exactly the hosts that credential's slot names (RD-120-38). So it needs one slot,
-    // with hosts, of a kind whose secret *is* that credential: not a token a flow obtained, not
-    // a cookie jar, not one of two modes the engine would have to choose between.
-    if provider.transfer_auth == TransferAuthManifest::Basic {
-        if !matches!(
-            provider.credentials,
-            CredentialKindManifest::ApiKey | CredentialKindManifest::UsernamePassword
-        ) {
-            bail!(
-                "provider.transfer_auth = \"basic\" requires credentials = \"api_key\" or \"username_password\""
-            );
-        }
-        match slots {
-            [slot] if !slot.domains.is_empty() => {}
-            _ => bail!(
-                "provider.transfer_auth = \"basic\" requires one secret_reference with secret_domains"
-            ),
-        }
-    }
-    Ok(())
-}
 
 /// A slot names a mode only where the provider offers a choice of modes, and then every slot
 /// does and every mode is described.

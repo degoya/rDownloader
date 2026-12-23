@@ -7,10 +7,10 @@ use anyhow::Result;
 use rd_core::{
     ByteCount, DownloadFile, DownloadSource, Failure, FailureKind, SourceOutcome, SourceProtocol,
 };
-use rd_http::{SourceEndpoint, probe_with_headers};
+use rd_http::{SourceEndpoint, probe_with_credential};
 use tokio_util::sync::CancellationToken;
 
-use super::super::{NetworkClient, provider_authorization, transition_stopped};
+use super::super::{NetworkClient, provider_authorization, provider_query, transition_stopped};
 use crate::{SchedulerHandle, profile_boundary::admitted};
 
 /// What probing one source gave: its endpoint and the size it offers, `None` when nothing here
@@ -161,7 +161,7 @@ async fn probe_one(
 /// Probes an HTTP mirror: the endpoint the chunks go to — where the probe ended, with the
 /// headers decided again for that address (RD-120-38) — and the size it offers. A failure is
 /// the source's, and the attempt goes on with the others.
-async fn http_endpoint(
+pub(super) async fn http_endpoint(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     network: &NetworkClient,
@@ -171,7 +171,18 @@ async fn http_endpoint(
         Ok(headers) => headers,
         Err(failure) => return Ok(Err(failure)),
     };
-    let probe = match probe_with_headers(&network.client, source.url.clone(), &headers).await {
+    let credential = network.provider_credential.as_ref();
+    let query = match provider_query(scheduler, credential).await? {
+        Ok(query) => query,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    let answer = probe_with_credential(
+        &network.client,
+        source.url.clone(),
+        &headers,
+        query.as_deref(),
+    );
+    let probe = match answer.await {
         Ok(probe) => probe,
         Err(rd_http::HttpDownloadError::Failure(failure)) => return Ok(Err(failure)),
         Err(other) => return Ok(Err(transient("download.network_failed", other.to_string()))),
@@ -201,6 +212,7 @@ async fn http_endpoint(
             position: source.position,
             url: probe.final_url,
             headers,
+            credential_withheld: probe.credential_withheld,
             via: None,
         },
         probe.total_bytes,
@@ -245,6 +257,7 @@ async fn mirror_endpoint(
             position: source.position,
             url: source.url.clone(),
             headers: Vec::new(),
+            credential_withheld: false,
             via: Some(rd_http::RangeTransport {
                 source: range_source,
                 target,

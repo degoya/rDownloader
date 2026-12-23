@@ -34,7 +34,10 @@ async fn package_in(
     id
 }
 
-async fn category(database: &Database, directory: &std::path::Path) -> rd_core::CategoryId {
+pub(super) async fn category(
+    database: &Database,
+    directory: &std::path::Path,
+) -> rd_core::CategoryId {
     let root = database
         .create_storage_root(
             StorageRootId::new(),

@@ -74,6 +74,8 @@ const offline = computed(() => props.candidates.filter(c => c.state === 'offline
 // showing both as "offline" is what made an account problem read like a dead link.
 const unverified = computed(() => props.candidates.filter(c => isUnverified(c.state)).length)
 const total = computed(() => props.candidates.reduce((sum, c) => sum + BigInt(c.size ?? '0'), 0n))
+/** How many entries a playlist among the links was cut to; `null` when none was (RD-1630-07). */
+const playlistLimit = computed(() => props.candidates.find(c => c.media?.playlist_limit)?.media?.playlist_limit ?? null)
 const busy = computed(() => props.enqueuingIds.has(props.package.id))
 /**
  * The name the package gets in the queue: tidied by the package-name rules when the service
@@ -149,6 +151,7 @@ const priorityModel = computed({
         <UButton :icon="props.open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" size="xs" color="neutral" variant="ghost" :aria-expanded="props.open" :aria-label="props.open ? t('linkgrabber.package.hide_links') : t('linkgrabber.package.show_links')" @click="emit('toggle', props.package.id)" />
         <div class="flex min-w-0 shrink grow basis-[200px] items-center gap-3">
           <UButton variant="link" color="neutral" class="min-w-50 flex-1 p-0 text-left text-sm font-semibold text-highlighted hover:text-highlighted hover:underline" :label="shownName" :title="nameTitle" data-testid="collector-package-name" @click="emit('rename', props.package.id)" />
+          <UBadge v-if="playlistLimit" color="warning" variant="subtle" size="sm" class="shrink-0" icon="i-lucide-list-end" :title="t('linkgrabber.package.playlist_cut_hint', { limit: playlistLimit })" data-testid="playlist-cut-badge">{{ t('linkgrabber.package.playlist_cut', { limit: playlistLimit }) }}</UBadge>
           <span class="numeric hidden min-w-0 truncate text-xs text-muted @min-[32rem]:block">
             {{ t('common.units.link', { count: props.candidates.length }, props.candidates.length) }}
             <span v-if="online" class="text-success"> · {{ t('linkgrabber.package.online', { count: online }) }}</span>

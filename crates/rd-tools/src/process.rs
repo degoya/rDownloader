@@ -53,6 +53,9 @@ pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(750);
 /// How much of a running tool's stderr is kept: its last 64 KiB.
 pub(crate) const STDERR_TAIL: usize = 64 * 1024;
 
+/// How much of a running tool's stdout [`Stdout::Tail`] keeps: its last 64 KiB.
+const OUTPUT_TAIL: usize = STDERR_TAIL;
+
 /// How long a download tool may go without a line on stdout before it counts as hung.
 ///
 /// yt-dlp prints a progress line every second while it downloads, but nothing while ffmpeg
@@ -118,11 +121,15 @@ pub async fn prepare(
     })
 }
 
-/// Whether a spawned tool's stdout is read or thrown away.
+/// Whether a spawned tool's stdout is read, kept for its end or thrown away.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Stdout {
     /// The runner parses stdout: progress lines, stored paths, the final file name.
     Read,
+    /// Drained like stderr, its last [`OUTPUT_TAIL`] bytes kept for [`ToolProcess::output_tails`]:
+    /// a tool that names its error there (RD-1630-07). The rest is read and dropped, so even a
+    /// tool that writes its data to stdout neither blocks nor grows the service.
+    Tail,
     /// Nothing parses stdout, so it goes to the null device.
     ///
     /// Not merely unread: an unread pipe fills its buffer and then blocks the tool forever.
@@ -139,6 +146,8 @@ pub struct ToolProcess {
     tree: ProcessTree,
     stdout: Option<ChildStdout>,
     lines: Option<BufReader<ChildStdout>>,
+    /// Only with [`Stdout::Tail`].
+    stdout_tail: Option<Drain>,
     stderr: Drain,
     deadline: Option<Instant>,
     silence: Option<Duration>,
@@ -191,12 +200,14 @@ impl ToolProcess {
         command
             .stdin(Stdio::null())
             .stdout(match stdout {
-                Stdout::Read => Stdio::piped(),
+                Stdout::Read | Stdout::Tail => Stdio::piped(),
                 Stdout::Discarded => Stdio::null(),
             })
             .stderr(Stdio::piped());
         let mut tree = ProcessTree::spawn(command).with_context(|| format!("spawn {name}"))?;
-        let stdout = tree.take_stdout();
+        let mut piped = tree.take_stdout();
+        let stdout_tail =
+            (stdout == Stdout::Tail).then(|| Drain::start(piped.take(), Keep::Tail(OUTPUT_TAIL)));
         let handle = tree
             .take_stderr()
             .with_context(|| format!("{name} stderr"))?;
@@ -206,8 +217,9 @@ impl ToolProcess {
         let stderr = Drain::start(Some(handle), Keep::Tail(STDERR_TAIL));
         Ok(Self {
             tree,
-            stdout,
+            stdout: piped,
             lines: None,
+            stdout_tail,
             stderr,
             deadline: None,
             silence: None,
@@ -240,7 +252,7 @@ impl ToolProcess {
     /// deadline and the silence limit comes first decides, and all but the line kill the process
     /// and the processes it started before answering. `stop` and the deadline win over a line
     /// that is ready as well, a line wins over the silence limit. Errors when stdout was
-    /// [`Stdout::Discarded`].
+    /// [`Stdout::Discarded`] or [`Stdout::Tail`].
     pub async fn next_line(&mut self, stop: impl Future<Output = ()>) -> Result<ToolLine> {
         if self.lines.is_none() {
             let stdout = self
@@ -316,6 +328,27 @@ impl ToolProcess {
     /// change how the run is reported, which is why this returns a `String` and not a `Result`.
     pub async fn stderr(self) -> String {
         String::from_utf8_lossy(&self.stderr.finish(PIPE_GRACE).await.bytes).into_owned()
+    }
+
+    /// The ends of what the process wrote to stdout and to stderr, after it has ended; stdout is
+    /// empty unless it was spawned with [`Stdout::Tail`]. The rules are those of [`Self::stderr`].
+    pub async fn output_tails(self) -> (String, String) {
+        let Self {
+            stdout_tail,
+            stderr,
+            ..
+        } = self;
+        let stdout = async move {
+            match stdout_tail {
+                Some(tail) => tail.finish(PIPE_GRACE).await.bytes,
+                None => Vec::new(),
+            }
+        };
+        let (stdout, stderr) = tokio::join!(stdout, stderr.finish(PIPE_GRACE));
+        (
+            String::from_utf8_lossy(&stdout).into_owned(),
+            String::from_utf8_lossy(&stderr.bytes).into_owned(),
+        )
     }
 }
 

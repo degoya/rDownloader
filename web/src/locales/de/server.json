@@ -1418,7 +1418,16 @@
     "postprocess.interrupted_repeatedly": "Die Nachbearbeitung wurde {attempts}-mal begonnen und endete jedes Mal mit dem Dienst. Von selbst startet die Nachbearbeitung nicht mehr; von Hand kannst du sie erneut starten.",
     "postprocess.interrupted_not_run": "Nicht ausgeführt: Die Nachbearbeitung wurde nach mehreren Unterbrechungen angehalten",
     "mcp.code_mode_busy": "Alle Plätze für Programme (MCP Code Mode) sind belegt; versuch es später erneut",
-    "sftp.host_key_lookup_failed": "Die gespeicherten Hostschlüssel konnten nicht gelesen werden; die Verbindung zu {host} wird erneut versucht"
+    "sftp.host_key_lookup_failed": "Die gespeicherten Hostschlüssel konnten nicht gelesen werden; die Verbindung zu {host} wird erneut versucht",
+    "download.drive_missing": "Das Laufwerk unter {path} ist nicht eingebunden. Der Download wartet und schreibt nichts, bis es wieder da ist.",
+    "download.credential_redirect": "Der Download wurde auf eine Adresse umgeleitet, die die Zugangsdaten des Kontos enthält und sie nicht bekommen darf. Diese Adresse wurde nicht aufgerufen.",
+    "download.provider.credentials_refused": "Der Anbieter hat Benutzername oder Schlüssel des Kontos abgelehnt.",
+    "download.provider.host_unsupported": "Der Anbieter unterstützt diesen Hoster nicht.",
+    "download.provider.host_unavailable": "Der Anbieter kann diesen Hoster gerade nicht bedienen.",
+    "download.provider.traffic_exhausted": "Der Traffic des Kontos beim Anbieter ist aufgebraucht.",
+    "download.provider.file_offline": "Der Anbieter meldet, dass die Datei nicht verfügbar ist.",
+    "download.provider.too_many_connections": "Der Anbieter meldet zu viele offene Verbindungen für dieses Konto.",
+    "download.provider.refused": "Der Anbieter hat statt der Datei eine Fehlermeldung geschickt (Code {code})."
   },
   "capabilities": {
     "media_download": "Mediendownloads",

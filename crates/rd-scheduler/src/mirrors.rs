@@ -100,7 +100,12 @@ pub(crate) fn hands_over(failure: &Failure, retry_at: Option<Timestamp>) -> bool
 pub(crate) fn is_local(failure: &Failure) -> bool {
     matches!(
         failure.code.as_deref(),
-        Some(rd_http::LOCAL_IO_CODE | LOCAL_PROMOTE_CODE | rd_core::CODE_COLLISION_SKIPPED)
+        Some(
+            rd_http::LOCAL_IO_CODE
+                | LOCAL_PROMOTE_CODE
+                | crate::drives::DRIVE_MISSING_CODE
+                | rd_core::CODE_COLLISION_SKIPPED
+        )
     )
 }
 

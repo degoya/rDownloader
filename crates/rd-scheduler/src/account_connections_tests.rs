@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use rd_core::{AccountId, DownloadId};
+use rd_core::{AccountId, DownloadId, Failure, FailureKind};
 
-use super::AccountConnections;
+use super::{AccountConnections, says_connections_full};
 
 fn ids(count: usize) -> Vec<DownloadId> {
     (0..count).map(|_| DownloadId::new()).collect()
@@ -189,4 +189,29 @@ fn a_file_waits_for_a_connection_at_most_a_quarter_of_an_hour() {
         book.refused(account, waiting),
         "and the next wait starts afresh"
     );
+}
+
+/// RD-1630-08: a provider's own number for "too many connections" is taken like a `503`; its
+/// other refusals, and another rate limit, are not.
+#[test]
+fn a_providers_own_answer_says_the_account_is_full_like_a_503() {
+    let failure = |code: &str| {
+        Failure::coded(
+            FailureKind::RateLimited {
+                retry_after_seconds: Some(60),
+            },
+            code,
+            "refused",
+        )
+    };
+    let status = |status: &str| failure("download.http_status").with_param("status", status);
+    assert!(says_connections_full(&failure(
+        "download.provider.too_many_connections"
+    )));
+    assert!(says_connections_full(&status("503 Service Unavailable")));
+    assert!(!says_connections_full(&status("429 Too Many Requests")));
+    for other in ["traffic_exhausted", "host_unavailable", "refused"] {
+        let code = format!("download.provider.{other}");
+        assert!(!says_connections_full(&failure(&code)), "{code}");
+    }
 }

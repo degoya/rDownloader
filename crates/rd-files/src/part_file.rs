@@ -115,6 +115,17 @@ impl PartFile {
         tokio::task::spawn_blocking(move || file.sync_data().context("sync partial file")).await?
     }
 
+    /// Fails when the name no longer leads to this file, as after the drive it is on was
+    /// unmounted or another one was mounted over its folder (RD-1630-04). Asked before anybody
+    /// takes the file by its name.
+    pub async fn ensure_in_place(&self) -> Result<()> {
+        let file = Arc::clone(&self.file);
+        let open = tokio::task::spawn_blocking(move || file.metadata())
+            .await?
+            .context("inspect partial file")?;
+        crate::ensure_in_place(&self.path, &open).await
+    }
+
     /// Atomically promotes the verified partial file.
     ///
     /// Precondition: this must be the last live handle on the file, and the call checks it
@@ -134,6 +145,7 @@ impl PartFile {
     /// Syncs and closes the partial file and returns its path, for a caller that leaves the
     /// rename to somebody else. The precondition is [`Self::finalize`]'s, and is checked here.
     pub async fn close(self) -> Result<PathBuf> {
+        self.ensure_in_place().await?;
         let Self { path, file } = self;
         let Some(file) = Arc::into_inner(file) else {
             anyhow::bail!(

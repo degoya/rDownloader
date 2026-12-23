@@ -101,7 +101,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Regroup every LinkGrabber batch from scratch: links are sorted into packages again by the grouping rules, as the LinkGrabber's regroup button does."
+        description = "Regroup every LinkGrabber batch from scratch: links are sorted into packages again by the grouping rules, as the LinkGrabber's regroup button does. Packages with a name of their own, links moved by hand (move_candidates) and links a LinkFilter rule put into a package stay where they are."
     )]
     pub async fn regroup_collector(&self) -> McpToolResult {
         respond(

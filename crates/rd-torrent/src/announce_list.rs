@@ -88,6 +88,24 @@ pub(crate) fn magnet_without(magnet: &url::Url, left_out: &HashSet<String>) -> u
     magnet
 }
 
+/// The magnet link with exactly `urls` as its trackers; every other parameter stays as written.
+pub(crate) fn magnet_with(magnet: &url::Url, urls: &[String]) -> url::Url {
+    let mut magnet = magnet.clone();
+    let mut parts: Vec<String> = magnet
+        .query()
+        .unwrap_or_default()
+        .split('&')
+        .filter(|part| !url::form_urlencoded::parse(part.as_bytes()).any(|(key, _)| key == "tr"))
+        .map(str::to_owned)
+        .collect();
+    parts.extend(urls.iter().map(|url| {
+        let encoded: String = url::form_urlencoded::byte_serialize(url.as_bytes()).collect();
+        format!("tr={encoded}")
+    }));
+    magnet.set_query(Some(&parts.join("&")));
+    magnet
+}
+
 fn text(value: &Value<'_>) -> Option<String> {
     std::str::from_utf8(value.bytes()?)
         .ok()
@@ -103,7 +121,7 @@ fn push_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{magnet_without, tiers, with_tiers};
+    use super::{magnet_with, magnet_without, tiers, with_tiers};
     use crate::parse_torrent;
 
     const TORRENT: &[u8] =
@@ -172,6 +190,31 @@ mod tests {
             magnet_without(&magnet, &left_out).as_str(),
             "magnet:?xt=urn:btih:5bc6b46b9d9bab54fba6c9dc7aae44f0f46c4949&dn=a%20b\
              &tr=http%3A%2F%2Fa.example%2Fannounce"
+        );
+    }
+
+    #[test]
+    fn a_magnet_takes_exactly_the_given_trackers() {
+        let magnet = url::Url::parse(
+            "magnet:?xt=urn:btih:5bc6b46b9d9bab54fba6c9dc7aae44f0f46c4949\
+             &tr=http%3A%2F%2Fa.example%2Fannounce&dn=a%20b",
+        )
+        .expect("magnet");
+        let chosen = ["http://b.example/announce?passkey=1&x=2".to_owned()];
+        let edited = magnet_with(&magnet, &chosen);
+        assert_eq!(
+            edited.as_str(),
+            "magnet:?xt=urn:btih:5bc6b46b9d9bab54fba6c9dc7aae44f0f46c4949&dn=a%20b\
+             &tr=http%3A%2F%2Fb.example%2Fannounce%3Fpasskey%3D1%26x%3D2"
+        );
+        let named: Vec<String> = crate::metadata::magnet_trackers(&edited)
+            .into_iter()
+            .map(|tracker| tracker.url)
+            .collect();
+        assert_eq!(named, chosen);
+        assert_eq!(
+            magnet_with(&magnet, &[]).as_str(),
+            "magnet:?xt=urn:btih:5bc6b46b9d9bab54fba6c9dc7aae44f0f46c4949&dn=a%20b"
         );
     }
 }

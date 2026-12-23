@@ -1,22 +1,20 @@
 #!/usr/bin/env bash
 #
 # Starts the whole release chain detached, so it survives the terminal, the IDE and the agent that
-# started it: web build, then scripts/check.sh --full, then scripts/release-pipeline.sh (RD-140-06).
+# started it: web build, then scripts/release-pipeline.sh (RD-140-06), which commits the release and
+# runs the local check, check.sh --full, beside the candidate on GitHub (RD-1620-21).
 #
-# It replaces a wrapper typed anew for every release. 1.2.3 started without the check.sh step and
-# had to begin again; waiting on it with `pgrep -f` matched the waiting shell instead of the chain.
-# This writes the chain's own PID to a file, so waiting is `kill -0` on a number, never a pattern.
+# It replaces a wrapper typed anew for every release; waiting on that one with `pgrep -f` matched
+# the waiting shell instead of the chain. This writes the chain's own PID to a file, so waiting is `kill -0`
+# on a number, never a pattern.
 #
-# Why check.sh --full before the pipeline: the pipeline's preflight refuses a HEAD no green run
-# has seen, and a --full green of the tree before the version bump is what lets the pipeline skip
-# its own full Rust run (scripts/lib/verified.sh, rd_prebump_full_green). check.sh decides itself
-# whether that run is due (RD-160-06): a --full green of this content, or of content that differs
-# in documentation only, recorded by any checkout on the target, is recorded for this HEAD and
-# tree instead of run again. Until then this script asked for a green of exactly this HEAD, and the
-# chain of 2026-09-28 ran --full again for commits that changed only the changelog and job files.
+# No check.sh --full before the pipeline since RD-1620-21: it kept GitHub waiting for about 30
+# minutes. The pipeline's test step runs it on the merged commit, or carries a --full green of the
+# tree before the version bump (scripts/lib/verified.sh, rd_prebump_green), so a green recorded on
+# development beforehand still saves the run. Without a green for the tagged tree there is no tag.
 #
-# Nothing here takes the build lock itself: check.sh and release-pipeline.sh each take it, and a
-# wrapper around them in `flock` would deadlock.
+# Nothing here takes the build lock itself: release-pipeline.sh takes it, and a wrapper around it
+# in `flock` would deadlock.
 #
 # Before anything detaches it refuses, compiling nothing, a tree the chain would stop on later:
 # baselines behind the version, the release documents (scripts/release-docs.sh --check), a dirty
@@ -33,7 +31,8 @@
 # Files, under /tmp/claude-<uid>/release-<version>/ (RD_RELEASE_RUN_DIR overrides it):
 #   chain.log   everything the chain prints; the pipeline's evidence log is its own, in artifacts/
 #   pid         the PID of the detached chain, written by the chain itself
-#   exit        the chain's exit code, written when it ends — absent while it runs
+#   exit        the chain's exit code, written when it ends — absent while it runs; 75: nothing
+#               failed, the chain waits for the pushes its log lists, then for --resume
 #
 set -euo pipefail
 
@@ -63,7 +62,7 @@ if ! rd_release_version "$version"; then
 fi
 [[ "$chain" -eq 1 ]] || "$ROOT/scripts/release-branches.sh" status "$version" --quiet >&2 || true  # RD-1270-16: wiki/site work left on release-X.Y
 # What the chain needs committed, refused here in seconds and compiling nothing, before the web
-# build and --full (RD-1300-04); every finding is named, each with what fixes it:
+# build and the chain (RD-1300-04); every finding is named, each with what fixes it:
 # - the migration-forward suite's newest baseline is the release (RD-1280-23): 1.28.0 shipped with
 #   its guard red on main, because the test step reused the green before the bump;
 # - the release documents, by release-docs.sh --check, the docs-gate's own source: on 1.29.0 the
@@ -105,11 +104,11 @@ if [[ "$chain" -eq 1 ]]; then
     {
         # rust-embed compiles web/dist into the binary, so the frontend is built before any cargo.
         run pnpm --dir web run build \
-            && run env RD_RELEASE_VERSION="$version" scripts/check.sh --full \
             && run scripts/release-pipeline.sh "$version" "${push[@]}"
     } || status=$?
     echo
     echo "==> [release-start] chain ended with exit $status ($(date -Is))"
+    [[ "$status" -ne 75 ]] || echo "    75 is the halt for the pushes listed above, not a failure"
     printf '%s\n' "$status" > "$exit_file"
     exit "$status"
 fi

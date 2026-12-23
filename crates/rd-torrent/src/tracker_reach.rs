@@ -10,6 +10,9 @@
 //! A changed setting rebuilds the session. The row keeps every tracker and notes the blocked
 //! ones, which is what the tracker list shows and what brings them back.
 //!
+//! A list somebody changed replaces the torrent's own before it is judged, and a changed one is
+//! handed over again (`tracker_change.rs`, RD-1630-06).
+//!
 //! The list is judged when the torrent is handed over; the requests themselves are the engine's.
 
 use std::{
@@ -22,14 +25,17 @@ use anyhow::{Context, Result};
 use futures_util::{StreamExt, stream};
 use librqbit::AddTorrent;
 use rd_core::{
-    DownloadFile, DownloadId, DownloadKind, DownloadState, TorrentJobState, TorrentMetadataInfo,
-    TorrentTracker, TrackerBlock,
+    DownloadFile, DownloadId, TorrentJobState, TorrentMetadataInfo, TorrentTracker, TrackerBlock,
 };
 use rd_http::{AddressPolicy, HostLookup, SystemLookup, TargetRefusal, check_target};
 use serde_json::Value;
 use url::Url;
 
-use crate::{ServiceInner, TorrentService, announce_list};
+use crate::{
+    ServiceInner, TorrentService, announce_list,
+    tracker_change::AppliedTrackers,
+    tracker_rows::{note_row, rows},
+};
 
 /// Names looked up at the same time.
 const LOOKUPS: usize = 16;
@@ -106,7 +112,11 @@ fn is_local_name(url: &Url, host: &str) -> bool {
 }
 
 /// Sets the note on every tracker that was judged; `true` when one changed.
-fn note(metadata: &mut TorrentMetadataInfo, judged: &[String], local: &HashSet<String>) -> bool {
+pub(crate) fn note(
+    metadata: &mut TorrentMetadataInfo,
+    judged: &[String],
+    local: &HashSet<String>,
+) -> bool {
     let mut changed = false;
     for tracker in &mut metadata.trackers {
         if !judged.contains(&tracker.url) {
@@ -122,7 +132,7 @@ fn note(metadata: &mut TorrentMetadataInfo, judged: &[String], local: &HashSet<S
 }
 
 /// The trackers a row's source names: the magnet's, or those of its stored `.torrent`.
-async fn source_trackers(
+pub(crate) async fn source_trackers(
     data_dir: &Path,
     source: &Url,
     info_hash: Option<&str>,
@@ -196,10 +206,12 @@ impl TorrentService {
     /// Gives a row that lists no tracker those its source names, so that the list shows what the
     /// engine asks and what is blocked.
     pub(crate) async fn name_trackers(&self, file: &DownloadFile) {
-        let Some(metadata) = self.job_state(file.id).await.metadata else {
+        let state = self.job_state(file.id).await;
+        let Some(metadata) = state.metadata else {
             return;
         };
-        if !metadata.trackers.is_empty() {
+        // An empty list somebody chose stays empty (RD-1630-06).
+        if state.trackers_edited || !metadata.trackers.is_empty() {
             return;
         }
         let hash = Some(metadata.info_hash.as_str());
@@ -208,7 +220,8 @@ impl TorrentService {
             return;
         }
         self.record_job_state(file.id, move |state| {
-            if let Some(metadata) = state.metadata.as_mut()
+            if !state.trackers_edited
+                && let Some(metadata) = state.metadata.as_mut()
                 && metadata.trackers.is_empty()
             {
                 metadata.trackers = named;
@@ -284,8 +297,12 @@ fn without(tiers: Vec<Vec<String>>, left_out: &HashSet<String>) -> Vec<Vec<Strin
 /// engine reads them: it restores every torrent with the list in its stored `.torrent`.
 ///
 /// A row's own trackers are put back where they are missing, so allowing them again is enough
-/// to have them asked. A list that cannot be settled refuses the session.
-pub(crate) async fn settle_persisted(inner: &ServiceInner, local_allowed: bool) -> Result<()> {
+/// to have them asked. A list a person chose replaces the torrent's own. Answers which rows' chosen
+/// lists the session starts with. A list that cannot be settled refuses the session.
+pub(crate) async fn settle_persisted(
+    inner: &ServiceInner,
+    local_allowed: bool,
+) -> Result<AppliedTrackers> {
     let rows = match rows(inner).await {
         Ok(rows) => rows,
         Err(error) => {
@@ -328,18 +345,22 @@ pub(crate) async fn settle_persisted(inner: &ServiceInner, local_allowed: bool) 
             .filter(|row| row.info_hash.as_deref() == Some(hash.as_str()))
             .flat_map(|row| row.trackers.iter().cloned())
             .collect();
+        let chosen = rows
+            .iter()
+            .filter(|row| row.info_hash.as_deref() == Some(hash.as_str()))
+            .find_map(|row| row.chosen.clone());
         let file = folder.join(format!("{hash}.torrent"));
         let bytes = match tokio::fs::read(&file).await {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(error).with_context(|| format!("read {}", file.display())),
         };
-        stored.push((torrent, listed, known, file, bytes));
+        stored.push((torrent, listed, (known, chosen), file, bytes));
     }
     let local = if local_allowed {
         HashSet::new()
     } else {
-        let listed = stored.iter().flat_map(|(_, listed, known, _, bytes)| {
+        let listed = stored.iter().flat_map(|(_, listed, (known, _), _, bytes)| {
             listed
                 .iter()
                 .chain(known)
@@ -350,20 +371,21 @@ pub(crate) async fn settle_persisted(inner: &ServiceInner, local_allowed: bool) 
         local_among(&SystemLookup, listed.chain(of_rows).collect::<HashSet<_>>()).await
     };
     let mut changed = false;
-    for (torrent, listed, known, file, bytes) in stored {
+    for (torrent, listed, (known, chosen), file, bytes) in stored {
+        let settle = |own: Vec<Vec<String>>| match &chosen {
+            Some(chosen) => without(chosen.clone(), &local),
+            None => settled(own, &known, &local),
+        };
         // What is not readable here, the engine does not restore either.
         if let Some(before) = announce_list::tiers(&bytes) {
-            let after = settled(before.clone(), &known, &local);
+            let after = settle(before.clone());
             if after != before
                 && let Some(edited) = announce_list::with_tiers(&bytes, &after)
             {
                 replace(&file, &edited).await?;
             }
         }
-        let after: Vec<String> = settled(vec![listed.clone()], &known, &local)
-            .into_iter()
-            .flatten()
-            .collect();
+        let after: Vec<String> = settle(vec![listed.clone()]).into_iter().flatten().collect();
         if after != listed {
             torrent["trackers"] = Value::from(after);
             changed = true;
@@ -372,10 +394,14 @@ pub(crate) async fn settle_persisted(inner: &ServiceInner, local_allowed: bool) 
     if changed {
         replace(&path, &serde_json::to_vec(&document)?).await?;
     }
+    let mut applied = AppliedTrackers::new();
     for row in rows {
+        if let Some(chosen) = &row.chosen {
+            applied.insert(row.id, chosen.clone());
+        }
         note_row(inner, row, &local).await;
     }
-    Ok(())
+    Ok(applied)
 }
 
 /// `tiers` without `left_out`, followed by those of `known` it does not name.
@@ -403,75 +429,6 @@ async fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
     tokio::fs::rename(&temporary, path)
         .await
         .with_context(|| format!("replace {}", path.display()))
-}
-
-/// A torrent row with every tracker it names.
-struct Row {
-    id: DownloadId,
-    info_hash: Option<String>,
-    trackers: Vec<String>,
-    /// With the trackers of the source where the row listed none.
-    metadata: Option<TorrentMetadataInfo>,
-}
-
-async fn rows(inner: &ServiceInner) -> Result<Vec<Row>> {
-    let mut states: HashMap<DownloadId, TorrentJobState> = inner
-        .database
-        .all_download_torrent_states()
-        .await?
-        .into_iter()
-        .collect();
-    let mut rows = Vec::new();
-    for file in inner.database.list_downloads().await? {
-        // A completed row has left the engine and is asked about no tracker again.
-        if file.kind != DownloadKind::Torrent || file.state == DownloadState::Completed {
-            continue;
-        }
-        let metadata = states.remove(&file.id).and_then(|state| state.metadata);
-        let info_hash = crate::forget::info_hash_of(&file.source, metadata.as_ref())
-            .await
-            .map(|hash| hash.to_ascii_lowercase());
-        let named = match metadata.as_ref() {
-            Some(metadata) if !metadata.trackers.is_empty() => metadata.trackers.clone(),
-            _ => source_trackers(&inner.data_dir, &file.source, info_hash.as_deref()).await,
-        };
-        rows.push(Row {
-            id: file.id,
-            info_hash,
-            trackers: named.iter().map(|tracker| tracker.url.clone()).collect(),
-            metadata: metadata.map(|metadata| TorrentMetadataInfo {
-                trackers: named,
-                ..metadata
-            }),
-        });
-    }
-    Ok(rows)
-}
-
-async fn note_row(inner: &ServiceInner, row: Row, local: &HashSet<String>) {
-    let Some(mut metadata) = row.metadata else {
-        return;
-    };
-    if !note(&mut metadata, &row.trackers, local) {
-        return;
-    }
-    let named = metadata.trackers;
-    let (judged, local) = (row.trackers, local.clone());
-    let noted = inner
-        .database
-        .update_download_torrent_state(row.id, move |state| {
-            if let Some(metadata) = state.metadata.as_mut() {
-                if metadata.trackers.is_empty() {
-                    metadata.trackers = named;
-                }
-                note(metadata, &judged, &local);
-            }
-            Ok::<_, std::convert::Infallible>(())
-        })
-        .await;
-    if let Err(error) = noted {
-        tracing::warn!(download_id = %row.id, %error, "the blocked trackers could not be noted");
-    }
 }
 
 #[cfg(test)]

@@ -31,7 +31,8 @@ pub(crate) const UPLOAD_FAILED: &str = "postprocess.upload_failed";
 /// One upload step: where it was planned, what it uploads and how.
 pub(crate) struct UploadStep<'a> {
     pub owner: &'a str,
-    /// The configured remote, exactly as the plan recorded it; every checkpoint names it.
+    /// The configured remote, as the plan was given it; every checkpoint names it, and the store
+    /// keeps it without connection parameters.
     pub label: &'a str,
     /// What the queue shows as the step's current item: the destination itself, never the
     /// configured key with the plugin or profile id in front of it (audit 1.9.1, RA-IN-07).

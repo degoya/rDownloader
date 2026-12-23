@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use russh::keys::{Algorithm, HashAlg, PrivateKey};
@@ -47,6 +48,8 @@ pub struct Behaviour {
     pub stall_after: Option<usize>,
     /// Reject every password, to exercise the auth failure path.
     pub reject_password: bool,
+    /// Answer this many READDIR requests with these names each, whatever the directory holds.
+    pub long_listing: Option<(&'static [&'static str], usize)>,
 }
 
 #[derive(Clone)]
@@ -54,6 +57,10 @@ pub struct Fixture {
     pub files: Arc<Mutex<HashMap<String, RemoteFile>>>,
     pub directories: Arc<Mutex<Vec<String>>>,
     pub behaviour: Arc<Mutex<Behaviour>>,
+    /// How many READDIR requests were answered.
+    pub readdirs: Arc<AtomicUsize>,
+    /// The server's end of the connection the SFTP session was opened on last.
+    pub connection: Arc<Mutex<Option<russh::server::Handle>>>,
     pub port: u16,
 }
 
@@ -67,14 +74,24 @@ impl Fixture {
     }
 
     pub async fn start_on(host_key: PrivateKey, port: Option<u16>) -> Self {
-        Self::start_with(host_key, port, russh::Preferred::default().kex).await
+        Self::start_with(vec![host_key], port, russh::Preferred::default().kex).await
     }
 
-    /// A server that knows the key exchanges `kex` alone.
+    /// A server with every identity in `host_keys` that knows the key exchanges `kex` alone.
     pub async fn start_with(
-        host_key: PrivateKey,
+        host_keys: Vec<PrivateKey>,
         port: Option<u16>,
         kex: Cow<'static, [russh::kex::Name]>,
+    ) -> Self {
+        Self::start_limited(host_keys, port, kex, russh::Limits::default()).await
+    }
+
+    /// The same, with new keys exchanged at `limits`.
+    pub async fn start_limited(
+        host_keys: Vec<PrivateKey>,
+        port: Option<u16>,
+        kex: Cow<'static, [russh::kex::Name]>,
+        limits: russh::Limits,
     ) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", port.unwrap_or(0)))
             .await
@@ -84,17 +101,16 @@ impl Fixture {
             files: Arc::new(Mutex::new(HashMap::new())),
             directories: Arc::new(Mutex::new(Vec::new())),
             behaviour: Arc::new(Mutex::new(Behaviour::default())),
+            readdirs: Arc::default(),
+            connection: Arc::default(),
             port: bound,
         };
-        let config = Arc::new(russh::server::Config {
-            keys: vec![host_key],
-            preferred: russh::Preferred {
-                key: Cow::Owned(signature_algorithms()),
-                kex,
-                ..russh::Preferred::default()
-            },
-            ..russh::server::Config::default()
-        });
+        let mut config = russh::server::Config::default();
+        config.keys = host_keys;
+        config.limits = limits;
+        config.preferred.key = Cow::Owned(signature_algorithms());
+        config.preferred.kex = kex;
+        let config = Arc::new(config);
         let mut server = SshServer {
             fixture: fixture.clone(),
         };
@@ -273,6 +289,7 @@ impl russh::server::Handler for SshSession {
             return Ok(());
         };
         session.channel_success(channel_id)?;
+        *self.fixture.connection.lock().expect("connection") = Some(session.handle());
         let handler = SftpHandler {
             fixture: self.fixture.clone(),
             handles: HashMap::new(),
@@ -441,6 +458,14 @@ impl russh_sftp::server::Handler for SftpHandler {
         let Some(Opened::Dir { path, drained }) = self.handles.get_mut(&handle) else {
             return Err(StatusCode::Failure);
         };
+        let answered = self.fixture.readdirs.fetch_add(1, Ordering::SeqCst);
+        let behaviour = self.fixture.behaviour.lock().expect("behaviour").clone();
+        if let Some((names, _)) = behaviour.long_listing.filter(|(_, end)| answered < *end) {
+            let attrs = Self::attributes(&RemoteFile::new(Vec::new()));
+            let entry = |name: &&str| SftpFile::new(*name, attrs.clone());
+            let files = names.iter().map(entry).collect();
+            return Ok(Name { id, files });
+        }
         // The protocol expects READDIR to be called until it reports EOF.
         if *drained {
             return Err(StatusCode::Eof);

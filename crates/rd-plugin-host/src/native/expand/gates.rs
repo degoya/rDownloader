@@ -82,12 +82,16 @@ pub(in crate::native) fn cookie_scope(provider: Option<&str>, fallback: &Url) ->
 
 /// Hosters hand the file over to a CDN on another domain (ddownload: `*.zeuscdn.org`),
 /// so plain requests may leave the manifest domains via HTTPS redirect. Requests that
-/// carried a secret or username must stay on their manifest domain.
+/// carried a secret or username must stay on their manifest domain, and on `https` once they
+/// were sent over it, the same host included.
 pub(in crate::native) fn validate_redirect(
     source: &Url,
     target: &Url,
     carries_credential: bool,
 ) -> Result<(), Failure> {
+    if carries_credential && is_downgrade(source, target) {
+        return Err(downgrade_refused(target));
+    }
     if source.host_str() == target.host_str() {
         return Ok(());
     }
@@ -103,6 +107,28 @@ pub(in crate::native) fn validate_redirect(
         .with_param("target", target));
     }
     Ok(())
+}
+
+/// Whether a request sent to `source` over `https` would go on to `target` without it. A
+/// provider whose own address is `http` by its manifest has nothing to lose here.
+pub(in crate::native) fn is_downgrade(source: &Url, target: &Url) -> bool {
+    source.scheme() == "https" && target.scheme() != "https"
+}
+
+/// The refusal of such a hop. It names the scheme and the host alone: the rest of the address
+/// is the server's to write, and may repeat what the request carried.
+pub(in crate::native) fn downgrade_refused(target: &Url) -> Failure {
+    let target = format!(
+        "{}://{}",
+        target.scheme(),
+        target.host_str().unwrap_or_default()
+    );
+    Failure::coded(
+        FailureKind::Permanent,
+        "plugin.redirect_not_allowed",
+        format!("Resolver redirect to {target} is not allowed"),
+    )
+    .with_param("target", target)
 }
 
 /// Whether a plugin may send this method at all.

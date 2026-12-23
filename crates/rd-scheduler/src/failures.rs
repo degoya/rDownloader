@@ -17,6 +17,11 @@ pub(crate) async fn record_error(
     file: &DownloadFile,
     failure: Failure,
 ) -> Result<()> {
+    let failure = scheduler.or_missing_drive(file, failure).await?;
+    // The drive is this machine's: neither an attempt nor a mirror's or an account's turn.
+    if failure.code.as_deref() == Some(crate::drives::DRIVE_MISSING_CODE) {
+        return scheduler.wait_for_drive(file, failure).await;
+    }
     // An account's limit for this hoster moves the file to the next account that covers it,
     // without spending an attempt (RD-1540-01): `account_route.rs`.
     if scheduler.fail_over(file, &failure).await? {
@@ -321,8 +326,8 @@ pub(crate) async fn record_http_error_with_replay(
     is_post_replay: bool,
 ) -> Result<()> {
     let failure = from_http_error_with_replay(error, is_post_replay);
-    // A `503` while the account's other files hold its connections: the file waits for one
-    // without spending an attempt (RD-1600-09).
+    // A `503`, or a provider's `429` in JSON, while the account's other files hold its
+    // connections: the file waits for one without spending an attempt (RD-1600-09).
     if scheduler.waits_for_connection(file, &failure).await? {
         return Ok(());
     }
@@ -352,11 +357,15 @@ pub(crate) async fn record_http_error_with_replay(
 
 /// Turns "the server served a web page" into an actionable failure, quoting the page when
 /// it carries the hoster's explanation (a wait notice, a limit, an expired link).
+///
+/// Not with `quote` off: quoting takes another request, and an address that needs the account's
+/// credential would answer one without it with something else (RD-1630-08).
 pub(crate) async fn not_a_file(
     client: &reqwest::Client,
     source: &url::Url,
     headers: &[(String, String)],
     probe_result: &rd_http::ProbeResult,
+    quote: bool,
 ) -> Failure {
     let content_type = probe_result
         .content_type
@@ -364,12 +373,14 @@ pub(crate) async fn not_a_file(
         .unwrap_or_else(|| "unknown".to_owned());
     // A hoster's "link expired" page routinely echoes the signed URL back at us, so the
     // excerpt is redacted before it becomes part of a persisted, user-visible message.
-    let excerpt = rd_http::peek_body_text(client, source.clone(), headers, NOT_A_FILE_PEEK_BYTES)
-        .await
-        .map(|text| {
-            rd_core::text::truncate(&rd_core::redact_text(&text), NOT_A_FILE_MESSAGE_BYTES)
-                .to_owned()
-        });
+    let excerpt = if quote {
+        rd_http::peek_body_text(client, source.clone(), headers, NOT_A_FILE_PEEK_BYTES).await
+    } else {
+        None
+    };
+    let excerpt = excerpt.map(|text| {
+        rd_core::text::truncate(&rd_core::redact_text(&text), NOT_A_FILE_MESSAGE_BYTES).to_owned()
+    });
     let message = match &excerpt {
         Some(text) => format!("The server returned {content_type} instead of a file: {text}"),
         None => format!("The server returned {content_type} instead of a file"),

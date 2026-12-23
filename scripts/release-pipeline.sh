@@ -16,6 +16,11 @@
 #     ignores markers from any other run. A log left over from a previous attempt proves nothing.
 #   * A step that produced no output is treated as missing evidence, not as a quiet success.
 #
+# The release is committed and merged first; the local check and the candidate on GitHub then run
+# at the same time on that commit, and the tag needs both (RD-1620-21). Every commit of every
+# repository is made before anything is pushed; where a person pushes, the chain halts once, exit
+# 75, with all commands (scripts/lib/release-refs.sh).
+#
 # Usage:
 #   scripts/release-pipeline.sh 1.0.1                 # everything up to the tag and the public
 #                                                     # export; pushes nothing
@@ -25,7 +30,9 @@
 #                                                     # are built, checked and smoke-tested on
 #                                                     # GitHub (release-candidate.yml, RD-1520-07)
 #   scripts/release-pipeline.sh 1.0.1 --push --local  # ... with the packages and the smoke here
-#   scripts/release-pipeline.sh 1.0.1 --resume        # continue the run this log already started;
+#   scripts/release-pipeline.sh 1.0.1 --resume        # continue the run this log already started,
+#                                                     # with its --push and --local; after the halt
+#                                                     # for the pushes it reads every remote first;
 #                                                     # after a change of the tree a step runs
 #                                                     # again if it reads what changed (RD-1270-12)
 #   scripts/release-pipeline.sh 1.0.1 --plan          # print the steps and exit
@@ -34,7 +41,7 @@
 # A pre-release is `X.Y.Z-beta.N`, and nothing else (owner, 2026-09-30). It runs the same steps
 # with the same evidence, except three: merge-main is skipped and not required by the gate — the
 # tag goes on the release commit on the release branch, and main stays on the last stable
-# release; push publishes the release branch and the tag, not main; publish-public runs only the
+# release; push publishes the release branch and the tag, not main; prepare-public runs only the
 # public export, whose main and README then show the beta until the stable release, while the
 # public wiki and the website wait for it. The CHANGELOG gets a `## [X.Y.Z-beta.N]` section per
 # beta, and docs/roadmap.md names the beta, as docs-gate checks for any release.
@@ -81,7 +88,7 @@ while [[ $# -gt 0 ]]; do
         --resume) RESUME=1; shift ;;
         --plan) PLAN_ONLY=1; shift ;;
         --local) LOCAL=1; shift ;;
-        -h|--help) sed -n '2,44p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,51p' "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; exit 2 ;;
         *) VERSION="$1"; shift ;;
     esac
@@ -104,6 +111,14 @@ rd_is_prerelease "$VERSION" && PRERELEASE=1
 mkdir -p artifacts
 LOG="$ROOT/artifacts/release-evidence-$VERSION.log"
 
+# A --resume without --push goes on as the run was started: forgetting the flag after the halt for
+# the pushes would otherwise end the chain without having looked at one remote (RD-1620-21).
+if [[ "$RESUME" -eq 1 && "$DO_PUSH" -eq 0 && -f "$LOG" ]]; then
+    DO_PUSH="$(sed -nE 's/^##RD-(RELEASE|PUSH) .* push=([012])( .*)?$/\2/p' "$LOG" | tail -1)"
+    DO_PUSH="${DO_PUSH:-0}"
+    [[ "$DO_PUSH" -ne 2 || "$LOCAL" -eq 0 ]] || DO_PUSH=1
+fi
+
 # ---------------------------------------------------------------------------------------------
 # The steps, in the order they have to happen.
 #
@@ -112,6 +127,11 @@ LOG="$ROOT/artifacts/release-evidence-$VERSION.log"
 # refuse a package short of a plugin, so a signature produced afterwards would never reach the
 # artifact. Signing first and verifying the packaged result afterwards keeps both halves honest.
 #
+# The commit and the merge come before every check that takes long (RD-1620-21): the local check
+# (test, clippy, web, sign-plugins) and public-ci then run beside each other on the very commit
+# that is tagged (run_release_checks). Until 1.62 the --full ran before the chain and GitHub after
+# it, about 30 minutes one behind the other.
+#
 # archive-jobs sits between docs-gate and commit-guard: the job files the release finished move
 # into the jobs archive once their status is written, and are staged with the rest.
 #
@@ -119,8 +139,12 @@ LOG="$ROOT/artifacts/release-evidence-$VERSION.log"
 # that nobody acknowledged is a decision still to take, and it is cheaper to learn that before
 # the hours of test and packaging than after them.
 #
-# doc-facts sits after test on purpose (RD-140-24): it rewrites documentation lines, and test only
-# carries a pre-bump --full green over a bump that changed version lines alone.
+# doc-facts sits before the commit, whose content it writes; test still carries a --full green of
+# the tree before the bump, because documentation beside the version lines does not count
+# (rd_prebump_green).
+#
+# prepare-public commits the public export, the wiki and the website before push publishes
+# anything, so a site that does not build is found while nothing is out yet.
 #
 # build-linux and build-windows are independent — two targets, two output directories, both read
 # the web/dist the web step built and the dist/plugins sign-plugins signed — so with a second lane
@@ -132,9 +156,9 @@ LOG="$ROOT/artifacts/release-evidence-$VERSION.log"
 # scripts/web-dist-stale.sh calls stale (RD-1130-01).
 # ---------------------------------------------------------------------------------------------
 STEP_IDS=(
-    preflight compat version-bump test clippy web sign-plugins build-linux build-windows
-    verify-artifacts smoke doc-facts docs-gate archive-jobs commit-guard commit merge-main
-    evidence-gate public-ci tag push publish-public
+    preflight compat version-bump doc-facts docs-gate archive-jobs commit-guard commit merge-main
+    test clippy web sign-plugins public-ci build-linux build-windows verify-artifacts smoke
+    evidence-gate tag prepare-public push
 )
 
 step_command() {
@@ -160,20 +184,26 @@ step_command() {
         public-ci)        echo "step_public_ci" ;;
         tag)              echo "step_tag" ;;
         push)             echo "step_push" ;;
-        publish-public)   echo "step_publish_public" ;;
+        prepare-public)   echo "step_prepare_public" ;;
     esac
 }
 
 # The steps that run side by side when there is a second lane; each list is started at its first
 # step and the rest of it is skipped by the main loop.
 PARALLEL_STEPS=(build-linux build-windows)
+# The local check, one after the other in the lane beside public-ci (run_release_checks).
+LOCAL_CHECK_STEPS=(test clippy web sign-plugins)
+# The steps after the merge: their greens are about the commit that is tagged (step_on_tree).
+# shellcheck disable=SC2034  # read by lib/release-evidence.sh and lib/release-steps-publish.sh
+RD_TREE_STEPS=("${LOCAL_CHECK_STEPS[@]}" public-ci build-linux build-windows verify-artifacts smoke)
 
-# Everything the evidence gate demands a clean record for. The gate itself, the public CI run, the
-# tag, the push and the public export come after it, so they are not in the list.
+# Everything the evidence gate demands a clean record for: every step before it, the public CI
+# only where it runs.
 GATE_REQUIRES=(
-    preflight compat version-bump test clippy web sign-plugins build-linux build-windows
-    verify-artifacts smoke doc-facts docs-gate archive-jobs commit-guard commit merge-main
+    preflight compat version-bump doc-facts docs-gate archive-jobs commit-guard commit merge-main
+    test clippy web sign-plugins build-linux build-windows verify-artifacts smoke
 )
+[[ "$DO_PUSH" -eq 0 ]] || GATE_REQUIRES+=(public-ci)
 # A pre-release is never merged into main, so its gate cannot ask for that step's record.
 if [[ "$PRERELEASE" -eq 1 ]]; then
     mapfile -t GATE_REQUIRES < <(printf '%s\n' "${GATE_REQUIRES[@]}" | grep -vx merge-main)
@@ -202,7 +232,8 @@ if [[ "$PLAN_ONLY" -eq 1 ]]; then
         [[ "$id" == sign-plugins && "$DO_PUSH" -eq 2 ]] && { echo "  - $id (only --list-unbumped: release.yml signs)"; continue; }
         [[ "$id" == public-ci && "$DO_PUSH" -eq 2 ]] && { echo "  - $id (with release-candidate.yml, whose green the tag needs)"; continue; }
         [[ "$id" == merge-main && "$PRERELEASE" -eq 1 ]] && { echo "  - $id (skipped: a pre-release is not merged into $MAIN_BRANCH)"; continue; }
-        [[ "$id" == publish-public && "$PRERELEASE" -eq 1 ]] && { echo "  - $id (the public export only: no wiki, no website)"; continue; }
+        [[ "$id" == prepare-public && "$PRERELEASE" -eq 1 ]] && { echo "  - $id (the public export only: no wiki, no website)"; continue; }
+        [[ "$id" == test && "$DO_PUSH" -ne 0 ]] && { echo "  - $id (this and the local steps below run beside public-ci)"; continue; }
         if [[ "$lanes" -gt 1 && " ${PARALLEL_STEPS[*]} " == *" $id "* ]]; then
             echo "  - $id (in parallel with the other package, RD_LANES=$lanes)"
             continue
@@ -222,9 +253,15 @@ fi
 # Evidence
 # ---------------------------------------------------------------------------------------------
 
-# The markers, run_step and run_steps_parallel.
+# The refs the release publishes, step_push and RD_HALT.
+# shellcheck source=lib/release-refs.sh
+source "$ROOT/scripts/lib/release-refs.sh"
+# The markers and run_step.
 # shellcheck source=lib/release-evidence.sh
 source "$ROOT/scripts/lib/release-evidence.sh"
+# run_steps_parallel and run_release_checks.
+# shellcheck source=lib/release-lanes.sh
+source "$ROOT/scripts/lib/release-lanes.sh"
 
 # Decided once, after the lock: the Windows package gets a lane of its own when there is one.
 LANES="$(rd_lanes)" || exit 2
@@ -237,14 +274,19 @@ if [[ "$RESUME" -eq 1 ]]; then
     [[ -n "$NONCE" ]] || { echo "$LOG has no run header to resume" >&2; exit 1; }
     [[ "$logged_version" == "$VERSION" ]] || {
         echo "$LOG is evidence for $logged_version, not $VERSION" >&2; exit 1; }
-    echo "==> resuming run $NONCE from $LOG"
+    echo "==> resuming run $NONCE from $LOG$([[ "$DO_PUSH" -eq 0 ]] || echo " (--push$([[ "$DO_PUSH" -eq 2 ]] || echo " --local"))")"
+    printf '##RD-PUSH nonce=%s push=%s\n' "$NONCE" "$DO_PUSH" >> "$LOG"
 else
     NONCE="$(date +%s)-$$-$RANDOM"
     : > "$LOG"
-    printf '##RD-RELEASE version=%s nonce=%s head=%s branch=%s started=%s host=%s\n' \
+    printf '##RD-RELEASE version=%s nonce=%s head=%s branch=%s started=%s host=%s push=%s\n' \
         "$VERSION" "$NONCE" "$(git rev-parse HEAD)" "$(git rev-parse --abbrev-ref HEAD)" \
-        "$(date -Is)" "$(hostname)" >> "$LOG"
+        "$(date -Is)" "$(hostname)" "$DO_PUSH" >> "$LOG"
 fi
+# The state before the version bump, for the greens carried across it (rd_prebump_green); check.sh
+# reads it as well.
+RD_PREBUMP_BASE="$(sed -n 's/^##RD-RELEASE .* head=\([^ ]*\).*/\1/p' "$LOG" | tail -1)"
+export RD_PREBUMP_BASE
 
 # ---------------------------------------------------------------------------------------------
 # Steps
@@ -281,7 +323,13 @@ for id in "${STEP_IDS[@]}"; do
     if [[ "$id" == "push" && "$DO_PUSH" -eq 0 ]]; then
         echo
         echo "==> [push] not requested — nothing is pushed."
-        echo "    publish with: git push origin $([[ $PRERELEASE -eq 0 ]] && echo "$MAIN_BRANCH ")$RELEASE_BRANCH v$VERSION"
+        echo "    To publish, in this order:"
+        rd_refs_load && rd_refs_commands "${RD_REFS[@]}"
+        continue
+    fi
+    # The local check and the candidate on GitHub, both on the merged commit (RD-1620-21).
+    if [[ "$DO_PUSH" -ne 0 && " ${LOCAL_CHECK_STEPS[*]} public-ci " == *" $id "* ]]; then
+        [[ "$id" != "${LOCAL_CHECK_STEPS[0]}" ]] || run_release_checks
         continue
     fi
     if [[ "$id" == "merge-main" && "$PRERELEASE" -eq 1 ]]; then

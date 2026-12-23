@@ -15,6 +15,7 @@ mod peek;
 mod pinned_proxy;
 mod plan;
 mod probe;
+mod query_credential;
 mod range_source;
 mod redirect;
 mod sniff;
@@ -57,8 +58,9 @@ pub use plan::{ChunkSpec, chunks_aligned, plan_aligned_chunks, plan_chunks};
 pub use probe::{
     ConditionalBody, FetchedDocument, ProbeResult, UnfollowedRedirect, VerbatimBody,
     contradicts_announced_size, fetch_bytes, fetch_conditional, fetch_document,
-    fetch_text_verbatim, probe, probe_with_headers,
+    fetch_text_verbatim, probe, probe_with_credential, probe_with_headers,
 };
+pub use query_credential::{CODE_TOO_MANY_CONNECTIONS, QueryCredential};
 pub use range_source::{RangeReader, RangeSource, RangeTransport};
 pub use redirect::{RedirectGate, ReplayScope, is_approved, origin_of, with_redirect_gate};
 pub use sniff::{SniffedBody, WholeAnswer, fetch_sniffed, probe_keeping_answer};

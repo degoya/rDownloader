@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use rd_core::{Failure, FailureKind};
 use rd_db::HostKeyVerdict;
-use russh::keys::PublicKeyOrCertificate;
+use russh::keys::{Algorithm, PublicKeyOrCertificate};
 
 /// Connection refused because the server is not in the trust store yet.
 pub const HOST_KEY_UNKNOWN: &str = "sftp.host_key_unknown";
@@ -116,6 +116,33 @@ pub(crate) fn describe(offered: &PublicKeyOrCertificate) -> Result<OfferedKey, R
     }
 }
 
+/// The host key algorithms to offer: russh's own, those of the `confirmed` keys first.
+///
+/// The client's order decides which of its keys a server with several presents. Asked for the
+/// confirmed type first, an honest one answers with the confirmed key, and one that answers with
+/// another type no longer has it. The rest stay on offer, so that server is reported as changed
+/// rather than as a failed negotiation.
+pub(crate) fn offered_algorithms(confirmed: &[String]) -> Vec<Algorithm> {
+    let is_confirmed = |algorithm: &Algorithm| {
+        confirmed.iter().any(|name| {
+            name == algorithm.as_str()
+                // One RSA key signs under three names; the store holds the key's, `ssh-rsa`.
+                || (matches!(algorithm, Algorithm::Rsa { .. }) && is_rsa_name(name))
+        })
+    };
+    let (mut offered, rest): (Vec<Algorithm>, Vec<Algorithm>) = russh::Preferred::default()
+        .key
+        .iter()
+        .cloned()
+        .partition(is_confirmed);
+    offered.extend(rest);
+    offered
+}
+
+fn is_rsa_name(name: &str) -> bool {
+    matches!(name, "ssh-rsa" | "rsa-sha2-256" | "rsa-sha2-512")
+}
+
 /// Turns a trust-store verdict into the accept/reject decision.
 ///
 /// `auto_trust` is the escape hatch for unattended setups and is off by default; it only
@@ -141,13 +168,36 @@ pub(crate) fn decide(
 mod tests {
     use rd_db::HostKeyVerdict;
 
-    use super::{OfferedKey, Rejection, decide};
+    use super::{OfferedKey, Rejection, decide, offered_algorithms};
 
     fn key() -> OfferedKey {
         OfferedKey {
             algorithm: "ssh-ed25519".to_owned(),
             fingerprint: "SHA256:AAAABBBBCCCC".to_owned(),
         }
+    }
+
+    #[test]
+    fn confirmed_types_are_offered_first_and_none_is_left_out() {
+        let names = |confirmed: &[&str]| -> Vec<String> {
+            let confirmed: Vec<String> = confirmed.iter().map(|name| (*name).to_owned()).collect();
+            offered_algorithms(&confirmed)
+                .iter()
+                .map(|algorithm| algorithm.as_str().to_owned())
+                .collect()
+        };
+        let default = names(&[]);
+        assert_eq!(default.first().map(String::as_str), Some("ssh-ed25519"));
+
+        let mut rsa_first = names(&["ssh-rsa"]);
+        assert_eq!(rsa_first[..3], ["rsa-sha2-512", "rsa-sha2-256", "ssh-rsa"]);
+        // A type this client does not know changes nothing.
+        assert_eq!(names(&["ssh-unheard-of"]), default);
+
+        rsa_first.sort();
+        let mut sorted = default;
+        sorted.sort();
+        assert_eq!(rsa_first, sorted);
     }
 
     #[test]

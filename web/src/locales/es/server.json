@@ -1418,7 +1418,16 @@
     "postprocess.interrupted_repeatedly": "El posprocesado se inició {attempts} veces y terminó cada vez junto con el servicio. Ya no se inicia solo; puedes volver a iniciarlo a mano.",
     "postprocess.interrupted_not_run": "No ejecutado: el posprocesado se detuvo tras varias interrupciones",
     "mcp.code_mode_busy": "Todos los lugares para programas (MCP Code Mode) están ocupados; inténtalo más tarde",
-    "sftp.host_key_lookup_failed": "No se pudieron leer las claves de host guardadas; se volverá a intentar la conexión con {host}"
+    "sftp.host_key_lookup_failed": "No se pudieron leer las claves de host guardadas; se volverá a intentar la conexión con {host}",
+    "download.drive_missing": "La unidad en {path} no está montada. La descarga espera y no escribe nada hasta que vuelva.",
+    "download.credential_redirect": "La descarga se redirigió a una dirección que contiene las credenciales de la cuenta y no debe recibirlas. No se ha solicitado.",
+    "download.provider.credentials_refused": "El proveedor rechazó el usuario o la clave de la cuenta.",
+    "download.provider.host_unsupported": "El proveedor no admite este hoster.",
+    "download.provider.host_unavailable": "El proveedor no puede atender este hoster en este momento.",
+    "download.provider.traffic_exhausted": "El tráfico de la cuenta en el proveedor está agotado.",
+    "download.provider.file_offline": "El proveedor informa de que el archivo no está disponible.",
+    "download.provider.too_many_connections": "El proveedor informa de demasiadas conexiones abiertas en esta cuenta.",
+    "download.provider.refused": "El proveedor envió un mensaje de error en lugar del archivo (código {code})."
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

@@ -54,6 +54,8 @@ struct Fixture {
     ranges: Arc<Mutex<Vec<String>>>,
     /// Answers every request with this Azure error code and 403.
     refuse_with: Arc<Mutex<Option<&'static str>>>,
+    /// Throws the uncommitted blocks away before the next commit, as Azure does after a week.
+    expire_blocks: Arc<Mutex<bool>>,
 }
 
 impl Fixture {
@@ -132,6 +134,9 @@ async fn handle(
             respond(StatusCode::CREATED, &[], Body::empty())
         }
         (Method::PUT, Some("blocklist")) => {
+            if std::mem::take(&mut *lock(&fixture.expire_blocks)) {
+                lock(&fixture.blocks).clear();
+            }
             let listed = String::from_utf8_lossy(&body).into_owned();
             let mut content = Vec::new();
             for id in listed.split("<Uncommitted>").skip(1) {
@@ -369,6 +374,31 @@ async fn a_block_upload_reaches_the_endpoint_and_is_verified() {
     );
     assert_eq!(fixture.blob("release/big.bin"), Some(body));
     assert!(lock(&fixture.blocks).is_empty(), "every block committed");
+}
+
+/// Azure keeps uncommitted blocks for a week and has no upload it could call unknown: it
+/// refuses the list that names them (RD-1630-04). The file is sent anew in the same run.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_whose_blocks_expired_begins_again() {
+    let (_server, harness, fixture) = start(ObjectCredentialSource::Static, ACCOUNT_KEY).await;
+    *lock(&fixture.expire_blocks) = true;
+    let body = payload(20 * 1024 * 1024);
+    let report = harness.upload(&body).await;
+    assert_eq!(
+        report,
+        UploadReport::Verified {
+            files: vec!["big.bin".to_owned()]
+        }
+    );
+    assert!(fixture.blob("release/big.bin") == Some(body));
+    let count = |what: &str| {
+        lock(&fixture.queries)
+            .iter()
+            .filter(|query| query.split('&').any(|pair| pair == what))
+            .count()
+    };
+    assert_eq!(count("comp=blocklist"), 2);
+    assert_eq!(count("comp=block"), 4, "both blocks twice");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -172,27 +172,37 @@ async fn assemble_client(
         }
         _ => None,
     };
-    let client = scheduler
-        .clients
-        .get_or_create_transfer(ClientContext {
-            key: ClientKey {
-                proxy_profile_id,
-                account_id: config.account_id,
-                cookie_ref: config.cookie_ref,
-                auth_profile_id: client_wide.map(|(id, _)| id),
-                auth_revision: client_wide.map_or(0, |(_, revision)| revision),
-                replay_scope: replay_scope.as_ref().map(|scope| scope.key()),
-                tls_revision: defaults.tls_revision,
-                address_policy,
-            },
-            proxy: config.proxy,
-            proxy_credentials,
-            cookie_jar,
-            custom_ca_pem: defaults.custom_ca_pem,
-            auth: auth_material,
-            replay_scope,
-        })
-        .await?;
+    let context = ClientContext {
+        key: ClientKey {
+            proxy_profile_id,
+            account_id: config.account_id,
+            cookie_ref: config.cookie_ref,
+            auth_profile_id: client_wide.map(|(id, _)| id),
+            auth_revision: client_wide.map_or(0, |(_, revision)| revision),
+            replay_scope: replay_scope.as_ref().map(|scope| scope.key()),
+            tls_revision: defaults.tls_revision,
+            address_policy,
+        },
+        proxy: config.proxy,
+        proxy_credentials,
+        cookie_jar,
+        custom_ca_pem: defaults.custom_ca_pem,
+        auth: auth_material,
+        replay_scope,
+    };
+    // A credential in the address goes without cookies: a server could put it into one, and
+    // that is no longer bound to the host and to `https` (RD-1630-08).
+    let by_query = provider_credential
+        .as_ref()
+        .is_some_and(|held| rd_plugin_host::provider_transfers_by_query(&held.provider));
+    let client = if by_query {
+        scheduler
+            .clients
+            .get_or_create_transfer_without_cookies(context)
+            .await?
+    } else {
+        scheduler.clients.get_or_create_transfer(context).await?
+    };
     Ok(NetworkClient {
         client,
         headers,
@@ -283,6 +293,31 @@ pub(super) async fn provider_authorization(
         secret.expose_secret(),
     )
     .map(|value| value.map(|value| ("authorization".to_owned(), value))))
+}
+
+/// The account's credential when its provider takes it as parameters of the address
+/// (`transfer_auth = "query"`, RD-1630-08), whatever address the transfer starts from.
+///
+/// It is handed to the probe and the engine beside the address, never inside it: `rd_http` adds
+/// it to a request as it goes out and judges every address, each redirect included. After a
+/// probe it is [`rd_http::QueryCredential::after`] that goes on. The inner `Err` is an account
+/// without a user name, as in [`provider_authorization`].
+pub(super) async fn provider_query(
+    scheduler: &SchedulerHandle,
+    credential: Option<&ProviderCredential>,
+) -> Result<std::result::Result<Option<Arc<rd_http::QueryCredential>>, Failure>> {
+    let Some(credential) =
+        credential.filter(|held| rd_plugin_host::provider_transfers_by_query(&held.provider))
+    else {
+        return Ok(Ok(None));
+    };
+    let secret = scheduler.secrets.get(&credential.reference).await?;
+    Ok(rd_plugin_host::provider_download_query(
+        &credential.provider,
+        credential.username.as_deref(),
+        secret,
+    )
+    .map(|query| query.map(Arc::new)))
 }
 
 /// Renders the `Authorization` value for a profile.

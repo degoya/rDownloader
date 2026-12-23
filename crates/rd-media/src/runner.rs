@@ -1,6 +1,9 @@
 //! Queue runner: downloads one media file with `yt-dlp` into the package folder.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
@@ -9,7 +12,7 @@ use rd_core::{
     MediaKind, MediaSelection,
 };
 use rd_db::Database;
-use rd_scheduler::{ExternalRunner, RunOutcome, ToolNetwork, ToolNetworkSource};
+use rd_scheduler::{ExternalRunner, RunOutcome, SchedulerHandle, ToolNetwork, ToolNetworkSource};
 use rd_secrets::SecretStore;
 use rd_tools::{
     LiveSlots, ProgressThrottle, ToolLine, ToolProcess,
@@ -48,6 +51,8 @@ pub struct MediaRunner {
     slots: LiveSlots<rd_core::MediaSettings>,
     /// The proxy and CA yt-dlp is started with (RD-1240-08); none without it, as in tests.
     network: Option<ToolNetworkSource>,
+    /// The queue whose files go into the same folders; none in tests that run without one.
+    queue: OnceLock<SchedulerHandle>,
 }
 
 impl MediaRunner {
@@ -62,6 +67,7 @@ impl MediaRunner {
             settings,
             slots,
             network: None,
+            queue: OnceLock::new(),
         }
     }
 
@@ -89,6 +95,11 @@ impl ExternalRunner for MediaRunner {
             verify_completed: false,
             applies_collision_policy: false,
         }
+    }
+
+    fn attach(&self, scheduler: &SchedulerHandle) {
+        // Only the first queue counts; a runner serves one.
+        let _ = self.queue.set(scheduler.clone());
     }
 
     fn slot_capacity(&self) -> usize {
@@ -165,9 +176,17 @@ impl ExternalRunner for MediaRunner {
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
         // The last step before yt-dlp starts: from here on the name on disk is this download's.
-        let claimed =
+        // A file that finishes in the folder meanwhile either is there already or finds the name
+        // taken (RD-1630-04).
+        let claimed = {
+            let folder = wanted.parent().unwrap_or(&directory);
+            let _turn = match self.queue.get() {
+                Some(queue) => Some(queue.folder_turn(folder).await),
+                None => None,
+            };
             crate::output_claim::claim(&self.database, file, &directory, &wanted, &selection.ext)
-                .await?;
+                .await?
+        };
         let template = with_ext_placeholder(&claimed);
         // A borrow, not a clone: `EMPTY` is a `const`, so it needs a binding to live long
         // enough for the plan to hold a reference to it.

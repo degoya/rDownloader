@@ -1,0 +1,26 @@
+{
+  "name": "Premium.to",
+  "description": "Résout les liens d’autres hébergeurs via un compte Premium.to.",
+  "account": {
+    "secret_label": "Clé d’API",
+    "secret_hint": "Saisissez l’ID utilisateur comme nom d’utilisateur et la clé d’API comme secret. Les deux se trouvent sur premium.to, dans « Account ».",
+    "username_label": "ID utilisateur",
+    "username_hint": "L’ID utilisateur de la page « Account » de premium.to, et non votre identifiant de connexion."
+  },
+  "codes": {
+    "premiumto.account_missing": "Le compte Premium.to est absent",
+    "premiumto.api_error": "Erreur de l’API Premium.to {api_code}",
+    "premiumto.api_key_missing": "Ce compte Premium.to n’a pas encore de clé d’API",
+    "premiumto.bad_credentials": "L’ID utilisateur ou la clé d’API Premium.to est incorrect",
+    "premiumto.file_offline": "Premium.to indique que le fichier n’est pas disponible",
+    "premiumto.host_unavailable": "Premium.to n’a actuellement aucun compte premium disponible pour cet hébergeur",
+    "premiumto.host_unsupported": "Premium.to ne prend pas en charge cet hébergeur",
+    "premiumto.http_error": "Statut HTTP Premium.to {status}",
+    "premiumto.invalid_request": "Premium.to a refusé la requête comme non valide",
+    "premiumto.invalid_response": "Réponse Premium.to non valide",
+    "premiumto.rate_limited": "La limite de requêtes de Premium.to a été atteinte",
+    "premiumto.server_error": "Erreur du serveur Premium.to",
+    "premiumto.too_many_connections": "Premium.to signale trop de connexions ouvertes sur ce compte",
+    "premiumto.traffic_exhausted": "Le compte Premium.to n’a plus assez de trafic"
+  }
+}

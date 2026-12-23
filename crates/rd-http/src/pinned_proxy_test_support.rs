@@ -6,6 +6,7 @@
 //! it with the feature `test-support`; the service never does.
 
 use std::{
+    collections::BTreeSet,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{
         Arc, Mutex, PoisonError,
@@ -272,7 +273,24 @@ pub async fn listen() -> (TcpListener, u16) {
         .await
         .expect("bind");
     let port = listener.local_addr().expect("address").port();
+    fixture_ports().insert(port);
     (listener, port)
+}
+
+/// The ports of [`listen`], which stand for the port of `https` where a credential may go to no
+/// other ([`crate::QueryCredential::admits`]).
+fn fixture_ports() -> std::sync::MutexGuard<'static, BTreeSet<u16>> {
+    static PORTS: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());
+    PORTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn is_fixture_port(port: u16) -> bool {
+    fixture_ports().contains(&port)
+}
+
+/// Makes `port` one like any other: a service beside the provider's own.
+pub fn forget_fixture_port(port: u16) {
+    fixture_ports().remove(&port);
 }
 
 /// Reads a request head byte by byte, so nothing after it is taken from the stream.
@@ -286,4 +304,105 @@ pub async fn read_head<S: AsyncRead + Unpin>(stream: &mut S) -> String {
         }
     }
     String::from_utf8_lossy(&head).into_owned()
+}
+
+/// What [`tls_service`] does with one request.
+pub enum Reply {
+    /// These bytes, and the connection ends. A `HEAD` gets them without the body.
+    Send(Vec<u8>),
+    /// These bytes, over a connection that stays open: a server that stops halfway, or with
+    /// none at all one that never answers.
+    Stall(Vec<u8>),
+}
+
+impl Reply {
+    /// An HTTP/1.1 answer of `status` (`200 OK`) with `headers`, its length and `body`.
+    #[must_use]
+    pub fn http(status: &str, headers: &[(&str, &str)], body: &[u8]) -> Self {
+        let mut answer = format!("HTTP/1.1 {status}\r\n");
+        for (name, value) in headers {
+            answer.push_str(&format!("{name}: {value}\r\n"));
+        }
+        answer.push_str(&format!(
+            "content-length: {}\r\nconnection: close\r\n\r\n",
+            body.len()
+        ));
+        let mut bytes = answer.into_bytes();
+        bytes.extend_from_slice(body);
+        Self::Send(bytes)
+    }
+
+    /// `body` as a file server gives it to the request `head`: whole, or the `Range` it asks
+    /// for, under a validator that lets a transfer be resumed.
+    #[must_use]
+    pub fn file(head: &str, body: &[u8]) -> Self {
+        let total = body.len();
+        let asked = head
+            .lines()
+            .find_map(|line| line.strip_prefix("range: bytes="))
+            .and_then(|range| range.split_once('-'))
+            .and_then(|(from, to)| {
+                let to = to.parse().map_or(total, |last: usize| last + 1);
+                Some((from.parse::<usize>().ok()?, to.min(total)))
+            });
+        let common = [
+            ("content-type", "application/octet-stream"),
+            ("accept-ranges", "bytes"),
+            ("etag", "\"v1\""),
+        ];
+        match asked.filter(|(from, to)| from < to) {
+            Some((from, to)) => {
+                let range = format!("bytes {from}-{}/{total}", to - 1);
+                let mut headers = common.to_vec();
+                headers.push(("content-range", &range));
+                Self::http("206 Partial Content", &headers, &body[from..to])
+            }
+            None => Self::http("200 OK", &common, body),
+        }
+    }
+}
+
+/// A TLS origin that answers each request as `answer` decides from its head, and records every
+/// head it got (RD-1630-08).
+pub async fn tls_service(
+    config: Arc<ServerConfig>,
+    answer: impl Fn(&str) -> Reply + Send + Sync + 'static,
+) -> (u16, Log) {
+    let (listener, port) = listen().await;
+    let log = Log::default();
+    let seen = Arc::clone(&log);
+    let acceptor = TlsAcceptor::from(config);
+    let answer = Arc::new(answer);
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let (acceptor, seen, answer) =
+                (acceptor.clone(), Arc::clone(&seen), Arc::clone(&answer));
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(stream).await else {
+                    return;
+                };
+                let head = read_head(&mut tls).await;
+                if head.is_empty() {
+                    return;
+                }
+                record(&seen, head.clone());
+                let (mut bytes, stays) = match answer(&head) {
+                    Reply::Send(bytes) => (bytes, false),
+                    Reply::Stall(bytes) => (bytes, true),
+                };
+                if head.starts_with("HEAD ")
+                    && let Some(end) = bytes.windows(4).position(|window| window == b"\r\n\r\n")
+                {
+                    bytes.truncate(end + 4);
+                }
+                let _ = tls.write_all(&bytes).await;
+                if stays {
+                    let _ = tls.flush().await;
+                    std::future::pending::<()>().await;
+                }
+                let _ = tls.shutdown().await;
+            });
+        }
+    });
+    (port, log)
 }

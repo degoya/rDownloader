@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use rd_core::{DownloadFile, DownloadId, NzbImportId, PackageId};
-use rd_files::{
-    VerifiedMoveError, collision_free_path, place_verified, release_source, verified_move_file,
-};
+use rd_files::{VerifiedMoveError, place_verified, release_source, verified_move_file};
 
-use crate::SchedulerHandle;
+use crate::{
+    SchedulerHandle,
+    part_progress::{discard_note, note_of},
+    promised::Own,
+};
 
 impl SchedulerHandle {
     /// The folders the package's data may be in besides `to`: the recorded former one first, then
@@ -109,7 +111,7 @@ impl SchedulerHandle {
         let origins = self
             .move_origins(file.package_id, PathBuf::from(former), &to)
             .await?;
-        if origins.is_empty() {
+        if origins.is_empty() || self.waits_for_drive_of(&origins, &to).await {
             return Ok(());
         }
         // On record as for a move: the attempt writes there from here on.
@@ -169,12 +171,15 @@ impl SchedulerHandle {
         payload: &Path,
         to: &Path,
     ) -> Result<PathBuf> {
+        // Like a file that finishes: from asking whether the name is free to taking it.
+        let _turn = self.folder_turn(to).await;
+        let promised = self.promised_names(to, Own::File(file.id)).await?;
         let mut target = to.join(&file.file_name);
         // A file there that another download owns is that download's, however identical its
         // bytes: taking it for this move's own copy would leave two rows naming one file and
         // remove this payload. It is filed beside it instead, as before.
-        if self.owned_by_another(&target, file.id).await? {
-            target = collision_free_path(to, &file.file_name);
+        if promised.holds(&file.file_name) || self.owned_by_another(&target, file.id).await? {
+            target = promised.free_path(to, &file.file_name);
         }
         let operation = self
             .database
@@ -189,7 +194,7 @@ impl SchedulerHandle {
             .await?;
         let placed = match place_verified(payload, &target).await {
             Err(VerifiedMoveError::TargetTaken(_)) => {
-                target = collision_free_path(to, &file.file_name);
+                target = promised.free_path(to, &file.file_name);
                 place_verified(payload, &target).await
             }
             other => other,
@@ -263,9 +268,16 @@ async fn carry_checkpoint(
         }
         if tokio::fs::try_exists(&target).await? {
             tokio::fs::remove_file(&source).await?;
+            discard_note(&source).await;
             continue;
         }
         tokio::fs::create_dir_all(&target_staging).await?;
+        // The note first: a `.part` whose note stayed behind would count without it.
+        discard_note(&target).await;
+        let note = note_of(&source);
+        if tokio::fs::try_exists(&note).await? {
+            verified_move_file(&note, &note_of(&target)).await?;
+        }
         verified_move_file(&source, &target).await?;
     }
     Ok(())
@@ -282,7 +294,7 @@ async fn release_copy(copy: &Path, arrived: &Path) -> Result<()> {
 }
 
 /// The staging directory a file of this kind writes its `.part` into, below `base`.
-pub(super) fn staging_directory(base: &Path, import_id: Option<NzbImportId>) -> PathBuf {
+pub(crate) fn staging_directory(base: &Path, import_id: Option<NzbImportId>) -> PathBuf {
     match import_id {
         Some(import_id) => base.join(format!(".rdownloader-{import_id}")),
         None => base.join(".rdownloader"),

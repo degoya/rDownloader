@@ -36,6 +36,24 @@ pub enum DownloadState {
 }
 
 impl DownloadState {
+    /// Every state, in the order of the declaration; a test holds it to the enum.
+    pub const ALL: [Self; 14] = [
+        Self::Queued,
+        Self::Resolving,
+        Self::Downloading,
+        Self::Paused,
+        Self::RetryWait,
+        Self::Verifying,
+        Self::Repairing,
+        Self::Extracting,
+        Self::Seeding,
+        Self::Skipped,
+        Self::Blocked,
+        Self::Failed,
+        Self::Cancelled,
+        Self::Completed,
+    ];
+
     /// Returns whether this state can move to `next` without repairing history.
     #[must_use]
     pub fn can_transition_to(self, next: Self) -> bool {
@@ -389,6 +407,17 @@ mod tests {
         assert!(super::is_recovery_volume("Release.vol012+10.PAR2"));
         assert!(!super::is_recovery_volume("Release.part01.rar"));
         assert!(!super::is_recovery_volume("par2"));
+    }
+
+    /// A state left out would be missing from every query that names the states it wants
+    /// (RD-1630-01); serde names the ones there are in its refusal of another word.
+    #[test]
+    fn the_list_of_all_states_is_complete() {
+        let refused = "nowhere".parse::<DownloadState>().expect_err("no state");
+        let refused = refused.to_string();
+        let (_, known) = refused.split_once("expected one of ").expect("its states");
+        let known: Vec<&str> = known.split('`').skip(1).step_by(2).collect();
+        assert_eq!(DownloadState::ALL.map(|state| state.to_string()), *known);
     }
 
     #[test]

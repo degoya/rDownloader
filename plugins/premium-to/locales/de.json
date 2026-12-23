@@ -1,0 +1,26 @@
+{
+  "name": "Premium.to",
+  "description": "Löst Links anderer Hoster über ein Premium.to-Konto auf.",
+  "account": {
+    "secret_label": "API-Schlüssel",
+    "secret_hint": "Gib die User-ID als Benutzernamen und den API-Schlüssel als Secret ein. Beides steht auf premium.to unter „Account“.",
+    "username_label": "User-ID",
+    "username_hint": "Die User-ID von der Seite „Account“ auf premium.to, nicht dein Anmeldename."
+  },
+  "codes": {
+    "premiumto.account_missing": "Das Premium.to-Konto fehlt",
+    "premiumto.api_error": "Premium.to-API-Fehler {api_code}",
+    "premiumto.api_key_missing": "Dieses Premium.to-Konto hat noch keinen API-Schlüssel",
+    "premiumto.bad_credentials": "Die User-ID oder der API-Schlüssel von Premium.to ist falsch",
+    "premiumto.file_offline": "Premium.to meldet, dass die Datei nicht verfügbar ist",
+    "premiumto.host_unavailable": "Premium.to hat für diesen Hoster gerade kein Premium-Konto frei",
+    "premiumto.host_unsupported": "Premium.to unterstützt diesen Hoster nicht",
+    "premiumto.http_error": "Premium.to-HTTP-Status {status}",
+    "premiumto.invalid_request": "Premium.to hat die Anfrage als ungültig abgelehnt",
+    "premiumto.invalid_response": "Ungültige Premium.to-Antwort",
+    "premiumto.rate_limited": "Das Anfragelimit von Premium.to wurde erreicht",
+    "premiumto.server_error": "Premium.to-Serverfehler",
+    "premiumto.too_many_connections": "Premium.to meldet zu viele offene Verbindungen für dieses Konto",
+    "premiumto.traffic_exhausted": "Das Premium.to-Konto hat nicht mehr genug Traffic"
+  }
+}

@@ -74,17 +74,43 @@ async fn wait_until(what: &str, mut reached: impl AsyncFnMut() -> bool) {
     }
 }
 
+/// A reconnect that was asked for, and what it met.
+struct Attempt {
+    harness: common::Harness,
+    runner: Arc<RunsUntilStopped>,
+    /// The file that ran when the attempt began.
+    running: rd_core::DownloadId,
+    /// The file somebody had paused before.
+    paused: rd_core::DownloadId,
+    /// The service the attempt asks for its public address.
+    _address: rd_testkit::TestServer,
+}
+
+impl Attempt {
+    async fn ended(&self) {
+        wait_until("the attempt ends", async || {
+            let (_, body) = get_json(&self.harness.router, "/api/v1/reconnect").await;
+            body["phase"] == "idle" && !body["last"].is_null()
+        })
+        .await;
+    }
+}
+
 /// One file runs and one was paused by hand; then a reconnect is attempted, with
-/// `reconnect_abort_active` as given. Answers the harness, the runner and the two files.
-async fn after_an_attempt(
+/// `reconnect_abort_active` as given, and is over.
+async fn after_an_attempt(directory: &std::path::Path, abort_active: bool) -> Attempt {
+    let address = axum::Router::new().fallback(|| async { "203.0.113.7" });
+    let attempt = begin_attempt(directory, abort_active, address).await;
+    attempt.ended().await;
+    attempt
+}
+
+/// [`after_an_attempt`] without the wait for its end; `address` tells the public address.
+async fn begin_attempt(
     directory: &std::path::Path,
     abort_active: bool,
-) -> (
-    common::Harness,
-    Arc<RunsUntilStopped>,
-    rd_core::DownloadId,
-    rd_core::DownloadId,
-) {
+    address: axum::Router,
+) -> Attempt {
     let runner = Arc::new(RunsUntilStopped::default());
     let harness = common::harness(
         directory,
@@ -142,7 +168,7 @@ async fn after_an_attempt(
     })
     .await;
 
-    let address = rd_testkit::serve(axum::Router::new().fallback(|| async { "203.0.113.7" })).await;
+    let address = rd_testkit::serve(address).await;
     let (_, mut settings) = get_json(&harness.router, "/api/v1/settings").await;
     settings["admin_login_disabled"] = json!(true);
     settings["reconnect_enabled"] = json!(true);
@@ -153,12 +179,13 @@ async fn after_an_attempt(
     assert_eq!(status, StatusCode::OK, "{saved}");
     let (status, body) = post_json(&harness.router, "/api/v1/reconnect", json!({})).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{body}");
-    wait_until("the attempt ends", async || {
-        let (_, body) = get_json(&harness.router, "/api/v1/reconnect").await;
-        body["phase"] == "idle" && !body["last"].is_null()
-    })
-    .await;
-    (harness, runner, running, paused)
+    Attempt {
+        harness,
+        runner,
+        running,
+        paused,
+        _address: address,
+    }
 }
 
 async fn state_of(harness: &common::Harness, id: rd_core::DownloadId) -> rd_core::DownloadState {
@@ -175,10 +202,12 @@ async fn state_of(harness: &common::Harness, id: rd_core::DownloadId) -> rd_core
 #[tokio::test]
 async fn an_attempt_resumes_what_it_paused_and_leaves_the_rest_paused() {
     let directory = tempfile::tempdir().expect("tempdir");
-    let (harness, runner, running, paused) = after_an_attempt(directory.path(), true).await;
+    let attempt = after_an_attempt(directory.path(), true).await;
+    let (harness, runner) = (&attempt.harness, &attempt.runner);
+    let (running, paused) = (attempt.running, attempt.paused);
 
     assert_eq!(
-        state_of(&harness, paused).await,
+        state_of(harness, paused).await,
         rd_core::DownloadState::Paused
     );
     wait_until(
@@ -189,13 +218,63 @@ async fn an_attempt_resumes_what_it_paused_and_leaves_the_rest_paused() {
     assert_eq!(runner.starts_of(paused), 0);
 }
 
+/// RD-1630-06: nor what a person pauses, by whichever route, while the attempt has it paused.
+#[tokio::test]
+async fn a_file_paused_during_the_attempt_stays_paused() {
+    for route in ["single", "bulk", "all"] {
+        let directory = tempfile::tempdir().expect("tempdir");
+        // The attempt stands still at its first question until the test lets it go on.
+        let answers = Arc::new(tokio::sync::Semaphore::new(0));
+        let gate = Arc::clone(&answers);
+        let address = axum::Router::new().fallback(move || {
+            let gate = Arc::clone(&gate);
+            async move {
+                let _answer = gate.acquire().await;
+                "203.0.113.7"
+            }
+        });
+        let attempt = begin_attempt(directory.path(), true, address).await;
+        let (harness, running) = (&attempt.harness, attempt.running);
+        wait_until("the attempt pauses the running file", async || {
+            state_of(harness, running).await == rd_core::DownloadState::Paused
+        })
+        .await;
+
+        let (uri, body) = match route {
+            "single" => (format!("/api/v1/downloads/{running}/pause"), json!({})),
+            "bulk" => (
+                "/api/v1/downloads/bulk".to_owned(),
+                json!({ "action": "pause", "ids": [running] }),
+            ),
+            // "Pause all" names the states it means, and this file is paused for the moment.
+            _ => (
+                "/api/v1/downloads/bulk".to_owned(),
+                json!({ "action": "pause", "filter": { "states": ["queued", "downloading"] } }),
+            ),
+        };
+        let (status, body) = post_json(&harness.router, &uri, body).await;
+        assert_eq!(status, StatusCode::OK, "{route}: {body}");
+        answers.add_permits(1);
+        attempt.ended().await;
+
+        assert_eq!(
+            state_of(harness, running).await,
+            rd_core::DownloadState::Paused,
+            "{route}: the reconnect resumed a file that was paused meanwhile"
+        );
+        assert_eq!(attempt.runner.starts_of(running), 1, "{route}");
+    }
+}
+
 #[tokio::test]
 async fn an_attempt_that_pauses_nothing_resumes_nothing() {
     let directory = tempfile::tempdir().expect("tempdir");
-    let (harness, runner, running, paused) = after_an_attempt(directory.path(), false).await;
+    let attempt = after_an_attempt(directory.path(), false).await;
+    let (harness, runner) = (&attempt.harness, &attempt.runner);
+    let (running, paused) = (attempt.running, attempt.paused);
 
     assert_eq!(
-        state_of(&harness, paused).await,
+        state_of(harness, paused).await,
         rd_core::DownloadState::Paused
     );
     assert_eq!(

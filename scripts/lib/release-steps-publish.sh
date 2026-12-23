@@ -1,10 +1,10 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # the globals are release-pipeline.sh's, which sources this file
 #
-# The release chain's steps from doc-facts to publish-public: the documentation gate, the
-# release commit, the merge into main, the evidence gate, the tag, the push and the public
-# export, and the trap that leaves the checkout on the release branch
-# (scripts/release-pipeline.sh).
+# The release chain's steps around the commit and the tag: the documentation gate, the release
+# commit, the merge into main, the public CI, the evidence gate, the tag and the preparation of the
+# public side, and the trap that leaves the checkout on the release branch
+# (scripts/release-pipeline.sh). `push` is lib/release-refs.sh's.
 #
 # Expects from scripts/release-pipeline.sh, which sources it: VERSION, LOG, NONCE, RESUME,
 # PRERELEASE, RELEASE_BRANCH, MAIN_BRANCH, JOBS, LANES, WINDOWS_LANE, GATE_REQUIRES and
@@ -74,7 +74,7 @@ step_docs_gate() {
 
     # doc-facts wrote them; this proves nothing edited them back, and holds the user wiki to the
     # same facts. The wiki is updated at the tag from this release's section, before the chain
-    # publishes it (publish-public), so a stale contract or count there stops the release here.
+    # exports it (prepare-public), so a stale contract or count there stops the release here.
     # The same holds for the contract reference the plugin reference carries (RD-160-04): a WIT
     # change without `scripts/wit-reference.sh --wiki` in the wiki pass stops here too.
     local wiki="${RD_WIKI_SRC:-$HOME/projects/rdownloader.wiki}"
@@ -179,9 +179,13 @@ step_merge_main() {
     echo "merged tree: no symlinks"
 }
 
+# Every required step green with output, in this run, and each step of RD_TREE_STEPS — the local
+# check, the public CI, the packages — for exactly the tree that is tagged next, or one it differs
+# from only in what the step does not read (step_on_tree, RD-1620-21).
 step_evidence_gate() {
-    local id marker exit_code bytes failed=0
-    echo "verifying evidence for run $NONCE in $LOG"
+    local id marker exit_code bytes failed=0 tree
+    tree="$(step_tree)"
+    echo "verifying evidence for run $NONCE and tree ${tree:0:12} in $LOG"
     if ! grep -q "^##RD-RELEASE version=$VERSION nonce=$NONCE " "$LOG"; then
         echo "the log has no header for this run" >&2; return 1
     fi
@@ -196,6 +200,8 @@ step_evidence_gate() {
             printf '  %-18s exit=%s\n' "$id" "$exit_code" >&2; failed=1
         elif [[ "${bytes:-0}" -le 0 ]]; then
             printf '  %-18s exit=0 but 0 bytes of output\n' "$id" >&2; failed=1
+        elif [[ " ${RD_TREE_STEPS[*]} " == *" $id "* ]] && ! step_on_tree "$id" "$marker" "$tree"; then
+            printf '  %-18s green for another tree (%s)\n' "$id" "$(marker_field "$marker" tree)" >&2; failed=1
         else
             printf '  %-18s exit=0, %s bytes\n' "$id" "$bytes"
         fi
@@ -224,16 +230,6 @@ step_tag() {
     # reports 141 — so the step failed on its own summary while the tag it exists to create was
     # already made by the line above. `sed` reads the whole stream instead of walking away.
     git --no-pager show --stat --oneline "v$VERSION" | sed -n '1,20p'
-}
-
-# A pre-release pushes no main: merge-main did not run, and main keeps the last stable release.
-step_push() {
-    if [[ "$PRERELEASE" -eq 0 ]]; then
-        git push origin "$MAIN_BRANCH" || return 1
-    fi
-    git push origin "$RELEASE_BRANCH" || return 1
-    git push origin "v$VERSION" || return 1
-    echo "pushed $([[ $PRERELEASE -eq 0 ]] && echo "$MAIN_BRANCH, ")$RELEASE_BRANCH and v$VERSION to origin"
 }
 
 # The public CI on the candidate, before the tag (RD-130-23). GitHub's free runners check Linux,
@@ -265,7 +261,7 @@ step_push() {
 step_public_ci() {
     local branch="ci/$VERSION" sha tree public_tree platforms="" workflow
     local -a images workflows
-    # run_step calls a step without errexit, so every command that matters is checked here.
+    # A step runs without errexit, so every command that matters is checked here.
     tree="$(git rev-parse 'HEAD^{tree}')" || return 1
     workflows=("${RD_PUBLIC_CI_RELEASE_WORKFLOWS[@]}")
     [[ "$DO_PUSH" -ne 2 ]] || workflows+=("$RD_PUBLIC_CI_CANDIDATE_WORKFLOW")
@@ -280,6 +276,8 @@ step_public_ci() {
         return 0
     fi
     rd_public_ci_gh_ready || return 1
+    # Beside the local check (RD-1620-21): red already, and nothing reaches GitHub at all.
+    ! rd_public_ci_stopped || return 1
     scripts/export-public.sh "$VERSION" --ref HEAD --branch "$branch" --candidate || return 1
     sha="$(git -C "$PUBLIC_DIR" rev-parse "refs/heads/$branch")" || return 1
     public_tree="$(git -C "$PUBLIC_DIR" rev-parse "$sha^{tree}")" || return 1
@@ -306,6 +304,10 @@ step_public_ci() {
         # ci.yml first, its platform jobs on their runners, then the workflows (RD-1560-30).
         [[ ${#workflows[@]} -eq 0 ]] || rd_public_ci_head_start "$branch" "$sha" "$RD_PUBLIC_CI_AFTER"
     fi
+    if rd_public_ci_stopped; then
+        rd_public_ci_delete "$branch" || true
+        return 1
+    fi
     for workflow in ${workflows[@]+"${workflows[@]}"}; do
         rd_public_ci_dispatch_workflow "$branch" "$workflow" || return 1
     done
@@ -317,25 +319,25 @@ step_public_ci() {
     rd_public_ci_delete "$branch"
 }
 
-# The public repository gets the tag as one fresh commit (RD-130-23). It runs after `push` so
-# that nothing reaches the public side before the private one has it, and it publishes only
-# when this run was asked to push; otherwise the export waits committed in the local clone.
-# The user handbook follows into the repository's GitHub wiki, and the website's release facts
-# follow both, all under the same --push rule. The website is never deployed here: the owner
-# uploads the directory update-website.sh names by hand.
+# The public repository gets the tag as one fresh commit (RD-130-23), the user handbook goes into
+# the repository's GitHub wiki, and the website's release facts follow both. All of it is committed
+# in the local clones only, before anything is pushed, and the refs of every repository are written
+# down with their ids (RD-1620-21): `push` publishes them, or halts once with the whole list.
+# Until 1.62 this ran after `push` and pushed by itself, which was the chain's second halt. The
+# website is never deployed here: the owner uploads the directory update-website.sh names by hand.
 #
 # A pre-release is exported alone: the handbook and the website describe the stable release, and
 # both scripts refuse a beta, so they wait for it.
-step_publish_public() {
-    local push=()
-    [[ "$DO_PUSH" -eq 0 ]] || push=(--push)
-    scripts/export-public.sh "$VERSION" "${push[@]}" || return 1
+step_prepare_public() {
+    scripts/export-public.sh "$VERSION" || return 1
     if [[ "$PRERELEASE" -eq 1 ]]; then
         echo "pre-release: the public wiki and the website stay on the last stable release"
-        return 0
+    else
+        scripts/export-wiki.sh "$VERSION" || return 1
+        scripts/update-website.sh "$VERSION" || return 1
     fi
-    scripts/export-wiki.sh "$VERSION" "${push[@]}" || return 1
-    scripts/update-website.sh "$VERSION" "${push[@]}"
+    rd_refs_prepare || return 1
+    echo "prepared, nothing pushed: $(($(wc -l < "$(rd_refs_file)") - 1)) refs in $(rd_refs_file)"
 }
 
 # The checkout ends on the release branch (RD-160-06). merge-main checks out main, and

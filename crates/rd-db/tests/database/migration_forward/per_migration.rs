@@ -6,7 +6,7 @@
 //! each test here starts from and holds it at or above the older baseline's number, so a test
 //! left behind fails there with its number. The tests of `0090` to `0134` (RD-120-37 to
 //! RD-1230-03) went with the baselines of 0.6.0 to 1.5.0, that of `0156` (RD-1600-08) with the
-//! baseline of 1.59.1.
+//! baseline of 1.59.1, that of `0159` (RD-1620-16) with that of 1.61.0.
 //!
 //! A test here starts from an empty database at the schema right before its migration
 //! (`super::schema_at`) rather than from the release fixture: each asserts one table, and the
@@ -16,52 +16,32 @@ use sqlx::Connection;
 
 use super::{connect, schema_at};
 
-/// The odometer after `0159` on a database whose downloads committed 300 bytes and whose last
-/// budget sample is `sampled`.
-async fn odometer_after_the_upgrade(sampled: Option<&str>) -> u64 {
+/// `0160` (RD-1630-07): a link listed before the column counts as grouped, so a regroup may still
+/// move it.
+#[tokio::test]
+async fn a_link_listed_before_counts_as_grouped() {
     let directory = tempfile::tempdir().expect("tempdir");
-    let path = schema_at(directory.path(), 158).await.expect("schema");
+    let path = schema_at(directory.path(), 159).await.expect("schema");
     let mut connection = connect(&path).await.expect("connect");
-    if let Some(sampled) = sampled {
-        sqlx::query(
-            "INSERT INTO settings (key, value_json, updated_at) \
-             VALUES ('bandwidth.total_baseline', ?, '2026-12-01T00:00:00Z')",
-        )
-        .bind(sampled)
-        .execute(&mut connection)
-        .await
-        .expect("sample");
-    }
-    let package = rd_core::PackageId::new().to_string();
     for statement in [
-        format!(
-            "INSERT INTO packages (id, name, destination, state, created_at, updated_at) VALUES \
-             ('{package}', 'p', 'd', 'queued', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')"
-        ),
-        format!(
-            "INSERT INTO downloads (id, package_id, source_url, file_name, committed_bytes, state, \
-             created_at, updated_at) VALUES ('{}', '{package}', 'https://files.example/a', 'a', \
-             300, 'paused', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
-            rd_core::DownloadId::new()
-        ),
+        "INSERT INTO collector_batches (id, source, created_at) \
+         VALUES ('batch', 'manual', '2026-12-01T00:00:00Z')",
+        "INSERT INTO link_candidates (id, batch_id, url, state, created_at) VALUES \
+         ('link', 'batch', 'https://files.example/a', 'online', '2026-12-01T00:00:00Z')",
     ] {
-        sqlx::query(sqlx::AssertSqlSafe(statement))
+        sqlx::query(statement)
             .execute(&mut connection)
             .await
             .expect("row");
     }
     connection.close().await.expect("close");
     let database = rd_db::Database::open(&path).await.expect("upgrade");
-    database.committed_bytes_total().await.expect("odometer")
-}
-
-/// `0159` (RD-1620-16): downloads removed since the last sample leave it above the sum of the rows.
-/// The odometer goes on from the sample, so the running period neither loses the next bytes nor
-/// is charged twice; in every other case it is the sum it always was.
-#[tokio::test]
-async fn the_odometer_goes_on_from_the_last_sample() {
-    assert_eq!(odometer_after_the_upgrade(Some("1000")).await, 1000);
-    assert_eq!(odometer_after_the_upgrade(Some("120")).await, 300);
-    assert_eq!(odometer_after_the_upgrade(None).await, 300);
-    assert_eq!(odometer_after_the_upgrade(Some("\"broken\"")).await, 300);
+    drop(database);
+    let mut connection = connect(&path).await.expect("connect");
+    let set_by: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT package_set_by FROM link_candidates")
+            .fetch_all(&mut connection)
+            .await
+            .expect("links");
+    assert_eq!(set_by, [None]);
 }

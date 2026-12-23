@@ -1418,7 +1418,16 @@
     "postprocess.interrupted_repeatedly": "Post-processing was started {attempts} times and ended with the service each time. It no longer starts by itself; you can start it again by hand.",
     "postprocess.interrupted_not_run": "Not run: post-processing was halted after several interruptions",
     "mcp.code_mode_busy": "Every place for a program (MCP Code Mode) is taken; try again later",
-    "sftp.host_key_lookup_failed": "The stored host keys could not be read; the connection to {host} is tried again"
+    "sftp.host_key_lookup_failed": "The stored host keys could not be read; the connection to {host} is tried again",
+    "download.drive_missing": "The drive at {path} is not mounted. The download waits and writes nothing until it is back.",
+    "download.credential_redirect": "The download was redirected to an address that contains the account's credentials and may not receive them. It was not requested.",
+    "download.provider.credentials_refused": "The provider refused the account's user name or key.",
+    "download.provider.host_unsupported": "The provider does not support this file host.",
+    "download.provider.host_unavailable": "The provider cannot serve this file host right now.",
+    "download.provider.traffic_exhausted": "The account's traffic at the provider is used up.",
+    "download.provider.file_offline": "The provider reports that the file is not available.",
+    "download.provider.too_many_connections": "The provider reports too many open connections on this account.",
+    "download.provider.refused": "The provider sent an error message instead of the file (code {code})."
   },
   "capabilities": {
     "media_download": "media downloads",

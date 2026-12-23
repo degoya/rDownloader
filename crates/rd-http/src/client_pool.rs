@@ -114,6 +114,10 @@ enum BodyEncoding {
     /// the file as stored; a server that labels a `.tar.gz` `Content-Encoding: gzip` would
     /// otherwise have its decoded bytes written at the encoded offsets.
     AsSent,
+    /// The same for a transfer whose account goes into the address (RD-1630-08): no cookie is
+    /// kept or sent. A server could otherwise put what it was sent into a cookie, which goes
+    /// along to a sibling host and over `http`.
+    AsSentWithoutCookies,
 }
 
 /// The clients of one key, each built when it is first asked for. They share the key's cookie
@@ -122,6 +126,7 @@ enum BodyEncoding {
 struct Pooled {
     decoded: Option<Client>,
     as_sent: Option<Client>,
+    without_cookies: Option<Client>,
 }
 
 impl Pooled {
@@ -129,6 +134,7 @@ impl Pooled {
         match encoding {
             BodyEncoding::Decoded => &mut self.decoded,
             BodyEncoding::AsSent => &mut self.as_sent,
+            BodyEncoding::AsSentWithoutCookies => &mut self.without_cookies,
         }
     }
 
@@ -136,6 +142,7 @@ impl Pooled {
         match encoding {
             BodyEncoding::Decoded => self.decoded.clone(),
             BodyEncoding::AsSent => self.as_sent.clone(),
+            BodyEncoding::AsSentWithoutCookies => self.without_cookies.clone(),
         }
     }
 }
@@ -169,6 +176,16 @@ impl ClientPool {
     /// decoding them would write a different file.
     pub async fn get_or_create_transfer(&self, context: ClientContext) -> Result<Client> {
         self.get_or_create_as(context, BodyEncoding::AsSent).await
+    }
+
+    /// The same without cookies, for a provider that takes its account in the address
+    /// (RD-1630-08): the ones of `context` are not sent, and none a server sets is kept.
+    pub async fn get_or_create_transfer_without_cookies(
+        &self,
+        context: ClientContext,
+    ) -> Result<Client> {
+        self.get_or_create_as(context, BodyEncoding::AsSentWithoutCookies)
+            .await
     }
 
     async fn get_or_create_as(
@@ -265,11 +282,11 @@ fn build_client(
     // sends the file as stored (reqwest 0.13 decodes in a `tower_http` layer that judges the
     // answer's `Content-Encoding` only, whatever the request asked for).
     let builder = match encoding {
-        BodyEncoding::Decoded => builder,
-        BodyEncoding::AsSent => builder.no_gzip(),
+        BodyEncoding::Decoded => builder.cookie_provider(cookie_jar),
+        BodyEncoding::AsSent => builder.no_gzip().cookie_provider(cookie_jar),
+        BodyEncoding::AsSentWithoutCookies => builder.no_gzip(),
     };
     let mut builder = builder
-        .cookie_provider(cookie_jar)
         .connect_timeout(Duration::from_secs(20))
         .pool_idle_timeout(Duration::from_secs(90))
         .redirect(redirect_policy(
@@ -352,12 +369,16 @@ fn redirect_policy(
                 return attempt.stop();
             }
             if crate::redirect::is_approved(&scope.approved_origins, attempt.url()) {
-                return attempt.follow();
+                return crate::redirect::follow(attempt);
             }
-            tracing::warn!(
-                target = %rd_core::Redacted(attempt.url()),
-                "refused a replay redirect outside the approved origins"
-            );
+            // The address of a held hop may repeat the credential it was asked with; whoever
+            // holds it reports the refusal (RD-1630-08).
+            if !crate::redirect::is_held() {
+                tracing::warn!(
+                    target = %rd_core::Redacted(attempt.url()),
+                    "refused a replay redirect outside the approved origins"
+                );
+            }
             // `stop()` rather than `error()`: the engine's post-condition turns the
             // resulting 3xx into `download.redirect_not_allowed`, which is a permanent,
             // translatable failure instead of a retried transport error.
@@ -379,7 +400,7 @@ fn redirect_policy(
             if !crate::redirect::gate_allows(attempt.url()) {
                 return attempt.stop();
             }
-            attempt.follow()
+            crate::redirect::follow(attempt)
         });
     }
     Policy::custom(move |attempt: Attempt| {
@@ -395,7 +416,7 @@ fn redirect_policy(
         }
         let origin = attempt.previous().first().map(origin_of);
         if origin == Some(origin_of(attempt.url())) {
-            attempt.follow()
+            crate::redirect::follow(attempt)
         } else {
             // An error, not `stop()`: stopping would surface the 30x as a successful
             // response and the engine would report a puzzling bad status instead.

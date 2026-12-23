@@ -110,6 +110,7 @@ impl TorrentService {
             .write()
             .await
             .forget(location.download_id);
+        self.forget_applied(location.download_id);
         let Some(info_hash) = location
             .info_hash
             .or_else(|| entry.map(|entry| entry.info_hash.to_ascii_lowercase()))

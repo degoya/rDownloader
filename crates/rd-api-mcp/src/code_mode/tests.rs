@@ -109,8 +109,17 @@ async fn an_endless_loop_ends_at_the_time_limit() {
 
 #[tokio::test]
 async fn waiting_on_a_slow_call_ends_at_the_time_limit() {
-    let (outcome, calls) = run("await rd.call('slow', {}); return 1;", BRIEF).await;
-    assert_eq!((outcome, calls), (Outcome::Limit(LimitKind::Time), 1));
+    // A busy machine can use the time up before the call is made: again, with twice of it.
+    let mut limits = BRIEF;
+    while limits.wall <= SMALL.wall {
+        let (outcome, calls) = run("await rd.call('slow', {}); return 1;", limits).await;
+        assert_eq!(outcome, Outcome::Limit(LimitKind::Time));
+        if calls == 1 {
+            return;
+        }
+        limits.wall *= 2;
+    }
+    panic!("no run made its call");
 }
 
 /// The time an engine needs to come up is not the program's (RD-1620-02). Here it takes longer

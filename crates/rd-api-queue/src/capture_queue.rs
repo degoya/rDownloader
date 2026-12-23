@@ -10,7 +10,7 @@
 
 use axum::extract::State;
 use rd_api_core::extract::Json;
-use rd_core::{DownloadState, Timestamp};
+use rd_core::{DownloadId, DownloadState, Timestamp};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -54,16 +54,17 @@ pub async fn pause_capture_queue(
             paused_until: pause.until,
         }));
     }
+    // "All" includes what a reconnect has paused at the moment: it stays paused (RD-1630-06).
+    state.scheduler.keep_reconnect_pauses().await;
+    let ids = files_in(&state, rd_scheduler::pausable).await?;
     let mut paused = 0;
-    for file in state.database.list_downloads().await? {
-        if !rd_scheduler::pausable(file.state) {
-            continue;
-        }
-        // A file that finished or was removed a moment ago has nothing left to pause.
-        match state.scheduler.pause(file.id).await {
+    // Together, as the timed pause and the web interface's do (RD-1250-08, RD-1630-01). A file
+    // that finished or was removed a moment ago has nothing left to pause.
+    for (id, outcome) in ids.iter().zip(state.scheduler.pause_many(&ids).await) {
+        match outcome {
             Ok(()) => paused += 1,
             Err(error) => {
-                tracing::debug!(%error, download = %file.id, "a file could not be paused from the tray");
+                tracing::debug!(%error, download = %id, "a file could not be paused from the tray");
             }
         }
     }
@@ -93,15 +94,13 @@ pub async fn resume_capture_queue(
             paused_until: None,
         }));
     }
+    let ids = files_in(&state, |current| current == DownloadState::Paused).await?;
     let mut resumed = 0;
-    for file in state.database.list_downloads().await? {
-        if file.state != DownloadState::Paused {
-            continue;
-        }
-        match state.scheduler.resume(file.id).await {
+    for (id, outcome) in ids.iter().zip(state.scheduler.resume_many(&ids).await) {
+        match outcome {
             Ok(()) => resumed += 1,
             Err(error) => {
-                tracing::debug!(%error, download = %file.id, "a file could not be resumed from the tray");
+                tracing::debug!(%error, download = %id, "a file could not be resumed from the tray");
             }
         }
     }
@@ -109,6 +108,19 @@ pub async fn resume_capture_queue(
         files: count(resumed),
         paused_until: None,
     }))
+}
+
+/// The files in a state `wanted` takes, in queue order.
+async fn files_in(
+    state: &AppState,
+    wanted: fn(DownloadState) -> bool,
+) -> Result<Vec<DownloadId>, ApiError> {
+    let downloads = state.database.list_downloads().await?;
+    Ok(downloads
+        .into_iter()
+        .filter(|file| wanted(file.state))
+        .map(|file| file.id)
+        .collect())
 }
 
 fn count(files: usize) -> u32 {

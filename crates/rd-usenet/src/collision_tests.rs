@@ -20,6 +20,9 @@ use crate::{
     worker_tests::{server, start_scheduler_with, wait_for_files},
 };
 
+#[path = "collision_set_tests.rs"]
+mod set;
+
 /// What the person already has under the name.
 const EXISTING: &[u8] = b"the file that was there before";
 

@@ -1,7 +1,9 @@
 #!/bin/sh
 # Fake streamlink for tests. It records what the file `footage` two folders above the output
 # holds; the file `mode` beside it says how the stream goes: live (stays open until it is
-# killed) | ended | offline. Every output path it was given is added to `outputs`.
+# killed) | ended | offline | offline-stdout | refused-stdout. Every output path it was given is
+# added to `outputs`. The two `-stdout` modes end as the real one does while it writes the stream to
+# a file: its log and its last error go to standard output, standard error stays empty.
 if [ "$1" = "--version" ]; then echo "streamlink 99.0.0"; exit 0; fi
 output=""
 force=0
@@ -16,6 +18,18 @@ mode=$(cat "$control/mode")
 printf '%s\n' "$output" >> "$control/outputs"
 if [ "$mode" = "offline" ]; then
   echo "error: No playable streams found on this URL" >&2
+  exit 1
+fi
+if [ "$mode" = "offline-stdout" ]; then
+  echo "[cli][info] Found matching plugin twitch for URL https://live.example/channel"
+  echo "error: No playable streams found on this URL: https://live.example/channel"
+  exit 1
+fi
+if [ "$mode" = "refused-stdout" ]; then
+  echo "[cli][info] Opening stream: best (hls)"
+  echo "[cli][error] Try 1/1: Unable to open stream (403 Client Error: Forbidden)"
+  echo "error: Could not open stream <HLSStream ['hls', 'https://cdn.example/live.m3u8?token=s3cret']>, tried 1 times, exiting"
+  echo "[cli][info] Closing currently open stream..."
   exit 1
 fi
 # As the real one (8.2.0 and later) with no terminal to ask on.

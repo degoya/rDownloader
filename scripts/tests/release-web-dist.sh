@@ -29,7 +29,7 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/scripts/lib" "$TREE/web/src" "$SCRATCH/bin"
 cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/web-dist-stale.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/"{lock,lanes,build-slots,machine,verified,verified-ci,jobs,public-ci,release-tag,release-evidence,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/"{lock,lanes,build-slots,machine,verified,verified-ci,jobs,public-ci,release-tag,release-evidence,release-lanes,release-refs,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
 
 CALLS="$SCRATCH/pnpm.calls"
 : > "$CALLS"
@@ -76,7 +76,7 @@ pipeline() {
 green() {
     local id
     for id in "$@"; do
-        printf '##RD-STEP id=%s nonce=%s version=9.9.9 exit=0 bytes=12 started=x ended=y\n' "$id" "$NONCE" >> "$LOG"
+        printf '##RD-STEP id=%s nonce=%s version=9.9.9 exit=0 bytes=12 started=x ended=y tree=%s\n' "$id" "$NONCE" "$(step_tree)" >> "$LOG"
     done
 }
 bash -c "$(declare -f pipeline green); LOG='$LOG'; TREE='$TREE'

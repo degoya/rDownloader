@@ -161,6 +161,29 @@ expect "a --full green of another tree: run" "" "$(rd_prebump_full_green "$repo"
 rd_record_full "$repo" web "$tree"
 expect "a --full green of the web half only: run" "" "$(rd_prebump_full_green "$repo")"
 
+# The release chain commits the bump with its documents before it checks (RD-1620-21): the commit it
+# started from, RD_PREBUMP_BASE, is then the state before the bump, not HEAD.
+reset
+before_bump="$(git rev-parse HEAD)"
+rd_record_full "$repo" rust "$tree"
+bump
+mkdir -p docs
+echo "9.9.9" > docs/feature-list.md
+git add -A
+git commit -qm "release"
+expect "a committed bump without the base: run" "" "$(rd_prebump_full_green "$repo")"
+expect "with it, documentation beside the bump: skip" "$tree" "$(RD_PREBUMP_BASE="$before_bump" rd_prebump_full_green "$repo")"
+expect "a base this repository does not have counts as HEAD" "" \
+    "$(RD_PREBUMP_BASE=1111111111111111111111111111111111111111 rd_prebump_full_green "$repo")"
+rd_record_full "$repo" preflight "$tree"
+expect "the preflight's green as well" "$tree" "$(RD_PREBUMP_BASE="$before_bump" rd_prebump_green "$repo" preflight)"
+echo "notes" > RELEASE-NOTES.md
+expect "but not over a document the preflight reads" "" "$(RD_PREBUMP_BASE="$before_bump" rd_prebump_green "$repo" preflight)"
+echo change >> file-c1
+expect "anything else beside the bump: run" "" "$(RD_PREBUMP_BASE="$before_bump" rd_prebump_full_green "$repo")"
+reset
+git reset -q --hard "$before_bump"
+
 # --- a --full green covers the same content, from any checkout (RD-160-06) ---------------------
 reset
 green="$(git rev-parse 'HEAD^{tree}')"

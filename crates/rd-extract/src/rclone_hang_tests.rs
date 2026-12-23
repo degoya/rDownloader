@@ -139,8 +139,7 @@ async fn a_failed_file_call_quotes_the_target_without_its_parameters() {
     assert!(text.contains("nas,[redacted]:films/a.bin"), "{text}");
 }
 
-/// The queue's current item and the step's output name the target; the row keeps the configured
-/// one, which is the key a restart finds it by.
+/// The queue's current item, the step's output and its row name the target without them.
 #[tokio::test]
 async fn the_queue_shows_the_target_without_its_parameters() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -182,10 +181,83 @@ async fn the_queue_shows_the_target_without_its_parameters() {
         .await
         .expect("steps");
     assert_eq!(steps.len(), 1, "{steps:?}");
-    assert_eq!(steps[0].source_path, REMOTE_WITH_PARAMETERS);
+    assert_eq!(steps[0].source_path, "nas,[redacted]:films");
     assert_eq!(
         steps[0].output_path.as_deref(),
         Some("nas,[redacted]:films/Release")
     );
     service.shutdown().await;
+}
+
+/// The step, its events and a second run (RD-1630-04): rclone alone gets the parameters, and
+/// the step is still the one that was planned.
+#[tokio::test]
+async fn the_upload_step_names_its_target_without_the_parameters() {
+    use rd_core::{PackageState, PostprocessState};
+
+    use crate::{
+        ExtractionTrigger,
+        upload_step_tests::{config, package_to_upload, settled, upload_rows},
+    };
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let calls = temp.path().join("calls.txt");
+    // Fails the first time.
+    let tool = fake_rclone(
+        temp.path(),
+        &format!(
+            "echo \"$*\" >> '{0}'\n[ \"$(wc -l < '{0}')\" -gt 1 ]",
+            calls.display()
+        ),
+    );
+    let (database, package) = package_to_upload(temp.path()).await;
+    database
+        .set_setting(
+            "service.settings".to_owned(),
+            serde_json::json!({
+                "upload_enabled": true,
+                "upload_remote": REMOTE_WITH_PARAMETERS,
+                "upload_mode": "copy",
+                "rclone_executable": tool,
+            }),
+        )
+        .await
+        .expect("settings");
+    let mut events = database.subscribe();
+    let service = ExtractionService::start(database.clone(), config(temp.path()));
+    for (package_state, state) in [
+        (PackageState::Failed, PostprocessState::Failed),
+        (PackageState::Completed, PostprocessState::Completed),
+    ] {
+        service
+            .request(package, ExtractionTrigger::Manual)
+            .await
+            .expect("request");
+        // The second round begins with the state the first one ended in.
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while settled(&database, package).await != package_state {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .expect("the run ended");
+        let rows = upload_rows(&database, package).await;
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].state, state);
+        assert_eq!(rows[0].source_path, "nas,[redacted]:films");
+        assert!(!format!("{rows:?}").contains("INVENTED1"), "{rows:?}");
+    }
+    service.shutdown().await;
+    while let Ok(event) = events.try_recv() {
+        let payload = event.payload.to_string();
+        assert!(!payload.contains("INVENTED1"), "{payload}");
+    }
+    let calls = std::fs::read_to_string(&calls).expect("calls");
+    assert_eq!(calls.lines().count(), 2, "{calls}");
+    assert!(
+        calls
+            .lines()
+            .all(|call| call.contains(REMOTE_WITH_PARAMETERS)),
+        "rclone needs the target as it was entered: {calls}"
+    );
 }

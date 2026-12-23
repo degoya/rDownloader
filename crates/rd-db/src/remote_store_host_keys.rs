@@ -13,10 +13,11 @@ use crate::writer::insert_event;
 pub enum HostKeyVerdict {
     /// Exactly this key was confirmed before.
     Trusted,
-    /// Nothing is stored for this endpoint and algorithm yet.
+    /// Nothing is stored for this endpoint yet, under any algorithm.
     Unknown,
     /// A different key is stored. This is either a rebuilt server or an attack, and the
-    /// two are indistinguishable from here, so it is never resolved automatically.
+    /// two are indistinguishable from here, so it is never resolved automatically. A key of
+    /// another algorithm than the stored one is this too (RD-1630-05).
     Changed { stored_fingerprint: String },
 }
 
@@ -27,19 +28,27 @@ pub(crate) async fn host_key_verdict(
     algorithm: &str,
     fingerprint: &str,
 ) -> Result<HostKeyVerdict> {
-    let stored: Option<String> = sqlx::query_scalar(
-        "SELECT fingerprint FROM ssh_known_hosts WHERE host = ? AND port = ? AND algorithm = ?",
+    let stored: Vec<(String, String)> = sqlx::query_as(
+        "SELECT algorithm, fingerprint FROM ssh_known_hosts WHERE host = ? AND port = ? \
+         ORDER BY algorithm",
     )
     .bind(host)
     .bind(i64::from(port))
-    .bind(algorithm)
-    .fetch_optional(pool)
+    .fetch_all(pool)
     .await?;
-    Ok(match stored {
+    // The fingerprint covers the key's type, so an equal one is the confirmed key whatever name
+    // its algorithm was stored under (`ssh-rsa` and `rsa-sha2-512` are one key).
+    if stored.iter().any(|(_, known)| known == fingerprint) {
+        return Ok(HostKeyVerdict::Trusted);
+    }
+    let expected = stored
+        .iter()
+        .find(|(known, _)| known == algorithm)
+        .or_else(|| stored.first());
+    Ok(match expected {
         None => HostKeyVerdict::Unknown,
-        Some(stored) if stored == fingerprint => HostKeyVerdict::Trusted,
-        Some(stored) => HostKeyVerdict::Changed {
-            stored_fingerprint: stored,
+        Some((_, known)) => HostKeyVerdict::Changed {
+            stored_fingerprint: known.clone(),
         },
     })
 }

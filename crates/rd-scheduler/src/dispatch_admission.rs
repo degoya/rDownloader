@@ -160,6 +160,7 @@ impl SchedulerHandle {
     pub(super) async fn acquire_slots(
         &self,
         file: &rd_core::DownloadFile,
+        routes: &mut crate::account_route::RoutePass,
     ) -> Result<Option<Slots>> {
         let external = match file.kind {
             rd_core::DownloadKind::Http => None,
@@ -186,10 +187,7 @@ impl SchedulerHandle {
         let provider_permit = if external.is_some() {
             None
         } else {
-            match self
-                .try_provider_slot(file.id, file.account_id, &file.source)
-                .await?
-            {
+            match self.try_provider_slot(file, routes).await? {
                 ProviderSlot::Unrestricted => None,
                 ProviderSlot::Acquired(permit) => Some(permit),
                 ProviderSlot::Busy => return Ok(None),

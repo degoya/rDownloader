@@ -63,8 +63,8 @@ and taken WSL down more than once.
 | `set-version.sh` | Read, set or `--check` the release version: `Cargo.toml` is the source, `web/package.json`, `extension/manifest.base.json`, `web/openapi.json` (`info.version`), the SDK workflows' `RDOWNLOADER_VERSION` (`sdk/ci/*.yml`, audit K2), the SDK templates' `min_app_version` (RD-1250-01) and the lock are its copies, listed once in `lib/workspace-version.sh` (`RD_VERSION_FILES`), which `lib/verified.sh` reads to tell a version-only bump (RD-1270-09); a copy whose content does not change is not rewritten (RD-1130-01) |
 | `tag-release.sh` | Annotated `vX.Y.Z` tag for the current commit; refuses a tree without a `--full` green; never pushes |
 | `release.sh` | The manual variant of the chain, kept beside `release-pipeline.sh` (RD-191-09): version, checks, packages — no commit, no tag; a release is cut with the pipeline |
-| `release-pipeline.sh` | The same chain run to the tag, with an evidence log that gates it; ends with the checkout back on `development` (RD-160-06); the evidence machinery is `lib/release-evidence.sh`, the steps `lib/release-steps-build.sh` (preflight … smoke) and `lib/release-steps-publish.sh` (doc-facts … publish-public) (RD-1101-04); with `--push` alone `build-linux`, `build-windows`, `verify-artifacts` and `smoke` are release-candidate.yml's on GitHub, dispatched by `public-ci`, and `tag` needs its green of exactly the tagged tree; `--push --local` runs them here (RD-1520-07) |
-| `release-start.sh` | Start web build → `check.sh --full` → `release-pipeline.sh <version> [--push [--local]]` detached (a version is `X.Y.Z` or `X.Y.Z-beta.N`) (`setsid nohup`); log, PID and exit code under `/tmp/claude-<uid>/release-<version>/` (RD-140-06); first refuses, compiling nothing and naming each fix, baselines behind the version, a dirty tree and missing release documents (`release-docs.sh --check X.Y.Z`, the docs gate's own check, RD-1300-04) |
+| `release-pipeline.sh` | The same chain run to the tag, with an evidence log that gates it: release commit and merge, then the local check beside the candidate on GitHub (`lib/release-lanes.sh`), tag, every commit of the public side, and one push step with one list (`lib/release-refs.sh`, RD-1620-21); ends with the checkout back on `development` (RD-160-06); the evidence machinery is `lib/release-evidence.sh`, the steps `lib/release-steps-build.sh` (preflight, compat, version-bump, the local check, the packages) and `lib/release-steps-publish.sh` (doc-facts … merge-main, public-ci, evidence-gate, tag, prepare-public) (RD-1101-04); with `--push` alone `build-linux`, `build-windows`, `verify-artifacts` and `smoke` are release-candidate.yml's on GitHub, dispatched by `public-ci`, and `tag` needs its green of exactly the tagged tree; `--push --local` runs them here (RD-1520-07) |
+| `release-start.sh` | Start web build → `release-pipeline.sh <version> [--push [--local]]` detached (a version is `X.Y.Z` or `X.Y.Z-beta.N`) (`setsid nohup`); log, PID and exit code under `/tmp/claude-<uid>/release-<version>/` (RD-140-06), exit 75 when the chain waits for the pushes; first refuses, compiling nothing and naming each fix, baselines behind the version, a dirty tree and missing release documents (`release-docs.sh --check X.Y.Z`, the docs gate's own check, RD-1300-04) |
 | `prune-target.sh` | Keep `target/` small: per `deps` directory keep the newest hash variant per stem and artifact kind — a build's `.rlib`, a `check`'s `.rmeta` or `.d`, a test binary each count on their own (`--keep N`, RD-160-06), in Cargo's build-dir layout (`<profile>/build/<package>/<hash>/`) the newest unit directory per package, fingerprinted unit and output kind (RD-1460-01), drop stale unhashed split debug info and every `incremental/`; never `target/wasm32-unknown-unknown/`; `--dry-run` says what would go, lock-free; `--if-free` prunes only what no build holds right now and never waits (RD-160-06), and every exit other than 0 names its reason — the failing command and line, and the target given up on (RD-1270-13); the lanes under `target/lanes/` each under their own lock, and with `--all` every worktree's own target (RD-140-06) |
 | `release-smoke.sh` | Start the built binary and check the real API and UI |
 | `e2e.sh` | End to end against a fresh service (RD-180-12): the Chrome extension in Playwright's Chromium, paired through its options page, sending a page from its popup (needs `127.0.0.1:8710` free), the web interface in Chromium with axe in both colour modes (RD-1480-25; the interface the binary embeds), the extension in Firefox where `firefox` and `geckodriver` are installed, otherwise named as not run (RD-1480-04), and the capture agent's `configure`, `run`, `rdownloader://` and Click'n'Load handover, each asserted in the LinkGrabber; `--browser`, `--capture`, `--bin-dir DIR` (default: the newest pair of `release-test`, `release`, `artifacts/linux`), `--build` (`release-test`, its cargo call at `-j $JOBS` under the lock and lane every heavy script takes, as `--build-only`); lock-free otherwise; the autostart step runs only in CI's `e2e.yml` (`docs/development.md#end-to-end-runs`) |
@@ -330,8 +330,7 @@ on the environment (`RD_SKIP_JOB_LAYOUT`, `RD_RELEASE_VERSION`), the second on a
 generator after the green. A `--full` records `preflight` for its tree itself. A second `--preflight` over a tree
 a green covers the same way — that very tree, or HEAD's before a version bump — runs only the file
 checks, which read the environment (the job layout) and the version copies, and ends; `--again` runs
-all of it (RD-1270-13: the release ran it three times, `release-start.sh`'s `--full`, the
-`preflight` step and the `test` step's `--rust --full`). The stages are `check.sh`'s own functions (`lib/preflight.sh`, `lib/script-checks.sh`),
+all of it (RD-1270-13: the release ran it three times). The stages are `check.sh`'s own functions (`lib/preflight.sh`, `lib/script-checks.sh`),
 so `--full` runs the same. A wave agent runs it before its report — it compiles nothing, so the
 no-compile rule allows it — and `integrate.sh` right after the merges, before the gate, with
 `RD_SKIP_JOB_LAYOUT=1` because `archive-jobs.sh` runs there as a generator. 1.10.1's third
@@ -599,12 +598,10 @@ pin — the way out there is a new migration. The file is plain `sha384sum` outp
 #    CHANGELOG.md's `## [1.4.0] - <date>` section, docs/roadmap.md naming 1.4.0, README.md and
 #    docs/feature-list.md where features moved, the job files' status and checkboxes
 # 2. the wiki pass in ~/projects/rdownloader.wiki from that CHANGELOG section, committed there —
-#    publish-public exports it, and docs-gate holds its contract, plugin count and contract
+#    prepare-public exports it, and docs-gate holds its contract, plugin count and contract
 #    reference (scripts/wit-reference.sh --wiki) to the sources
-scripts/release-start.sh 1.4.0              # detached: web build, check.sh --full (which ends
-                                            # at once if a green covers the content), then
-                                            # release-pipeline.sh 1.4.0
-scripts/release-pipeline.sh 1.4.0 --resume  # after fixing the step that failed
+scripts/release-start.sh 1.4.0              # detached: web build, release-pipeline.sh 1.4.0
+scripts/release-pipeline.sh 1.4.0 --resume  # after fixing the step that failed, or after the pushes
 scripts/release-start.sh 1.4.0 --push       # the same, plus the public CI run and the pushes
 ```
 
@@ -674,7 +671,19 @@ the evidence gate's included — checks that diff again. Every other step runs a
 `artifacts/` never holds packages of a tree whose package inputs changed: a fix under `web/e2e/`
 leaves `sign-plugins` and both packages green, one under `crates/` does not. `preflight`, the
 start gate, stands: it wants a committed tree, and its checks run again inside `test`'s
-`check.sh --rust --full`.
+`check.sh --full`. The steps after the merge — the local check, `public-ci`, the packages — are judged once
+more against the tree the checkout then has, before they are skipped and in the evidence gate
+(`step_on_tree`, RD-1620-21).
+
+**The local check runs beside the candidate** (RD-1620-21, `run_release_checks` in
+`lib/release-lanes.sh`). Version, documents, job archive, release commit and merge come first; then
+`test`, `clippy`, `web` and `sign-plugins` run one after the other in one lane and `public-ci` in
+the other, both on the merged commit. `evidence-gate` wants both for that tree. Each step writes a
+part log; the pipeline's own shell files it in the evidence log as one block when the step ends, with
+that step's exit, bytes and tree. A red local step ends the wait for GitHub
+(`RD_PUBLIC_CI_STOP`), deletes the candidate's branch and says that its run is not used; a red
+candidate lets the local check end, so that a `--resume` keeps its greens. Either ends the chain.
+Without `--push` there is no candidate and the steps run in turn.
 
 With two lanes or more (`RD_LANES`, default 3) `build-linux` and `build-windows` run at once, Windows in
 `target/lanes/windows` under a lane of its own, both with `--skip-web` on the `web/dist` the
@@ -695,22 +704,22 @@ before the hours of test and packaging. The acknowledgement is a committed decis
 reason, so the fix is a commit and `--resume`, never a flag.
 
 `test` does not repeat a full Rust run the tree already had (RD-140-06): when a `check.sh --full`
-green of the Rust half is recorded for `HEAD`'s tree — the state before the bump, which is
-committed later — and the bump changed nothing but lines carrying the old workspace version in
-the version files, the step names that green in the log and carries it to the bumped tree. Any
-other change, and `check.sh --rust --full` runs as before. After a reuse the tests that read the
+green of the Rust half is recorded for the tree before the bump — the commit the chain started from,
+`RD_PREBUMP_BASE` — and since then nothing changed but documentation and lines carrying the old
+workspace version in the version files, the step names that green in the log and carries it to the
+bumped tree. Any other change, and `check.sh --full` runs, both halves beside each other; `clippy`
+and `web` then find what it recorded. After a reuse the tests that read the
 version (`lib/version-tests.list`, kept complete by `repo_lints/version_tests.rs`; the release's
 migration-baseline files among them, which GitHub does not run again, RD-1560-28) still run with
-it, one nextest run per line; a red one makes the step red (RD-1300-06). `release-start.sh` runs that `--full`
-first, detached; `check.sh` itself ends at once when a `--full` green already covers the content
-up to documentation (RD-160-06).
+it, one nextest run per line; a red one makes the step red (RD-1300-06). Until RD-1620-21 `release-start.sh` ran a `--full` before the pipeline, and GitHub waited
+for it. A `--full` green on `development` that includes the migration baselines still saves the run.
 
-From `merge-main` on the checkout stands on `main`, which `evidence-gate`, `public-ci` and `tag`
+From `merge-main` on the checkout stands on `main`, which the local check, `public-ci`, `evidence-gate` and `tag`
 need; an exit trap switches it back to `development` when the chain ends, green or failed, and
 says so, and `--resume` goes back onto `main` before continuing past `merge-main` (RD-160-06: on
 2026-09-28 a checkout left on `main` took two commits by accident).
 
-`public-ci` runs between `evidence-gate` and `tag`, and only with `--push`: it exports the merged
+`public-ci` runs beside the local check, before `evidence-gate`, and only with `--push`: it exports the merged
 candidate to the branch `ci/<version>` of the public repository, waits for GitHub's CI on that
 commit to end — Linux, Windows and macOS, which this machine cannot run — and refuses the tag
 when it is red. Only the platforms no recorded green covers are dispatched (RD-160-06): the
@@ -740,7 +749,7 @@ command and never runs it itself. While the branch exists
 the candidate is public before it is a release; that is the price of the check. Needs `gh`,
 signed in to github.com.
 
-`publish-public` runs last and hands the tag to `export-public.sh`: the public repository at
+`prepare-public` runs after the tag and hands it to `export-public.sh`: the public repository at
 `github.com/degoya/rDownloader` carries one commit per release and no history, built from `git
 archive` of the tag minus the paths `scripts/public-exclude.txt` names — the whole developer
 documentation under `docs/` and the working card for coding agents. What stays must not link into
@@ -756,8 +765,8 @@ The tables tests read therefore sit beside their code (`crates/rd-core/recovery-
 committed, with the known fixture findings allowlisted in `.gitleaks.toml`, and a line that
 names the internal planning — a job file under the roadmap, the working card for coding agents —
 ends the export before its commit (`rd_public_check_planning`, RD-1600-07). The export is committed
-and tagged in the local clone (`RD_PUBLIC_DIR`, `~/projects/rDownloader-public` by default) and
-pushed only when the pipeline itself was given `--push`. The same step then runs
+and tagged in the local clone (`RD_PUBLIC_DIR`, `~/projects/rDownloader-public` by default);
+`push` publishes it. The same step then runs
 `export-wiki.sh`: the user handbook goes to the repository's GitHub wiki
 (<https://github.com/degoya/rDownloader/wiki>) as one "Handbook for <version>" snapshot, converted
 from the private wiki's GitLab form — `Home.md` and `_Sidebar.md`, page links by base name,
@@ -772,13 +781,24 @@ a private page or to a heading of a removed section, an unclosed, nested or unop
 marker below the first line and marker text anywhere else are refused, so no marker is published.
 Last, `update-website.sh` brings rdownloader.net to the version: it sets the site's
 `app/data/release.json`, from which the site derives every release link, runs the site's tests
-and generator and commits "Release <version>" in the site's repository, pushed under the same
-`--push` rule. It never deploys: its last line names the built `.output/public/`, which the owner
+and generator and commits "Release <version>" in the site's repository. It never deploys: its last line names the built `.output/public/`, which the owner
 uploads to the web host by hand.
+
+`push` is the last step and the chain's only one that publishes (RD-1620-21). `prepare-public` leaves
+`artifacts/release-refs-<version>.tsv`: every ref with its repository, the prepared id and why it
+stands where it does. The order is GitLab `main`, `development`, tag (nothing is public that the private side
+does not have); the public `main` before its tag (the workflows that follow the tag's Release run
+are read from `main`), the tag, which starts `release.yml`; the GitHub wiki; the website, which links both. With `RD_RELEASE_PUSH_BY=person` the
+step pushes nothing: it prints all commands at once and the chain ends with exit 75. With `chain`, the
+default, it pushes in that order and falls back to the same list at the first refusal. Then, and on
+every `--resume`, each remote is read with `git ls-remote`; a ref that is missing, different or not
+answered is named with its command, and only when all match does the chain end. `--resume` keeps the
+`--push` and `--local` the run was started with. Until then leave the checkout as it is: a new commit
+on `development` is another tree, for which the steps would run again.
 
 A pre-release, `X.Y.Z-beta.N` and no other form (`lib/release-tag.sh`: `rd_release_version`,
 `rd_is_prerelease`), runs the same chain without `merge-main`: the tag goes on the release commit
-on `development`, `push` sends `development` and the tag only, and `publish-public` runs
+on `development`, `push` sends `development` and the tag only, and `prepare-public` runs
 `export-public.sh` alone. `export-wiki.sh` and `update-website.sh` refuse a beta outright, so the
 handbook and the website wait for the stable release. `tests/release-evidence.sh` and
 `tests/export-wiki.sh` hold both halves (`docs/development.md`, *Pre-releases (beta)*).
@@ -797,8 +817,7 @@ then the real UI in Chromium, driven by the Playwright in the npx cache against 
 source version, the bundled-plugin count, the MCP tool count and the plugin contract
 `rdownloader:plugin@X.Y.Z` in `README.md`, `docs/` and `sdk/README.md` are written from
 `Cargo.toml`, `plugins/*/manifest.toml`, `TOOL_POLICY` in `crates/rd-api-mcp/src/policy.rs` and
-the WIT package line. It comes after `test` because `test` carries a pre-bump green only over
-a bump of version lines alone. `docs-gate` then runs `doc-facts.sh --check`, with the user wiki
+the WIT package line. It comes before the release commit, which takes its lines. `docs-gate` then runs `doc-facts.sh --check`, with the user wiki
 (`RD_WIKI_SRC`, default `~/projects/rdownloader.wiki`) when it exists — the wiki is another
 repository and is written in the wiki pass, not by the chain — and `wit-reference.sh --wiki
 --check` beside it (RD-160-04): the plugin reference's generated contract part has to match the

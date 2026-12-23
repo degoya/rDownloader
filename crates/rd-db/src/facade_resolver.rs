@@ -108,6 +108,32 @@ impl Database {
         .transpose()
     }
 
+    /// The resolver versions the files that may start are pinned to, in one read (RD-1630-01).
+    pub async fn startable_resolver_pins(
+        &self,
+    ) -> Result<std::collections::HashMap<DownloadId, rd_core::ResolverPin>> {
+        let rows = sqlx::query_as::<_, (String, String, String)>(
+            "SELECT pins.download_id, pins.plugin_id, pins.plugin_version \
+             FROM downloads JOIN download_resolver_pins AS pins \
+             ON pins.download_id = downloads.id WHERE downloads.state IN (?, ?)",
+        )
+        .bind(rd_core::DownloadState::Queued.to_string())
+        .bind(rd_core::DownloadState::RetryWait.to_string())
+        .fetch_all(&self.readers)
+        .await?;
+        rows.into_iter()
+            .map(|(download, plugin, version)| {
+                Ok((
+                    parse_id(&download)?,
+                    rd_core::ResolverPin {
+                        plugin_id: parse_id(&plugin)?,
+                        version,
+                    },
+                ))
+            })
+            .collect()
+    }
+
     /// Atomically writes the first resolver pin and returns the winner of any race.
     pub async fn claim_resolver_pin(
         &self,

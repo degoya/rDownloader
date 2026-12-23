@@ -373,7 +373,7 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
         return Err(crate::TorrentError::port_in_use(port).into());
     }
     crate::forget::drop_orphans(inner).await;
-    crate::tracker_reach::settle_persisted(inner, config.local_trackers)
+    let applied = crate::tracker_reach::settle_persisted(inner, config.local_trackers)
         .await
         .context("prepare the tracker lists of the stored torrents")?;
     let mut options = SessionOptions {
@@ -429,6 +429,7 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
     let session = Session::new_with_opts(inner.default_output.clone(), options)
         .await
         .context("start torrent session")?;
+    crate::tracker_change::session_started(inner, applied);
     let generation = inner
         .generation
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst)

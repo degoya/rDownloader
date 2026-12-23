@@ -31,7 +31,13 @@ type RegroupRow = (
 
 /// One batch's candidates together with the packages grouping proposes for them, carried from
 /// the read phase into the write transaction.
-type RegroupPlan = (BatchId, Vec<RegroupRow>, Vec<rd_collector::Group>);
+struct RegroupPlan {
+    batch_id: BatchId,
+    candidates: Vec<RegroupRow>,
+    groups: Vec<rd_collector::Group>,
+    /// See [`followed_packages`].
+    followed: HashMap<String, usize>,
+}
 
 /// A package made by a regroup, and the one that holds the archive password it is still to get.
 /// Only the vault can write a second entry, and it is not reached from here, so the facade
@@ -43,7 +49,8 @@ pub(crate) struct PasswordCopy {
 }
 
 /// Re-derives auto-named packages of the given batches from current file names
-/// (multipart sets become one package once the online check revealed the real names).
+/// (multipart sets become one package once the online check revealed the real names). A link
+/// somebody moved by hand or a LinkFilter rule filed keeps its package (RD-1630-07).
 pub(crate) async fn regroup(
     connection: &mut SqliteConnection,
     batch_ids: &[BatchId],
@@ -62,6 +69,7 @@ pub(crate) async fn regroup(
              FROM link_candidates c \
              JOIN collector_packages p ON p.id = c.package_id \
              WHERE c.batch_id = ? AND p.auto_named = 1 AND c.state NOT IN ('enqueued', 'resolving') \
+             AND c.package_set_by IS NULL \
              ORDER BY p.position, c.position",
         )
         .bind(batch_id.to_string())
@@ -109,14 +117,25 @@ pub(crate) async fn regroup(
                 .collect();
             rd_collector::group_links(&inputs, None, "Links")
         };
-        planned.push((*batch_id, candidates, groups));
+        planned.push(RegroupPlan {
+            batch_id: *batch_id,
+            candidates,
+            groups,
+            followed: followed_packages(connection, *batch_id).await?,
+        });
     }
     let mut tx = connection.begin().await?;
     let mut changed = 0_usize;
     let mut touched: Vec<CollectorPackageId> = Vec::new();
     // The new packages with the former packages of their links.
     let mut created: Vec<(CollectorPackageId, Vec<String>)> = Vec::new();
-    for (batch_id, candidates, groups) in &planned {
+    for plan in &planned {
+        let RegroupPlan {
+            batch_id,
+            candidates,
+            groups,
+            followed,
+        } = plan;
         for group in groups {
             let members: Vec<&RegroupRow> = group
                 .members
@@ -131,9 +150,20 @@ pub(crate) async fn regroup(
             .bind(&group.name)
             .fetch_optional(&mut *tx)
             .await?;
-            let package_id = match existing {
-                Some(id) => id,
-                None => {
+            let package_id = match (existing, package_to_rename(&members, followed)) {
+                (Some(id), _) => id,
+                (None, Some(id)) => {
+                    sqlx::query(
+                        "UPDATE collector_packages SET name = ?, updated_at = ? WHERE id = ?",
+                    )
+                    .bind(&group.name)
+                    .bind(rd_core::Timestamp::now())
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
+                    id
+                }
+                (None, None) => {
                     let (category, priority) = (&members[0].4, members[0].5);
                     let id = insert(
                         &mut tx,
@@ -186,6 +216,38 @@ pub(crate) async fn regroup(
     insert_event(&mut tx, &event).await?;
     tx.commit().await?;
     Ok((copies, event))
+}
+
+/// The auto-named packages of a batch that hold a link moved into them by hand, each with the
+/// number of its other links (RD-1630-07). When those get a new name together, the package takes
+/// it instead of leaving the moved link behind under the old one. One a LinkFilter rule filed
+/// into is none of them: the rule stated its name.
+async fn followed_packages(
+    connection: &mut SqliteConnection,
+    batch_id: BatchId,
+) -> Result<HashMap<String, usize>> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT p.id, COUNT(CASE WHEN c.package_set_by IS NULL THEN 1 END) \
+         FROM collector_packages p JOIN link_candidates c ON c.package_id = p.id \
+         WHERE p.batch_id = ? AND p.auto_named = 1 AND c.state != 'enqueued' \
+         GROUP BY p.id \
+         HAVING COUNT(CASE WHEN c.package_set_by = 'hand' THEN 1 END) > 0 \
+         AND COUNT(CASE WHEN c.package_set_by = 'rule' THEN 1 END) = 0",
+    )
+    .bind(batch_id.to_string())
+    .fetch_all(connection)
+    .await?;
+    rows.into_iter()
+        .map(|(id, others)| Ok((id, usize::try_from(others)?)))
+        .collect()
+}
+
+/// The followed package whose other links are all in this group.
+fn package_to_rename(members: &[&RegroupRow], followed: &HashMap<String, usize>) -> Option<String> {
+    members.iter().map(|member| &member.3).find_map(|former| {
+        let here = members.iter().filter(|member| member.3 == *former).count();
+        (followed.get(former) == Some(&here)).then(|| former.clone())
+    })
 }
 
 /// Gives a new package the unpack level and the script of the packages its links come from, the

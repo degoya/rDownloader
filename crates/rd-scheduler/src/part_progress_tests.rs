@@ -7,7 +7,9 @@ use rd_core::{DownloadState, Failure, FailureKind};
 use crate::{
     common::row,
     part_progress::settle_part,
-    pattern_server::{HALF, PatternServer, assert_intact, half_loaded, package, scheduler, until},
+    pattern_server::{
+        HALF, PatternServer, SIZE, assert_intact, half_loaded, package, scheduler, until,
+    },
 };
 
 /// The first mirror is half loaded, fails and hands over; the second fails too. Retried, the
@@ -109,4 +111,111 @@ async fn the_recorded_progress_is_held_against_the_part_file() {
         .expect("leftover");
     assert!(!settle(&part).await, "nothing was given up");
     assert!(!part.exists(), "a file from zero starts without it");
+}
+
+/// How far the first attempt gets on the drive, and how far the next one while it is gone.
+const ON_THE_DRIVE: usize = SIZE / 4;
+const WITHOUT_IT: usize = SIZE / 4 * 3;
+
+/// Starts `file`, whose server holds back everything from `offset` on, and waits until the
+/// bytes before it are in `part`.
+async fn load_up_to(
+    scheduler: &crate::SchedulerHandle,
+    server: &PatternServer,
+    file: rd_core::DownloadId,
+    part: &Path,
+    offset: usize,
+) {
+    server.stall_at.store(offset as u64, Ordering::SeqCst);
+    scheduler.resume(file).await.expect("start");
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let bytes = tokio::fs::read(part).await.unwrap_or_default();
+        if bytes.get(offset - 1).is_some_and(|byte| *byte != 0) {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{offset} not loaded"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+async fn move_folder(from: &Path, to: &Path) {
+    tokio::fs::rename(from, to).await.expect("move the folder");
+}
+
+/// The target drive goes while a download is paused, the download starts over on the disk below
+/// the mount point, and the drive comes back with the `.part` of the first attempt: as long as
+/// the file, with less in it than the recorded progress says (RD-1630-04).
+#[tokio::test]
+async fn an_older_part_on_a_drive_that_comes_back_is_not_continued() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler(directory.path()).await;
+    let server = PatternServer::start().await;
+    let (files, folder) =
+        package(&scheduler, directory.path(), &[server.link("release.bin")]).await;
+    let id = files[0].id;
+    let part = folder.join(".rdownloader").join(format!("{id}.part"));
+    let mounted = directory.path().join("storage");
+    let elsewhere = directory.path().join("elsewhere");
+
+    for progress in [ON_THE_DRIVE, WITHOUT_IT] {
+        load_up_to(&scheduler, &server, id, &part, progress).await;
+        scheduler.pause(id).await.expect("pause");
+        until(&database, id, DownloadState::Paused).await;
+        if progress == ON_THE_DRIVE {
+            move_folder(&mounted, &elsewhere).await;
+        }
+    }
+    move_folder(&mounted, &directory.path().join("beneath")).await;
+    move_folder(&elsewhere, &mounted).await;
+
+    server.stall_at.store(u64::MAX, Ordering::SeqCst);
+    scheduler.resume(id).await.expect("resume");
+    until(&database, id, DownloadState::Completed).await;
+    assert_intact(&server, &folder.join("release.bin")).await;
+}
+
+/// The same, with the drive back while the second attempt is still writing below the mount
+/// point: what lies under the part's name is then not the file that was written. Unix only,
+/// where a folder with an open file in it can be moved.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_drive_that_comes_back_during_the_transfer_leaves_no_file_with_holes() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler(directory.path()).await;
+    let server = PatternServer::start().await;
+    let (files, folder) =
+        package(&scheduler, directory.path(), &[server.link("release.bin")]).await;
+    let id = files[0].id;
+    let part = folder.join(".rdownloader").join(format!("{id}.part"));
+    let mounted = directory.path().join("storage");
+    let elsewhere = directory.path().join("elsewhere");
+
+    load_up_to(&scheduler, &server, id, &part, ON_THE_DRIVE).await;
+    scheduler.pause(id).await.expect("pause");
+    until(&database, id, DownloadState::Paused).await;
+    move_folder(&mounted, &elsewhere).await;
+    load_up_to(&scheduler, &server, id, &part, WITHOUT_IT).await;
+    move_folder(&mounted, &directory.path().join("beneath")).await;
+    move_folder(&elsewhere, &mounted).await;
+    server.stall_at.store(u64::MAX, Ordering::SeqCst);
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        match row(&database, id).await.state {
+            DownloadState::Completed => break,
+            // Failures are final here; the next attempt is the person's.
+            DownloadState::Failed => {
+                scheduler.resume(id).await.expect("retry");
+                until(&database, id, DownloadState::Completed).await;
+                break;
+            }
+            _ => assert!(tokio::time::Instant::now() < deadline, "it never ended"),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_intact(&server, &folder.join("release.bin")).await;
 }

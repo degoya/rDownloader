@@ -103,9 +103,26 @@ impl SftpService {
         credential: &RemoteCredential,
         guard: Option<&rd_http::AddressPolicy>,
     ) -> Result<Result<client::Connection, Failure>> {
+        match self.session_with(credential, guard).await? {
+            Ok(session) => Ok(client::Connection::open(session).await),
+            Err(failure) => Ok(Err(failure)),
+        }
+    }
+
+    /// Connects, checks the host key and signs in with one stored login.
+    async fn session_with(
+        &self,
+        credential: &RemoteCredential,
+        guard: Option<&rd_http::AddressPolicy>,
+    ) -> Result<Result<client::SshSession, Failure>> {
         let password = self.secret(credential.secret_ref.as_deref()).await?;
         let private_key = self.secret(credential.key_ref.as_deref()).await?;
         let passphrase = self.secret(credential.passphrase_ref.as_deref()).await?;
+        let Some(confirmed) = self.confirmed_algorithms(credential).await else {
+            return Ok(Err(
+                hostkey::Rejection::LookupFailed.into_failure(&credential.host, credential.port)
+            ));
+        };
         let database = self.database.clone();
         let host = credential.host.clone();
         let port = credential.port;
@@ -136,10 +153,11 @@ impl SftpService {
             passphrase: passphrase.as_ref(),
             auto_trust: self.auto_trust(),
             timeout: self.timeout(),
+            confirmed: &confirmed,
             guard,
         };
         match client::connect(spec, verdict).await? {
-            Ok((connection, offered)) => {
+            Ok((session, offered)) => {
                 // Persist what auto-trust accepted, so a later change is still detected.
                 self.database
                     .trust_ssh_host_key(SshHostKey {
@@ -150,10 +168,29 @@ impl SftpService {
                         first_seen: rd_core::Timestamp::now(),
                     })
                     .await?;
-                Ok(Ok(connection))
+                Ok(Ok(session))
             }
             Err(failure) => Ok(Err(failure)),
         }
+    }
+
+    /// The algorithms of the host keys confirmed for a login's server; `None` when the trust
+    /// store could not be read.
+    async fn confirmed_algorithms(&self, credential: &RemoteCredential) -> Option<Vec<String>> {
+        let keys = self
+            .database
+            .list_ssh_host_keys()
+            .await
+            .map_err(|error| {
+                tracing::warn!(host = %credential.host, %error, "the stored SSH host keys could not be read");
+            })
+            .ok()?;
+        Some(
+            keys.into_iter()
+                .filter(|key| key.host == credential.host && key.port == credential.port)
+                .map(|key| key.algorithm)
+                .collect(),
+        )
     }
 
     async fn secret(&self, reference: Option<&str>) -> Result<Option<secrecy::SecretString>> {
@@ -175,7 +212,11 @@ impl SftpService {
         let Some(credential) = credential else {
             return Ok((Probed::Failed(error::no_credential(&target.host)), None));
         };
-        let connection = match self.connect_with(&credential, guard).await? {
+        let session = match self.session_with(&credential, guard).await? {
+            Ok(session) => session,
+            Err(failure) => return Ok((Probed::Failed(failure), None)),
+        };
+        let connection = match client::Connection::open_raw(session).await {
             Ok(connection) => connection,
             Err(failure) => return Ok((Probed::Failed(failure), None)),
         };
@@ -185,21 +226,28 @@ impl SftpService {
 
     async fn probe_on(
         &self,
-        sftp: &russh_sftp::client::SftpSession,
+        sftp: &russh_sftp::client::RawSftpSession,
         target: &RemoteTarget,
     ) -> Result<Probed> {
         let path = normalize(&target.path);
-        let metadata = match sftp.metadata(path.clone()).await {
-            Ok(metadata) => metadata,
+        let metadata = match sftp.stat(path.clone()).await {
+            Ok(answer) => answer.attrs,
             Err(error) => return Ok(Probed::Failed(error::classify_sftp(&error))),
         };
         if metadata.is_dir() {
             // Resolve the path the server actually means, so a relative or symlinked
             // directory is walked under its real name.
-            let root = sftp.canonicalize(path.clone()).await.unwrap_or(path);
-            return Ok(Probed::Resolved(Box::new(
-                listing::walk(sftp, &root).await?,
-            )));
+            let resolved = sftp.realpath(path.clone()).await.ok();
+            let root = resolved
+                .and_then(|name| name.files.into_iter().next())
+                .map_or(path, |file| file.filename);
+            return match listing::walk(sftp, &root).await {
+                Ok(listing) => Ok(Probed::Resolved(Box::new(listing))),
+                Err(error) if error.is::<listing::ListingTooLarge>() => {
+                    Ok(Probed::Failed(error::listing_too_large()))
+                }
+                Err(error) => Err(error),
+            };
         }
         let name = file_name(&path);
         if !rd_core::is_safe_relative_path(&name) {

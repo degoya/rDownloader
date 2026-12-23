@@ -29,6 +29,15 @@ pub(crate) enum QueueRead {
     Destinations,
     FilesAt,
     BlockedBy,
+    /// The resolver version a file is pinned to, and the provider of its account: what the
+    /// provider gate needs (RD-1630-01).
+    ResolverPin,
+    AccountProvider,
+    /// What other packages have in the folder a set leaves (RD-1630-01).
+    Neighbours,
+    /// Not of the database but of a disk, which may hang: the folder of another package,
+    /// resolved to compare it with that one.
+    NeighbourFolder,
 }
 
 /// The reads in the order they went out; only in the tests.
@@ -68,7 +77,7 @@ impl ReadLog {
 
 impl SchedulerHandle {
     #[cfg_attr(not(test), allow(clippy::unused_self))]
-    fn note_read(&self, read: QueueRead) {
+    pub(crate) fn note_read(&self, read: QueueRead) {
         #[cfg(test)]
         self.reads.note(read);
         #[cfg(not(test))]

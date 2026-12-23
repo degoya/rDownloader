@@ -81,8 +81,8 @@ for _ in $(seq 1 100); do
     sleep 0.1
 done
 expect "and runs to its end" "0" "$(cat "$run/exit" 2> /dev/null)"
-expect_true "through the web build, check.sh --full and the pipeline" \
-    'grep -qx "pnpm --dir web run build" "$run/chain.log" && grep -qx "check.sh --full" "$run/chain.log" && [[ -e "$run/pipeline-started" ]]'
+expect_true "through the web build and the pipeline, which runs the --full itself (RD-1620-21)" \
+    'grep -qx "pnpm --dir web run build" "$run/chain.log" && ! grep -q "^check.sh" "$run/chain.log" && [[ -e "$run/pipeline-started" ]]'
 
 case_tree baselines
 FAKE_BASELINES_BEHIND=1 start 9.9.9

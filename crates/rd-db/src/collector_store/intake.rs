@@ -410,8 +410,8 @@ impl BatchWrite<'_> {
             .transpose()?;
         let mirror = self.intake.mirror_hints.get(index).cloned().flatten();
         sqlx::query(
-            "INSERT INTO link_candidates (id, batch_id, url, state, file_name, file_name_declared, size, provider, category_id, priority, package_id, position, created_at, request_json, replay_body_ref, source_attributes_json, mirror_declared, mirror_quality, mirror_language, secret_fragment_ref, hidden_by_filter) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO link_candidates (id, batch_id, url, state, file_name, file_name_declared, size, provider, category_id, priority, package_id, position, created_at, request_json, replay_body_ref, source_attributes_json, mirror_declared, mirror_quality, mirror_language, secret_fragment_ref, hidden_by_filter, package_set_by) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(candidate.id.to_string())
         .bind(candidate.batch_id.to_string())
@@ -439,6 +439,7 @@ impl BatchWrite<'_> {
         .bind(mirror.as_ref().and_then(|hint| hint.language.clone()))
         .bind(stored_fragment_ref)
         .bind(candidate.hidden_by_filter.map(|id| id.to_string()))
+        .bind(self.links.filtered[index].package.as_ref().map(|_| "rule"))
         .execute(&mut *transaction)
         .await?;
         Ok(())

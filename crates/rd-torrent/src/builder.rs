@@ -130,6 +130,8 @@ impl TorrentServiceBuilder {
                 kill_switch_held: tokio::sync::Mutex::new(std::collections::HashSet::new()),
                 rebuild_error: RwLock::new(None),
                 gates: crate::relocate::Gates::default(),
+                applied_trackers: std::sync::Mutex::default(),
+                dropped_seeds: crate::dropped_seeds::DroppedSeeds::default(),
                 scraping: std::sync::Mutex::new(std::collections::HashSet::new()),
                 secrets: self.secrets,
                 bandwidth: self.bandwidth,

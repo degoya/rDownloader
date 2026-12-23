@@ -6,7 +6,10 @@ use anyhow::{Context, Result};
 use rd_scheduler::ToolNetwork;
 use rd_tools::process::run_to_output;
 
-use crate::StreamCookies;
+use crate::{
+    StreamCookies,
+    runner::{NO_PLUGIN, no_plugin},
+};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -120,7 +123,8 @@ pub(crate) async fn probe_json(
 /// The channel monitor hands in the global proxy profile (RD-1240-22). A streamlink that cannot
 /// speak that proxy says so in the `error` field an offline channel uses too; read as
 /// "offline", the channel would never be recorded and nobody would learn why. A proxy that
-/// refuses the profile's password is the same silence (RD-1240-29). A channel behind a sign-in
+/// refuses the profile's password is the same silence (RD-1240-29), and so is an address none of
+/// streamlink's plugins takes (RD-1630-07): waiting does not make it live. A channel behind a sign-in
 /// is probed with the cookie profile that matches it (RD-1320-03).
 pub async fn probe_stream(
     streamlink: &Path,
@@ -129,12 +133,14 @@ pub async fn probe_stream(
     cookies: Option<&StreamCookies>,
 ) -> Result<StreamProbe> {
     let text = probe_output(streamlink, url, network, cookies).await?;
-    if let Some(failure) = probe_error(&text).and_then(|error| {
-        network
+    if let Some(error) = probe_error(&text) {
+        if let Some(failure) = network
             .unsupported_proxy("streamlink", &error)
             .or_else(|| rd_scheduler::proxy_auth_failed(&error))
-    }) {
-        anyhow::bail!(failure.message);
+        {
+            anyhow::bail!(failure.message);
+        }
+        anyhow::ensure!(!no_plugin(&error), NO_PLUGIN);
     }
     Ok(StreamProbe {
         live: parse_probe_output(&text),
@@ -325,5 +331,29 @@ mod network_tests {
             .await
             .expect_err("refused by the proxy");
         assert!(error.to_string().contains("407"), "{error}");
+    }
+
+    /// RD-1630-07: an address no plugin takes answers in the same field. Read as "offline", the
+    /// channel was polled for good and never said why nothing is recorded.
+    #[tokio::test]
+    async fn an_address_no_plugin_takes_is_not_taken_for_offline() {
+        let directory = tempfile::tempdir().expect("directory");
+        let streamlink = fake_streamlink(
+            directory.path(),
+            r#"{"error":"No plugin can handle URL: https://live.example/channel"}"#,
+        );
+        let error = probe_stream(&streamlink, CHANNEL, &ToolNetwork::direct(), None)
+            .await
+            .expect_err("no plugin");
+        assert!(error.to_string().contains("no plugin"), "{error}");
+
+        let streamlink = fake_streamlink(
+            directory.path(),
+            r#"{"error":"No playable streams found on this URL: https://live.example/channel"}"#,
+        );
+        let probe = probe_stream(&streamlink, CHANNEL, &ToolNetwork::direct(), None)
+            .await
+            .expect("probe");
+        assert!(!probe.live, "offline stays an answer");
     }
 }

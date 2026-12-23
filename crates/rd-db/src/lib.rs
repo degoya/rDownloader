@@ -18,7 +18,7 @@ mod collector_media;
 mod collector_mirrors;
 mod collision_store;
 mod remote_store;
-pub use collector_media::media_file_name;
+pub use collector_media::{UnfinishedMediaOutput, media_file_name};
 mod audit_store;
 mod category_priority_store;
 mod collector_hand_over;
@@ -63,6 +63,7 @@ mod facade_plugin_repositories;
 mod facade_plugins;
 mod facade_postprocess;
 mod facade_resolver;
+mod facade_row_context;
 mod facade_site_rule_checks;
 mod facade_site_rule_switches;
 mod facade_site_rules;
@@ -108,6 +109,7 @@ mod plugin_revocations_store;
 mod plugin_transfer_store;
 mod plugin_versions_store;
 mod postprocess_attempts_store;
+mod postprocess_source;
 mod postprocess_store;
 pub mod pre_migration;
 mod queue_search_store;
@@ -117,6 +119,7 @@ pub mod restore_copy;
 mod retention;
 mod service_settings;
 mod session_store;
+mod set_reads;
 pub mod settings_watch;
 mod site_rule_checks_store;
 mod site_rule_switches_store;
@@ -199,6 +202,7 @@ pub use download_sources_store::ChunkMark;
 pub use error::{StoreError, StoreErrorKind, store_kind};
 pub use event_bus::{EVENT_BUFFER_BYTES, EVENT_BUFFER_EVENTS, EventBus, Follower, Replay};
 pub use facade_archive_password::NO_VAULT as ARCHIVE_PASSWORD_NO_VAULT;
+pub use facade_row_context::FolderFile;
 pub use full_backup_store::{
     BACKUP_INTERRUPTED, BACKUP_RUNS_KEPT, BackupConfig, BackupConfigUpdate,
     BackupDestinationRecord, BackupKeyRecord, BackupRun, BackupRunOutcome, NewBackupDestination,
@@ -247,6 +251,7 @@ pub use service_settings::{
     parse_service_settings_per_field, service_setting_field_of,
 };
 pub use session_store::TOUCH_INTERVAL_SECONDS as SESSION_TOUCH_INTERVAL_SECONDS;
+pub use set_reads::NzbFileDamage;
 pub use site_rule_checks_store::{NewSiteRuleCheck, SiteRuleCheck};
 pub use site_rule_switches_store::{SCOPE_GROUP, SiteRuleSwitch};
 pub use site_rules_store::{NewUserSiteRule, SiteRuleOriginKind, UserSiteRule};

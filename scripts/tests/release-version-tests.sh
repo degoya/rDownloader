@@ -53,6 +53,8 @@ step() {
     run_status env PATH="$SCRATCH/bin:$PATH" bash -c "
         cd '$TREE'; ROOT='$TREE'; VERSION=9.9.9; JOBS=2
         rd_prebump_green() { [[ -f '$FAKE/prebump' ]] && echo pre-bump-tree; true; }
+        rd_prebump_base() { echo HEAD; }
+        rd_full_covering() { :; }
         rd_worktree_tree() { echo bumped-tree; }
         rd_full_marker() { echo marker; }
         rd_record_full() { echo \"\$2 \$3\" > '$FAKE/recorded'; }
@@ -91,7 +93,7 @@ rm -f "$FAKE/empty"
 rm -f "$FAKE/prebump"
 step
 expect_status "no green before the bump: the full run" 0
-expect "check.sh --rust --full, as before" "check.sh --rust --full" "$(cat "$FAKE/check.calls")"
+expect "check.sh --full, both halves beside each other (RD-1620-21)" "check.sh --full" "$(cat "$FAKE/check.calls")"
 expect "and no separate version-dependent run" "absent" "$([[ -e "$FAKE/cargo.calls" ]] && echo present || echo absent)"
 
 finish_tests release-version-tests

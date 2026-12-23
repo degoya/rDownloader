@@ -1,0 +1,26 @@
+{
+  "name": "Premium.to",
+  "description": "Resolves links of other hosters through a Premium.to account.",
+  "account": {
+    "secret_label": "API key",
+    "secret_hint": "Enter the user ID as the user name and the API key as the secret. Both are on premium.to under Account.",
+    "username_label": "User ID",
+    "username_hint": "The user ID from the Account page on premium.to, not your login name."
+  },
+  "codes": {
+    "premiumto.account_missing": "Premium.to account is missing",
+    "premiumto.api_error": "Premium.to API error {api_code}",
+    "premiumto.api_key_missing": "This Premium.to account has no API key yet",
+    "premiumto.bad_credentials": "The Premium.to user ID or API key is wrong",
+    "premiumto.file_offline": "Premium.to reports that the file is not available",
+    "premiumto.host_unavailable": "Premium.to has no premium account available for this file host right now",
+    "premiumto.host_unsupported": "Premium.to does not support this file host",
+    "premiumto.http_error": "Premium.to HTTP status {status}",
+    "premiumto.invalid_request": "Premium.to rejected the request as invalid",
+    "premiumto.invalid_response": "Invalid Premium.to response",
+    "premiumto.rate_limited": "The Premium.to request limit was reached",
+    "premiumto.server_error": "Premium.to server error",
+    "premiumto.too_many_connections": "Premium.to reports too many open connections on this account",
+    "premiumto.traffic_exhausted": "The Premium.to account has not enough traffic left"
+  }
+}

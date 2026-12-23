@@ -274,6 +274,21 @@ pub enum TransferAuthManifest {
     /// `transfer_auth = "basic"`: the engine sends `Authorization: Basic` built from the
     /// account's username and its one secret, to that secret's `secret_domains` only.
     Basic,
+    /// `transfer_auth = "query"`: the engine adds the account's username and its one secret to
+    /// the request as the two parameters `transfer_query` names, to that secret's
+    /// `secret_domains` only (RD-1630-08).
+    Query,
+}
+
+/// `transfer_query` in `[provider]`: the names of the parameters that carry the account's
+/// credential under `transfer_auth = "query"` (RD-1630-08).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransferQueryManifest {
+    /// The parameter that carries the account's user name.
+    pub username: String,
+    /// The parameter that carries the account's secret.
+    pub secret: String,
 }
 
 fn is_no_transfer_auth(value: &TransferAuthManifest) -> bool {
@@ -351,6 +366,9 @@ pub struct ProviderManifest {
     /// Absent means it does not, which is what every manifest before RD-120-38 meant.
     #[serde(default, skip_serializing_if = "is_no_transfer_auth")]
     pub transfer_auth: TransferAuthManifest,
+    /// The parameter names of `transfer_auth = "query"`: required with it, refused without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_query: Option<TransferQueryManifest>,
     /// The `{{secret:<reference>}}` marker this resolver may expand; must start with `<slug>_`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret_reference: Option<String>,
@@ -370,6 +388,23 @@ pub struct ProviderManifest {
 }
 
 impl ProviderManifest {
+    /// `transfer_auth` with `transfer_query` as the registry row states it. A `query` without
+    /// its names never passes the validation; here it attaches nothing.
+    pub(crate) fn transfer_auth_spec(&self) -> rd_provider_registry::TransferAuth {
+        match (self.transfer_auth, &self.transfer_query) {
+            (TransferAuthManifest::Basic, _) => rd_provider_registry::TransferAuth::Basic,
+            (TransferAuthManifest::Query, Some(names)) => {
+                rd_provider_registry::TransferAuth::Query {
+                    username: names.username.clone(),
+                    secret: names.secret.clone(),
+                }
+            }
+            (TransferAuthManifest::None | TransferAuthManifest::Query, _) => {
+                rd_provider_registry::TransferAuth::None
+            }
+        }
+    }
+
     /// The provider's credential slots, whichever spelling the manifest used.
     ///
     /// The singular `secret_reference`/`secret_domains` pair desugars to a single slot with no

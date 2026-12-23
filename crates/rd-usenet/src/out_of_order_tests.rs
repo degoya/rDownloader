@@ -210,3 +210,94 @@ async fn a_second_file_opens_no_new_connection() {
         "changed settings are a new pool, and a new connection"
     );
 }
+
+/// The target drive comes back while a file is assembled on the disk below its mount point,
+/// with an older `.part` of the same length: that one is not the file that was assembled
+/// (RD-1630-04). Unix only, where a folder with an open file in it can be moved.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_older_part_under_the_same_name_is_not_taken_for_the_assembled_file() {
+    let set = article_set(3, &[]);
+    let gate = Gate::on("part-3@example.test");
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let database = Database::open(directory.path().join("drive.sqlite"))
+        .await
+        .expect("database");
+    let file = import_single_file(&database, "file.bin", &set.segments).await;
+    let staging = directory.path().join("staging");
+    let destination = directory.path().join("destination");
+    for folder in [&staging, &destination] {
+        tokio::fs::create_dir_all(folder).await.expect("folder");
+    }
+    let (address, _log) = spawn_fixture_with(
+        Arc::clone(&set.articles),
+        FixtureTiming::default(),
+        FixtureBehaviour {
+            gate: Some(gate.clone()),
+            ..FixtureBehaviour::default()
+        },
+    )
+    .await;
+    let pool = NntpPool::new(vec![NntpServerConfig {
+        host: address.ip().to_string(),
+        port: address.port(),
+        tls: false,
+        custom_ca_pem: Vec::new(),
+        username: None,
+        password: None,
+        proxy: None,
+        max_article_bytes: 64 * 1024,
+        max_connections: 2,
+    }])
+    .expect("pool");
+    let part = staging.join(format!("{}.part", file.id));
+    let download = tokio::spawn({
+        let (database, staging, destination) =
+            (database.clone(), staging.clone(), destination.clone());
+        async move {
+            download_file(
+                &database,
+                &pool,
+                &CancellationToken::new(),
+                &file,
+                &staging,
+                &destination,
+                &run_limits(),
+            )
+            .await
+        }
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while tokio::fs::metadata(&part)
+        .await
+        .map_or(0, |meta| meta.len())
+        == 0
+    {
+        assert!(std::time::Instant::now() < deadline, "nothing was written");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::fs::rename(&staging, directory.path().join("beneath"))
+        .await
+        .expect("the disk below the mount point");
+    tokio::fs::create_dir_all(&staging).await.expect("staging");
+    tokio::fs::write(&part, vec![0_u8; set.expected.len()])
+        .await
+        .expect("the older part");
+    std::fs::File::options()
+        .write(true)
+        .open(&part)
+        .and_then(|older| older.set_modified(std::time::SystemTime::UNIX_EPOCH))
+        .expect("its age");
+    gate.open();
+    let outcome = tokio::time::timeout(Duration::from_secs(10), download)
+        .await
+        .expect("the download ends once the held article arrives")
+        .expect("download task");
+    if let Ok(FileOutcome::Completed { path, .. }) = outcome {
+        assert_eq!(
+            tokio::fs::read(&path).await.expect("assembled file"),
+            set.expected,
+            "the older part was taken for the assembled file"
+        );
+    }
+}

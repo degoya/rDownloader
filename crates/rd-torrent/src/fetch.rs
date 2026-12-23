@@ -22,7 +22,8 @@ use crate::{MAX_TORRENT_BYTES, TorrentService, parse_torrent};
 
 impl TorrentService {
     /// The engine request for `file`: a magnet or a stored `.torrent` as it is, an http(s)
-    /// address as the bytes it answers with, fetched through `network`.
+    /// address as the bytes it answers with, fetched through `network`. A torrent the session let
+    /// go of and was not given back comes before all of them (`dropped_seeds.rs`).
     ///
     /// `network` is `None` where no queue run asks — a seed re-added after a restart — and the
     /// copy fetched before is then the only source: the address is never handed to librqbit.
@@ -31,6 +32,10 @@ impl TorrentService {
         file: &DownloadFile,
         network: Option<&TransferNetwork>,
     ) -> Result<AddTorrent<'static>, Failure> {
+        // Taken out of the session and not added again since: what the session held.
+        if let Some(torrent) = self.inner.dropped_seeds.torrent(file.id) {
+            return Ok(AddTorrent::from_bytes(torrent));
+        }
         if !is_http(&file.source) {
             return add_request(&file.source).await.map_err(|error| {
                 Failure::coded(

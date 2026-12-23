@@ -36,10 +36,13 @@ mod dispatch_order_tests;
 #[cfg(test)]
 mod dispatch_reads_tests;
 #[cfg(test)]
+mod dispatch_routes_tests;
+#[cfg(test)]
 mod dispatch_selection_tests;
 #[cfg(test)]
 mod dispatch_tests;
 mod download_window;
+mod drives;
 mod enqueue;
 mod failures;
 mod finish;
@@ -65,10 +68,12 @@ mod places;
 mod places_tests;
 mod plugin_chunks;
 mod profile_boundary;
+mod promised;
 mod provider;
 mod queue_pause;
 mod queue_reads;
 mod rates;
+mod reconnect_pauses;
 mod replay;
 mod resolve_log;
 mod resolve_now;
@@ -78,6 +83,9 @@ mod run_guard_tests;
 mod runner;
 #[cfg(test)]
 mod runner_name_tests;
+mod set_folder;
+#[cfg(test)]
+mod set_folder_tests;
 mod settings;
 mod start;
 mod stop_mark;
@@ -357,6 +365,8 @@ pub struct SchedulerHandle {
     /// The timed pause of the whole queue (RD-190-20); its record is persisted, this is the copy
     /// the supervise loop checks the end against.
     queue_pause: Arc<Mutex<Option<QueuePause>>>,
+    /// The files a reconnect paused and may resume (RD-1630-06); see `reconnect_pauses.rs`.
+    reconnect_pauses: Arc<Mutex<std::collections::HashSet<rd_core::DownloadId>>>,
     /// Hosters holding back their free downloads after an IP limit.
     host_blocks: hostblock::HostBlocks,
     /// Accounts whose traffic is used up, and what the setting makes of that (RD-1190-14).
@@ -388,6 +398,8 @@ pub struct SchedulerHandle {
     relocations: Arc<tokio::sync::Mutex<()>>,
     /// Whose turn it is to put a finished file into a folder (RD-1620-24).
     places: Arc<places::Places>,
+    /// The mount points package folders were seen on (RD-1630-04).
+    drives: Arc<drives::Drives>,
     /// Becomes `true` once the start's background storage work (`recover_storage_work`) has
     /// run, so a caller can tell a move it starts itself from one the start resumed.
     storage_recovered: Arc<tokio::sync::watch::Sender<bool>>,

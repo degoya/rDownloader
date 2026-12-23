@@ -122,6 +122,10 @@ pub struct MediaInfo {
     /// after it; `None` for a single page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playlist_title: Option<String>,
+    /// How many entries of a playlist are taken at most; set on every entry of a playlist that
+    /// holds more, so the LinkGrabber can say that it was cut (RD-1630-07).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_limit: Option<u32>,
 }
 
 impl MediaInfo {

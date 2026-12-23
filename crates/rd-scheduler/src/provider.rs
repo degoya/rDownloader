@@ -1,13 +1,13 @@
 //! Provider-wide concurrency and persistent resolver-version routing.
 
-use std::sync::Arc;
+use std::{collections::hash_map::Entry, sync::Arc};
 
 use anyhow::Result;
-use rd_core::{AccountId, DownloadFile, DownloadId, ResolverPin};
+use rd_core::{DownloadFile, ResolverPin};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use url::Url;
 
-use crate::SchedulerHandle;
+use crate::{SchedulerHandle, account_route::RoutePass, queue_reads::QueueRead};
 
 pub(crate) enum ProviderSlot {
     Unrestricted,
@@ -62,21 +62,32 @@ impl ProviderGate {
 impl SchedulerHandle {
     pub(crate) async fn try_provider_slot(
         &self,
-        download_id: DownloadId,
-        account_id: Option<AccountId>,
-        source: &Url,
+        file: &DownloadFile,
+        pass: &mut RoutePass,
     ) -> Result<ProviderSlot> {
-        if account_id.is_none() {
-            return Ok(self.try_free_slot(source).await);
-        }
+        let Some(account_id) = file.account_id else {
+            return Ok(self.try_free_slot(&file.source).await);
+        };
+        let download_id = file.id;
         // Read, never claimed: a file that is only offered here may wait for hours, and it takes
         // the version installed when it starts ([`Self::pin_for_resolving`]). The gate belongs to
         // the plugin, whatever version the file will run on.
-        let pin = self.database.resolver_pin(download_id).await?;
-        let route = self
-            .resolvers
-            .concurrency_route(account_id, pin.as_ref())
-            .await;
+        // Both reads are the pass's, not the file's: a thousand waiting files used to cost two
+        // thousand of them, every pass (RD-1630-01).
+        if pass.pins.is_none() {
+            self.note_read(QueueRead::ResolverPin);
+            pass.pins = Some(self.database.startable_resolver_pins().await?);
+        }
+        if let Entry::Vacant(unread) = pass.providers.entry(account_id) {
+            self.note_read(QueueRead::AccountProvider);
+            unread.insert(self.resolvers.provider_of(account_id).await);
+        }
+        let pin = pass.pins.as_ref().and_then(|pins| pins.get(&download_id));
+        let route = match pass.providers.get(&account_id) {
+            Some(Ok(provider)) => self.resolvers.concurrency_route_of(provider, pin),
+            Some(Err(failure)) => Err(failure.clone()),
+            None => Ok(None),
+        };
         let Some((version, limit)) = (match route {
             Ok(route) => route,
             Err(failure) => {

@@ -1,12 +1,19 @@
+#[path = "probe_headers.rs"]
+mod headers;
+
 use futures_util::StreamExt;
 use reqwest::{Client, StatusCode, header};
 use url::Url;
 
 use crate::{
-    HttpDownloadError,
+    HttpDownloadError, QueryCredential,
     deadlines::ProbeDeadlines,
-    engine::{network_failure, stalled, status_failure},
+    engine::{stalled, status_failure},
+    query_credential::{Answer, send},
 };
+
+use headers::{header_content_length, header_string, is_weak_etag};
+pub(crate) use headers::{parse_content_range_start, parse_content_range_total};
 
 /// Payload size above which a text-ish content type is still accepted as a file: hoster
 /// error pages are small, real payloads are not.
@@ -44,6 +51,10 @@ pub struct ProbeResult {
     pub last_modified: Option<String>,
     pub content_disposition: Option<String>,
     pub content_type: Option<String>,
+    /// Whether the account's credential was kept from the request to `final_url`, because an
+    /// address on the way, or this one, may not have it (RD-1630-08). Then no request to
+    /// `final_url` carries it: another host chose that address. `false` without a credential.
+    pub credential_withheld: bool,
 }
 
 impl ProbeResult {
@@ -104,6 +115,32 @@ pub async fn probe_with_headers(
         .0)
 }
 
+/// The same for an account whose provider takes the credential in the address (RD-1630-08):
+/// `credential` goes along where the address may carry it, and neither the result nor an error
+/// holds any of it.
+pub async fn probe_with_credential(
+    client: &Client,
+    url: Url,
+    headers: &[(String, String)],
+    credential: Option<&QueryCredential>,
+) -> Result<ProbeResult, HttpDownloadError> {
+    let Some(credential) = credential else {
+        return probe_with_headers(client, url, headers).await;
+    };
+    match ask(
+        client,
+        url,
+        headers,
+        Some(credential),
+        ProbeDeadlines::PROBE,
+    )
+    .await
+    {
+        Ok((probe, _)) => Ok(credential.clean(probe)),
+        Err(error) => Err(credential.scrub(error)),
+    }
+}
+
 /// The probe, and the fallback GET's response when the server ignored its range: a `200`
 /// carries the whole entity, which a caller may read instead of asking again (RD-1490-02). A
 /// `HEAD` unanswered past its deadline counts as refused; a `GET` unanswered past its own is a
@@ -114,24 +151,51 @@ pub(crate) async fn probe_answer(
     headers: &[(String, String)],
     deadlines: ProbeDeadlines,
 ) -> Result<(ProbeResult, Option<reqwest::Response>), HttpDownloadError> {
-    let head = apply_headers(client.head(url.clone()), headers).send();
+    ask(client, url, headers, None, deadlines).await
+}
+
+async fn ask(
+    client: &Client,
+    url: Url,
+    headers: &[(String, String)],
+    credential: Option<&QueryCredential>,
+    deadlines: ProbeDeadlines,
+) -> Result<(ProbeResult, Option<reqwest::Response>), HttpDownloadError> {
+    let head = send(credential, apply_headers(client.head(url.clone()), headers));
     let head = tokio::time::timeout(deadlines.head, head).await;
     // `Response::content_length()` reflects the body size hint, which is always zero for
     // HEAD responses; the advertised entity length lives in the Content-Length header.
-    if let Ok(Ok(response)) = head
+    if let Ok(Ok(Answer {
+        response,
+        url,
+        withheld,
+        ..
+    })) = head
         && response.status().is_success()
         && let Some(total) = header_content_length(response.headers())
     {
-        return Ok((from_response(&response, Some(total), false), None));
+        let probe = from_response(&response, url, withheld, Some(total), false);
+        if credential.is_none_or(|credential| credential.accepts_head(&probe)) {
+            return Ok((probe, None));
+        }
     }
 
-    let get = apply_headers(client.get(url), headers)
-        .header(header::RANGE, "bytes=0-0")
-        .send();
-    let response = tokio::time::timeout(deadlines.answer, get)
+    let get = apply_headers(client.get(url), headers).header(header::RANGE, "bytes=0-0");
+    let Answer {
+        mut response,
+        url,
+        from_provider,
+        withheld,
+    } = tokio::time::timeout(deadlines.answer, send(credential, get))
         .await
-        .map_err(|_| stalled("the server sent no answer"))?
-        .map_err(network_failure)?;
+        .map_err(|_| stalled("the server sent no answer"))??;
+    // A provider's refusal under a status of success is no file to plan for (RD-1630-08).
+    if let Some(credential) = credential {
+        response = credential
+            .inspect(response, from_provider, deadlines.answer)
+            .await?
+            .response;
+    }
     if !response.status().is_success() {
         return Err(status_failure(response.status(), response.headers()));
     }
@@ -145,7 +209,7 @@ pub(crate) async fn probe_answer(
     } else {
         header_content_length(response.headers())
     };
-    let result = from_response(&response, total, ranged);
+    let result = from_response(&response, url, withheld, total, ranged);
     Ok((result, (!ranged).then_some(response)))
 }
 
@@ -404,14 +468,13 @@ fn is_texty(essence: &str) -> bool {
     )
 }
 
-fn header_content_length(headers: &header::HeaderMap) -> Option<u64> {
-    headers
-        .get(header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.trim().parse().ok())
-}
-
-fn from_response(response: &reqwest::Response, total: Option<u64>, ranged: bool) -> ProbeResult {
+fn from_response(
+    response: &reqwest::Response,
+    final_url: Url,
+    credential_withheld: bool,
+    total: Option<u64>,
+    ranged: bool,
+) -> ProbeResult {
     let headers = response.headers();
     let accepts_ranges = ranged
         || headers
@@ -419,52 +482,15 @@ fn from_response(response: &reqwest::Response, total: Option<u64>, ranged: bool)
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.eq_ignore_ascii_case("bytes"));
     ProbeResult {
-        final_url: response.url().clone(),
+        final_url,
         total_bytes: total,
         accepts_ranges,
         etag: header_string(headers, header::ETAG).filter(|etag| !is_weak_etag(etag)),
         last_modified: header_string(headers, header::LAST_MODIFIED),
         content_disposition: header_string(headers, header::CONTENT_DISPOSITION),
         content_type: header_string(headers, header::CONTENT_TYPE),
+        credential_withheld,
     }
-}
-
-/// Whether an `ETag` is a weak validator (`W/"..."`).
-///
-/// A weak tag only promises semantic equivalence, so the body may legitimately differ
-/// while the tag stays the same. Using it to decide that a partial file is still valid
-/// would resume into different bytes, so it is treated as no validator at all and the
-/// resume check falls back to size and `Last-Modified`. Some WebDAV servers emit only weak
-/// tags, which is what surfaced this.
-fn is_weak_etag(etag: &str) -> bool {
-    let trimmed = etag.trim_start();
-    trimmed.starts_with("W/") || trimmed.starts_with("w/")
-}
-
-fn header_string(headers: &header::HeaderMap, name: header::HeaderName) -> Option<String> {
-    headers
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned)
-}
-
-/// Length of the whole entity a `Content-Range` names, as the `8192` in `bytes 1024-2047/8192`;
-/// `None` for an unknown length (`*`).
-pub(crate) fn parse_content_range_total(value: &str) -> Option<u64> {
-    value.rsplit_once('/')?.1.parse().ok()
-}
-
-/// First byte a `Content-Range` describes, as in `bytes 1024-2047/8192`.
-///
-/// The header, not the status, says which part of the entity a body carries: a server may
-/// answer `200` and still describe the range it is sending, and only this tells that apart
-/// from a full body that happens to arrive with the same status.
-pub(crate) fn parse_content_range_start(value: &str) -> Option<u64> {
-    let (unit, ranges) = value.trim().split_once(' ')?;
-    if !unit.eq_ignore_ascii_case("bytes") {
-        return None;
-    }
-    ranges.trim().split_once('-')?.0.trim().parse().ok()
 }
 
 #[cfg(test)]

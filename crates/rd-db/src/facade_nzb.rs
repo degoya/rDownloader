@@ -192,6 +192,14 @@ impl Database {
         nzb_store::list_files(&self.readers, import_id).await
     }
 
+    /// One file of an NZB import with its article states, without reading its siblings.
+    pub async fn get_nzb_file(
+        &self,
+        id: rd_core::NzbFileId,
+    ) -> Result<Option<rd_core::NzbFileStatus>> {
+        nzb_store::get_file(&self.readers, id).await
+    }
+
     /// Drops a completed package's NZB import history (keeps the package itself).
     pub async fn forget_nzb_import_history(&self, package_id: rd_core::PackageId) -> Result<()> {
         writer::request(&self.writer, |reply| NzbCommand::ForgetNzbImportHistory {

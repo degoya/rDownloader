@@ -91,6 +91,7 @@ fn mirror(position: u32, behaviour: Mirror) -> (SourceEndpoint, Arc<InMemory>) {
             .parse()
             .expect("url"),
         headers: Vec::new(),
+        credential_withheld: false,
         via: Some(RangeTransport {
             source: source.clone(),
             target,

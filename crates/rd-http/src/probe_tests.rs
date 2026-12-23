@@ -58,6 +58,7 @@ fn sniffed(content_type: Option<&str>, disposition: Option<&str>, total: Option<
         last_modified: None,
         content_disposition: disposition.map(str::to_owned),
         content_type: content_type.map(str::to_owned),
+        credential_withheld: false,
     }
     .looks_downloadable()
 }

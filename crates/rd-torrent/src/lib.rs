@@ -12,6 +12,7 @@ mod announce_guard;
 mod announce_list;
 mod bencode;
 mod builder;
+mod dropped_seeds;
 mod error;
 mod fetch;
 mod forget;
@@ -36,7 +37,9 @@ mod session;
 mod stats;
 #[cfg(test)]
 mod test_swarm;
+mod tracker_change;
 mod tracker_reach;
+mod tracker_rows;
 mod trackers;
 mod upnp;
 
@@ -122,6 +125,10 @@ pub(crate) struct ServiceInner {
     /// The same map holds the rows the runner is adding to the session right now, so that a
     /// move and an add of one torrent exclude each other.
     pub(crate) gates: relocate::Gates,
+    /// The chosen tracker lists the engine's torrents were added with (RD-1630-06).
+    pub(crate) applied_trackers: std::sync::Mutex<tracker_change::AppliedTrackers>,
+    /// Seeds that are out of the engine and wait to be taken up again (RD-1630-06).
+    pub(crate) dropped_seeds: dropped_seeds::DroppedSeeds,
     /// Rows whose trackers are being scraped right now; one scrape per torrent at a time.
     pub(crate) scraping: std::sync::Mutex<std::collections::HashSet<rd_core::DownloadId>>,
     /// Vault handle used to resolve the proxy password; absent in tests. Set only by the

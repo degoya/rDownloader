@@ -5,7 +5,13 @@ use rd_core::{
 };
 use sqlx::{Connection, FromRow, SqliteConnection, SqlitePool};
 
-use crate::{enum_string, error::StoreError, parse_enum, writer::insert_event};
+use crate::{
+    enum_string,
+    error::StoreError,
+    parse_enum,
+    postprocess_source::{planned_source, shown_source},
+    writer::insert_event,
+};
 
 /// One article's place in its assembled file, as a checkpoint records it.
 #[derive(Clone, Debug)]
@@ -66,8 +72,17 @@ pub(crate) enum NzbCheckpoint {
 
 pub(crate) async fn apply(
     connection: &mut SqliteConnection,
-    checkpoint: NzbCheckpoint,
+    mut checkpoint: NzbCheckpoint,
 ) -> Result<EventEnvelope> {
+    if let NzbCheckpoint::Postprocess {
+        kind, source_path, ..
+    }
+    | NzbCheckpoint::Progress {
+        kind, source_path, ..
+    } = &mut checkpoint
+    {
+        *source_path = shown_source(*kind, std::mem::take(source_path));
+    }
     let event = checkpoint_event(&checkpoint);
     let mut tx = connection.begin().await?;
     write_checkpoint(&mut tx, checkpoint, event.occurred_at).await?;
@@ -325,7 +340,8 @@ async fn enqueue_steps(
     steps: Vec<(PostprocessKind, String, i64)>,
     at: Timestamp,
 ) -> Result<()> {
-    for (kind, source_path, position) in steps {
+    for (kind, source, position) in steps {
+        let source_path = planned_source(tx, &owner_id, kind, source).await?;
         sqlx::query(
             "INSERT INTO postprocess_steps \
              (owner_id, kind, source_path, state, updated_at, position) \
@@ -417,6 +433,8 @@ impl TryFrom<StepRow> for PostprocessStep {
     type Error = anyhow::Error;
 
     fn try_from(row: StepRow) -> Result<Self> {
+        let kind = parse_enum(&row.kind)?;
+        let source_path = shown_source(kind, row.source_path);
         // A blob nobody can read is not worth failing a queue listing over: the English
         // message is still there, and the code without its parameters still says what
         // happened. A step has no id of its own; its owner and its file name it.
@@ -428,14 +446,14 @@ impl TryFrom<StepRow> for PostprocessStep {
                     serde_json::from_str(value),
                     "postprocess_steps",
                     "params_json",
-                    format_args!("{} {}", row.owner_id, row.source_path),
+                    format_args!("{} {source_path}", row.owner_id),
                 )
             })
             .unwrap_or_default();
         Ok(Self {
             owner_id: row.owner_id,
-            kind: parse_enum(&row.kind)?,
-            source_path: row.source_path,
+            kind,
+            source_path,
             state: parse_enum(&row.state)?,
             output_path: row.output_path,
             message: row.message,

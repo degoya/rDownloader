@@ -14,12 +14,13 @@ mod relocate;
 mod removal;
 #[path = "control_reset_package.rs"]
 mod reset_package;
+#[path = "control_scratch.rs"]
+mod scratch;
 
 pub(crate) use payload::stored_name;
 #[cfg(test)]
 pub(crate) use relocate::gate::MoveGate;
-#[cfg(test)]
-use removal::discard_scratch_files;
+pub(crate) use relocate::staging_directory;
 pub(crate) use removal::remove_part_file;
 pub use reset_package::PackageNotFailed;
 
@@ -50,6 +51,15 @@ impl std::error::Error for NzbDropped {}
 impl SchedulerHandle {
     /// Requests a safe pause at the next checkpoint boundary.
     pub async fn pause(&self, id: DownloadId) -> Result<()> {
+        // Held to the end: a reconnect that is just resuming the file has queued it by then, or
+        // finds it no longer its own.
+        let mut pauses = self.reconnect_pauses.lock().await;
+        pauses.remove(&id);
+        self.pause_file(id).await
+    }
+
+    /// [`Self::pause`] for a caller that holds the reconnect's list.
+    pub(crate) async fn pause_file(&self, id: DownloadId) -> Result<()> {
         let token = {
             let mut active = self.active.lock().await;
             active.reasons.insert(id, StopReason::Paused);
@@ -194,6 +204,12 @@ impl SchedulerHandle {
     /// Refused while a reset or removal holds the row: queued in the middle of it, the row was
     /// written back by the reset anyway, or deleted under a resume that said it was queued.
     pub async fn resume(&self, id: DownloadId) -> Result<()> {
+        self.reconnect_pauses.lock().await.remove(&id);
+        self.resume_file(id).await
+    }
+
+    /// [`Self::resume`] for a caller that holds the reconnect's list.
+    pub(crate) async fn resume_file(&self, id: DownloadId) -> Result<()> {
         {
             let mut active = self.active.lock().await;
             if active.held.contains_key(&id) {
@@ -330,6 +346,9 @@ impl SchedulerHandle {
     }
 }
 
+#[cfg(test)]
+#[path = "control_shared_folder_tests.rs"]
+mod shared_folder_tests;
 #[cfg(test)]
 #[path = "control_tail_tests.rs"]
 mod tail_tests;

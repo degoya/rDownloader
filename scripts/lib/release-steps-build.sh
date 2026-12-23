@@ -1,9 +1,9 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # the globals are release-pipeline.sh's, which sources this file
 #
-# The release chain's steps from preflight to smoke: the checks, the version bump, the tests,
-# the signed plugins, both packages and their verification (scripts/release-pipeline.sh, whose
-# step table says why they run in this order).
+# The release chain's preflight, compat and version bump, its local check (test, clippy, web,
+# sign-plugins), and both packages with their verification (scripts/release-pipeline.sh, whose
+# step table says in which order they run and why).
 #
 # Expects from scripts/release-pipeline.sh, which sources it: VERSION, LOG, NONCE, RESUME,
 # PRERELEASE, RELEASE_BRANCH, MAIN_BRANCH, JOBS, LANES, WINDOWS_LANE, GATE_REQUIRES and
@@ -78,10 +78,16 @@ step_preflight() {
         return 1
     fi
 
-    # A release never starts from a deferred state. scripts/check.sh --defer postpones a
-    # triviality to the next ordinary run; the postponement expires here at the latest, and the
-    # message names how many commits have never been through a green run.
-    rd_verified_gate "$ROOT" "$RELEASE_BRANCH" || return 1
+    # A release never carries a deferred state. scripts/check.sh --defer postpones a triviality to
+    # the next ordinary run; the postponement expires in this run's own local check, which covers
+    # everything and without whose green for the tagged tree there is no tag (evidence-gate,
+    # tag-release.sh). Until RD-1620-21 a green of HEAD was wanted here, which forced the --full
+    # before the candidate instead of beside it. How far it is behind is still said.
+    if [[ "$(rd_verified_revision "$ROOT")" == "$(git rev-parse HEAD)" ]]; then
+        echo "$RELEASE_BRANCH is green at $(git rev-parse --short HEAD)"
+    else
+        echo "$RELEASE_BRANCH has $(rd_unverified_count "$ROOT") commit(s) no green run has seen; this run's local check covers them before the tag"
+    fi
 
     # Everything that compiles nothing (RD-1120-06, audit A2): the script tests read the contributor notes and
     # docs/development.md, and since documentation and .github/readme/ no longer cost a --full
@@ -116,10 +122,14 @@ step_version_bump() {
 # --full, because a branch-level run leaves out what a release must not (RD-120-58), and because
 # tag-release.sh and package-windows.sh refuse a tree without a --full green of both halves.
 #
-# Not twice (RD-140-06): when a --full Rust green covers HEAD's tree — the state before the bump,
-# which is committed only later — and the bump changed nothing but version lines, that green is
-# this step's evidence (rd_prebump_reuse). Anything more than the version strings, and the full
-# run happens as before.
+# Since RD-1620-21 it runs on the merged candidate, beside the public CI, and is the chain's one
+# --full: the web half runs beside the Rust half (check.sh decides) unless a green of the tree
+# before the bump covers it, and the clippy and web steps then find what it recorded.
+#
+# Not twice (RD-140-06): when a --full Rust green covers the tree before the bump (RD_PREBUMP_BASE,
+# the commit the chain started from) and since then nothing but version lines and documentation
+# changed, that green is this step's evidence (rd_prebump_reuse). Anything more, and the full run
+# happens.
 #
 # That green never ran a test reading the version with the new one (1.28.0 shipped with one red
 # on main), so the version-dependent tests run first, with RD_RELEASE_VERSION (RD-1300-06,
@@ -133,23 +143,35 @@ step_test() {
         rd_version_tests "$VERSION" || return 1
         rd_prebump_reuse rust "full Rust run" && return 0
     fi
-    JOBS="$JOBS" RD_RELEASE_VERSION="$VERSION" scripts/check.sh --rust --full
+    local halves=()
+    [[ -z "$(rd_prebump_green "$ROOT" web)" ]] || halves=(--rust)
+    JOBS="$JOBS" RD_RELEASE_VERSION="$VERSION" scripts/check.sh ${halves[@]+"${halves[@]}"} --full
 }
 
-# Whether a green of half $1 covers the tree before the bump while the bump changed version lines
-# only (rd_prebump_green). If so it names the green as the evidence of step $2, carries it to the
-# bumped tree — so the gates of tag-release.sh and package-windows.sh find it — and succeeds;
-# otherwise it fails and says nothing.
+# Whether a green of half $1 is recorded for this content — the test step's --full just recorded it
+# (rd_full_covering) — or covers the tree before the bump while only version lines and
+# documentation changed since (rd_prebump_green). If so it names the green as the evidence of step
+# $2, carries it to the bumped tree — so the gates of tag-release.sh and package-windows.sh find
+# it — and succeeds; otherwise it fails and says nothing.
 rd_prebump_reuse() {
-    local half="$1" what="$2" green bumped
+    local half="$1" what="$2" green bumped base
+    bumped="$(rd_worktree_tree "$ROOT")"
+    green="$(rd_full_covering "$ROOT" "$half" "$bumped")"
+    if [[ -n "$green" ]]; then
+        echo "the $what is not repeated: a green of half '$half' covers this content"
+        echo "  green:   $half half of tree $green"
+        echo "  record:  $(rd_full_marker "$ROOT")"
+        rd_record_full "$ROOT" "$half" "$bumped"
+        return 0
+    fi
     green="$(rd_prebump_green "$ROOT" "$half")"
     [[ -n "$green" ]] || return 1
-    bumped="$(rd_worktree_tree "$ROOT")"
+    base="$(rd_prebump_base "$ROOT")"
     echo "the $what is not repeated: a green of half '$half' covers the tree before the bump"
-    echo "  green:   $half half of tree $green (HEAD $(git rev-parse --short HEAD)^{tree} $(git rev-parse 'HEAD^{tree}'))"
+    echo "  green:   $half half of tree $green ($(git rev-parse --short "$base")^{tree} $(git rev-parse "$base^{tree}"))"
     echo "  record:  $(rd_full_marker "$ROOT")"
-    echo "  bump:    version lines only, in:"
-    { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sed '/^$/d; s/^/           /'
+    echo "  bump:    version lines and documentation only, in:"
+    { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sed '/^$/d; s/^/           /'
     rd_record_full "$ROOT" "$half" "$bumped"
     echo "  carried: $half half recorded for the bumped tree $bumped"
 }
@@ -168,13 +190,13 @@ step_clippy() {
     [[ -z "$tree" ]] || rd_record_full "$ROOT" clippy "$tree"
 }
 
-# typecheck, vitest, the production web build and the browser extensions. After a bump of
-# version lines only, with a web green of the tree before it (audit A5), typecheck and vitest are
-# not repeated; the build and the extensions still are, because they carry the new version and
+# typecheck, vitest, the production web build and the browser extensions. With a web green of this
+# content (the test step's --full) or, after a bump of version lines only, of the tree before it
+# (audit A5), typecheck and vitest are not repeated; the build and the extensions still are, because they carry the new version and
 # the package steps refuse a web/dist older than web/package.json (scripts/web-dist-stale.sh).
 # The green is carried only after both built; anything that fails falls back to the whole step.
 step_web() {
-    if [[ -n "$(rd_prebump_green "$ROOT" web)" ]] \
+    if [[ -n "$(rd_full_covering "$ROOT" web "$(rd_worktree_tree "$ROOT")")$(rd_prebump_green "$ROOT" web)" ]] \
         && pnpm --dir web run build && scripts/build-extension.sh --skip-tests \
         && rd_prebump_reuse web "typecheck and vitest"; then
         return 0
@@ -215,7 +237,7 @@ step_sign_plugins() {
 # step's typecheck and vitest are not repeated, they judged the sources and not the bundle.
 # Nothing to do when both package steps are already green in a resumed run.
 rd_release_web_dist() {
-    if [[ "$RESUME" -eq 1 ]] && step_is_green build-linux && step_is_green build-windows; then
+    if [[ "$RESUME" -eq 1 ]] && step_stands build-linux && step_stands build-windows; then
         return 0
     fi
     scripts/web-dist-stale.sh && return 0

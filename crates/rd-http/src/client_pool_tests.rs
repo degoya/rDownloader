@@ -282,3 +282,35 @@ async fn a_transfer_client_beside_the_plugin_client_shares_its_key_and_jar() {
     assert!(pooled.decoded.is_some() && pooled.as_sent.is_some());
     assert_eq!(pool.jars.lock().expect("jars").len(), 1);
 }
+
+/// RD-1630-08: the third client of a session neither sends its cookies nor keeps one it is sent.
+#[tokio::test]
+async fn a_transfer_client_without_cookies_sends_and_keeps_none() {
+    let app = axum::Router::new().route(
+        "/",
+        axum::routing::get(|headers: axum::http::HeaderMap| async move {
+            let sent = headers.get("cookie").is_some();
+            ([("set-cookie", "given=1; Path=/")], sent.to_string())
+        }),
+    );
+    let server = rd_testkit::serve(app).await;
+    let start: url::Url = format!("http://{}/", server.addr()).parse().expect("url");
+    let session = || {
+        let context = context(key(None, 0));
+        context.cookie_jar.add_cookie_str("mine=1", &start);
+        context
+    };
+    let pool = ClientPool::default();
+    let plain = pool
+        .get_or_create_transfer_without_cookies(session())
+        .await
+        .expect("client");
+    let usual = pool
+        .get_or_create_transfer(session())
+        .await
+        .expect("client");
+    for (client, sends) in [(&plain, "false"), (&usual, "true"), (&plain, "false")] {
+        let answer = client.get(start.clone()).send().await.expect("answer");
+        assert_eq!(answer.text().await.expect("text"), sends);
+    }
+}

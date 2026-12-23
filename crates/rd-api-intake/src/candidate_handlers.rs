@@ -173,6 +173,7 @@ mod tests {
             extractor: None,
             video_id: None,
             playlist_title: playlist_title.map(str::to_owned),
+            playlist_limit: None,
         }
     }
 

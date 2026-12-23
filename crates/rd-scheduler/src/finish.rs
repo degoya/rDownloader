@@ -65,6 +65,7 @@ pub(crate) async fn promote(
     rd_core::failpoint!("scheduler.before_promote", || anyhow::anyhow!(
         "crash point: scheduler.before_promote"
     ));
+    crate::part_progress::discard_note(part_path).await;
     let final_name = final_path
         .file_name()
         .and_then(|value| value.to_str())
@@ -137,6 +138,7 @@ pub(crate) async fn adopt_existing_final(
     verify_and_complete(scheduler, file, &final_path).await?;
     // The stop may have come right behind an answered `overwrite`, whose question is settled.
     scheduler.database.clear_collision_prompt(file.id).await?;
+    crate::part_progress::discard_note(part_path).await;
     remove_if_empty(staging).await;
     Ok(true)
 }

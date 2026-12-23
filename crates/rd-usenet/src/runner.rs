@@ -174,8 +174,8 @@ impl ExternalRunner for UsenetRunner {
         let nzb_file_id = file
             .nzb_file_id
             .context("usenet download without NZB file")?;
-        let files = self.database.list_nzb_files(import_id).await?;
-        let Some(nzb_file) = files.iter().find(|item| item.id == nzb_file_id) else {
+        let nzb_file = self.database.get_nzb_file(nzb_file_id).await?;
+        let Some(nzb_file) = nzb_file.as_ref().filter(|item| item.import_id == import_id) else {
             return Ok(RunOutcome::Failed(Failure::coded(
                 FailureKind::Permanent,
                 "usenet.nzb_missing",
@@ -244,8 +244,15 @@ impl ExternalRunner for UsenetRunner {
         drop(open);
         drop(tracked);
         self.log_writer_totals(file);
-        self.conclude(outcome, file, package, import_id, &cancellation, &staging)
-            .await
+        let concluded = self
+            .conclude(outcome, file, package, import_id, &cancellation, &staging)
+            .await;
+        if let Some(queue) = self.queue.get()
+            && let Err(error) = queue.part_follows_set(file, &destination).await
+        {
+            tracing::warn!(download_id = %file.id, %error, "the partial file did not follow its set");
+        }
+        concluded
     }
 }
 
@@ -346,7 +353,10 @@ impl UsenetRunner {
         missing: usize,
     ) -> Result<RunOutcome> {
         let final_name = file_name_of(path)?;
-        settle(&self.database, file, path, &final_name).await?;
+        // With a queue it was settled as it was put in place.
+        if self.queue.get().is_none() {
+            settle(&self.database, file, path, &final_name).await?;
+        }
         let _ = tokio::fs::remove_dir(staging).await;
         if missing > 0 {
             // RD-108-24: the verdict is the set's to give, not this file's. Asking
@@ -447,7 +457,7 @@ fn link_cancellation(
     })
 }
 
-fn file_name_of(path: &std::path::Path) -> Result<String> {
+pub(crate) fn file_name_of(path: &std::path::Path) -> Result<String> {
     path.file_name()
         .and_then(|value| value.to_str())
         .map(str::to_owned)

@@ -9,7 +9,9 @@
 //! session holds and every id handed out before.
 
 use anyhow::Result;
-use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, Session};
+use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, Session, api::TorrentIdOrHash};
+use rd_core::DownloadId;
+use tokio_util::sync::CancellationToken;
 
 use crate::TorrentService;
 
@@ -23,8 +25,36 @@ impl TorrentService {
     ) -> Result<AddTorrentResponse> {
         let (request, trackers) = self.permitted(request, options.trackers.take()).await?;
         options.trackers = trackers;
-        options.preferred_id = Some(self.next_torrent_id(session));
+        if options.preferred_id.is_none() {
+            options.preferred_id = Some(self.next_torrent_id(session));
+        }
         session.add_torrent(request, Some(options)).await
+    }
+
+    /// [`Self::add_row`] until `stop`, which ends it with `None`: a magnet waits here for its
+    /// metadata, for as long as no peer has it (RD-1630-06).
+    pub(crate) async fn add_unless_stopped(
+        &self,
+        session: &std::sync::Arc<Session>,
+        row: DownloadId,
+        request: AddTorrent<'_>,
+        mut options: AddTorrentOptions,
+        stop: &CancellationToken,
+    ) -> Option<Result<AddTorrentResponse>> {
+        let id = self.next_torrent_id(session);
+        options.preferred_id = Some(id);
+        let mut adding = std::pin::pin!(self.add_row(session, row, request, options));
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => {}
+            added = &mut adding => return Some(added),
+        }
+        // Taken already, and only the engine's own list is still being written. Dropped in the
+        // middle of that, the add would leave a torrent nobody starts; the caller stops it.
+        if session.get(TorrentIdOrHash::Id(id)).is_some() {
+            return Some(adding.await);
+        }
+        None
     }
 
     /// An id no torrent of `session` holds and none handed out before.

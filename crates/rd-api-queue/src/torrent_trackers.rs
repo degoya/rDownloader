@@ -146,6 +146,8 @@ pub async fn put_trackers(
         .update_download_torrent_state(id, move |stored| replace_trackers(stored, request))
         .await??;
     let stored = state.queue.torrent.judge_trackers(id).await?;
+    // A running download looks for the change itself; a seed is taken up with it now.
+    state.queue.torrent.nudge_seeding();
     Ok(Json(view(&state, stored.metadata.as_ref()).await))
 }
 
@@ -155,7 +157,7 @@ fn replace_trackers(
     stored: &mut rd_core::TorrentJobState,
     request: TrackerListRequest,
 ) -> Result<(), ApiError> {
-    let metadata = stored.metadata.as_mut().ok_or_else(|| {
+    let metadata = stored.metadata.as_ref().ok_or_else(|| {
         ApiError::bad_request(
             "torrent.metadata_pending",
             "The torrent metadata has not been resolved yet",
@@ -191,7 +193,7 @@ fn replace_trackers(
             replacement.push(tracker);
         }
     }
-    metadata.trackers = replacement;
+    stored.set_trackers(replacement);
     Ok(())
 }
 

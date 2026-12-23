@@ -8,7 +8,7 @@ use rd_provider_registry::{
 };
 use url::Url;
 
-use super::{basic_allowed, download_authorization};
+use super::{basic_allowed, download_authorization, download_query, transfers_by_query};
 
 fn url(value: &str) -> Url {
     Url::parse(value).expect("url")
@@ -146,4 +146,70 @@ fn an_oauth_row_still_gets_its_bearer_token() {
         .expect("no refusal"),
         Some("Bearer token".to_owned())
     );
+}
+
+/// A row that declares `transfer_auth = "query"` (RD-1630-08).
+fn query_provider(domains: &[&str]) -> ProviderSpec {
+    let mut spec = basic_provider(true, domains);
+    spec.credentials = CredentialKind::ApiKey;
+    spec.transfer_auth = TransferAuth::Query {
+        username: "userid".to_owned(),
+        secret: "apikey".to_owned(),
+    };
+    spec
+}
+
+fn key() -> secrecy::SecretString {
+    secrecy::SecretString::from("the-key".to_owned())
+}
+
+/// TLS on its own port and an exact host of the slot, and no header beside it.
+#[test]
+fn a_query_credential_goes_only_to_the_hosts_its_slot_names() {
+    let spec = query_provider(&["www.seedr.cc"]);
+    let target = url("https://www.seedr.cc/getfile.php?link=x");
+    let credential = download_query(&spec, Some("user"), key())
+        .expect("no refusal")
+        .expect("a credential");
+    assert!(credential.admits(&target));
+    assert_eq!(
+        download_authorization(&spec, &target, Some("user"), "the-key").expect("no refusal"),
+        None,
+        "the credential went out as a header as well"
+    );
+    for elsewhere in [
+        "https://d1.seedr.cc/getfile.php",
+        "https://cdn.foreign.test/getfile.php",
+        "https://www.seedr.cc.evil.test/getfile.php",
+        "http://www.seedr.cc/getfile.php",
+        "https://www.seedr.cc:8443/getfile.php",
+    ] {
+        assert!(!credential.admits(&url(elsewhere)), "{elsewhere}");
+    }
+}
+
+/// Neither of the other rows makes one, nor a kind whose secret is not the credential.
+#[test]
+fn only_a_query_row_makes_a_query_credential() {
+    let mut cookies = query_provider(&["www.seedr.cc"]);
+    assert!(transfers_by_query(&cookies));
+    cookies.credentials = CredentialKind::ApiKeyOrCookies;
+    for spec in [basic_provider(true, &["www.seedr.cc"]), cookies] {
+        assert!(!transfers_by_query(&spec));
+        assert!(
+            download_query(&spec, Some("user"), key())
+                .expect("no refusal")
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn a_query_credential_without_a_user_name_is_refused() {
+    let spec = query_provider(&["www.seedr.cc"]);
+    for username in [None, Some("")] {
+        let failure = download_query(&spec, username, key()).expect_err("half a credential");
+        assert_eq!(failure.code.as_deref(), Some("plugin.username_missing"));
+        assert!(!failure.message.contains("the-key"), "{}", failure.message);
+    }
 }

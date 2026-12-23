@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::Timestamp;
 
 use super::{
-    metadata::TorrentMetadataInfo,
+    metadata::{TorrentMetadataInfo, TorrentTracker},
     plan::{TorrentFilePlan, TorrentFilePriority},
     policy::SeedingPolicyOverride,
 };
@@ -203,6 +203,9 @@ pub struct TorrentRelocation {
 pub struct TorrentJobState {
     pub contract_version: u32,
     pub metadata: Option<TorrentMetadataInfo>,
+    /// Whether a person changed the tracker list. The list in `metadata` then replaces the one
+    /// the torrent or the magnet names, an empty one included (RD-1630-06).
+    pub trackers_edited: bool,
     pub plan: TorrentFilePlan,
     /// Lowest priority tier the emulation has opened so far; `None` means "not started".
     /// Persisted so the staging survives a restart instead of beginning again at the top.
@@ -222,6 +225,7 @@ impl Default for TorrentJobState {
         Self {
             contract_version: TORRENT_CONTRACT_VERSION,
             metadata: None,
+            trackers_edited: false,
             plan: TorrentFilePlan::default(),
             open_tier: None,
             seeding: SeedingPolicyOverride::default(),
@@ -244,6 +248,23 @@ impl TorrentJobState {
         }
     }
 
+    /// Replaces the tracker list by the one a person chose; nothing while the metadata is unknown.
+    pub fn set_trackers(&mut self, trackers: Vec<TorrentTracker>) {
+        let Some(metadata) = self.metadata.as_mut() else {
+            return;
+        };
+        let before = std::mem::replace(&mut metadata.trackers, trackers);
+        // Saved unchanged, the torrent's own list stays in force.
+        self.trackers_edited |= tiers_of(&before) != tiers_of(&metadata.trackers);
+    }
+
+    /// The tracker list a person chose, tier by tier; `None` while the torrent's own is in force.
+    #[must_use]
+    pub fn chosen_trackers(&self) -> Option<Vec<Vec<String>>> {
+        let metadata = self.metadata.as_ref().filter(|_| self.trackers_edited)?;
+        Some(tiers_of(&metadata.trackers))
+    }
+
     /// Whether the blob was written by a newer version of rDownloader.
     #[must_use]
     pub fn is_future_contract(&self) -> bool {
@@ -251,14 +272,75 @@ impl TorrentJobState {
     }
 }
 
+/// The announce URLs grouped by tier, the lowest tier first and each in its listed order.
+fn tiers_of(trackers: &[TorrentTracker]) -> Vec<Vec<String>> {
+    let mut tiers: std::collections::BTreeMap<u16, Vec<String>> = std::collections::BTreeMap::new();
+    for tracker in trackers {
+        tiers
+            .entry(tracker.tier)
+            .or_default()
+            .push(tracker.url.clone());
+    }
+    tiers.into_values().collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::{SignedDuration, Timestamp};
+    use crate::{ByteCount, SignedDuration, Timestamp, TorrentTracker, TrackerOrigin};
 
     use super::{
-        SeedAccounting, TorrentCandidateState, TorrentJobState, TorrentMetadataState,
-        TorrentRecheck,
+        SeedAccounting, TorrentCandidateState, TorrentJobState, TorrentMetadataInfo,
+        TorrentMetadataState, TorrentRecheck,
     };
+
+    fn tracker(url: &str, tier: u16) -> TorrentTracker {
+        TorrentTracker::new(url.to_owned(), tier, TrackerOrigin::Metadata)
+    }
+
+    #[test]
+    fn a_changed_tracker_list_replaces_the_torrent_s_own() {
+        let own = vec![
+            tracker("http://a.example/announce", 0),
+            tracker("http://b.example/announce", 1),
+        ];
+        let mut state = TorrentJobState::default();
+        state.set_trackers(own.clone());
+        assert!(
+            state.chosen_trackers().is_none(),
+            "nothing is known of the torrent yet"
+        );
+        state.metadata = Some(TorrentMetadataInfo {
+            info_hash: "5bc6b46b9d9bab54fba6c9dc7aae44f0f46c4949".to_owned(),
+            name: "fixture".to_owned(),
+            total_bytes: ByteCount::new(1).expect("size"),
+            piece_length: 16_384,
+            piece_count: 1,
+            private: false,
+            files: Vec::new(),
+            trackers: own.clone(),
+            web_seeds: Vec::new(),
+        });
+        state.set_trackers(own.clone());
+        assert!(state.chosen_trackers().is_none(), "saved unchanged");
+
+        state.set_trackers(vec![
+            tracker("http://c.example/announce", 1),
+            tracker("http://a.example/announce", 0),
+        ]);
+        assert_eq!(
+            state.chosen_trackers(),
+            Some(vec![
+                vec!["http://a.example/announce".to_owned()],
+                vec!["http://c.example/announce".to_owned()],
+            ])
+        );
+
+        state.set_trackers(Vec::new());
+        assert_eq!(state.chosen_trackers(), Some(Vec::new()));
+        // Put back by hand, the torrent's own list is a chosen one all the same.
+        state.set_trackers(own);
+        assert_eq!(state.chosen_trackers().map(|tiers| tiers.len()), Some(2));
+    }
 
     #[test]
     fn a_default_candidate_waits_for_metadata() {

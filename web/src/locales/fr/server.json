@@ -1418,7 +1418,16 @@
     "postprocess.interrupted_repeatedly": "Le post-traitement a été lancé {attempts} fois et s’est arrêté chaque fois avec le service. Il ne démarre plus de lui-même ; vous pouvez le relancer à la main.",
     "postprocess.interrupted_not_run": "Non exécuté : le post-traitement a été arrêté après plusieurs interruptions",
     "mcp.code_mode_busy": "Toutes les places pour les programmes (MCP Code Mode) sont prises ; réessayez plus tard",
-    "sftp.host_key_lookup_failed": "Les clés d’hôte enregistrées n’ont pas pu être lues ; la connexion à {host} sera retentée"
+    "sftp.host_key_lookup_failed": "Les clés d’hôte enregistrées n’ont pas pu être lues ; la connexion à {host} sera retentée",
+    "download.drive_missing": "Le lecteur sous {path} n’est pas monté. Le téléchargement attend et n’écrit rien jusqu’à son retour.",
+    "download.credential_redirect": "Le téléchargement a été redirigé vers une adresse qui contient les identifiants du compte et ne doit pas les recevoir. Elle n’a pas été appelée.",
+    "download.provider.credentials_refused": "Le fournisseur a refusé le nom d’utilisateur ou la clé du compte.",
+    "download.provider.host_unsupported": "Le fournisseur ne prend pas en charge cet hébergeur.",
+    "download.provider.host_unavailable": "Le fournisseur ne peut pas servir cet hébergeur pour le moment.",
+    "download.provider.traffic_exhausted": "Le trafic du compte chez le fournisseur est épuisé.",
+    "download.provider.file_offline": "Le fournisseur signale que le fichier n’est pas disponible.",
+    "download.provider.too_many_connections": "Le fournisseur signale trop de connexions ouvertes sur ce compte.",
+    "download.provider.refused": "Le fournisseur a envoyé un message d’erreur au lieu du fichier (code {code})."
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

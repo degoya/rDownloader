@@ -13310,6 +13310,12 @@ export interface components {
             /** Format: uri */
             page_url: string;
             /**
+             * Format: int32
+             * @description How many entries of a playlist are taken at most; set on every entry of a playlist that
+             *     holds more, so the LinkGrabber can say that it was cut (RD-1630-07).
+             */
+            playlist_limit?: number | null;
+            /**
              * @description The title of the playlist or channel the probe listed this entry from, its channel
              *     where the listing has no title (RD-1250-03). The LinkGrabber names the entry's package
              *     after it; `None` for a single page.

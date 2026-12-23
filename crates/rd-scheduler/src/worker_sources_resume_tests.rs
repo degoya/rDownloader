@@ -38,6 +38,7 @@ async fn a_set_whose_part_file_is_gone_is_fetched_whole() {
         position: 0,
         url: link,
         headers: Vec::new(),
+        credential_withheld: false,
         via: None,
     }];
     let network = build_replay_client(&scheduler, &file, None, None)

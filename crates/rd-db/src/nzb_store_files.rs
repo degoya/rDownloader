@@ -21,6 +21,27 @@ pub(crate) async fn list_files(
     .bind(import_id.to_string())
     .fetch_all(pool)
     .await?;
+    with_segments(pool, files).await
+}
+
+/// One file of an import with its segments, or `None` when it is gone (RD-1630-01): a starting
+/// file needs its own, and an NZB of two hundred files holds every segment of the others too.
+pub(crate) async fn get_file(
+    pool: &SqlitePool,
+    file_id: NzbFileId,
+) -> Result<Option<NzbFileStatus>> {
+    let files = sqlx::query_as::<_, NzbFileRow>(
+        "SELECT id, import_id, subject, poster, groups_json, total_bytes, ordinal, output_path, \
+         assembly_name, declared_size \
+         FROM nzb_files WHERE id = ?",
+    )
+    .bind(file_id.to_string())
+    .fetch_all(pool)
+    .await?;
+    Ok(with_segments(pool, files).await?.pop())
+}
+
+async fn with_segments(pool: &SqlitePool, files: Vec<NzbFileRow>) -> Result<Vec<NzbFileStatus>> {
     let mut result = Vec::with_capacity(files.len());
     for file in files {
         let file_id: NzbFileId = parse_id(&file.id)?;
@@ -58,6 +79,7 @@ pub(crate) async fn list_files(
     }
     Ok(result)
 }
+
 pub(crate) async fn set_segment_state(
     connection: &mut SqliteConnection,
     id: NzbSegmentId,

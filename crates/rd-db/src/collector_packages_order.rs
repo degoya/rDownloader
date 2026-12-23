@@ -204,7 +204,8 @@ pub(crate) async fn reorder_candidates(
     Ok(event)
 }
 
-/// Moves candidates into an existing or a new package; emptied packages are removed.
+/// Moves candidates into an existing or a new package; emptied packages are removed. A regroup
+/// leaves them there (RD-1630-07).
 pub(crate) async fn move_candidates(
     connection: &mut SqliteConnection,
     ids: &[CandidateId],
@@ -276,7 +277,8 @@ pub(crate) async fn move_candidates(
     }
     for (offset, id) in ids.iter().enumerate() {
         sqlx::query(
-            "UPDATE link_candidates SET package_id = ?, position = ?, category_id = ?, priority = ? \
+            "UPDATE link_candidates SET package_id = ?, position = ?, category_id = ?, priority = ?, \
+             package_set_by = 'hand' \
              WHERE id = ? AND state NOT IN ('resolving', 'enqueued')",
         )
         .bind(package_id.to_string())

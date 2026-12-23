@@ -9,9 +9,10 @@
 //! so with more than one place the next package starts once every file of the earlier one has
 //! begun, in the same pass. What holds nothing either: a file that is not waiting (running,
 //! paused, failed, blocked, skipped, finished), a file of a kind that runs beside the limit or
-//! shares one place, a file of a switched-off kind, a file the dispatcher may not touch now, and
-//! every file of a package that is not due or that its download window or the schedule's pause
-//! holds -- otherwise the whole list would stand until its moment.
+//! shares one place, a file of a switched-off kind, a file the dispatcher may not touch now, a
+//! file that waits for its missing drive, and every file of a package that is not due or that its
+//! download window or the schedule's pause holds -- otherwise the whole list would stand until its
+//! moment.
 
 use std::collections::HashSet;
 
@@ -82,7 +83,8 @@ impl PackageOrder {
 
 impl SchedulerHandle {
     /// The package order of this pass over `files`, or `None` while `sequential_packages` is off;
-    /// `held` names the files whose package is not due or held by its window or the schedule.
+    /// `held` names the files whose package is not due or held by its window or the schedule, and
+    /// those that wait for their drive.
     pub(super) async fn package_order(
         &self,
         files: &[DownloadFile],

@@ -15,9 +15,9 @@ mod gates;
 
 use gates::header_forbids_credentials;
 pub(super) use gates::{
-    allowed_header, bearer_allowed, cookie_scope, http_failure, method_allowed,
-    reference_active_for_account, secret_domain_allowed, transient, username_domain_allowed,
-    validate_redirect, validate_request_domain,
+    allowed_header, bearer_allowed, cookie_scope, downgrade_refused, http_failure, is_downgrade,
+    method_allowed, reference_active_for_account, secret_domain_allowed, transient,
+    username_domain_allowed, validate_redirect, validate_request_domain,
 };
 pub use gates::{provider_cookie_scope, provider_download_bearer, provider_token_beside_the_flow};
 

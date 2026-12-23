@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import type { CollectorPackage, LinkCandidate } from '@/api/types'
 import common from '@/locales/en/common.json'
+import de from '@/locales/de/linkgrabber.json'
 import en from '@/locales/en/linkgrabber.json'
+import es from '@/locales/es/linkgrabber.json'
+import fr from '@/locales/fr/linkgrabber.json'
 import { mountComponent } from '@/test/mount'
 
 import CollectorPackageGroup from './CollectorPackageGroup.vue'
@@ -133,5 +136,36 @@ describe('CollectorPackageGroup queue name', () => {
     const name = getByTestId('collector-package-name')
     expect(name.getAttribute('label')).toBe('Big Buck Bunny')
     expect(name.getAttribute('title')).toBe('Big Buck Bunny')
+  })
+})
+
+/** RD-1630-07: a playlist longer than the probe takes used to end without a word. */
+describe('CollectorPackageGroup cut playlist', () => {
+  function renderEntry(locale: string, linkgrabber: unknown, media: Record<string, unknown>) {
+    return mountComponent(CollectorPackageGroup, {
+      messages: { linkgrabber },
+      locale,
+      props: {
+        package: { id: 'package-1', name: 'Long list', priority: 'normal', has_password: false } as CollectorPackage,
+        candidates: [candidate('online'), { ...candidate('online'), id: 'entry', media } as unknown as LinkCandidate],
+        categories: [],
+        selectedIds: new Set<string>(),
+        enqueuingIds: new Set<string>(),
+        dragging: false,
+        open: false
+      },
+      stubs: { UButton, UBadge: { template: '<span v-bind="$attrs"><slot /></span>' } }
+    })
+  }
+
+  it.each([['de', de], ['en', en], ['es', es], ['fr', fr]])('says in %s that only the first entries are listed', (locale, catalogue) => {
+    const badge = renderEntry(locale, catalogue, { title: 'Video', playlist_limit: 200 }).getByTestId('playlist-cut-badge')
+    expect(badge.textContent).toContain('200')
+    expect(badge.textContent).not.toContain('linkgrabber.')
+    expect(badge.getAttribute('title')).toContain('200')
+  })
+
+  it('says nothing about a playlist that is listed whole', () => {
+    expect(renderEntry('en', en, { title: 'Video' }).queryByTestId('playlist-cut-badge')).toBeNull()
   })
 })

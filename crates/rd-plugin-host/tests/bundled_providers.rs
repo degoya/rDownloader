@@ -90,6 +90,7 @@ fn every_bundled_provider_row_is_accepted() {
         "turbobit",
         "hitfile",
         "mediafire",
+        "premiumto",
     ] {
         let spec = rd_provider_registry::by_slug(slug)
             .unwrap_or_else(|| panic!("{slug} contributes no provider row"));

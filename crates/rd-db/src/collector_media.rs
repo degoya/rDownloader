@@ -3,10 +3,10 @@
 
 use anyhow::{Context, Result, bail};
 use rd_core::{
-    CandidateId, CollectorPackageId, DownloadId, EventEnvelope, EventKind, LinkCandidate,
-    MediaCandidate, MediaCandidateState, MediaInfo, MediaSelectionUpdate, Timestamp,
+    CandidateId, CollectorPackageId, DownloadId, DownloadState, EventEnvelope, EventKind,
+    LinkCandidate, MediaCandidate, MediaCandidateState, MediaInfo, MediaSelectionUpdate, Timestamp,
 };
-use sqlx::{Connection, SqliteConnection};
+use sqlx::{Connection, QueryBuilder, Sqlite, SqliteConnection};
 
 use crate::{
     Database,
@@ -343,6 +343,17 @@ pub(crate) struct OutputClaim {
     pub(crate) renamed: bool,
 }
 
+/// A name an unfinished media download holds, see [`Database::unfinished_media_outputs`].
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub struct UnfinishedMediaOutput {
+    pub download_id: String,
+    pub package_id: String,
+    /// The folder of its package.
+    pub destination: String,
+    /// The claimed path below that folder, without an extension.
+    pub output: String,
+}
+
 /// Records that media download `id` alone writes to `output`, its path below the package folder
 /// without an extension, and names the row `file_name` (RD-1620-12).
 ///
@@ -411,6 +422,28 @@ pub(crate) async fn claim_output(
     })
 }
 
+/// The statement of [`Database::unfinished_media_outputs`] behind `prefix`, which is empty but in
+/// the test that asks for its plan. It names the open states: `<> 'completed'` reads every row.
+pub(crate) fn unfinished_outputs_query(prefix: &str) -> QueryBuilder<Sqlite> {
+    let mut query = QueryBuilder::new(prefix);
+    query.push(
+        "SELECT * FROM (SELECT downloads.id AS download_id, \
+         packages.id AS package_id, packages.destination AS destination, \
+         CASE WHEN json_valid(downloads.media_json) \
+         THEN json_extract(downloads.media_json, '$.claimed_output') END AS output \
+         FROM downloads JOIN packages ON packages.id = downloads.package_id \
+         WHERE downloads.kind = 'media' AND downloads.state IN (",
+    );
+    let mut open = query.separated(", ");
+    for state in DownloadState::ALL {
+        if state != DownloadState::Completed {
+            open.push_bind(state.to_string());
+        }
+    }
+    query.push(")) WHERE output IS NOT NULL");
+    query
+}
+
 impl Database {
     /// Claims `output` for media download `id` and names the row `file_name`; `false`, with
     /// nothing changed, while another unfinished download of the same folder holds it.
@@ -427,6 +460,14 @@ impl Database {
             reply,
         })
         .await
+    }
+
+    /// Every claim of a media download that is not finished (RD-1630-04).
+    pub async fn unfinished_media_outputs(&self) -> Result<Vec<UnfinishedMediaOutput>> {
+        Ok(unfinished_outputs_query("")
+            .build_query_as()
+            .fetch_all(&self.readers)
+            .await?)
     }
 
     /// What [`Self::claim_media_output`] recorded for `id`; `None` before its first run.

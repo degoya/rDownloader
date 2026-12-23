@@ -141,6 +141,7 @@ async fn a_mirror_that_ignores_rest_is_not_asked_inside_the_file_without_a_hash(
         .expect("url");
     let source = SourceEndpoint {
         position: 0,
+        credential_withheld: false,
         via: Some(RangeTransport {
             source: FtpRunner::new(harness.service.clone())
                 .range_source()

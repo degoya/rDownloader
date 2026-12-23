@@ -87,25 +87,35 @@ pub(crate) fn stalled(detail: &str) -> HttpDownloadError {
     .into()
 }
 
-/// Whether `error` is a `503 Service Unavailable` answer: from a server that limits the
-/// connections of one client, its refusal of one more (RD-1600-09).
-pub(crate) fn is_service_unavailable(error: &HttpDownloadError) -> bool {
-    matches!(error, HttpDownloadError::Failure(failure)
-        if failure.code.as_deref() == Some("download.http_status")
-            && failure
-                .params
-                .get("status")
-                .is_some_and(|status| status.starts_with("503")))
+/// Whether `error` is a server's refusal of one more connection (RD-1600-09): a `503 Service
+/// Unavailable` answer from one that limits the connections of one client, or a provider's own
+/// answer that says so (RD-1630-08).
+pub(crate) fn is_connection_refused(error: &HttpDownloadError) -> bool {
+    let HttpDownloadError::Failure(failure) = error else {
+        return false;
+    };
+    match failure.code.as_deref() {
+        Some("download.http_status") => failure
+            .params
+            .get("status")
+            .is_some_and(|status| status.starts_with("503")),
+        code => code == Some(crate::CODE_TOO_MANY_CONNECTIONS),
+    }
 }
 
-pub(crate) fn status_failure(status: StatusCode, headers: &header::HeaderMap) -> HttpDownloadError {
-    let retry_after_seconds = headers
+/// The seconds a `Retry-After` header names.
+pub(crate) fn retry_after(headers: &header::HeaderMap) -> Option<u64> {
+    headers
         .get(header::RETRY_AFTER)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok())
         // The server's word, capped where it is read: everything downstream turns it into a
         // due time, and an unbounded one parked or panicked the download (audit 1.9.1, TR-01).
-        .map(rd_core::clamp_retry_after);
+        .map(rd_core::clamp_retry_after)
+}
+
+pub(crate) fn status_failure(status: StatusCode, headers: &header::HeaderMap) -> HttpDownloadError {
+    let retry_after_seconds = retry_after(headers);
     let category = match status.as_u16() {
         401 => FailureKind::AuthRequired,
         403 => FailureKind::AccountInvalid,

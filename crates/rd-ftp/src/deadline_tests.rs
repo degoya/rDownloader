@@ -20,6 +20,12 @@ use crate::{
 /// The time a silent server gets here in place of the configured one.
 const SHORT: Duration = Duration::from_secs(1);
 
+/// [`SHORT`] and longer ones, for a test that has to get past the steps before the silent one: a
+/// busy machine can use a second up on any of them.
+fn steps() -> impl Iterator<Item = Duration> {
+    [1, 2, 4, 8, 16].into_iter().map(|times| SHORT * times)
+}
+
 /// Panics when `work` does not end by itself; far above every bound but the configured minute.
 async fn ends<T>(work: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(40), work)
@@ -96,16 +102,22 @@ async fn a_probe_ends_at_whichever_command_gets_no_answer() {
 
 #[tokio::test]
 async fn nothing_more_is_asked_of_a_server_that_stopped_answering() {
-    let harness = Harness::start().await;
-    harness.fixture.put_directory("/pub");
-    harness.fixture.set_behaviour(silent_on("MLSD"));
-    let service = harness.service.clone().with_step(SHORT);
+    for step in steps() {
+        let harness = Harness::start().await;
+        harness.fixture.put_directory("/pub");
+        harness.fixture.set_behaviour(silent_on("MLSD"));
+        let service = harness.service.clone().with_step(step);
 
-    let probed = probe(&harness, &service, "/pub").await;
+        let probed = probe(&harness, &service, "/pub").await;
 
-    assert!(matches!(probed, Probed::Failed(_)));
-    let commands = harness.fixture.commands.lock().expect("commands").clone();
-    assert_eq!(commands.last().map(String::as_str), Some("MLSD"));
+        assert!(matches!(probed, Probed::Failed(_)));
+        let commands = harness.fixture.commands.lock().expect("commands").clone();
+        if commands.iter().any(|command| command == "MLSD") {
+            assert_eq!(commands.last().map(String::as_str), Some("MLSD"));
+            return;
+        }
+    }
+    panic!("no probe came as far as the listing");
 }
 
 #[tokio::test]
@@ -185,18 +197,23 @@ async fn a_transfer_fails_for_another_attempt_at_whichever_command_gets_no_answe
 /// the file says whether it is whole.
 #[tokio::test]
 async fn a_whole_file_counts_without_the_closing_reply() {
-    let harness = Harness::start().await;
-    harness.fixture.set_behaviour(Behaviour {
-        silent_after_data: true,
-        ..Behaviour::default()
-    });
-    let service = harness.service.clone().with_step(SHORT);
-    let outcome = run(&harness, service, CancellationToken::new()).await;
-    let RunOutcome::Fetched { part_path } = &outcome else {
-        panic!("{outcome:?}");
-    };
-    let written = tokio::fs::read(part_path).await.expect("part file");
-    assert!(written == payload());
+    let mut last = None;
+    for step in steps() {
+        let harness = Harness::start().await;
+        harness.fixture.set_behaviour(Behaviour {
+            silent_after_data: true,
+            ..Behaviour::default()
+        });
+        let service = harness.service.clone().with_step(step);
+        let outcome = run(&harness, service, CancellationToken::new()).await;
+        if let RunOutcome::Fetched { part_path } = &outcome {
+            let written = tokio::fs::read(part_path).await.expect("part file");
+            assert!(written == payload());
+            return;
+        }
+        last = Some(outcome);
+    }
+    panic!("{last:?}");
 }
 
 #[tokio::test]

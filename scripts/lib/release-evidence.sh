@@ -2,12 +2,12 @@
 # shellcheck disable=SC2154  # the globals are release-pipeline.sh's, which sources this file
 #
 # The evidence machinery of scripts/release-pipeline.sh: the markers a step leaves in the
-# evidence log, and run_step / run_steps_parallel, which run a step and write its marker. The
-# properties it keeps are named at the top of release-pipeline.sh.
+# evidence log, and run_step, which runs a step and writes its marker (steps that run at once:
+# lib/release-lanes.sh). The properties it keeps are named at the top of release-pipeline.sh.
 #
 # Expects from scripts/release-pipeline.sh, which sources it: ROOT, VERSION, LOG, NONCE, RESUME,
-# PRERELEASE, RELEASE_BRANCH, MAIN_BRANCH, JOBS, LANES, WINDOWS_LANE, STEP_IDS, GATE_REQUIRES and
-# step_command, rd_worktree_tree and rd_paths_read_by (scripts/lib/verified.sh and the
+# PRERELEASE, RELEASE_BRANCH, MAIN_BRANCH, JOBS, LANES, WINDOWS_LANE, STEP_IDS, GATE_REQUIRES,
+# RD_TREE_STEPS, RD_HALT and step_command, rd_worktree_tree and rd_paths_read_by (scripts/lib/verified.sh and the
 # inert-paths.sh it sources), and the working directory at the checkout root.
 
 marker_field() { sed -n "s/.* $2=\([^ ]*\).*/\1/p" <<< "$1"; }
@@ -47,8 +47,8 @@ step_tree() {
 
 # What each step reads (RD-1270-12): of the changed paths on stdin, those step $1 reads, by the
 # path classes of rd_paths_read_by (scripts/lib/inert-paths.sh).
-#   test                        the Rust inputs and what the preflight reads: `check.sh --rust
-#                               --full` runs the preflight's checks of the content as well
+#   test                        the Rust inputs and what the preflight reads: `check.sh --full`
+#                               runs the preflight's checks of the content as well
 #   clippy                      the Rust inputs
 #   web                         web/, extension/ and scripts/build-extension.sh
 #   sign-plugins                the Rust inputs: the plugins, the WIT, the crates the components
@@ -105,7 +105,7 @@ step_touched() {
 # archive-jobs): the packages carry README.md, and a step that reads everything stands only on its
 # own tree. preflight stands without a carry: it is the start gate and wants a committed tree,
 # which the version bump no longer is, and its checks of the content run again inside test's
-# `check.sh --rust --full`, which reads every path the preflight reads.
+# `check.sh --full`, which reads every path the preflight reads.
 resume_tree_check() {
     local recorded current id marker from touched count
     local -a carried=() notes=()
@@ -149,6 +149,26 @@ resume_tree_check() {
     [[ ${#notes[@]} -eq 0 ]] || printf '    %s\n' "${notes[@]}"
 }
 
+# Whether marker $2 of step $1, one of RD_TREE_STEPS, is about tree $3: recorded for it, or for one
+# that differs from it only in paths the step does not read (step_touched). Those steps judge the
+# commit that is tagged, and since RD-1620-21 the steps before them commit: on a --resume the merge
+# may leave another tree than the one the greens were carried to when the resume began.
+step_on_tree() {
+    local tree touched
+    tree="$(marker_field "$2" tree)"
+    [[ -n "$tree" && "$tree" != none && "$3" != none ]] || return 1
+    [[ "$tree" != "$3" ]] || return 0
+    touched="$(step_touched "$1" "$tree" "$3")" && [[ -z "$touched" ]]
+}
+
+# Whether step $1 need not run again: green in this run and, for a step of RD_TREE_STEPS, about
+# the tree the checkout has now.
+step_stands() {
+    step_is_green "$1" || return 1
+    [[ " ${RD_TREE_STEPS[*]} " == *" $1 "* ]] || return 0
+    step_on_tree "$1" "$(last_marker "$1")" "$(step_tree)"
+}
+
 step_is_green() {
     local marker; marker="$(last_marker "$1")"
     [[ -n "$marker" ]] || return 1
@@ -162,7 +182,7 @@ run_step() {
     local -a codes
     local started ended before after status bytes
 
-    if [[ "$RESUME" -eq 1 ]] && step_is_green "$id"; then
+    if [[ "$RESUME" -eq 1 ]] && step_stands "$id"; then
         echo "==> [$id] already green in this run — skipped"
         return 0
     fi
@@ -188,6 +208,14 @@ run_step() {
     printf '##RD-STEP id=%s nonce=%s version=%s exit=%s bytes=%s started=%s ended=%s tree=%s\n' \
         "$id" "$NONCE" "$VERSION" "$status" "$bytes" "$started" "$ended" "$(step_tree)" >> "$LOG"
 
+    # Nothing failed: the step waits for a person (step_push). Its record is no green, so a
+    # --resume runs it again, and the exit tells the caller this from a failure.
+    if [[ "$id" == push && "$status" -eq "$RD_HALT" ]]; then
+        echo
+        echo "==> [$id] halted: the chain waits for the pushes above. Leave this checkout as it is until then."
+        echo "    afterwards: scripts/release-pipeline.sh $VERSION --resume — it reads every remote and goes on only when all match"
+        exit "$RD_HALT"
+    fi
     if [[ "$status" -ne 0 ]]; then
         echo >&2
         echo "!! [$id] failed with exit $status — the pipeline stops here." >&2
@@ -199,73 +227,5 @@ run_step() {
         echo >&2
         echo "!! [$id] exited 0 but produced no output; that is missing evidence, not a pass." >&2
         exit 1
-    fi
-}
-
-# Several steps at once, each in its own lane (RD-140-06). Every step writes a part log of its
-# own; once all have ended, the evidence log gets each part in turn under the header and the
-# marker run_step writes, with the step's own start and end, so the gate reads a parallel run
-# exactly like a serial one. The exit status is the step function's own, written by the subshell
-# that ran it — a part without that file counts as failed. Output is not shown live, since two
-# builds interleaved line by line help nobody; the part logs are named for `tail -f`.
-run_steps_parallel() {
-    local -a ids=() pids=()
-    local id part pid status started ended bytes tree failed=0 first_status=0
-    for id in "$@"; do
-        if [[ "$RESUME" -eq 1 ]] && step_is_green "$id"; then
-            echo "==> [$id] already green in this run — skipped"
-            continue
-        fi
-        ids+=("$id")
-    done
-    if [[ ${#ids[@]} -lt 2 ]]; then
-        for id in "${ids[@]}"; do run_step "$id" "$(step_command "$id")"; done
-        return 0
-    fi
-
-    echo
-    echo "==> [${ids[*]}] in parallel, one lane each; output while they run:"
-    for id in "${ids[@]}"; do
-        part="$LOG.$id.part"
-        rm -f "$part" "$part.status"
-        echo "    tail -f $part"
-        (
-            set +e
-            started="$(date -Is)"
-            "$(step_command "$id")" > "$part" 2>&1
-            status=$?
-            printf '%s %s %s\n' "$status" "$started" "$(date -Is)" > "$part.status"
-        ) &
-        pids+=("$!")
-    done
-    for pid in "${pids[@]}"; do wait "$pid" || true; done
-    tree="$(step_tree)"
-
-    for id in "${ids[@]}"; do
-        part="$LOG.$id.part"
-        status=1 started="?" ended="?"
-        read -r status started ended 2> /dev/null < "$part.status" \
-            || echo "!! [$id] left no exit status; counted as failed" >&2
-        printf '\n===== STEP %s (%s) =====\n' "$id" "$started" >> "$LOG"
-        cat "$part" >> "$LOG" 2> /dev/null || true
-        bytes="$(stat -c %s "$part" 2> /dev/null || echo 0)"
-        printf '##RD-STEP id=%s nonce=%s version=%s exit=%s bytes=%s started=%s ended=%s tree=%s\n' \
-            "$id" "$NONCE" "$VERSION" "$status" "$bytes" "$started" "$ended" "$tree" >> "$LOG"
-        rm -f "$part" "$part.status"
-        echo "==> [$id] exit $status, $bytes bytes of output ($started → $ended)"
-        if [[ "$status" -ne 0 ]]; then
-            echo "!! [$id] failed with exit $status" >&2
-            failed=1
-            [[ "$first_status" -ne 0 ]] || first_status="$status"
-        elif [[ "$bytes" -le 0 ]]; then
-            echo "!! [$id] exited 0 but produced no output; that is missing evidence, not a pass." >&2
-            failed=1
-            [[ "$first_status" -ne 0 ]] || first_status=1
-        fi
-    done
-    if [[ "$failed" -ne 0 ]]; then
-        echo "   the pipeline stops here; evidence so far: $LOG" >&2
-        echo "   fix it, then: scripts/release-pipeline.sh $VERSION --resume" >&2
-        exit "$first_status"
     fi
 }

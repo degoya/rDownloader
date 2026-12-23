@@ -93,7 +93,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Act on a queued torrent's trackers. action=set replaces the list with `trackers`, each {id} to keep an existing one (ids from get_torrent_details view=trackers) or {url} to add one, with an optional tier; the list is authoritative, so an entry left out is removed. reannounce announces now; scrape asks for seeder and leecher counts. An entry with blocked local_network is on this machine or in the local network and is not asked while the setting torrent_local_trackers_allowed is off."
+        description = "Act on a queued torrent's trackers. action=set replaces the list with `trackers`, each {id} to keep an existing one (ids from get_torrent_details view=trackers) or {url} to add one, with an optional tier; the list is authoritative, so an entry left out is removed and not asked again, also one the torrent names itself; a running torrent takes the change up at once, a paused one when it is resumed. reannounce announces now; scrape asks for seeder and leecher counts. An entry with blocked local_network is on this machine or in the local network and is not asked while the setting torrent_local_trackers_allowed is off."
     )]
     pub async fn update_torrent_trackers(
         &self,

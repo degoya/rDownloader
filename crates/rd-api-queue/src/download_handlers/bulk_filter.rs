@@ -6,7 +6,7 @@
 //! later is not taken, and one that left the states in between is refused like any other.
 
 use rd_api_core::list_bounds::validate_bulk;
-use rd_core::DownloadId;
+use rd_core::{DownloadId, DownloadState};
 
 use crate::{
     ApiError, AppState,
@@ -24,7 +24,7 @@ pub async fn apply_download_action_to(
     if filter.is_none() {
         validate_bulk(ids.len())?;
     }
-    let ids = bulk_targets(state, ids, filter).await?;
+    let ids = bulk_targets(state, action, ids, filter).await?;
     Ok(super::act_on_ids(state, action, ids).await)
 }
 
@@ -42,6 +42,7 @@ fn bulk_filter_invalid() -> ApiError {
 /// "nothing to do".
 async fn bulk_targets(
     state: &AppState,
+    action: DownloadBulkAction,
     ids: Vec<DownloadId>,
     filter: Option<DownloadBulkFilter>,
 ) -> Result<Vec<DownloadId>, ApiError> {
@@ -60,9 +61,18 @@ async fn bulk_targets(
         }
         None => state.database.list_downloads().await?,
     };
+    // A reconnect has these paused for the moment only; a pause of the running files means them too
+    // (RD-1630-06).
+    let on_hold = if matches!(action, DownloadBulkAction::Pause)
+        && filter.states.contains(&DownloadState::Downloading)
+    {
+        state.scheduler.reconnect_paused().await
+    } else {
+        std::collections::HashSet::new()
+    };
     Ok(files
         .into_iter()
-        .filter(|file| filter.states.contains(&file.state))
+        .filter(|file| filter.states.contains(&file.state) || on_hold.contains(&file.id))
         .map(|file| file.id)
         .collect())
 }

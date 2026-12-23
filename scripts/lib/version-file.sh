@@ -14,11 +14,10 @@
 # The commit is marked "-dirty" when the working tree differs from it, which a package built for
 # testing between commits then says about itself.
 #
-# Except in a release. scripts/release-pipeline.sh builds the packages before its `commit` step,
-# so the tree is always dirty there and the release commit does not exist yet: v1.2.1 shipped
-# saying `deeb564f-dirty` (RD-130-17). With RD_RELEASE_VERSION set — the pipeline exports it
-# from its version bump on — the line says what the package is instead:
-# `Release-Build 1.2.1 (Basis deeb564f)`, the commit the release was built on.
+# Except in a release. Until 1.62 scripts/release-pipeline.sh built the packages before its
+# `commit` step, and v1.2.1 shipped saying `deeb564f-dirty` (RD-130-17). With RD_RELEASE_VERSION
+# set — the pipeline exports it from its version bump on — the line says what the package is
+# instead: `Release-Build 1.2.1 (Basis deeb564f)`, the commit the release was built on.
 rd_build_stamp() {
     local version="$1"
     if [[ -z "${RD_BUILD_COMMIT:-}" ]]; then

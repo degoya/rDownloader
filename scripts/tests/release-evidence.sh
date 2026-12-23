@@ -23,8 +23,10 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/scripts/lib"
 cp "$ROOT/scripts/release-pipeline.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/"{lock,lanes,build-slots,machine,verified,verified-ci,jobs,public-ci,release-tag,release-evidence,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/"{lock,lanes,build-slots,machine,verified,verified-ci,jobs,public-ci,release-tag,release-evidence,release-lanes,release-refs,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
 git init -q -b development "$TREE"
+# artifacts/ is gitignored in the repository, as the evidence log must not change the tree it records.
+printf 'artifacts/\n' >> "$TREE/.git/info/exclude"
 git -C "$TREE" commit -q --allow-empty -m base
 
 # Each case runs in a subshell of its own: the pipeline's `exit` on a failed step must end the
@@ -37,7 +39,7 @@ LOG="$TREE/artifacts/release-evidence-9.9.9.log"
 record_all() {
     local id
     for id in "${GATE_REQUIRES[@]}"; do
-        printf '##RD-STEP id=%s nonce=%s version=9.9.9 exit=0 bytes=12 started=x ended=y\n' "$id" "$NONCE" >> "$LOG"
+        printf '##RD-STEP id=%s nonce=%s version=9.9.9 exit=0 bytes=12 started=x ended=y tree=%s\n' "$id" "$NONCE" "$(step_tree)" >> "$LOG"
     done
 }
 
@@ -76,7 +78,7 @@ gate_with "sed -i \"/id=commit /s/nonce=\$NONCE/nonce=an-older-run/\" \"\$LOG\""
 expect_status "a record from another run counts for nothing" 1
 expect_output "for the step it belonged to" "commit             NO EVIDENCE"
 
-gate_with "printf '##RD-STEP id=test nonce=%s version=9.9.9 exit=1 bytes=5 started=x ended=y\n' \"\$NONCE\" >> \"\$LOG\"; printf '##RD-STEP id=test nonce=%s version=9.9.9 exit=0 bytes=9 started=x ended=y\n' \"\$NONCE\" >> \"\$LOG\""
+gate_with "printf '##RD-STEP id=test nonce=%s version=9.9.9 exit=1 bytes=5 started=x ended=y\n' \"\$NONCE\" >> \"\$LOG\"; printf '##RD-STEP id=test nonce=%s version=9.9.9 exit=0 bytes=9 started=x ended=y tree=%s\n' \"\$NONCE\" \"\$(step_tree)\" >> \"\$LOG\""
 expect_status "a failure fixed by a later green attempt: passes" 0
 
 gate_with "sed -i '/^##RD-RELEASE/d' \"\$LOG\""
@@ -95,9 +97,7 @@ run_step_case "run_step smoke echo fine; grep -c '^##RD-STEP id=smoke .* exit=0 
 expect_status "run_step: a passing step records its exit and bytes" 0
 
 # --resume against a changed tree (PIPE-09): the marker carries the tree the step left; the same
-# tree keeps the green, a fix between the stop and the resume runs the step again. artifacts/ is
-# gitignored in the repository, as the evidence log must not change the tree it records.
-printf 'artifacts/\n' >> "$TREE/.git/info/exclude"
+# tree keeps the green, a fix between the stop and the resume runs the step again.
 run_step_case "run_step smoke echo fine > /dev/null; [[ \"\$(marker_field \"\$(last_marker smoke)\" tree)\" == \"\$(rd_worktree_tree \"\$TREE\")\" ]]"
 expect_status "run_step: the marker carries the tree the step left" 0
 run_step_case "run_step smoke echo fine > /dev/null; RESUME=1; resume_tree_check; step_is_green smoke && echo GREEN-STANDS"
@@ -310,7 +310,7 @@ run_status bash "$TREE/scripts/release-pipeline.sh" 9.9.9-beta.1 --plan
 expect_status "a beta is a release version" 0
 expect_output "--plan says it is a pre-release" "release 9.9.9-beta.1 (pre-release)"
 expect_output "--plan skips merge-main for it" "  - merge-main (skipped: a pre-release is not merged into main)"
-expect_output "--plan publishes the export only" "  - publish-public (the public export only: no wiki, no website)"
+expect_output "--plan prepares the export only" "  - prepare-public (the public export only: no wiki, no website)"
 
 pipeline_beta() {
     # shellcheck disable=SC1091  # the scratch copy
@@ -327,27 +327,27 @@ gate_with "sed -i '/id=merge-main /d' \"\$LOG\""
 expect_status "the gate of a stable release still requires merge-main" 1
 expect_output "naming it" "merge-main         NO EVIDENCE"
 
+# A green about another tree is no evidence for the tag (RD-1620-21): the local check's and the
+# public CI's markers have to name the tree the checkout has, or one a step does not read apart from.
+gate_with "mkdir -p '$TREE/crates'; echo x > '$TREE/crates/a.rs'"
+rm -rf "$TREE/crates"
+expect_status "a clippy green of a tree before a change under crates/: refused" 1
+expect_output "saying so" "clippy             green for another tree"
+expect_output "while the web half, which does not read it, stands" "web                exit=0, 12 bytes"
+
 # The three publishing scripts as stubs that note their call.
 for stub in export-public export-wiki update-website; do
     printf '#!/usr/bin/env bash\necho "%s $*" >> "%s/published"\n' "$stub" "$SCRATCH" > "$TREE/scripts/$stub.sh"
     chmod +x "$TREE/scripts/$stub.sh"
 done
-beta_case "step_publish_public"
-expect_status "publish-public of a beta passes" 0
+# The list of refs is scripts/tests/release-chain.sh's subject.
+beta_case "rd_refs_prepare() { : > \"\$(rd_refs_file)\"; }; step_prepare_public"
+expect_status "prepare-public of a beta passes" 0
 expect "and runs the public export alone" "export-public 9.9.9-beta.1" "$(cat "$SCRATCH/published")"
 rm -f "$SCRATCH/published"
-run_step_case "step_publish_public"
-expect "a stable release publishes all three" \
+run_step_case "rd_refs_prepare() { : > \"\$(rd_refs_file)\"; }; step_prepare_public"
+expect "a stable release prepares all three, none with --push" \
     "export-public 9.9.9 export-wiki 9.9.9 update-website 9.9.9" "$(tr '\n' ' ' < "$SCRATCH/published" | sed 's/ $//')"
-
-git init -q --bare "$SCRATCH/origin.git"
-git -C "$TREE" remote add origin "$SCRATCH/origin.git"
-git -C "$TREE" tag v9.9.9-beta.1
-beta_case "step_push"
-expect_status "push of a beta passes" 0
-expect "and publishes the release branch and the tag, not main" \
-    "refs/heads/development refs/tags/v9.9.9-beta.1" \
-    "$(git -C "$SCRATCH/origin.git" for-each-ref --format='%(refname)' | sort | tr '\n' ' ' | sed 's/ $//')"
 
 # step_preflight runs check.sh --preflight, and red stops the release before it builds anything
 # (RD-1120-06, audit A2). The tools it asks for and pgrep are stand-ins; check.sh is one that

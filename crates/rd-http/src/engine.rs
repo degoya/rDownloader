@@ -32,14 +32,14 @@ use url::Url;
 use rd_limits::ScopedLimiter;
 
 use crate::{
-    ChunkSpec,
+    ChunkSpec, QueryCredential,
     deadlines::STALL_TIMEOUT,
     hostlimit::HostLimits,
     transform::{StreamTransform, TransformCheckpoint, plan_resume},
     wind_down::wind_down,
 };
 
-pub(crate) use failure::{network_failure, stalled, status_failure};
+pub(crate) use failure::{network_failure, retry_after, stalled, status_failure};
 use resume::layout_covers_file;
 use worker::Worker;
 
@@ -172,6 +172,8 @@ pub struct DownloadEngine {
     hosts: HostLimits,
     /// [`STALL_TIMEOUT`], shorter only in a test.
     stall: Duration,
+    /// The account's credential of a provider that takes it in the address (RD-1630-08).
+    query: Option<Arc<QueryCredential>>,
 }
 
 impl DownloadEngine {
@@ -183,6 +185,7 @@ impl DownloadEngine {
             limiter,
             hosts: HostLimits::default(),
             stall: STALL_TIMEOUT,
+            query: None,
         }
     }
 
@@ -207,6 +210,21 @@ impl DownloadEngine {
     pub fn with_host_limits(mut self, hosts: HostLimits) -> Self {
         self.hosts = hosts;
         self
+    }
+
+    /// Adds `query` to the address of every request that may carry it, for any source this
+    /// engine fetches from: each address is judged on its own as the request goes out.
+    #[must_use]
+    pub fn with_query_credential(mut self, query: Option<Arc<QueryCredential>>) -> Self {
+        self.query = query;
+        self
+    }
+
+    /// The same engine for a source whose address another host chose: no request carries the
+    /// credential (RD-1630-08).
+    pub(crate) fn withholding_credential(&self) -> Self {
+        let query = self.query.as_ref().map(|query| Arc::new(query.withheld()));
+        self.clone().with_query_credential(query)
     }
 
     /// Downloads every incomplete chunk and persists only post-sync offsets.
@@ -314,12 +332,13 @@ impl DownloadEngine {
                 transform: transform.clone(),
                 macs: Arc::clone(&macs),
                 stall: self.stall,
+                query: self.query.clone(),
             };
             spawn_worker(&mut tasks, worker, chunk);
         }
 
-        // Chunks a server refused with `503` while it served this file's others: its
-        // connection limit, met (RD-1600-09). They wait for one of those to end, and from then
+        // Chunks a server refused with `503`, or a provider with its own number for the same,
+        // while it served this file's others: its connection limit, met (RD-1600-09). They wait for one of those to end, and from then
         // on no more run at once than ran when it refused.
         let mut held = std::collections::VecDeque::new();
         let mut at_most: Option<usize> = None;
@@ -327,7 +346,7 @@ impl DownloadEngine {
             match result {
                 Ok((_, _, Ok(DownloadOutcome::Complete))) => {}
                 Ok((worker, chunk, Err(error)))
-                    if !tasks.is_empty() && failure::is_service_unavailable(&error) =>
+                    if !tasks.is_empty() && failure::is_connection_refused(&error) =>
                 {
                     let running = tasks.len();
                     tracing::info!(
@@ -357,6 +376,9 @@ impl DownloadEngine {
             }
         }
         part.sync_data().await.map_err(HttpDownloadError::Local)?;
+        part.ensure_in_place()
+            .await
+            .map_err(HttpDownloadError::Local)?;
         // Before the caller promotes the part file, and only here: a wrong key produces a
         // file of exactly the right length under exactly the right name, and this is the one
         // thing that tells it apart from a correct download. A mismatch is a failed attempt,
@@ -428,6 +450,7 @@ impl DownloadEngine {
             transform: None,
             macs: Arc::new(std::sync::Mutex::new(std::collections::BTreeMap::new())),
             stall: self.stall,
+            query: self.query.clone(),
         }
         .run(chunk)
         .await

@@ -21,6 +21,10 @@ async fn torrent_row(database: &Database, directory: &std::path::Path) -> Downlo
         })
         .await
         .expect("package");
+    torrent_row_of(database, package_id).await
+}
+
+pub(super) async fn torrent_row_of(database: &Database, package_id: PackageId) -> DownloadId {
     database
         .create_download(NewDownload {
             id: DownloadId::new(),

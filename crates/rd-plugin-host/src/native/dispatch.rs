@@ -177,8 +177,23 @@ impl ResolverService {
         let Some(account_id) = account_id else {
             return Ok(None);
         };
-        let provider = account_provider(&self.database, account_id).await?;
-        Ok(self.resolver_for_provider(&provider, pin)?.map(|resolver| {
+        let provider = self.provider_of(account_id).await?;
+        self.concurrency_route_of(&provider, pin)
+    }
+
+    /// The provider of an enabled account, for a caller that asks about many of its files
+    /// ([`Self::concurrency_route_of`], RD-1630-01).
+    pub async fn provider_of(&self, account_id: AccountId) -> Result<String, Failure> {
+        account_provider(&self.database, account_id).await
+    }
+
+    /// [`Self::concurrency_route`] of an account whose provider is known; reads no database.
+    pub fn concurrency_route_of(
+        &self,
+        provider: &str,
+        pin: Option<&ResolverPin>,
+    ) -> Result<Option<(ResolverPin, u32)>, Failure> {
+        Ok(self.resolver_for_provider(provider, pin)?.map(|resolver| {
             let metadata = resolver.metadata();
             (
                 ResolverPin {

@@ -396,6 +396,9 @@ async fn finish(
         return Ok(None);
     }
     output.sync_all().await?;
+    // The queue takes the file by its name (RD-1630-04).
+    let open = output.metadata().await?;
+    rd_files::ensure_in_place(&part_path(gaps.staging, nzb_file), &open).await?;
     drop(output);
     // Obfuscating posters vary the yEnc name per article or drop the extension; the NZB
     // subject then carries the real name (SABnzbd behaves the same way).
@@ -430,8 +433,7 @@ pub(crate) enum FileOutcome {
 }
 
 async fn reset_inflight_segments(database: &Database, file: &NzbFileStatus) -> Result<()> {
-    let files = database.list_nzb_files(file.import_id).await?;
-    let Some(current) = files.into_iter().find(|candidate| candidate.id == file.id) else {
+    let Some(current) = database.get_nzb_file(file.id).await? else {
         bail!("NZB file disappeared while resetting segment states");
     };
     for segment in current.segments {

@@ -5,6 +5,9 @@
 //! try with "no such upload". The record outlived both, and every retry failed on it until the
 //! weekly sweep. Now the finished object is looked for once; without one the record goes and the
 //! file is sent anew in the same run.
+//!
+//! Azure has no upload to forget. It drops blocks that were not committed for a week and then
+//! refuses the block list that names them, which is the same thing said later (RD-1630-04).
 
 use anyhow::Result;
 use object_store::path::Path;
@@ -39,7 +42,9 @@ pub(super) struct Forgotten {
 impl FileUpload<'_> {
     /// Tells an upload that is gone from every other refusal of a part or a completion.
     pub(super) fn unsent(&self, error: object_store::Error, completing: bool) -> Sent {
-        if matches!(error, object_store::Error::NotFound { .. }) {
+        let gone = matches!(error, object_store::Error::NotFound { .. })
+            || (completing && names_missing_blocks(&error));
+        if gone {
             Sent::Forgotten(Forgotten { error, completing })
         } else {
             Sent::Ended(self.refused(&error))
@@ -103,6 +108,13 @@ impl FileUpload<'_> {
     }
 }
 
+/// Azure's answer to a block list with a block it does not have. The code arrives in the text of
+/// a generic error, like every other refusal of the commit.
+fn names_missing_blocks(error: &object_store::Error) -> bool {
+    matches!(error, object_store::Error::Generic { source, .. }
+        if source.to_string().contains("<Code>InvalidBlockList</Code>"))
+}
+
 /// Whether an object modified at `modified` can come from an upload begun at `begun`.
 fn is_from_upload(begun: Timestamp, modified: Timestamp) -> bool {
     modified >= begun.saturating_sub(CLOCK_DIFFERENCE)
@@ -110,8 +122,22 @@ fn is_from_upload(begun: Timestamp, modified: Timestamp) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLOCK_DIFFERENCE, is_from_upload};
+    use super::{CLOCK_DIFFERENCE, is_from_upload, names_missing_blocks};
     use rd_core::{SignedDuration, Timestamp};
+
+    #[test]
+    fn only_the_code_for_a_missing_block_means_that_the_blocks_are_gone() {
+        let refused = |code: &str| object_store::Error::Generic {
+            store: "MicrosoftAzure",
+            source: format!(
+                "Server returned non-2xx status code: 400 Bad Request: \
+                 <Error><Code>{code}</Code></Error>"
+            )
+            .into(),
+        };
+        assert!(names_missing_blocks(&refused("InvalidBlockList")));
+        assert!(!names_missing_blocks(&refused("InvalidInput")));
+    }
 
     #[test]
     fn an_object_older_than_the_upload_is_not_its_result() {

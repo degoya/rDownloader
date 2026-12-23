@@ -67,6 +67,7 @@ mod site_rule_origin;
 mod site_rules;
 mod ssh_host_keys;
 mod system_cleanup;
+mod transfer_query;
 mod update_auto_install;
 mod updates;
 mod web_push;

@@ -148,7 +148,7 @@ async fn package_pages_cut_in_the_database_add_up_to_the_unpaged_list() {
     assert_eq!(total.as_deref(), Some("5"));
 }
 
-fn paused_row(package_id: rd_core::PackageId, index: usize) -> rd_db::NewDownload {
+pub(crate) fn paused_row(package_id: rd_core::PackageId, index: usize) -> rd_db::NewDownload {
     rd_db::NewDownload {
         id: rd_core::DownloadId::new(),
         package_id,

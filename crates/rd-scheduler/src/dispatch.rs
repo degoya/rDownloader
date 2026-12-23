@@ -242,7 +242,8 @@ impl SchedulerHandle {
         // Package by package, when the setting is on (RD-1410-01): `dispatch_order.rs`.
         let mut order = self
             .package_order(&files, |file| {
-                not_due.contains(&file.package_id) || gate.holds(file)
+                // A drive may stay away for good; the packages after it go elsewhere.
+                not_due.contains(&file.package_id) || gate.holds(file) || crate::drives::waits(file)
             })
             .await;
         for mut file in files {
@@ -261,6 +262,14 @@ impl SchedulerHandle {
                     continue;
                 }
                 Turn::Waits => continue,
+            }
+            // Another file of its drive looked less than a minute ago (RD-1630-04).
+            if crate::drives::waits(&file)
+                && destinations
+                    .get(&file.package_id)
+                    .is_some_and(|folder| self.drives.is_away(folder, now))
+            {
+                continue;
             }
             if order.as_ref().is_some_and(|order| !order.admits(&file))
                 && self.takes_a_counted_place(file.kind)
@@ -281,7 +290,7 @@ impl SchedulerHandle {
             let Some(Slots {
                 external,
                 provider_permit,
-            }) = self.acquire_slots(&file).await?
+            }) = self.acquire_slots(&file, routes).await?
             else {
                 continue;
             };

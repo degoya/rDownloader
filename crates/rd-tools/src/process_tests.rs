@@ -107,6 +107,32 @@ async fn a_chatty_tool_keeps_only_the_end_of_its_stderr() {
     assert!(stderr.ends_with("ERROR: the last word\n"), "{stderr:.200}");
 }
 
+/// RD-1630-07: the same for a stdout kept for its end, with data that is not text before it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stdout_kept_for_its_end_neither_blocks_nor_grows() {
+    let mut command = tokio::process::Command::new("/bin/sh");
+    command.args([
+        "-c",
+        "head -c 1000000 /dev/zero; echo; echo 'error: the last word'; echo 'a warning' >&2",
+    ]);
+    let mut process =
+        super::ToolProcess::spawn(&mut command, "chatty", super::Stdout::Tail).expect("spawn");
+    let status = tokio::time::timeout(Duration::from_secs(30), process.wait())
+        .await
+        .expect("the tool never blocked on a full pipe")
+        .expect("wait");
+    assert!(status.success());
+    let (stdout, stderr) = process.output_tails().await;
+    assert!(
+        stdout.len() <= super::OUTPUT_TAIL,
+        "{} bytes kept",
+        stdout.len()
+    );
+    assert!(stdout.ends_with("\nerror: the last word\n"));
+    assert_eq!(stderr, "a warning\n");
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_tool_that_never_answers_is_a_timeout() {

@@ -17,6 +17,8 @@
 #   RD_PUBLIC_CI_POLL     seconds between two looks (60); each look asks for the runs and their jobs
 #   RD_PUBLIC_CI_ADOPT    1 (default): a finished green run on the branch whose commit carries the
 #                         same public tree counts and is recorded instead of run again; 0 runs it
+#   RD_PUBLIC_CI_STOP     a file whose existence ends the wait: the release chain's local check ran
+#                         red beside it, and the file names the step (RD-1620-21)
 #   RD_PUBLIC_CI_CLOCK    tests only: a file whose number is the clock both limits are read on, in
 #                         place of bash's SECONDS; the tests' stand-in gh moves it (RD-1300-02)
 #
@@ -80,6 +82,12 @@ rd_public_ci_log_green() { echo "==> $1 (${2:0:12}) is green on GitHub ($3)$4"; 
 RD_PUBLIC_CI_LOG_OPENING='^==> [^ ]+ \([0-9a-f]+, tree [0-9a-f]+\) on GitHub$'
 # shellcheck disable=SC2034
 RD_PUBLIC_CI_LOG_GREEN='^==> [^ ]+ \([0-9a-f]+\) is green on GitHub \('
+
+# Whether the check that runs beside the wait ended red (RD_PUBLIC_CI_STOP), which is then said.
+rd_public_ci_stopped() {
+    [[ -n "${RD_PUBLIC_CI_STOP:-}" && -e "$RD_PUBLIC_CI_STOP" ]] || return 1
+    echo "the local check is red ([$(cat "$RD_PUBLIC_CI_STOP")]): the candidate is not waited for, and its runs are not recorded" >&2
+}
 
 rd_public_ci_gh_ready() {
     command -v gh > /dev/null || { echo "gh is required to watch the public CI" >&2; return 1; }
@@ -177,6 +185,8 @@ rd_public_ci_head_start() {
     start="$(rd_public_ci_now)"
     echo "  the release workflows follow once ci.yml's platform jobs have their runners (at most ${limit}s)"
     while :; do
+        # Said by the caller, which asks before it dispatches anything more.
+        [[ -z "${RD_PUBLIC_CI_STOP:-}" || ! -e "$RD_PUBLIC_CI_STOP" ]] || return 0
         id=""
         while read -r id rest; do
             [[ "$id" =~ ^[0-9]+$ ]] && (( id > after )) && break
@@ -382,6 +392,7 @@ rd_public_ci_wait() {
     deadline=$(( now + PUBLIC_CI_TIMEOUT ))
     ceiling=$(( now + PUBLIC_CI_CEILING ))
     while :; do
+        ! rd_public_ci_stopped || return 1
         local -A fresh=()
         found=0
         unread=0

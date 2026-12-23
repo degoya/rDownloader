@@ -25,7 +25,7 @@ use crate::common::{self, Harness};
 
 mod identity_provider;
 mod plantings;
-mod support;
+pub(crate) mod support;
 
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -400,7 +400,7 @@ async fn back_up(harness: &Harness, planted: &Planted, directory: &Path, scan: &
 }
 
 /// Writes a diagnostic bundle of everything its preview offers and records each entry.
-async fn bundle(router: &Router, scan: &mut Scan) {
+pub(crate) async fn bundle(router: &Router, scan: &mut Scan) {
     let preview_route = "/api/v1/diagnostics/bundle/preview";
     let preview = expect_ok(router, scan, "GET", preview_route, Value::Null).await;
     let entries: Vec<Value> = preview["entries"]

@@ -1,0 +1,26 @@
+{
+  "name": "Premium.to",
+  "description": "Resuelve enlaces de otros hosts mediante una cuenta de Premium.to.",
+  "account": {
+    "secret_label": "Clave de API",
+    "secret_hint": "Introduce el ID de usuario como nombre de usuario y la clave de API como secreto. Ambos están en premium.to, en «Account».",
+    "username_label": "ID de usuario",
+    "username_hint": "El ID de usuario de la página «Account» de premium.to, no tu nombre de inicio de sesión."
+  },
+  "codes": {
+    "premiumto.account_missing": "Falta la cuenta de Premium.to",
+    "premiumto.api_error": "Error de la API de Premium.to {api_code}",
+    "premiumto.api_key_missing": "Esta cuenta de Premium.to aún no tiene clave de API",
+    "premiumto.bad_credentials": "El ID de usuario o la clave de API de Premium.to es incorrecto",
+    "premiumto.file_offline": "Premium.to indica que el archivo no está disponible",
+    "premiumto.host_unavailable": "Premium.to no tiene ahora ninguna cuenta premium libre para este host",
+    "premiumto.host_unsupported": "Premium.to no admite este host",
+    "premiumto.http_error": "Estado HTTP de Premium.to {status}",
+    "premiumto.invalid_request": "Premium.to rechazó la solicitud por no ser válida",
+    "premiumto.invalid_response": "Respuesta de Premium.to no válida",
+    "premiumto.rate_limited": "Se alcanzó el límite de solicitudes de Premium.to",
+    "premiumto.server_error": "Error del servidor de Premium.to",
+    "premiumto.too_many_connections": "Premium.to indica demasiadas conexiones abiertas en esta cuenta",
+    "premiumto.traffic_exhausted": "A la cuenta de Premium.to no le queda suficiente tráfico"
+  }
+}

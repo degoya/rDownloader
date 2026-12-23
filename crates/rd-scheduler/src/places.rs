@@ -41,11 +41,13 @@ pub struct FolderTurn {
 
 impl Places {
     async fn turn_at(&self, folder: &Path) -> FolderTurn {
+        // One folder has one turn, by whichever link the caller got there.
+        let folder = rd_files::resolved_folder(folder).await;
         let turn = {
             let mut folders = self.0.lock().unwrap_or_else(PoisonError::into_inner);
             // A folder nobody holds or waits for is forgotten, so the map stays small.
             folders.retain(|_, turn| Arc::strong_count(turn) > 1);
-            Arc::clone(folders.entry(folder.to_path_buf()).or_default())
+            Arc::clone(folders.entry(folder).or_default())
         };
         FolderTurn {
             _held: turn.lock_owned().await,
@@ -70,8 +72,9 @@ pub(crate) struct Place {
 /// Whether a file with a [`LateName`] belongs to a set that has to stay together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetFile {
-    /// The name, if it is taken, is taken by something that is not of the set.
-    StrangersName,
+    /// The name, if it is taken, is taken by something that is not of the set, and `alone` says
+    /// that the set is this one file: only then can it take another name by itself.
+    StrangersName { alone: bool },
     /// A file of the same set has the name already.
     OwnName,
 }
@@ -96,6 +99,9 @@ pub enum LatePlace {
     },
     /// The file at `path` has the same content and is this download; the part is not needed.
     Identical { path: PathBuf },
+    /// The set keeps its names in another folder, this one: the runner asks again there, with
+    /// that folder's turn.
+    Elsewhere { folder: PathBuf },
     /// The row already says how the attempt ended: [`crate::RunOutcome::Settled`].
     Ended,
 }
@@ -155,8 +161,15 @@ impl SchedulerHandle {
             path,
             set,
         } = late;
-        let rule = Rule::Set {
-            own_name: set == SetFile::OwnName,
+        let rule = match set {
+            SetFile::StrangersName { alone } => Rule::Set {
+                own_name: false,
+                alone,
+            },
+            SetFile::OwnName => Rule::Set {
+                own_name: true,
+                alone: false,
+            },
         };
         match decide(self, file, part_path, path, None, rule).await? {
             Decision::Place(path, overwrite) => {
@@ -169,6 +182,7 @@ impl SchedulerHandle {
                 })
             }
             Decision::Identical(path) => Ok(LatePlace::Identical { path }),
+            Decision::Elsewhere(folder) => Ok(LatePlace::Elsewhere { folder }),
             Decision::Ended => Ok(LatePlace::Ended),
         }
     }

@@ -124,6 +124,16 @@ pub(crate) fn agent_unavailable() -> Failure {
     )
 }
 
+/// The failure raised when a directory's listing exceeds what one review can hold.
+#[must_use]
+pub(crate) fn listing_too_large() -> Failure {
+    Failure::coded(
+        FailureKind::Permanent,
+        LISTING_TOO_LARGE,
+        "This directory holds too many entries to review",
+    )
+}
+
 /// The failure raised when no stored login covers the server.
 #[must_use]
 pub(crate) fn no_credential(host: &str) -> Failure {

@@ -5,6 +5,132 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.63.0] - 2026-12-23
+
+### Added
+
+- **Premium.to as a multihoster (RD-1630-08).** An account takes the user ID as its user name and
+  the API key; it shows the traffic left and its enabled file hosts, and every documented error has a
+  message of its own. The API delivers the file only to a request with both credentials in its address;
+  the download engine adds them to the transfer, over HTTPS only, and the plugin never sees them. Built
+  from the published API description and **not checked against a real account**.
+
+- **A plugin can declare that a download carries the account's credentials in its address
+  (RD-1630-08).** `transfer_auth = "query"` with `transfer_query` names the two parameters. The host
+  adds them to each request, over HTTPS on its default port and only to the exact hosts of the
+  manifest, never after a redirect elsewhere nor to an address another host chose. A redirect into
+  which the provider itself wrote them is followed as written, over HTTPS only. The address with
+  them is not stored, logged or shown, and such transfers use no cookies. A JSON answer from such a
+  host is an error also under status 200 and is never saved as the file; its number becomes one of
+  the new `download.provider.*` codes. "Too many connections" waits for a free connection and
+  teaches the account's limit, as a `503` does. Older versions refuse such a plugin.
+
+### Changed
+
+- **Dependencies are current for 1.63.** `cargo update` takes eight compatible updates (`axum-extra`
+  0.12.7, `croner` 5.1.1, `rmcp` 3.17.0, `zip` 9.10.1 and the `zstd` crates); the web interface takes
+  Vite 8.4.5, vue-i18n 11.5.3 and oxlint 1.99.0, built with pnpm 12.30.1. The container image brings
+  gallery-dl 1.32.23, and CI uses `taiki-e/install-action` 2.91.6.
+
+- **A release checks here and on GitHub at the same time, and stops once for its pushes (RD-1620-21).**
+  The chain commits version, documents and job archive and merges first; `check.sh --full` then runs
+  beside the release candidate on GitHub instead of before it. The tag needs both green for the
+  tagged tree; a red local check ends the wait, and the candidate's run is not used. All commits of the
+  public side are prepared before anything is pushed, and the chain prints every push in one ordered list;
+  `--resume` reads each remote and goes on only when every ref is at its prepared commit.
+
+- **Long queues: removing, pausing and seeding no longer read the whole list for each file
+  (RD-1630-01).** Removing or resetting a file reads its own package, and the files of others in the
+  same folder only when it left partial files there. The tray's pause and resume change all
+  files in one step, reported as one `download.state` event with `count`, as the timed pause already
+  was. The seeding policy reads one category per seed. A hot folder that includes subfolders does not
+  look through its processed and failed folders any more.
+
+- **A finished file reads only what concerns it (RD-1630-01).** The end of a Usenet file no longer
+  loads every article of the whole NZB to learn whether it is its set's only file, whose file has its
+  name, or whether a set with holes can still be repaired; each is one narrow query (`set_reads.rs`).
+  The names unfinished yt-dlp downloads hold are read along the state index instead of through the
+  whole queue. A Usenet set that goes to a folder of its own asks once for all its names which other
+  packages have them, and resolves only the folders of those packages, so a hanging network folder of
+  an unrelated package no longer stops it. Which file gets which name is unchanged.
+
+- **Plugin versions.** The versions this release raises: `premium-to` 0.1.0.
+
+### Fixed
+
+- **Two tests that failed now and then wait for what they check (RD-1630-03).** The audit matrix
+  deletes downloads it created paused instead of racing the queue for them, and the account
+  connection test no longer counts how many links met a full account before its limit was learned.
+  Five Code Mode and FTP tests with a second of time now ask whether the step they are about was
+  reached before they judge it, and try again with more time where it was not (RD-1630-08).
+
+- **SFTP host keys of another type, and long SFTP directories (RD-1630-05).** A server you confirmed
+  that offers a key of another type counts as changed (`sftp.host_key_changed`), never as new, also
+  with first-use trust on; the confirmed types are asked for first, so a server with several keys
+  answers with the one you know. A directory is read reply by reply and the reading stops at the
+  5,000 entries a review holds, which the review says; one that names nothing usable is refused with
+  `sftp.listing_too_large`.
+
+- **Changed trackers, a stopped magnet search, and a pause during a reconnect (RD-1630-06).** A
+  changed tracker list now replaces the one the torrent or magnet names: a removed tracker is asked no
+  more, also after a restart, and an added one is asked at once by a running torrent or a seed and on
+  resume by a paused one. The torrent is taken up again with its verified pieces; the rule for trackers
+  on the own network is applied to the changed list too. A stop ends the search for a magnet's metadata
+  instead of waiting for a peer. A file paused while a reconnect has it paused stays paused afterwards.
+  A seed that could not be added again after such a change, or in a rebuilt torrent session, is tried again
+  every 30 seconds instead of standing still as "seeding" until the next start.
+
+- **Streamlink's errors, cut playlists and a regroup that keeps moved links (RD-1630-07).**
+  A recording that never began names the error streamlink writes to standard output instead of
+  "streamlink failed"; an offline channel is recognised as such again, and the channel monitor reports
+  an address no plugin takes. A playlist with more than 200 entries says in its LinkGrabber package
+  that only the first 200 were added (new optional field `playlist_limit` on a media link, also in
+  the `list_candidates` tool). Regrouping, by the button or after the online check, leaves links
+  moved by hand and links a LinkFilter rule filed in their package (migration `0160`).
+
+- **An open LinkGrabber reads a long list less often while it is checked (RD-1630-01).** Every checked
+  link raises an event, and each read is the whole list: a thousand links checked in a hundred seconds
+  were read 334 times, now 48. The interval grows with the list, up to five seconds, and ends with
+  the last link, so the result is shown at once; a list below 150 links is followed as before.
+
+- **Files stay whole and apart when a drive goes, a name is taken or an upload is old (RD-1630-04).**
+  A download whose target drive goes away or comes back while it runs is no longer finished with a
+  part missing: the file that was written is checked to be the one in the folder, a part file of
+  another run is fetched again, and while a drive that was there is missing the download waits with
+  `download.drive_missing`, however long that is and without spending a retry, also with no retries
+  allowed; a drive that goes while the checksum is read counts as missing too, not as a failed file.
+  A package move that waits for a drive is tried again every minute instead of at the next
+  start. yt-dlp, package moves and the queue take turns at a folder and leave
+  each other's names alone. A Usenet set of several files that meets a taken name under *Rename*
+  goes to a folder of its own (`name (1)`) with its names unchanged, so it can still be unpacked;
+  before, one volume was renamed. An upload step shows its rclone target without the connection
+  parameters, also in its events. An Azure upload whose blocks expired begins again by itself.
+
+- **A plugin's request with a credential stays on HTTPS (RD-1630-08).** A request that began on HTTPS
+  and carries a credential takes no redirect to HTTP, on the same host either; the plugin gets
+  `plugin.redirect_not_allowed`. A provider whose own address is HTTP by its manifest works as before.
+
+- **SFTP runs on `russh` 0.67.1 (RD-1630-05).** The update closes three advisories that concern an SSH
+  client: a server could open channels to it that were accepted and held
+  ([GHSA-m769-ww2m-fh88](https://github.com/Eugeny/russh/security/advisories/GHSA-m769-ww2m-fh88)),
+  the host key was not compared when keys are exchanged anew within a connection
+  ([GHSA-2g9f-8rqf-xc75](https://github.com/Eugeny/russh/security/advisories/GHSA-2g9f-8rqf-xc75)), and
+  GSSAPI replies were queued without a bound
+  ([GHSA-m368-c43x-645j](https://github.com/Eugeny/russh/security/advisories/GHSA-m368-c43x-645j); this
+  client never signs in with GSSAPI). `russh` offers `diffie-hellman-group15-sha512` to `group18-sha512`
+  no more by itself; they stay on offer here, in their old place, so a server that knows nothing else is
+  reached as before.
+
+### Security
+
+- **Wasmtime 52.0.1 for RUSTSEC-2026-0691, -0692 and -0693.** Plugins run in Wasmtime. 51.0.2 had the
+  three fixes in 1.59.0; 52.0.0, in 1.61.0 and 1.62.0, came out without them, and the advisories now
+  name it. None of the three is reachable here: the stack limit on an async fiber (-0691) needs a
+  `max_wasm_stack` above about half the fiber's stack, and the host keeps the defaults of 512 KiB and
+  2 MiB; the flaw in the Winch compiler (-0692) and the one in garbage collection across threads
+  (-0693) are in parts this build does not contain (Cranelift only, no `gc` feature). The workspace's
+  floor in `Cargo.toml` is now `52.0.1`; Cranelift moves to 0.139.1 with it.
+
 ## [1.62.0] - 2026-12-22
 
 ### Changed

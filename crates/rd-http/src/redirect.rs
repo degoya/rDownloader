@@ -9,8 +9,15 @@
 //! (`rd_plugin_host::native::expand::validate_redirect`); the transfer path never had an
 //! equivalent.
 
-use std::{future::Future, sync::Arc};
+use std::{
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
+use reqwest::redirect::{Action, Attempt};
 use url::Url;
 
 use crate::HttpDownloadError;
@@ -36,13 +43,50 @@ tokio::task_local! {
 /// carried the plugin's body to a host outside its domains.
 ///
 /// Without a gate every policy behaves as it did before: an ordinary download is not affected.
+/// Inside another gate both have to allow a hop.
 pub async fn with_redirect_gate<F: Future>(gate: RedirectGate, request: F) -> F::Output {
+    let gate = match REDIRECT_GATE.try_with(Arc::clone) {
+        Ok(outer) => Arc::new(move |hop: &Url| outer(hop) && gate(hop)) as RedirectGate,
+        Err(_) => gate,
+    };
     REDIRECT_GATE.scope(gate, request).await
 }
 
 /// Whether the gate of the current task, if there is one, lets a hop to `target` be followed.
 pub(crate) fn gate_allows(target: &Url) -> bool {
     REDIRECT_GATE.try_with(|gate| gate(target)).unwrap_or(true)
+}
+
+tokio::task_local! {
+    /// Set when the policy would have followed the hop of a request sent with [`hold`].
+    static HELD: Arc<AtomicBool>;
+}
+
+/// Sends `request` with no redirect followed, and whether the client's policy would have
+/// followed the one that came back (RD-1630-08).
+///
+/// For a sender that has to take each hop itself, because the address of the next request is
+/// not simply the one the server names (`query_credential::send`). The policy still judges the
+/// hop by every rule of its client; a hop it refuses is an error or an unfollowed response, as
+/// without this.
+pub(crate) async fn hold<F: Future>(request: F) -> (F::Output, bool) {
+    let held = Arc::new(AtomicBool::new(false));
+    let output = HELD.scope(Arc::clone(&held), request).await;
+    (output, held.load(Ordering::Relaxed))
+}
+
+/// Whether this task's request is one sent with [`hold`].
+pub(crate) fn is_held() -> bool {
+    HELD.try_with(|_| ()).is_ok()
+}
+
+/// What a policy answers for a hop it lets through: followed, unless its sender takes hops
+/// itself.
+pub(crate) fn follow(attempt: Attempt) -> Action {
+    match HELD.try_with(|held| held.store(true, Ordering::Relaxed)) {
+        Ok(()) => attempt.stop(),
+        Err(_) => attempt.follow(),
+    }
 }
 
 /// The origins one consented replay may talk to.

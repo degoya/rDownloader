@@ -365,9 +365,19 @@ rd_is_version_file() {
 # the old workspace version and now carries the new one. A dependency's `version` line in
 # Cargo.lock looks the same and is exactly what must not pass, so the versions are compared, not
 # just the key.
+#
+# With a half $3 the documentation beside the bump does not count (RD-1620-21): the release chain
+# commits its documents and the job archive with the bump before it checks anything. What counts
+# as documentation is rd_non_inert_paths' answer, the rule every green is compared by; for
+# `preflight` the documents its checks read still count (RD_PREFLIGHT_DOCS_PATTERN).
 rd_version_bump_only() {
-    local root="$1" base="${2:-HEAD}" changed old new path
+    local root="$1" base="${2:-HEAD}" half="${3:-}" changed old new path
     changed="$({ git -C "$root" diff --no-renames --name-only "$base"; git -C "$root" ls-files --others --exclude-standard; } | sed '/^$/d' | sort -u)"
+    if [[ -n "$half" ]]; then
+        changed="$(rd_non_inert_paths <<< "$changed"
+            [[ "$half" != preflight ]] || grep -E "$RD_PREFLIGHT_DOCS_PATTERN" <<< "$changed" || true)"
+        changed="$(sed '/^$/d' <<< "$changed")"
+    fi
     [[ -n "$changed" ]] || return 1
     while read -r path; do
         rd_is_version_file "$path" || return 1
@@ -400,18 +410,26 @@ rd_version_pattern() {
     printf '%s\n' "${pattern//+/\\+}"
 }
 
-# The tree a green of half $2 (default `rust`) covers in checkout $1 when it covers HEAD's own
-# tree (rd_full_covering) and the working tree differs from HEAD only by a version bump; prints
-# nothing otherwise. HEAD is the state before the bump, because the release chain commits the
-# bump only later. The chain asks it for its test (`rust`), clippy (`clippy`) and web (`web`)
-# steps (RD-1120-06, audit A5).
+# The tree a green of half $2 (default `rust`) covers in checkout $1 when it covers the tree
+# before the bump (rd_full_covering) and the working tree differs from that one only by a version
+# bump and documentation; prints nothing otherwise. The state before the bump is the commit
+# RD_PREBUMP_BASE names — the release chain sets it to the one it started from, because it commits
+# the bump before its checks (RD-1620-21) — and HEAD without it. The chain asks it for its test
+# (`rust`), clippy (`clippy`) and web (`web`) steps (RD-1120-06, audit A5).
 rd_prebump_green() {
-    local root="$1" half="${2:-rust}" before recorded
-    before="$(git -C "$root" rev-parse 'HEAD^{tree}')"
+    local root="$1" half="${2:-rust}" base before recorded
+    base="$(rd_prebump_base "$root")"
+    before="$(git -C "$root" rev-parse "$base^{tree}")"
     recorded="$(rd_full_covering "$root" "$half" "$before")"
     [[ -n "$recorded" ]] || return 0
-    rd_version_bump_only "$root" HEAD || return 0
+    rd_version_bump_only "$root" "$base" "$half" || return 0
     printf '%s\n' "$recorded"
+}
+
+# The commit of checkout $1 that holds the state before the bump: RD_PREBUMP_BASE where the
+# repository has it (a script test's scratch repository does not), else HEAD.
+rd_prebump_base() {
+    git -C "$1" rev-parse --verify --quiet "${RD_PREBUMP_BASE:-HEAD}^{commit}" || echo HEAD
 }
 
 rd_prebump_full_green() {

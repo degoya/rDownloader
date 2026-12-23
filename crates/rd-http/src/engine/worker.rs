@@ -8,7 +8,12 @@ use reqwest::Client;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-use crate::{ChunkSpec, hostlimit::HostLimits, transform::StreamTransform};
+use crate::{
+    ChunkSpec, QueryCredential,
+    hostlimit::HostLimits,
+    query_credential::{Answer, send},
+    transform::StreamTransform,
+};
 
 use super::{
     CheckpointSink, DownloadOutcome, HttpDownloadError, ReplayPayload,
@@ -44,10 +49,22 @@ pub(super) struct Worker {
     /// How long the server may send nothing, before its answer and within the body
     /// ([`super::STALL_TIMEOUT`]).
     pub(super) stall: Duration,
+    /// The account's credential for the addresses that may carry it.
+    pub(super) query: Option<Arc<QueryCredential>>,
 }
 
 impl Worker {
     pub(super) async fn run(self, chunk: ChunkSpec) -> Result<DownloadOutcome, HttpDownloadError> {
+        let query = self.query.clone();
+        let outcome = self.fetch(chunk).await;
+        // A failure may quote a header the server sent, and a server may repeat what it got.
+        match query {
+            Some(query) => outcome.map_err(|error| query.scrub(error)),
+            None => outcome,
+        }
+    }
+
+    async fn fetch(self, chunk: ChunkSpec) -> Result<DownloadOutcome, HttpDownloadError> {
         if self.cancellation.is_cancelled() {
             return Ok(DownloadOutcome::Paused);
         }
@@ -62,15 +79,43 @@ impl Worker {
         };
         // A server that accepted the connection and never answers held the file and this
         // host slot for good, and a pause waited for that answer (RD-1560-04).
-        let response = tokio::select! {
+        let answer = tokio::select! {
             () = self.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
-            sent = tokio::time::timeout(self.stall, builder.send()) => match sent {
-                Ok(sent) => sent.map_err(network_failure)?,
-                Err(_) => return Err(stalled("the server sent no answer")),
-            },
+            sent = tokio::time::timeout(self.stall, send(self.query.as_deref(), builder)) => {
+                match sent {
+                    Ok(sent) => sent?,
+                    Err(_) => return Err(stalled("the server sent no answer")),
+                }
+            }
         };
-        self.check_response(&response)?;
+        let Answer {
+            response,
+            url,
+            from_provider,
+            ..
+        } = answer;
+        // Before the status and the range are looked at: a provider's refusal may arrive in
+        // place of any part of the file (RD-1630-08).
+        let (response, head) = match &self.query {
+            Some(query) => {
+                let inspected = tokio::select! {
+                    () = self.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
+                    inspected = query.inspect(response, from_provider, self.stall) => inspected?,
+                };
+                (inspected.response, inspected.head)
+            }
+            None => (response, bytes::Bytes::new()),
+        };
+        self.check_response(&response, &url)?;
         let position = self.start_position(&chunk, &response)?;
-        self.write_body(&chunk, response, position).await
+        self.write_body(&chunk, head, response, position).await
+    }
+
+    /// What an error of the HTTP library becomes, without the credential of its address.
+    pub(super) fn network_failure(&self, error: reqwest::Error) -> HttpDownloadError {
+        match &self.query {
+            Some(query) => query.network(error),
+            None => network_failure(error),
+        }
     }
 }

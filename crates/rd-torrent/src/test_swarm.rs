@@ -99,7 +99,7 @@ async fn tracker(peer: u16) -> (String, Arc<AtomicUsize>) {
 /// The seeder, the tracker, and one queue row that downloads the torrent.
 pub(crate) struct Swarm {
     /// Seeds for as long as the swarm lives.
-    _seeder: Arc<librqbit::Session>,
+    seeder: Arc<librqbit::Session>,
     /// Announces the tracker has answered.
     pub(crate) announces: Arc<AtomicUsize>,
     pub(crate) database: rd_db::Database,
@@ -255,7 +255,7 @@ impl Swarm {
                 .expect("transition");
         }
         Self {
-            _seeder: seeder,
+            seeder,
             announces,
             database,
             settings,
@@ -274,10 +274,43 @@ impl Swarm {
             .expect("the row")
     }
 
+    /// A second tracker that names the same seeder, and the announces it has answered.
+    pub(crate) async fn another_tracker(&self) -> (String, Arc<AtomicUsize>) {
+        tracker(self.seeder.listen_addr().expect("seeder port").port()).await
+    }
+
+    /// Replaces the row's tracker list, as the detail view's save does.
+    pub(crate) async fn set_trackers(&self, urls: &[&str]) {
+        let trackers = urls
+            .iter()
+            .map(|url| {
+                rd_core::TorrentTracker::new((*url).to_owned(), 0, rd_core::TrackerOrigin::User)
+            })
+            .collect();
+        self.service
+            .update_job_state(self.id, move |state| state.set_trackers(trackers))
+            .await
+            .expect("store the trackers");
+    }
+
+    /// The trackers the row lists.
+    pub(crate) async fn listed_trackers(&self) -> Vec<String> {
+        let metadata = self.service.job_state(self.id).await.metadata;
+        metadata
+            .into_iter()
+            .flat_map(|metadata| metadata.trackers)
+            .map(|tracker| tracker.url)
+            .collect()
+    }
+
     /// Starts the row through the service's own runner.
     pub(crate) async fn run(&self) -> Run {
+        self.run_file(self.row().await)
+    }
+
+    /// Starts `file` through the service's own runner.
+    pub(crate) fn run_file(&self, file: DownloadFile) -> Run {
         let runner = TorrentRunner::new(self.service.clone());
-        let file = self.row().await;
         let package = self.package.clone();
         let stop = CancellationToken::new();
         let cancellation = stop.clone();

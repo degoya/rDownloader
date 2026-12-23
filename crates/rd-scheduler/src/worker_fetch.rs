@@ -21,10 +21,15 @@ pub(in crate::worker) async fn fetch(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     client: reqwest::Client,
+    query: Option<Arc<rd_http::QueryCredential>>,
     mut request: DownloadRequest,
     cancellation: CancellationToken,
 ) -> Result<DownloadOutcome, HttpDownloadError> {
     let rewound = settle_transform_layout(scheduler, file, &mut request).await?;
+    // The plan is final only now.
+    crate::part_progress::note_plan(scheduler, file, &request.part_path)
+        .await
+        .map_err(HttpDownloadError::Local)?;
     // Which description the MACs this run produces belong to, so a continuation can tell its
     // own state from somebody else's.
     let mac_stream = request
@@ -32,7 +37,8 @@ pub(in crate::worker) async fn fetch(
         .as_ref()
         .map(|plan| (file.id, plan.transform.fingerprint().to_owned()));
     let engine = DownloadEngine::new(client, scheduler.scoped_limiter(file).await)
-        .with_host_limits(scheduler.host_limits().clone());
+        .with_host_limits(scheduler.host_limits().clone())
+        .with_query_credential(query);
     // From here the chunks ask the limiter themselves; the dispatcher stops counting the
     // connections this file promised (RD-1130-02).
     scheduler.host_handed_over(file.id).await;

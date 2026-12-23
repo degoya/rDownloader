@@ -69,7 +69,9 @@
     "unverified": "{count} non vérifiables",
     "enqueue_paused_hint": "Ajouter ce paquet à la liste de téléchargements sans le démarrer",
     "queue_name_hint": "Ajouté avec un nom rangé (Ranger les noms de paquets) ; à l’origine : {name}",
-    "actions": "Actions du paquet"
+    "actions": "Actions du paquet",
+    "playlist_cut": "seulement les {limit} premières",
+    "playlist_cut_hint": "La liste de lecture contient plus d’entrées : seules les {limit} premières ont été ajoutées."
   },
   "candidate": {
     "select": "Sélectionner le lien",

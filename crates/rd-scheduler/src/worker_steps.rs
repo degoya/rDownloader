@@ -6,8 +6,8 @@ use std::{ops::ControlFlow, path::PathBuf, sync::Arc};
 use anyhow::Result;
 use rd_core::DownloadFile;
 use rd_http::{
-    ChunkSpec, DownloadOutcome, DownloadRequest, HttpDownloadError, ProbeResult, TransformPlan,
-    probe_with_headers,
+    ChunkSpec, DownloadOutcome, DownloadRequest, HttpDownloadError, ProbeResult, QueryCredential,
+    TransformPlan, probe_with_credential,
 };
 use rd_plugin_api::ResolvedDownload;
 use tokio_util::sync::CancellationToken;
@@ -16,7 +16,7 @@ use url::Url;
 use super::{
     NetworkClient, ProviderCredential, build_replay_client, internal_address,
     phases::{self, Step, recorded, stopped},
-    provider_authorization, sources, transition_stopped,
+    provider_authorization, provider_query, sources, transition_stopped,
 };
 use crate::{
     ProfileBoundary, SchedulerHandle,
@@ -187,6 +187,9 @@ pub(super) struct Connected {
     profile_headers: Vec<(String, String)>,
     profile_boundary: Option<ProfileBoundary>,
     provider_credential: Option<ProviderCredential>,
+    /// The account's credential where its provider takes it in the address; `rd_http` decides
+    /// which address gets it.
+    query: Option<Arc<QueryCredential>>,
 }
 
 /// The address the attempt starts from, refreshed for a resume and held to the address rule,
@@ -267,6 +270,10 @@ async fn client_for(
         Ok(None) => {}
         Err(failure) => return recorded(scheduler, file, failure).await,
     }
+    let query = match provider_query(scheduler, provider_credential.as_ref()).await? {
+        Ok(query) => query,
+        Err(failure) => return recorded(scheduler, file, failure).await,
+    };
     Ok(ControlFlow::Continue(Connected {
         client,
         headers,
@@ -274,6 +281,7 @@ async fn client_for(
         profile_headers,
         profile_boundary,
         provider_credential,
+        query,
     }))
 }
 
@@ -295,7 +303,12 @@ pub(super) async fn probe(
 ) -> Step<Probed> {
     let probe_result = match tokio::select! {
         () = cancellation.cancelled() => return stopped(scheduler, file).await,
-        result = probe_with_headers(&connected.client, source.clone(), &connected.headers) => result,
+        result = probe_with_credential(
+            &connected.client,
+            source.clone(),
+            &connected.headers,
+            connected.query.as_deref(),
+        ) => result,
     } {
         Ok(result) => result,
         Err(error) => {
@@ -315,6 +328,10 @@ pub(super) async fn probe(
                 &source,
                 &connected.headers,
                 &probe_result,
+                !connected
+                    .query
+                    .as_ref()
+                    .is_some_and(|query| query.admits(&source)),
             ) => failure,
         };
         return recorded(scheduler, file, failure).await;
@@ -326,6 +343,13 @@ pub(super) async fn probe(
     }))
 }
 
+/// What the chunks are fetched with, beside their address.
+pub(super) struct Carried {
+    pub(super) client: reqwest::Client,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) query: Option<Arc<QueryCredential>>,
+}
+
 /// The client and the headers the chunks are fetched with from `transfer_url`.
 ///
 /// The account's credential belongs to the address the chunks come from (RD-120-38). The probe
@@ -334,14 +358,16 @@ pub(super) async fn probe(
 /// headers there would hand the credential to exactly the foreign host the redirect was
 /// stripped for. So it is decided again, against the address the bytes actually come from.
 /// The profile's headers the same way, against the profile's scope (RD-120-43): they had the
-/// same hole.
+/// same hole. A credential that goes into the address is judged by `rd_http` for each request;
+/// here it is withheld from all of them when another host had a say in the address the probe
+/// ended at (RD-1630-08).
 pub(super) async fn transfer_headers(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     connected: Connected,
     source: &Url,
-    transfer_url: &Url,
-) -> Step<(reqwest::Client, Vec<(String, String)>)> {
+    probe_result: &ProbeResult,
+) -> Step<Carried> {
     let Connected {
         client,
         headers,
@@ -349,7 +375,10 @@ pub(super) async fn transfer_headers(
         profile_headers,
         profile_boundary,
         provider_credential,
+        query,
     } = connected;
+    let transfer_url = &probe_result.final_url;
+    let query = query.map(|query| query.after(probe_result));
     let headers = if transfer_url == source {
         headers
     } else {
@@ -366,7 +395,11 @@ pub(super) async fn transfer_headers(
         }
         rebuilt
     };
-    Ok(ControlFlow::Continue((client, headers)))
+    Ok(ControlFlow::Continue(Carried {
+        client,
+        headers,
+        query,
+    }))
 }
 
 /// The engine's request for the probed address.

@@ -27,8 +27,8 @@ use rd_core::{
     Timestamp,
 };
 use rd_http::{
-    ChunkSpec, DownloadEngine, DownloadOutcome, MultiSourceRequest, SourceEndpoint, chunks_aligned,
-    plan_aligned_chunks,
+    ChunkSpec, DownloadEngine, DownloadOutcome, HttpDownloadError, MultiSourceRequest,
+    SourceEndpoint, chunks_aligned, plan_aligned_chunks,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -270,6 +270,9 @@ async fn transfer(
         };
         plan = planned;
     }
+    if let Err(error) = crate::part_progress::note_plan(scheduler, file, &part_path).await {
+        return record_http_error(scheduler, file, HttpDownloadError::Local(error)).await;
+    }
     if let Some(account) = file.account_id {
         let open = plan
             .chunks
@@ -278,8 +281,15 @@ async fn transfer(
             .count();
         scheduler.account_connections.opened(account, file.id, open);
     }
+    // One credential for all mirrors: the engine gives it to those whose address may have it.
+    let credential = network.provider_credential.as_ref();
+    let query = match super::provider_query(scheduler, credential).await? {
+        Ok(query) => query,
+        Err(failure) => return record_error(scheduler, file, failure).await,
+    };
     let engine = DownloadEngine::new(network.client, scheduler.scoped_limiter(file).await)
-        .with_host_limits(scheduler.host_limits().clone());
+        .with_host_limits(scheduler.host_limits().clone())
+        .with_query_credential(query);
     scheduler.host_handed_over(file.id).await;
     let outcome = engine
         .download_from_sources(
@@ -372,6 +382,9 @@ fn nothing_ready(sources: &[DownloadSource], now: Timestamp) -> Failure {
     }
 }
 
+#[cfg(test)]
+#[path = "worker_sources_query_tests.rs"]
+mod query_tests;
 #[cfg(test)]
 #[path = "worker_sources_resume_tests.rs"]
 mod resume_tests;

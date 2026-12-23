@@ -126,11 +126,21 @@ pub(crate) async fn apply_link_filters(
         let Some(rule) = decided.filter(|rule| rule.action == LinkFilterAction::Route) else {
             continue;
         };
-        let package_name = rule
+        let stated = rule
             .package_name
             .as_deref()
             .map(str::trim)
-            .filter(|name| !name.is_empty() && *name != facts.package_name.as_str())
+            .filter(|name| !name.is_empty());
+        if stated.is_some() {
+            // Also for a link that is in the package already: a regroup leaves both there, even
+            // when the package's name was derived (RD-1630-07).
+            sqlx::query("UPDATE link_candidates SET package_set_by = 'rule' WHERE id = ?")
+                .bind(&facts.id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        let package_name = stated
+            .filter(|name| *name != facts.package_name.as_str())
             .map(str::to_owned);
         if package_name.is_none() && rule.category_id.is_none() {
             continue;

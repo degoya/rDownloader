@@ -428,5 +428,9 @@ impl TorrentService {
 }
 
 #[cfg(test)]
+#[path = "tracker_edit_tests.rs"]
+mod edit_tests;
+
+#[cfg(test)]
 #[path = "trackers_tests.rs"]
 mod tests;

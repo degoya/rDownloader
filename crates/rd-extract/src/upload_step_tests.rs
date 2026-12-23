@@ -43,7 +43,7 @@ impl StorageUploader for CountingDestination {
     }
 }
 
-fn config(temp: &std::path::Path) -> ExtractionConfig {
+pub(crate) fn config(temp: &std::path::Path) -> ExtractionConfig {
     ExtractionConfig {
         default_passwords_file: temp.join("passwords.txt"),
         rar_timeout: Duration::from_secs(5),
@@ -55,7 +55,7 @@ fn config(temp: &std::path::Path) -> ExtractionConfig {
 }
 
 /// A database with one finished package whose settings upload it to [`REMOTE`].
-async fn package_to_upload(temp: &std::path::Path) -> (Database, PackageId) {
+pub(crate) async fn package_to_upload(temp: &std::path::Path) -> (Database, PackageId) {
     package_to_upload_with(temp, None).await
 }
 
@@ -99,7 +99,7 @@ async fn package_to_upload_with(
     (database, package.id)
 }
 
-async fn settled(database: &Database, package: PackageId) -> PackageState {
+pub(crate) async fn settled(database: &Database, package: PackageId) -> PackageState {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let state = database
@@ -118,7 +118,10 @@ async fn settled(database: &Database, package: PackageId) -> PackageState {
     .expect("post-processing finished")
 }
 
-async fn upload_rows(database: &Database, package: PackageId) -> Vec<rd_core::PostprocessStep> {
+pub(crate) async fn upload_rows(
+    database: &Database,
+    package: PackageId,
+) -> Vec<rd_core::PostprocessStep> {
     database
         .list_postprocess_steps(&package.to_string())
         .await

@@ -140,6 +140,7 @@ impl SchedulerHandle {
             active: Arc::new(Mutex::new(ActiveState::default())),
             network_hold: Arc::new(holds::Holds::default()),
             queue_pause: Arc::new(Mutex::new(None)),
+            reconnect_pauses: Arc::default(),
             host_blocks: hostblock::HostBlocks::default(),
             traffic_holds: account_traffic::TrafficHolds::default(),
             package_traffic: package_traffic::PackageTraffic::default(),
@@ -153,6 +154,7 @@ impl SchedulerHandle {
             rates: Arc::new(rates::RateSampler::default()),
             relocations: Arc::new(tokio::sync::Mutex::new(())),
             places: Arc::default(),
+            drives: Arc::default(),
             storage_recovered: Arc::new(tokio::sync::watch::Sender::new(false)),
             capacity_probes: Arc::default(),
             shutdown: CancellationToken::new(),
@@ -196,6 +198,8 @@ impl SchedulerHandle {
         // A category move post-processing held back follows once the pipeline ends (RD-1290-01).
         let events = handle.database.subscribe();
         tokio::spawn(handle.clone().relocate_after_postprocess(events));
+        // And one that waits for a drive once that is back (RD-1630-04).
+        tokio::spawn(handle.clone().retry_waiting_moves());
         for runner in handle.runners.all() {
             runner.attach(&handle);
         }

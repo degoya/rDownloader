@@ -152,3 +152,101 @@ fn a_single_page_stays_one_candidate() {
         "a single page belongs to no playlist"
     );
 }
+
+/// A listing of `listed` videos of which `unavailable` are stand-ins, from a playlist that
+/// states `count` entries; answers how many are offered and the limit the entries name.
+///
+/// The limit is read from the serialised entry, as the interface gets it.
+fn offered(listed: usize, unavailable: usize, count: Option<usize>) -> (usize, serde_json::Value) {
+    let entries: Vec<serde_json::Value> = (0..listed)
+        .map(|index| {
+            if index < unavailable {
+                serde_json::json!({"id": format!("v{index}"), "title": "[Private video]"})
+            } else {
+                serde_json::json!({"id": format!("v{index}"), "title": "Video", "duration": 10})
+            }
+        })
+        .collect();
+    let metadata: super::Metadata = serde_json::from_value(serde_json::json!({
+        "_type": "playlist",
+        "title": "Long",
+        "playlist_count": count,
+        "entries": entries,
+    }))
+    .expect("metadata");
+    let candidates = super::candidates(metadata, &probed(), "best", MediaCapabilities::complete())
+        .expect("candidates");
+    let limits: Vec<serde_json::Value> = candidates
+        .iter()
+        .map(|candidate| {
+            serde_json::to_value(&candidate.info)
+                .expect("json")
+                .get("playlist_limit")
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect();
+    assert!(
+        limits.iter().all(|limit| *limit == limits[0]),
+        "every entry says the same, whichever of them stays in the list"
+    );
+    (candidates.len(), limits[0].clone())
+}
+
+/// RD-1630-07: a playlist longer than the limit says on its entries that it was cut.
+#[test]
+fn a_playlist_beyond_the_limit_says_it_was_cut() {
+    let limit = serde_json::json!(super::MAX_PLAYLIST_ENTRIES);
+    let max = super::MAX_PLAYLIST_ENTRIES;
+    assert_eq!(offered(max + 1, 0, None), (max, limit.clone()));
+    assert_eq!(
+        offered(max + 1, 1, None),
+        (max, limit),
+        "the entries after the listed ones are unknown"
+    );
+}
+
+#[test]
+fn a_playlist_within_the_limit_says_nothing() {
+    let max = super::MAX_PLAYLIST_ENTRIES;
+    assert_eq!(offered(3, 0, Some(3)), (3, serde_json::Value::Null));
+    assert_eq!(offered(max, 0, None), (max, serde_json::Value::Null));
+    assert_eq!(
+        offered(max + 1, 1, Some(max + 1)),
+        (max, serde_json::Value::Null),
+        "one of the listed is unavailable, and nothing comes after them"
+    );
+}
+
+/// RD-1630-07: the listing yt-dlp is asked for is long enough to tell a cut playlist from one
+/// that ends exactly at the limit.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_probe_of_a_long_playlist_says_it_was_cut() {
+    use super::MediaProbe as _;
+
+    let fixture = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("dir"))
+        .join("tests/fixtures/fake-yt-dlp.sh")
+        .to_string_lossy()
+        .into_owned();
+    let settings = std::sync::Arc::new(tokio::sync::RwLock::new(rd_core::MediaSettings {
+        media_ytdlp_executable: Some(fixture.clone()),
+        media_ffmpeg_executable: Some(fixture),
+        ..rd_core::MediaSettings::default()
+    }));
+    let candidates = super::YtDlpProbe::new(settings)
+        .probe(
+            &"https://www.youtube.com/playlist?list=PLlong"
+                .parse()
+                .expect("url"),
+            rd_core::AuthProfileSelection::Auto,
+        )
+        .await
+        .expect("probe");
+    assert_eq!(candidates.len(), super::MAX_PLAYLIST_ENTRIES);
+    let last = serde_json::to_value(&candidates[candidates.len() - 1].info).expect("json");
+    assert_eq!(
+        last["playlist_limit"],
+        serde_json::json!(super::MAX_PLAYLIST_ENTRIES)
+    );
+}

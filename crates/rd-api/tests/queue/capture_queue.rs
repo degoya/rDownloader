@@ -15,7 +15,7 @@ const SUMMARY: &str = "/api/v1/capture/summary";
 const LINKGRABBER: &str = "/api/v1/capture/linkgrabber/enqueue";
 
 /// A bearer for an agent paired with queue control.
-async fn controlling_agent(database: &rd_db::Database) -> String {
+pub(crate) async fn controlling_agent(database: &rd_db::Database) -> String {
     let bearer = "test-capture-queue-bearer".to_owned();
     database
         .create_capture_token(

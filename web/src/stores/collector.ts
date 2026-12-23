@@ -14,6 +14,7 @@ import { batchError, inBatches } from '@/utils/bulkBatches'
 import { isUsenetTransfer, payloadOf } from '@/utils/eventPayload'
 
 import { useCandidateActions } from './collectorCandidates'
+import { checkSpacing } from './collectorCheckSpacing'
 import { useDeleteActions } from './collectorDeletes'
 import { useLinkFilterActions } from './collectorLinkFilters'
 import { useMirrorActions } from './collectorMirrors'
@@ -66,8 +67,10 @@ export const useCollectorStore = defineStore('collector', () => {
   clearWhenReconnected(error)
   const enqueuingIds = ref<Set<string>>(new Set())
   const deletingIds = ref<Set<string>>(new Set())
-  /** When the last read started, for the relaxed spacing. */
+  /** When the last read started, for the spacing of the reads. */
   let lastRead = 0
+  /** While links are being checked, the reads of a long list are spaced too (RD-1630-01). */
+  const checks = checkSpacing(RELAXED_SPACING_MS)
   /** How many LinkGrabber views are mounted (`followClosely`). */
   let closeFollowers = 0
 
@@ -89,6 +92,7 @@ export const useCollectorStore = defineStore('collector', () => {
         if (packageResponse.data && candidateResponse.data) {
           packages.value = packageResponse.data
           candidates.value = candidateResponse.data
+          checks.listed(candidateResponse.data)
           error.value = null
         } else {
           error.value = responseError(packageResponse.data ? candidateResponse : packageResponse)
@@ -314,13 +318,14 @@ export const useCollectorStore = defineStore('collector', () => {
    */
   function collectorChanged(event: MessageEvent<string>): void {
     events.schedule()
-    let listing: PickListing | undefined
+    let payload: { candidate_id?: string, pick_listed?: PickListing }
     try {
-      listing = (JSON.parse(event.data) as { payload?: { pick_listed?: PickListing } }).payload?.pick_listed
+      payload = (JSON.parse(event.data) as { payload?: typeof payload }).payload ?? {}
     } catch {
       return
     }
-    if (listing?.list) void useSitePicksStore().announced(listing)
+    if (payload.candidate_id) checks.settled(payload.candidate_id)
+    if (payload.pick_listed?.list) void useSitePicksStore().announced(payload.pick_listed)
   }
 
   /** Imports and their jobs are listed here; a running transfer's checkpoints change none of them. */
@@ -328,15 +333,18 @@ export const useCollectorStore = defineStore('collector', () => {
     if (!isUsenetTransfer(payloadOf(event))) events.schedule()
   }
 
-  /** Whether an event's read waits for the relaxed spacing: a hidden tab, or no LinkGrabber shown. */
+  /**
+   * Whether an event's read still waits: for the relaxed spacing in a hidden tab or with no
+   * LinkGrabber shown, else for the one a running check asks for.
+   */
   function spaced(): boolean {
     const relaxed = closeFollowers === 0 || document.visibilityState === 'hidden'
-    return relaxed && Date.now() - lastRead < RELAXED_SPACING_MS
+    return Date.now() - lastRead < (relaxed ? RELAXED_SPACING_MS : checks.spacingMs())
   }
 
   /**
    * From the LinkGrabber view's setup: while it is mounted and the tab is shown, an event reads the
-   * lists at once. A read owed from before is made as soon as the view is there.
+   * lists at once, but for a long list being checked. A read owed from before is made as soon as the view is there.
    */
   function followClosely(): void {
     if (!getCurrentScope()) return

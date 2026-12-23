@@ -113,3 +113,7 @@ mod prepare;
 /// The newest offer per plugin, and the repository's version of a bundled package (RD-1260-02).
 #[path = "repository_select_tests.rs"]
 mod select;
+
+/// A package written for a newer version (RD-1630-08).
+#[path = "repository_newer_manifest_tests.rs"]
+mod newer_manifest;

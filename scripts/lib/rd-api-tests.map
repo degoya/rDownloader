@@ -125,6 +125,8 @@
 ^crates/rd-api(-[a-z]+)?/src/(notify_handlers|notify_service|routes/notify)(\.rs$|/)          notifications notifications_executable notification_activity notification_language notification_package_path notification_counts automations web_push notification_templates notification_burst_templates queue_moments plugin_lazy_executions
 # Web Push for the installed app (RD-1240-13).
 ^crates/rd-api(-[a-z]+)?/src/(web_push|web_push_tests|web_push_handlers)(\.rs$|/)             web_push
+# What the queue's actions on a long list read (RD-1630-01).
+^crates/(rd-api-queue/src/(package_clear|package_handlers|download_handlers|capture_queue)|rd-scheduler/src/control(_removal|_scratch|_batches)?|rd-torrent/src/seeding|rd-db/src/facade_row_context)(\.rs$|/)   + queue_list_reads
 # Signing in through an identity provider (RD-190-15).
 ^crates/rd-api(-[a-z]+)?/src/(oidc_handlers|oidc_settings_handlers|oidc_client|password_login_handlers)(\.rs$|/)   oidc auth step_up
 ^crates/rd-authn/src/(oidc|oidc_token|oidc_testing)(\.rs$|/)                                   + oidc
@@ -203,6 +205,8 @@
 # Added to whatever the rows above select; they still decide the rest of each path.
 ^crates/rd-api(-[a-z]+)?/src/(config_handlers|config_fields|remote_handlers|object_storage_(handlers|fields)|notify_(handlers|service)|backup_[a-z_]+|settings_backup[a-z_]*|diagnostics_[a-z_]+|captcha_handlers|api_tokens|auth_profile_handlers|usenet_handlers|login_handlers|password_handlers|password_reset_handlers|event_stream|oidc_handlers|oidc_settings_handlers|oidc_client)(\.rs$|/)   + canaries
 ^crates/(rd-secrets|rd-diagnostics|rd-backup|rd-notify|rd-object-storage|rd-ftp)/src/        + canaries
+# An account's credential in the address of a transfer (RD-1630-08).
+^crates/rd-http/src/(query_credential|probe|engine|redirect)(\.rs$|/)|^crates/rd-scheduler/src/(worker_(client|fetch|steps)|failures)\.rs$|^crates/rd-plugin-host/src/native/transfer_auth(\.rs$|/)   + transfer_query
 ^crates/rd-ftp/src/                                                                           + link_check_deadline
 ^crates/rd-notify/src/(model|placeholder|template|coalesce)                              + notification_templates notification_burst_templates
 ^crates/rd-notify/(src/(text|subject|summary)|locales/)                                   + notification_language notifications

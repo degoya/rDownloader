@@ -11,6 +11,7 @@ mod error;
 mod health;
 mod hopeless;
 mod nntp;
+mod nzb_reads;
 mod parallel;
 mod placing;
 mod pool;
@@ -38,6 +39,8 @@ mod health_tests;
 mod hopeless_tests;
 #[cfg(test)]
 mod nntp_line_tests;
+#[cfg(test)]
+mod nzb_reads_tests;
 #[cfg(test)]
 mod out_of_order_tests;
 #[cfg(test)]

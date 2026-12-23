@@ -3,22 +3,24 @@
 
 use std::time::Instant;
 
+use bytes::Bytes;
 use futures_util::StreamExt;
 use rd_core::{ChunkId, Failure, FailureKind};
 
 use crate::{ChunkSpec, transform::MacWalker};
 
 use super::{
-    CHECKPOINT_BYTES, CHECKPOINT_INTERVAL, DownloadOutcome, HttpDownloadError,
-    failure::{network_failure, stalled},
+    CHECKPOINT_BYTES, CHECKPOINT_INTERVAL, DownloadOutcome, HttpDownloadError, failure::stalled,
     worker::Worker,
 };
 
 impl Worker {
     /// Streams the body from `position` to the end of the chunk, checkpointing on the way.
+    /// `head` is what was already read of it.
     pub(super) async fn write_body(
         &self,
         chunk: &ChunkSpec,
+        head: Bytes,
         response: reqwest::Response,
         mut position: u64,
     ) -> Result<DownloadOutcome, HttpDownloadError> {
@@ -30,7 +32,8 @@ impl Worker {
             .transform
             .as_ref()
             .and_then(|transform| transform.mac_walker(position));
-        let mut body = response.bytes_stream();
+        let head = (!head.is_empty()).then_some(Ok(head));
+        let mut body = futures_util::stream::iter(head).chain(response.bytes_stream());
         loop {
             let next = tokio::select! {
                 () = self.cancellation.cancelled() => {
@@ -46,7 +49,7 @@ impl Worker {
                 return Err(stalled("the server stopped sending data"));
             };
             let Some(bytes) = next else { break };
-            let bytes = bytes.map_err(network_failure)?;
+            let bytes = bytes.map_err(|error| self.network_failure(error))?;
             position = self
                 .write_bytes(chunk, position, &bytes, walker.as_mut())
                 .await?;

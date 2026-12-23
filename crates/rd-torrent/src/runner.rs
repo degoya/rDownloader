@@ -5,12 +5,14 @@ use std::{ops::ControlFlow, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use async_trait::async_trait;
-use librqbit::AddTorrentResponse;
 use rd_core::{DownloadFile, DownloadKind, DownloadPackage, DownloadState, Failure, FailureKind};
 use rd_scheduler::{ExternalRunner, RunOutcome};
 use tokio_util::sync::CancellationToken;
 
 use crate::TorrentService;
+
+#[path = "runner_add.rs"]
+mod add;
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(750);
 
@@ -91,6 +93,8 @@ impl ExternalRunner for TorrentRunner {
                     download_id = %file.id,
                     "torrent goes on in the rebuilt session"
                 ),
+                // The next pass takes the torrent up with the new list (RD-1630-06).
+                Ended::TrackersChanged => {}
             }
         }
     }
@@ -110,6 +114,8 @@ enum Ended {
     With(RunOutcome),
     /// A rebuild replaced the session under the run; it goes on in the new one.
     EngineReplaced,
+    /// The row's tracker list changed under the run; it goes on once the engine has the new one.
+    TrackersChanged,
 }
 
 /// The end of a run whose attempt failed.
@@ -149,7 +155,10 @@ impl TorrentRunner {
             generation,
             torrent_id,
             handle,
-        } = match self.add_to_session(file, package, network).await? {
+        } = match self
+            .add_to_session(file, package, network, cancellation)
+            .await?
+        {
             ControlFlow::Continue(added) => added,
             ControlFlow::Break(ended) => return Ok(ended),
         };
@@ -237,98 +246,6 @@ impl TorrentRunner {
         self.service.inner.registry.write().await.forget(file.id);
         self.service.discard_stored_torrent_file(file).await;
         Ok(Ended::With(RunOutcome::Completed { final_name: name }))
-    }
-
-    /// Adds the row's torrent to the session, or takes up the one it holds; otherwise names
-    /// what ends the pass first.
-    async fn add_to_session(
-        &self,
-        file: &DownloadFile,
-        package: &DownloadPackage,
-        network: Option<&rd_scheduler::TransferNetwork>,
-    ) -> Result<ControlFlow<Ended, Added>> {
-        let (session, generation) = match self.service.session_slot().await {
-            Ok(slot) => slot,
-            Err(error) => {
-                return Ok(ControlFlow::Break(failed(
-                    transient(120),
-                    "torrent.session_failed",
-                    format!("torrent session could not be started: {error:#}"),
-                )));
-            }
-        };
-        tokio::fs::create_dir_all(&package.destination).await?;
-        // Paused, or restored by a restart or a rebuild: nothing to add and, for a magnet,
-        // nothing to resolve again.
-        if let Some((torrent_id, handle)) = self.service.held_torrent(&session, file.id).await {
-            return Ok(ControlFlow::Continue(Added {
-                session,
-                generation,
-                torrent_id,
-                handle,
-            }));
-        }
-        let request = match self.service.request_for(file, network).await {
-            Ok(request) => request,
-            Err(failure) => {
-                return Ok(ControlFlow::Break(Ended::With(RunOutcome::Failed(failure))));
-            }
-        };
-        let options = self
-            .service
-            .add_options(file.id, &package.destination)
-            .await;
-        let replaced = session.cancellation_token();
-        let added = tokio::select! {
-            biased;
-            () = replaced.cancelled() => return Ok(ControlFlow::Break(Ended::EngineReplaced)),
-            added = self.service.add_to(&session, request, options) => added,
-        };
-        let response = match added {
-            Ok(response) => response,
-            Err(_) if replaced.is_cancelled() => {
-                return Ok(ControlFlow::Break(Ended::EngineReplaced));
-            }
-            Err(error) => {
-                return Ok(ControlFlow::Break(failed(
-                    transient(300),
-                    "torrent.add_failed",
-                    format!("{error:#}"),
-                )));
-            }
-        };
-        let (torrent_id, handle) = match response {
-            AddTorrentResponse::Added(id, handle) => (id, handle),
-            AddTorrentResponse::AlreadyManaged(id, handle) => {
-                // Another torrent's handle is never this row's: retried, and the other torrent
-                // is left alone instead of being deleted as a mismatch (RD-1240-28).
-                let expected = self.service.job_state(file.id).await.metadata;
-                let expected = expected
-                    .as_ref()
-                    .map(|metadata| metadata.info_hash.as_str());
-                if crate::adding::is_foreign(&handle.info_hash().as_string(), expected) {
-                    return Ok(ControlFlow::Break(failed(
-                        transient(30),
-                        "torrent.add_failed",
-                        "the session answered with another torrent",
-                    )));
-                }
-                (id, handle)
-            }
-            AddTorrentResponse::ListOnly(_) => {
-                return Ok(ControlFlow::Break(failed(
-                    FailureKind::Permanent,
-                    "torrent.add_failed",
-                    "unexpected list-only response",
-                )));
-            }
-        };
-        Ok(ControlFlow::Continue(Added {
-            session,
-            generation,
-            torrent_id,
-            handle,
-        }))
     }
 
     /// Waits for the metadata (magnets) and the initial file checks; `Some` ends the pass.
@@ -480,12 +397,22 @@ impl TorrentRunner {
                         .await;
                     // Widens the selection once the open priority tier has finished.
                     self.service.advance_tiers(file.id, &stats.file_progress).await;
+                    if self.service.trackers_changed(file.id).await {
+                        // Stopped here: a pause that comes before the next pass ends the run,
+                        // and must not leave the torrent running.
+                        self.service.stop_held(file.id, session, handle).await;
+                        return Some(Ended::TrackersChanged);
+                    }
                 }
             }
         }
         None
     }
 }
+
+#[cfg(test)]
+#[path = "magnet_stop_tests.rs"]
+mod magnet_stop_tests;
 
 #[cfg(test)]
 #[path = "resume_tests.rs"]

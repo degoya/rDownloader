@@ -32,7 +32,7 @@ pub use sections::{
 };
 pub(crate) use sections::{
     CredentialModeManifest, ExtensionManifest, NetStreamCapability, REMOTE_JOB_CONTAINERS,
-    SecretSlotManifest, TransferAuthManifest, TransferManifest,
+    SecretSlotManifest, TransferAuthManifest, TransferManifest, TransferQueryManifest,
 };
 pub use settings::{MAX_SETTING_LINE_CHARS, MAX_SETTING_TEXT_CHARS};
 pub(crate) use validate::validate_manifest;
@@ -421,10 +421,7 @@ pub fn provider_spec_from_manifest(
                 }
             },
             username_required: provider.username_required,
-            transfer_auth: match provider.transfer_auth {
-                TransferAuthManifest::None => rd_provider_registry::TransferAuth::None,
-                TransferAuthManifest::Basic => rd_provider_registry::TransferAuth::Basic,
-            },
+            transfer_auth: provider.transfer_auth_spec(),
             secrets: provider
                 .secret_slots()
                 .into_iter()
@@ -492,3 +489,7 @@ mod manifest_pace_tests;
 #[cfg(test)]
 #[path = "manifest_chunks_tests.rs"]
 mod manifest_chunks_tests;
+
+#[cfg(test)]
+#[path = "manifest_query_tests.rs"]
+mod manifest_query_tests;

@@ -6,5 +6,5 @@
 # tools, and a newer one can be dropped into /config/vendor.
 yt-dlp==2026.12.12
 streamlink==8.6.3
-gallery-dl==1.32.22
+gallery-dl==1.32.23
 apprise==2.4.0

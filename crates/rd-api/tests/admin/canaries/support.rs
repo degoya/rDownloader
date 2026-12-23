@@ -24,15 +24,15 @@ use tower::ServiceExt;
 use super::CANARIES;
 
 /// The canaries, and everything else a template may name.
-pub(super) struct Planted {
-    pub(super) canaries: Vec<(&'static str, String)>,
-    pub(super) known: Vec<(String, String)>,
+pub(crate) struct Planted {
+    pub(crate) canaries: Vec<(&'static str, String)>,
+    pub(crate) known: Vec<(String, String)>,
     /// The fake servers planted rows point at, answering for as long as the scan runs.
-    pub(super) servers: Vec<rd_testkit::TestServer>,
+    pub(crate) servers: Vec<rd_testkit::TestServer>,
 }
 
 impl Planted {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let canaries = CANARIES
             .iter()
             .map(|name| (*name, format!("CANARY-{name}-{}", rd_core::EventId::new())))
@@ -44,12 +44,12 @@ impl Planted {
         }
     }
 
-    pub(super) fn canary(&self, name: &str) -> String {
+    pub(crate) fn canary(&self, name: &str) -> String {
         self.expand(&format!("{{{name}}}"))
     }
 
     /// `template` with every `{name}` replaced.
-    pub(super) fn expand(&self, template: &str) -> String {
+    pub(crate) fn expand(&self, template: &str) -> String {
         let text = self
             .canaries
             .iter()
@@ -64,22 +64,22 @@ impl Planted {
 
 /// Everything read, by where it was read.
 #[derive(Default)]
-pub(super) struct Scan(pub(super) Vec<(String, Vec<u8>)>);
+pub(crate) struct Scan(pub(crate) Vec<(String, Vec<u8>)>);
 
 impl Scan {
-    pub(super) fn record(&mut self, place: impl Into<String>, bytes: Vec<u8>) {
+    pub(crate) fn record(&mut self, place: impl Into<String>, bytes: Vec<u8>) {
         self.0.push((place.into(), bytes));
     }
 
     /// Whether a place whose name starts with `prefix` contains `needle`.
-    pub(super) fn shows(&self, prefix: &str, needle: &str) -> bool {
+    pub(crate) fn shows(&self, prefix: &str, needle: &str) -> bool {
         self.0
             .iter()
             .any(|(place, bytes)| place.starts_with(prefix) && contains(bytes, needle.as_bytes()))
     }
 
     /// `<canary> in <place>` for every hit.
-    pub(super) fn leaks(&self, planted: &Planted) -> Vec<String> {
+    pub(crate) fn leaks(&self, planted: &Planted) -> Vec<String> {
         let mut found = Vec::new();
         for (place, bytes) in &self.0 {
             // Every value but the minted token starts alike, so one pass tells whether a place
@@ -95,7 +95,7 @@ impl Scan {
     }
 }
 
-pub(super) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+pub(crate) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack
         .windows(needle.len())
         .any(|window| window == needle)
@@ -103,14 +103,14 @@ pub(super) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 /// Bundles are written below the process-wide data directory, a `OnceLock` the first caller
 /// owns; the same arrangement as the diagnostics suite.
-pub(super) fn data_directory() {
+pub(crate) fn data_directory() {
     static DATA: OnceLock<tempfile::TempDir> = OnceLock::new();
     let directory = DATA.get_or_init(|| tempfile::tempdir().expect("data directory"));
     rd_core::set_data_directory(directory.path());
 }
 
 /// Two hosters whose plugin declares a secret slot: one takes an API key, one a login.
-pub(super) fn install_providers() {
+pub(crate) fn install_providers() {
     let provider =
         |slug: &str, credentials: CredentialKind, username_required: bool| DynamicProvider {
             plugin_id: format!("plugin-{slug}"),
@@ -144,7 +144,7 @@ pub(super) fn install_providers() {
 }
 
 /// One request with the full-access bearer.
-pub(super) async fn rest(
+pub(crate) async fn rest(
     router: &Router,
     method: &str,
     uri: &str,
@@ -167,7 +167,7 @@ pub(super) async fn rest(
 
 /// A request that has to succeed; its answer is searched like any other place. `Null` sends no
 /// body.
-pub(super) async fn expect_ok(
+pub(crate) async fn expect_ok(
     router: &Router,
     scan: &mut Scan,
     method: &str,
@@ -183,7 +183,7 @@ pub(super) async fn expect_ok(
 }
 
 /// Opens the web event stream and keeps every byte it sends until the task is stopped.
-pub(super) async fn listen(router: &Router) -> (Arc<Mutex<Vec<u8>>>, tokio::task::JoinHandle<()>) {
+pub(crate) async fn listen(router: &Router) -> (Arc<Mutex<Vec<u8>>>, tokio::task::JoinHandle<()>) {
     let request = common::request_to("GET", "/api/v1/events")
         .header(
             header::AUTHORIZATION,
@@ -207,7 +207,7 @@ pub(super) async fn listen(router: &Router) -> (Arc<Mutex<Vec<u8>>>, tokio::task
 }
 
 /// Stores what the capture took since the last call, and keeps it for the search.
-pub(super) async fn drain(stream: &mut LogStream, database: &rd_db::Database, lines: &mut Vec<u8>) {
+pub(crate) async fn drain(stream: &mut LogStream, database: &rd_db::Database, lines: &mut Vec<u8>) {
     let records = stream.drain_ready();
     if records.is_empty() {
         return;
@@ -237,7 +237,7 @@ fn mcp_request(session: Option<&str>, body: String) -> Request<Body> {
 }
 
 /// Completes the MCP handshake and returns the session id.
-pub(super) async fn mcp_session(router: &Router) -> String {
+pub(crate) async fn mcp_session(router: &Router) -> String {
     let initialize = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"canaries","version":"0.0.0"}}}"#;
     let request = mcp_request(None, initialize.to_owned());
     let response = router.clone().oneshot(request).await.expect("response");
@@ -255,7 +255,7 @@ pub(super) async fn mcp_session(router: &Router) -> String {
 }
 
 /// Calls one tool; the whole answer, and whether the tool answered rather than refused.
-pub(super) async fn call_tool(
+pub(crate) async fn call_tool(
     router: &Router,
     session: &str,
     index: usize,
@@ -291,7 +291,7 @@ pub(super) async fn call_tool(
 
 /// An HTTP server refusing every request the way S3 refuses a wrong key; the webhook and the
 /// object storage check both end here.
-pub(super) async fn refusing_http() -> (rd_testkit::TestServer, String) {
+pub(crate) async fn refusing_http() -> (rd_testkit::TestServer, String) {
     let app = Router::new().fallback(|| async {
         (
             StatusCode::FORBIDDEN,
@@ -305,7 +305,7 @@ pub(super) async fn refusing_http() -> (rd_testkit::TestServer, String) {
 }
 
 /// An FTP server that greets, asks for a password and refuses it.
-pub(super) async fn refusing_ftp() -> u16 {
+pub(crate) async fn refusing_ftp() -> u16 {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("listener");

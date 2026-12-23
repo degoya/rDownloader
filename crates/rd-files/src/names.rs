@@ -131,9 +131,20 @@ pub fn renamed_package_directory(current: &Path, package_name: &str) -> Option<P
 /// link points (audit 2026-10-08, CORE-03).
 #[must_use]
 pub fn collision_free_path(directory: &Path, file_name: &str) -> PathBuf {
+    collision_free_path_beside(directory, file_name, |_| false)
+}
+
+/// [`collision_free_path`] that also passes over the names `promised` says are somebody's
+/// although nothing lies there yet.
+#[must_use]
+pub fn collision_free_path_beside(
+    directory: &Path,
+    file_name: &str,
+    promised: impl Fn(&str) -> bool,
+) -> PathBuf {
     let sanitized = sanitize_file_name(file_name);
     let direct = directory.join(&sanitized);
-    if !is_taken(&direct) {
+    if !is_taken(&direct) && !promised(&sanitized) {
         return direct;
     }
 
@@ -148,8 +159,8 @@ pub fn collision_free_path(directory: &Path, file_name: &str) -> PathBuf {
             Some(extension) => format!("{stem} ({index}).{extension}"),
             None => format!("{stem} ({index})"),
         };
-        let path = directory.join(candidate);
-        if !is_taken(&path) {
+        let path = directory.join(&candidate);
+        if !is_taken(&path) && !promised(&candidate) {
             return path;
         }
     }

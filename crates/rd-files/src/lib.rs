@@ -8,6 +8,7 @@ mod capped_read;
 mod checksum;
 mod child_process;
 pub mod durable;
+mod in_place;
 mod link;
 mod long_path;
 mod moves;
@@ -49,15 +50,16 @@ pub use child_process::{
     CREATE_NO_WINDOW, NoConsoleWindow, RCLONE_VARIABLES, TOOL_VARIABLES,
     keep_standard_handles_from_children, kept_variables, read_tail, restrict_environment,
 };
+pub use in_place::{Mounted, ensure_in_place, mounted, resolved_folder};
 pub use link::{
     LinkError, LinkSupport, LinkedDuplicate, link_duplicate, probe_link_support, same_file_system,
 };
 pub use long_path::long_path;
 pub use moves::{move_directory, move_file};
 pub use names::{
-    collision_free_path, extraction_subfolder, extraction_subfolders, is_windows_reserved,
-    package_directory, package_name_from_file_name, renamed_package_directory, sanitize_file_name,
-    sanitize_file_name_within,
+    collision_free_path, collision_free_path_beside, extraction_subfolder, extraction_subfolders,
+    is_windows_reserved, package_directory, package_name_from_file_name, renamed_package_directory,
+    sanitize_file_name, sanitize_file_name_within,
 };
 pub use part_file::{PartFile, existing_bytes, part_holds, part_path};
 pub use persistence::{PathPersistence, PersistenceProbe};

@@ -15,6 +15,9 @@ pub(crate) type AddedBatch = (
 /// The commands `Writer::handle_collector` applies: one enum per handler, so a command is
 /// applied by the handler of its group and a new one does not compile until that handler matches
 /// it (RD-1560-31).
+// `Check` outweighs the other groups by its largest command; every message is as large as the
+// largest command, as it was with one flat enum.
+#[expect(clippy::large_enum_variant)]
 pub(crate) enum CollectorCommand {
     CandidateFields(CandidateFieldsCommand),
     Intake(CollectorIntakeCommand),

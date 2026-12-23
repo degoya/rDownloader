@@ -17,8 +17,8 @@ mod sources;
 #[path = "worker_steps.rs"]
 mod steps;
 
-use client::provider_authorization;
 pub(crate) use client::{build_client, build_replay_client, build_test_client};
+use client::{provider_authorization, provider_query};
 pub(crate) use phases::finish_download;
 
 pub(crate) async fn run(
@@ -26,6 +26,9 @@ pub(crate) async fn run(
     file: &DownloadFile,
     cancellation: CancellationToken,
 ) -> Result<()> {
+    if let Some(failure) = scheduler.waits_for_drive(file).await? {
+        return crate::failures::record_error(scheduler, file, failure).await;
+    }
     let ControlFlow::Continue((resolved, transform)) =
         phases::resolve_source(scheduler, file, &cancellation).await?
     else {
@@ -149,8 +152,11 @@ async fn transfer(
     let transfer_url = probe_result.final_url.clone();
     // Likewise where the source's redirects led.
     scheduler.host_turned_to(file.id, &transfer_url).await;
-    let ControlFlow::Continue((client, headers)) =
-        steps::transfer_headers(scheduler, file, connected, &source, &transfer_url).await?
+    let ControlFlow::Continue(steps::Carried {
+        client,
+        headers,
+        query,
+    }) = steps::transfer_headers(scheduler, file, connected, &source, &probe_result).await?
     else {
         return Ok(());
     };
@@ -163,7 +169,7 @@ async fn transfer(
         replay,
         transform,
     );
-    let outcome = steps::fetch(scheduler, file, client, request, cancellation).await;
+    let outcome = steps::fetch(scheduler, file, client, query, request, cancellation).await;
     steps::settle(scheduler, file, outcome, replay, &transfer_url, destination).await
 }
 

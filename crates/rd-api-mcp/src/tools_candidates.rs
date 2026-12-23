@@ -53,6 +53,10 @@ pub(crate) struct CandidateRow {
     pub cached_by: Option<String>,
     /// `media`, `torrent` or `listing` when get_candidate_details has a view for this link.
     pub details: Vec<&'static str>,
+    /// Set when the link comes from a playlist that holds more entries than this, the number
+    /// taken at most (RD-1630-07).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playlist_limit: Option<u32>,
     pub mirror: Option<rd_core::CandidateMirror>,
 }
 
@@ -84,6 +88,7 @@ impl From<rd_core::LinkCandidate> for CandidateRow {
             cached_at: candidate.cached_at,
             cached_by: candidate.cached_by,
             details,
+            playlist_limit: candidate.media.and_then(|media| media.playlist_limit),
             mirror: candidate.mirror,
         }
     }
@@ -98,7 +103,7 @@ struct PerIdResult {
 #[tool_router(router = candidates_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "List the links in the LinkGrabber, one row per link, with the ids every other candidate tool takes. Filter by package_id or batch_id; paginated. `details` names which views get_candidate_details has for a link; `mirror` shows its mirror group. A link whose check failed carries `error` (English text), its stable `error_code` and the `error_params` the code is translated with, such as yt-dlp's error line in `detail`."
+        description = "List the links in the LinkGrabber, one row per link, with the ids every other candidate tool takes. Filter by package_id or batch_id; paginated. `details` names which views get_candidate_details has for a link; `mirror` shows its mirror group. A link whose check failed carries `error` (English text), its stable `error_code` and the `error_params` the code is translated with, such as yt-dlp's error line in `detail`. `playlist_limit` on a link says that its playlist holds more entries than that and only the first ones are listed."
     )]
     pub async fn list_candidates(
         &self,

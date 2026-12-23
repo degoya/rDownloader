@@ -7,8 +7,9 @@ use anyhow::Result;
 use rd_core::{Failure, RemoteAuthMode, RemoteCredential};
 use rd_db::HostKeyVerdict;
 use russh::client::{self, Handle};
+use russh::kex;
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
-use russh_sftp::client::SftpSession;
+use russh_sftp::client::{RawSftpSession, SftpSession};
 use secrecy::{ExposeSecret, SecretString};
 
 use crate::error;
@@ -18,6 +19,9 @@ use crate::hostkey::{self, Observed, Rejection};
 pub(crate) type Lookup = dyn Fn(&hostkey::OfferedKey) -> Option<HostKeyVerdict> + Send + Sync;
 
 /// The `russh` callback side of host-key checking.
+///
+/// The answers russh gives by itself are the ones wanted here, so they are not overridden: a
+/// channel the server opens is refused, and a host key that changes within a connection ends it.
 ///
 /// It only records what it saw; the decision text is produced by the caller, because a
 /// `false` here becomes an opaque protocol error that cannot explain itself.
@@ -67,20 +71,88 @@ impl client::Handler for HostKeyHandler {
     }
 }
 
-/// The SSH client's configuration. The key exchanges are russh's own order, which offers the
-/// hybrid `mlkem768x25519-sha256` first and keeps the classical ones for a server without it.
-fn config(timeout: Duration) -> client::Config {
-    client::Config {
-        inactivity_timeout: Some(timeout),
-        ..client::Config::default()
+/// The large fixed Diffie-Hellman groups, strongest first. russh offers none of them by itself
+/// since 0.67, for the processor time they cost a server that anyone may ask; this client pays it
+/// once per connection it wants, and some servers know nothing else.
+const LARGE_GROUPS: [kex::Name; 4] = [
+    kex::DH_G18_SHA512,
+    kex::DH_G17_SHA512,
+    kex::DH_G16_SHA512,
+    kex::DH_G15_SHA512,
+];
+
+/// The key exchanges to offer: russh's own order, which begins with the hybrid
+/// `mlkem768x25519-sha256` and keeps the classical ones for a server without it, and in it the
+/// [`LARGE_GROUPS`] ahead of the smaller `diffie-hellman-group14-sha256`.
+fn key_exchanges() -> Vec<kex::Name> {
+    let mut offered = russh::Preferred::default().kex.into_owned();
+    offered.retain(|name| !LARGE_GROUPS.contains(name));
+    let at = offered.iter().position(|name| *name == kex::DH_G14_SHA256);
+    let at = at.unwrap_or(offered.len());
+    offered.splice(at..at, LARGE_GROUPS);
+    offered
+}
+
+/// The SSH client's configuration: the key exchanges of [`key_exchanges`], and the host keys
+/// asked for in the order of [`hostkey::offered_algorithms`].
+fn config(timeout: Duration, confirmed: &[String]) -> client::Config {
+    let mut config = client::Config::default();
+    config.inactivity_timeout = Some(timeout);
+    config.preferred.kex = key_exchanges().into();
+    config.preferred.key = hostkey::offered_algorithms(confirmed).into();
+    config
+}
+
+/// An SSH session on its way to a [`Connection`]; [`connect`] hands it over signed in.
+pub(crate) type SshSession = Handle<HostKeyHandler>;
+
+/// An authenticated SSH connection with its SFTP subsystem open: a session for reading files, or
+/// the raw protocol for reading a directory reply by reply.
+pub(crate) struct Connection<S = SftpSession> {
+    /// Held so the SSH transport outlives the SFTP session running on it.
+    _session: SshSession,
+    pub sftp: S,
+}
+
+impl Connection {
+    /// Opens the SFTP session files are read through.
+    pub(crate) async fn open(session: SshSession) -> Result<Self, Failure> {
+        let stream = subsystem(&session).await?;
+        let sftp = SftpSession::new(stream)
+            .await
+            .map_err(|error| error::classify_sftp(&error))?;
+        Ok(Self {
+            _session: session,
+            sftp,
+        })
     }
 }
 
-/// An authenticated SSH connection with its SFTP subsystem open.
-pub(crate) struct Connection {
-    /// Held so the SSH transport outlives the SFTP session running on it.
-    _session: Handle<HostKeyHandler>,
-    pub sftp: SftpSession,
+impl Connection<RawSftpSession> {
+    /// Opens the raw protocol, whose directory reads can stop before the end.
+    pub(crate) async fn open_raw(session: SshSession) -> Result<Self, Failure> {
+        let sftp = RawSftpSession::new(subsystem(&session).await?);
+        sftp.init()
+            .await
+            .map_err(|error| error::classify_sftp(&error))?;
+        Ok(Self {
+            _session: session,
+            sftp,
+        })
+    }
+}
+
+/// A channel with the server's SFTP subsystem on it.
+async fn subsystem(session: &SshSession) -> Result<russh::ChannelStream<client::Msg>, Failure> {
+    let channel = session
+        .channel_open_session()
+        .await
+        .map_err(|error| error::classify_transport(&error))?;
+    channel
+        .request_subsystem(true, "sftp")
+        .await
+        .map_err(|error| error::classify_transport(&error))?;
+    Ok(channel.into_stream())
 }
 
 /// Everything needed to reach one server.
@@ -91,6 +163,8 @@ pub(crate) struct ConnectSpec<'a> {
     pub passphrase: Option<&'a SecretString>,
     pub auto_trust: bool,
     pub timeout: Duration,
+    /// The algorithms of the host keys confirmed for this server, asked for first.
+    pub confirmed: &'a [String],
     /// The address rule of a link a stranger's document or page proposed (RD-150-03): the
     /// host is resolved once, every address checked, and the socket opened to exactly those.
     pub guard: Option<&'a rd_http::AddressPolicy>,
@@ -98,12 +172,12 @@ pub(crate) struct ConnectSpec<'a> {
 
 /// Connects, verifies the host key and authenticates.
 ///
-/// Returns the observed host key alongside the connection so the caller can record a
+/// Returns the observed host key alongside the session so the caller can record a
 /// first sighting that `auto_trust` allowed through.
 pub(crate) async fn connect(
     spec: ConnectSpec<'_>,
     verdict: Arc<Lookup>,
-) -> Result<Result<(Connection, hostkey::OfferedKey), Failure>> {
+) -> Result<Result<(SshSession, hostkey::OfferedKey), Failure>> {
     let credential = spec.credential;
     let user = match login_user(credential) {
         Ok(user) => user,
@@ -116,7 +190,7 @@ pub(crate) async fn connect(
         observed: Arc::clone(&observed),
         host: credential.host.clone(),
     };
-    let config = Arc::new(config(spec.timeout));
+    let config = Arc::new(config(spec.timeout, spec.confirmed));
     let addresses =
         match rd_http::socket_addresses(spec.guard, &credential.host, credential.port).await {
             Ok(addresses) => addresses,
@@ -179,24 +253,7 @@ pub(crate) async fn connect(
         return Ok(Err(failure));
     }
 
-    let channel = match session.channel_open_session().await {
-        Ok(channel) => channel,
-        Err(error) => return Ok(Err(error::classify_transport(&error))),
-    };
-    if let Err(error) = channel.request_subsystem(true, "sftp").await {
-        return Ok(Err(error::classify_transport(&error)));
-    }
-    let sftp = match SftpSession::new(channel.into_stream()).await {
-        Ok(sftp) => sftp,
-        Err(error) => return Ok(Err(error::classify_sftp(&error))),
-    };
-    Ok(Ok((
-        Connection {
-            _session: session,
-            sftp,
-        },
-        offered,
-    )))
+    Ok(Ok((session, offered)))
 }
 
 /// The SSH user a credential signs in as.
@@ -377,7 +434,7 @@ mod tests {
     /// RD-1580-22: russh's order is a matter of its features; this is what the service relies on.
     #[test]
     fn the_hybrid_key_exchange_is_offered_first() {
-        let config = config(std::time::Duration::from_secs(1));
+        let config = config(std::time::Duration::from_secs(1), &[]);
         let offered: Vec<&str> = config.preferred.kex.iter().map(AsRef::as_ref).collect();
         assert_eq!(
             offered.first(),
@@ -385,6 +442,20 @@ mod tests {
             "{offered:?}"
         );
         assert!(offered.contains(&"curve25519-sha256"), "{offered:?}");
+        let groups: Vec<&str> = offered
+            .into_iter()
+            .filter(|name| name.starts_with("diffie-hellman-group1"))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                "diffie-hellman-group18-sha512",
+                "diffie-hellman-group17-sha512",
+                "diffie-hellman-group16-sha512",
+                "diffie-hellman-group15-sha512",
+                "diffie-hellman-group14-sha256",
+            ]
+        );
     }
 
     fn credential(username: Option<&str>) -> RemoteCredential {

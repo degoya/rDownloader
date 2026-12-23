@@ -33,6 +33,8 @@ rustls.workspace = true
 rustls-native-certs.workspace = true
 rustls-platform-verifier.workspace = true
 secrecy.workspace = true
+# The number in a provider's JSON answer (RD-1630-08, `query_credential/answer.rs`).
+serde_json.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -52,7 +54,6 @@ axum.workspace = true
 flate2.workspace = true
 hex.workspace = true
 rcgen.workspace = true
-serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 

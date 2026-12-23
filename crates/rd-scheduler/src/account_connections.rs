@@ -8,7 +8,8 @@
 //!
 //! Nothing states the limit beforehand, so it is learned: a `503` while the account's other
 //! files hold connections — the resolver's answer, the probe's, or every chunk of the file
-//! refused — says the account is full at exactly that many. The file waits for a free one
+//! refused — says the account is full at exactly that many. A provider that answers `429` in JSON
+//! under status 200 (RD-1630-08) says the same and is taken the same way. The file waits for a free one
 //! without spending an attempt, with its link kept for the next (`account_links.rs`); a chunk
 //! refused while the file's own others run waits inside the engine (`rd-http`). From then on
 //! the account's connections are one pool (requirements from the session, 2026-12-20):
@@ -218,9 +219,19 @@ impl AccountConnections {
     }
 }
 
+/// Whether `failure` may be the account's connection limit: a `503`, or a provider's own answer
+/// that too many connections are open (RD-1630-08).
+fn says_connections_full(failure: &Failure) -> bool {
+    failure.code.as_deref() == Some(rd_http::CODE_TOO_MANY_CONNECTIONS)
+        || failure
+            .params
+            .get("status")
+            .is_some_and(|status| status.starts_with("503"))
+}
+
 impl SchedulerHandle {
     /// Whether `failure`, the answer to `file`'s link or to all of its chunks, is its account's connection limit:
-    /// a `503` while the account holds connections. Then the limit is learned and the file
+    /// a `503`, or a provider's own number for it, while the account holds connections. Then the limit is learned and the file
     /// waits for a free connection without spending an attempt, and this answers `true`.
     pub(crate) async fn waits_for_connection(
         &self,
@@ -230,12 +241,7 @@ impl SchedulerHandle {
         let Some(account) = file.account_id else {
             return Ok(false);
         };
-        if !failure
-            .params
-            .get("status")
-            .is_some_and(|status| status.starts_with("503"))
-            || !self.account_connections.refused(account, file.id)
-        {
+        if !says_connections_full(failure) || !self.account_connections.refused(account, file.id) {
             return Ok(false);
         }
         tracing::warn!(
@@ -253,7 +259,7 @@ impl SchedulerHandle {
         );
         let until = Timestamp::now() + SignedDuration::from_secs(RECHECK_SECONDS);
         self.database
-            .wait_for_connection(file.id, waiting, until)
+            .wait_uncounted(file.id, waiting, until)
             .await?;
         self.account_links.keep(file.id);
         Ok(true)

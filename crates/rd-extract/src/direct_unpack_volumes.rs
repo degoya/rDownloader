@@ -70,8 +70,22 @@ async fn volume_state(
     directory: &Path,
     volume: &str,
 ) -> Result<VolumeState> {
+    if moved_away(inner, package_id, directory).await? {
+        return Ok(VolumeState::GivenUp("the set went to another folder"));
+    }
     let downloads = inner.database.downloads_for_package(package_id).await?;
     Ok(state_of(&downloads, directory, volume))
+}
+
+/// Whether the package's files are not in `directory` any more: a set with a taken name gets a
+/// folder of its own (RD-1630-04), and what still lies here under a volume's name is not its.
+pub(super) async fn moved_away(
+    inner: &Inner,
+    package_id: PackageId,
+    directory: &Path,
+) -> Result<bool> {
+    let package = inner.database.get_package(package_id).await?;
+    Ok(package.is_none_or(|package| Path::new(&package.destination) != directory))
 }
 
 /// The verdict on `volume` from the package's downloads.

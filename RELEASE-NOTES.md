@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.63.0
+## 1.64.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.63.0
+
+- Premium.to is supported as a multihoster: enter your user ID and API key as an account. It is built from the published description and could not be tested with a real account.
+- If a target drive disappears during a download, the download waits for it and continues when it is back. A file is no longer reported as finished with a part missing.
+- Long lists: removing, pausing and seeding files, the end of a download and the online check in the LinkGrabber take less work, so the program stays responsive with thousands of links.
+- SFTP: very large folders are read up to a limit and say so, and a server you confirmed that suddenly shows another kind of key is reported as changed. The SSH library is updated.
+- Torrents: a changed tracker list takes effect at once and after a restart, and stopping a magnet link ends its search. A file you pause during a reconnect stays paused.
+- LinkGrabber: a playlist cut to its first 200 entries says so, and links you moved by hand stay in their package when you regroup. Failed stream recordings name the reason.
+- Usenet files that belong together stay together when a name is already taken, and uploads to Azure start again by themselves when the server dropped the parts already sent.
+- Thanks to NeoCortex3, whose pull request showed how Premium.to redirects downloads and counts traffic.
 
 ## 1.62.0
 

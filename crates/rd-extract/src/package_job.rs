@@ -264,8 +264,12 @@ async fn script_and_upload(
     }
     let upload_done = |remote: &str| {
         run.resuming
-            && find_step(steps, rd_core::PostprocessKind::Upload, remote)
-                .is_some_and(|step| step.state == rd_core::PostprocessState::Completed)
+            && find_step(
+                steps,
+                rd_core::PostprocessKind::Upload,
+                &rd_core::redact_remote(remote),
+            )
+            .is_some_and(|step| step.state == rd_core::PostprocessState::Completed)
     };
     let mut upload_end = StepEnd::Done;
     if let Some(remote) = run

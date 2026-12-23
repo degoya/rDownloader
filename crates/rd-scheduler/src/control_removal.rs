@@ -11,7 +11,10 @@ use rd_core::{DownloadFile, DownloadId, DownloadState, StorageRootId};
 use rd_db::StoreError;
 use rd_files::StorageRoot;
 
-use super::NzbDropped;
+use super::{
+    NzbDropped,
+    scratch::{discard_scratch_files, scratch_files},
+};
 use crate::SchedulerHandle;
 
 /// Why a removal is refused while a worker holds the row.
@@ -233,10 +236,10 @@ impl SchedulerHandle {
             id,
             "active download must be paused or cancelled before it can be reset",
             async {
-                let packages = self.database.list_packages().await?;
+                let package = self.database.get_package(current.package_id).await?;
                 // Only the row's own payload (RD-1540-05): a row that never finished carries a
                 // name that may be a stranger's file.
-                if let Some(package) = self.discard_unfinished(&current, &packages).await?
+                if let Some(package) = self.discard_unfinished(&current, package.as_ref()).await?
                     && delete_completed_files
                     && let Some(payload) = self
                         .payload(&current, Path::new(&package.destination))
@@ -283,8 +286,8 @@ impl SchedulerHandle {
             bail!(StoreError::wrong_state(REFUSAL));
         }
         self.while_held(id, REFUSAL, async {
-            let packages = self.database.list_packages().await?;
-            if let Some(package) = self.discard_unfinished(&current, &packages).await?
+            let package = self.database.get_package(current.package_id).await?;
+            if let Some(package) = self.discard_unfinished(&current, package.as_ref()).await?
                 && with_payload
                 && let Some(payload) = self
                     .payload(&current, Path::new(&package.destination))
@@ -298,18 +301,15 @@ impl SchedulerHandle {
     }
 
     /// The staging file and the tool scratch files of one job, shared by a reset, a package
-    /// reset and [`Self::discard_partial`]. Answers the package the job writes into, if it has a folder.
+    /// reset and [`Self::discard_partial`]. `package` is the job's own, read by the caller;
+    /// answered back when the job writes into a folder of it.
     pub(super) async fn discard_unfinished<'a>(
         &self,
         current: &DownloadFile,
-        packages: &'a [rd_core::DownloadPackage],
+        package: Option<&'a rd_core::DownloadPackage>,
     ) -> Result<Option<&'a rd_core::DownloadPackage>> {
         let id = current.id;
-        let Some(package) = packages
-            .iter()
-            .find(|package| package.id == current.package_id)
-            .filter(|package| !package.destination.is_empty())
-        else {
+        let Some(package) = package.filter(|package| !package.destination.is_empty()) else {
             return Ok(None);
         };
         let usenet_import = (current.kind == rd_core::DownloadKind::Usenet)
@@ -324,23 +324,19 @@ impl SchedulerHandle {
         if let Err(error) = removal {
             tracing::warn!(download_id = %id, %error, "incomplete staging file was not discarded");
         }
-        let folder = packages
-            .iter()
-            .filter(|other| other.destination == package.destination)
-            .map(|other| other.id)
-            .collect::<std::collections::HashSet<_>>();
-        let mut neighbours = Vec::new();
-        for package_id in folder {
-            neighbours.extend(
-                self.database
-                    .downloads_for_package(package_id)
-                    .await?
-                    .into_iter()
-                    .filter(|other| other.id != id),
-            );
+        // Looked for first: most jobs left none, and then nobody else's files are of interest.
+        let found = match scratch_files(&package.destination, current).await {
+            Ok(found) => found,
+            Err(error) => {
+                tracing::warn!(download_id = %id, %error, "leftover scratch files were not discarded");
+                return Ok(Some(package));
+            }
+        };
+        if found.is_empty() {
+            return Ok(Some(package));
         }
-        if let Err(error) = discard_scratch_files(&package.destination, current, &neighbours).await
-        {
+        let neighbours = self.database.folder_files(&package.destination, id).await?;
+        if let Err(error) = discard_scratch_files(current, &found, &neighbours).await {
             tracing::warn!(download_id = %id, %error, "leftover scratch files were not discarded");
         }
         Ok(Some(package))
@@ -351,7 +347,7 @@ impl SchedulerHandle {
 ///
 /// Deliberately not `StorageRoot::create`: removing a download must never recreate a
 /// destination the user has already moved away.
-async fn open_destination(destination: &str) -> Result<Option<StorageRoot>> {
+pub(super) async fn open_destination(destination: &str) -> Result<Option<StorageRoot>> {
     StorageRoot::open_existing(
         StorageRootId::new(),
         "download destination".to_owned(),
@@ -374,7 +370,8 @@ pub(crate) async fn remove_part_file(destination: &str, id: DownloadId) -> Resul
     };
     let staging = staging_of(&root, None)?;
     let part = staging.join(format!("{id}.part"));
-    remove_file_if_present(&part).await
+    remove_file_if_present(&part).await?;
+    remove_file_if_present(&crate::part_progress::note_of(&part)).await
 }
 
 async fn remove_usenet_part_file(
@@ -395,63 +392,6 @@ pub(super) async fn remove_file_if_present(path: &Path) -> Result<()> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
     }
-}
-
-/// Removes the scratch files an external tool leaves beside the target file.
-///
-/// yt-dlp writes its stream fragments as `<stem>.f137.mp4.part` and its resume state as
-/// `<stem>.info.json.ytdl` next to the output rather than into the staging directory, so a
-/// reset that ignored them would resume a half-merged stream. Only those two suffixes are
-/// considered, and only below the file's own stem and a dot - everything else in a package
-/// folder is downloaded data.
-///
-/// `neighbours` are the other downloads writing into the same folder. A bare prefix match took
-/// `Episode 10.f137.mp4.part` for a scratch file of `Episode 1`; the dot rules that out, and a
-/// neighbour whose stem is longer (`Episode 1.5`) or the same and still running keeps its files.
-pub(super) async fn discard_scratch_files(
-    destination: &str,
-    file: &rd_core::DownloadFile,
-    neighbours: &[rd_core::DownloadFile],
-) -> Result<()> {
-    let stem = file_stem(&file.file_name);
-    if stem.is_empty() {
-        return Ok(());
-    }
-    let own = format!("{stem}.");
-    let protected = neighbours
-        .iter()
-        .filter_map(|neighbour| {
-            let other = file_stem(&neighbour.file_name);
-            (other.len() > stem.len() || (other == stem && neighbour.state.is_working()))
-                .then(|| format!("{other}."))
-        })
-        .collect::<Vec<_>>();
-    let Some(root) = open_destination(destination).await? else {
-        return Ok(());
-    };
-    let mut entries = tokio::fs::read_dir(root.path()).await?;
-    while let Some(entry) = entries.next_entry().await? {
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
-        };
-        if name.starts_with(&own)
-            && (name.ends_with(".part") || name.ends_with(".ytdl"))
-            && !protected
-                .iter()
-                .any(|other| name.starts_with(other.as_str()))
-        {
-            remove_file_if_present(&entry.path()).await?;
-        }
-    }
-    Ok(())
-}
-
-fn file_stem(file_name: &str) -> &str {
-    Path::new(file_name)
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .unwrap_or(file_name)
 }
 
 /// Drops the staging directory and the package directory once the package's last file is

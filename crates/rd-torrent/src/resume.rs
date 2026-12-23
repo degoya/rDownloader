@@ -134,11 +134,11 @@ impl TorrentService {
         });
     }
 
-    async fn take_up_seed(&self, id: DownloadId) -> Result<()> {
-        // A move takes its seed up itself when it is over.
-        if self.is_relocating(id).await {
+    pub(crate) async fn take_up_seed(&self, id: DownloadId) -> Result<()> {
+        // A move takes its seed up itself when it is over, and none begins meanwhile.
+        let Some(_adding) = self.begin_add(id) else {
             return Ok(());
-        }
+        };
         let Some(file) = self.inner.database.get_download(id).await? else {
             return Ok(());
         };
@@ -169,16 +169,30 @@ pub(crate) async fn keep_verified_pieces(
     session: &Arc<Session>,
     torrents: &[(DownloadId, SessionTorrent)],
 ) {
-    let api = librqbit::api::Api::new(Arc::clone(session), None);
-    let folder = crate::forget::session_folder(&inner.data_dir);
     for (download_id, torrent) in torrents {
-        // Refused while the files are still being checked: nothing new was verified then.
-        let Ok((have, _)) = api.api_dump_haves(torrent.id()) else {
-            continue;
-        };
-        let path = folder.join(format!("{}.bitv", torrent.info_hash()));
-        if let Err(error) = tokio::fs::write(&path, have.as_raw_slice()).await {
-            tracing::warn!(%download_id, %error, "the verified pieces could not be kept for the rebuilt session");
+        if let Some(verified) = verified_pieces(session, torrent.handle()) {
+            write_verified_pieces(inner, *download_id, &torrent.info_hash(), &verified).await;
         }
+    }
+}
+
+/// Which pieces of the torrent are verified, one bit each. `None` while its files are still being
+/// checked: nothing new was verified then.
+pub(crate) fn verified_pieces(session: &Arc<Session>, handle: &ManagedTorrent) -> Option<Vec<u8>> {
+    let api = librqbit::api::Api::new(Arc::clone(session), None);
+    let (have, _) = api.api_dump_haves(TorrentIdOrHash::Id(handle.id())).ok()?;
+    Some(have.as_raw_slice().to_vec())
+}
+
+/// Writes `verified` to where the engine looks for it when it next adds the torrent.
+pub(crate) async fn write_verified_pieces(
+    inner: &ServiceInner,
+    download_id: DownloadId,
+    info_hash: &str,
+    verified: &[u8],
+) {
+    let path = crate::forget::session_folder(&inner.data_dir).join(format!("{info_hash}.bitv"));
+    if let Err(error) = tokio::fs::write(&path, verified).await {
+        tracing::warn!(%download_id, %error, "the verified pieces could not be kept for the next add");
     }
 }

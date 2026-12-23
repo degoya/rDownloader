@@ -19,10 +19,9 @@ use std::{
 
 use anyhow::Result;
 use rd_core::{
-    DownloadFile, DownloadId, DownloadState, Failure, FailureKind, NzbFileStatus, NzbImportId,
-    NzbSegmentState, PackageId,
+    DownloadFile, DownloadId, DownloadState, Failure, FailureKind, NzbImportId, PackageId,
 };
-use rd_db::Database;
+use rd_db::{Database, NzbFileDamage};
 use tokio_util::sync::CancellationToken;
 
 use crate::health::{SetFile, Shortfall, Standing, shortfall};
@@ -155,7 +154,7 @@ pub(crate) async fn judge(
     if !enabled {
         return Ok(None);
     }
-    let nzb_files = database.list_nzb_files(import_id).await?;
+    let nzb_files = crate::nzb_reads::damage(database, import_id).await?;
     let rows = database.downloads_for_package(package_id).await?;
     let set: Vec<SetFile<'_>> = rows
         .iter()
@@ -166,7 +165,7 @@ pub(crate) async fn judge(
             let standing = if row.id == current {
                 match ending {
                     Ending::Holes => Standing::Finished {
-                        missing_bytes: refused_bytes(nzb),
+                        missing_bytes: nzb.refused_bytes,
                     },
                     Ending::Lost => Standing::Lost,
                 }
@@ -176,7 +175,7 @@ pub(crate) async fn judge(
             Some(SetFile {
                 name: &row.file_name,
                 recovery: row.recovery,
-                nzb_bytes: nzb.total_bytes.get(),
+                nzb_bytes: nzb.total_bytes,
                 standing,
             })
         })
@@ -188,18 +187,18 @@ pub(crate) async fn judge(
 ///
 /// Only an ended attempt says anything: a row that is running or waiting may still find every
 /// article, and its `Failed` segments from an earlier attempt are fetched again.
-fn standing_of(row: &DownloadFile, nzb: &NzbFileStatus) -> Standing {
+fn standing_of(row: &DownloadFile, nzb: &NzbFileDamage) -> Standing {
     let code = row
         .last_error
         .as_ref()
         .and_then(|failure| failure.code.as_deref());
     match row.state {
         DownloadState::Completed => Standing::Finished {
-            missing_bytes: refused_bytes(nzb),
+            missing_bytes: nzb.refused_bytes,
         },
         DownloadState::Verifying if code == Some(rd_db::USENET_AWAITING_PAR2) => {
             Standing::Finished {
-                missing_bytes: refused_bytes(nzb),
+                missing_bytes: nzb.refused_bytes,
             }
         }
         DownloadState::Failed
@@ -212,15 +211,6 @@ fn standing_of(row: &DownloadFile, nzb: &NzbFileStatus) -> Standing {
         }
         _ => Standing::Open,
     }
-}
-
-/// The NZB weight of the articles every server refused.
-fn refused_bytes(nzb: &NzbFileStatus) -> u64 {
-    nzb.segments
-        .iter()
-        .filter(|segment| segment.state == NzbSegmentState::Failed)
-        .map(|segment| segment.bytes.get())
-        .sum()
 }
 
 /// Gives up on the set: the verdict for the attempts still running, then the write for the

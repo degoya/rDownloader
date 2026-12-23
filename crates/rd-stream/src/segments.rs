@@ -127,7 +127,32 @@ pub(crate) fn segment_args(tool: &SegmentTool<'_>, output: &Path) -> Vec<OsStrin
     ]
 }
 
-/// Records one segment, returning what ended it and how many bytes it holds.
+/// What streamlink said went wrong: its stderr, then the errors from its stdout.
+///
+/// While it records to a file, streamlink logs to stdout and ends with `error: …` there
+/// (RD-1630-07). Only its error lines are taken: the log around them is no reason, and a
+/// configuration that sends the stream itself to stdout must not turn footage into a message.
+/// They come last, because the last line becomes the file's reason.
+fn errors_said(stdout: &str, stderr: &str) -> String {
+    let mut said = stderr.to_owned();
+    for line in stdout.lines().map(str::trim).filter(|line| is_error(line)) {
+        if !said.is_empty() && !said.ends_with('\n') {
+            said.push('\n');
+        }
+        said.push_str(line);
+        said.push('\n');
+    }
+    said
+}
+
+/// Whether a line is streamlink's closing error or a log record of that level
+/// (`[cli][error] …`, with a time in front when one is configured).
+fn is_error(line: &str) -> bool {
+    line.starts_with("error:")
+        || (line.starts_with('[') && (line.contains("][error] ") || line.contains("][critical] ")))
+}
+
+/// Records one segment, returning what ended it, how many bytes it holds and what went wrong.
 ///
 /// `on_progress` is called with the running total across the whole recording, so the queue
 /// row shows a number that only ever grows — a segment boundary must not make the progress
@@ -145,10 +170,9 @@ where
 {
     let mut command = streamlink_command(tool.streamlink, tool.network, tool.cookies);
     command.args(segment_args(tool, output));
-    // Discarded, not captured: streamlink writes the stream itself to `--output` and nothing
-    // here parses its stdout. Piping it would only fill a buffer nobody drains, which stalls
-    // a recording that can run for hours.
-    let mut process = ToolProcess::spawn(&mut command, "streamlink", Stdout::Discarded)?;
+    // Drained, its end kept: streamlink writes the stream to `--output` and its errors to
+    // stdout. An unread pipe would stall a recording that can run for hours.
+    let mut process = ToolProcess::spawn(&mut command, "streamlink", Stdout::Tail)?;
 
     let started = std::time::Instant::now();
     let mut ticker = tokio::time::interval(SIZE_POLL_INTERVAL);
@@ -183,7 +207,8 @@ where
     if let Ok(meta) = tokio::fs::metadata(output).await {
         bytes = meta.len();
     }
-    let stderr_text = process.stderr().await;
+    let (stdout, stderr) = process.output_tails().await;
+    let errors = errors_said(&stdout, &stderr);
 
     let outcome = if split {
         SegmentOutcome::Split
@@ -197,7 +222,7 @@ where
             Some(_) => SegmentOutcome::Dropped,
         }
     };
-    Ok((outcome, bytes, stderr_text))
+    Ok((outcome, bytes, errors))
 }
 
 /// Appends a finished segment to the recording's history.
@@ -233,8 +258,8 @@ mod tests {
     use std::{ffi::OsStr, path::Path};
 
     use super::{
-        SegmentOutcome, SegmentTool, end_reason, next_name, push_segment, segment_args,
-        should_continue, streamlink_command,
+        SegmentOutcome, SegmentTool, end_reason, errors_said, next_name, push_segment,
+        segment_args, should_continue, streamlink_command,
     };
     use rd_core::{MAX_RECONNECTS, MAX_SEGMENTS, ProxyKind, RecordingState, SegmentEnd, Timestamp};
     use rd_scheduler::{ToolNetwork, ToolProxy};
@@ -387,6 +412,20 @@ mod tests {
                 .any(|arg| arg.contains("recording-secret") || arg.contains("auth-token")),
             "{args:?}"
         );
+    }
+
+    /// RD-1630-07: only the errors of stdout count, after stderr; log lines and footage do not.
+    #[test]
+    fn only_the_error_lines_of_stdout_are_taken() {
+        let stdout = "[cli][info] Opening stream: best (hls)\n\u{0}G@\u{fffd} not an error: x\n\
+                      [12:00:01][cli][error] Try 1/1: refused\nerror: Could not open stream\n\
+                      [cli][info] Closing currently open stream...\n";
+        assert_eq!(
+            errors_said(stdout, "a warning"),
+            "a warning\n[12:00:01][cli][error] Try 1/1: refused\nerror: Could not open stream\n"
+        );
+        assert_eq!(errors_said("[cli][info] Stream ended\n", ""), "");
+        assert_eq!(errors_said("", "Traceback\n"), "Traceback\n");
     }
 
     #[test]

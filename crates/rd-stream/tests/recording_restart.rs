@@ -1,5 +1,6 @@
 //! A recording that a crash interrupted goes on behind its earlier parts (RD-1620-09), against
-//! the `fake-streamlink.sh` fixture (no real streamlink needed).
+//! the `fake-streamlink.sh` fixture (no real streamlink needed); and a recording that never began
+//! names the reason streamlink gave (RD-1630-07).
 
 #![cfg(unix)]
 
@@ -165,6 +166,44 @@ fn final_name(outcome: RunOutcome) -> String {
         RunOutcome::Completed { final_name } => final_name,
         other => panic!("unexpected outcome {other:?}"),
     }
+}
+
+fn failure(outcome: RunOutcome) -> rd_core::Failure {
+    match outcome {
+        RunOutcome::Failed(failure) => failure,
+        other => panic!("unexpected outcome {other:?}"),
+    }
+}
+
+/// RD-1630-07: while it records to a file, streamlink says on standard output that a channel is
+/// offline. Unread, the recording failed as "streamlink failed" and was retried as a tool error.
+#[tokio::test]
+async fn an_offline_channel_streamlink_names_on_stdout_is_not_live() {
+    let studio = Studio::open().await;
+    studio.stream("offline-stdout", "");
+    let failure = failure(studio.run().await);
+    assert_eq!(
+        failure.code.as_deref(),
+        Some("record.not_live"),
+        "{failure:?}"
+    );
+}
+
+/// RD-1630-07: an error nobody recognises is the file's reason in streamlink's own words, without
+/// the token in the address it quotes and without the log lines around it.
+#[tokio::test]
+async fn an_error_streamlink_names_on_stdout_is_the_reason_of_the_file() {
+    let studio = Studio::open().await;
+    studio.stream("refused-stdout", "");
+    let failure = failure(studio.run().await);
+    assert_eq!(failure.code.as_deref(), Some("record.tool_failed"));
+    assert!(
+        failure.message.starts_with("error: Could not open stream"),
+        "{}",
+        failure.message
+    );
+    let shown = format!("{} {:?}", failure.message, failure.params);
+    assert!(!shown.contains("s3cret"), "{shown}");
 }
 
 #[tokio::test]

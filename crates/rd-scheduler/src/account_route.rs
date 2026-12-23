@@ -19,7 +19,8 @@ use std::{
 
 use anyhow::Result;
 use rd_core::{
-    Account, AccountId, DownloadFile, DownloadId, DownloadKind, Failure, SignedDuration, Timestamp,
+    Account, AccountId, DownloadFile, DownloadId, DownloadKind, Failure, ResolverPin,
+    SignedDuration, Timestamp,
 };
 use url::Url;
 
@@ -69,6 +70,10 @@ pub(crate) struct RoutePass {
     hosts: HashMap<String, (String, Vec<AccountId>)>,
     /// The files this pass held back because every account of their hoster is held.
     pub(crate) waits: HashMap<DownloadId, AccountWait>,
+    /// What the provider gate reads (`provider.rs`): the pins of the startable files, and the
+    /// provider of each account, or why it has none (RD-1630-01).
+    pub(crate) pins: Option<HashMap<DownloadId, ResolverPin>>,
+    pub(crate) providers: HashMap<AccountId, Result<String, Failure>>,
 }
 
 /// The hoster of `url` in the form holds and per-host orders key on.
@@ -268,6 +273,13 @@ impl SchedulerHandle {
                 if file.account_id != Some(chosen) {
                     tracing::debug!(download_id = %file.id, account_id = %chosen, host = %host, "the download starts on another account");
                     *file = self.switch_account(file, chosen, None).await?;
+                    // The switch may drop the pin the pass has read.
+                    if let Some(pins) = pass.pins.as_mut() {
+                        match self.database.resolver_pin(file.id).await? {
+                            Some(pin) => pins.insert(file.id, pin),
+                            None => pins.remove(&file.id),
+                        };
+                    }
                 }
                 Ok(true)
             }

@@ -32,6 +32,7 @@ mod package_extract;
 mod package_reset;
 mod package_start_after;
 mod power;
+mod queue_list_reads;
 mod queue_pause;
 mod queue_search;
 mod reconnect;

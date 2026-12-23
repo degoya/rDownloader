@@ -48,9 +48,8 @@ pub(crate) struct SessionTorrent {
 }
 
 impl SessionTorrent {
-    /// The engine's name for the torrent.
-    pub(crate) fn id(&self) -> librqbit::api::TorrentIdOrHash {
-        librqbit::api::TorrentIdOrHash::Id(self.handle.id())
+    pub(crate) fn handle(&self) -> &librqbit::ManagedTorrent {
+        &self.handle
     }
 }
 

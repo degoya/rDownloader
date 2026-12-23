@@ -53,6 +53,9 @@ pub struct SourceEndpoint {
     /// Headers for this address only. The caller decides them per address, because a
     /// profile's or an account's credential may belong to one mirror and not to the next.
     pub headers: Vec<(String, String)>,
+    /// The probe's [`crate::ProbeResult::credential_withheld`]: no request to this source
+    /// carries the credential the engine was given.
+    pub credential_withheld: bool,
     /// How an FTP or SFTP mirror is reached; `None` for HTTP, which the engine fetches itself.
     pub via: Option<crate::RangeTransport>,
 }
@@ -176,6 +179,10 @@ impl DownloadEngine {
             .sync_data()
             .await
             .map_err(HttpDownloadError::Local)?;
+        run.part
+            .ensure_in_place()
+            .await
+            .map_err(HttpDownloadError::Local)?;
         Ok(DownloadOutcome::Complete)
     }
 }
@@ -272,7 +279,11 @@ impl SourceRun {
     fn spawn_fetch(&mut self, engine: &DownloadEngine, chunk: ChunkSpec, source: SourceEndpoint) {
         let covers_whole_file =
             self.single_chunk && chunk.start == 0 && chunk.end == Some(self.total);
-        let engine = engine.clone();
+        let engine = if source.credential_withheld {
+            engine.withholding_credential()
+        } else {
+            engine.clone()
+        };
         let part = self.part.clone();
         let checkpoints: Arc<dyn CheckpointSink> = self.tracked.clone();
         let cancellation = self.workers.clone();

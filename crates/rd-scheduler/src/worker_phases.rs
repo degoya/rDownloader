@@ -434,6 +434,8 @@ pub(crate) async fn finish_download(
         let computed = verify_part(scheduler, file, part_path).await?;
         // Held until the file is in its place: two finishing files must not both find it free.
         let _turn = scheduler.places.turn_for(&final_path).await;
+        // The rename takes the file by its name, and its drive may have changed (RD-1630-04).
+        crate::part_progress::ensure_own_part(scheduler, file, part_path).await?;
         // The name may have been taken while the transfer ran; the policy is applied again
         // rather than letting the rename replace whatever arrived there in between.
         let ControlFlow::Continue((final_path, overwrite)) = crate::collision::after_transfer(
