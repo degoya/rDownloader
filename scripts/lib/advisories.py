@@ -86,6 +86,19 @@ def identifiers(server, asked):
             raise NoAnswer(f"{server}: more than {PAGES} pages")
 
 
+def fixed_in(details, ecosystem, name):
+    """The versions of the package in which the advisory is fixed, one per maintained line."""
+    fixed = []
+    for affected in details.get("affected") or []:
+        package = affected.get("package") or {}
+        if (package.get("ecosystem"), str(package.get("name")).lower()) != (ecosystem, name.lower()):
+            continue
+        for span in affected.get("ranges") or []:
+            if span.get("type") != "GIT":
+                fixed += [event["fixed"] for event in span.get("events") or [] if "fixed" in event]
+    return f"fixed in {' or '.join(dict.fromkeys(fixed))}" if fixed else "no fixed version named"
+
+
 def main(argv):
     root, server, mode = pathlib.Path(argv[1]), argv[2], argv[3]
     asked = packages(root)
@@ -109,7 +122,8 @@ def main(argv):
             used |= waived
             continue
         summary = " ".join((details.get("summary") or details.get("details") or "").split())[:160]
-        findings.append(f"{ecosystem} {name} {version}: {identity} {summary} https://osv.dev/{identity}")
+        findings.append(f"{ecosystem} {name} {version}: {identity} {summary}; "
+                        f"{fixed_in(details, ecosystem, name)}; https://osv.dev/{identity}")
     for finding in findings:
         print(f"!! {finding}")
     for identity in sorted(allowed.keys() - used):

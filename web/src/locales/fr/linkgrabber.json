@@ -66,12 +66,13 @@
     "online": "{count} en ligne",
     "checking": "{count} en vérification",
     "offline": "{count} hors ligne",
-    "unverified": "{count} non vérifiables",
+    "unknown": "{count} inconnus",
     "enqueue_paused_hint": "Ajouter ce paquet à la liste de téléchargements sans le démarrer",
     "queue_name_hint": "Ajouté avec un nom rangé (Ranger les noms de paquets) ; à l’origine : {name}",
     "actions": "Actions du paquet",
     "playlist_cut": "seulement les {limit} premières",
-    "playlist_cut_hint": "La liste de lecture contient plus d’entrées : seules les {limit} premières ont été ajoutées."
+    "playlist_cut_hint": "La liste de lecture contient plus d’entrées : seules les {limit} premières ont été ajoutées.",
+    "check_failed": "{count} en échec de vérification"
   },
   "candidate": {
     "select": "Sélectionner le lien",
@@ -82,7 +83,7 @@
       "checking": "vérification…",
       "error": "échec de la vérification",
       "resolving": "en cours d’ajout",
-      "unsupported": "non vérifié",
+      "unsupported": "inconnu",
       "enqueued": "ajouté",
       "unresolvable": "non résoluble"
     },

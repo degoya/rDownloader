@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import SecretField from '@/components/SecretField.vue'
 import type { PackageExportChoice, PackageExportFormat } from '@/composables/usePackageExport'
 
 /**
@@ -41,10 +42,10 @@ function submit(): void {
         <URadioGroup v-model="format" :legend="t('common.export.format')" :items="formats" data-testid="package-export-format" />
         <template v-if="format === 'rdlinks'">
           <UFormField name="export-passphrase" :label="t('common.export.passphrase')" :description="t('common.export.passphrase_hint')" :error="tooShort ? t('common.export.passphrase_short') : undefined">
-            <UInput v-model="passphrase" type="password" autocomplete="new-password" class="w-full" data-testid="package-export-passphrase" />
+            <SecretField v-model="passphrase" purpose="foreign" class="w-full" data-testid="package-export-passphrase" />
           </UFormField>
           <UFormField v-if="passphrase" name="export-confirmation" :label="t('common.export.passphrase_confirm')" :error="mismatch ? t('common.export.passphrase_mismatch') : undefined">
-            <UInput v-model="confirmation" type="password" autocomplete="new-password" class="w-full" data-testid="package-export-confirmation" />
+            <SecretField v-model="confirmation" purpose="foreign" class="w-full" data-testid="package-export-confirmation" />
           </UFormField>
         </template>
       </form>

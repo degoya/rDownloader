@@ -177,7 +177,7 @@ const fn must_cancel(state: DownloadState) -> bool {
 /// hand it to a queued file of the next target, which then has to be cancelled mid-start. Each
 /// step is a transition the scheduler or the engine persists on its own, so a crash anywhere in
 /// here leaves cancelled and completed rows — an ordinary queue the next clear finishes. The
-/// removal re-checks and waits for each worker to let go (`remove_with_cancel`), so a refusal
+/// removal re-checks and waits for each worker to let go (`remove_files`), so a refusal
 /// here is logged rather than returned.
 async fn stop_members(state: &AppState, downloads: &[DownloadFile], targets: &[PackageId]) {
     for file in downloads

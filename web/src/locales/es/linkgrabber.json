@@ -66,12 +66,13 @@
     "online": "{count} en línea",
     "checking": "{count} comprobando",
     "offline": "{count} fuera de línea",
-    "unverified": "{count} no comprobables",
+    "unknown": "{count} desconocidos",
     "enqueue_paused_hint": "Añadir este paquete a la lista de descargas sin iniciarlo",
     "queue_name_hint": "Se añade con el nombre ordenado (Ordenar nombres de paquetes); originalmente: {name}",
     "actions": "Acciones del paquete",
     "playlist_cut": "solo las primeras {limit}",
-    "playlist_cut_hint": "La lista de reproducción tiene más entradas: solo se añadieron las primeras {limit}."
+    "playlist_cut_hint": "La lista de reproducción tiene más entradas: solo se añadieron las primeras {limit}.",
+    "check_failed": "{count} con comprobación fallida"
   },
   "candidate": {
     "select": "Seleccionar enlace",
@@ -82,7 +83,7 @@
       "checking": "comprobando…",
       "error": "comprobación fallida",
       "resolving": "añadiendo",
-      "unsupported": "sin verificar",
+      "unsupported": "desconocido",
       "enqueued": "añadido",
       "unresolvable": "no resoluble"
     },

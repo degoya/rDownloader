@@ -5,6 +5,158 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.64.0] - 2026-12-23
+
+### Added
+
+- **A link your accounts cannot check is checked at its hoster (RD-1640-02).** The online check asks
+  the hoster's own account, then every multihoster that covers the link, and then the hoster's own
+  plugin without an account, which sends no credential and no account's cookie. The download goes the
+  way it would have gone. New setting `check_links_at_hoster`, on by default: the hoster sees this
+  machine's IP address; off, it gets no request. One run asks a hoster at most 50 times and stops at a
+  429, a timeout or a failed connection; a silent hoster holds up no other links. Rapidgator checks
+  without an account over its public file page.
+
+### Changed
+
+- **A release asks for new security advisories before anything reaches GitHub (RD-1640-01).**
+  `scripts/supply-chain.sh` runs `cargo deny` with GitHub's switches and asks OSV about the Python tools
+  and npm packages: at the start of the chain, before the release commit, and again right before the
+  candidate, also on an unchanged `--resume`. An open advisory stops the chain with its number,
+  package and fixed version; a database that does not answer stops it with that reason.
+
+- **An account's credentials go only to addresses its own plugin resolved (RD-1640-05).** A direct link no
+  plugin took and a mirror from a Metalink document are fetched without them, on the provider's own
+  host too. Redirects, resuming, retries and several connections of a resolved download are unchanged.
+
+- **API change: a deleted package is one event (RD-1640-07).** `GET /api/v1/events` used to send one
+  `download.state` with `removed` for every file of a deleted package. It now sends one for all of them,
+  as it already did for a deleted selection: `count`, the first 100 `download_ids`, and new in
+  `removed_package_ids` the packages that went, also when a single file was the last one. If your client
+  counted on one event and one `download_id` per file, drop every file of the packages in
+  `removed_package_ids`; when `count` is higher than the ids named and a package remains
+  (`package_ids`), read the list again. A package being deleted is no longer reported as failed, and
+  written to the history so, while its files go.
+
+- **Long lists: deleting a package and the rule "overwrite" read what they need (RD-1640-07).** The files
+  of a package go in one step, so the package is judged once and not after every file, and one event
+  names them all. A file that refuses stays, the others go, as before. "Overwrite" and the linking of
+  duplicates ask for the files other downloads are at work on instead of reading every package and
+  download for each file.
+
+- **Premium.to is confirmed with a real account (RD-1640-04).** A user confirmed the download on
+  2026-12-23; the provider list, the plugin's source comments and the test-link list no longer say
+  that it was never checked. The plugin's version is unchanged.
+
+- **The container instructions mount `/downloads`.** The `docker run` examples of the README and
+  `docker/README.md` lacked it or a restart policy; without the mount, Docker gives every new container
+  an empty volume, and downloads without a category are gone after an image update. The time zone and
+  host name sections say what the service does.
+
+- **Dependencies before the release.** `croner`, `psl`, `ssh-encoding`, `thiserror` and `uuid` to their
+  newest compatible versions, the Lucide icons to 1.2.169, `taiki-e/install-action` to 2.91.7. The
+  container's base images and Python tools were current.
+
+- **A link nobody could check is "unknown" (RD-1640-02)**, no longer a red error behind a multihoster
+  without a link check, nor a green "online" where the answer said nothing. It keeps the state
+  `unsupported`, is counted apart from failed checks, and "enqueue all", the tray and an automatic
+  hand-over take it along unless nothing installed would download it. Its message no longer says the
+  check needs an account.
+
+- **The cleanup leaves torrents complete (RD-1640-11).** It removed files with an extension of the cleanup
+  list and samples from a torrent package as soon as the torrent was complete, also while it was being
+  shared. Nothing is removed from a torrent package now, whatever the settings say.
+
+- **API change: a read-only token no longer sees archive passwords (RD-1640-03).** With `api:read` alone,
+  or with any token without `api:queue`, `GET /api/v1/packages` and `GET /api/v1/packages/{id}` leave
+  `password` out and say in `has_password` whether one is set; a `{{password}}` marker in a name or an
+  address is answered masked, and the text searches leave such names out. The same holds for a
+  subscription's items (`GET /api/v1/subscriptions/{id}/items/page`, now with `has_password`), for the NZB
+  imports answered by an upload, a container import, an indexer grab and the capture routes, for
+  `POST /api/v1/history/{id}/readd`, and for the MCP tools over these routes. If your script needs the
+  password, give its token `api:queue`. A signed-in session and tokens with `api:queue` or `api:*` read it
+  as before.
+
+- **Plugin versions.** The versions this release raises: `krakenfiles` 0.1.29; `rapidgator` 0.7.28.
+
+### Fixed
+
+- **Moving a package to the folder it is already in keeps its files (RD-1640-10).** When a category led to
+  the package's own folder by another path (a linked downloads folder, a drive or share mounted twice, a
+  name in other case on Windows and macOS), the move took each finished file for the copy of itself and
+  deleted it, without an error; a partial file went the same way, and an unpacked folder became
+  `name (1)`. Such a move now ends without touching a file. Independently of that, no move removes an
+  original when the name at the target is that very file or a link to it; this also covers moved
+  torrents. Sorting had the same fault without any link: under the collision rule "compare" a film or
+  episode that already lay where its template puts it was deleted. It stays now, under every rule.
+
+- **Three faults in the checking tools (RD-1640-09).** `scripts/doc-facts.sh --check` with a wiki ends
+  a stale value with the command that writes it instead of a `NameError`; `scripts/tests/check-record.sh`
+  is green with `RD_VITEST_WORKERS` in the environment; the MCP test of an engine slow to start measures the
+  program's time from where it begins, so a machine under load cannot fail it.
+
+- **The browser no longer fills the sign-in password into other fields (RD-1640-03).** The archive
+  password of *Add links* is a readable text field, as it already was when editing a package. Every
+  other secret (hoster accounts, site logins, API keys, server credentials, passphrases, cookies,
+  private keys, and the token fields of the browser extension and of the capture agent's link page) is
+  marked so that browsers and password managers leave it alone. The sign-in, the setup, the password
+  change and the confirmations with the sign-in password are filled as before. The log and the trace
+  export name a file, folder or release without the archive password of its `{{password}}` marker.
+
+- **A name no longer carries the archive password (RD-1640-03).** The `{{password}}` marker, so far read
+  from the file name of an NZB or container only, is taken off wherever a package or file gets its name:
+  indexer hits, torrents and magnet names, links and their folders, containers, names typed for a new
+  package or on renaming, and names a server reports. The package has the password instead; one
+  given for the package wins, and a name that was only a marker is replaced by the file's. A link in the
+  LinkGrabber keeps its marker until it is queued, so several NZB links of one package keep a password each.
+
+- **A package move to a slow or hanging drive holds up nothing else and goes on by itself (RD-1640-06).**
+  A copy to another drive no longer keeps the target folder for its whole duration: it is made under a
+  temporary name, and the final one is chosen and taken in one step at the end, so a file that took the
+  name meanwhile stays and the moved one goes beside it. An unpacked folder is copied the same way and
+  never lies half copied under its name. Moves wait only for moves between the same drives, so a network
+  share that does not answer holds no others, neither at the start nor in a category change of many
+  packages. A move of which a file or an unpacked leftover failed is tried again after a minute, later
+  every 16 minutes, instead of at the next start. An original is not removed when the target drive
+  went away during the copy, also not a torrent's. Every move to another drive now removes only what it
+  copied and proved: a file added or changed during the move stays and is reported
+  (`storage.move_original_changed`). Links added while the target drive is away no longer create the
+  target folder on the disk below its mount point.
+
+- **Five small faults in what is shown and stored (RD-1640-08).** A media or site-rule subscription
+  whose source holds more than the 200 entries a check reads says so in its archive; its run counts
+  201 as found. A waiting file names no next attempt that has already passed. Files only a reconnect has
+  paused offer no "Resume" for the queue or a package, and the tray counts them as waiting; the rates
+  answer and the MCP list name them as `paused_for_reconnect`. A playlist link moved to
+  another package before its check keeps its videos there, and a package holding only that link takes
+  the playlist's name. A drive that goes during a download no longer leaves an empty folder below its
+  mount point.
+
+- **A link whose check a stop cut off is unknown (RD-1640-02)**, with the message
+  `collector.check_interrupted`. The next start used to store it as `online`, dropped the mark of a
+  duplicate, and did the same to an unknown link whose enqueue was cut off.
+
+- **Undoing a restore no longer costs the installation when it is cut off (RD-1640-12).** When a restored
+  backup does not start, the service puts the installation from before the restore back. If that was
+  interrupted (a crash, a power loss, a full disk, a locked folder on Windows), the next start took the
+  original database for the restored one and set it aside; the service then began with an empty database,
+  and dismissing the message deleted the original. Now it can stop after any step and be repeated any number
+  of times. A state such an interrupted attempt of an earlier version left is recognised and finished; where
+  the files do not show which database is which, the service does not start, names the folders and changes
+  nothing. A reason that cannot be written on a full disk no longer stops it. A restore whose staged files
+  were removed by hand leaves the database's journal alone, and a leftover of an earlier restore never
+  replaces the installation. The kept restored database is now called `database.sqlite3` in
+  `restore-failed/`.
+
+- **An update that cannot be taken back no longer costs the database and the stored credentials
+  (RD-1640-13).** The way back moved the live database aside before it copied the one from before the
+  update; when the copy failed, on a full disk for example, the next start created an empty database
+  and then removed every stored credential, because the empty database named none. The copy is now
+  complete before the live database moves, and a second pass keeps what the first one moved. Without a
+  database after such a failure the start ends and names both copies. A start that creates its
+  database beside existing credentials keeps them, and so do the following ones: `vault-kept.txt`
+  in the data folder says so and is deleted by hand.
+
 ## [1.63.0] - 2026-12-23
 
 ### Added

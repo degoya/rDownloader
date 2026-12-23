@@ -19,6 +19,9 @@ use crate::{
     },
 };
 
+#[path = "drives_move_tests.rs"]
+mod moves;
+
 fn on(path: &Path, mount_point: &Path) -> Mounted {
     Mounted {
         path: path.to_path_buf(),
@@ -98,6 +101,38 @@ async fn a_download_waits_for_its_drive_and_creates_nothing_without_it() {
     scheduler.resume(files[0].id).await.expect("retry");
     until(&database, files[0].id, DownloadState::Completed).await;
     assert_intact(&server, &folder.join("release.bin")).await;
+}
+
+/// RD-1640-08: the drive is there when the attempt begins and gone once the link is resolved,
+/// which a captcha or a hoster's wait puts minutes behind it.
+#[tokio::test]
+async fn a_drive_that_goes_while_the_link_is_resolved_leaves_no_folder() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler(directory.path()).await;
+    let server = PatternServer::start().await;
+    let (files, folder) =
+        package(&scheduler, directory.path(), &[server.link("release.bin")]).await;
+    let (base, drive) = (
+        directory.path().to_path_buf(),
+        directory.path().join("storage"),
+    );
+    let _ = std::fs::remove_dir_all(&drive);
+    // There for the look the attempt begins with, and for none after it.
+    let there = AtomicBool::new(true);
+    let mount = drive.clone();
+    assert_eq!(scheduler.drives.missing(&on(&folder, &drive)), None);
+    *rd_testkit::lock(&scheduler.drives.pretend) = Some(Arc::new(move |path: &Path| {
+        let mounted = path.starts_with(&mount) && there.swap(false, Ordering::SeqCst);
+        Some(on(path, if mounted { &mount } else { &base }))
+    }));
+
+    scheduler.resume(files[0].id).await.expect("resume");
+    until(&database, files[0].id, DownloadState::RetryWait).await;
+
+    let failure = row(&database, files[0].id).await.last_error;
+    let code = failure.and_then(|failure| failure.code);
+    assert_eq!(code.as_deref(), Some(DRIVE_MISSING_CODE));
+    assert!(!drive.exists(), "created below the mount point");
 }
 
 #[tokio::test]
@@ -281,79 +316,6 @@ async fn a_package_on_a_missing_drive_does_not_hold_the_next_one() {
     assert_intact(&server, &folder.join("release.bin")).await;
 }
 
-/// Points the package of `file` at `to`, as a category change does.
-async fn point_at(database: &rd_db::Database, file: &DownloadFile, to: &Path) {
-    let to = to.to_string_lossy().into_owned();
-    database
-        .update_packages(
-            vec![file.package_id],
-            rd_db::PackageChange {
-                category: Some(rd_db::CategoryAssignment {
-                    category_id: None,
-                    destinations: std::collections::HashMap::from([(file.package_id, to)]),
-                }),
-                ..Default::default()
-            },
-        )
-        .await
-        .expect("category change");
-}
-
-/// The move of a package waits for the drive it goes to and nothing of the package runs, so no
-/// attempt and no post-processing asks for the move again: the drive coming back has to be
-/// enough. The second file keeps the package from ending, whose end would ask as well.
-#[tokio::test]
-async fn a_package_move_follows_when_its_drive_is_back() {
-    let directory = tempfile::tempdir().expect("temp");
-    let (scheduler, database) = scheduler(directory.path()).await;
-    let server = PatternServer::start().await;
-    let specs = ["release.bin", "rest.bin"].map(|name| file_spec(name, &server.link(name)));
-    let (files, folder) = package_of(&scheduler, directory.path(), specs.into()).await;
-    for state in [
-        DownloadState::Downloading,
-        DownloadState::Verifying,
-        DownloadState::Completed,
-    ] {
-        database
-            .transition_download(files[0].id, state)
-            .await
-            .expect("finish the file");
-    }
-    std::fs::create_dir_all(&folder).expect("folder");
-    std::fs::write(folder.join("release.bin"), b"payload").expect("payload");
-    let drive = directory.path().join("drive");
-    let to = drive.join("release");
-    let mounted = pretend(&scheduler.drives, directory.path(), &drive);
-    assert_eq!(scheduler.missing_drive(&to).await, None);
-
-    mounted.store(false, Ordering::SeqCst);
-    point_at(&database, &files[0], &to).await;
-    let package_id = files[0].package_id;
-    scheduler.relocate_package(package_id).await.expect("move");
-    assert!(folder.join("release.bin").exists(), "it left its folder");
-    assert!(!drive.exists(), "created below the mount point");
-
-    mounted.store(true, Ordering::SeqCst);
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-    while database
-        .package_previous_destination(package_id)
-        .await
-        .expect("read")
-        .is_some()
-    {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the move is still waiting although the drive is back"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    assert_eq!(
-        std::fs::read(to.join("release.bin")).expect("the moved file"),
-        b"payload"
-    );
-    assert!(!folder.exists(), "the former folder stayed behind");
-}
-
 /// The transfer is over and the drive goes while the part file is read for its checksum. That
 /// read error is the drive's, not the file's: the file waits, and is loaded when the drive is
 /// back, here an empty one.
@@ -388,6 +350,7 @@ async fn a_drive_that_goes_during_the_checksum_does_not_fail_the_file() {
     )
     .await
     .expect("recorded");
+    assert!(!drive.exists(), "created below the mount point");
     let waiting = row(&database, files[0].id).await;
     assert_eq!(
         waiting.state,

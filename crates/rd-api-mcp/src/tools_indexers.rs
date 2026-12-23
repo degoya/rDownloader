@@ -174,6 +174,7 @@ impl RdMcpServer {
             let category_id = params.category_id.as_deref().map(parse_id).transpose()?;
             let Json(answer) = indexer_search::grab_indexer_results(
                 State(self.state.clone()),
+                Some(super::mask::caller()),
                 Json(indexer_search::IndexerGrabRequest { items, category_id }),
             )
             .await?;

@@ -112,7 +112,7 @@
     "collector.check_remote_unreachable": "The server could not be reached",
     "collector.check_started": "No check started | Check started for {count} link | Check started for {count} links",
     "collector.check_unknown": "The hoster could not say whether this link is still available",
-    "collector.check_unknown_no_account": "The hoster could not say whether this link is still available; checking it needs an account for this hoster. The download may still work without one",
+    "collector.check_unknown_no_account": "Nobody could say whether this link is still available. Whether the file is still there shows at the download",
     "collector.crawl_not_a_file": "{dropped} of {found} addresses the crawler returned answer with a page rather than a file; none of them was added.",
     "collector.entry_anchor_listed": "The anchor cannot be one of the moved entries",
     "collector.entry_duplicate": "The same entry was listed twice",
@@ -1427,7 +1427,11 @@
     "download.provider.traffic_exhausted": "The account's traffic at the provider is used up.",
     "download.provider.file_offline": "The provider reports that the file is not available.",
     "download.provider.too_many_connections": "The provider reports too many open connections on this account.",
-    "download.provider.refused": "The provider sent an error message instead of the file (code {code})."
+    "download.provider.refused": "The provider sent an error message instead of the file (code {code}).",
+    "storage.move_original_changed": "Something was added or changed during the move and stays where it is",
+    "plugin.check_limit_reached": "The link check asked this hoster as often as it may in one run",
+    "collector.check_not_possible": "Nobody could check this link. Whether the file is still there shows at the download",
+    "collector.check_interrupted": "The check of this link was cut off when rDownloader stopped. Check it again; otherwise the download shows whether the file is still there"
   },
   "capabilities": {
     "media_download": "media downloads",

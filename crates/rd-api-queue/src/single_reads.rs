@@ -4,7 +4,8 @@
 //! two cannot drift apart in shape or in what they reveal (`rd_api_core::single_read`). The route
 //! costs what the list costs.
 
-use axum::extract::State;
+use axum::{Extension, extract::State};
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::{Json, Path};
 use rd_api_core::single_read::one_of;
 
@@ -27,18 +28,23 @@ pub async fn get_download(
         .ok_or_else(crate::error_codes::download_not_found)
 }
 
-/// One package, with its archive password as the list shows it.
+/// One package. Its archive password is there for a session and a token with `api:queue`; every
+/// other token reads in `has_password` whether one is set.
 ///
 /// The row as its list shows it, at the list's permission; an unknown id is a `404` with a code.
 #[utoipa::path(get, path = "/api/v1/packages/{id}", tag = "downloads", params(("id" = rd_core::PackageId, Path, description = "The id the list shows")), responses((status = 200, body = rd_core::DownloadPackage), (status = 404)))]
 pub async fn get_package(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     Path(id): Path<String>,
 ) -> Result<Json<rd_core::DownloadPackage>, ApiError> {
-    state
-        .database
-        .get_package_with_password(parse_id(&id)?)
-        .await?
+    let id = parse_id(&id)?;
+    let package = if crate::package_handlers::reads_archive_passwords(granted) {
+        state.database.get_package_with_password(id).await?
+    } else {
+        state.database.get_package(id).await?
+    };
+    package
         .map(Json)
         .ok_or_else(crate::error_codes::package_not_found)
 }

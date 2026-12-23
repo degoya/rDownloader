@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import { api, responseError } from '@/api/client'
 import type { BackupConfig, BackupRun, BackupRunState } from '@/api/types'
 import DataState from '@/components/DataState.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import TimezoneSelect from '@/components/TimezoneSelect.vue'
 import SettingsBackupDestinations from '@/components/settings/SettingsBackupDestinations.vue'
@@ -232,13 +233,13 @@ onUnmounted(() => {
           />
           <p class="text-xs text-muted">{{ t('system.backup.full.key.hint') }}</p>
           <UFormField v-if="keyConfigured" name="full-backup-current" :label="t('system.backup.full.key.current')" required>
-            <UInput v-model="currentPassphrase" type="password" autocomplete="current-password" class="w-full" data-testid="full-backup-current" />
+            <SecretField v-model="currentPassphrase" purpose="foreign" class="w-full" data-testid="full-backup-current" />
           </UFormField>
           <UFormField data-settings-anchor="backup.full_passphrase" name="full-backup-passphrase" :label="t('system.backup.full.key.passphrase')" required>
-            <UInput v-model="passphrase" type="password" autocomplete="new-password" class="w-full" />
+            <SecretField v-model="passphrase" purpose="foreign" class="w-full" />
           </UFormField>
           <UFormField name="full-backup-confirmation" :label="t('system.backup.full.key.confirm')" required>
-            <UInput v-model="confirmation" type="password" autocomplete="new-password" class="w-full" />
+            <SecretField v-model="confirmation" purpose="foreign" class="w-full" />
           </UFormField>
           <UButton
             type="submit"

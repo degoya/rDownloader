@@ -37,11 +37,7 @@ impl Writer {
         sqlx::query("UPDATE postprocess_steps SET state = 'queued' WHERE state = 'running'")
             .execute(&mut *transaction)
             .await?;
-        sqlx::query(
-            "UPDATE link_candidates SET state = 'online' WHERE state IN ('resolving', 'checking')",
-        )
-        .execute(&mut *transaction)
-        .await?;
+        crate::collector_packages::settle_interrupted(&mut transaction, now).await?;
         // A package row is always written before its first file — `rd_scheduler::enqueue` and
         // every other creator do it in that order — so a process that stops in that window
         // leaves a package with nothing in it. Nothing in the queue or the interface tells

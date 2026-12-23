@@ -20,6 +20,7 @@ import type { SubscriptionItemFilter } from '@/stores/subscriptions'
 import { formatMoment } from '@/utils/format'
 import { INDEXER_POLL_BOUND, indexerPollGap } from '@/utils/indexerGap'
 import { showItemImages } from '@/utils/itemImages'
+import { SOURCE_LIMIT, sourceCut } from '@/utils/sourceCut'
 import { hitHasSource, hitTitle } from '@/utils/subscriptionHit'
 
 const props = defineProps<{ subscription: Subscription }>()
@@ -268,6 +269,9 @@ function stateColor(state: SubscriptionItem['state']): 'warning' | 'success' | '
       </div>
       <p v-if="hitPageLimit(subscription)" class="text-xs text-warning">
         {{ t('subscriptions.items.page_limit', { limit: INDEXER_POLL_BOUND }) }}
+      </p>
+      <p v-if="sourceCut(subscription.kind, (store.runs[subscription.id] ?? [])[0])" class="text-xs text-warning" data-testid="subscription-source-cut">
+        {{ t('subscriptions.items.source_cut', { limit: SOURCE_LIMIT }) }}
       </p>
       <DataState
         :loading="itemsState.loading.value"

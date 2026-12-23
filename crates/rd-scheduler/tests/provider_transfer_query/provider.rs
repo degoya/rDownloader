@@ -171,6 +171,7 @@ pub(crate) struct Fixture {
     directory: tempfile::TempDir,
     seen: Log,
     account: AccountId,
+    port: u16,
 }
 
 impl Fixture {
@@ -250,12 +251,25 @@ impl Fixture {
             directory,
             seen,
             account,
+            port,
         }
     }
 
     /// Queues `https://hoster.test/<link>` through the account under `name`.
     pub(crate) async fn enqueue(&self, link: &str, name: &str) -> DownloadId {
-        let source: Url = format!("https://{HOSTER}/{link}").parse().expect("source");
+        self.enqueue_address(&format!("https://{HOSTER}/{link}"), name)
+            .await
+    }
+
+    /// Queues `path` on the provider's own host through the account under `name`: an address
+    /// no plugin takes.
+    pub(crate) async fn enqueue_unresolved(&self, path: &str, name: &str) -> DownloadId {
+        self.enqueue_address(&format!("https://127.0.0.1:{}/{path}", self.port), name)
+            .await
+    }
+
+    async fn enqueue_address(&self, address: &str, name: &str) -> DownloadId {
+        let source: Url = address.parse().expect("source");
         let file = rd_scheduler::FileSpec {
             source,
             account_id: Some(self.account),

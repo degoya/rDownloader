@@ -13,6 +13,7 @@
  */
 import type { LinkCandidate } from '@/api/types'
 
+import { isUnknown } from '@/utils/candidateState'
 import { compareText } from '@/utils/collation'
 import { hosterOf } from '@/utils/collectorSort'
 
@@ -43,7 +44,7 @@ export interface MirrorGroup {
   /** Whether a person chose the current member by hand. */
   pinned: boolean
   /**
-   * How many members a hoster confirmed as available; 0 means every mirror reads as gone.
+   * How many members a hoster confirmed as available; whether all are gone is `noneAvailable`.
    *
    * Not the same as "how many can be queued": every unhappy state except `unresolvable` means
    * *nothing good is known yet*, so a group of nothing but offline mirrors stays enqueueable
@@ -56,6 +57,11 @@ export interface MirrorGroup {
 export type LinkRow =
   | { kind: 'link', candidate: LinkCandidate }
   | { kind: 'group', group: MirrorGroup }
+
+/** Whether every mirror reads as gone; one nobody could check may well be there (RD-1640-02). */
+export function noneAvailable(group: MirrorGroup): boolean {
+  return group.onlineCount === 0 && !group.members.some(member => isUnknown(member.state))
+}
 
 /** The facet value a candidate carries, or `null` where nothing said. */
 function facetOf(candidate: LinkCandidate, facet: MirrorFacet): string | null {

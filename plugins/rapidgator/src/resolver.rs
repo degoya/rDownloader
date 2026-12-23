@@ -99,15 +99,14 @@ pub(crate) async fn resolve<H: PluginHost>(
 }
 
 /// One link at a time: `file/info` takes no batch, so one link's problem must not invalidate
-/// the others.
+/// the others. Without an account the public file page answers (RD-1640-02).
 pub(crate) async fn check<H: PluginHost>(
     host: &H,
     request: &CheckInput,
 ) -> Result<Vec<LinkCheck>, Failure> {
-    let account_id = request
-        .account_id
-        .as_deref()
-        .ok_or_else(|| coded(FailureKind::AuthRequired, messages::ACCOUNT_MISSING))?;
+    let Some(account_id) = request.account_id.as_deref() else {
+        return Ok(free::check(host, &request.urls).await);
+    };
     require_secret(host, account_id, ACCOUNT_SECRET).await?;
     let Some(token) = login(host).await?.token else {
         return Ok(request

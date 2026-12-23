@@ -11,6 +11,7 @@ use crate::{error::StoreError, page_binds};
 
 mod filter_decision;
 mod intake;
+mod link_facts;
 mod rows;
 
 pub(crate) use intake::{ADDRESS_TAKEN, add_batch};

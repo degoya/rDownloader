@@ -1,8 +1,8 @@
 //! Premium.to resolver: a multihoster whose API takes the user ID and the API key with every
 //! call and delivers the file itself instead of handing out a link (RD-1630-08).
 //!
-//! Built from the published description, <https://premium.to/API.html>, and **not run against a
-//! real account**. `api.rs` lists what the description leaves open.
+//! Built from the published description, <https://premium.to/API.html>; the download confirmed
+//! with a real account by a user on 2026-12-23. `api.rs` lists what the description leaves open.
 
 pub(crate) mod api;
 mod messages;

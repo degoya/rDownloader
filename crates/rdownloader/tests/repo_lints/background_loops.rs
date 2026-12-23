@@ -56,11 +56,6 @@ const EXCEPTIONS: &[(&str, usize, &str)] = &[
         "a removal waiting for the transfers it cancelled, bounded by its rounds",
     ),
     (
-        "crates/rd-api-queue/src/download_handlers/removal.rs",
-        1,
-        "a removal waiting for the transfer it cancelled, bounded by its rounds",
-    ),
-    (
         "crates/rd-api-queue/src/download_handlers/reresolve.rs",
         1,
         "a re-resolve waiting for the pause it asked for, bounded by its rounds",

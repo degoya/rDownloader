@@ -20,7 +20,8 @@
 //! - **Assumed** (not verified, so kept deliberately defensive): that the file page itself carries
 //!   a `data-sitekey`/reCAPTCHA script URL at all — the known flow uses the fixed key at this
 //!   point, which is why [`recaptcha_site_key`] falls back to it; and that `sid`/`code` may come
-//!   back as either a JSON string or a number, which [`json_text`] tolerates.
+//!   back as either a JSON string or a number, which [`json_text`] tolerates; and where the page
+//!   shows the file's name and size (see [`listing`]).
 //! - **Deliberate deviation**: a third, looser final-URL fallback,
 //!   `(https?://[^/]+/download/[^<>"']+)`, is *not* implemented — it would happily match
 //!   `https://rapidgator.net/download/captcha`, the very page being parsed, and hand back a
@@ -28,6 +29,7 @@
 
 use serde::Deserialize;
 
+pub(crate) mod listing;
 mod parse;
 
 use self::parse::{

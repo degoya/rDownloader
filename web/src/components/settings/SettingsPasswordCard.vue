@@ -20,6 +20,7 @@ import { useToast } from '@nuxt/ui/composables'
 import { useI18n } from 'vue-i18n'
 
 import { api, responseError } from '@/api/client'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 
 const { t } = useI18n()
@@ -71,16 +72,16 @@ async function submit(): Promise<void> {
 
     <form class="mt-4 space-y-4" @submit.prevent="submit">
       <UFormField :label="t('system.password.current_label')">
-        <UInput v-model="currentPassword" type="password" autocomplete="current-password" class="w-full" />
+        <SecretField v-model="currentPassword" purpose="sign-in" class="w-full" />
       </UFormField>
       <UFormField :label="t('system.password.new_label')" :description="t('system.password.new_hint')">
-        <UInput v-model="newPassword" type="password" autocomplete="new-password" class="w-full" />
+        <SecretField v-model="newPassword" purpose="new-sign-in" class="w-full" />
       </UFormField>
       <UFormField
         :label="t('system.password.confirm_label')"
         :error="mismatch ? t('system.password.mismatch') : undefined"
       >
-        <UInput v-model="confirmPassword" type="password" autocomplete="new-password" class="w-full" />
+        <SecretField v-model="confirmPassword" purpose="new-sign-in" class="w-full" />
       </UFormField>
       <UButton
         type="submit"

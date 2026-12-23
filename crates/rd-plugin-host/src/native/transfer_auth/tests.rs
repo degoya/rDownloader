@@ -213,3 +213,15 @@ fn a_query_credential_without_a_user_name_is_refused() {
         assert!(!failure.message.contains("the-key"), "{}", failure.message);
     }
 }
+
+/// A provider belongs to the plugin whose manifest carries its row, and to no other.
+#[test]
+fn a_provider_belongs_to_the_plugin_that_carries_its_row() {
+    crate::native::register_bundled_providers_for_tests();
+    let mega: rd_core::PluginId = "019d0000-0000-7000-8000-000000000132"
+        .parse()
+        .expect("plugin id");
+    assert!(super::is_plugin_of_provider(mega, "mega"));
+    assert!(!super::is_plugin_of_provider(mega, "seedr"));
+    assert!(!super::is_plugin_of_provider(mega, "unknown"));
+}

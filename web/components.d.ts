@@ -146,6 +146,7 @@ declare module 'vue' {
     SchedulePauseNotice: typeof import('./src/components/SchedulePauseNotice.vue')['default']
     SearchableSelect: typeof import('./src/components/SearchableSelect.vue')['default']
     SearchPalette: typeof import('./src/components/SearchPalette.vue')['default']
+    SecretField: typeof import('./src/components/SecretField.vue')['default']
     SectionHeader: typeof import('./src/components/SectionHeader.vue')['default']
     SettingsAboutTab: typeof import('./src/components/settings/SettingsAboutTab.vue')['default']
     SettingsAccountsCard: typeof import('./src/components/settings/SettingsAccountsCard.vue')['default']

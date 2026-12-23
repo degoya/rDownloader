@@ -87,10 +87,15 @@ pub(crate) fn open_checked(
 
 /// Puts the database copy the backup before the update wrote (RD-180-03) back in place: the new
 /// version was started and may have migrated the database to a schema the old one cannot open.
-/// The live files go to `<data>/update/replaced-database/`, the copy is written beside the
-/// database and renamed over it. Returns whether a copy was put back.
+/// Returns whether a copy was put back.
 ///
-/// Run again after a stop, it puts the copy back again, which is the same result.
+/// The copy is first written beside the database and synced: the step that fails on a full disk
+/// comes while the live database is still in its place (RD-1640-13). Then the live files go to
+/// `<data>/update/replaced-database/`, and the copy is renamed into place.
+///
+/// Run again after a stop at any step, it ends the same way: the replaced database is never
+/// cleared away while it is the only one. What lies aside gives way only to a database still in
+/// its place that is not the copy already.
 ///
 /// # Errors
 ///
@@ -110,8 +115,24 @@ pub fn restore_database(plan: &Plan) -> Result<bool> {
         .context("the database has no file name")?
         .to_string_lossy()
         .into_owned();
+    let restoring = plan.database.with_file_name(format!("{name}.restoring"));
+    remove_any(&restoring)?;
     let aside = update_dir(&plan.data_dir).join("replaced-database");
-    remove_any(&aside)?;
+    // An earlier pass did all of it: the replaced database stays aside, not the copy's twin.
+    if exists(&aside.join(&name))
+        && !exists(&plan.database.with_file_name(format!("{name}-wal")))
+        && same_content(copy, &plan.database)
+    {
+        return Ok(true);
+    }
+    if let Err(error) = write_copy(copy, &restoring) {
+        // On a full disk half a copy is only in the way.
+        let _ = remove_any(&restoring);
+        return Err(error);
+    }
+    if exists(&plan.database) {
+        remove_any(&aside)?;
+    }
     fs::create_dir_all(&aside).with_context(|| format!("create {}", aside.display()))?;
     for suffix in ["", "-wal", "-shm"] {
         let live = plan.database.with_file_name(format!("{name}{suffix}"));
@@ -119,19 +140,52 @@ pub fn restore_database(plan: &Plan) -> Result<bool> {
             rename(&live, &aside.join(format!("{name}{suffix}")))?;
         }
     }
-    let restoring = plan.database.with_file_name(format!("{name}.restoring"));
-    fs::copy(copy, &restoring)
-        .with_context(|| format!("copy {} to {}", copy.display(), restoring.display()))?;
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&restoring)
-        .and_then(|file| file.sync_all())
-        .with_context(|| format!("sync {}", restoring.display()))?;
+    sync_directory(&aside);
+    rd_core::failpoint!("update.after_database_set_aside", || anyhow::anyhow!(
+        "crash point: the live database is aside, the copy not yet in its place"
+    ));
     rename(&restoring, &plan.database)?;
     if let Some(parent) = plan.database.parent() {
         sync_directory(parent);
     }
     Ok(true)
+}
+
+/// Whether both files can be read and hold the same bytes.
+fn same_content(left: &Path, right: &Path) -> bool {
+    let compare = || -> std::io::Result<bool> {
+        let (mut left, mut right) = (fs::File::open(left)?, fs::File::open(right)?);
+        if left.metadata()?.len() != right.metadata()?.len() {
+            return Ok(false);
+        }
+        let (mut expected, mut found) = (vec![0_u8; 1 << 16], vec![0_u8; 1 << 16]);
+        loop {
+            let read = left.read(&mut expected)?;
+            if read == 0 {
+                return Ok(true);
+            }
+            right.read_exact(&mut found[..read])?;
+            if expected[..read] != found[..read] {
+                return Ok(false);
+            }
+        }
+    };
+    compare().unwrap_or(false)
+}
+
+/// `copy` as a synced file at `target`.
+fn write_copy(copy: &Path, target: &Path) -> Result<()> {
+    fs::copy(copy, target)
+        .with_context(|| format!("copy {} to {}", copy.display(), target.display()))?;
+    rd_core::failpoint!("update.before_database_copy_synced", || anyhow::anyhow!(
+        "crash point: the database copy could not be written to its end"
+    ));
+    // Opened for writing: Windows flushes a file only through a handle with write access.
+    fs::OpenOptions::new()
+        .write(true)
+        .open(target)
+        .and_then(|file| file.sync_all())
+        .with_context(|| format!("sync {}", target.display()))
 }
 
 /// Keeps the installer a verified MSI update installed, for the rollback of the next one: the
@@ -256,3 +310,7 @@ pub fn clean_up(journal: &Journal) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "steps_tests.rs"]
+mod tests;

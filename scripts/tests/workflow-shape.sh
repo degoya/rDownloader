@@ -282,6 +282,14 @@ expect "release-plugins.yml's jobs are the three" "components packager sign" \
 deny="$ROOT/.github/actions/cargo-deny/action.yml"
 expect "the cargo-deny action checks the tree's rules, then the advisories" \
     "check bans licenses sources|check advisories" "$(sed -n 's/^ *command: //p' "$deny" | paste -sd'|')"
+# RD-1640-01: the release chain asks the same before the candidate, with the same switches.
+deny_local() { sed -n "s/^RD_DENY_$1=\"\(.*\)\"$/\1/p" "$ROOT/scripts/supply-chain.sh"; }
+expect "scripts/supply-chain.sh checks the tree's rules with the action's command and arguments" \
+    "$(sed -n 's/^ *command: //p' "$deny" | sed -n 1p) $(sed -n 's/^ *command-arguments: //p' "$deny")" "$(deny_local TREE)"
+expect "and the advisories with its command" \
+    "$(sed -n 's/^ *command: //p' "$deny" | sed -n 2p)" "$(deny_local ADVISORIES)"
+expect "with the default of the pinned action, which no caller changes" "--all-features|" \
+    "$(deny_local ARGUMENTS)|$(grep -E '^ *(arguments|manifest-path):' "$deny" || true)"
 expect "only its advisories step may fail quietly, and only when the caller does not say stop" \
     "- id: advisories|continue-on-error: \${{ inputs.advisories != 'stop' }}" \
     "$(grep -B1 'continue-on-error' "$deny" | sed 's/^ *//' | paste -sd'|')"

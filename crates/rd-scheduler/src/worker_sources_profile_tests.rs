@@ -156,7 +156,6 @@ async fn headers(fixture: &Fixture, file: &rd_core::DownloadFile, target: &str) 
     )
     .await
     .expect("headers")
-    .expect("no failure")
     .into_iter()
     .map(|(name, value)| format!("{name}: {value}"))
     .collect()

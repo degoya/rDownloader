@@ -444,6 +444,9 @@ mod notify_executable;
 #[path = "everything_superseded.rs"]
 mod superseded;
 
+#[path = "everything_password_marker.rs"]
+mod password_marker;
+
 #[path = "everything_hardening.rs"]
 mod hardening;
 

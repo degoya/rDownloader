@@ -6,7 +6,6 @@
     "secret_hint": "Introduce el correo de tu cuenta como usuario y tu contraseña como secreto."
   },
   "codes": {
-    "rapidgator.account_missing": "Falta la cuenta de Rapidgator",
     "rapidgator.api_error": "API de Rapidgator ({api_status}): {message}",
     "rapidgator.bad_credentials": "El usuario o la contraseña de Rapidgator son incorrectos",
     "rapidgator.captcha_rejected": "Rapidgator rechazó la respuesta del captcha",

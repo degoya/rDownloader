@@ -58,7 +58,7 @@ pub(crate) fn parse_embedded(
                 .or_else(|| package.password.clone())
                 .filter(|password| !password.is_empty());
             parsed.push(EmbeddedNzb {
-                name: rd_files::sanitize_file_name(nzb.name.trim()),
+                name: rd_files::change_around_marker(nzb.name.trim(), rd_files::sanitize_file_name),
                 password,
                 category_id: category_of(package.category.as_deref()),
                 sha256: crate::input_checks::sha256_hex(content),

@@ -37,6 +37,7 @@ line to wait for is `rDownloader listening`.
 docker run -d --name rdownloader --restart unless-stopped \
   -p 127.0.0.1:8710:8710 \
   -v rdownloader-config:/config \
+  -v /srv/downloads:/downloads \
   -v /srv/media/movies:/media/movies \
   -e PUID=1000 -e PGID=1000 -e TZ=Europe/Berlin \
   ghcr.io/<owner>/rdownloader:latest
@@ -85,11 +86,17 @@ rDownloader detects this and says so: such a root gets a **NOT PERSISTENT** badg
 *Settings → System*. It is a warning, not a refusal, so a deliberate throwaway setup still
 works. But if you see that badge, fix the mount before you download anything you want to keep.
 
+**Mount `/downloads` too, even if you do not plan to use it.** The image declares it as a volume, so
+without a mount of yours Docker creates an anonymous one at every new container. Downloads without a
+category land there, the next container starts with an empty one, and no badge warns you: for
+rDownloader it is a mounted volume like any other.
+
 So: for every storage root you intend to configure, add a volume first.
 
 ```yaml
 volumes:
   - ./config:/config
+  - /srv/downloads:/downloads
   - /srv/media/movies:/media/movies
   - /srv/media/series:/media/series
 ```
@@ -135,14 +142,19 @@ Two consequences worth knowing:
 
 ## Time zone
 
-`TZ` defaults to `UTC`. Schedules, quiet hours, bandwidth windows and queue-completion actions
-all run on the container's clock, so set it to your own zone or everything fires at the wrong
-time:
+`TZ` is the clock of the service itself and defaults to `UTC`. Automations that run at a time,
+subscriptions with a cron schedule, and the time and date in notifications follow it, so set it to
+your own zone:
 
 ```yaml
 environment:
   TZ: "Europe/Berlin"
 ```
+
+Bandwidth windows, quiet hours, the reconnect window, the time spans of a package and the window for
+automatic updates do **not** follow `TZ`. They are read in the time zone set under *Settings →
+Bandwidth*, which is `Europe/Berlin` until you change it. The full backup and each stream schedule
+have a time zone of their own.
 
 ## Log level
 
@@ -246,6 +258,7 @@ In *File Station*, create the folders you will mount. A typical layout:
 
 ```
 /volume1/docker/rdownloader/config
+/volume1/downloads
 /volume1/media/movies
 /volume1/media/series
 ```
@@ -280,6 +293,7 @@ services:
       - "8710:8710"
     volumes:
       - /volume1/docker/rdownloader/config:/config
+      - /volume1/downloads:/downloads
       - /volume1/media/movies:/media/movies
       - /volume1/media/series:/media/series
     environment:
@@ -341,8 +355,8 @@ file's `PUID`/`PGID`) write access to them, or set the ids to the owner of datas
 have. Older TrueNAS releases with the Kubernetes apps need a *Custom App* with the same image,
 port, mounts and variables.
 
-On both, open the interface by the NAS's IP address the first time; a host name needs to be
-added under *Settings → Security* first, see [Host names](#host-names).
+On both, open the interface by the NAS's IP address or its short name; a name under a router or
+real domain needs to be added under *Settings → Security* first, see [Host names](#host-names).
 
 ## Monitoring with Prometheus and Grafana
 
@@ -361,8 +375,8 @@ scrape_configs:
       - targets: ['rdownloader:8710']
 ```
 
-Scraping by the Compose service name is a host name like any other: add `rdownloader` under
-*Allowed host names* first, or scrape by IP address.
+The Compose service name works as it stands, unless you switched local names off under
+*Settings → Security*, see [Host names](#host-names).
 
 ## Host names
 
@@ -370,9 +384,12 @@ rDownloader checks the `Host` of every request, as a defence against DNS rebindi
 port mapping the `Host` is whatever you type into the browser:
 
 - **An IP address** (`http://192.168.1.20:8710`) and **`localhost`** always work.
+- **Names only the local network knows** work as well: a single label such as `http://nas:8710` or
+  the Compose service name another container uses (`http://rdownloader:8710` from Sonarr or
+  Radarr), and names under `.local`, `.home.arpa` and `.internal`. A switch under
+  *Settings → Security* turns that off.
 - **The host of the external URL** works once it is set under *Settings → Security*.
-- **Any other name** — `http://nas:8710`, `http://nas.lan:8710`, or the Compose service name
-  another container uses (`http://rdownloader:8710` from Sonarr or Radarr) — is refused with
+- **Any other name** — `http://nas.lan:8710`, `http://downloads.example.org` — is refused with
   `403 request.host_not_allowed` until you add it to **Allowed host names** under
   *Settings → Security*. Open the interface by its IP address to do that.
 
@@ -468,5 +485,7 @@ docker buildx build --file docker/Dockerfile --target prebuilt \
 | Container exits with `PUID=… is not a numeric id` or `would run the service as root` | Set `PUID`/`PGID` to the numbers `id -u`/`id -g` print; root only with `RDOWNLOADER_ALLOW_ROOT=1` |
 | A storage root is badged NOT PERSISTENT | The path is not mounted — add a volume for it |
 | Media downloads fail | *Settings → Tools*; try a newer yt-dlp in `/config/vendor` |
-| Schedules fire at the wrong time | `TZ` is unset, so the container runs on UTC |
+| Automations or subscriptions run at the wrong time | `TZ` is unset, so the container runs on UTC |
+| Bandwidth windows or quiet hours apply at the wrong time | The time zone under *Settings → Bandwidth*, see [Time zone](#time-zone) |
+| Finished files are gone after an image update | `/downloads` or a storage root was not mounted, see [Volumes and paths](#volumes-and-paths) |
 | The log level in the interface is locked | `RUST_LOG` is set in the container's environment — remove it to choose the level there |

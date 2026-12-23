@@ -20,8 +20,8 @@ pub use categories::{
     StorageRootConfig,
 };
 pub use link_filter::{
-    CODE_CHECK_NO_RESOLVER, LinkFilterAction, LinkFilterNameSyntax, LinkFilterRule,
-    LinkFilterRuleId,
+    CODE_CHECK_NO_RESOLVER, CODE_CHECK_NO_SOURCE, LinkFilterAction, LinkFilterNameSyntax,
+    LinkFilterRule, LinkFilterRuleId,
 };
 pub use mirror::{CandidateMirror, MirrorFacet, MirrorHint, MirrorPreference, MirrorSource};
 
@@ -54,12 +54,14 @@ pub enum LinkCandidateState {
     Checking,
     Online,
     Offline,
+    /// Unknown: nobody could say whether the file is there -- nobody was able to check it, or
+    /// the check came to no conclusion (RD-1640-02). Says nothing against the link.
     Unsupported,
     /// The address answered, and what it answered with is not a file (RD-110-07).
     ///
     /// Deliberately its own state rather than a shade of `Offline` or of `Unsupported`:
-    /// `Offline` says the hoster reports the file as gone, `Unsupported` says nothing was
-    /// checked at all, and both are still worth a try. This one says the check ran, reached
+    /// `Offline` says the hoster reports the file as gone, `Unsupported` says nothing is
+    /// known about it, and both are still worth a try. This one says the check ran, reached
     /// the address and got a page back -- markup, or a text body too small to be the payload.
     /// Queueing it can only store somebody's error page under a file's name, so it is the one
     /// state the review list offers no way out of.
@@ -78,11 +80,10 @@ impl LinkCandidateState {
     ///
     /// That includes the three states where nothing good is known about the link.
     /// `Offline` was always queueable — a hoster that reports a file as gone is often simply
-    /// wrong, and `LinkStatus::Unknown` is stored as `Online` for the same reason. `Unsupported`
-    /// followed, because the user may still start a link no resolver claims. `Error` is the last
-    /// of them and was the odd one out: a check that fails outright — an account whose sign-in
-    /// does not work, say — says something about the *check*, not about the file, so refusing
-    /// the link left it worse off than one reported gone.
+    /// wrong. `Unsupported` followed, because a link nobody could check may well be there. `Error`
+    /// is the last of them and was the odd one out: a check that fails outright — an account
+    /// whose sign-in does not work, say — says something about the *check*, not about the file,
+    /// so refusing the link left it worse off than one reported gone.
     ///
     /// [`Self::Unresolvable`] is the one state deliberately left out, and it is the exception
     /// that shows the rule: every state in the list means nothing good is *known*, while that
@@ -100,6 +101,22 @@ impl LinkCandidateState {
     #[must_use]
     pub fn is_enqueueable(self) -> bool {
         Self::ENQUEUEABLE.contains(&self)
+    }
+}
+
+impl LinkCandidate {
+    /// Whether an enqueue nobody confirms link by link takes this one: checked online, or
+    /// unknown with something installed that would download it (RD-1640-02). A check without a
+    /// conclusion never kept a link back; it only used to be stored as `online`.
+    #[must_use]
+    pub fn goes_unasked(&self) -> bool {
+        match self.state {
+            LinkCandidateState::Online => true,
+            LinkCandidateState::Unsupported => {
+                self.error_code.as_deref() != Some(CODE_CHECK_NO_SOURCE)
+            }
+            _ => false,
+        }
     }
 }
 

@@ -9,8 +9,8 @@ use sqlx::{Connection, Sqlite, SqliteConnection, Transaction};
 use url::Url;
 
 use super::{
-    BatchPasswords, NewCollectorBatch, filter_decision::FilterDecision, insert_event, provider_for,
-    reread_candidates,
+    BatchPasswords, NewCollectorBatch, filter_decision::FilterDecision, insert_event,
+    link_facts::LinkFacts, reread_candidates,
 };
 use crate::enum_string;
 
@@ -120,97 +120,6 @@ async fn insert_batch_row(
     Ok(())
 }
 
-/// What each link of the batch is before it is grouped: file name, host, provider and what the
-/// LinkFilter decided, parallel to `urls`.
-struct LinkFacts {
-    file_names: Vec<Option<String>>,
-    hosts: Vec<String>,
-    providers: Vec<String>,
-    filtered: Vec<FilterDecision>,
-}
-
-impl LinkFacts {
-    fn of(intake: &NewCollectorBatch, filters: &rd_collector::LinkFilters<'_>) -> Self {
-        let derived_file_names: Vec<Option<String>> = intake
-            .urls
-            .iter()
-            .map(|url| {
-                // Decoded, as the name a person reads (RD-1240-33).
-                url.path_segments()
-                    .and_then(Iterator::last)
-                    .filter(|name| !name.is_empty())
-                    .map(rd_files::decode_path_segment)
-            })
-            .collect();
-        let file_names: Vec<Option<String>> = intake
-            .urls
-            .iter()
-            .enumerate()
-            .map(|(index, _)| {
-                intake
-                    .file_names
-                    .get(index)
-                    .cloned()
-                    .flatten()
-                    .or_else(|| derived_file_names[index].clone())
-            })
-            .collect();
-        let hosts: Vec<String> = intake
-            .urls
-            .iter()
-            .map(|url| url.host_str().unwrap_or_default().to_owned())
-            .collect();
-        // Resolved once: the provider decides both what the candidate is and whether it is a
-        // container that takes a package of its own.
-        let providers: Vec<String> = intake
-            .urls
-            .iter()
-            .enumerate()
-            .map(|(index, url)| {
-                intake
-                    .providers
-                    .get(index)
-                    .cloned()
-                    .flatten()
-                    .unwrap_or_else(|| provider_for(url))
-            })
-            .collect();
-        let filtered = FilterDecision::batch(intake, filters, &file_names);
-        Self {
-            file_names,
-            hosts,
-            providers,
-            filtered,
-        }
-    }
-
-    fn groups(&self, intake: &NewCollectorBatch) -> Vec<rd_collector::Group> {
-        let inputs: Vec<rd_collector::GroupInput<'_>> = intake
-            .urls
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| self.filtered[*index].deleted_by.is_none())
-            .map(|(index, _)| rd_collector::GroupInput {
-                index,
-                file_name: self.file_names[index].as_deref(),
-                host: &self.hosts[index],
-                // Only a name the source gave: the address's last segment is no release name —
-                // every hit of an indexer shares it.
-                standalone: intake.file_names.get(index).is_some_and(Option::is_some)
-                    && matches!(
-                        self.providers[index].as_str(),
-                        rd_core::NZB_PROVIDER | rd_core::TORRENT_PROVIDER
-                    ),
-                package_hint: self.filtered[index]
-                    .package
-                    .as_deref()
-                    .or_else(|| intake.package_hints.get(index).and_then(Option::as_deref)),
-            })
-            .collect();
-        rd_collector::group_links(&inputs, intake.package_name.as_deref(), "Links")
-    }
-}
-
 /// Everything the links of one batch are written against.
 struct BatchWrite<'a> {
     intake: &'a NewCollectorBatch,
@@ -235,7 +144,10 @@ impl BatchWrite<'_> {
             .iter()
             .filter_map(|index| self.intake.passwords.get(*index))
             .find_map(|password| password.as_deref().filter(|value| !value.is_empty()))
-            .or(self.intake.password.as_deref());
+            .or(self.intake.password.as_deref())
+            .filter(|password| !password.is_empty())
+            .map(str::to_owned)
+            .or_else(|| self.links.common_password(self.intake, group));
         let mut package_id = None;
         let mut package_category = None;
         // A `route` rule's category is the package's, whichever of its links the rule matched;
@@ -281,8 +193,8 @@ impl BatchWrite<'_> {
                     .await?;
                     // Not a column: `Database::add_collector_batch` puts it in the vault once
                     // the batch is in (RD-190-04).
-                    if let Some(password) = group_password {
-                        passwords.push((id, password.to_owned()));
+                    if let Some(password) = &group_password {
+                        passwords.push((id, password.clone()));
                     }
                     package_id = Some(id);
                     package_category = category_id;

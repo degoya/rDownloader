@@ -12,6 +12,10 @@ rd_plugin_types::domain_id!(LinkFilterRuleId);
 /// (RD-1310-01). `collector.check_not_a_file`, a known hoster's page, is not it.
 pub const CODE_CHECK_NO_RESOLVER: &str = "collector.check_no_resolver";
 
+/// The message code of a hoster link no account covers and no plugin downloads without one
+/// ([`crate::LinkCandidate::goes_unasked`]).
+pub const CODE_CHECK_NO_SOURCE: &str = "collector.check_no_source";
+
 /// What a rule does with a link it matches.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

@@ -25,6 +25,16 @@ pub(crate) fn timestamp(value: &rd_core::Timestamp) -> String {
     value.to_rfc3339_opts(rd_core::SecondsFormat::Millis, true)
 }
 
+/// The condition a text search over `column` carries, for a `WHERE` that already has one: empty
+/// when `marked` texts are searched too, else that the text opens no `{{password}}` marker, in the
+/// forms of `rd_core::may_hold_password_marker` (RD-1640-03).
+pub(crate) fn unless_marked(column: &str, marked: bool) -> String {
+    if marked {
+        return String::new();
+    }
+    format!(" AND instr({column}, '{{{{') = 0 AND instr(lower({column}), '%7b%7b') = 0")
+}
+
 /// `LIKE` treats `%` and `_` as wildcards; a person searching for `100%` means the characters.
 pub(crate) fn escape_like(value: &str) -> String {
     value

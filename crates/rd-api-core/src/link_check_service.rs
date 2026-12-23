@@ -6,7 +6,7 @@ use anyhow::Result;
 use rd_core::{Account, BatchId, CandidateId, LinkCandidate, LinkCheckResult, LinkStatus};
 use rd_db::Database;
 use rd_scheduler::SchedulerHandle;
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -23,6 +23,7 @@ mod kept_nzbs;
 mod process;
 mod protocols;
 mod record;
+mod without_account;
 
 /// Stable code: a link a document or a page proposed points at this machine or, for one the
 /// person did not hand over themselves, into their network; it was not requested (RD-150-03).
@@ -44,6 +45,8 @@ struct Inner {
     torrent: rd_torrent::TorrentService,
     /// Keeps an NZB the check read whole for its enqueue (RD-1490-02).
     kept_nzbs: kept_nzbs::KeptNzbs,
+    /// Whose turn it is at each hoster that is asked without an account (RD-1640-02).
+    hoster_turns: without_account::HosterTurns,
     jobs: mpsc::Sender<CheckJob>,
     /// Announces a finished batch check. Lets a caller act on the outcome — the subscription
     /// auto-queue does — without the check service having to know who is waiting.
@@ -62,7 +65,8 @@ struct Inner {
 }
 
 /// How many check jobs run at once (RD-1490-13). They ran one after the other, and a link
-/// that never answered held every link added after it.
+/// that never answered held every link added after it. A job gives its place back before its last
+/// step, the check at the hosters, where one job a hoster is at work (`without_account`).
 const CONCURRENT_JOBS: usize = 4;
 
 /// Cloneable handle; check jobs run on background tasks, [`CONCURRENT_JOBS`] at a time.
@@ -96,6 +100,7 @@ impl LinkCheckService {
                 object_storage,
                 torrent,
                 kept_nzbs: kept_nzbs::KeptNzbs::default(),
+                hoster_turns: without_account::HosterTurns::default(),
                 jobs: sender,
                 completed: completed::Completed::new(),
                 cancellation: CancellationToken::new(),
@@ -171,18 +176,19 @@ impl LinkCheckService {
             };
             let service = self.clone();
             tokio::spawn(async move {
-                let _permit = permit;
-                service.run_job(job).await;
+                service.run_job(job, permit).await;
             });
         }
     }
 
-    async fn run_job(&self, job: CheckJob) {
+    /// Runs one job to its end. `place` is its place among the [`CONCURRENT_JOBS`], which it may
+    /// give back earlier; its completion is announced only here.
+    async fn run_job(&self, job: CheckJob, place: OwnedSemaphorePermit) {
         let batch = match &job {
             CheckJob::Batch(id) => Some(*id),
             CheckJob::Candidates(_) => None,
         };
-        if let Err(error) = self.process(job).await {
+        if let Err(error) = self.process(job, place).await {
             tracing::warn!(%error, "link check failed");
         }
         // Announced even when the check failed: the candidates have reached a final state
@@ -225,9 +231,9 @@ fn file_name_for(candidate: &LinkCandidate, summary: &rd_core::RemoteListingSumm
 ///
 /// * no result for this URL — the plugin answered for the batch and said nothing about it;
 /// * `Unknown` with an account for this hoster — the hoster itself could not say;
-/// * `Unknown` without one — the case worth naming, because several hosters answer a check
-///   only to an account of their own while the download works without one. The check ran
-///   through a covering multihoster, or through an account of a different hoster.
+/// * `Unknown` without one — asked through a covering multihoster or without any account. The
+///   message names no account (RD-1640-02): most hosters are checked without one, and the
+///   answer does not tell which of them would have said more to an account.
 ///
 /// A conclusive answer — online or gone — leaves no message at all.
 fn provider_message(
@@ -247,8 +253,8 @@ fn provider_message(
         } else {
             rd_core::CandidateMessage::coded(
                 "collector.check_unknown_no_account",
-                "The hoster could not say whether this link is still available; checking it \
-                 needs an account for this hoster. The download may still work without one",
+                "Nobody could say whether this link is still available. Whether the file is still \
+                 there shows at the download",
             )
         }),
         Some(_) => None,
@@ -351,7 +357,10 @@ fn rerouted_document(
         probed.status = LinkStatus::Online;
     }
     if let Rerouted::Torrent(Some(torrent)) = rerouted {
-        probed.file_name = Some(rd_files::sanitize_file_name(&torrent.name));
+        probed.file_name = Some(rd_files::change_around_marker(
+            &torrent.name,
+            rd_files::sanitize_file_name,
+        ));
         probed.size = rd_core::ByteCount::new(torrent.total_bytes).ok();
     }
     Some(probed)

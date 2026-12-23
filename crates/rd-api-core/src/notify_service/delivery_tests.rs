@@ -15,9 +15,9 @@ use tokio::sync::Mutex;
 
 use super::{Inner, NotificationService};
 
-struct Fixture {
-    service: NotificationService,
-    database: rd_db::Database,
+pub(super) struct Fixture {
+    pub(super) service: NotificationService,
+    pub(super) database: rd_db::Database,
     target: NotificationTarget,
     rule: rd_notify::NotificationRule,
     received: Arc<AtomicUsize>,
@@ -27,7 +27,7 @@ struct Fixture {
 
 /// The hub without its loops, so a sweep runs only when a test asks for it, and one webhook
 /// target that counts what it receives.
-async fn fixture() -> Fixture {
+pub(super) async fn fixture() -> Fixture {
     let directory = tempfile::tempdir().expect("tempdir");
     let database = rd_testkit::temp_database(directory.path()).await;
     let secrets = rd_secrets::SecretStore::open(directory.path().join("secrets"))

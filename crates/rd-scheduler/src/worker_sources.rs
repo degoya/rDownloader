@@ -15,6 +15,10 @@
 //! with carries the same rule into its resolver and its redirects, so a name that answers
 //! differently the second time is refused when the connection is made.
 //!
+//! For the same reason no source gets the credential of the download's account, not on the
+//! provider's own host either: that one goes only to an address the account's plugin resolved
+//! (RD-1640-05), and a download with sources has none.
+//!
 //! An FTP or SFTP mirror is fetched through its runner's [`rd_http::RangeSource`]: every
 //! connection it opens — the size query, and one per chunk at the chunk's offset — resolves
 //! and checks the address itself when the socket is opened.
@@ -281,9 +285,9 @@ async fn transfer(
             .count();
         scheduler.account_connections.opened(account, file.id, open);
     }
-    // One credential for all mirrors: the engine gives it to those whose address may have it.
+    // Withheld from every mirror; the provider's error answers are still read as such.
     let credential = network.provider_credential.as_ref();
-    let query = match super::provider_query(scheduler, credential).await? {
+    let query = match super::provider_query(scheduler, credential, false).await? {
         Ok(query) => query,
         Err(failure) => return record_error(scheduler, file, failure).await,
     };

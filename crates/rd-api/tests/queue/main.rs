@@ -8,6 +8,9 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod archive_password_answers;
+mod archive_password_names;
+mod archive_password_scope;
 mod auto_remove;
 mod bandwidth;
 mod bandwidth_manual;

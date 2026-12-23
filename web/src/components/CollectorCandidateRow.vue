@@ -15,10 +15,10 @@ import { downloadedBefore, queuedCount } from '@/composables/useQueuedSources'
 import { useAccountProviders } from '@/composables/useAccountProviders'
 import { useCandidateDetails } from '@/composables/useCandidateDetails'
 import { useCandidateMessages } from '@/composables/useCandidateMessages'
-import type { MirrorGroup } from '@/utils/mirrorGroups'
+import { noneAvailable, type MirrorGroup } from '@/utils/mirrorGroups'
 import { displayName, hosterOf } from '@/utils/collectorSort'
 import { formatBytes, formatDuration, formatMoment } from '@/utils/format'
-import { isEnqueueable } from '@/utils/candidateState'
+import { isEnqueueable, isUnknown } from '@/utils/candidateState'
 import { sourcePageUrl } from '@/utils/sourcePage'
 
 const { t } = useI18n()
@@ -73,8 +73,7 @@ const stateColor = computed<'success' | 'error' | 'warning' | 'neutral' | 'prima
     case 'duplicate': return 'warning'
     case 'checking': return 'primary'
     case 'error': return 'error'
-    case 'unsupported': return 'warning'
-    // Not `warning`, which is what every "nothing good is known yet" state wears: this row
+    // `unsupported` is unknown, and nothing about it is wrong (RD-1640-02): neutral. This row
     // is a dead end, and it reads like one (RD-110-07).
     case 'unresolvable': return 'error'
     default: return 'neutral'
@@ -315,10 +314,10 @@ const mirrorToggleLabel = computed(() => props.mirrorOpen
                colour: a proposal that merely looked different would read as a fact to anybody
                who does not see the difference (RD-110-19). -->
           <CollectorMirrorBadge v-if="props.mirrorGroup" :group="props.mirrorGroup" />
-          <UBadge v-if="props.mirrorGroup && props.mirrorGroup.onlineCount === 0" color="error" variant="soft" size="sm" class="shrink-0" role="img" icon="i-lucide-cloud-off" :title="t('linkgrabber.mirror.all_offline_hint', { count: props.mirrorGroup.members.length })" :aria-label="t('linkgrabber.mirror.all_offline')" />
+          <UBadge v-if="props.mirrorGroup && noneAvailable(props.mirrorGroup)" color="error" variant="soft" size="sm" class="shrink-0" role="img" icon="i-lucide-cloud-off" :title="t('linkgrabber.mirror.all_offline_hint', { count: props.mirrorGroup.members.length })" :aria-label="t('linkgrabber.mirror.all_offline')" />
           <UBadge v-if="props.mirrorGroup?.pinned" color="neutral" variant="outline" size="sm" class="shrink-0" role="img" icon="i-lucide-pin" :title="t('linkgrabber.mirror.pinned_hint')" :aria-label="t('linkgrabber.mirror.pinned')" />
         </div>
-        <!-- Kept as a word: `check failed` and `not checked` need their qualifier, and a list that
+        <!-- Kept as a word: `check failed` needs its qualifier, and a list that
              mixes glyph states with worded ones reads as two systems. The cell is sized for it. -->
         <span class="queue-cell-state min-w-0">
           <UBadge :color="stateColor" variant="subtle" size="sm" class="max-w-full truncate" :title="stateHint">
@@ -353,7 +352,7 @@ const mirrorToggleLabel = computed(() => props.mirrorOpen
         </div>
       </div>
     </UContextMenu>
-    <p v-if="candidateError" class="truncate px-12 pb-1 text-xs text-error" :title="candidateError">{{ candidateError }}</p>
+    <p v-if="candidateError" class="truncate px-12 pb-1 text-xs" :class="isUnknown(props.candidate.state) ? 'text-muted' : 'text-error'" data-testid="candidate-message" :title="candidateError">{{ candidateError }}</p>
     <div v-if="(enrichment.length && !props.hideMetadata) || cachedAt" class="flex flex-wrap items-center gap-2 px-12 pb-1">
       <UBadge
         v-if="cachedAt"

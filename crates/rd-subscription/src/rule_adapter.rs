@@ -89,16 +89,18 @@ impl SourceAdapter for RuleAdapter {
                 last_modified: fetched.last_modified,
                 not_modified: true,
                 paused_until: None,
+                cut_at: None,
             });
         };
         let base = fetched.final_url.as_ref().unwrap_or(&subscription.url);
-        let items = self.items_of(&body, base, subscription.every_release);
+        let (items, cut) = self.items_of(&body, base, subscription.every_release);
         Ok(PollOutcome {
             items,
             etag: fetched.etag,
             last_modified: fetched.last_modified,
             not_modified: false,
             paused_until: None,
+            cut_at: cut.then_some(MAX_LISTING_LINKS),
         })
     }
 }
@@ -109,8 +111,9 @@ impl RuleAdapter {
     /// One entry is usually linked twice, once from its thumbnail and once from its heading,
     /// and only one of the two carries the release name. So the addresses are collapsed
     /// first and the best text among them wins; taking whichever came first would name half
-    /// the items after their address.
-    fn items_of(&self, body: &str, base: &Url, every_release: bool) -> Vec<DiscoveredItem> {
+    /// the items after their address. The second value says whether the page links more.
+    fn items_of(&self, body: &str, base: &Url, every_release: bool) -> (Vec<DiscoveredItem>, bool) {
+        let mut cut = false;
         let mut order: Vec<Url> = Vec::new();
         let mut texts: Vec<String> = Vec::new();
         for (href, text) in crate::rule_listing::anchors(body) {
@@ -126,6 +129,7 @@ impl RuleAdapter {
                 }
                 None => {
                     if order.len() >= MAX_LISTING_LINKS {
+                        cut = true;
                         break;
                     }
                     order.push(url);
@@ -133,7 +137,7 @@ impl RuleAdapter {
                 }
             }
         }
-        order
+        let items = order
             .into_iter()
             .zip(texts)
             .map(|(url, text)| {
@@ -147,7 +151,8 @@ impl RuleAdapter {
                 item.release_key = (!every_release).then(|| release.key()).flatten();
                 item
             })
-            .collect()
+            .collect();
+        (items, cut)
     }
 }
 

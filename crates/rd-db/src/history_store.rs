@@ -17,7 +17,7 @@ use sqlx::{Connection, QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool};
 /// One file of a package as the history keeps it: id, source, sizes, state, failure.
 type FileRow = (String, String, Option<i64>, i64, String, Option<String>);
 
-use crate::{enum_string, escape_like, parse_enum, parse_time, timestamp};
+use crate::{enum_string, escape_like, helpers::unless_marked, parse_enum, parse_time, timestamp};
 
 /// Download states after which a file does nothing more by itself.
 pub(crate) const SETTLED_FAILED: [&str; 4] = ["failed", "blocked", "cancelled", "skipped"];
@@ -34,6 +34,9 @@ pub const DOWNLOAD_FAILED_CODE: &str = "history.download_failed";
 pub struct HistoryQuery {
     /// Part of the name or of a source address, case-insensitive.
     pub search: Option<String>,
+    /// Whether `search` also reads a name or the sources when they hold a `{{password}}` marker:
+    /// for a caller who reads archive passwords only (RD-1640-03).
+    pub search_marked: bool,
     pub outcome: Option<HistoryOutcome>,
     pub kind: Option<DownloadKind>,
     /// Entries that ended at or after this instant.
@@ -253,11 +256,15 @@ fn push_filters(builder: &mut QueryBuilder<Sqlite>, query: &HistoryQuery) -> Res
     {
         let pattern = format!("%{}%", escape_like(search));
         builder
-            .push(" AND (name LIKE ")
+            .push(" AND ((name LIKE ")
             .push_bind(pattern.clone())
-            .push(" ESCAPE '\\' OR sources_json LIKE ")
+            .push(" ESCAPE '\\'")
+            .push(unless_marked("name", query.search_marked))
+            .push(") OR (sources_json LIKE ")
             .push_bind(pattern)
-            .push(" ESCAPE '\\')");
+            .push(" ESCAPE '\\'")
+            .push(unless_marked("sources_json", query.search_marked))
+            .push("))");
     }
     if let Some(outcome) = query.outcome {
         builder

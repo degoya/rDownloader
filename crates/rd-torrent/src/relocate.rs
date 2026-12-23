@@ -15,7 +15,7 @@
 //! | Stopped | The package names | The next start |
 //! | --- | --- | --- |
 //! | before or while the files are placed | the old folder | takes it back: renamed files return, copies and temporary copies go |
-//! | after the switch, before the release | the new folder | finishes it: originals still there go |
+//! | after the switch, before the release | the new folder | finishes it: originals that are still what was copied go |
 //!
 //! A move that fails while it runs is taken back the same way at once, and the reason is kept on
 //! the row ([`rd_core::TorrentJobState::relocation_error`]).
@@ -35,7 +35,8 @@ mod gates;
 pub(crate) use gates::{AddClaim, Gates};
 
 use files::{
-    create_parent, discard, exists, folder_is_free, place_all, remove_empty_folders, torrent_files,
+    Placed, create_parent, discard, exists, folder_is_free, place_all, release,
+    remove_empty_folders, torrent_files,
 };
 
 /// A move that is journalled.
@@ -202,29 +203,32 @@ impl TorrentService {
 
     async fn run_relocation(&self, relocation: &Relocation) -> Result<()> {
         let committed = match place_all(relocation).await {
-            Ok(()) => {
+            Ok(placed) => {
                 rd_core::failpoint!("torrent.before_relocation_commit", || anyhow::anyhow!(
                     "crash point: torrent.before_relocation_commit"
                 ));
                 match self.write_journal(relocation, false).await {
-                    Ok(()) => self.commit(relocation).await,
+                    Ok(()) => self.commit(relocation).await.map(|()| placed),
                     Err(error) => Err(error),
                 }
             }
             Err(error) => Err(error),
         };
-        if let Err(error) = committed {
-            if let Err(settling) = self.settle(relocation, &format!("{error:#}")).await {
-                // The journal stays, so the next start settles it again.
-                tracing::warn!(download_id = %relocation.id, error = %settling, "torrent move could not be settled yet");
+        let placed = match committed {
+            Ok(placed) => placed,
+            Err(error) => {
+                if let Err(settling) = self.settle(relocation, &format!("{error:#}")).await {
+                    // The journal stays, so the next start settles it again.
+                    tracing::warn!(download_id = %relocation.id, error = %settling, "torrent move could not be settled yet");
+                }
+                self.resume_if_seeding(relocation.id).await;
+                return Err(error);
             }
-            self.resume_if_seeding(relocation.id).await;
-            return Err(error);
-        }
+        };
         rd_core::failpoint!("torrent.after_relocation_commit", || anyhow::anyhow!(
             "crash point: torrent.after_relocation_commit"
         ));
-        self.finish(relocation).await?;
+        self.finish(relocation, &placed).await?;
         self.resume_if_seeding(relocation.id).await;
         tracing::info!(download_id = %relocation.id, to = %relocation.journal.to, "torrent moved");
         Ok(())
@@ -261,27 +265,20 @@ impl TorrentService {
             .await?
             .is_some_and(|package| package.destination == relocation.journal.to);
         if committed {
-            self.finish(relocation).await
+            self.finish(relocation, &Placed::new()).await
         } else {
             self.take_back(relocation, reason).await
         }
     }
 
-    /// Ends the move with every file at the new place exactly once.
-    async fn finish(&self, relocation: &Relocation) -> Result<()> {
+    /// Ends the move with every file at the new place exactly once; `placed` is what this process
+    /// put there.
+    async fn finish(&self, relocation: &Relocation, placed: &Placed) -> Result<()> {
         for relative in &relocation.files {
             let source = relocation.source_folder().join(relative);
             let target = relocation.target_folder().join(relative);
             if exists(&source).await? {
-                if exists(&target).await? {
-                    // The original of a copy that verified before it took its name.
-                    discard(&source).await?;
-                } else {
-                    // Never placed, yet the package names the new folder: placed now.
-                    create_parent(&target).await?;
-                    let placed = rd_files::place_verified(&source, &target).await?;
-                    rd_files::release_source(&source, &placed).await?;
-                }
+                release(&source, &target, placed.get(relative)).await?;
             }
             discard(&rd_files::move_temporary_of(&target)).await?;
         }
@@ -307,6 +304,10 @@ impl TorrentService {
                 continue;
             }
             if exists(&source).await? {
+                // The file itself by another path is no copy of it (RD-1640-10).
+                if rd_files::leads_to(&source, &target).await? {
+                    continue;
+                }
                 // A copy beside the original that stayed: the original is the file. Only a
                 // true copy goes; anything else under that name is left as it is.
                 if rd_files::same_content(&source, &target, None).await? {

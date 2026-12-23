@@ -9,7 +9,7 @@ use rd_core::{
 use crate::{
     Database,
     archive_password::PasswordTable,
-    collector_packages::{self, CollectorPackageChange, MoveTarget},
+    collector_packages::{self, CollectorPackageChange},
     collector_store::NewCollectorBatch,
     commands::{
         CandidateFieldsCommand, CollectorCheckCommand, CollectorEnqueueCommand,
@@ -33,8 +33,10 @@ impl Database {
     /// the packages their password, logged, not the intake — the links are in by then.
     pub async fn add_collector_batch(
         &self,
-        intake: NewCollectorBatch,
+        mut intake: NewCollectorBatch,
     ) -> Result<(CollectorBatch, Vec<CollectorPackage>, Vec<LinkCandidate>)> {
+        // No package's name keeps the archive password it carried (RD-1640-03).
+        crate::facade_marked_names::split_batch_names(&mut intake);
         let secret_fragment_refs = self.vault_fragments(&intake.urls).await;
         let (batch, mut packages, candidates, passwords, orphaned) =
             writer::request(&self.writer, |reply| {
@@ -158,6 +160,7 @@ impl Database {
         ids: Vec<CollectorPackageId>,
         mut change: CollectorPackageChange,
     ) -> Result<Vec<CollectorPackage>> {
+        crate::facade_marked_names::split_changed_name(&mut change.name, &mut change.password);
         let password = change.password.take();
         let ids_for_password = password.as_ref().map(|_| ids.clone());
         let mut updated = writer::request(&self.writer, |reply| {
@@ -223,24 +226,6 @@ impl Database {
         .await
     }
 
-    pub async fn move_candidates(
-        &self,
-        ids: Vec<CandidateId>,
-        target: MoveTarget,
-    ) -> Result<CollectorPackage> {
-        let mut package = writer::request(&self.writer, |reply| {
-            CollectorOrderCommand::MoveCandidates { ids, target, reply }
-        })
-        .await?;
-        // A package the move emptied is gone, and its password with it (RD-190-04).
-        self.sweep_archive_passwords().await;
-        self.reveal_archive_passwords(std::slice::from_mut(&mut package))
-            .await;
-        self.fill_queue_names(std::slice::from_mut(&mut package))
-            .await;
-        Ok(package)
-    }
-
     pub async fn delete_collector_package(&self, id: CollectorPackageId) -> Result<()> {
         // Read before the delete: the reference lives in the row, so after the delete there
         // is nothing left to find the vault entry by (RD-110-38).
@@ -299,15 +284,16 @@ impl Database {
         .await
     }
 
-    /// Appends probed playlist entries as media candidates of a package.
+    /// Appends probed playlist entries as media candidates to the package `playlist`, the link
+    /// they were listed from, is in.
     pub async fn add_media_candidates(
         &self,
-        package_id: CollectorPackageId,
+        playlist: CandidateId,
         entries: Vec<rd_core::MediaCandidate>,
     ) -> Result<Vec<LinkCandidate>> {
         writer::request(&self.writer, |reply| {
             CandidateFieldsCommand::AddMediaCandidates {
-                package_id,
+                playlist,
                 entries,
                 reply,
             }
@@ -445,21 +431,6 @@ impl Database {
     ) -> Result<Option<rd_core::MediaCandidateState>> {
         let mut connection = self.readers.acquire().await?;
         crate::collector_media::candidate_media_state(&mut connection, id).await
-    }
-
-    pub async fn set_candidate_file_name(
-        &self,
-        id: CandidateId,
-        file_name: String,
-    ) -> Result<LinkCandidate> {
-        writer::request(&self.writer, |reply| {
-            CollectorCheckCommand::SetCandidateFileName {
-                id,
-                file_name,
-                reply,
-            }
-        })
-        .await
     }
 
     /// Locks every enqueueable link of a package — or, with `only`, those of them it names —

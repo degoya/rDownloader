@@ -15,20 +15,31 @@ use crate::{ApiError, AppState};
 /// folder. Returns `None` only when no storage root is configured at all.
 pub(crate) async fn resolve_destination(
     database: &Database,
+    scheduler: &rd_scheduler::SchedulerHandle,
     selected: Option<CategoryId>,
 ) -> Result<Option<PathBuf>> {
+    let Some((root, folder)) = chosen_root(database, selected).await? else {
+        return Ok(None);
+    };
+    let away = scheduler
+        .missing_drive(Path::new(&root.path))
+        .await
+        .is_some();
+    folder_in(root, &folder, away).await.map(Some)
+}
+
+/// The storage root of the category, or the default one, and the category's folder in it.
+async fn chosen_root(
+    database: &Database,
+    selected: Option<CategoryId>,
+) -> Result<Option<(rd_core::StorageRootConfig, PathBuf)>> {
     let categories = database.list_categories().await?;
     let category = selected
         .and_then(|id| categories.iter().find(|category| category.id == id))
         .or_else(|| categories.iter().find(|category| category.is_default));
     let Some(category) = category else {
-        let Some(fallback) = database.default_storage_root().await? else {
-            return Ok(None);
-        };
-        let allowlist =
-            rd_files::StorageRoot::create(fallback.id, fallback.name, PathBuf::from(fallback.path))
-                .await?;
-        return Ok(Some(allowlist.path().to_path_buf()));
+        let fallback = database.default_storage_root().await?;
+        return Ok(fallback.map(|root| (root, PathBuf::new())));
     };
     let root = database
         .list_storage_roots()
@@ -36,20 +47,27 @@ pub(crate) async fn resolve_destination(
         .into_iter()
         .find(|root| root.id == category.storage_root_id)
         .ok_or(Unresolvable::RootMissing)?;
-    let allowlist =
-        rd_files::StorageRoot::create(root.id, root.name, PathBuf::from(root.path)).await?;
-    let destination = allowlist
-        .resolve(Path::new(&category.relative_path))
-        .map_err(|error| {
-            // A folder that cannot be read is the filesystem's failure; everything else the
-            // allowlist refuses is the category's folder pointing out of its root.
-            if error.chain().any(|cause| cause.is::<std::io::Error>()) {
-                error
-            } else {
-                error.context(Unresolvable::OutsideRoot)
-            }
-        })?;
-    Ok(Some(destination))
+    Ok(Some((root, PathBuf::from(&category.relative_path))))
+}
+
+/// `folder` in `root`, which is created when it is missing, unless its drive is `away`: that would
+/// put it on the disk below the mount point (RD-1640-06). The downloads that go there wait.
+async fn folder_in(root: rd_core::StorageRootConfig, folder: &Path, away: bool) -> Result<PathBuf> {
+    let path = PathBuf::from(root.path);
+    let allowlist = if away {
+        rd_files::StorageRoot::on_missing_drive(root.id, root.name, &path).await
+    } else {
+        rd_files::StorageRoot::create(root.id, root.name, path).await?
+    };
+    allowlist.resolve(folder).map_err(|error| {
+        // A folder that cannot be read is the filesystem's failure; everything else the
+        // allowlist refuses is the category's folder pointing out of its root.
+        if error.chain().any(|cause| cause.is::<std::io::Error>()) {
+            error
+        } else {
+            error.context(Unresolvable::OutsideRoot)
+        }
+    })
 }
 
 /// The two ways a category's destination fails that the person fixes in its settings, as
@@ -77,7 +95,7 @@ pub async fn download_destination(
     state: &AppState,
     selected: Option<rd_core::CategoryId>,
 ) -> Result<Option<PathBuf>, ApiError> {
-    resolve_destination(&state.database, selected)
+    resolve_destination(&state.database, &state.scheduler, selected)
         .await
         .map_err(destination_unresolved)
 }
@@ -130,7 +148,7 @@ pub(crate) async fn intake_target(
     scheduler: &rd_scheduler::SchedulerHandle,
     selected: Option<CategoryId>,
 ) -> Result<PathBuf, IntakeTargetError> {
-    let destination = match resolve_destination(database, selected).await {
+    let destination = match resolve_destination(database, scheduler, selected).await {
         Ok(destination) => {
             destination.unwrap_or_else(|| scheduler.downloads_directory().to_path_buf())
         }
@@ -168,20 +186,26 @@ fn destination_unresolved(error: anyhow::Error) -> ApiError {
 /// A failure is logged, not returned: the row keeps the move outstanding in
 /// `previous_destination`, and the next completed file, the end of post-processing or the next
 /// start carries it over. A package that is busy is never refused either; what still runs
-/// follows when it is done.
+/// follows when it is done. The packages move beside each other, so that one whose drive does not
+/// answer holds no other up (RD-1640-06); those between the same drives take turns.
 pub async fn carry_over(
     scheduler: &rd_scheduler::SchedulerHandle,
     packages: &[rd_core::PackageId],
 ) {
-    for id in packages {
-        if let Err(error) = scheduler.relocate_package(*id).await {
-            tracing::warn!(
-                package_id = %id,
-                %error,
-                "package data was not moved to the new category directory"
-            );
-        }
+    let mut moves = tokio::task::JoinSet::new();
+    for id in packages.iter().copied() {
+        let scheduler = scheduler.clone();
+        moves.spawn(async move {
+            if let Err(error) = scheduler.relocate_package(id).await {
+                tracing::warn!(
+                    package_id = %id,
+                    %error,
+                    "package data was not moved to the new category directory"
+                );
+            }
+        });
     }
+    while moves.join_next().await.is_some() {}
 }
 
 #[cfg(test)]
@@ -191,7 +215,18 @@ mod tests {
     use rd_core::StorageRootId;
     use rd_db::{NewCategory, NewStorageRoot};
 
-    use super::{Unresolvable, destination_unresolved, resolve_destination};
+    use super::{Unresolvable, chosen_root, destination_unresolved, folder_in};
+
+    /// The destination while every drive is there.
+    async fn resolve_destination(
+        database: &rd_db::Database,
+        selected: Option<rd_core::CategoryId>,
+    ) -> anyhow::Result<Option<PathBuf>> {
+        match chosen_root(database, selected).await? {
+            Some((root, folder)) => folder_in(root, &folder, false).await.map(Some),
+            None => Ok(None),
+        }
+    }
 
     fn new_root(name: &str, path: &Path, is_default: bool) -> NewStorageRoot {
         NewStorageRoot {
@@ -361,6 +396,29 @@ mod tests {
             "the answer names no storage path: {}",
             refusal.message()
         );
+    }
+
+    /// RD-1640-06: below the mount point of a drive that is not there lies another disk. The
+    /// links are taken for the folder on the drive, and nothing is created meanwhile.
+    #[tokio::test]
+    async fn a_root_on_a_missing_drive_is_named_and_not_created() {
+        let temporary = tempfile::tempdir().expect("tempdir");
+        let base = dunce::canonicalize(temporary.path()).expect("canonical tempdir");
+        let root = rd_core::StorageRootConfig {
+            id: StorageRootId::new(),
+            name: "Media".to_owned(),
+            path: base.join("media").to_string_lossy().into_owned(),
+            is_default: true,
+            minimum_free_bytes: None,
+        };
+        let films = folder_in(root.clone(), Path::new("films"), true)
+            .await
+            .expect("named");
+        assert_eq!(films, base.join("media").join("films"));
+        assert!(!base.join("media").exists(), "created on the disk below");
+        folder_in(root, Path::new("../films"), true)
+            .await
+            .expect_err("still not outside the root");
     }
 
     #[tokio::test]

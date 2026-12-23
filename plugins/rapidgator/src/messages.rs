@@ -2,12 +2,6 @@
 //!
 //! Each `(code, message)` pair exists exactly once so both targets report identical text.
 
-/// The request carried no account identity.
-pub(crate) const ACCOUNT_MISSING: (&str, &str) = (
-    "rapidgator.account_missing",
-    "Rapidgator account is missing",
-);
-
 /// The account has no Rapidgator password configured.
 pub(crate) const PASSWORD_MISSING: (&str, &str) = (
     "rapidgator.password_missing",

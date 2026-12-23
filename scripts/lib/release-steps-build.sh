@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # the globals are release-pipeline.sh's, which sources this file
 #
-# The release chain's preflight, compat and version bump, its local check (test, clippy, web,
+# The release chain's preflight, advisories, compat and version bump, its local check (test, clippy, web,
 # sign-plugins), and both packages with their verification (scripts/release-pipeline.sh, whose
 # step table says in which order they run and why).
 #
@@ -101,6 +101,24 @@ step_preflight() {
     scripts/ci-flaky.sh || echo "no flaky report (above); the release goes on without it"
 
     echo "preflight ok at $(git rev-parse --short HEAD)"
+}
+
+# Today's advisories, licences, bans and sources (RD-1640-01), the questions GitHub's supply-chain job
+# asks the candidate: 1.63.0's candidate found three advisories of the night before there, with
+# Linux, macOS and the release workflows already green, and all of them ran again for the fix. Runs
+# twice, as `advisories` and `advisories-again`; its green is in the evidence log alone, never in a
+# record another run reads.
+step_advisories() {
+    local status=0
+    scripts/supply-chain.sh || status=$?
+    case "$status" in
+        0) return 0 ;;
+        1) echo "an open finding (above): the chain stops before anything of this release goes to GitHub." >&2
+           echo "update the package, or answer the finding with its reason in deny.toml or scripts/advisories-allow.txt, and commit" >&2 ;;
+        *) echo "the advisories could not be asked for (above): the chain stops for this reason alone, no finding is known." >&2
+           echo "nothing has to be changed; --resume asks again" >&2 ;;
+    esac
+    return "$status"
 }
 
 # The breaking-change gate over web/openapi.json and the plugin WIT against the last release tag.

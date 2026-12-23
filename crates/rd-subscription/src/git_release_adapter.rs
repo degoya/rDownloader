@@ -319,6 +319,7 @@ impl SourceAdapter for GitReleaseAdapter {
                     last_modified,
                     not_modified: true,
                     paused_until: pause,
+                    cut_at: None,
                 });
             }
             200..=299 => {}
@@ -400,6 +401,7 @@ impl SourceAdapter for GitReleaseAdapter {
             last_modified,
             not_modified: false,
             paused_until: pause,
+            cut_at: None,
         })
     }
 

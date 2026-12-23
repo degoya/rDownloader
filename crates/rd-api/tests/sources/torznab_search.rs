@@ -425,3 +425,41 @@ async fn grabbed_torrent_hits_arrive_in_the_linkgrabber_and_the_key_goes_only_to
         );
     }
 }
+
+/// RD-1640-03: the title of a hit no longer carries the archive password into the LinkGrabber; the
+/// package has it instead, and a title that was nothing else leaves a name to work with.
+#[tokio::test]
+async fn a_grabbed_torrent_is_named_without_the_archive_password() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let router = test_router(temp.path()).await;
+    let (_server, base, _) = fake_jackett().await;
+    let indexer = create_indexer(&router, &base).await;
+    let search = json!({ "query": "some show" });
+    let (_, answer) = post_json(&router, "/api/v1/indexers/search", search).await;
+    let item = |download: &Value, title: &str| json!({ "indexer_id": indexer["id"], "download": download, "title": title });
+    let items = [
+        item(&answer["hits"][0]["download"], "Some.Show{{rd1640-file}}"),
+        item(&json!(MAGNET), "Some.Film{{rd1640-magnet}}"),
+        item(&json!(LONE_MAGNET), "{{rd1640-alone}}"),
+    ];
+    let request = json!({ "items": items });
+    let (status, grabbed) = post_json(&router, "/api/v1/indexers/grab", request).await;
+    assert_eq!(status, StatusCode::OK, "{grabbed}");
+
+    let (_, packages) = get_json(&router, "/api/v1/collector/packages").await;
+    for (index, (name, password)) in [
+        ("Some.Show", "rd1640-file"),
+        ("Some.Film", "rd1640-magnet"),
+        ("download", "rd1640-alone"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let taken = &grabbed["torrents"][index];
+        assert_eq!(taken["name"], name, "{grabbed}");
+        let rows = packages.as_array().expect("packages");
+        let row = rows.iter().find(|row| row["id"] == taken["id"]);
+        let row = row.unwrap_or_else(|| panic!("no {name}: {packages}"));
+        assert_eq!(row["password"], password, "{row}");
+    }
+}

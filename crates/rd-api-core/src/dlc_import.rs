@@ -340,7 +340,8 @@ async fn import_packages(
             .map(|file| {
                 file.file_name
                     .as_deref()
-                    .map(rd_files::sanitize_file_name)
+                    // Cleaned around a password marker, which the store takes off (RD-1640-03).
+                    .map(|name| rd_files::change_around_marker(name, rd_files::sanitize_file_name))
                     .filter(|name| !name.is_empty())
             })
             .collect();
@@ -422,7 +423,7 @@ fn package_name(declared: Option<&str>, fallback: Option<&str>) -> Option<String
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .or(fallback)
-        .map(|name| name.chars().take(200).collect())
+        .map(|name| rd_files::change_around_marker(name, |clean| clean.chars().take(200).collect()))
 }
 
 fn service_unreachable(detail: &str) -> ApiError {

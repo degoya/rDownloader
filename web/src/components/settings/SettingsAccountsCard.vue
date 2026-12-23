@@ -24,6 +24,7 @@ import { useFormFocus } from '@/composables/useFormFocus'
 import { useAccounts } from '@/stores/accounts'
 import { useProxyProfiles } from '@/stores/proxyProfiles'
 import { providerText as pluginProviderText } from '@/i18n/plugins'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { editingRowClass } from '@/utils/editingRow'
 import FormFeedback from '@/components/FormFeedback.vue'
@@ -315,10 +316,10 @@ function proxyName(id: string | null | undefined): string {
           </UFormField>
           <SettingsCrossLink v-if="!embedded" class="-mt-2" anchor="network.proxies" />
           <UFormField v-if="showSecretInput" :label="credentialNoun">
-            <UInput v-model="accountForm.secret" type="password" class="w-full" :aria-label="credentialNoun" :placeholder="secretPlaceholder" />
+            <SecretField v-model="accountForm.secret" purpose="foreign" class="w-full" :aria-label="credentialNoun" :placeholder="secretPlaceholder" />
           </UFormField>
           <UFormField v-if="showCookiesInput" :label="t('network.account.cookies_label')">
-            <UTextarea v-model="accountForm.cookies" :rows="3" autoresize class="w-full font-mono text-xs" :placeholder="cookiesPlaceholder" />
+            <SecretField v-model="accountForm.cookies" purpose="foreign" multiline :rows="3" autoresize class="w-full font-mono text-xs" :placeholder="cookiesPlaceholder" />
           </UFormField>
           <USwitch v-if="editingAccountId && showSecretInput" v-model="clearSecret" size="sm" :label="t('network.account.clear_secret')" />
           <USwitch v-if="editingAccountId" v-model="clearCookies" size="sm" :label="t('network.account.clear_cookies')" />

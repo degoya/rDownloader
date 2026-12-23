@@ -283,6 +283,45 @@ async fn a_taken_name_follows_the_collision_policy() {
     );
 }
 
+/// RD-1640-10: a file that already lies where its template puts it is not the copy of itself,
+/// whatever the policy makes of a taken name.
+#[tokio::test]
+async fn a_file_that_is_in_its_place_already_stays_there() {
+    for policy in [
+        CollisionPolicy::Compare,
+        CollisionPolicy::Rename,
+        CollisionPolicy::Overwrite,
+        CollisionPolicy::Skip,
+    ] {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (database, category_id, library) = prepared(temp.path()).await;
+        database
+            .set_category_collision_policy(category_id, Some(policy))
+            .await
+            .expect("policy");
+        let name = "Inception (2010).mkv";
+        let (package_id, directory) = sorted_package(
+            &database,
+            &library,
+            category_id,
+            "Inception (2010)",
+            &[name],
+            &[],
+        )
+        .await;
+
+        run_extraction(&database, temp.path(), package_id).await;
+
+        assert_eq!(
+            std::fs::read(directory.join(name)).ok().as_deref(),
+            Some(name.as_bytes()),
+            "{policy:?}"
+        );
+        let step = sort_step(&database, package_id).await;
+        assert_eq!(step.state, PostprocessState::Completed, "{step:?}");
+    }
+}
+
 /// A folder the template names that is a link to somewhere else is not followed out of the
 /// category's folder: the file stays, the step fails and says why.
 #[cfg(unix)]

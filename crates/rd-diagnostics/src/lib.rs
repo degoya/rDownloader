@@ -18,6 +18,8 @@
 //!   counts the preview shows (RD-1590-15).
 //! * [`notes`] — the codes that carry every line a person reads about the bundle, and the
 //!   English rendering the archive keeps for a reader outside the application.
+//! * [`console()`] — the writer of the plain lines on standard error, which quotes no archive
+//!   password either (RD-1640-03).
 //! * [`log_filter`] — the filter in front of all of it: the level from the settings, an area on
 //!   debug for a while, `RUST_LOG` when set, swapped while the service runs (RD-1260-12).
 //! * [`trace_layer`] and [`otlp`] — the optional trace export (RD-110-03): a second layer
@@ -36,6 +38,7 @@ pub mod bundle;
 pub mod capture;
 pub mod checks;
 pub mod config_scrub;
+mod console;
 pub mod log_filter;
 pub mod log_scrub;
 pub mod notes;
@@ -47,6 +50,7 @@ pub mod trace_layer;
 pub use bundle::{BuiltBundle, BundleInput, Inventory, InventoryEntry, Manifest};
 pub use capture::{CaptureSnapshot, LogCaptureLayer, LogStream, install, snapshot};
 pub use checks::{Check, CheckStatus};
+pub use console::{Console, console};
 pub use notes::Note;
 pub use otlp::{ExportSnapshot, SpanRecord, SpanSink, SpanStream};
 pub use trace_layer::TraceExportLayer;

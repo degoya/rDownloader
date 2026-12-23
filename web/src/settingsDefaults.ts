@@ -1,4 +1,5 @@
 import type { NotificationLanguageSettings } from '@/api/notificationLanguage'
+import type { LinkCheckSettings } from '@/api/linkCheckSettings'
 import type { PackageHandOverSettings } from '@/api/packageHandOver'
 import type { IndexerHandOverSettings } from '@/api/subscriptionHandOver'
 import type { RestartSettings } from '@/api/restart'
@@ -13,10 +14,10 @@ import { isNumber } from '@/utils/numberInput'
  * `RestartSettings` names `restart_when_needed` (RD-1240-32), and the return type
  * `sequential_packages` (RD-1410-01), `PackageHandOverSettings` the LinkGrabber package's
  * hand-over switches (RD-1440-07), `IndexerHandOverSettings` the indexer hit's (RD-1460-03),
- * `NotificationLanguageSettings` the notifications' language (RD-1480-11), until the schema is
- * regenerated.
+ * `NotificationLanguageSettings` the notifications' language (RD-1480-11) and
+ * `LinkCheckSettings` the check at the hoster (RD-1640-02), until the schema is regenerated.
  */
-export function defaultSettings(): RestartSettings & PackageHandOverSettings & IndexerHandOverSettings & NotificationLanguageSettings & { sequential_packages: boolean } {
+export function defaultSettings(): RestartSettings & PackageHandOverSettings & IndexerHandOverSettings & NotificationLanguageSettings & LinkCheckSettings & { sequential_packages: boolean } {
   return {
     max_active_files: 3,
     sequential_packages: false,
@@ -164,6 +165,7 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
   prevent_display_standby: false,
   mirror_detection: true,
   duplicates_include_history: false,
+  check_links_at_hoster: true,
   reconnect_enabled: false,
   reconnect_script: null,
   reconnect_windows: [],

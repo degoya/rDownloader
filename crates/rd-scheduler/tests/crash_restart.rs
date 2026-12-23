@@ -25,6 +25,9 @@ use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 
 #[path = "crash_restart/finished.rs"]
 mod finished;
+#[cfg(target_os = "linux")]
+#[path = "crash_restart/other_drive.rs"]
+mod other_drive;
 #[path = "crash_restart/second_change.rs"]
 mod second_change;
 #[path = "crash_restart/settled.rs"]

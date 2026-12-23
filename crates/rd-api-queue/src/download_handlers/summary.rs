@@ -229,6 +229,14 @@ pub async fn download_rates(
                 })
         })
         .collect();
+    // A row somebody has started since is the reconnect's no more (RD-1640-08).
+    let held = state.scheduler.reconnect_paused().await;
+    let paused_for_reconnect = downloads
+        .iter()
+        .filter(|download| download.state == rd_core::DownloadState::Paused)
+        .map(|download| download.id)
+        .filter(|id| held.contains(id))
+        .collect();
     // Every row a runner is at work on, whether or not it moves: the queue page patches the rows
     // it holds with these instead of reading the whole list again, and a state here that differs
     // from the one it shows is what tells it to (RD-1480-18).
@@ -250,6 +258,7 @@ pub async fn download_rates(
         progress,
         waiting_for_host,
         waiting_for_accounts,
+        paused_for_reconnect,
         usenet_servers: live
             .servers
             .iter()

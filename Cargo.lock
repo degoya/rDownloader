@@ -218,7 +218,7 @@ dependencies = [
  "nom 7.1.3",
  "num-traits",
  "rusticata-macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
 ]
 
@@ -1033,7 +1033,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -1398,9 +1398,9 @@ dependencies = [
 
 [[package]]
 name = "croner"
-version = "5.1.1"
+version = "5.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b4433a7d26c27ea90f2314a2086bee02498f918365739d13d29dbb903534bb9"
+checksum = "2a43a7a5e466026996d96573b8cdec6a2f634375d36c05353a78489409dd3d0f"
 dependencies = [
  "jiff 1.1.1",
 ]
@@ -2670,7 +2670,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "once_cell",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows-sys 0.59.0",
  "x11rb",
  "xkeysym",
@@ -3451,7 +3451,7 @@ dependencies = [
  "jni-sys 0.4.1",
  "log",
  "simd_cesu8",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows-link 0.100.0",
 ]
 
@@ -3792,7 +3792,7 @@ dependencies = [
  "serde_with",
  "size_format",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-socks",
  "tokio-stream",
@@ -3819,7 +3819,7 @@ dependencies = [
  "librqbit-clone-to-owned",
  "serde",
  "serde_derive",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -3866,7 +3866,7 @@ dependencies = [
  "rand 0.10.5",
  "serde",
  "serde_derive",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-util",
  "tracing",
@@ -3897,7 +3897,7 @@ dependencies = [
  "serde",
  "serde_derive",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -3916,7 +3916,7 @@ dependencies = [
  "libc",
  "network-interface",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
 ]
@@ -3958,7 +3958,7 @@ dependencies = [
  "librqbit-core",
  "serde",
  "serde_derive",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
 ]
 
@@ -4038,7 +4038,7 @@ dependencies = [
  "ringbuf",
  "rustc-hash",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-util",
  "tracing",
@@ -4363,7 +4363,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-ui-kit",
  "png",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows-sys 0.61.2",
 ]
 
@@ -4428,7 +4428,7 @@ checksum = "4ddcb8865ad3d9950f22f42ffa0ef0aecbfbf191867b3122413602b0a360b2a6"
 dependencies = [
  "cc",
  "libc",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "winapi",
 ]
 
@@ -4972,7 +4972,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
@@ -5157,7 +5157,7 @@ dependencies = [
  "log",
  "rand 0.10.5",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "windows 0.62.2",
  "windows-strings 0.5.1",
@@ -5720,9 +5720,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.282"
+version = "2.1.283"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bf7811e8f288c4e51712d00e1955e7eae0088155411f0c546bef88d11d00485"
+checksum = "2340eed5346825622847452b39d0ed75c708776208659031cae68884585eabff"
 dependencies = [
  "psl-types",
 ]
@@ -5822,7 +5822,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "web-time",
@@ -5845,7 +5845,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tinyvec",
  "tracing",
  "web-time",
@@ -6062,7 +6062,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6133,7 +6133,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-access"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6162,7 +6162,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-admin"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6208,7 +6208,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-compat"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6227,7 +6227,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-core"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6295,7 +6295,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-intake"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6342,7 +6342,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-mcp"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6365,7 +6365,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-queue"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6397,7 +6397,7 @@ dependencies = [
 
 [[package]]
 name = "rd-authn"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -6411,7 +6411,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
  "utoipa",
  "webauthn-rs",
@@ -6419,7 +6419,7 @@ dependencies = [
 
 [[package]]
 name = "rd-automation"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "croner",
  "jiff 1.1.1",
@@ -6434,7 +6434,7 @@ dependencies = [
 
 [[package]]
 name = "rd-autostart"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -6445,7 +6445,7 @@ dependencies = [
 
 [[package]]
 name = "rd-backup"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6472,7 +6472,7 @@ dependencies = [
  "subtle",
  "tar",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-util",
  "tracing",
@@ -6483,7 +6483,7 @@ dependencies = [
 
 [[package]]
 name = "rd-captcha"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -6507,7 +6507,7 @@ dependencies = [
 
 [[package]]
 name = "rd-capture"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6556,7 +6556,7 @@ dependencies = [
 
 [[package]]
 name = "rd-cnl"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6571,7 +6571,7 @@ dependencies = [
 
 [[package]]
 name = "rd-collector"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6606,7 +6606,7 @@ dependencies = [
  "sha2 0.11.3",
  "sqlx",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "url",
  "utoipa",
@@ -6620,7 +6620,7 @@ version = "1.0.0"
 
 [[package]]
 name = "rd-db"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6649,7 +6649,7 @@ dependencies = [
 
 [[package]]
 name = "rd-diagnostics"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "hex",
@@ -6673,7 +6673,7 @@ dependencies = [
 
 [[package]]
 name = "rd-extract"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6696,7 +6696,7 @@ dependencies = [
 
 [[package]]
 name = "rd-files"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "crc32fast",
@@ -6714,7 +6714,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.3",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "unicode-normalization",
@@ -6723,7 +6723,7 @@ dependencies = [
 
 [[package]]
 name = "rd-ftp"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6747,7 +6747,7 @@ dependencies = [
 
 [[package]]
 name = "rd-gallery"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6767,7 +6767,7 @@ dependencies = [
 
 [[package]]
 name = "rd-hotfolder"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6786,7 +6786,7 @@ dependencies = [
 
 [[package]]
 name = "rd-http"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6817,7 +6817,7 @@ dependencies = [
  "sha2 0.11.3",
  "subtle",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-rustls",
  "tokio-util",
@@ -6829,7 +6829,7 @@ dependencies = [
 
 [[package]]
 name = "rd-limits"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "governor",
@@ -6842,7 +6842,7 @@ dependencies = [
 
 [[package]]
 name = "rd-media"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6867,7 +6867,7 @@ dependencies = [
 
 [[package]]
 name = "rd-notify"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -6891,7 +6891,7 @@ dependencies = [
 
 [[package]]
 name = "rd-object-storage"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6928,7 +6928,7 @@ dependencies = [
 
 [[package]]
 name = "rd-pack"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -7141,7 +7141,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-ext"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -7236,7 +7236,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-host"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -7270,7 +7270,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-rustls",
  "tokio-util",
@@ -7864,7 +7864,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-transfer"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7916,7 +7916,7 @@ version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "url",
  "utoipa",
  "uuid",
@@ -7946,7 +7946,7 @@ dependencies = [
 
 [[package]]
 name = "rd-postprocess"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "dunce",
@@ -7965,7 +7965,7 @@ dependencies = [
 
 [[package]]
 name = "rd-power"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7992,7 +7992,7 @@ dependencies = [
 
 [[package]]
 name = "rd-scheduler"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8026,7 +8026,7 @@ dependencies = [
 
 [[package]]
 name = "rd-secrets"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8045,7 +8045,7 @@ dependencies = [
 
 [[package]]
 name = "rd-sftp"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8069,7 +8069,7 @@ dependencies = [
 
 [[package]]
 name = "rd-sign"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8078,12 +8078,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "rd-siterules"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -8093,14 +8093,14 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "url",
 ]
 
 [[package]]
 name = "rd-stream"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8126,7 +8126,7 @@ dependencies = [
 
 [[package]]
 name = "rd-subscription"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8161,7 +8161,7 @@ dependencies = [
 
 [[package]]
 name = "rd-tools"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -8182,7 +8182,7 @@ dependencies = [
  "sha2 0.11.3",
  "tar",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "utoipa",
@@ -8192,7 +8192,7 @@ dependencies = [
 
 [[package]]
 name = "rd-torrent"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8222,7 +8222,7 @@ dependencies = [
 
 [[package]]
 name = "rd-transfer-file"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "rd-core",
@@ -8240,7 +8240,7 @@ dependencies = [
 
 [[package]]
 name = "rd-update"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8259,7 +8259,7 @@ dependencies = [
  "sha2 0.11.3",
  "tar",
  "tempfile",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "url",
@@ -8268,7 +8268,7 @@ dependencies = [
 
 [[package]]
 name = "rd-usenet"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8300,7 +8300,7 @@ dependencies = [
 
 [[package]]
 name = "rd-webdav"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "httpdate",
@@ -8314,14 +8314,14 @@ dependencies = [
 
 [[package]]
 name = "rd-win32"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "windows 0.101.0",
 ]
 
 [[package]]
 name = "rdownloader"
-version = "1.63.0"
+version = "1.64.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -8407,7 +8407,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -8596,7 +8596,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sse-stream",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -8755,7 +8755,7 @@ dependencies = [
  "ssh-encoding",
  "ssh-key",
  "subtle",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "typenum",
  "universal-hash",
@@ -8788,7 +8788,7 @@ dependencies = [
  "log",
  "serde",
  "serde_bytes",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-util",
  "wasm-bindgen-futures",
@@ -8851,7 +8851,7 @@ dependencies = [
  "crc32fast",
  "md-5",
  "rayon",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
 ]
 
@@ -9621,7 +9621,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "smallvec",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -9663,7 +9663,7 @@ dependencies = [
  "sqlx-postgres",
  "sqlx-sqlite",
  "syn 2.0.119",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "url",
 ]
@@ -9691,7 +9691,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.3",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
  "uuid",
 ]
@@ -9727,7 +9727,7 @@ dependencies = [
  "smallvec",
  "sqlx-core",
  "stringprep",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
  "uuid",
  "whoami",
@@ -9753,7 +9753,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "sqlx-core",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tracing",
  "url",
  "uuid",
@@ -9803,9 +9803,9 @@ dependencies = [
 
 [[package]]
 name = "ssh-encoding"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e3fce4dfaa4d4a2ea59d9d7deb463460fb8c0419acd0ca8614578c737fd219f"
+checksum = "fb8f66132fd504638c9d9ac637c076e8bf1f2a7f08b5a4391e420cf032f607b0"
 dependencies = [
  "base64ct",
  "bytes",
@@ -9886,7 +9886,7 @@ dependencies = [
  "log",
  "pin-project",
  "rustls-pki-types",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tokio",
  "tokio-rustls",
 ]
@@ -10043,7 +10043,7 @@ version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
 dependencies = [
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows 0.62.2",
  "windows-version",
 ]
@@ -10081,11 +10081,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
- "thiserror-impl 2.0.21",
+ "thiserror-impl 2.0.24",
 ]
 
 [[package]]
@@ -10101,9 +10101,9 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -10476,7 +10476,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "png",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "windows-sys 0.61.2",
 ]
 
@@ -10666,9 +10666,9 @@ dependencies = [
 
 [[package]]
 name = "uuid"
-version = "1.29.3"
+version = "1.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
+checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
@@ -11905,7 +11905,7 @@ dependencies = [
  "log",
  "os_pipe",
  "rustix",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "tree_magic_mini",
  "wayland-backend",
  "wayland-client",
@@ -12006,7 +12006,7 @@ dependencies = [
  "nom 7.1.3",
  "oid-registry",
  "rusticata-macros",
- "thiserror 2.0.21",
+ "thiserror 2.0.24",
  "time",
 ]
 

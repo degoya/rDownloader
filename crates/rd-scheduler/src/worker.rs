@@ -12,6 +12,8 @@ use crate::{ProfileBoundary, SchedulerHandle, StopReason};
 mod client;
 #[path = "worker_phases.rs"]
 mod phases;
+#[path = "worker_resolve.rs"]
+mod resolve;
 #[path = "worker_sources.rs"]
 mod sources;
 #[path = "worker_steps.rs"]
@@ -29,40 +31,39 @@ pub(crate) async fn run(
     if let Some(failure) = scheduler.waits_for_drive(file).await? {
         return crate::failures::record_error(scheduler, file, failure).await;
     }
-    let ControlFlow::Continue((resolved, transform)) =
-        phases::resolve_source(scheduler, file, &cancellation).await?
+    let ControlFlow::Continue(resolve::Resolution {
+        resolved,
+        transform,
+        from,
+    }) = resolve::resolve_source(scheduler, file, &cancellation).await?
     else {
         return Ok(());
     };
-    let unclaimed = resolved.is_none() && transform.is_none();
+    let resolved_by_plugin = from.is_resolved();
     let ControlFlow::Continue(address_policy) =
-        steps::try_sources(scheduler, file, unclaimed, &cancellation).await?
+        steps::try_sources(scheduler, file, !resolved_by_plugin, &cancellation).await?
     else {
         return Ok(());
     };
 
     // A plugin-resolved link points at a transfer URL; anything else is a plain direct link
     // that is downloaded exactly as it was added.
-    let resolved_by_plugin = resolved.is_some();
     let steps::Origin {
         file: working_file,
-        source,
-        headers,
+        address,
         resolved_size,
-    } = steps::adopt_resolution(scheduler, file, resolved).await?;
+    } = steps::adopt_resolution(scheduler, file, resolved, from).await?;
     // A hoster's or a debrid service's answer is fetched from another host than the link's;
     // the connection the file promised the link's host is not taken there (RD-1140-07).
-    scheduler.host_turned_to(file.id, &source).await;
+    scheduler.host_turned_to(file.id, &address.url).await;
     let file = &working_file;
     let replay = crate::replay::load(scheduler, file).await?;
     let ControlFlow::Continue((source, connected)) = steps::connect(
         scheduler,
         file,
-        source,
-        headers,
+        address,
         replay.as_ref(),
         address_policy,
-        resolved_by_plugin,
         &cancellation,
     )
     .await?
@@ -239,8 +240,8 @@ pub struct NetworkClient {
     /// The account's provider, user name and stored secret, when it has a secret.
     ///
     /// Carried out rather than turned into a header here, because whether that secret may be
-    /// sent depends on the address the transfer ends up at — which is the resolver's answer,
-    /// not the source this client was built for. See [`provider_authorization`].
+    /// sent depends on the address the transfer ends up at, and on that address being the answer
+    /// of the account's own plugin. See [`provider_authorization`].
     pub provider_credential: Option<ProviderCredential>,
 }
 

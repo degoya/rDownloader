@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { RemoteCredential, RemoteProtocol, Settings, SshHostKey } from '@/api/types'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useFormFocus } from '@/composables/useFormFocus'
@@ -263,7 +264,7 @@ async function confirmForget(key: SshHostKey): Promise<void> {
             :description="credentialHint('password_keep')"
             :required="credentialRequired"
           >
-            <UInput v-model="form.secret" type="password" class="w-full" />
+            <SecretField v-model="form.secret" purpose="foreign" class="w-full" />
           </UFormField>
           <UFormField
             v-if="usesKey"
@@ -272,14 +273,14 @@ async function confirmForget(key: SshHostKey): Promise<void> {
             :help="t('remote.credentials.private_key_hint')"
             :required="credentialRequired"
           >
-            <UTextarea v-model="form.private_key" :rows="4" class="w-full font-mono text-xs" :placeholder="t('remote.credentials.private_key_placeholder')" />
+            <SecretField v-model="form.private_key" purpose="foreign" multiline :rows="4" class="w-full font-mono text-xs" :placeholder="t('remote.credentials.private_key_placeholder')" />
           </UFormField>
           <UFormField
             v-if="usesKey"
             :label="t('remote.credentials.passphrase')"
             :description="editingId ? t('remote.credentials.passphrase_keep') : ''"
           >
-            <UInput v-model="form.passphrase" type="password" class="w-full" />
+            <SecretField v-model="form.passphrase" purpose="foreign" class="w-full" />
           </UFormField>
           <UCheckbox v-if="usesKey && editingId" v-model="clearPrivateKey" :label="t('remote.credentials.clear_private_key')" />
           <USwitch v-model="form.enabled" :label="t('remote.credentials.enabled')" />

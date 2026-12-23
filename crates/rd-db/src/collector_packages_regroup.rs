@@ -7,7 +7,7 @@ use rd_core::{BatchId, CollectorPackageId, DownloadPriority, EventEnvelope};
 use sqlx::{Connection, SqliteConnection};
 
 use super::{collector_event, delete_empty_packages, insert};
-use crate::{collector_store::insert_event, parse_id};
+use crate::{collector_store::insert_event, facade_marked_names::unmarked, parse_id};
 
 /// `(id, file_name, url, package_id, category_id, priority, provider, file_name_declared,
 /// playlist_title)` row used while regrouping; the priority only when it was chosen
@@ -88,14 +88,16 @@ pub(crate) async fn regroup(
                         .unwrap_or_default()
                 })
                 .collect();
+            // A package named after its links takes no password into its name (RD-1640-03).
+            let names = unmarked(candidates.iter().map(|candidate| candidate.1.as_deref()));
             let inputs: Vec<rd_collector::GroupInput<'_>> = candidates
                 .iter()
                 .enumerate()
                 .map(
-                    |(index, (_, name, _, _, _, _, provider, declared, playlist))| {
+                    |(index, (_, _, _, _, _, _, provider, declared, playlist))| {
                         rd_collector::GroupInput {
                             index,
-                            file_name: name.as_deref(),
+                            file_name: names[index].as_deref(),
                             host: &hosts[index],
                             standalone: *declared != 0
                                 && matches!(
@@ -202,6 +204,7 @@ pub(crate) async fn regroup(
             touched.push(parse_id(&package_id)?);
         }
     }
+    name_moved_playlists(&mut tx, batch_ids).await?;
     // The regroup after the online check is where sources two and three finally have
     // something to say: until the probe came back the names were the address's last segment
     // and no size was known (RD-110-18). Every package the pass touched is recomputed,
@@ -240,6 +243,39 @@ async fn followed_packages(
     rows.into_iter()
         .map(|(id, others)| Ok((id, usize::try_from(others)?)))
         .collect()
+}
+
+/// Names the auto-named packages that hold nothing but one playlist moved into them by hand
+/// after that playlist (RD-1640-08). No other link of such a package can name it, and the
+/// playlist's title was not known when its link was moved. The link keeps the batch it was
+/// pasted with, so the package may belong to another one.
+async fn name_moved_playlists(tx: &mut SqliteConnection, batch_ids: &[BatchId]) -> Result<()> {
+    for batch_id in batch_ids {
+        let named: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, MIN(title) FROM (\
+               SELECT p.id, p.name, c.package_set_by, \
+               CASE WHEN json_valid(c.media_json) \
+                 THEN TRIM(json_extract(c.media_json, '$.playlist_title')) END AS title \
+               FROM collector_packages p JOIN link_candidates c ON c.package_id = p.id \
+               WHERE p.auto_named = 1 AND c.state != 'enqueued' \
+               AND p.id IN (SELECT package_id FROM link_candidates WHERE batch_id = ?)) \
+             GROUP BY id \
+             HAVING COUNT(*) = COUNT(CASE WHEN package_set_by = 'hand' AND title != '' THEN 1 END) \
+             AND COUNT(DISTINCT title) = 1 AND MIN(name) != MIN(title)",
+        )
+        .bind(batch_id.to_string())
+        .fetch_all(&mut *tx)
+        .await?;
+        for (id, title) in named {
+            sqlx::query("UPDATE collector_packages SET name = ?, updated_at = ? WHERE id = ?")
+                .bind(title)
+                .bind(rd_core::Timestamp::now())
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 /// The followed package whose other links are all in this group.

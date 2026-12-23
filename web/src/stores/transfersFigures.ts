@@ -1,4 +1,4 @@
-import { computed, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 
 import type { Download, DownloadPackage } from '@/api/types'
 
@@ -11,7 +11,8 @@ import { ACTIVE_STATES, PAUSABLE_STATES, PENDING_STATES, RESUMABLE_STATES, TRANS
 export function useTransferFigures(
   downloads: Ref<Download[]>,
   packages: Ref<DownloadPackage[]>,
-  downloadRates: Ref<Record<string, number>>
+  downloadRates: Ref<Record<string, number>>,
+  reconnectPaused: Ref<string[]> = ref([])
 ) {
   const active = computed(() => downloads.value.filter((item) =>
     ['resolving', 'downloading', 'verifying', 'repairing', 'extracting'].includes(item.state)))
@@ -24,10 +25,19 @@ export function useTransferFigures(
     const remaining = BigInt(item.total_bytes) - BigInt(item.committed_bytes)
     return remaining > 0n ? sum + remaining : sum
   }, 0n))
+  /**
+   * Whether `action` has anything to do with a file. One a reconnect has paused goes on by itself:
+   * there is nothing to resume, and a pause means it like a running one (RD-1640-08).
+   */
+  function controls(action: 'pause' | 'resume', download: Download): boolean {
+    const held = download.state === 'paused' && reconnectPaused.value.includes(download.id)
+    if (action === 'pause') return held || PAUSABLE_STATES.includes(download.state)
+    return !held && RESUMABLE_STATES.includes(download.state)
+  }
   /** One toggle instead of two buttons: pause wins while anything can still be paused. */
   const globalControl = computed<'pause' | 'resume' | null>(() => {
-    if (downloads.value.some(download => PAUSABLE_STATES.includes(download.state))) return 'pause'
-    if (downloads.value.some(download => RESUMABLE_STATES.includes(download.state))) return 'resume'
+    if (downloads.value.some(download => controls('pause', download))) return 'pause'
+    if (downloads.value.some(download => controls('resume', download))) return 'resume'
     return null
   })
 
@@ -99,5 +109,5 @@ export function useTransferFigures(
     return result
   })
 
-  return { active, queued, totalCommitted, totalRemaining, globalControl, activePackages, packageComplete, packageRates, packageEtas }
+  return { active, queued, totalCommitted, totalRemaining, controls, globalControl, activePackages, packageComplete, packageRates, packageEtas }
 }

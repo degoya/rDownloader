@@ -11,14 +11,17 @@ pub mod durable;
 mod in_place;
 mod link;
 mod long_path;
+mod marked_names;
 mod moves;
 mod names;
+mod originals;
 mod part_file;
 mod persistence;
 mod plain_path;
 mod private_dir;
 mod process_tree;
 mod protected;
+mod same_place;
 mod shutdown_signal;
 mod sort_name;
 mod sort_plan;
@@ -38,7 +41,9 @@ mod sort_tests;
 #[cfg(test)]
 mod tidy_regex_proptests;
 
-pub use archive_names::{ArchiveKind, ArchiveVolume, parse_archive_volume, strip_password_marker};
+pub use archive_names::{
+    ArchiveKind, ArchiveVolume, loggable_path, parse_archive_volume, strip_password_marker,
+};
 pub use capacity::{
     CapacityService, CapacityShortfall, CapacityVerdict, RootLimit, StorageTarget, available_space,
 };
@@ -55,6 +60,9 @@ pub use link::{
     LinkError, LinkSupport, LinkedDuplicate, link_duplicate, probe_link_support, same_file_system,
 };
 pub use long_path::long_path;
+pub use marked_names::{
+    change_around_marker, split_file_name, split_magnet_name, split_package_name,
+};
 pub use moves::{move_directory, move_file};
 pub use names::{
     collision_free_path, collision_free_path_beside, extraction_subfolder, extraction_subfolders,
@@ -70,6 +78,7 @@ pub use private_dir::{
 };
 pub use process_tree::ProcessTree;
 pub use protected::{ProtectedDirectory, protected_collision};
+pub use same_place::{leads_to, same_folder};
 pub use shutdown_signal::wait_for_shutdown_signal;
 pub use sort_name::{
     SORT_COMPANION_EXTENSIONS, SORT_VIDEO_EXTENSIONS, SortMatch, recognize_release, sort_extension,
@@ -92,6 +101,7 @@ pub use tidy_regex::{
 };
 pub use url_names::{FALLBACK_FILE_NAME, decode_path_segment, disposition_file_name};
 pub use verified_move::{
-    PlacedCopy, VerifiedMoveError, copy_verified, move_temporary_of, place_verified,
-    release_source, verified_move_file,
+    PlacedCopy, VerifiedMoveError, copy_aside, copy_verified, discard_aside, identical_copy,
+    move_temporary_of, place_verified, put_in_place, release_source, rename_into,
+    verified_move_file,
 };

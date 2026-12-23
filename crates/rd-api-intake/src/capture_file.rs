@@ -19,9 +19,11 @@
 //! extension leaves it to the browser -- which is where it would have stayed without this route.
 
 use axum::{
+    Extension,
     extract::{Multipart, State},
     http::{HeaderMap, StatusCode},
 };
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::Json;
 use rd_api_core::input_checks::optional_text;
 use serde::{Deserialize, Serialize};
@@ -34,6 +36,7 @@ use crate::{
     container_upload::{JsonOrMultipart, MAX_JSON_CONTAINER_BYTES, decode_base64},
     dto::CollectorIntakeResponse,
     nzb_zip::{self, ZipLimits},
+    stored_password::Told,
 };
 
 /// The largest file a hand-over may carry: the limit an uploaded NZB has.
@@ -86,7 +89,8 @@ pub enum CaptureFileKind {
 #[derive(Serialize, ToSchema)]
 pub struct CaptureFileResponse {
     pub kind: CaptureFileKind,
-    /// The NZB imports, one per NZB; empty for a torrent.
+    /// The NZB imports, one per NZB; empty for a torrent. `has_password` says whether one has an
+    /// archive password (RD-1640-03).
     pub nzb_imports: Vec<rd_core::NzbImport>,
     /// The LinkGrabber intake a torrent became; absent otherwise.
     pub torrent: Option<CollectorIntakeResponse>,
@@ -114,6 +118,7 @@ pub type CaptureFileBody = JsonOrMultipart<CaptureFileRequest>;
 pub async fn capture_file(
     State(state): State<AppState>,
     headers: HeaderMap,
+    granted: Option<Extension<Granted>>,
     body: CaptureFileBody,
 ) -> Result<(StatusCode, Json<CaptureFileResponse>), ApiError> {
     let (bytes, file_name) = match body {
@@ -127,11 +132,16 @@ pub async fn capture_file(
     // The extension tells the person itself; the agent's file associations keep the agent's
     // notice (RD-1270-05).
     let imported = import(&state, bytes, file_name);
-    let response = if crate::capture_notice::from_agent(&headers) {
+    let mut response = if crate::capture_notice::from_agent(&headers) {
         imported.await?
     } else {
         rd_db::intake_notice::announced_by_extension(imported).await?
     };
+    let told = Told::to(granted);
+    told.apply(&mut response.nzb_imports);
+    if let Some(container) = &mut response.container {
+        told.apply(&mut container.nzb_imports);
+    }
     Ok((StatusCode::CREATED, Json(response)))
 }
 

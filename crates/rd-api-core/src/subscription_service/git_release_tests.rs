@@ -205,3 +205,83 @@ async fn a_release_file_archived_but_not_handed_over_stays_for_review_after_a_cr
     );
     service.shutdown();
 }
+
+/// A private repository whose file has a password marker in its name and no address right now.
+struct Unreachable;
+
+const TITLE_PASSWORD: &str = "rd1640-title-password";
+
+#[async_trait::async_trait]
+impl SourceAdapter for Unreachable {
+    fn kind(&self) -> SubscriptionKind {
+        SubscriptionKind::GitRelease
+    }
+
+    async fn poll(&self, _subscription: &rd_core::Subscription) -> anyhow::Result<PollOutcome> {
+        let mut item = DiscoveredItem::new(
+            format!("tool{{{{{TITLE_PASSWORD}}}}}.rar"),
+            "https://github.com/example/tool/releases/download/v1/tool.rar".parse()?,
+        );
+        item.source_id = Some("github:release:1:asset:1".to_owned());
+        item.published_at = Some(start());
+        Ok(PollOutcome {
+            items: vec![item],
+            ..PollOutcome::default()
+        })
+    }
+
+    async fn download_address(
+        &self,
+        _subscription: &rd_core::Subscription,
+        _url: &url::Url,
+    ) -> anyhow::Result<url::Url> {
+        anyhow::bail!("no address for tool{{{{{TITLE_PASSWORD}}}}}.rar")
+    }
+}
+
+/// The lines a subscriber wrote, kept for the test.
+#[derive(Clone, Default)]
+struct Written(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Written {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("lines").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn an_item_without_an_address_is_logged_without_its_archive_password() {
+    let written = Written::default();
+    let lines = written.clone();
+    // The plain formatter, so what is read is what the line itself holds. Thread-local, and
+    // the test's runtime is this one thread.
+    let _subscriber = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || lines.clone())
+            .finish(),
+    );
+    let directory = tempfile::tempdir().expect("tempdir");
+    let adapters: Vec<Arc<dyn SourceAdapter>> = vec![Arc::new(Unreachable)];
+    let (service, database) =
+        service_with(directory.path(), adapters, Arc::new(Mutex::new(start()))).await;
+    let created = database
+        .create_subscription(releases(rd_core::SubscriptionMode::AutoQueue))
+        .await
+        .expect("subscription");
+
+    service.poll_now(created.id).await.expect("poll");
+
+    let written = String::from_utf8(written.0.lock().expect("lines").clone()).expect("text");
+    assert!(
+        written.contains("subscription item has no download address now"),
+        "{written}"
+    );
+    assert!(!written.contains(TITLE_PASSWORD), "{written}");
+    service.shutdown();
+}

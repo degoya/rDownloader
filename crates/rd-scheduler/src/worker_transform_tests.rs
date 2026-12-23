@@ -268,11 +268,13 @@ impl Fixture {
         let ControlFlow::Continue((source, connected)) = super::connect(
             &self.scheduler,
             &file,
-            self.storage.link(),
-            Vec::new(),
+            super::Address {
+                url: self.storage.link(),
+                headers: Vec::new(),
+                from: super::AddressFrom::Resolver,
+            },
             None,
             None,
-            true,
             &cancellation,
         )
         .await

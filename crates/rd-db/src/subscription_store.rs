@@ -126,7 +126,7 @@ const COLUMNS: &str = "id, name, url, kind, enabled, mode, category_id, priority
 
 const ITEM_COLUMNS: &str = "id, subscription_id, item_key, title, url, published_at, \
      duration_seconds, state, reason, source_category, media_type, attributes_json, \
-     discovered_at";
+     password_ref IS NOT NULL AS has_password, discovered_at";
 
 fn changed_event() -> EventEnvelope {
     EventEnvelope::new(

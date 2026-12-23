@@ -72,6 +72,52 @@ async fn every_request_to_the_provider_carries_it_and_nothing_keeps_it() {
     fixture.assert_nowhere(id).await;
 }
 
+/// A link on the provider's host that no plugin took goes out as it stands, though its download
+/// has the account: the probe, a transfer that breaks off and the resumed one. An error answer
+/// of the provider's is still none of the file.
+#[tokio::test]
+async fn a_link_no_plugin_resolved_never_gets_it() {
+    let breaks = Arc::new(AtomicBool::new(true));
+    let breaking = Arc::clone(&breaks);
+    let fixture = Fixture::new(move |asked| {
+        if asked.path.starts_with("/refused") {
+            return refusal(404);
+        }
+        match Reply::file(asked.head, PAYLOAD) {
+            Reply::Send(mut bytes)
+                if asked.head.starts_with("GET ") && breaking.load(Ordering::SeqCst) =>
+            {
+                bytes.truncate(bytes.len() - 5);
+                Reply::Send(bytes)
+            }
+            other => other,
+        }
+    })
+    .await;
+    let id = fixture.enqueue_unresolved("files/release.bin", NAME).await;
+    fixture.failed(id).await;
+    breaks.store(false, Ordering::SeqCst);
+    fixture.scheduler.resume(id).await.expect("resume");
+    fixture.completed(id).await;
+    assert_eq!(fixture.finished(NAME), PAYLOAD);
+
+    let refused = fixture.enqueue_unresolved("refused", "refused.bin").await;
+    let failure = fixture.failed(refused).await;
+    assert_eq!(
+        failure.code.as_deref(),
+        Some("download.provider.file_offline")
+    );
+
+    let asked = fixture.requests_to("127.0.0.1");
+    assert!(asked.len() >= 4, "{asked:?}");
+    for head in asked {
+        for secret in ["userid", "apikey", "canary"] {
+            assert!(!head.contains(secret), "{secret} was sent there: {head}");
+        }
+    }
+    fixture.assert_nowhere(id).await;
+}
+
 /// The provider sends the bytes from a file server of somebody else's. The probe's hop and the
 /// chunks, which go there directly, carry nothing; nor does a `Referer` name where they came
 /// from. The address on the way repeats the parameters on the provider's own host first.

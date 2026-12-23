@@ -70,6 +70,8 @@ export const useTransfersStore = defineStore('transfers', () => {
   /** NNTP connections working for each running Usenet file, and each server's busy ones (RD-1270-21). */
   const downloadConnections = ref<Record<string, number>>({})
   const usenetServers = ref<UsenetServerLoad[]>([])
+  /** Files a running reconnect has paused and resumes itself (RD-1640-08). */
+  const reconnectPaused = ref<string[]>([])
   const globalRate = ref(0)
   /** Seconds until the queue is through at the current rate; `null` when no honest figure exists. */
   const queueEta = ref<number | null>(null)
@@ -90,8 +92,8 @@ export const useTransfersStore = defineStore('transfers', () => {
    */
   let loadError: string | null = null
 
-  const { active, queued, totalCommitted, totalRemaining, globalControl, activePackages, packageComplete, packageRates, packageEtas } =
-    useTransferFigures(downloads, packages, downloadRates)
+  const { active, queued, totalCommitted, totalRemaining, controls, globalControl, activePackages, packageComplete, packageRates, packageEtas } =
+    useTransferFigures(downloads, packages, downloadRates, reconnectPaused)
   const activeCount = computed(() => workingSeen.value ?? active.value.length)
   const announce = createQueueAnnouncer()
   const notifications = useNotifications()
@@ -100,7 +102,7 @@ export const useTransfersStore = defineStore('transfers', () => {
    * Takes the rates the server measured. A refusal or a shape we do not recognise leaves the
    * last known figures standing rather than blanking the display for one bad read.
    */
-  function applyRates(payload: DownloadRates | undefined): void {
+  function applyRates(payload: DownloadRates & { paused_for_reconnect?: string[] } | undefined): void {
     if (!payload || typeof payload !== 'object' || !Array.isArray(payload.downloads)) return
     const rates: Record<string, number> = {}
     const etas: Record<string, number> = {}
@@ -119,6 +121,7 @@ export const useTransfersStore = defineStore('transfers', () => {
     downloadHostWaits.value = hostWaits
     downloadAccountWaits.value = accountWaits
     downloadConnections.value = connections
+    reconnectPaused.value = payload.paused_for_reconnect ?? []
     usenetServers.value = payload.usenet_servers ?? []
     globalRate.value = payload.bytes_per_second ?? 0
     queueEta.value = payload.eta_seconds ?? null
@@ -240,7 +243,7 @@ export const useTransfersStore = defineStore('transfers', () => {
   async function controlAll(action: 'pause' | 'resume'): Promise<number> {
     if (controlsBusy.value) return 0
     const states = action === 'pause' ? PAUSABLE_STATES : RESUMABLE_STATES
-    if (!downloads.value.some(download => states.includes(download.state))) {
+    if (!downloads.value.some(download => controls(action, download))) {
       notice.value = t(action === 'pause' ? 'downloads.notices.nothing_to_pause' : 'downloads.notices.nothing_to_resume')
       return 0
     }
@@ -442,6 +445,7 @@ export const useTransfersStore = defineStore('transfers', () => {
     connectEvents,
     control,
     controlAll,
+    controls,
     bulkByFilter,
     controlsBusy,
     updatePackages,

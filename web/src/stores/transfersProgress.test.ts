@@ -16,8 +16,9 @@ vi.mock('@/composables/useEventStream', () => eventStreamMock({
   }
 }))
 const notifications = { value: false }
+const notified = vi.fn()
 vi.mock('@/composables/useNotifications', () => ({
-  useNotifications: () => ({ enabled: notifications, notify: vi.fn() })
+  useNotifications: () => ({ enabled: notifications, notify: notified })
 }))
 
 const { useTransfersStore } = await import('./transfers')
@@ -119,6 +120,23 @@ describe('transfers store: following the queue', () => {
 
     expect(rateReads()).toBe(1)
     expect(queueReads()).toBe(0)
+  })
+
+  // RD-1640-07: a deleted package is one event for all its files, more than it names.
+  it('drops a deleted package on its one event and reports nothing about it', async () => {
+    notifications.value = true
+    const kept = file('c', 'queued', '0', { package_id: 'pkg-2' })
+    rows = [file('a', 'failed'), file('b', 'completed'), kept]
+    store = await following()
+    notified.mockClear()
+
+    rows = [kept]
+    emit('download.state', { removed: true, count: 150, download_ids: ['a'], removed_package_ids: ['pkg-1'] })
+    await vi.advanceTimersByTimeAsync(400)
+
+    expect(queueReads()).toBe(1)
+    expect(store.downloads.map(download => download.id)).toEqual(['c'])
+    expect(notified).not.toHaveBeenCalled()
   })
 
   it('reads nothing for a torrent\'s own state, which no row shows', async () => {

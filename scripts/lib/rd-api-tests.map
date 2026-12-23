@@ -100,7 +100,7 @@
 # The client a check goes out with: the candidate's own profile, WebDAV's headers (RD-1320-04).
 ^crates/rd-scheduler/src/(network|worker_client)\.rs$|^crates/rd-webdav/src/                   + check_auth_profile reresolve_now
 ^crates/rd-db/src/writer_pins(_tests)?\.rs$                                                   + reresolve_now package_export
-^crates/rd-api(-[a-z]+)?/src/nzb_candidate(\.rs$|/)                                          nzb_paused package_export_nzb indexers indexer_grabs
+^crates/rd-api(-[a-z]+)?/src/nzb_candidate(\.rs$|/)                                          nzb_name_passwords nzb_paused package_export_nzb indexers indexer_grabs
 ^crates/rd-api(-[a-z]+)?/src/(lifecycle_handlers|pre_update_service|local_control|routes/lifecycle)(\.rs$|/)   service_lifecycle oidc password_reset
 ^crates/rd-api(-[a-z]+)?/src/data_reset_handlers(\.rs$|/)                                     data_reset storage_clear history system_cleanup
 # The clean-up of update backups, the plugin cache (RD-1240-34) and the database (RD-1240-35).
@@ -113,6 +113,11 @@
 # The LinkFilter rules (RD-1240-09, RD-1310-01).
 ^crates/rd-api(-[a-z]+)?/src/link_filter_[a-z_]+(\.rs$|/)                                     area_backup mcp link_filter_order link_filter_patterns
 ^crates/rd-api(-[a-z]+)?/src/(download_handlers|routes/queue)(\.rs$|/)                        api_tokens audit auto_remove bulk_filter bulk_pause category_move_and_reset clear_list compat_qbittorrent data_reset media_manifest metrics mirrors reorder replay_restart subscriptions torrent source_sets download_list address_rule usenet_connections package_reset download_pause input_limits
+# Who reads an archive password, and that it stays out of the log and the bundle (RD-1640-03).
+^crates/(rd-api-queue/src/(package_handlers|single_reads|queue_search|history_handlers|history_export)|rd-api-core/src/(auth|scope_policy|history|password_markers)|rd-api/src/event_stream|rd-api-mcp/src/(lib|mask|tools_history|tools_queue|tools_downloads)|rd-api-compat/src/|rd-db/src/(facade_archive_password|queue_search_store|history_store))(\.rs$|/)?   + archive_password_scope
+^crates/(rd-api-intake/src/(subscription_handlers|nzb_handlers|container_handlers|capture_file|history_readd_handlers|indexer_search|stored_password)|rd-api-core/src/(auth|scope_policy|password_markers|links_nzb)|rd-db/src/(facade_archive_password|facade_subscriptions|facade_nzb|subscription_store(_[a-z]+)?))(\.rs$|/)   + archive_password_answers mcp
+^crates/(rd-files/src/marked_names|rd-db/src/facade_marked_names|rd-scheduler/src/(enqueue_names|enqueue|naming)|rd-api-queue/src/(package_handlers|download_handlers))(\.rs$|/)   + archive_password_names torznab_search nzb_name_passwords
+^crates/(rd-hotfolder/src/|rd-extract/src/|rd-diagnostics/src/|rd-api-core/src/hotfolder_service|rd-api-intake/src/nzb_handlers)   + archive_password_canary
 # The single reads, the Location of a create, and Idempotency-Key (RD-1480-10).
 ^crates/rd-api(-[a-z]+)?/src/(single_reads?|created_location)(\.rs$|/)                        single_reads canaries scope_matrix mcp
 ^crates/rd-api(-[a-z]+)?/src/(idempotency|idempotency_tests)(\.rs$|/)                         idempotency_key
@@ -126,7 +131,7 @@
 # Web Push for the installed app (RD-1240-13).
 ^crates/rd-api(-[a-z]+)?/src/(web_push|web_push_tests|web_push_handlers)(\.rs$|/)             web_push
 # What the queue's actions on a long list read (RD-1630-01).
-^crates/(rd-api-queue/src/(package_clear|package_handlers|download_handlers|capture_queue)|rd-scheduler/src/control(_removal|_scratch|_batches)?|rd-torrent/src/seeding|rd-db/src/facade_row_context)(\.rs$|/)   + queue_list_reads
+^crates/(rd-api-queue/src/(package_clear|package_handlers|download_handlers|capture_queue)|rd-scheduler/src/(control(_removal|_scratch|_batches)?|collision)|rd-torrent/src/seeding|rd-db/src/facade_row_context)(\.rs$|/)   + queue_list_reads
 # Signing in through an identity provider (RD-190-15).
 ^crates/rd-api(-[a-z]+)?/src/(oidc_handlers|oidc_settings_handlers|oidc_client|password_login_handlers)(\.rs$|/)   oidc auth step_up
 ^crates/rd-authn/src/(oidc|oidc_token|oidc_testing)(\.rs$|/)                                   + oidc
@@ -192,6 +197,8 @@
 ^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      capture_intake capture_boundary containers container_json dlc dlc_link_counts mirrors media_manifest source_sets subscriptions torrent hotfolder_poll nzb_remote_job address_rule check_auth_profile indexer_grabs
 ^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      link_check_deadline
 ^crates/rd-api(-[a-z]+)?/src/(link_check_service/account_routes|hosters)\.rs$                  multihoster_check
+^crates/rd-api(-[a-z]+)?/src/(link_check_service(\.rs$|/)|hosters\.rs$|container_enqueue\.rs$) + check_without_account
+^crates/rd-plugin-host/src/native/(dispatch|check_gate|hoster_check)\.rs$                       + check_without_account
 ^crates/rd-scheduler/src/(account_route|account_choice|host_holds|hoster_catalogue)\.rs$        + multihoster_check
 ^crates/rd-api(-[a-z]+)?/src/notify_notice(\.rs$|/)                                           notifications updates plugin_repositories full_backup update_auto_install notification_templates
 ^crates/rd-api(-[a-z]+)?/src/postprocess_handlers(\.rs$|/)                                    api_tokens candidate_routes

@@ -192,13 +192,15 @@ impl Visit for FieldVisitor {
 /// `redact_header_value` already answers the placeholder for `authorization`, `cookie` and the
 /// other header names, and runs the text redaction otherwise; `is_secret_parameter` adds the
 /// query-parameter vocabulary — `token`, `api_key`, `password`, the signature names — because a
-/// field named like that holds the same kind of value whatever it was logged from.
+/// field named like that holds the same kind of value whatever it was logged from. A release name
+/// in any of them loses the password of its `{{password}}` marker (RD-1640-03), here rather than
+/// where each line is written: a name reaches the log through paths and error texts as well.
 #[must_use]
 pub fn redact_field(name: &str, value: &str) -> String {
     if is_secret_parameter(name) {
         return REDACTION_PLACEHOLDER.to_owned();
     }
-    redact_header_value(name, value)
+    rd_core::mask_password_marker(&redact_header_value(name, value))
 }
 
 fn truncate(value: String) -> String {

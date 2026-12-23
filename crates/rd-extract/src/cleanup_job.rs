@@ -25,6 +25,9 @@ pub(crate) fn depth(own_folders: bool) -> usize {
 /// What the cleanup removes.
 #[derive(Clone, Debug)]
 pub(crate) struct CleanupRules {
+    /// Whether files are removed at all; off for torrents. What counts as a sample is asked by the
+    /// unpack as well, whatever this says.
+    pub removes: bool,
     pub extensions: Vec<String>,
     pub ignore_samples: bool,
     pub sample_max_bytes: u64,
@@ -32,7 +35,7 @@ pub(crate) struct CleanupRules {
 
 impl CleanupRules {
     pub(crate) fn is_active(&self) -> bool {
-        !self.extensions.is_empty() || self.ignore_samples
+        self.removes && (!self.extensions.is_empty() || self.ignore_samples)
     }
 
     /// Sample detection: "sample" as a separate word in the stem, below the size threshold.
@@ -227,6 +230,7 @@ mod tests {
 
     fn rules() -> CleanupRules {
         CleanupRules {
+            removes: true,
             extensions: vec!["nfo".to_owned(), "sfv".to_owned()],
             ignore_samples: true,
             sample_max_bytes: 1024,

@@ -31,8 +31,8 @@ fn candidate(
     .expect("a candidate")
 }
 
-/// Online links of the hand-over go, by package; everything that needs a look stays: offline,
-/// unsupported, an error, a page, a duplicate, a link a filter hid, a media link without a format
+/// Online links of the hand-over go, by package; everything that needs a look stays: offline, a
+/// link nothing here could download, an error, a page, a duplicate, a link a filter hid, a media link without a format
 /// and every link of another hand-over in the same package.
 #[test]
 fn only_the_online_links_of_the_hand_over_are_taken() {
@@ -44,9 +44,11 @@ fn only_the_online_links_of_the_hand_over_are_taken() {
     let mut hidden = candidate(ours, first, "online", None);
     hidden.hidden_by_filter = Some(LinkFilterRuleId::new());
     let mut candidates = vec![online.clone(), hidden, other_online.clone()];
+    let mut without_source = candidate(ours, first, "unsupported", None);
+    without_source.error_code = Some("collector.check_no_source".to_owned());
+    candidates.push(without_source);
     for state in [
         "offline",
-        "unsupported",
         "error",
         "unresolvable",
         "duplicate",
@@ -82,4 +84,31 @@ fn a_hand_over_with_nothing_online_takes_nothing() {
         candidate(ours, package, "duplicate", None),
     ];
     assert!(online_links(&candidates, &HashSet::from([ours])).is_empty());
+}
+
+/// RD-1640-02: a check that came to no conclusion says nothing against the link, so it goes along
+/// as it always did, also behind a multihoster that cannot check.
+#[test]
+fn a_link_nobody_could_check_is_taken_along() {
+    let ours = BatchId::new();
+    let package = CollectorPackageId::new();
+    let candidates: Vec<LinkCandidate> = [
+        "collector.check_not_possible",
+        "collector.check_unknown_no_account",
+        "collector.check_inconclusive",
+        "collector.check_accounts_held",
+        "collector.check_interrupted",
+    ]
+    .into_iter()
+    .map(|code| {
+        let mut unknown = candidate(ours, package, "unsupported", None);
+        unknown.error_code = Some(code.to_owned());
+        unknown
+    })
+    .collect();
+
+    let taken = online_links(&candidates, &HashSet::from([ours]));
+
+    let ids = candidates.iter().map(|candidate| candidate.id).collect();
+    assert_eq!(taken, vec![(package, ids)]);
 }

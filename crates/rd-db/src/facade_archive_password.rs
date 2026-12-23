@@ -25,7 +25,7 @@ pub const NO_VAULT: &str = "db.archive_password_no_vault";
 pub(crate) trait ArchivePassword {
     const TABLE: PasswordTable;
     fn row_id(&self) -> String;
-    /// `false` only where the row says it has none; asking the store is never wrong.
+    /// What the row says: `false` when it points at no password.
     fn may_have_password(&self) -> bool;
     fn reveal(&mut self, password: String);
 }
@@ -75,7 +75,7 @@ impl ArchivePassword for rd_core::SubscriptionItem {
         self.id.to_string()
     }
     fn may_have_password(&self) -> bool {
-        true
+        self.has_password
     }
     fn reveal(&mut self, password: String) {
         self.password = Some(password);
@@ -205,6 +205,18 @@ impl Database {
                 .await;
         }
         Ok(package)
+    }
+
+    /// [`Self::packages_page`] with the archive passwords of that page read from the vault, as
+    /// [`Self::list_packages_with_passwords`] shows them; no other row's is.
+    pub async fn packages_page_with_passwords(
+        &self,
+        offset: u64,
+        limit: Option<u64>,
+    ) -> Result<(Vec<rd_core::DownloadPackage>, u64)> {
+        let (mut packages, total) = self.packages_page(offset, limit).await?;
+        self.reveal_archive_passwords(&mut packages).await;
+        Ok((packages, total))
     }
 
     /// Fills in the password of every item whose row points into the vault. Never fails: a

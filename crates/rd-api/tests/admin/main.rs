@@ -11,6 +11,7 @@ mod common;
 mod account_import;
 mod accounts;
 mod archive_password_backup;
+mod archive_password_canary;
 mod area_backup;
 mod automation_dry_run;
 mod automation_schedule;

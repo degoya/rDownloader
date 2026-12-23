@@ -7,12 +7,13 @@
 //! translate its code; NDJSON keeps every field as the list returns it.
 
 use axum::{
+    Extension,
     body::Body,
     extract::State,
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use rd_api_core::extract::Query;
+use rd_api_core::{auth::Granted, extract::Query};
 use rd_core::{HistoryEntry, SecondsFormat, Timestamp};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -20,6 +21,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::{
     ApiError, AppState,
     history_handlers::{HistoryFilter, HistoryFilterQuery},
+    package_handlers::reads_archive_passwords,
 };
 
 /// The most entries one export holds; the newest of what the filters match.
@@ -86,11 +88,13 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for ExportFormat {
 )]
 pub async fn export_download_history(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     ExportFormat(format): ExportFormat,
     HistoryFilter(filter): HistoryFilter,
 ) -> Result<Response, ApiError> {
     let query = rd_db::HistoryQuery {
         search: filter.q,
+        search_marked: reads_archive_passwords(granted),
         outcome: filter.outcome,
         kind: filter.kind,
         finished_from: filter.from,

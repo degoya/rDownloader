@@ -142,6 +142,10 @@ pub(crate) async fn record_items(
                 source_category: item.source_category,
                 media_type: item.media_type,
                 attributes: item.attributes,
+                has_password: item
+                    .password
+                    .as_deref()
+                    .is_some_and(|value| !value.is_empty()),
                 password: item.password,
                 discovered_at: now,
             });

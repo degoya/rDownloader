@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use axum::{extract::State, http::HeaderMap};
+use axum::{Extension, extract::State, http::HeaderMap};
+use rd_api_core::auth::Granted;
+pub(crate) use rd_api_core::auth::caller_reads_archive_passwords as reads_archive_passwords;
 use rd_api_core::extract::{Json, Path, Query};
 use rd_core::{CategoryId, DownloadPriority, DownloadState, PackageId};
 use rd_db::{CategoryAssignment, PackageChange};
@@ -151,6 +153,10 @@ pub async fn rename_package_folder(
         ));
     }
 
+    // The folder is named after what is left of the name; a name that was nothing but a password
+    // marker keeps the folder and sets the password (RD-1640-03).
+    let (name, password) = rd_files::split_package_name(&name);
+    let name = name.unwrap_or_else(|| package.name.clone());
     let current = std::path::Path::new(&package.destination);
     let target = rd_files::renamed_package_directory(current, &name).ok_or_else(|| {
         ApiError::conflict(
@@ -184,6 +190,13 @@ pub async fn rename_package_folder(
         }
     }
 
+    if password.is_some() {
+        let change = PackageChange {
+            password: Some(password),
+            ..PackageChange::default()
+        };
+        state.database.update_packages(vec![id], change).await?;
+    }
     let updated = state
         .database
         .rename_package_directory(id, name, destination)
@@ -407,18 +420,32 @@ async fn category_change(
 }
 
 /// Every package in the queue's order; `limit`/`offset` cut a page out of it (API-15).
+///
+/// `password` is there for a session and a token with `api:queue`; every other token reads in
+/// `has_password` whether one is set (RD-1640-03).
 #[utoipa::path(get, path = "/api/v1/packages", tag = "downloads", params(PageQuery), responses((status = 200, body = [rd_core::DownloadPackage], headers(("x-total-count" = u64, description = "How many rows the whole list holds; sent only when `limit` or `offset` asked for a page"))), (status = 400)))]
 pub async fn list_packages(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     rd_api_core::list_bounds::Page(page): rd_api_core::list_bounds::Page,
 ) -> Result<(HeaderMap, Json<Vec<rd_core::DownloadPackage>>), ApiError> {
+    let passwords = reads_archive_passwords(granted);
     let Some(window) = page.window()? else {
-        return Ok((
-            HeaderMap::new(),
-            Json(state.database.list_packages_with_passwords().await?),
-        ));
+        let packages = if passwords {
+            state.database.list_packages_with_passwords().await?
+        } else {
+            state.database.list_packages().await?
+        };
+        return Ok((HeaderMap::new(), Json(packages)));
     };
     let (offset, limit) = window.rows();
-    let (packages, total) = state.database.packages_page(offset, limit).await?;
+    let (packages, total) = if passwords {
+        state
+            .database
+            .packages_page_with_passwords(offset, limit)
+            .await?
+    } else {
+        state.database.packages_page(offset, limit).await?
+    };
     Ok((total_header(Some(window), total), Json(packages)))
 }

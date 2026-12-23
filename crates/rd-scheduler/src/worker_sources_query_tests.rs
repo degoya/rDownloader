@@ -1,6 +1,6 @@
-//! RD-1630-08 for a download with several sources: the account's credential goes into the
-//! address of the mirror on its provider's host and into no other, in the probe and in the
-//! transfer.
+//! RD-1640-05 for a download with several sources: a document named them and no plugin
+//! resolved one, so the account's credential goes to none of them, not to a mirror on its
+//! provider's own host either, in the probe and in the transfer.
 //!
 //! Entered behind the address rule, which isolates every source on this machine; the probe, the
 //! plan and the transfer are the ones an attempt runs. `127.0.0.1` is the provider, `localhost`
@@ -25,22 +25,37 @@ use crate::{
 
 const USER: &str = "canary.person@x41.test";
 const KEY: &str = "canary/key+7d2e";
-const USER_ENCODED: &str = "canary.person%40x41.test";
-const KEY_ENCODED: &str = "canary%2Fkey%2B7d2e";
 
-fn register() {
+/// The three ways a provider's row puts the credential on a transfer.
+fn ways() -> [(&'static str, CredentialKind, TransferAuth); 3] {
+    [
+        (
+            "query",
+            CredentialKind::UsernamePassword,
+            TransferAuth::Query {
+                username: "userid".to_owned(),
+                secret: "apikey".to_owned(),
+            },
+        ),
+        (
+            "basic",
+            CredentialKind::UsernamePassword,
+            TransferAuth::Basic,
+        ),
+        ("bearer", CredentialKind::OAuth, TransferAuth::None),
+    ]
+}
+
+fn register(credentials: CredentialKind, transfer_auth: TransferAuth) {
     let rejected = rd_provider_registry::replace_dynamic(vec![DynamicProvider {
         plugin_id: "plugin-query-mirror".to_owned(),
         spec: ProviderSpec {
             slug: "query_mirror".to_owned(),
             display_name: "Query mirror".to_owned(),
             kind: ProviderKind::Hoster,
-            credentials: CredentialKind::UsernamePassword,
+            credentials,
             username_required: true,
-            transfer_auth: TransferAuth::Query {
-                username: "userid".to_owned(),
-                secret: "apikey".to_owned(),
-            },
+            transfer_auth,
             secrets: vec![SecretSlot {
                 reference: "query_mirror_secret".to_owned(),
                 domains: vec!["127.0.0.1".to_owned()],
@@ -105,8 +120,7 @@ async fn download(
 }
 
 #[tokio::test]
-async fn only_the_mirror_on_the_providers_host_gets_the_credential() {
-    register();
+async fn no_mirror_gets_the_accounts_credential() {
     let directory = tempfile::tempdir().expect("temp");
     let (scheduler, database) = scheduler(directory.path()).await;
     let ca = TestCa::new();
@@ -140,55 +154,49 @@ async fn only_the_mirror_on_the_providers_host_gets_the_credential() {
     let link = |host: &str| at(host, "getfile.php?link=x");
 
     // Each mirror alone, so the transfer reaches both hosts whichever the engine prefers. The
-    // download's own address is the provider's in both cases, and so is its account.
-    for (mirrored, kept, name) in [
-        (link("localhost"), link("localhost"), "foreign.bin"),
-        (link("127.0.0.1"), link("127.0.0.1"), "own.bin"),
-        (
-            at("localhost", "away"),
-            at("127.0.0.1", "chosen"),
-            "chosen.bin",
-        ),
-    ] {
-        let own = link("127.0.0.1");
-        let file = download(
-            &scheduler,
-            &database,
-            directory.path(),
-            &own,
-            &mirrored,
-            name,
-        )
-        .await;
-        let network = build_replay_client(&scheduler, &file, None, None)
-            .await
-            .expect("client");
-        let sources = database.download_sources(file.id).await.expect("sources");
-        let [source] = sources.as_slice() else {
-            panic!("one source: {sources:?}");
-        };
-        let (endpoint, size) = http_endpoint(&scheduler, &file, &network, source)
-            .await
-            .expect("probe")
-            .expect("a source")
-            .expect("an endpoint");
-        assert_eq!(endpoint.url, kept, "the kept address");
-        assert_eq!(size, Some(SIZE as u64));
-        let asked = entries(&seen).len();
-        fetch(&scheduler, &file, network, endpoint).await;
-        assert!(entries(&seen).len() > asked, "{kept} was not fetched from");
-        until(&database, file.id, DownloadState::Completed).await;
-    }
-
-    let carried = format!("userid={USER_ENCODED}&apikey={KEY_ENCODED}");
-    for head in entries(&seen) {
-        // An address the other mirror chose gets nothing, though it is the provider's.
-        assert_eq!(
-            head.contains(&carried),
-            head.contains("host: 127.0.0.1:") && !head.contains(" /chosen "),
-            "{head}"
-        );
-        assert_eq!(head.contains("canary"), head.contains(&carried), "{head}");
+    // download's own address is the provider's every time, and so is its account.
+    for (way, credentials, transfer_auth) in ways() {
+        register(credentials, transfer_auth);
+        for (mirrored, kept, name) in [
+            (link("localhost"), link("localhost"), "foreign"),
+            (link("127.0.0.1"), link("127.0.0.1"), "own"),
+            (at("localhost", "away"), at("127.0.0.1", "chosen"), "chosen"),
+        ] {
+            let name = format!("{way}-{name}.bin");
+            let own = link("127.0.0.1");
+            let file = download(
+                &scheduler,
+                &database,
+                directory.path(),
+                &own,
+                &mirrored,
+                &name,
+            )
+            .await;
+            let network = build_replay_client(&scheduler, &file, None, None)
+                .await
+                .expect("client");
+            let sources = database.download_sources(file.id).await.expect("sources");
+            let [source] = sources.as_slice() else {
+                panic!("one source: {sources:?}");
+            };
+            let (endpoint, size) = http_endpoint(&scheduler, &file, &network, source)
+                .await
+                .expect("probe")
+                .expect("a source")
+                .expect("an endpoint");
+            assert_eq!(endpoint.url, kept, "the kept address");
+            assert_eq!(size, Some(SIZE as u64));
+            let asked = entries(&seen).len();
+            fetch(&scheduler, &file, network, endpoint).await;
+            assert!(entries(&seen).len() > asked, "{kept} was not fetched from");
+            until(&database, file.id, DownloadState::Completed).await;
+        }
+        for head in entries(&seen) {
+            for sent in ["authorization:", "userid", "apikey", "canary"] {
+                assert!(!head.contains(sent), "{way}: {sent} went along: {head}");
+            }
+        }
     }
 }
 

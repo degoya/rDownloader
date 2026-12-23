@@ -81,6 +81,8 @@ expect_true "a current tree passes, wiki included" '[[ $status -eq 0 ]] && has "
 sed -i 's/^version = "1.3.1"/version = "1.4.0"/' "$TREE/Cargo.toml"
 run --check
 expect_true "a moved version is named with its place" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "docs/feature-list.md:3: version is 1.3.1, the source says 1.4.0" && has "$SCRATCH/out" "docs/feature-list.md:10: version is 1.3.1, the source says 1.4.0"'
+expect "and the run ends with the count and what to run, not in a traceback (RD-1640-09)" \
+    "2 stale value(s) — run scripts/doc-facts.sh" "$(tail -1 "$SCRATCH/out")"
 expect_true "check writes nothing" 'diff -rq "$SCRATCH/pristine/docs" "$TREE/docs" > /dev/null'
 run --date 2026-10-02
 expect_true "the write sets version and date together" '[[ $status -eq 0 ]] && has "$TREE/docs/feature-list.md" "> As of October 2, 2026 · Source version 1.4.0. This document" && has "$TREE/docs/feature-list.md" "| Current project version | 1.4.0 |"'
@@ -103,6 +105,9 @@ expect_true "and is written over it" '[[ $status -eq 0 ]] && has "$TREE/docs/fea
 mkdir -p "$TREE/plugins/c" && touch "$TREE/plugins/c/manifest.toml"
 run --check --wiki "$WIKI"
 expect_true "a new plugin is named in every place that counts, wrapped lines included" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "docs/feature-list.md:5: plugins is 2, the source says 3" && has "$SCRATCH/out" "docs/plugins.md:1: plugins is 2" && has "$SCRATCH/out" "$WIKI/home.md:1: plugins is 2"'
+
+expect "with the wiki, the command that writes it as well" \
+    "3 stale value(s) — run scripts/doc-facts.sh --wiki $WIKI" "$(tail -1 "$SCRATCH/out")"
 
 printf 'package rdownloader:plugin@0.10.0;\n' > "$TREE/crates/rd-plugin-api/wit/rdownloader.wit"
 run --wiki "$WIKI"
@@ -130,6 +135,8 @@ printf 'package rdownloader:plugin@0.11.0;\n' > "$TREE/crates/rd-plugin-api/wit/
 cp "$TREE/README.md" "$SCRATCH/readme.before"
 run --check --wiki-only "$WIKI"
 expect_true "--wiki-only --check names the stale wiki and leaves the tree out" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "$WIKI/plugins/overview.md" && ! has "$SCRATCH/out" "README.md:"'
+expect "and names its own option" "1 stale value(s) — run scripts/doc-facts.sh --wiki-only $WIKI" \
+    "$(tail -1 "$SCRATCH/out")"
 run --wiki-only "$WIKI"
 expect_true "--wiki-only writes the wiki" '[[ $status -eq 0 ]] && has "$WIKI/plugins/overview.md" "@0.11.0"'
 expect_true "and no file of the tree" 'cmp -s "$TREE/README.md" "$SCRATCH/readme.before" && has "$TREE/README.md" "@0.10.0"'

@@ -157,9 +157,16 @@ pub fn strip_password_marker(name: &str) -> (String, Option<String>) {
     (cleaned, Some(password.to_owned()))
 }
 
+/// `path` for a log line: the password a `{{password}}` marker names is replaced, the rest of
+/// the name stays, so the line still says which file it is about (RD-1640-03).
+#[must_use]
+pub fn loggable_path(path: &std::path::Path) -> String {
+    rd_core::mask_password_marker(&path.display().to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ArchiveKind, parse_archive_volume, strip_password_marker};
+    use super::{ArchiveKind, loggable_path, parse_archive_volume, strip_password_marker};
 
     #[test]
     fn recognizes_rar_volume_families() {
@@ -258,5 +265,21 @@ mod tests {
             strip_password_marker("Release{{}}.nzb"),
             ("Release{{}}.nzb".to_owned(), None)
         );
+    }
+
+    #[test]
+    fn a_logged_path_keeps_the_name_and_loses_the_password() {
+        let shown = |path: &str| loggable_path(std::path::Path::new(path));
+        assert_eq!(
+            shown("/in/Release{{s3cret}}.nzb"),
+            "/in/Release{{[redacted]}}.nzb"
+        );
+        assert_eq!(
+            shown("/in/Release{{a{b}c}}.nzb"),
+            "/in/Release{{[redacted]}}.nzb"
+        );
+        for plain in ["/in/Release.nzb", "/in/Release{{}}.nzb", "/in/{one}.nzb"] {
+            assert_eq!(shown(plain), plain);
+        }
     }
 }

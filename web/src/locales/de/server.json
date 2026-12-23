@@ -112,7 +112,7 @@
     "collector.check_remote_unreachable": "Der Server war nicht erreichbar",
     "collector.check_started": "Keine Prüfung gestartet | Prüfung für {count} Link gestartet | Prüfung für {count} Links gestartet",
     "collector.check_unknown": "Der Hoster konnte nicht sagen, ob dieser Link noch verfügbar ist",
-    "collector.check_unknown_no_account": "Der Hoster konnte nicht sagen, ob dieser Link noch verfügbar ist; die Prüfung braucht ein Konto bei diesem Hoster. Der Download kann auch ohne eines funktionieren",
+    "collector.check_unknown_no_account": "Niemand konnte sagen, ob dieser Link noch verfügbar ist. Ob die Datei noch da ist, zeigt sich beim Download",
     "collector.crawl_not_a_file": "{dropped} von {found} Adressen, die der Crawler lieferte, antworten mit einer Seite statt mit einer Datei; keine davon wurde übernommen.",
     "collector.entry_anchor_listed": "Der Anker darf nicht selbst verschoben werden",
     "collector.entry_duplicate": "Derselbe Eintrag wurde doppelt angegeben",
@@ -1427,7 +1427,11 @@
     "download.provider.traffic_exhausted": "Der Traffic des Kontos beim Anbieter ist aufgebraucht.",
     "download.provider.file_offline": "Der Anbieter meldet, dass die Datei nicht verfügbar ist.",
     "download.provider.too_many_connections": "Der Anbieter meldet zu viele offene Verbindungen für dieses Konto.",
-    "download.provider.refused": "Der Anbieter hat statt der Datei eine Fehlermeldung geschickt (Code {code})."
+    "download.provider.refused": "Der Anbieter hat statt der Datei eine Fehlermeldung geschickt (Code {code}).",
+    "storage.move_original_changed": "Während des Verschiebens kam etwas hinzu oder wurde geändert; es blieb, wo es ist",
+    "plugin.check_limit_reached": "Die Linkprüfung hat diesen Hoster in einem Durchlauf so oft gefragt, wie sie darf",
+    "collector.check_not_possible": "Diesen Link konnte niemand prüfen. Ob die Datei noch da ist, zeigt sich beim Download",
+    "collector.check_interrupted": "Die Prüfung dieses Links wurde beim Beenden von rDownloader abgebrochen. Prüf ihn erneut, sonst zeigt sich beim Download, ob die Datei noch da ist"
   },
   "capabilities": {
     "media_download": "Mediendownloads",

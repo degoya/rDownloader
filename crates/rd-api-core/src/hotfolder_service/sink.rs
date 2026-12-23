@@ -36,7 +36,7 @@ impl IntakeSink for DatabaseSink {
             .source_path
             .file_name()
             .and_then(|value| value.to_str())
-            .map(rd_files::strip_password_marker)
+            .map(rd_files::split_file_name)
             .map(|(name, password)| (rd_files::sanitize_file_name(&name), password))
             .unwrap_or_else(|| ("hotfolder.nzb".to_owned(), None));
         let password = marker_password.or_else(|| parsed.password.clone());
@@ -119,7 +119,7 @@ impl IntakeSink for DatabaseSink {
         if let Err(error) = self.database.record_nzb_import_failure(record).await {
             tracing::warn!(
                 %error,
-                path = %failure.source_path.display(),
+                path = %rd_files::loggable_path(&failure.source_path),
                 "hotfolder could not record the failed NZB import"
             );
         }
@@ -147,7 +147,7 @@ impl IntakeSink for DatabaseSink {
         if let Err(error) = self.database.record_nzb_import_failure(record).await {
             tracing::warn!(
                 %error,
-                path = %duplicate.source_path.display(),
+                path = %rd_files::loggable_path(&duplicate.source_path),
                 "hotfolder could not record the duplicate NZB drop"
             );
         }
@@ -203,7 +203,7 @@ impl DatabaseSink {
         };
         if intake.mode == rd_core::ImportMode::Enqueue {
             tracing::info!(
-                path = %intake.source_path.display(),
+                path = %rd_files::loggable_path(&intake.source_path),
                 format = format.as_str(),
                 "a container always lands in the LinkGrabber; the folder's enqueue mode does not apply"
             );

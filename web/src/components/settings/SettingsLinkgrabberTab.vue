@@ -7,14 +7,15 @@
  * (RD-1240-09) are its own card here: they decide what an arriving link becomes, which is the
  * question this page answers, and they save on their own rather than with the settings.
  *
- * One card per tab (RD-1240-26; owner, 2026-10-10): *General* holds the two switches that apply to
- * every link — mirrors and duplicates in the history — and the package hand-over to a remote
+ * One card per tab (RD-1240-26; owner, 2026-10-10): *General* holds the switches that apply to
+ * every link — mirrors, duplicates in the history and the check at the hoster — and the package hand-over to a remote
  * provider (RD-1440-07), then the blocklist, the containers and the LinkFilter rules, each the
  * subject somebody comes to the page with.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { LinkCheckSettings } from '@/api/linkCheckSettings'
 import type { PackageHandOverSettings } from '@/api/packageHandOver'
 import type { Settings } from '@/api/types'
 import SectionHeader from '@/components/SectionHeader.vue'
@@ -48,6 +49,12 @@ function handOverSwitch(key: 'linkgrabber_hand_over_enabled' | 'linkgrabber_hand
 const handOverEnabled = handOverSwitch('linkgrabber_hand_over_enabled')
 const handOverRemoves = handOverSwitch('linkgrabber_hand_over_remove_links')
 
+/** The check at the hoster without an account (RD-1640-02); a document without it reads as on. */
+const checkAtHoster = computed({
+  get: () => (settings.value as LinkCheckSettings).check_links_at_hoster !== false,
+  set: (value: boolean) => { (settings.value as LinkCheckSettings).check_links_at_hoster = value }
+})
+
 const FORMAT_KEYS = ['one_per_line', 'comments', 'www', 'subdomains'] as const
 </script>
 
@@ -61,6 +68,10 @@ const FORMAT_KEYS = ['one_per_line', 'comments', 'www', 'subdomains'] as const
         <!-- The queue is always compared; the history only on request (RD-1240-14). -->
         <UFormField data-settings-anchor="linkgrabber.duplicates_history" :label="t('settings.duplicates_history.label')" :description="t('settings.duplicates_history.description')" orientation="horizontal">
           <USwitch v-model="settings.duplicates_include_history" data-testid="duplicates-include-history" />
+        </UFormField>
+        <!-- Asked only about links no account can check; the text says who sees the address (RD-1640-02). -->
+        <UFormField data-settings-anchor="linkgrabber.check_at_hoster" :label="t('settings.check_at_hoster.label')" :description="t('settings.check_at_hoster.description')" orientation="horizontal">
+          <USwitch v-model="checkAtHoster" data-testid="check-links-at-hoster" />
         </UFormField>
         <!-- A package's links to a remote provider's account instead of the queue (RD-1440-07). -->
         <USeparator />

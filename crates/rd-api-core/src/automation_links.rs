@@ -84,7 +84,9 @@ async fn to_linkgrabber(context: &ActionContext, urls: Vec<url::Url>) -> anyhow:
 }
 
 async fn to_downloads(context: &ActionContext, urls: Vec<url::Url>) -> anyhow::Result<()> {
-    let destination = crate::destination::resolve_destination(&context.database, None).await?;
+    let destination =
+        crate::destination::resolve_destination(&context.database, &context.scheduler, None)
+            .await?;
     let accounts = context.database.list_accounts().await.unwrap_or_default();
     let queued: std::collections::HashSet<String> = context
         .database

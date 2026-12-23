@@ -1454,5 +1454,9 @@
     "choose": "Elegir hoster",
     "add": "Añadir fila",
     "remove": "Quitar la fila de {host}"
+  },
+  "check_at_hoster": {
+    "label": "Comprobar enlaces en el hoster sin cuenta",
+    "description": "Si ninguna de tus cuentas puede comprobar un enlace, por ejemplo porque el multihoster no lo ofrece, se pregunta al propio hoster si el archivo sigue ahí. El hoster ve tu dirección IP, pero ninguna cuenta. La descarga sigue pasando por tu cuenta. Si lo desactivas, no se envía ninguna petición al hoster y el enlace queda como desconocido hasta la descarga."
   }
 }

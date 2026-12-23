@@ -3,7 +3,7 @@ use rd_core::{CategoryId, CollectorPackageId, LinkCandidateState, NzbImportId, N
 use super::{ImportFacts, Selection, select};
 
 const NO_PACKAGES: [CollectorPackageId; 0] = [];
-const NO_LINKS: [(CollectorPackageId, LinkCandidateState); 0] = [];
+const NO_LINKS: [(CollectorPackageId, LinkCandidateState, bool); 0] = [];
 
 fn no_imports() -> Vec<ImportFacts> {
     Vec::new()
@@ -30,11 +30,11 @@ fn packages_with_an_online_link_go_in_order_with_their_links() {
     let selection = select(
         [second, offline, first],
         [
-            (first, LinkCandidateState::Online),
-            (first, LinkCandidateState::Offline),
-            (first, LinkCandidateState::Unresolvable),
-            (second, LinkCandidateState::Online),
-            (offline, LinkCandidateState::Offline),
+            (first, LinkCandidateState::Online, true),
+            (first, LinkCandidateState::Offline, false),
+            (first, LinkCandidateState::Unresolvable, false),
+            (second, LinkCandidateState::Online, true),
+            (offline, LinkCandidateState::Offline, false),
         ],
         no_imports(),
     );
@@ -48,6 +48,22 @@ fn packages_with_an_online_link_go_in_order_with_their_links() {
     );
 }
 
+/// A package nobody could check goes as well; one nothing here would download stays
+/// (RD-1640-02).
+#[test]
+fn a_package_of_unknown_links_goes_when_something_downloads_them() {
+    let (unknown, without_source) = (CollectorPackageId::new(), CollectorPackageId::new());
+    let selection = select(
+        [unknown, without_source],
+        [
+            (unknown, LinkCandidateState::Unsupported, true),
+            (without_source, LinkCandidateState::Unsupported, false),
+        ],
+        no_imports(),
+    );
+    assert_eq!(selection.packages, vec![(unknown, 1)]);
+}
+
 /// The web asks before adding duplicates again; the tray cannot ask, so a package holding one
 /// stays whole in the LinkGrabber and is counted.
 #[test]
@@ -56,9 +72,9 @@ fn a_package_holding_a_duplicate_stays_and_is_counted() {
     let selection = select(
         [clean, mixed],
         [
-            (clean, LinkCandidateState::Online),
-            (mixed, LinkCandidateState::Online),
-            (mixed, LinkCandidateState::Duplicate),
+            (clean, LinkCandidateState::Online, true),
+            (mixed, LinkCandidateState::Online, true),
+            (mixed, LinkCandidateState::Duplicate, false),
         ],
         no_imports(),
     );

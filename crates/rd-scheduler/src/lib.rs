@@ -44,6 +44,7 @@ mod dispatch_tests;
 mod download_window;
 mod drives;
 mod enqueue;
+mod enqueue_names;
 mod failures;
 mod finish;
 mod holds;
@@ -55,6 +56,7 @@ pub mod hoster_catalogue;
 mod mirror_fallback_tests;
 pub mod mirrors;
 mod move_holds;
+mod move_turns;
 mod naming;
 mod network;
 mod package_traffic;
@@ -391,13 +393,14 @@ pub struct SchedulerHandle {
     runners: Arc<runner::RunnerRegistry>,
     /// Smoothed transfer rates, sampled by the supervise loop. In memory only.
     rates: Arc<rates::RateSampler>,
-    /// One package move at a time. The start carries on unfinished moves in the background
-    /// (`recover_storage_work`) while a category change or a completed file can start one for
-    /// the same package; two passes of the move protocol at once each found the other's files
-    /// already gone (seen as `NotFound` in the scheduler's relocation tests under load).
-    relocations: Arc<tokio::sync::Mutex<()>>,
+    /// One package move at a time between the same drives (RD-1640-06). The start carries on
+    /// unfinished moves in the background (`recover_storage_work`) while a category change or a
+    /// completed file can start one for the same package.
+    move_turns: Arc<move_turns::MoveTurns>,
     /// Whose turn it is to put a finished file into a folder (RD-1620-24).
     places: Arc<places::Places>,
+    /// The folders of unfinished videos that do not answer (RD-1640-06).
+    silent_folders: Arc<promised::SilentFolders>,
     /// The mount points package folders were seen on (RD-1630-04).
     drives: Arc<drives::Drives>,
     /// Becomes `true` once the start's background storage work (`recover_storage_work`) has

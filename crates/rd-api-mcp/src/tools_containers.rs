@@ -16,6 +16,7 @@ use serde::Deserialize;
 use super::{
     RdMcpServer,
     error::{McpToolResult, respond},
+    mask::caller,
 };
 use crate::container_upload::{ContainerUpload, UploadBody};
 
@@ -108,6 +109,7 @@ impl RdMcpServer {
             crate::container_handlers::import_container(
                 State(self.state.clone()),
                 crate::audit::AuditContext::current(),
+                Some(caller()),
                 body,
             )
             .await
@@ -133,16 +135,20 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Hand an .nzb file in, as base64. It lands as an NZB import waiting for review, exactly as a browser upload does; queueing it is done in the NZB import screen. Answers with the import row."
+        description = "Hand an .nzb file in, as base64. It lands as an NZB import waiting for review, exactly as a browser upload does; queueing it is done in the NZB import screen. Answers with the import row; its archive password is in it for a token with api:queue, has_password says for every token whether one is set."
     )]
     pub async fn import_nzb(
         &self,
         Parameters(params): Parameters<ContainerFileParams>,
     ) -> McpToolResult {
         respond(
-            crate::nzb_handlers::import_nzb(State(self.state.clone()), params.into_body(None))
-                .await
-                .map(|(_, answer)| answer.0),
+            crate::nzb_handlers::import_nzb(
+                State(self.state.clone()),
+                Some(caller()),
+                params.into_body(None),
+            )
+            .await
+            .map(|(_, answer)| answer.0),
         )
     }
 }

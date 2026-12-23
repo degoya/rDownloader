@@ -14,7 +14,7 @@ pub enum LinkStatus {
     /// The address answered and what came back is not file content (RD-110-07).
     ///
     /// Told apart from `Unknown` on purpose. `Unknown` is "the check reached no conclusion",
-    /// which is why it is stored as `Online` and stays queueable -- a hoster that refuses to
+    /// which is why it stays queueable -- a hoster that refuses to
     /// be checked is still worth downloading from. This is a conclusion: the response was
     /// read and `rd_http::ProbeResult::looks_downloadable` rejected it.
     Unresolvable,

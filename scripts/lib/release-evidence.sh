@@ -162,9 +162,12 @@ step_on_tree() {
 }
 
 # Whether step $1 need not run again: green in this run and, for a step of RD_TREE_STEPS, about
-# the tree the checkout has now.
+# the tree the checkout has now. The advisories' green holds for the moment it was asked in, never for
+# a --resume, whatever the tree (RD-1640-01) — until the tag is made: nothing of it can change then,
+# and a database that is silent must not hold the pushes of a tagged release.
 step_stands() {
     step_is_green "$1" || return 1
+    [[ "$1" != advisories* ]] || step_is_green tag || return 1
     [[ " ${RD_TREE_STEPS[*]} " == *" $1 "* ]] || return 0
     step_on_tree "$1" "$(last_marker "$1")" "$(step_tree)"
 }

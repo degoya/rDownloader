@@ -26,6 +26,7 @@ mod startup;
 mod stop_cli;
 mod trusted_keys;
 mod updater_cli;
+mod vault_start;
 
 #[derive(Parser)]
 #[command(
@@ -281,6 +282,7 @@ async fn doctor(args: DoctorArgs) -> Result<()> {
     // it (RA-IN-03).
     let probe = instance_lock::probe(data_directory).await;
     instance_lock::refuse_migration_beside_service(&probe, &args.paths.database).await?;
+    vault_start::before_open(&args.paths.database)?;
     let database = Database::open(&args.paths.database).await?;
     if matches!(probe, instance_lock::Probe::Free { .. }) {
         database.checkpoint_wal().await?;
@@ -375,6 +377,7 @@ async fn site_rules_selftest(
     // Held only while the database opens (and migrates); the slower checks block no service.
     let probe = instance_lock::probe(&data_directory).await;
     instance_lock::refuse_migration_beside_service(&probe, &paths.database).await?;
+    vault_start::before_open(&paths.database)?;
     let database = Database::open(&paths.database).await?;
     drop(probe);
     let secrets =
@@ -436,7 +439,7 @@ fn init_tracing() -> Telemetry {
     let (sink, spans) = rd_diagnostics::otlp::channel();
     tracing_subscriber::registry()
         .with(filter)
-        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
+        .with(tracing_subscriber::fmt::layer().with_writer(rd_diagnostics::console))
         .with(capture)
         // The trace export (RD-110-03). Installed unconditionally and inert until the
         // settings switch it on: the layer checks one atomic per closed span while it is off,

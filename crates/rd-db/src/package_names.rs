@@ -118,14 +118,17 @@ impl Database {
     /// `name` as a new package of `category` is called: tidied by the rules in force.
     ///
     /// Only for a name the application derived — from a file name, a torrent, the release name
-    /// a resolver learned. A name somebody stated or renamed is passed on as it is.
+    /// a resolver learned. A name somebody stated or renamed is passed on as it is. An archive
+    /// password's marker is taken off first, before a rule can cut it in half (RD-1640-03); the
+    /// file name still carries it to the package.
     pub async fn tidy_package_name(
         &self,
         name: &str,
         category: Option<CategoryId>,
     ) -> Result<String> {
+        let (clean, _) = rd_files::split_package_name(name);
         Ok(rd_files::tidy_package_name(
-            name,
+            clean.as_deref().unwrap_or("download"),
             &self.package_naming(category).await?,
         ))
     }

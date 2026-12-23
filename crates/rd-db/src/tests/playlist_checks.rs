@@ -45,7 +45,7 @@ async fn record_listing(database: &Database, candidate: &LinkCandidate, entries:
         .collect();
     if !rest.is_empty() {
         database
-            .add_media_candidates(candidate.package_id.expect("package"), rest)
+            .add_media_candidates(candidate.id, rest)
             .await
             .expect("entries");
     }
@@ -251,5 +251,138 @@ async fn a_failed_check_keeps_its_message_parameters() {
     assert!(
         row.error_params.is_empty(),
         "the parameters go with the message"
+    );
+}
+
+const PLAYLIST: &str = "https://www.youtube.com/playlist?list=PLmoved";
+
+async fn paste(database: &Database, urls: &[&str]) -> (rd_core::BatchId, Vec<LinkCandidate>) {
+    let (batch, _packages, candidates) = database
+        .add_collector_batch(crate::NewCollectorBatch {
+            package_hints: Vec::new(),
+            mirror_hints: Vec::new(),
+            source: IngressSource::Manual,
+            source_label: None,
+            package_name: None,
+            password: None,
+            passwords: Vec::new(),
+            category_id: None,
+            priority: None,
+            providers: vec![None; urls.len()],
+            urls: urls.iter().map(|url| url.parse().expect("url")).collect(),
+            file_names: Vec::new(),
+            sizes: Vec::new(),
+            requests: Vec::new(),
+            body_refs: Vec::new(),
+            auto_check: true,
+            source_attributes: Vec::new(),
+        })
+        .await
+        .expect("batch");
+    (batch.id, candidates)
+}
+
+/// Moves the pasted playlist link into `package` and records its check with three videos.
+async fn move_and_check(
+    database: &Database,
+    playlist: &LinkCandidate,
+    package: rd_core::CollectorPackageId,
+) {
+    database
+        .move_candidates(vec![playlist.id], crate::MoveTarget::Existing(package))
+        .await
+        .expect("move");
+    let moved = database
+        .list_candidates()
+        .await
+        .expect("candidates")
+        .into_iter()
+        .find(|candidate| candidate.id == playlist.id)
+        .expect("the moved link");
+    let title = Some("Moved List");
+    record_listing(
+        database,
+        &moved,
+        vec![entry("m1", title), entry("m2", title), entry("m3", title)],
+    )
+    .await;
+}
+
+/// The names of the packages the playlist's three videos are in, by link.
+async fn packages_of_videos(database: &Database) -> Vec<(rd_core::CollectorPackageId, String)> {
+    let packages = database.list_collector_packages().await.expect("packages");
+    database
+        .list_candidates()
+        .await
+        .expect("candidates")
+        .into_iter()
+        .filter(|candidate| candidate.media.is_some())
+        .map(|candidate| {
+            let package = packages
+                .iter()
+                .find(|package| Some(package.id) == candidate.package_id)
+                .expect("its package");
+            (package.id, package.name.clone())
+        })
+        .collect()
+}
+
+/// RD-1640-08: the videos of a playlist whose link was moved by hand before its check belong
+/// where the link was put. Only the first of them, which is the link itself, stayed there.
+#[tokio::test]
+async fn a_playlist_moved_before_its_check_stays_in_its_package() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = super::temp_database(directory.path()).await;
+    let (movies, others) = paste(
+        &database,
+        &[
+            "https://ddownload.com/aaa111bbb/Movie.part1.rar",
+            "https://ddownload.com/aaa222bbb/Movie.part2.rar",
+        ],
+    )
+    .await;
+    let movie = others[0].package_id.expect("package");
+    let (batch, links) = paste(&database, &[PLAYLIST]).await;
+    move_and_check(&database, &links[0], movie).await;
+
+    database
+        .regroup_collector_batches(vec![batch, movies])
+        .await
+        .expect("regroup");
+
+    assert_eq!(
+        packages_of_videos(&database).await,
+        vec![(movie, "Movie".to_owned()); 3]
+    );
+}
+
+/// RD-1640-08: a package with a derived name that holds nothing but the moved playlist is named
+/// after it, as the package the link was pasted into would have been.
+#[tokio::test]
+async fn a_package_with_only_a_moved_playlist_is_named_after_it() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = super::temp_database(directory.path()).await;
+    let (_, others) = paste(&database, &["https://ddownload.com/aaa444bbb/entry"]).await;
+    let target = others[0].package_id.expect("package");
+    let (batch, links) = paste(&database, &[PLAYLIST]).await;
+    move_and_check(&database, &links[0], target).await;
+    database
+        .move_candidates(
+            vec![others[0].id],
+            crate::MoveTarget::New {
+                name: "Aside".to_owned(),
+            },
+        )
+        .await
+        .expect("move the other link away");
+
+    database
+        .regroup_collector_batches(vec![batch])
+        .await
+        .expect("regroup");
+
+    assert_eq!(
+        packages_of_videos(&database).await,
+        vec![(target, "Moved List".to_owned()); 3]
     );
 }

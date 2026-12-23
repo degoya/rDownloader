@@ -4,20 +4,22 @@
 //! Paged in SQL rather than sliced here like the other API-15 lists: the history grows with
 //! every finished package and is read with a search, so the database counts and cuts it.
 
-use axum::{extract::State, http::HeaderMap};
+use axum::{Extension, extract::State, http::HeaderMap};
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::{Json, Query};
 use rd_api_core::list_bounds::{Page, total_header};
 use rd_core::Timestamp;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
-use crate::{ApiError, AppState, dto::PageQuery};
+use crate::{ApiError, AppState, dto::PageQuery, package_handlers::reads_archive_passwords};
 
 /// The filters of `GET /api/v1/history`; every one is optional.
 #[derive(Clone, Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct HistoryFilterQuery {
-    /// Part of the name or of a source address, case-insensitive.
+    /// Part of the name or of a source address, case-insensitive. One that holds a
+    /// `{{password}}` marker is searched only for who reads archive passwords.
     pub q: Option<String>,
     /// `completed` or `failed`.
     pub outcome: Option<rd_core::HistoryOutcome>,
@@ -72,12 +74,14 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for HistoryFilter {
 )]
 pub async fn list_download_history(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     Page(page): Page,
     HistoryFilter(filter): HistoryFilter,
 ) -> Result<(HeaderMap, Json<Vec<rd_core::HistoryEntry>>), ApiError> {
     let window = page.window()?;
     let query = rd_db::HistoryQuery {
         search: filter.q,
+        search_marked: reads_archive_passwords(granted),
         outcome: filter.outcome,
         kind: filter.kind,
         finished_from: filter.from,

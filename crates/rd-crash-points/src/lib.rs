@@ -175,9 +175,39 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "a database copy written before an update but not yet checked never carries a copy's name, so no rollback can pick it; the live database is untouched and opens as it was, the next start removes the partial file, and the next preparation writes a whole, checked copy",
     },
     CrashPoint {
+        name: "restore.after_earlier_failure_removed",
+        owner: "rd-backup",
+        invariant: "a roll-back of a restore stopped after an earlier failure's folder went and before the restored state took its place has the installation in place already; the next start keeps the restored state and moves nothing of the installation",
+    },
+    CrashPoint {
+        name: "restore.after_failed_kept",
+        owner: "rd-backup",
+        invariant: "a roll-back of a restore stopped after the restored state became restore-failed and before its reason was recorded has the installation in place already; the next start moves nothing, records a reason and removes the marker",
+    },
+    CrashPoint {
         name: "restore.after_live_set_aside",
         owner: "rd-backup",
         invariant: "a switch to a restored state stopped after a live item was set aside and before the restored one took its place is finished by the next start, which then opens the restored database; the previous installation stays in restore-previous until that start completes",
+    },
+    CrashPoint {
+        name: "restore.after_previous_put_back",
+        owner: "rd-backup",
+        invariant: "a roll-back of a restore stopped after any item of the installation came back is finished by the next start: what is back stays, the database with its own journals and torrent folders, the rest follows, and only the restored state ends in restore-failed",
+    },
+    CrashPoint {
+        name: "restore.after_restored_taken_out",
+        owner: "rd-backup",
+        invariant: "a roll-back of a restore stopped after any restored item went back into the staging is finished by the next start, which takes out the rest and brings the installation back; no journal of the restored database ends beside the installation's, nor the other way round",
+    },
+    CrashPoint {
+        name: "restore.after_rollback_committed",
+        owner: "rd-backup",
+        invariant: "a roll-back of a restore stopped after its marker went is over: the next start opens the installation and removes the empty folder it was set aside in",
+    },
+    CrashPoint {
+        name: "restore.before_rollback_committed",
+        owner: "rd-backup",
+        invariant: "a roll-back of a restore stopped before its marker went keeps the installation in place at the next start, and the reason the first pass recorded",
     },
     CrashPoint {
         name: "scheduler.after_package_file_moved",
@@ -213,6 +243,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         name: "scheduler.before_mirror_promoted",
         owner: "rd-scheduler",
         invariant: "a mirror group whose active member has failed before its successor was promoted is given its next mirror by the start that follows, never left waiting for a link that is not coming",
+    },
+    CrashPoint {
+        name: "scheduler.before_move_copy_placed",
+        owner: "rd-scheduler",
+        invariant: "a move to another drive stopped after its copy was proven and before the copy got its name leaves the original as it was and nothing under the final name; the next pass drops the temporary copy, copies again and ends with exactly one file or folder, at the new place",
     },
     CrashPoint {
         name: "scheduler.before_move_source_removed",
@@ -265,6 +300,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "bytes an FTP, SFTP or bucket transfer synced to its part file before the row recorded them are cut off by the next run, which continues at the row's checkpoint after the remote file was checked against what the first run saw; only the bytes past the checkpoint are fetched again, and the finished file matches the source byte for byte",
     },
     CrashPoint {
+        name: "update.after_database_set_aside",
+        owner: "rd-update",
+        invariant: "a roll-back stopped after the new version's database was moved aside and before the copy from before the update took its place is finished by the next start: the copy is in place, the replaced database is still whole aside, and no half-written copy stays beside it",
+    },
+    CrashPoint {
         name: "update.after_leftover_set_aside",
         owner: "rd-update",
         invariant: "a portable update stopped after a leftover of the update before (its .previous, staging or .failed folder) was moved into the trash and before the trash was swept has changed nothing live: the next start records it as failed with the old version in place and the database as it was, and the next update sweeps the trash and goes through; a leftover a running program still holds never fails an update",
@@ -278,6 +318,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         name: "update.after_previous_set_aside",
         owner: "rd-update",
         invariant: "a portable update stopped after an old entry went into .previous and before its new one took its place is taken back by the next start: the entry comes back from .previous, nothing of the new version stays and the database is left as it was, since the new version never ran",
+    },
+    CrashPoint {
+        name: "update.before_database_copy_synced",
+        owner: "rd-update",
+        invariant: "a roll-back whose copy of the database from before the update could not be written to its end, on a full disk for example, leaves the new version's database in its place with its journal and no half-written copy beside it, removes nothing else, and goes through once the copy can be written",
     },
     CrashPoint {
         name: "update.before_health_check",

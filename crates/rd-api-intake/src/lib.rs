@@ -34,6 +34,7 @@ pub mod site_rule_picks_dto;
 pub mod site_rules_dto;
 pub mod site_rules_handlers;
 pub mod site_rules_service;
+mod stored_password;
 pub mod stream_handlers;
 pub mod stream_schedule_handlers;
 pub mod subscription_autoqueue;

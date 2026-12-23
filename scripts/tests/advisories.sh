@@ -70,6 +70,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = {"id": identity, "summary": "a  flaw\nin it", "aliases": ["CVE-" + identity]}
         if identity.startswith("OLD"):
             body["withdrawn"] = "2026-01-01T00:00:00Z"
+        if identity == "PYSEC-1":
+            fixed = [{"type": "GIT", "events": [{"introduced": "0"}, {"fixed": "0a1b2c"}]},
+                     {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.1"}]}]
+            body["affected"] = [{"package": {"ecosystem": "PyPI", "name": "LXML"}, "ranges": fixed},
+                                {"package": {"ecosystem": "PyPI", "name": "other"}, "ranges": [
+                                    {"type": "ECOSYSTEM", "events": [{"fixed": "7.7"}]}]}]
         self.answer(body)
     def log_message(self, *_):
         pass
@@ -91,8 +97,10 @@ expect_output "says what was asked" "2 Python and 2 npm packages, 0 finding(s), 
 echo 'lxml=PYSEC-1,PYSEC-2 @scope/name=OLD-3 other=NEVER-4' > "$SCRATCH/vulns"
 run_status ask
 expect_status "a known flaw" 1
-expect_output "is named with its package and address" "!! PyPI lxml 1.0: PYSEC-1 a flaw in it https://osv.dev/PYSEC-1"
-expect_output "the one on the second page as well" "PYSEC-2"
+expect_output "is named with its package, the version that fixes it and its address" \
+    "!! PyPI lxml 1.0: PYSEC-1 a flaw in it; fixed in 1.1; https://osv.dev/PYSEC-1"
+expect_output "the one on the second page as well, without a fixed version" \
+    "PYSEC-2 a flaw in it; no fixed version named; "
 expect "a withdrawn one and a package that is not locked are not" "2" "$(grep -c '^!! ' <<< "$output")"
 allow 'PYSEC-1 the tool never reads this format' 'CVE-PYSEC-2 the same, by its alias'
 run_status ask

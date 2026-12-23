@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n'
 import type { Category, IndexerCaps, Subscription } from '@/api/types'
 import FormActions from '@/components/FormActions.vue'
 import SearchableSelect from '@/components/SearchableSelect.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import SubscriptionGitRelease from '@/components/SubscriptionGitRelease.vue'
 import SubscriptionIndexerCategories from '@/components/SubscriptionIndexerCategories.vue'
@@ -409,11 +410,10 @@ defineExpose({ edit, reset, dirty: baseline.dirty })
         :label="form.kind === 'git_release' ? t('subscriptions.form.git_token') : t('subscriptions.form.api_key')"
         :description="form.kind === 'git_release' ? t('subscriptions.form.git_token_hint') : t('subscriptions.form.api_key_hint')"
       >
-        <UInput
+        <SecretField
           v-model="form.apiKey"
           class="w-full"
-          type="password"
-          autocomplete="off"
+          purpose="foreign"
           :placeholder="editing ? (form.kind === 'git_release' ? t('subscriptions.form.git_token_keep') : t('subscriptions.form.api_key_keep')) : takesOver ? t('subscriptions.form.api_key_from_indexer') : ''"
           data-testid="subscription-api-key"
         />

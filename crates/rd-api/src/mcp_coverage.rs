@@ -199,6 +199,8 @@ pub(crate) static COVERAGE: &[Capability] = &[
     // update_torrent_trackers' descriptions.
     // RD-1540-03: `multihoster_host_order` (the order per hoster) the same way, named in
     // get_settings' description.
+    // RD-1640-02: `check_links_at_hoster` the same way, named there and in check_links'
+    // description.
     covered(
         "The settings document",
         "Settings",
@@ -972,7 +974,8 @@ pub(crate) static COVERAGE: &[Capability] = &[
         "A chart's data series, sampled per second. get_status_summary answers how fast the \
          queue is going in one number, and get_transfer_stats answers it over time; the \
          state and bytes of the entries at work are list_downloads' own; the \
-         queued files waiting for their host are list_downloads' waiting_for_host, and the \
+         queued files waiting for their host are list_downloads' waiting_for_host, those a \
+         running reconnect holds are its paused_for_reconnect, and the \
          Usenet connections at work (RD-1270-21) are list_downloads' connections and \
          list_usenet_servers' busy_connections.",
     ),

@@ -94,7 +94,8 @@ pub(crate) async fn record_check(
                 }
                 LinkStatus::Online | LinkStatus::Cached => LinkCandidateState::Online,
                 LinkStatus::Offline => LinkCandidateState::Offline,
-                LinkStatus::Unknown => LinkCandidateState::Online,
+                // Nobody knows: neither online nor an error (RD-1640-02).
+                LinkStatus::Unknown => LinkCandidateState::Unsupported,
                 // Not folded into the duplicate arm above, and that is the point: `Duplicate`
                 // is queueable, so a second copy of a page would go right back to being a
                 // queued download (RD-110-07).
@@ -203,6 +204,54 @@ pub(crate) async fn mark_unsupported(
     insert_event(&mut tx, &event).await?;
     tx.commit().await?;
     Ok(event)
+}
+
+/// Settles the links a stop left in the middle of a check or an enqueue (RD-1640-02). The first
+/// thing a start does, so nothing is running that could still answer.
+///
+/// A link whose check was cut off is unknown, stored like every unknown answer:
+/// [`LinkCandidateState::Unsupported`] with a message and the time, so that whoever waits for
+/// the check sees it over. Two things are not the check's and stay: that nothing here downloads
+/// the link, and that it is a duplicate. The claim overwrote the latter, so it is read again the
+/// way the intake does; of several links in the LinkGrabber the first is the original.
+///
+/// An enqueue claims links of every queueable state. One that carries a message was not
+/// confirmed and is unknown again, with that message; any other goes back to `online`.
+pub(crate) async fn settle_interrupted(
+    connection: &mut SqliteConnection,
+    now: Timestamp,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE link_candidates SET \
+         state = CASE WHEN EXISTS(SELECT 1 FROM link_candidates AS earlier \
+                 WHERE earlier.url = link_candidates.url \
+                 AND earlier.rowid < link_candidates.rowid \
+                 AND earlier.state NOT IN ('duplicate', 'enqueued')) \
+             OR EXISTS(SELECT 1 FROM downloads WHERE source_url = link_candidates.url) \
+             THEN 'duplicate' ELSE 'unsupported' END, \
+         error = CASE WHEN error_code = ?1 THEN error ELSE ?2 END, \
+         error_params_json = CASE WHEN error_code = ?1 THEN error_params_json END, \
+         error_code = CASE WHEN error_code = ?1 THEN error_code ELSE ?3 END, \
+         checked_at = ?4, cached_at = NULL, cached_by = NULL \
+         WHERE state = 'checking'",
+    )
+    .bind(rd_core::CODE_CHECK_NO_SOURCE)
+    .bind(
+        "The check of this link was cut off when rDownloader stopped. Check it again; otherwise \
+         the download shows whether the file is still there",
+    )
+    .bind("collector.check_interrupted")
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "UPDATE link_candidates SET \
+         state = CASE WHEN error IS NULL THEN 'online' ELSE 'unsupported' END \
+         WHERE state = 'resolving'",
+    )
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
 }
 
 /// A message's parameters as stored in `error_params_json` (RD-1250-03): redacted like every

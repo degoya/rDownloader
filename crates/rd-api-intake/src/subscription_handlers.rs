@@ -4,7 +4,8 @@
 //! precedent: the database is handed an already-clean `NewSubscription`, and every refusal
 //! carries a stable code the UI translates.
 
-use axum::{extract::State, http::StatusCode};
+use axum::{Extension, extract::State, http::StatusCode};
+use rd_api_core::auth::{Granted, caller_reads_archive_passwords};
 use rd_api_core::extract::{Json, Path, Query};
 use rd_api_core::input_checks::{TextLimit, required_text};
 use rd_core::{
@@ -303,6 +304,10 @@ pub async fn delete_subscription(
 }
 
 /// Lists one state-filtered page of a subscription's items.
+///
+/// `password` is there for a session and a token with `api:queue`; every other token reads in
+/// `has_password` whether one is set, and titles and addresses without the password of a
+/// `{{password}}` marker (RD-1640-03).
 #[utoipa::path(
     get,
     path = "/api/v1/subscriptions/{id}/items/page",
@@ -315,6 +320,7 @@ pub async fn delete_subscription(
 )]
 pub async fn list_subscription_item_page(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     Path(id): Path<SubscriptionId>,
     Query(page): Query<SubscriptionItemPageQuery>,
 ) -> Result<Json<SubscriptionItemPage>, ApiError> {
@@ -324,12 +330,18 @@ pub async fn list_subscription_item_page(
             "Subscription not found",
         ));
     }
-    Ok(Json(
-        state
-            .database
-            .subscription_item_page_until(id, page.state(), page.limit(), page.offset(), page.until)
-            .await?,
-    ))
+    let database = &state.database;
+    let (filter, limit, offset, until) = (page.state(), page.limit(), page.offset(), page.until);
+    let items = if caller_reads_archive_passwords(granted) {
+        database
+            .subscription_item_page_until(id, filter, limit, offset, until)
+            .await?
+    } else {
+        database
+            .subscription_item_page_without_passwords(id, filter, limit, offset, until)
+            .await?
+    };
+    Ok(Json(items))
 }
 
 /// Pending review counts for all configured indexer subscriptions.

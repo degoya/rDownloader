@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.29
+
+When one request of a link check fails, only that link stays unknown; the other links keep their answer.
+
 ## 0.1.28
 
 Maintenance release: internal changes only, no change in behaviour.

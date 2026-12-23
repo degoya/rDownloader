@@ -154,9 +154,14 @@ impl Writer {
         let mut payload = serde_json::json!({ "download_id": id, "removed": true });
         // The row that would name the package is gone; whoever asks whether the package is
         // settled now needs to know which one it was (RD-1620-11).
-        if !package_gone {
-            payload["package_ids"] = serde_json::json!([current.package_id]);
-        }
+        // One that went with its last file is named too, so that nobody has to read the queue
+        // to know it (RD-1640-07).
+        let package = if package_gone {
+            "removed_package_ids"
+        } else {
+            "package_ids"
+        };
+        payload[package] = serde_json::json!([current.package_id]);
         let event = EventEnvelope::new(EventKind::DownloadState, payload);
         crate::writer::insert_event(&mut transaction, &event).await?;
         transaction.commit().await?;
@@ -186,7 +191,9 @@ impl Writer {
     /// second mention of an id finds its row gone. A package goes with its last file as it does
     /// there. The removed rows are announced with one `removed` event for the batch
     /// ([`crate::writer::rows_event`]), not one each: 500 at once would overrun the bus. It
-    /// names every package that lost a file and is still there (`package_ids`, RD-1620-11).
+    /// names every package that lost a file and is still there (`package_ids`, RD-1620-11) and
+    /// every one that went (`removed_package_ids`, RD-1640-07): its files are more than the event
+    /// names, and the package stands for them all.
     pub(crate) async fn delete_downloads(&mut self, ids: &[DownloadId]) -> Result<Vec<Result<()>>> {
         let mut outcomes = Vec::with_capacity(ids.len());
         let mut removed = Vec::new();
@@ -218,8 +225,11 @@ impl Writer {
             outcomes.push(Ok(()));
         }
         let mut remaining = Vec::new();
+        let mut gone = Vec::new();
         for package_id in packages {
-            if !remove_package_if_empty(&mut transaction, &package_id.to_string()).await? {
+            if remove_package_if_empty(&mut transaction, &package_id.to_string()).await? {
+                gone.push(package_id);
+            } else {
                 remaining.push(package_id);
             }
         }
@@ -227,6 +237,9 @@ impl Writer {
             let mut fields = serde_json::json!({ "removed": true });
             if !remaining.is_empty() {
                 fields["package_ids"] = serde_json::json!(remaining);
+            }
+            if !gone.is_empty() {
+                fields["removed_package_ids"] = serde_json::json!(gone);
             }
             crate::writer::rows_event(&removed, fields)
         });

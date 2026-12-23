@@ -209,3 +209,42 @@ fn an_oversized_value_is_cut_rather_than_stored_whole() {
     assert!(stored.len() <= rd_diagnostics::capture::MAX_VALUE_LENGTH + 3);
     assert!(stored.ends_with("..."));
 }
+
+/// A release name may carry its archive password in a `{{password}}` marker (RD-1640-03). One
+/// line per way such a name reaches the log, in the shape the line has there.
+#[test]
+fn a_password_marker_is_replaced_on_every_way_a_name_reaches_the_log() {
+    const SECRET: &str = "rd1640-marker";
+    let records = capture(|| {
+        // A watched folder's file, and the error that names both paths of its move.
+        tracing::warn!(
+            path = "/inbox/Release{{rd1640-marker}}.nzb",
+            error = "move /inbox/Release{{rd1640-marker}}.nzb to /inbox/done/Release{{rd1640-marker}}.nzb",
+            "hotfolder could not process this file"
+        );
+        // An address of the LinkGrabber: its path is percent-encoded, its query is not.
+        tracing::info!(
+            url = "https://files.example.test/Release%7B%7Brd1640-marker%7D%7D.nzb?name=Release{{rd1640-marker}}",
+            "link re-routed to its import path"
+        );
+        // A package that kept the title of an indexer hit, and its folder.
+        tracing::info!(
+            package = "Release{{rd1640-marker}}",
+            "a package was enqueued"
+        );
+        tracing::warn!(
+            path = ?std::path::Path::new("/downloads/Release{{rd1640-marker}}/file.rar"),
+            "an unused folder was not removed"
+        );
+        // The message itself.
+        tracing::warn!("Release{{{{rd1640-marker}}}}.nzb does not parse");
+    });
+    assert_eq!(records.len(), 5);
+    let rendered = serde_json::to_string(&records).expect("json");
+    assert!(!rendered.contains(SECRET), "{rendered}");
+    assert_eq!(
+        records[0].fields.get("path").map(String::as_str),
+        Some("/inbox/Release{{[redacted]}}.nzb"),
+        "the line still says which file it is about"
+    );
+}

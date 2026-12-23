@@ -15,6 +15,9 @@ pub(super) enum Grabbed {
 ///
 /// Each hit on its own: one that fails is reported with a stable code and the others still
 /// arrive, because a person who picked ten releases wants the nine that worked.
+///
+/// A row's `password` is there for a session and a token with `api:queue`; every other token
+/// reads in `has_password` whether one is set (RD-1640-03).
 #[utoipa::path(
     post,
     path = "/api/v1/indexers/grab",
@@ -28,6 +31,7 @@ pub(super) enum Grabbed {
 )]
 pub async fn grab_indexer_results(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     Json(request): Json<IndexerGrabRequest>,
 ) -> Result<Json<IndexerGrabResponse>, ApiError> {
     if request.items.is_empty() {
@@ -76,6 +80,9 @@ pub async fn grab_indexer_results(
             }
         }
     }
+    let told = Told::to(granted);
+    told.apply(&mut response.imports);
+    told.apply(&mut response.torrents);
     Ok(Json(response))
 }
 

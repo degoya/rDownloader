@@ -2,8 +2,8 @@
 //!
 //! What the web interface's `E` and `W` do, for an agent paired with queue control
 //! (`capture:queue`, checked by `rd_api_core::auth::require_capture_scope`): every package with
-//! a link checked online goes to the queue whole, started or paused, and every NZB import that
-//! may be queued follows it. The web interface's route wants the package ids, which only reading
+//! a link checked online, or one nobody could check, goes to the queue whole, started or paused,
+//! and every NZB import that may be queued follows it. The web interface's route wants the package ids, which only reading
 //! the LinkGrabber gives, and a capture token reaches no route of the API and must not read the
 //! list; so the selection is made here, and the answer is counts and a code -- nothing in it
 //! names a link, a package or a file, like the rest of the capture surface.
@@ -64,9 +64,13 @@ pub async fn enqueue_capture_linkgrabber(
     let imports = state.database.list_nzb_imports().await?;
     let selection = select(
         packages.iter().map(|package| package.id),
-        candidates
-            .iter()
-            .filter_map(|candidate| Some((candidate.package_id?, candidate.state))),
+        candidates.iter().filter_map(|candidate| {
+            Some((
+                candidate.package_id?,
+                candidate.state,
+                candidate.goes_unasked(),
+            ))
+        }),
         imports.iter().map(|import| ImportFacts {
             id: import.id,
             state: import.state,
@@ -134,23 +138,23 @@ pub(crate) struct Selection {
     pub(crate) duplicates: u32,
 }
 
-/// The web interface's choice for `E`: a package goes when one of its links is online, an NZB
-/// import when it was imported and has not failed; minus what holds a duplicate.
+/// The web interface's choice for `E`: a package goes when one of its links is online or unknown
+/// (`LinkCandidate::goes_unasked`, the third part of a member), an NZB import when it was imported and has not failed; minus what holds a duplicate.
 pub(crate) fn select(
     packages: impl IntoIterator<Item = CollectorPackageId>,
-    members: impl IntoIterator<Item = (CollectorPackageId, LinkCandidateState)>,
+    members: impl IntoIterator<Item = (CollectorPackageId, LinkCandidateState, bool)>,
     imports: impl IntoIterator<Item = ImportFacts>,
 ) -> Selection {
     #[derive(Default)]
     struct Seen {
-        online: bool,
+        wanted: bool,
         duplicate: bool,
         enqueueable: u32,
     }
     let mut seen: HashMap<CollectorPackageId, Seen> = HashMap::new();
-    for (package, state) in members {
+    for (package, state, wanted) in members {
         let entry = seen.entry(package).or_default();
-        entry.online |= state == LinkCandidateState::Online;
+        entry.wanted |= wanted;
         entry.duplicate |= state == LinkCandidateState::Duplicate;
         entry.enqueueable += u32::from(state.is_enqueueable());
     }
@@ -161,7 +165,7 @@ pub(crate) fn select(
         };
         if entry.duplicate {
             selection.duplicates += 1;
-        } else if entry.online {
+        } else if entry.wanted {
             selection.packages.push((package, entry.enqueueable));
         }
     }

@@ -150,7 +150,8 @@
     "filter_all": "Alle",
     "page_limit": "Diese Prüfung hat {limit} Indexer-Treffer durchgeblättert, ohne auf einen schon bekannten zu stoßen – seit der letzten Prüfung erschienene Einträge können daher fehlen. Wähle eine engere Kategorie oder ein kürzeres Intervall, um die Lücke zu schließen.",
     "show_cover": "Coverbild groß anzeigen",
-    "hide_cover": "Vergrößertes Coverbild schließen"
+    "hide_cover": "Vergrößertes Coverbild schließen",
+    "source_cut": "Die Quelle hat mehr Einträge: Gelesen werden nur die ersten {limit}. Neue Einträge dahinter werden nicht gefunden."
   },
   "runs": {
     "title": "Letzte Prüfungen",

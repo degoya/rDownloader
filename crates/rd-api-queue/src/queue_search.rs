@@ -4,13 +4,14 @@
 //! Bounded on the server: the palette asks on every pause in typing, and a queue of thousands of
 //! files must not travel for the eight rows it shows.
 
-use axum::extract::State;
+use axum::{Extension, extract::State};
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::{Json, Query};
 use rd_core::{DownloadId, DownloadState, PackageId, PackageState};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, package_handlers::reads_archive_passwords};
 
 /// Rows of each kind when the request names no `limit`.
 pub(crate) const QUEUE_SEARCH_DEFAULT_LIMIT: u32 = 8;
@@ -83,6 +84,8 @@ pub struct QueueSearchResponse {
 }
 
 /// The queue's packages and files whose name contains `q`, at most `limit` of each.
+///
+/// A name with a `{{password}}` marker is found only by who reads archive passwords.
 #[utoipa::path(
     get,
     path = "/api/v1/queue/search",
@@ -95,6 +98,7 @@ pub struct QueueSearchResponse {
 )]
 pub async fn search_queue(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     QueueSearchParams(query): QueueSearchParams,
 ) -> Result<Json<QueueSearchResponse>, ApiError> {
     let term = query.q.unwrap_or_default();
@@ -104,7 +108,10 @@ pub async fn search_queue(
     {
         return Err(queue_search_invalid());
     }
-    let found = state.database.search_queue(&term, limit).await?;
+    let found = state
+        .database
+        .search_queue(&term, limit, reads_archive_passwords(granted))
+        .await?;
     Ok(Json(QueueSearchResponse {
         packages: found
             .packages

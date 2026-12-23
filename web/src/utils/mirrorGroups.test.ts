@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { LinkCandidate } from '@/api/types'
 
-import { EMPTY_PREFERENCE, facetValues, filterRows, hideHosters, matchesPreference, mirrorRows, type LinkRow, type MirrorGroup, type MirrorPreference } from './mirrorGroups'
+import { EMPTY_PREFERENCE, facetValues, filterRows, hideHosters, matchesPreference, mirrorRows, noneAvailable, type LinkRow, type MirrorGroup, type MirrorPreference } from './mirrorGroups'
 
 /** Narrows a row to its group, failing the test rather than typing the assertion away. */
 function groupOf(row: LinkRow | undefined): MirrorGroup {
@@ -61,6 +61,17 @@ describe('mirrorRows', () => {
       link('b', 'https://b.example/2', group(false, null, null), 'offline')
     ])
     expect(groupOf(rows[0]).onlineCount).toBe(0)
+  })
+
+  // RD-1640-02: a mirror nobody could check may well be there.
+  it('calls a group gone only when no mirror is unknown', () => {
+    const state = (second: LinkCandidate['state']) => groupOf(mirrorRows([
+      link('a', 'https://a.example/1', group(true, null, null), 'offline'),
+      link('b', 'https://b.example/2', group(false, null, null), second)
+    ])[0])
+    expect(noneAvailable(state('offline'))).toBe(true)
+    expect(noneAvailable(state('unsupported'))).toBe(false)
+    expect(noneAvailable(state('online'))).toBe(false)
   })
 
   it('reports a group somebody pinned, and only through its chosen member', () => {

@@ -266,6 +266,43 @@ async fn a_file_paused_during_the_attempt_stays_paused() {
     }
 }
 
+/// RD-1640-08: a file the attempt has paused goes on by itself, so no "resume" is offered for it:
+/// the rates name it for the web interface, and the tray's figures do not count it as paused.
+#[tokio::test]
+async fn a_file_the_attempt_paused_is_told_from_one_a_person_paused() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let answers = Arc::new(tokio::sync::Semaphore::new(0));
+    let gate = Arc::clone(&answers);
+    let address = axum::Router::new().fallback(move || {
+        let gate = Arc::clone(&gate);
+        async move {
+            let _answer = gate.acquire().await;
+            "203.0.113.7"
+        }
+    });
+    let attempt = begin_attempt(directory.path(), true, address).await;
+    let (harness, running) = (&attempt.harness, attempt.running);
+    let bearer = crate::capture_queue::controlling_agent(&harness.database).await;
+    wait_until("the attempt pauses the running file", async || {
+        state_of(harness, running).await == rd_core::DownloadState::Paused
+    })
+    .await;
+
+    let (_, rates) = get_json(&harness.router, "/api/v1/downloads/rates").await;
+    assert_eq!(rates["paused_for_reconnect"], json!([running]), "{rates}");
+    let (_, figures) =
+        common::get_with_bearer(&harness.router, "/api/v1/capture/summary", &bearer).await;
+    assert_eq!(figures["paused"], 1, "only the other one: {figures}");
+    assert_eq!(figures["queued"], 1, "it waits for its turn: {figures}");
+
+    answers.add_permits(1);
+    wait_until("the attempt lets go of the file", async || {
+        let (_, rates) = get_json(&harness.router, "/api/v1/downloads/rates").await;
+        rates["paused_for_reconnect"] == json!([])
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn an_attempt_that_pauses_nothing_resumes_nothing() {
     let directory = tempfile::tempdir().expect("tempdir");

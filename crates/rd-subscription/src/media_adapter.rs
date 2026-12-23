@@ -38,6 +38,11 @@ impl SourceAdapter for MediaAdapter {
             .probe(&subscription.url, rd_core::AuthProfileSelection::Auto)
             .await
             .map_err(|failure| anyhow::anyhow!(failure.message))?;
+        // On every entry alike when the playlist was cut (RD-1630-07).
+        let cut_at = entries
+            .first()
+            .and_then(|entry| entry.info.playlist_limit)
+            .and_then(|limit| usize::try_from(limit).ok());
         let items = entries
             .into_iter()
             .map(|entry| {
@@ -72,6 +77,7 @@ impl SourceAdapter for MediaAdapter {
             .collect();
         Ok(PollOutcome {
             items,
+            cut_at,
             ..PollOutcome::default()
         })
     }

@@ -28,8 +28,9 @@ function submit(): void {
         <UFormField :label="t('linkgrabber.intake.package_name')" :description="t('linkgrabber.intake.package_name_hint')">
           <UInput v-model="packageName" maxlength="200" class="w-full" />
         </UFormField>
+        <!-- In sight, as in PackageEditModal: a password field here would be filled with the sign-in password. -->
         <UFormField :label="t('linkgrabber.intake.password')">
-          <UInput v-model="password" type="password" maxlength="1024" class="w-full font-mono" />
+          <UInput v-model="password" autocomplete="off" maxlength="1024" class="w-full font-mono" data-testid="collector-intake-password" />
         </UFormField>
       </form>
     </template>

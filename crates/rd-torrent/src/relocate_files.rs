@@ -1,18 +1,27 @@
 //! The file side of a torrent move: placing, comparing and clearing the torrent's files.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     path::{Path, PathBuf},
 };
 
 use anyhow::{Context, Result};
 use rd_core::TorrentJobState;
+use rd_files::{PlacedCopy, VerifiedMoveError};
 
 use super::Relocation;
 
+/// What was placed, by the file's path in the torrent.
+pub(super) type Placed = HashMap<PathBuf, PlacedCopy>;
+
 /// Puts every file of the torrent that is on disk at the new place, originals kept where a
 /// copy was needed.
-pub(super) async fn place_all(relocation: &Relocation) -> Result<()> {
+///
+/// Fails when a drive went meanwhile (RD-1640-06): the rest of the files would be missing, or lie
+/// on the disk below the mount point, while the originals are removed.
+pub(super) async fn place_all(relocation: &Relocation) -> Result<Placed> {
+    let drives = drives_of(relocation).await?;
+    let mut placed = Placed::new();
     for relative in &relocation.files {
         let source = relocation.source_folder().join(relative);
         // Deselected files and padding were never written.
@@ -21,11 +30,59 @@ pub(super) async fn place_all(relocation: &Relocation) -> Result<()> {
         }
         let target = relocation.target_folder().join(relative);
         create_parent(&target).await?;
-        rd_files::place_verified(&source, &target)
+        let copy = rd_files::place_verified(&source, &target)
             .await
             .with_context(|| format!("move {}", relative.display()))?;
+        placed.insert(relative.clone(), copy);
     }
-    Ok(())
+    anyhow::ensure!(
+        drives_of(relocation).await? == drives,
+        "a drive of the move went away"
+    );
+    Ok(placed)
+}
+
+/// The mount points the two folders of the move lie on, where that can be told.
+async fn drives_of(relocation: &Relocation) -> Result<[Option<PathBuf>; 2]> {
+    let folders = [
+        relocation.source_folder().to_path_buf(),
+        relocation.target_folder().to_path_buf(),
+    ];
+    Ok(tokio::task::spawn_blocking(move || {
+        folders.map(|folder| rd_files::mounted(&folder).map(|drive| drive.mount_point))
+    })
+    .await?)
+}
+
+/// Removes the original at `source`, as far as it is what lies at `target`. `placed` is the copy
+/// this process made; without it the two are compared, and a file that was never placed is placed
+/// now. What was changed since, or put there by somebody else, stays (RD-1640-06).
+pub(super) async fn release(
+    source: &Path,
+    target: &Path,
+    placed: Option<&PlacedCopy>,
+) -> Result<()> {
+    let copy = match placed {
+        Some(copy) => copy.clone(),
+        None => {
+            create_parent(target).await?;
+            match rd_files::place_verified(source, target).await {
+                Err(VerifiedMoveError::TargetTaken(_)) => {
+                    tracing::warn!(path = %source.display(), "a file that is not the moved one was left in the former folder of a torrent");
+                    return Ok(());
+                }
+                copy => copy?,
+            }
+        }
+    };
+    let released = rd_files::release_source(source, &copy).await;
+    match released {
+        Err(error @ VerifiedMoveError::Changed(_)) => {
+            tracing::warn!(%error, "a file was left in the former folder of a torrent");
+            Ok(())
+        }
+        other => other.map_err(Into::into),
+    }
 }
 
 /// The torrent's files relative to its package folder, refused whole if one would leave it.

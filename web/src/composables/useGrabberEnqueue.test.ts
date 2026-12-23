@@ -74,6 +74,23 @@ describe('useGrabberEnqueue, a large selection', () => {
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ title: 'Enqueued – links: 1042, NZB imports: 0' }))
   })
 
+  // RD-1640-02: an inconclusive check used to be stored as online, so "enqueue all" took it.
+  it('takes packages nobody could check, but none that nothing here downloads', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const entries = seed(3, 1)
+    const link = (index: number) => (entries[index] as CollectorEntry).candidates[0] as LinkCandidate
+    Object.assign(link(0), { state: 'unsupported', error_code: 'collector.check_not_possible' })
+    Object.assign(link(1), { state: 'unsupported', error_code: 'collector.check_no_source' })
+    link(2).state = 'offline'
+    const enqueue = harnessWith({ entries, pinia }, [])
+
+    await enqueue.enqueueAll()
+
+    const sent = posts().filter(([path]) => path === '/api/v1/collector/packages/enqueue')
+    expect(sent.map(([, init]) => init.body.ids)).toEqual([['pkg-0']])
+  })
+
   it('splits a partly selected package off in the order on screen', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)

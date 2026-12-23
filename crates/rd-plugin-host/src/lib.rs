@@ -63,8 +63,8 @@ pub use manifest::{
     provider_spec_from_manifest,
 };
 pub use native::{
-    CLIENT_ID_MARKER, ResolverService, client_not_configured, provider_cookie_scope,
-    provider_download_authorization, provider_download_bearer,
+    CLIENT_ID_MARKER, ResolverService, client_not_configured, is_plugin_of_provider,
+    provider_cookie_scope, provider_download_authorization, provider_download_bearer,
     provider_download_carries_credential, provider_download_query, provider_token_beside_the_flow,
     provider_transfers_by_query,
 };

@@ -98,6 +98,22 @@ pub struct PollOutcome {
     /// The source asked not to be asked again before this instant (RD-190-13): an API whose
     /// request budget this poll used up. The next poll waits for it, whatever the interval says.
     pub paused_until: Option<Timestamp>,
+    /// The most entries this adapter reads of a source, when the source holds more
+    /// (RD-1640-08); `None` when everything it listed is in `items`.
+    pub cut_at: Option<usize>,
+}
+
+impl PollOutcome {
+    /// How many entries the source offered, as the run records it.
+    ///
+    /// Of a source that was cut only that there are more than the limit is known, so it counts
+    /// one more than that. The interface reads "only the first N" from it, which a full list of
+    /// exactly N entries must not say.
+    #[must_use]
+    pub fn found(&self) -> usize {
+        self.cut_at
+            .map_or(self.items.len(), |limit| self.items.len().max(limit + 1))
+    }
 }
 
 /// A poll the source refused for its rate limit, with when it may be asked again (RD-190-13).

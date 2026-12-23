@@ -252,3 +252,29 @@ describe('SubscriptionArchive, queueing again (RD-1150-04)', () => {
     expect(notice.text).toContain('0 queued again, 1 not')
   })
 })
+
+/** RD-1640-08: a source that is read to its limit says so, as the LinkGrabber does for a playlist. */
+describe('SubscriptionArchive, a source with more entries than are read', () => {
+  function mountWith(kind: string, run: { found: number, error?: string | null }) {
+    get.mockReset()
+    get.mockImplementation((path: string) => Promise.resolve({
+      data: path === '/api/v1/subscriptions/{id}/runs'
+        ? [{ id: 'r1', subscription_id: 's1', started_at: '2026-12-23T10:00:00Z', accepted: 0, skipped: 0, error: null, ...run }]
+        : path === '/api/v1/subscriptions/{id}/items/page'
+          ? { items: [], total: 0, counts: { pending: 0, queued: 0, dismissed: 0, skipped: 0 }, run_total: 1 }
+          : []
+    }))
+    return mountComponent(SubscriptionArchive, { props: { subscription: { ...subscription, kind } }, messages: { subscriptions, common } })
+  }
+
+  it.each(['media', 'site_rule'])('says that a %s source was read to its limit only', async (kind) => {
+    mountWith(kind, { found: 201 })
+    expect((await screen.findByTestId('subscription-source-cut')).textContent).toContain('200')
+  })
+
+  it.each([['media', 200], ['feed', 201], ['indexer', 201]])('says nothing for a %s source with %i entries', async (kind, found) => {
+    mountWith(kind, { found })
+    await screen.findByText(new RegExp(`^${found} found|${found} found`))
+    expect(screen.queryByTestId('subscription-source-cut')).toBeNull()
+  })
+})

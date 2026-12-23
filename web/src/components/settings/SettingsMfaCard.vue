@@ -11,6 +11,7 @@ import { useCopy } from '@/composables/useCopy'
 import { useMfaCredentials } from '@/composables/useMfaCredentials'
 import { formatMoment } from '@/utils/format'
 import CopyField from '@/components/CopyField.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 
 type MfaStatus = components['schemas']['MfaStatus']
@@ -220,7 +221,7 @@ async function copy(value: string): Promise<void> {
 
     <!-- The password every change below asks for again. -->
     <UFormField v-else class="mt-4" :label="t('system.mfa.step_up.label')" :description="t('system.mfa.step_up.hint')">
-      <UInput v-model="password" type="password" autocomplete="current-password" class="w-full sm:max-w-sm" />
+      <SecretField v-model="password" purpose="sign-in" class="w-full sm:max-w-sm" />
     </UFormField>
 
     <!-- Not enrolled and nothing in progress. -->

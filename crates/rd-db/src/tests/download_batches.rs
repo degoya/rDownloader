@@ -173,6 +173,39 @@ async fn many_rows_go_in_one_answer_with_a_refusal_per_row() {
         serde_json::json!([kept_package]),
         "the package that is still there, and not the one that went"
     );
+    assert_eq!(
+        removed[0].payload["removed_package_ids"],
+        serde_json::json!([gone_package])
+    );
+}
+
+/// A package deleted with more files than an event names: whoever keeps a list of its own takes
+/// the package out by its id, and all its files with it (RD-1640-07).
+#[tokio::test]
+async fn a_long_package_that_goes_is_named_in_its_one_event() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = crate::tests::temp_database(directory.path()).await;
+    let normal = DownloadPriority::Normal;
+    let (long, rows) = package(&database, directory.path(), "long", normal, 150).await;
+    let (short, only) = package(&database, directory.path(), "short", normal, 1).await;
+    let mut events = database.subscribe();
+    let answers = database.delete_downloads(rows.clone()).await;
+    assert!(answers.expect("batch").iter().all(Result::is_ok));
+    database.delete_download(only[0]).await.expect("removed");
+
+    let told: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    assert_eq!(told.len(), 2, "one event a removal: {told:?}");
+    assert!(told.iter().all(|e| e.kind == EventKind::DownloadState));
+    let payload = &told[0].payload;
+    assert_eq!(payload["removed"], true);
+    assert_eq!(payload["count"], 150);
+    assert_eq!(payload["download_ids"], serde_json::json!(rows[..100]));
+    assert_eq!(payload["removed_package_ids"], serde_json::json!([long]));
+    assert!(payload["package_ids"].is_null(), "{payload}");
+    let payload = &told[1].payload;
+    assert_eq!(payload["download_id"], serde_json::json!(only[0]));
+    assert_eq!(payload["removed_package_ids"], serde_json::json!([short]));
+    assert!(payload["package_ids"].is_null(), "{payload}");
 }
 
 /// The rows of one enqueue are announced together: one event however many there are, naming
@@ -304,5 +337,73 @@ async fn many_rows_are_paused_and_resumed_with_one_event_each() {
             .expect("row")
             .state;
         assert_eq!(state, DownloadState::Queued, "{row}");
+    }
+}
+
+/// Removing the files of a package together leaves what removing them one by one leaves
+/// (RD-1640-07): the same package state, the same `package.state` events and the same history.
+#[tokio::test]
+async fn files_removed_together_leave_what_files_removed_singly_leave() {
+    use DownloadState::{Cancelled, Completed, Downloading, Failed, Resolving, Verifying};
+    let done: &[DownloadState] = &[Resolving, Downloading, Verifying, Completed];
+    let failed: &[DownloadState] = &[Resolving, Failed];
+    // What each file went through; the first one stays, the others are removed.
+    let packages: [&[&[DownloadState]]; 4] = [
+        &[failed, &[Cancelled], done],
+        &[done, &[], &[Cancelled]],
+        &[&[], failed, failed],
+        &[&[Resolving, Downloading], done, &[]],
+    ];
+    let directory = tempfile::tempdir().expect("tempdir");
+    for (index, files) in packages.into_iter().enumerate() {
+        let mut left = Vec::new();
+        for together in [false, true] {
+            let folder = directory.path().join(format!("{index}-{together}"));
+            std::fs::create_dir_all(&folder).expect("folder");
+            let database = crate::tests::temp_database(&folder).await;
+            let normal = DownloadPriority::Normal;
+            let (package_id, rows) =
+                package(&database, &folder, "release", normal, files.len()).await;
+            for (row, states) in rows.iter().zip(files) {
+                for state in *states {
+                    database
+                        .transition_download(*row, *state)
+                        .await
+                        .expect("transition");
+                }
+            }
+            let mut events = database.subscribe();
+            if together {
+                let answers = database.delete_downloads(rows[1..].to_vec()).await;
+                assert!(answers.expect("batch").iter().all(Result::is_ok));
+            } else {
+                for row in &rows[1..] {
+                    database.delete_download(*row).await.expect("removed");
+                }
+            }
+            let state = database
+                .get_package(package_id)
+                .await
+                .expect("read")
+                .expect("package")
+                .state;
+            let moves: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+                .filter(|event| event.kind == EventKind::PackageState)
+                .map(|event| {
+                    let part = |name: &str| event.payload[name].clone();
+                    [part("previous"), part("state"), part("files")]
+                })
+                .collect();
+            let history: Vec<_> = database
+                .list_download_history(&crate::HistoryQuery::default())
+                .await
+                .expect("history")
+                .entries
+                .into_iter()
+                .map(|entry| (entry.name, entry.outcome, entry.file_count))
+                .collect();
+            left.push((state, moves, history));
+        }
+        assert_eq!(left[0], left[1], "package {index}");
     }
 }

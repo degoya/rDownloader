@@ -38,7 +38,7 @@ pub(crate) const SOURCE: &str = "sort";
 enum Placed {
     /// Moved to its target, or beside it under a free name.
     Moved,
-    /// An identical file was already there; the package's copy was dropped.
+    /// It was there already: the very file, or an identical one for which the package's went.
     Identical,
     /// The file it replaced is recorded in the audit log.
     Replaced,
@@ -249,6 +249,11 @@ async fn place(
         rd_files::move_file(from, &target).await?;
         return Ok(Placed::Moved);
     };
+    // A file that lies in its place already is not in its own way, and no copy of itself
+    // (RD-1640-10).
+    if rd_files::leads_to(&target, from).await? {
+        return Ok(Placed::Identical);
+    }
     match policy {
         CollisionPolicy::Skip | CollisionPolicy::Ask => Ok(Placed::Left),
         CollisionPolicy::Overwrite if existing.is_file() => {

@@ -408,16 +408,6 @@ impl Database {
         .await
     }
 
-    /// Renames a file that is not active or finished; returns the updated row.
-    pub async fn rename_download(&self, id: DownloadId, file_name: String) -> Result<DownloadFile> {
-        writer::request(&self.writer, |reply| DownloadsCommand::RenameDownload {
-            id,
-            file_name,
-            reply,
-        })
-        .await
-    }
-
     /// Returns packages in queue order, without their archive passwords: the scheduler reads
     /// this on every pass, and only `has_password` is in the row (RD-190-04).
     pub async fn list_packages(&self) -> Result<Vec<DownloadPackage>> {
@@ -432,16 +422,14 @@ impl Database {
         Ok(packages)
     }
 
-    /// One page of [`Self::list_packages_with_passwords`], cut by SQLite, and how many packages
-    /// the whole list holds (RD-191-05); only the page's passwords are read from the vault.
+    /// One page of [`Self::list_packages`], cut by SQLite, and how many packages the whole list
+    /// holds (RD-191-05).
     pub async fn packages_page(
         &self,
         offset: u64,
         limit: Option<u64>,
     ) -> Result<(Vec<DownloadPackage>, u64)> {
-        let (mut packages, total) = models::packages_page(&self.readers, offset, limit).await?;
-        self.reveal_archive_passwords(&mut packages).await;
-        Ok((packages, total))
+        models::packages_page(&self.readers, offset, limit).await
     }
 
     /// Returns files in queue order: package priority and position, then the file's position.

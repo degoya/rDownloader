@@ -1454,5 +1454,9 @@
     "choose": "Hoster wählen",
     "add": "Zeile hinzufügen",
     "remove": "Zeile für {host} entfernen"
+  },
+  "check_at_hoster": {
+    "label": "Links ohne Konto beim Hoster prüfen",
+    "description": "Kann keines deiner Konten einen Link prüfen, etwa weil der Multihoster das nicht anbietet, wird der Hoster selbst gefragt, ob die Datei noch da ist. Der Hoster sieht dabei deine IP-Adresse, aber kein Konto. Geladen wird weiter über dein Konto. Ausgeschaltet geht keine Anfrage an den Hoster, und der Link bleibt bis zum Download unbekannt."
   }
 }

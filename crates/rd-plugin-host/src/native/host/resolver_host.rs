@@ -16,13 +16,14 @@ use reqwest::{Method, cookie::CookieStore};
 use secrecy::ExposeSecret;
 use url::Url;
 
+use super::super::check_gate;
 use super::super::expand::{
     allowed_header, cookie_scope, expand_request, expand_url, method_allowed,
     reference_active_for_account, validate_request_domain,
 };
 use super::{
-    EXCHANGE_TIMEOUT, Limits, MAX_SINGLE_WAIT, NO_AUTH_PROFILE, NativeHost, SEND_TIMEOUT,
-    address_policy, check_reach, exchange, note_expanded_credentials, response_limit, token_expiry,
+    EXCHANGE_TIMEOUT, Limits, MAX_SINGLE_WAIT, NO_AUTH_PROFILE, NativeHost, address_policy,
+    check_reach, exchange, note_expanded_credentials, response_limit, send_timeout, token_expiry,
     upload_allowance,
 };
 
@@ -39,6 +40,9 @@ impl ResolverHost for NativeHost {
         if request.authority == rd_plugin_api::RequestAuthority::Provider {
             validate_request_domain(&request.url)?;
         }
+        // Counted before anything is prepared; outside a link check without an account this
+        // always passes (RD-1640-02).
+        check_gate::admit()?;
         let secrets = self.request_secrets(identity, &request).await?;
         self.pace_keyed_request(identity, &request).await?;
         let (username, username_optional) = self.request_username(identity, &request).await?;
@@ -100,18 +104,20 @@ impl ResolverHost for NativeHost {
         if !request.body.is_empty() {
             builder = builder.body(request.body);
         }
-        exchange(
+        let answer = exchange(
             builder,
             &request.url,
             carries_credential,
             response_limit(),
             Limits {
-                head: SEND_TIMEOUT + upload,
+                head: send_timeout() + upload,
                 whole: EXCHANGE_TIMEOUT + upload,
             },
             &self.own,
         )
-        .await
+        .await?;
+        check_gate::settle(answer.status);
+        Ok(answer)
     }
 
     async fn cookies_get(&self, account_id: AccountId, url: &Url) -> Vec<(String, String)> {

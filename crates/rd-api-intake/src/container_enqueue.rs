@@ -23,9 +23,9 @@ const WAIT_LIMIT: Duration = Duration::from_secs(30 * 60);
 pub(crate) enum Take {
     /// The imported container's packages, every link the enqueue takes (RD-1210-01).
     Packages(Vec<CollectorPackageId>),
-    /// The links of these batches that came out of the check `online` and need no choice, each
-    /// with the package it ended up in after the regrouping (RD-1540-04). The rest stays in the
-    /// LinkGrabber for review.
+    /// The links of these batches that came out of the check `online`, or unknown because nobody
+    /// could say, and need no choice, each with the package it ended up in after the regrouping
+    /// (RD-1540-04). The rest stays in the LinkGrabber for review.
     OnlineLinks { start_paused: bool },
 }
 
@@ -114,10 +114,10 @@ async fn chosen(
 }
 
 /// The links of `batches` a hand-over queues by itself, by package in the LinkGrabber's order:
-/// `online` (checked, or unknown, which is stored as online), not hidden by a LinkFilter rule and,
-/// for a media link, with a format chosen. A duplicate, an offline or unsupported link, an error
-/// and a page that answered with markup are all states of their own and stay, as does every
-/// link of another hand-over, whichever package it shares.
+/// checked online or unknown (`LinkCandidate::goes_unasked`), not hidden by a LinkFilter rule and,
+/// for a media link, with a format chosen. A duplicate, an offline link, one nothing here
+/// downloads, an error and a page that answered with markup stay, as does every link of another
+/// hand-over, whichever package it shares.
 fn online_links(
     candidates: &[LinkCandidate],
     batches: &HashSet<BatchId>,
@@ -128,7 +128,7 @@ fn online_links(
             continue;
         };
         if !batches.contains(&candidate.batch_id)
-            || candidate.state != rd_core::LinkCandidateState::Online
+            || !candidate.goes_unasked()
             || candidate.hidden_by_filter.is_some()
             || crate::collector_enqueue::lacks_media_selection(candidate)
         {

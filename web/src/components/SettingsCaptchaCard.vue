@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { api, responseError } from '@/api/client'
 import type { CaptchaConfig, SolverKind, TestCaptchaSolver, UpdateCaptchaConfig } from '@/api/types'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useFetchState } from '@/composables/useFetchState'
 import NumberWithUnit from '@/components/NumberWithUnit.vue'
@@ -163,11 +164,10 @@ defineExpose({ save, dirty })
         :label="t('captcha.settings.api_key.label')"
         :description="form.has_api_key ? t('captcha.settings.api_key.stored') : t('captcha.settings.api_key.description')"
       >
-        <UInput
+        <SecretField
           v-model="apiKey"
-          type="password"
+          purpose="foreign"
           maxlength="512"
-          autocomplete="off"
           placeholder="••••••••"
           :disabled="loading || !solverActive || clearApiKey"
           class="w-full font-mono"

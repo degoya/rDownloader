@@ -58,6 +58,7 @@ pub mod nzb_candidate;
 pub mod nzb_hand_over;
 pub mod object_upload_target;
 pub mod oidc_client;
+pub mod password_markers;
 pub mod password_reset;
 pub mod postprocess_handlers;
 pub mod power_service;

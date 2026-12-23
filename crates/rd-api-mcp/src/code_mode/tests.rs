@@ -5,7 +5,7 @@
 
 use std::{
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
@@ -123,21 +123,41 @@ async fn waiting_on_a_slow_call_ends_at_the_time_limit() {
 }
 
 /// The time an engine needs to come up is not the program's (RD-1620-02). Here it takes longer
-/// than the program's limit and the grace after it together.
+/// than the program's limit and the grace after it together. What is measured starts where the
+/// engine is let go: a program that never ends by itself still has all of its time then, which a
+/// machine under load can only lengthen (RD-1640-09).
 #[tokio::test]
 async fn an_engine_slow_to_start_takes_nothing_from_the_program_s_time() {
-    let limits = Limits {
-        wall: Duration::from_secs(2),
-        ..SMALL
-    };
-    let (outcome, calls) = engine::run_after(
-        || std::thread::sleep(Duration::from_millis(4_200)),
-        "return (await rd.call('count', {})).total;".to_owned(),
-        limits,
-        tools(),
-        a_place(),
-    )
-    .await;
+    const STARTS_AFTER: Duration = Duration::from_millis(3_200);
+    let up = Arc::new(OnceLock::new());
+    let set = Arc::clone(&up);
+    let ((ended, ran), (outcome, calls)) = tokio::join!(
+        async {
+            let (outcome, _) = engine::run_after(
+                move || {
+                    std::thread::sleep(STARTS_AFTER);
+                    let _ = set.set(Instant::now());
+                },
+                "while (true) {}".to_owned(),
+                BRIEF,
+                tools(),
+                a_place(),
+            )
+            .await;
+            (outcome, up.get().map(Instant::elapsed))
+        },
+        // One that ends by itself comes to its answer, with time enough on any machine.
+        engine::run_after(
+            || std::thread::sleep(STARTS_AFTER),
+            "return (await rd.call('count', {})).total;".to_owned(),
+            SMALL,
+            tools(),
+            a_place(),
+        ),
+    );
+    assert_eq!(ended, Outcome::Limit(LimitKind::Time));
+    let ran = ran.expect("the engine came up before the caller was answered");
+    assert!(ran >= BRIEF.wall, "the program had only {ran:?}");
     assert_eq!((outcome, calls), (Outcome::Value(json!(3)), 1));
 }
 

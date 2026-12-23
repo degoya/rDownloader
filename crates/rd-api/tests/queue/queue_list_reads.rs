@@ -5,13 +5,13 @@
 use crate::{capture_queue::controlling_agent, common, download_list::package_of};
 
 use axum::http::StatusCode;
-use common::{parked_harness, post_json, post_with_bearer, statements_of};
+use common::{parked_harness, post_json, post_with_bearer, statements_of, statements_of_everyone};
 use rd_core::DownloadState;
 use serde_json::json;
 
 const ROWS: usize = 1_000;
-/// Fewer, for the count is all that matters here: every removal also settles the package anew,
-/// which reads its other rows and took a minute for a thousand.
+/// Fewer, for the count is all that matters here: cancelling the rows one by one beforehand
+/// judges the package anew every time, which reads its other rows.
 const REMOVED: usize = 100;
 
 /// The reads of every file of one package, whole rows.
@@ -70,6 +70,104 @@ async fn removing_many_failed_files_reads_the_lists_once() {
     // Once for the choice, once under the removal's own check.
     assert_eq!([packages, downloads], [2, 2], "not once a file");
     assert_eq!(lists, 0, "no file reads the others of its package");
+}
+
+/// Deleting a long package judges it once, not anew after every file (RD-1640-07). One file is
+/// being unpacked and refuses, so the package stays and there is something to judge.
+#[tokio::test]
+async fn deleting_a_long_package_judges_it_once() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = parked_harness(directory.path()).await;
+    let rows = package_of(&harness, directory.path(), "Long.Package", ROWS + 1).await;
+    let stays = rows[0];
+    for state in [
+        DownloadState::Downloading,
+        DownloadState::Verifying,
+        DownloadState::Extracting,
+    ] {
+        harness
+            .database
+            .transition_download(stays, state)
+            .await
+            .expect("transition");
+    }
+    let row = harness.database.get_download(stays).await.expect("read");
+    let package = row.expect("the file being unpacked").package_id;
+
+    let begun = std::time::Instant::now();
+    let ((status, body), statements) = statements_of_everyone(post_json(
+        &harness.router,
+        "/api/v1/packages/delete",
+        json!({ "ids": [package], "force": true, "delete_files": true }),
+    ))
+    .await;
+    let elapsed = begun.elapsed();
+    let judged = statements
+        .0
+        .iter()
+        .filter(|sql| {
+            sql.eq_ignore_ascii_case(
+                "select state, last_error_json from downloads where package_id = ?",
+            )
+        })
+        .count();
+    println!(
+        "RD-1640-07: {ROWS} files of one package deleted in {elapsed:?}; package judged \
+         {judged} times, reads {}",
+        statements.selects()
+    );
+
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "package.files_remove_failed", "{body}");
+    assert_eq!(body["params"]["count"], "1", "{body}");
+    let left = harness.database.list_downloads().await.expect("list");
+    assert_eq!(left.len(), 1, "only the file being unpacked stays");
+    assert_eq!(left[0].id, stays);
+    let package = harness.database.get_package(package).await.expect("read");
+    let package = package.expect("the package stays with its file");
+    assert_eq!(package.state, rd_core::PackageState::Queued);
+    assert_eq!(judged, 1, "the package is judged once, not once a file");
+}
+
+/// Whether a name belongs to a running or seeding download is asked for every file that
+/// "overwrite" is about to replace (RD-1640-07): no whole list, and the same number of reads in
+/// a short list and in a long one.
+#[tokio::test]
+async fn whether_a_file_is_in_use_reads_no_list() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = parked_harness(directory.path()).await;
+    let rows = package_of(&harness, directory.path(), "In.Use", 1).await;
+    for state in [DownloadState::Downloading, DownloadState::Seeding] {
+        harness
+            .database
+            .transition_download(rows[0], state)
+            .await
+            .expect("transition");
+    }
+    let held = directory.path().join("In.Use").join("0.bin");
+    let free = directory.path().join("In.Use").join("1.bin");
+
+    let mut counted = Vec::new();
+    for more in ["Short.List", "Long.List"] {
+        let files = if more == "Long.List" { 200 } else { 1 };
+        package_of(&harness, directory.path(), more, files).await;
+        let (answers, reads) = statements_of(async {
+            [
+                harness.scheduler.file_in_use(&held, None).await,
+                harness.scheduler.file_in_use(&free, None).await,
+            ]
+            .map(|answer| answer.expect("answer"))
+        })
+        .await;
+        assert_eq!(answers, [true, false], "{more}");
+        assert_eq!(
+            ["packages", "downloads"].map(|table| reads.whole_table(table)),
+            [0, 0],
+            "{more}: whole lists read"
+        );
+        counted.push(reads.selects());
+    }
+    assert_eq!(counted[0], counted[1], "reads grow with the list");
 }
 
 /// "Pause all" and "resume all" in the tray: the list is read once and the files move together.

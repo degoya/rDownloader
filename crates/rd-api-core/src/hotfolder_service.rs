@@ -195,7 +195,7 @@ fn nzb_failure_record(failure: &rd_hotfolder::FailedIntake) -> Option<rd_db::Fai
         .source_path
         .file_name()
         .and_then(|value| value.to_str())
-        .map(rd_files::strip_password_marker)
+        .map(rd_files::split_file_name)
         .map(|(name, _)| rd_files::sanitize_file_name(&name))
         .unwrap_or_else(|| "hotfolder.nzb".to_owned());
     Some(rd_db::FailedNzbImport {

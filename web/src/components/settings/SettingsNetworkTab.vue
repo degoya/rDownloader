@@ -7,6 +7,7 @@ import type { CreateProxyProfile, ProxyProfile, Settings } from '@/api/types'
 import DataState from '@/components/DataState.vue'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import SettingsReconnectCard from '@/components/settings/SettingsReconnectCard.vue'
 import { useCopyName } from '@/composables/useCopyName'
@@ -227,11 +228,10 @@ defineExpose({ proxyDirty: proxyBaseline.dirty })
                   :description="passwordDescription"
                   :required="passwordRequired"
                 >
-                  <UInput
+                  <SecretField
                     v-model="proxyForm.password"
-                    type="password"
+                    purpose="foreign"
                     :placeholder="editingId && !passwordMoved ? t('settings.proxy.password_keep') : t('settings.proxy.password_placeholder')"
-                    autocomplete="new-password"
                     class="w-full"
                   />
                 </UFormField>

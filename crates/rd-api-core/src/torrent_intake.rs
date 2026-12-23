@@ -78,12 +78,21 @@ async fn enqueue_torrent_package(
         priority,
         start_paused,
     } = entry;
+    // A marker in the magnet's own name goes too; the package's name decides first (RD-1640-03).
+    let (source, in_magnet) = match rd_files::split_magnet_name(source.as_str()) {
+        Some((address, password)) => match Url::parse(&address) {
+            Ok(address) => (address, Some(password)),
+            Err(_) => (source, None),
+        },
+        None => (source, None),
+    };
     let destination =
         crate::destination::intake_destination(database, scheduler, category_id).await?;
     let (name, derived) = match name {
         TorrentName::Stated(name) => (name, false),
         TorrentName::Derived(name) => (name, true),
     };
+    let (name, in_name) = rd_files::split_file_name(&name);
     let clean = rd_files::sanitize_file_name(&name);
     // Only the package is renamed: the row keeps the torrent's own name. A torrent of one file
     // is named after that file, and its folder takes no `.mkv` from it (RD-1490-13).
@@ -100,7 +109,7 @@ async fn enqueue_torrent_package(
                 destination,
                 category_id,
                 priority,
-                password: None,
+                password: in_name.or(in_magnet),
                 start_paused,
                 postprocess_level: None,
                 script: None,
@@ -154,11 +163,13 @@ pub async fn add_torrent_to_collector(
     let source_url = Url::from_file_path(&stored).map_err(|()| {
         anyhow::anyhow!("stored torrent path is not absolute: {}", stored.display())
     })?;
-    let display_name = rd_files::sanitize_file_name(&parsed.name);
+    // Cleaned around a password marker, which the store takes off (RD-1640-03).
+    let display_name = rd_files::change_around_marker(&parsed.name, rd_files::sanitize_file_name);
     // The name of a one-file torrent is its file's; the package keeps no extension of it, as an
     // NZB's does not (RD-1490-13).
-    let package_name = optional_text(package_name)
-        .unwrap_or_else(|| rd_files::package_name_from_file_name(&display_name));
+    let package_name = optional_text(package_name).unwrap_or_else(|| {
+        rd_files::package_name_from_file_name(&rd_files::split_file_name(&display_name).0)
+    });
     let intake = database
         .add_collector_batch(rd_db::NewCollectorBatch {
             package_hints: Vec::new(),

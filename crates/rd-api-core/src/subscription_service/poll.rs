@@ -65,7 +65,7 @@ impl SubscriptionService {
             }
         };
 
-        let found = u32::try_from(outcome.items.len()).unwrap_or(u32::MAX);
+        let found = u32::try_from(outcome.found()).unwrap_or(u32::MAX);
         let now = self.now();
         // A source without a history (RD-130-19) is primed from its first run: a script prints
         // what it was written to find now, and nobody set one up to have its output recorded
@@ -213,8 +213,8 @@ impl SubscriptionService {
                 Ok(url) => resolved.push((*item, url)),
                 Err(error) => tracing::warn!(
                     subscription = %subscription.name,
-                    item = %item.title,
-                    error = %rd_core::redact_text(&error.to_string()),
+                    item = %rd_core::mask_password_marker(&item.title),
+                    error = %rd_core::mask_password_marker(&rd_core::redact_text(&error.to_string())),
                     "subscription item has no download address now; it stays for review"
                 ),
             }

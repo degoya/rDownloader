@@ -10,10 +10,12 @@ use url::Url;
 
 #[cfg(test)]
 mod bundled_headers_tests;
+mod check_gate;
 mod dispatch;
 mod expand;
 pub(crate) mod granted;
 mod host;
+mod hoster_check;
 #[cfg(test)]
 mod live_tests;
 mod pace;
@@ -31,8 +33,8 @@ pub(crate) use granted::GrantedHost;
 use host::NativeHost;
 pub(crate) use host::{with_expanded_credentials, with_own_network, with_response_allowance};
 pub use transfer_auth::{
-    provider_download_authorization, provider_download_carries_credential, provider_download_query,
-    provider_transfers_by_query,
+    is_plugin_of_provider, provider_download_authorization, provider_download_carries_credential,
+    provider_download_query, provider_transfers_by_query,
 };
 
 /// The resolver chain: the installed resolver components, on the application's own host.

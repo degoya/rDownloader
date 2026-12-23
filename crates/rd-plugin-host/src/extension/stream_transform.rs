@@ -40,6 +40,8 @@ pub struct StreamTransformProvider {
 /// key is put in the vault and replaced by a reference.
 #[derive(Debug)]
 pub struct TransformedDownload {
+    /// The plugin that answered.
+    pub plugin_id: rd_core::PluginId,
     pub download: ResolvedDownload,
     pub transform: ContentTransform,
     pub key: TransformKey,
@@ -170,6 +172,7 @@ impl StreamTransformProvider {
         };
         transform.validate()?;
         Ok(TransformedDownload {
+            plugin_id: self.runtime.manifest().id,
             download,
             transform,
             key,

@@ -12,6 +12,7 @@ import { api, responseError } from '@/api/client'
 import type { SettingsBundle } from '@/api/types'
 import { useConfirm } from '@/composables/useConfirm'
 import { JsonRefusal, useJsonImport } from '@/composables/useJsonImport'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import SettingsFullBackupCard from '@/components/settings/SettingsFullBackupCard.vue'
 import SettingsFullRestoreCard from '@/components/settings/SettingsFullRestoreCard.vue'
@@ -188,10 +189,10 @@ function isSettingsBundle(value: Record<string, unknown>): value is SettingsBund
             </UFormField>
             <template v-if="includeSecrets">
               <UFormField data-settings-anchor="backup.export_passphrase" name="export-passphrase" :label="t('system.backup.export.passphrase')" required>
-                <UInput v-model="exportPassphrase" type="password" autocomplete="new-password" required class="w-full" />
+                <SecretField v-model="exportPassphrase" purpose="foreign" required class="w-full" />
               </UFormField>
               <UFormField name="export-confirmation" :label="t('system.backup.export.confirm_passphrase')" required>
-                <UInput v-model="exportConfirmation" type="password" autocomplete="new-password" required class="w-full" />
+                <SecretField v-model="exportConfirmation" purpose="foreign" required class="w-full" />
               </UFormField>
             </template>
             <UButton
@@ -241,7 +242,7 @@ function isSettingsBundle(value: Record<string, unknown>): value is SettingsBund
               name="import-passphrase"
               :label="t('system.backup.import.passphrase')"
             >
-              <UInput v-model="importPassphrase" type="password" autocomplete="current-password" class="w-full" />
+              <SecretField v-model="importPassphrase" purpose="foreign" class="w-full" />
             </UFormField>
             <UFormField
               v-if="importBundle && importNeedsPassword"
@@ -250,7 +251,7 @@ function isSettingsBundle(value: Record<string, unknown>): value is SettingsBund
               :description="t('system.backup.import.password_hint')"
               required
             >
-              <UInput v-model="importPassword" type="password" autocomplete="current-password" class="w-full" />
+              <SecretField v-model="importPassword" purpose="sign-in" class="w-full" />
             </UFormField>
             <UButton
               type="submit"

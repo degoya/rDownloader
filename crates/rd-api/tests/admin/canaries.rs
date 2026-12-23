@@ -179,7 +179,7 @@ const PLACES: &[Read] = &[
 
 /// The service's own filter (`init_tracing`), one level deeper: a debug line carrying a
 /// credential is a leak too once somebody turns debug on for a support case.
-const LOG_FILTER: &str = "rdownloader=debug,rd_=debug";
+pub(crate) const LOG_FILTER: &str = "rdownloader=debug,rd_=debug";
 
 /// The run polls every route and tool of a debug build on one thread; on Windows the futures
 /// outgrew a test thread's stack, so the run gets a thread of its own with room to spare.

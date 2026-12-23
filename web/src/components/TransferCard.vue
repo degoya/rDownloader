@@ -18,6 +18,7 @@ import { useErrorToast } from '@/composables/useErrorToast'
 import { isResolvingNow } from '@/composables/useReresolve'
 import { useStagedResolvers } from '@/composables/useStagedResolvers'
 import { useTransferTorrent } from '@/composables/useTransferTorrent'
+import { useUpcoming } from '@/composables/useUpcoming'
 import { useTorrentsStore } from '@/stores/torrents'
 import { STOP_MARK_DONE_STATES, useStopMark } from '@/composables/useStopMark'
 import { RESETTABLE_STATES, type AccountWait } from '@/stores/transfers'
@@ -84,9 +85,11 @@ const lastError = computed(() => props.download.last_error ? translateServerMess
 const resolvingNow = computed(() => isResolvingNow(props.download.id, props.download.package_id))
 /**
  * When the file is tried again on its own (RD-191-12): the retry after a failure or a hoster's
- * limit, and the round of the automatic retry a failed file waits for.
+ * limit, and the round of the automatic retry a failed file waits for. Nothing once the time has
+ * passed and the file still waits, for its drive or for a free place (RD-1640-08).
  */
-const nextAttempt = computed(() => ['retry_wait', 'failed'].includes(props.download.state) ? formatPauseEnd(props.download.next_retry_at) : '')
+const upcomingRetry = useUpcoming(() => ['retry_wait', 'failed'].includes(props.download.state) ? props.download.next_retry_at : null)
+const nextAttempt = computed(() => formatPauseEnd(upcomingRetry.value))
 /**
  * The host a queued file waits for (RD-1130-02): its connections are taken, so the file stays
  * queued and leaves its place to a file of another host.

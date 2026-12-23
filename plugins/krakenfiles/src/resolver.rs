@@ -93,7 +93,11 @@ pub(crate) async fn check<H: PluginHost>(
             results.push(LinkCheck::unknown(url));
             continue;
         };
-        let response = host.http(HttpRequest::get(page::json_url(&id))).await?;
+        // A request that fails says nothing about this file and nothing at all about the others.
+        let Ok(response) = host.http(HttpRequest::get(page::json_url(&id))).await else {
+            results.push(LinkCheck::unknown(url));
+            continue;
+        };
         let (status, file_name, size) = metadata_verdict(&response, &id);
         results.push(LinkCheck {
             url: url.clone(),

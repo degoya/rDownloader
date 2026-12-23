@@ -9,6 +9,7 @@ import { useReplayConsent } from '@/composables/useReplayConsent'
 import { useCollectorStore, type EnqueueBatchResult } from '@/stores/collector'
 import { useNzbImportsStore } from '@/stores/nzbImports'
 import { useTransfersStore } from '@/stores/transfers'
+import { goesUnasked } from '@/utils/candidateState'
 import type { CollectorSort } from '@/utils/collectorSort'
 
 /**
@@ -104,7 +105,7 @@ export function useGrabberEnqueue(view: {
   }
 
   async function enqueueAll(paused = false): Promise<void> {
-    const ids = view.groups.value.filter(g => g.candidates.some(c => c.state === 'online' || c.state === 'duplicate')).map(g => g.package.id)
+    const ids = view.groups.value.filter(g => g.candidates.some(c => goesUnasked(c) || c.state === 'duplicate')).map(g => g.package.id)
     const nzbIds = view.enqueueableNzbIds.value
     if (!ids.length && !nzbIds.length) return
     if (view.groups.value.some(g => g.candidates.some(c => c.state === 'duplicate'))) {

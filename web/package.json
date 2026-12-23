@@ -1,6 +1,6 @@
 {
   "name": "rdownloader-web",
-  "version": "1.63.0",
+  "version": "1.64.0",
   "author": "Alexander Herling / DEGOYA.digital",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -21,7 +21,7 @@
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@iconify-json/lucide": "^1.2.168",
+    "@iconify-json/lucide": "^1.2.169",
     "@iconify/vue": "^5.0.6",
     "@internationalized/date": "^3.12.4",
     "@nuxt/ui": "^4.13.3",

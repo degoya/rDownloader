@@ -10,7 +10,8 @@
 //! (RD-1630-08): that one is not a header but an [`rd_http::QueryCredential`], which adds them
 //! to a request as it is sent, so no address outside `rd-http` ever holds them.
 //!
-//! All are held to one gate: only over TLS, and only to an exact host the credential's own
+//! None of them goes to an address the account's own plugin did not resolve for the download
+//! (RD-1640-05); the caller knows that, not this module. Beyond it all are held to one gate: only over TLS, and only to an exact host the credential's own
 //! slot lists under `secret_domains`, checked against the address the transfer actually goes
 //! to. The caller asks again for every address it sends to, which is what keeps a redirect to
 //! a foreign host from inheriting the header; the query credential asks itself, for every hop,
@@ -55,6 +56,16 @@ pub fn provider_download_authorization(
 pub fn provider_download_carries_credential(provider: &str, target: &Url) -> bool {
     rd_provider_registry::by_slug(provider)
         .is_some_and(|spec| bearer_allowed(&spec, target) || basic_allowed(&spec, target))
+}
+
+/// Whether `plugin` is the one whose manifest carries the row of `provider`: the plugin its
+/// accounts belong to.
+#[must_use]
+pub fn is_plugin_of_provider(plugin: rd_core::PluginId, provider: &str) -> bool {
+    rd_provider_registry::by_slug(provider)
+        .and_then(|spec| spec.plugin_id)
+        .and_then(|id| id.parse::<rd_core::PluginId>().ok())
+        == Some(plugin)
 }
 
 /// The decision itself, apart from the lookup so it can be driven without the process-wide

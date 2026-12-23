@@ -16,6 +16,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, responseError } from '@/api/client'
 import type { components } from '@/api/schema'
 import CopyField from '@/components/CopyField.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useCopy } from '@/composables/useCopy'
@@ -293,7 +294,7 @@ async function copy(value: string): Promise<void> {
           :description="secretNeeded ? undefined : t('system.oidc.client_secret_kept')"
           :required="secretNeeded"
         >
-          <UInput v-model="form.clientSecret" type="password" autocomplete="new-password" class="w-full" />
+          <SecretField v-model="form.clientSecret" purpose="foreign" class="w-full" />
         </UFormField>
         <UFormField :label="t('system.oidc.display_name')" :description="t('system.oidc.display_name_hint')" required>
           <UInput v-model="form.displayName" maxlength="60" class="w-full" />
@@ -313,7 +314,7 @@ async function copy(value: string): Promise<void> {
           :description="t('system.oidc.provider_logout_hint')"
         />
         <UFormField class="sm:col-span-2" :label="t('system.mfa.step_up.label')" :description="t('system.oidc.step_up_hint')">
-          <UInput v-model="password" type="password" autocomplete="current-password" class="w-full sm:max-w-sm" />
+          <SecretField v-model="password" purpose="sign-in" class="w-full sm:max-w-sm" />
         </UFormField>
         <div class="flex flex-wrap gap-2 sm:col-span-2">
           <UButton type="submit" icon="i-lucide-save" :label="t('common.actions.save')" :loading="busy" :disabled="!canSave" />

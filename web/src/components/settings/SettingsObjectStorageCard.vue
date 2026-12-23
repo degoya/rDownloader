@@ -12,6 +12,7 @@ import FormActions from '@/components/FormActions.vue'
 
 import type { ObjectStorageProfile } from '@/api/types'
 import FormListLayout from '@/components/FormListLayout.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useFormFocus } from '@/composables/useFormFocus'
 import ProfileListRow from '@/components/settings/ProfileListRow.vue'
@@ -210,14 +211,14 @@ async function runTest(profile: ObjectStorageProfile): Promise<void> {
             :description="secretHint"
             data-testid="object-storage-secret"
           >
-            <UInput v-model="form.secret_access_key" type="password" autocomplete="new-password" class="w-full font-mono" />
+            <SecretField v-model="form.secret_access_key" purpose="foreign" class="w-full font-mono" />
           </UFormField>
           <template v-if="isS3 && form.credential_source === 'static'">
             <UFormField
               :label="t('remote.object_storage.session_token')"
               :description="sessionTokenHint"
             >
-              <UInput v-model="form.session_token" type="password" autocomplete="new-password" class="w-full font-mono" />
+              <SecretField v-model="form.session_token" purpose="foreign" class="w-full font-mono" />
             </UFormField>
             <UCheckbox
               v-if="editing?.has_session_token && keepsSecret(form, editing)"

@@ -73,6 +73,7 @@ impl Database {
         ids: Vec<rd_core::PackageId>,
         mut change: crate::package_store::PackageChange,
     ) -> Result<Vec<rd_core::DownloadPackage>> {
+        crate::facade_marked_names::split_changed_name(&mut change.name, &mut change.password);
         let password = change.password.take();
         let ids_for_password = password.as_ref().map(|_| ids.clone());
         let mut updated = writer::request(&self.writer, |reply| PackagesCommand::UpdatePackages {

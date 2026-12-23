@@ -38,6 +38,7 @@ mod postprocess;
 mod postprocess_ready;
 mod recording;
 mod redact;
+mod redact_marker;
 mod redact_remote;
 mod remote;
 mod remote_job;
@@ -109,8 +110,8 @@ pub use capture_game_mode::{
     RENEW_BEFORE_MINUTES as GAME_MODE_RENEW_BEFORE_MINUTES, process_key as game_mode_process_key,
 };
 pub use collector::{
-    CODE_CHECK_NO_RESOLVER, LinkFilterAction, LinkFilterNameSyntax, LinkFilterRule,
-    LinkFilterRuleId,
+    CODE_CHECK_NO_RESOLVER, CODE_CHECK_NO_SOURCE, LinkFilterAction, LinkFilterNameSyntax,
+    LinkFilterRule, LinkFilterRuleId,
 };
 pub use collector::{
     CandidateMessage, CandidateMirror, Category, CategoryRule, CategoryRuleNameTarget,
@@ -212,6 +213,7 @@ pub use redact::{
     is_secret_parameter, is_signed_url, redact_failure, redact_header_value, redact_params,
     redact_text, redact_url, signed_url_expiry,
 };
+pub use redact_marker::{mask_password_marker, may_hold_password_marker};
 pub use redact_remote::{redact_remote, redact_remote_in};
 pub use remote::path as remote_path;
 pub use remote::{

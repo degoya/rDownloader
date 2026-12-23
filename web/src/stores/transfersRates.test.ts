@@ -152,6 +152,23 @@ describe('transfers store: rates and remaining time from the server', () => {
     expect(store.downloadHostWaits).toEqual({})
   })
 
+  /** RD-1640-08: a file only the reconnect has paused goes on by itself; there is nothing to resume. */
+  it('offers no resume while only the reconnect has files paused', async () => {
+    const rates = { bytes_per_second: 0, transferring_remaining_bytes: null, eta_seconds: null, downloads: [] }
+    const held = file('a', 'paused', '0', null)
+    serve([held], { ...rates, paused_for_reconnect: ['a'] })
+    const store = useTransfersStore()
+    await store.refresh()
+    expect(store.globalControl).toBe('pause')
+    vi.mocked(api.POST).mockResolvedValueOnce({ data: { affected: 1, errors: [] } } as never)
+    await store.controlAll('pause')
+    expect(api.POST).toHaveBeenCalledTimes(1)
+
+    serve([held], { ...rates, paused_for_reconnect: [] })
+    await store.refresh()
+    expect(store.globalControl).toBe('resume')
+  })
+
   /** RD-1540-01: the queued files every account of their hoster is held for, and until when. */
   it('takes the files waiting for an account of their hoster and drops them once none waits', async () => {
     const rates = { bytes_per_second: 0, transferring_remaining_bytes: null, eta_seconds: null, downloads: [] }

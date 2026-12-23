@@ -902,6 +902,29 @@ stays on purpose enters the test's `ALLOWED` list only with the passage of this 
 why, by line range and a quoted phrase; where no passage says so yet, it is written here first, or
 the control is converted.
 
+### Secret Fields Say What They Are For
+
+A browser fills a password field by what the field says of itself. One that says nothing, or `off`,
+which browsers do not honour on password fields, is filled with the stored rDownloader sign-in password
+(RD-1640-03). So a password, a token, a key, a passphrase or a cookie is always typed into a
+`SecretField`, never into a `UInput type="password"`, and its `purpose` has no default:
+
+| `purpose` | For | What happens |
+| --- | --- | --- |
+| `sign-in` | the sign-in password as it is now: the sign-in, the password change, and wherever a change asks for it again (second factor, passkeys, single sign-on, restore) | the password manager fills it |
+| `new-sign-in` | the sign-in password being chosen, and its repetition: setup, password change | the password manager offers a new one and stores it |
+| `foreign` | every other secret, a backup passphrase included: it is not the sign-in password, however personal it is | nothing fills it |
+
+`multiline` makes it a text area, for cookies and private keys. A user name beside a foreign secret
+carries no `autocomplete="username"`.
+
+**The archive password is not a secret field.** It is public in nature and shown with its package, so
+it is a plain `UInput` in a monospaced font wherever it is typed, in *Add links* as in *Edit package*:
+what is in it can be seen. `web/src/secretFields.test.ts` refuses a password field beside the component,
+a field with a secret's name without it, a missing purpose, and a sign-in purpose outside the list of
+places that ask for the sign-in password. A page outside the interface with a token field (the
+extension's options, the capture agent's link page) writes the same attributes by hand and is held to them.
+
 ### Section Headers
 
 Every section of this interface opens the same way: a small monospaced eyebrow, a heading, and —
@@ -1842,8 +1865,11 @@ metadata cell either the hoster or, for a media link, the variant picker. Its pr
 empty, because a link under review has no progress; the cell stays so the grid keeps its shape.
 Beside the row stand enqueue — the act the review exists for — and the dots; rename, the MP3
 switch and delete are under them with their labels. The state stays a word rather than a glyph:
-`check failed` and `not checked` need their qualifier, and a list that mixes glyph states with
-worded ones reads as two systems. A size nobody measured prints nothing, not a dash.
+`check failed` needs its qualifier, and a list that mixes glyph states with worded ones reads as
+two systems. **Nobody knows is not an error** (RD-1640-02): a link that could not be checked
+(`unsupported` in the API) is `unknown` in the neutral colour, its message in the muted one, and the
+package counts it apart from failed checks; red stays for a check that failed and a file that is
+gone. A size nobody measured prints nothing, not a dash.
 
 **A mirror group's row is that same row and costs no extra tier** (RD-110-19). The group badge
 goes into the name cell beside the media, torrent, consent and account glyphs — it is one more

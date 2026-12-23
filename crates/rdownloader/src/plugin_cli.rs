@@ -168,6 +168,7 @@ pub(crate) async fn run(args: PluginArgs) -> Result<()> {
 
 async fn keys(args: KeysArgs) -> Result<()> {
     let path = service_path(&current_exe()?, args.database, "data/rdownloader.sqlite3")?;
+    crate::vault_start::before_open(&path)?;
     let database = rd_db::Database::open(&path).await?;
     match args.command {
         KeysCommand::List => {

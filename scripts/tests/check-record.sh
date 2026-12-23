@@ -28,6 +28,8 @@ if [[ "$*" == *" test" && -f "$FAKE/vitest-red" ]]; then echo "FAIL [ 5.000s] a 
 EOF
 chmod +x "$SCRATCH/bin/pnpm"
 export PATH="$SCRATCH/bin:$PATH"
+# A caller's worker bound, which the commands expected below do not carry (RD-1640-09).
+export RD_VITEST_WORKERS=3
 
 repo="$SCRATCH/repo"
 git init -q -b development "$repo"
@@ -48,7 +50,7 @@ git commit -qm "the state under test"
 # recorded, the end. Sets $status and $output; the stages run are in $FAKE/calls.
 full_run() {
     rm -f "$FAKE/calls"
-    run_status bash -c '
+    run_status env -u RD_VITEST_WORKERS bash -c '
         set -euo pipefail
         ROOT="$1" lib="$2/scripts/lib"
         for file in stages check-web verified check-reuse check-record; do source "$lib/$file.sh"; done

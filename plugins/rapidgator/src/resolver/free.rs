@@ -8,8 +8,8 @@
 use plugin_common::address::{NotAnAddress, Parts, join};
 use plugin_common::failure::{ErrorKind, diagnosed, free_limit};
 use plugin_common::{
-    CaptchaChallenge, Failure, FailureKind, Header, HttpRequest, HttpResponse, PluginHost,
-    Resolved, WidgetChallenge, is_html,
+    CaptchaChallenge, Failure, FailureKind, Header, HttpRequest, HttpResponse, LinkCheck,
+    PluginHost, Resolved, WidgetChallenge, is_html,
 };
 
 use super::{coded, invalid_url};
@@ -48,16 +48,87 @@ pub(super) async fn resolve<H: PluginHost>(
     })
 }
 
+/// Checks links by their public file page, one request each and nothing of an account in it
+/// (RD-1640-02).
+///
+/// Only an answer about the file counts: the page does not exist, or it offers the free
+/// download at the file's own address. A block page, a limit, a refusal, a page that reads
+/// differently leave the link unknown, and so does the redirect to `/article/premium` that an
+/// invented link got when it was measured (2026-12-23): a file that exists may get it too.
+/// A 429 asks for less, so nothing more is asked after it.
+pub(super) async fn check<H: PluginHost>(host: &H, urls: &[String]) -> Vec<LinkCheck> {
+    let mut results = Vec::with_capacity(urls.len());
+    let mut limited = false;
+    for url in urls {
+        let file_id = Parts::of(url)
+            .as_ref()
+            .and_then(crate::api::file_id)
+            .map(str::to_owned);
+        let (Some(file_id), false) = (file_id, limited) else {
+            results.push(LinkCheck::unknown(url));
+            continue;
+        };
+        let request = HttpRequest::get(file_page_url(&file_id)).with_header("Range", "bytes=0-0");
+        let checked = match host.http(request).await {
+            Ok(response) => {
+                limited = response.status == 429;
+                page_verdict(url, &file_id, &response)
+            }
+            Err(_) => LinkCheck::unknown(url),
+        };
+        results.push(checked);
+    }
+    results
+}
+
+/// What the answer at a link's page address says about its file.
+fn page_verdict(url: &str, file_id: &str, response: &HttpResponse) -> LinkCheck {
+    if matches!(response.status, 404 | 410) {
+        return LinkCheck::offline(url);
+    }
+    if !(200..300).contains(&response.status) {
+        return LinkCheck::unknown(url);
+    }
+    if !is_html(response) {
+        // The file itself, from a hoster that hotlinks it; anything else names no file.
+        return match response.header("content-disposition") {
+            Some(disposition) => LinkCheck::online(
+                url,
+                plugin_common::file_name_from_disposition(disposition),
+                None,
+            ),
+            None => LinkCheck::unknown(url),
+        };
+    }
+    // The site leads elsewhere instead of answering 404, so the address decides before the page.
+    let landed_on_the_file = Parts::of(&response.final_url)
+        .as_ref()
+        .and_then(crate::api::file_id)
+        .is_some_and(|id| id.eq_ignore_ascii_case(file_id));
+    if !landed_on_the_file {
+        return LinkCheck::unknown(url);
+    }
+    let body = response.text();
+    if page::ip_block_seconds(&body).is_some() || page::timer_markers(&body).is_none() {
+        return LinkCheck::unknown(url);
+    }
+    LinkCheck::online(
+        url,
+        page::listing::file_name(&body, &response.final_url),
+        page::listing::file_size(&body),
+    )
+}
+
+/// The public page of a file, on the main domain whatever alias the link used.
+fn file_page_url(file_id: &str) -> String {
+    format!("https://{PRIMARY_DOMAIN}/file/{file_id}")
+}
+
 /// The whole flow, up to and including the final link's range probe.
 async fn free_transfer<H: PluginHost>(host: &H, file_id: &str) -> Result<HttpResponse, Failure> {
     // `Range: bytes=0-0` on the file page only: a hoster that hotlinks the file answers with the
     // file itself, and this keeps that answer to a single byte instead of the response-size cap.
-    let file_page = range_probe(
-        host,
-        &format!("https://{PRIMARY_DOMAIN}/file/{file_id}"),
-        None,
-    )
-    .await?;
+    let file_page = range_probe(host, &file_page_url(file_id), None).await?;
     // A hotlink is possible: an already-authorised session is served the file straight away.
     if !is_html(&file_page) {
         return Ok(file_page);

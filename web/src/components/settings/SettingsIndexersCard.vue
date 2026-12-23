@@ -21,6 +21,7 @@ import type { Indexer, IndexerCaps, IndexerCategory, IndexerRequest } from '@/ap
 import DataState from '@/components/DataState.vue'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useEditableList } from '@/composables/useEditableList'
 import { useFetchState } from '@/composables/useFetchState'
@@ -198,12 +199,11 @@ async function remove(indexer: Indexer): Promise<void> {
             <UInput v-model="form.url" type="url" required class="w-full font-mono" placeholder="https://api.example.org/api" data-testid="indexer-url" />
           </UFormField>
           <UFormField :label="t('usenet.indexers.api_key')" name="api_key" :required="!editingId">
-            <UInput
+            <SecretField
               v-model="form.apiKey"
-              type="password"
+              purpose="foreign"
               class="w-full"
               :required="!editingId"
-              autocomplete="off"
               :placeholder="editingId ? t('usenet.indexers.api_key_keep') : ''"
               data-testid="indexer-api-key"
             />

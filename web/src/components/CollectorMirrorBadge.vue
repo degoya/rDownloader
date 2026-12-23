@@ -9,7 +9,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { MirrorGroup } from '@/utils/mirrorGroups'
+import { noneAvailable, type MirrorGroup } from '@/utils/mirrorGroups'
 
 const props = defineProps<{ group: MirrorGroup }>()
 
@@ -24,8 +24,10 @@ const mirrorLabel = computed(() => {
 const mirrorHint = computed(() => {
   const group = props.group
   const evidence = t(`linkgrabber.mirror.hint_${group.source}`)
+  if (noneAvailable(group)) return `${evidence}\n${t('linkgrabber.mirror.all_offline_hint', { count: group.members.length })}`
+  // None confirmed and some unknown: a count of zero would say more than anybody knows.
   return group.onlineCount === 0
-    ? `${evidence}\n${t('linkgrabber.mirror.all_offline_hint', { count: group.members.length })}`
+    ? evidence
     : `${evidence}\n${t('linkgrabber.mirror.online_of', { online: group.onlineCount, total: group.members.length })}`
 })
 const mirrorColor = computed<'primary' | 'neutral' | 'warning'>(() => {

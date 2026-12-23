@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import SecretField from '@/components/SecretField.vue'
 import { useSessionStore } from '@/stores/session'
 
 const emit = defineEmits<{ done: [] }>()
@@ -32,10 +33,9 @@ async function submit(): Promise<void> {
 
   <form v-else class="max-w-md space-y-4" @submit.prevent="submit">
     <UFormField :label="t('auth.password')" :hint="t('wizard.password.rule')" required>
-      <UInput
+      <SecretField
         v-model="password"
-        type="password"
-        autocomplete="new-password"
+        purpose="new-sign-in"
         icon="i-lucide-key-round"
         size="lg"
         autofocus
@@ -43,10 +43,9 @@ async function submit(): Promise<void> {
       />
     </UFormField>
     <UFormField :label="t('auth.confirm_password')" :error="mismatch ? t('auth.mismatch') : undefined" required>
-      <UInput
+      <SecretField
         v-model="confirmation"
-        type="password"
-        autocomplete="new-password"
+        purpose="new-sign-in"
         icon="i-lucide-shield-check"
         size="lg"
         class="w-full"

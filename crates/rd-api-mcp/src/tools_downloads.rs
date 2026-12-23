@@ -8,6 +8,7 @@ use serde::Serialize;
 use super::{
     RdMcpServer,
     error::{McpToolResult, api_error, json_result, parse_id, parse_ids, respond},
+    mask::caller,
     params::{
         AddDownloadsParams, ControlDownloadsParams, DeletePackagesParams, DownloadItem,
         GetDownloadParams, ListDownloadsParams, ListPackagesParams, PackageItem, page_rows, paged,
@@ -107,7 +108,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A hoster link takes its account at each start, not when it was added: the hoster's own account first, then the multihoster accounts in the account list's order; an account that hit its limit for that hoster (codes ending .limit_reached, .host_unavailable, .temporarily_unavailable, .host_unsupported) is skipped for that hoster until its wait ends, and a file that hit it moves to the next account at once without spending a retry; an account named by hand in add_download keeps it. A queued row with waiting_for_accounts {host, until} is held back because every account that covers its hoster is at its limit; it starts when the first is free again. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each."
+        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search; one with a {{password}} marker only for a token with api:queue. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A hoster link takes its account at each start, not when it was added: the hoster's own account first, then the multihoster accounts in the account list's order; an account that hit its limit for that hoster (codes ending .limit_reached, .host_unavailable, .temporarily_unavailable, .host_unsupported) is skipped for that hoster until its wait ends, and a file that hit it moves to the next account at once without spending a retry; an account named by hand in add_download keeps it. A queued row with waiting_for_accounts {host, until} is held back because every account that covers its hoster is at its limit; it starts when the first is free again. A paused row with paused_for_reconnect true was stopped by a running reconnect, which resumes it by itself; pause it to keep it stopped. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each."
     )]
     pub async fn list_downloads(
         &self,
@@ -123,9 +124,16 @@ impl RdMcpServer {
                 .as_deref()
                 .map(str::to_lowercase)
                 .filter(|needle| !needle.is_empty());
+            // As the route's search: a marked name is found by who reads passwords (RD-1640-03).
+            let marked = caller().reads_archive_passwords();
+            let finds = |name: &str, needle: &str| {
+                name.to_lowercase().contains(needle)
+                    && (marked || !rd_core::may_hold_password_marker(name))
+            };
             let host_waits = self.state.scheduler.host_waits().await;
             let account_waits = self.state.scheduler.account_waits();
             let live = self.state.scheduler.live_connections();
+            let held = self.state.scheduler.reconnect_paused().await;
             let project = |file: rd_core::DownloadFile| {
                 // The last dispatch pass's word, for a row that is still queued.
                 let queued = file.state == rd_core::DownloadState::Queued;
@@ -140,6 +148,8 @@ impl RdMcpServer {
                 DownloadItem {
                     waiting_for_host,
                     waiting_for_accounts,
+                    paused_for_reconnect: file.state == rd_core::DownloadState::Paused
+                        && held.contains(&file.id),
                     connections: live.files.get(&file.id).copied(),
                     ..DownloadItem::from(file)
                 }
@@ -175,12 +185,11 @@ impl RdMcpServer {
                     .list_packages()
                     .await?
                     .into_iter()
-                    .filter(|package| package.name.to_lowercase().contains(&needle))
+                    .filter(|package| finds(&package.name, &needle))
                     .map(|package| package.id)
                     .collect();
                 rows.retain(|file| {
-                    packages.contains(&file.package_id)
-                        || file.file_name.to_lowercase().contains(&needle)
+                    packages.contains(&file.package_id) || finds(&file.file_name, &needle)
                 });
             }
             Ok(paginate(rows, params.limit, params.offset, project))

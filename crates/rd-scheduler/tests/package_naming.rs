@@ -235,3 +235,129 @@ async fn a_declared_name_replaces_the_fallback_of_the_file_and_the_package() {
         None
     );
 }
+
+fn marked_file(file_name: &str) -> FileSpec {
+    FileSpec {
+        source: LINK.parse().expect("url"),
+        file_name: file_name.to_owned(),
+        size: None,
+        account_id: None,
+        proxy_profile_id: None,
+        auth_profile: rd_core::AuthProfileSelection::Auto,
+        kind: rd_core::DownloadKind::Http,
+        media: None,
+        remote_credential_id: None,
+        replay: None,
+        mirror_group: None,
+        skipped: false,
+        enrichment: Vec::new(),
+        secret_fragment: None,
+        source_set: None,
+    }
+}
+
+/// RD-1640-03: a new package, its folder and its files are named without the archive password
+/// their names carried, and the package has it; one given for the package wins.
+#[tokio::test]
+async fn a_new_package_is_named_without_the_archive_password() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let (scheduler, database) = scheduler_over(temporary.path()).await;
+    let vault = rd_secrets::SecretStore::open(temporary.path().join("vault")).await;
+    database.install_secret_vault(vault.expect("vault"));
+
+    for (name, file, given, stored, folder, password) in [
+        ("Release{{one}}", "a.rar", None, "a.rar", "Release", "one"),
+        ("Second", "b{{two}}.rar", None, "b.rar", "Second", "two"),
+        ("Third{{no}}", "c.rar", Some("yes"), "c.rar", "Third", "yes"),
+        ("{{only}}", "Movie.rar", None, "Movie.rar", "Movie", "only"),
+    ] {
+        let spec = PackageSpec {
+            name: name.to_owned(),
+            destination: temporary.path().join("storage"),
+            category_id: None,
+            priority: None,
+            password: given.map(str::to_owned),
+            start_paused: true,
+            postprocess_level: None,
+            script: None,
+            enrichment: Vec::new(),
+        };
+        let (package, files) = scheduler
+            .enqueue_package(spec, vec![marked_file(file)])
+            .await
+            .expect("enqueue");
+        assert_eq!(package.name, folder, "{name}");
+        assert_eq!(
+            Path::new(&package.destination),
+            temporary.path().join("storage").join(folder)
+        );
+        assert_eq!(files[0].file_name, stored, "{name}");
+        let kept = database.package_password(package.id).await.expect("read");
+        assert_eq!(kept.as_deref(), Some(password), "{name}");
+    }
+}
+
+/// Files of one package with different passwords: the first is the package's, no name keeps one.
+/// A magnet's own name counts like a file's.
+#[tokio::test]
+async fn the_first_password_of_several_files_is_the_package_s() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let (scheduler, database) = scheduler_over(temporary.path()).await;
+    let vault = rd_secrets::SecretStore::open(temporary.path().join("vault")).await;
+    database.install_secret_vault(vault.expect("vault"));
+    let mut magnet = marked_file("Disc");
+    magnet.kind = rd_core::DownloadKind::Torrent;
+    magnet.source = "magnet:?xt=urn:btih:0123&dn=Disc%7B%7Bdisc%7D%7D"
+        .parse()
+        .expect("magnet");
+
+    for (files, stored, password) in [
+        (
+            vec![marked_file("a{{one}}.rar"), marked_file("b{{two}}.rar")],
+            vec!["a.rar", "b.rar"],
+            "one",
+        ),
+        (vec![magnet], vec!["Disc"], "disc"),
+    ] {
+        let spec = PackageSpec {
+            name: format!("Several {password}"),
+            destination: temporary.path().join("storage"),
+            category_id: None,
+            priority: None,
+            password: None,
+            start_paused: true,
+            postprocess_level: None,
+            script: None,
+            enrichment: Vec::new(),
+        };
+        let (package, files) = scheduler
+            .enqueue_package(spec, files)
+            .await
+            .expect("enqueue");
+        let names: Vec<&str> = files.iter().map(|file| file.file_name.as_str()).collect();
+        assert_eq!(names, stored);
+        let kept = database.package_password(package.id).await.expect("read");
+        assert_eq!(kept.as_deref(), Some(password));
+    }
+}
+
+/// The name a server declares gives its password to the package, too.
+#[tokio::test]
+async fn a_declared_name_gives_its_password_to_the_package() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let (scheduler, database, file, _) = paused_package(temporary.path(), "download").await;
+    let vault = rd_secrets::SecretStore::open(temporary.path().join("vault")).await;
+    database.install_secret_vault(vault.expect("vault"));
+
+    let named = scheduler
+        .adopt_declared_name(
+            &file,
+            Some("attachment; filename=\"Release{{declared}}.rar\""),
+        )
+        .await
+        .expect("adopt");
+    assert_eq!(named.as_deref(), Some("Release.rar"));
+    assert_eq!(package_of(&database, &file).await.name, "Release");
+    let kept = database.package_password(file.package_id).await;
+    assert_eq!(kept.expect("read").as_deref(), Some("declared"));
+}

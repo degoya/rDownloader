@@ -114,6 +114,20 @@ cat > "$STUBS/update-website.sh" <<'EOF_SITE'
 #!/usr/bin/env bash
 git -C "$RD_WEBSITE_DIR" commit -q --allow-empty -m "Release $1" && echo "site $*"
 EOF_SITE
+# supply-chain.sh: each call is written down with how many dispatches GitHub had seen; it ends as
+# $FAKE/supply.<n> says for the nth call, else as $FAKE/supply, else clean.
+cat > "$STUBS/supply-chain.sh" <<'EOF_SUPPLY'
+#!/usr/bin/env bash
+echo "dispatched $(cat "$FAKE/dispatched" 2> /dev/null | wc -l)" >> "$FAKE/supply.calls"
+n="$(wc -l < "$FAKE/supply.calls")"
+status="$(cat "$FAKE/supply.$n" 2> /dev/null || cat "$FAKE/supply" 2> /dev/null || echo 0)"
+case "$status" in
+    0) echo "==> supply chain clean" ;;
+    1) echo "!! crate wasmtime 52.0.0: RUSTSEC-2026-0999 a flaw; fixed in >= 52.0.1" ;;
+    *) echo "the database did not answer" ;;
+esac
+exit "$status"
+EOF_SUPPLY
 cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/tag-release.sh" "$STUBS/"
 chmod +x "$BIN"/* "$STUBS"/*.sh
 export PATH="$BIN:$PATH"
@@ -189,6 +203,10 @@ for id in test clippy web sign-plugins public-ci; do
     expect "$id: one marker, green, for the tagged tree" "1 0 $tagged" \
         "$(grep -c "^##RD-STEP id=$id " "$EVIDENCE") $(marker "$id" exit) $(marker "$id" tree)"
 done
+expect "the advisories asked for at the start and right before the candidate, nothing on GitHub yet" \
+    "dispatched 0 dispatched 0" "$(paste -sd' ' "$FAKE/supply.calls")"
+expect "the second time for the tagged tree" "0 $tagged" \
+    "$(marker advisories-again exit) $(marker advisories-again tree)"
 expect "no step's output stands in another step's block" "" \
     "$(awk '/^===== STEP / { if (open) print "nested " $3 " in " open; open = $3 }
             /^##RD-STEP / { sub("id=", "", $2); if ($2 != open) print $2 " closes " open; open = "" }' "$EVIDENCE")"
@@ -253,6 +271,7 @@ expect_output "naming the count" "all 7 refs are at the prepared ids"
 expect_output "as released" "9.9.9 released and pushed"
 expect "the resumes pushed nothing themselves" "$site_pushed" "$(on_remote site refs/heads/main)"
 expect "and ran no check again" 1 "$(wc -l < "$FAKE/check.calls")"
+expect "nor the advisories, once the tag was made" 2 "$(wc -l < "$FAKE/supply.calls")"
 
 # --- the chain pushes itself --------------------------------------------------------------------
 
@@ -277,6 +296,48 @@ expect "nothing public before the private side has it" none "$(on_remote public 
 chmod -x "$CASE/tree.git/hooks/pre-receive"
 chain --resume
 expect_status "allowed again: --resume pushes and ends" 0
+
+# --- the advisories (RD-1640-01) ----------------------------------------------------------------
+
+# What the chain left on GitHub, in the public repository and of the local check: nothing.
+untouched() {
+    expect "$1: nothing dispatched, no candidate, no local check, no tag" "none none none none" \
+        "$([[ -e "$FAKE/dispatched" ]] && echo some || echo none) $(on_remote public refs/heads/ci/9.9.9) $([[ -e "$FAKE/check.calls" ]] && echo some || echo none) $(on_remote tree refs/tags/v9.9.9)"
+}
+export RD_RELEASE_PUSH_BY=person
+new_case advisory-open
+echo 1 > "$FAKE/supply"
+chain --push
+expect_status "an advisory open at the start: the chain ends" 1
+expect_output "naming number, package and the version that fixes it" "wasmtime 52.0.0: RUSTSEC-2026-0999 a flaw; fixed in >= 52.0.1"
+expect_output "and what is done about it" "the chain stops before anything of this release goes to GitHub"
+expect "before the release commit" "the documents of 9.9.9" "$(git -C "$TREE" log -1 --format=%s development)"
+untouched "open at the start"
+
+new_case advisory-silent
+echo 2 > "$FAKE/supply"
+chain --push
+expect_status "a database that does not answer: the chain ends, with an exit of its own" 2
+expect_output "for this reason, not for a finding" "the advisories could not be asked for (above): the chain stops for this reason alone"
+expect_true "which it does not claim" '! grep -qF "an open finding" <<< "$output"'
+untouched "database silent"
+
+new_case advisory-overnight
+echo 1 > "$FAKE/supply.2"
+chain --push
+expect_status "an advisory published since the start: the chain ends before the candidate" 1
+expect "the first look was clean, the second not" "0 1" "$(marker advisories exit) $(marker advisories-again exit)"
+untouched "open before the candidate"
+rm "$FAKE/supply.2"
+echo 2 > "$FAKE/supply.4"
+chain --resume
+expect_status "--resume on the same tree: asked again, the start's green included" 2
+expect "both looks" 4 "$(wc -l < "$FAKE/supply.calls")"
+untouched "silent on the resume"
+chain --resume
+expect_status "all clean: the next --resume reaches the pushes" 75
+expect "asked twice more, before anything was dispatched" "6 dispatched 0" \
+    "$(wc -l < "$FAKE/supply.calls") $(sort -u "$FAKE/supply.calls")"
 
 # --- the local check red ------------------------------------------------------------------------
 
@@ -330,6 +391,7 @@ chain --resume
 expect_status "a documentation fix: --resume reaches the pushes" 75
 expect "without the local check again (step_reads)" 1 "$(wc -l < "$FAKE/check.calls")"
 expect_output "its steps stand" "[test] already green in this run"
+expect "but both looks at the advisories again" 4 "$(wc -l < "$FAKE/supply.calls")"
 expect_true "a platform green on record is not dispatched again" \
     'grep -qF "ubuntu-24.04: green already for tree" <<< "$(block public-ci)"'
 expect_true "release-candidate.yml is (RD_CI_EXACT_ITEMS)" 'grep -q "^release-candidate.yml " "$FAKE/dispatched"'

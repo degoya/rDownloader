@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { BASE_PATH, LOGO_URL } from '@/basePath'
 import AppSignature from '@/components/AppSignature.vue'
+import SecretField from '@/components/SecretField.vue'
 import { translateServerMessage } from '@/i18n/server'
 import { useSessionStore } from '@/stores/session'
 import { readProviderReturn, withoutProviderReturn } from '@/utils/identityProvider'
@@ -125,10 +126,9 @@ function signInWithProvider(): void {
         <p v-if="!passwordOffered" class="text-sm leading-6 text-muted">{{ t('auth.password_off') }}</p>
         <form v-else class="space-y-4" @submit.prevent="submit">
           <UFormField :label="t('auth.password')" required>
-            <UInput
+            <SecretField
               v-model="password"
-              type="password"
-              :autocomplete="session.setupRequired ? 'new-password' : 'current-password'"
+              :purpose="session.setupRequired ? 'new-sign-in' : 'sign-in'"
               icon="i-lucide-key-round"
               size="lg"
               autofocus
@@ -136,10 +136,9 @@ function signInWithProvider(): void {
             />
           </UFormField>
           <UFormField v-if="session.setupRequired" :label="t('auth.confirm_password')" :error="mismatch ? t('auth.mismatch') : undefined" required>
-            <UInput
+            <SecretField
               v-model="confirmation"
-              type="password"
-              autocomplete="new-password"
+              purpose="new-sign-in"
               icon="i-lucide-shield-check"
               size="lg"
               class="w-full"

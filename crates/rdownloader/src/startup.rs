@@ -31,7 +31,8 @@ pub(crate) struct Store {
 ///
 /// A restore staged by the running service switches here, before the database opens
 /// (RD-160-03). A restored database that does not open is put back in the same start, and the
-/// previous installation starts instead.
+/// previous installation starts instead; a roll-back that stops ends the start, and the next one
+/// goes on with it (RD-1640-12).
 pub(crate) async fn open_store(paths: &CommonPaths, telemetry: Telemetry) -> Result<Store> {
     ensure_paths(paths).await?;
     let data_directory = paths
@@ -56,6 +57,7 @@ pub(crate) async fn open_store(paths: &CommonPaths, telemetry: Telemetry) -> Res
     let instance = crate::instance_lock::acquire(&data_directory)?;
     let layout = cutover::Layout::new(&paths.database);
     let mut restore = cutover::apply_pending(&layout)?;
+    crate::vault_start::before_open(&paths.database)?;
     let database = match Database::open(&paths.database).await {
         Ok(database) => database,
         Err(error) if matches!(restore, Cutover::Switched(_)) => {
@@ -134,13 +136,7 @@ pub(crate) async fn open_store(paths: &CommonPaths, telemetry: Telemetry) -> Res
     // in a start that switched or put back a restore: the installation kept aside for it still
     // names entries the live database does not, until the restore is finished.
     if matches!(restore, Cutover::Nothing) {
-        match database.sweep_vault().await {
-            Ok(0) => {}
-            Ok(removed) => tracing::info!(removed, "orphaned vault entries removed"),
-            Err(error) => {
-                tracing::warn!(%error, "the vault was not swept; the next start tries again")
-            }
-        }
+        crate::vault_start::sweep(&database, &secrets, &paths.database).await;
     }
     Ok(Store {
         data_directory,

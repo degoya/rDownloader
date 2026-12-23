@@ -7,6 +7,7 @@ import type { NotificationDestination, NotificationTarget, NotificationTargetReq
 import DataState from '@/components/DataState.vue'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useCopyName } from '@/composables/useCopyName'
 import { useEditableList } from '@/composables/useEditableList'
@@ -315,7 +316,7 @@ async function remove(target: NotificationTarget): Promise<void> {
               <UInput v-model="form.endpoint" required class="w-full font-mono" icon="i-lucide-link" />
             </UFormField>
             <UFormField :label="t(`notifications.target.secret_${form.kind}`)" :description="secretDescription">
-              <UInput v-model="form.secret" type="password" class="w-full font-mono" autocomplete="new-password" />
+              <SecretField v-model="form.secret" purpose="foreign" class="w-full font-mono" />
             </UFormField>
           </template>
 

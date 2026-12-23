@@ -20,6 +20,7 @@ import { useProxyProfiles } from '@/stores/proxyProfiles'
 import { useTransfersStore } from '@/stores/transfers'
 import { PLAIN, WHOLE } from '@/utils/numberInput'
 import { NO_SELECTION, optionalSelection, selectionValue } from '@/utils/select'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import UsenetQuotaEditor from '@/components/settings/UsenetQuotaEditor.vue'
 import { editingRowClass } from '@/utils/editingRow'
@@ -319,7 +320,7 @@ function proxyName(id: string | null | undefined): string {
             <UInputNumber v-model="form.max_connections" required :min="1" :max="32" :format-options="WHOLE" class="w-full" />
           </UFormField>
           <UFormField :label="t('usenet.form.username')" name="username">
-            <UInput v-model="form.username" class="w-full" autocomplete="username" />
+            <UInput v-model="form.username" class="w-full" autocomplete="off" />
           </UFormField>
           <UFormField
             :label="t('usenet.form.password')"
@@ -327,7 +328,7 @@ function proxyName(id: string | null | undefined): string {
             :description="copiedFrom && form.username ? t('usenet.form.password_copy', { name: copiedFrom }) : undefined"
             :required="Boolean(copiedFrom && form.username)"
           >
-            <UInput v-model="form.password" type="password" class="w-full" :placeholder="editingId ? t('usenet.form.password_keep') : ''" autocomplete="new-password" />
+            <SecretField v-model="form.password" purpose="foreign" class="w-full" :placeholder="editingId ? t('usenet.form.password_keep') : ''" />
           </UFormField>
           <USwitch v-if="editingId" v-model="clearPassword" size="sm" :label="t('usenet.form.clear_password')" />
           <UFormField :label="t('usenet.form.proxy')" name="proxy">

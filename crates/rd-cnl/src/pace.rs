@@ -80,17 +80,23 @@ impl Pace {
     }
 }
 
-/// The package name to pass on: trimmed, empty as none, cut at [`MAX_PACKAGE_NAME_CHARS`].
+/// The package name to pass on: trimmed, empty as none, cut at [`MAX_PACKAGE_NAME_CHARS`]. A
+/// `{{password}}` marker is kept whole and the name around it cut: half a marker is neither a
+/// password nor recognised as one.
 pub fn package_name(raw: Option<&str>) -> Option<String> {
     raw.map(str::trim)
         .filter(|value| !value.is_empty())
         .map(|value| {
-            value
-                .chars()
-                .take(MAX_PACKAGE_NAME_CHARS)
-                .collect::<String>()
-                .trim_end()
-                .to_owned()
+            let length = value.chars().count();
+            rd_files::change_around_marker(value, |clean| {
+                let marker = length.saturating_sub(clean.chars().count());
+                clean
+                    .chars()
+                    .take(MAX_PACKAGE_NAME_CHARS.saturating_sub(marker))
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
         })
 }
 
@@ -135,6 +141,10 @@ mod tests {
         );
         assert_eq!(package_name(Some("  ")), None);
         assert_eq!(package_name(Some(" Release ")).as_deref(), Some("Release"));
+        // A password marker behind a long name stays whole, within the same length.
+        let marked = package_name(Some(&format!("{long}{{{{secret}}}}"))).unwrap_or_default();
+        assert_eq!(marked.chars().count(), MAX_PACKAGE_NAME_CHARS);
+        assert!(marked.ends_with("n{{secret}}"), "{marked}");
 
         let fits = format!("\n{}\nsecond", "p".repeat(MAX_PASSWORD_CHARS));
         assert_eq!(

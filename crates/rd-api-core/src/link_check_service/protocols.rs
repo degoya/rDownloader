@@ -69,11 +69,10 @@ impl LinkCheckService {
                     tracing::warn!(candidate_id = %candidate.id, %error, "media inventory could not be stored");
                 }
                 if !entries.is_empty()
-                    && let Some(package_id) = candidate.package_id
                     && let Err(error) = self
                         .inner
                         .database
-                        .add_media_candidates(package_id, entries)
+                        .add_media_candidates(candidate.id, entries)
                         .await
                 {
                     tracing::warn!(%error, "playlist entries could not be added");

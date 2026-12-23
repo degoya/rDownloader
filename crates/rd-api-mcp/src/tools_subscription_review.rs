@@ -43,7 +43,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List one subscription's hits (id from list_subscriptions), one page at a time: title, address, size, when found, and state. `state` filters: pending (default: waiting for review), queued, dismissed, skipped or all. With until (the newest_discovered_at of an earlier read) later pages leave out every hit found since, so offsets do not shift. Item ids are what review_subscription_item takes."
+        description = "List one subscription's hits (id from list_subscriptions), one page at a time: title, address, size, when found, state, and in has_password whether an archive password is set. A token without api:queue reads a title or address without the password of a {{password}} marker. `state` filters: pending (default: waiting for review), queued, dismissed, skipped or all. With until (the newest_discovered_at of an earlier read) later pages leave out every hit found since, so offsets do not shift. Item ids are what review_subscription_item takes."
     )]
     pub async fn list_subscription_items(
         &self,
@@ -59,6 +59,7 @@ impl RdMcpServer {
             ]))?;
             let Json(page) = subscriptions::list_subscription_item_page(
                 State(self.state.clone()),
+                Some(super::mask::caller()),
                 Path(id),
                 Query(query),
             )
@@ -70,7 +71,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List one subscription's newest polls (id from list_subscriptions): when it started and finished, how many hits it found, accepted and skipped, and the (redacted) error of a failed one. An indexer poll pages until it meets a hit the subscription already has (a first poll reads five pages of 100, later ones up to 20); a successful indexer run that found more than 500 hits and accepted plus skipped all it found met none and reached that bound, so hits that appeared since the previous poll may be missing — a narrower category or a shorter interval closes the gap."
+        description = "List one subscription's newest polls (id from list_subscriptions): when it started and finished, how many hits it found, accepted and skipped, and the (redacted) error of a failed one. An indexer poll pages until it meets a hit the subscription already has (a first poll reads five pages of 100, later ones up to 20); a successful indexer run that found more than 500 hits and accepted plus skipped all it found met none and reached that bound, so hits that appeared since the previous poll may be missing — a narrower category or a shorter interval closes the gap. A media or site-rule run that found 201 stands for a source with more than the 200 entries a poll reads: only the first 200 are read, and new ones behind them are not found."
     )]
     pub async fn list_subscription_runs(
         &self,

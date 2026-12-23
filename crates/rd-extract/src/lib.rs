@@ -61,6 +61,8 @@ mod steps;
 mod storage_upload;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod torrent_cleanup_tests;
 mod unpack_job;
 #[cfg(test)]
 mod unpack_subfolder_tests;

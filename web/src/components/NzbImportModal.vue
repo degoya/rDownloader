@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { Category, DownloadPriority } from '@/api/types'
 import SearchableSelect from '@/components/SearchableSelect.vue'
+import SecretField from '@/components/SecretField.vue'
 import { filterImportFiles, IMPORT_ACCEPT, importPackageNameOf, isContainerFile } from '@/composables/nzbImportRequest'
 import type { FileImportEntry, FileImportInput } from '@/composables/useNzbImportModal'
 import { priorityItems } from '@/utils/format'
@@ -129,7 +130,7 @@ function submit(): void {
           <USelect v-model="priority" :items="PRIORITY_ITEMS" value-key="value" class="w-full" />
         </UFormField>
         <UFormField v-if="hasLinkFile" name="import-passphrase" :label="t('linkgrabber.nzb.modal.passphrase')" :description="t('linkgrabber.nzb.modal.passphrase_hint')">
-          <UInput v-model="passphrase" type="password" autocomplete="current-password" class="w-full" data-testid="import-passphrase" />
+          <SecretField v-model="passphrase" purpose="foreign" class="w-full" data-testid="import-passphrase" />
         </UFormField>
         <USwitch v-if="hasContainer" v-model="enqueue" :label="t('linkgrabber.nzb.modal.enqueue')" :description="t('linkgrabber.nzb.modal.enqueue_hint')" data-testid="import-enqueue" />
       </form>

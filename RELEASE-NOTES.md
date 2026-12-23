@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.64.0
+## 1.65.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.64.0
+
+- Browsers no longer fill your sign-in password into other fields, such as the archive password. Please check the archive passwords of your existing packages and remove your sign-in password there.
+- For users of the API: a token that may only read now sees whether a package has an archive password, but not the password. Give the token queue access if it needs the password.
+- Moving a package to the folder it is already in, reached by another path such as a linked folder, no longer deletes its files. Sorting no longer deletes a film or episode already in its place.
+- If undoing a failed restore or update is itself interrupted, by a power cut or a full disk, your database and stored credentials are no longer lost.
+- The cleanup after unpacking no longer removes files from torrents, which could damage a torrent you were still sharing.
+- Links behind a multihoster that cannot check them are now checked at the file host, which sees your IP address. You can switch this off. Links nobody can check show as unknown, not as failed.
+- Moving packages to another drive no longer blocks other downloads and goes on after an error. Deleting packages with many files and overwriting existing files are much faster.
+- An archive password written into a name in double curly brackets is now taken out of the name and set as the archive password. Premium.to is confirmed with a real account.
 
 ## 1.63.0
 

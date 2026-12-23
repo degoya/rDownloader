@@ -16,26 +16,29 @@ export const ENQUEUEABLE_STATES = [
 ] as const
 
 /**
- * States where the check reached no conclusion about the link.
- *
- * Deliberately separate from `offline`: a hoster saying a file is gone and a check that never
- * got an answer are different things, and showing both as "offline" told the user the file was
- * missing when the account was the problem.
- */
-const UNVERIFIED_STATES = ['unsupported', 'error'] as const
-
-/**
- * `unresolvable` appears in neither list, and that is the whole of its behaviour.
- *
- * It is not enqueueable, because the address was reached and answered with a page: queueing it
- * can only store somebody's error page under a file's name (RD-110-07). And it is not
- * "unverified" either, which is the opposite mistake — nothing about it is unverified, it was
- * checked and the answer was conclusive.
+ * `unresolvable` is not in the list: the address was reached and answered with a page, and
+ * queueing it can only store somebody's error page under a file's name (RD-110-07).
  */
 export function isEnqueueable(state: string): boolean {
   return (ENQUEUEABLE_STATES as readonly string[]).includes(state)
 }
 
-export function isUnverified(state: string): boolean {
-  return (UNVERIFIED_STATES as readonly string[]).includes(state)
+/**
+ * Whether nobody could say if the file is there: no account and no hoster answered, or the
+ * check came to no conclusion (RD-1640-02). The API calls it `unsupported`, the interface
+ * "unknown". Apart from `offline`, where a hoster says the file is gone, and from `error`,
+ * where a check failed.
+ */
+export function isUnknown(state: string): boolean {
+  return state === 'unsupported'
+}
+
+/**
+ * Whether "enqueue all" takes a package for this link's sake: online, or unknown while
+ * something installed would download it. Mirrors `LinkCandidate::goes_unasked` in
+ * `crates/rd-core/src/collector.rs`.
+ */
+export function goesUnasked(candidate: { state: string, error_code?: string | null }): boolean {
+  return candidate.state === 'online'
+    || (isUnknown(candidate.state) && candidate.error_code !== 'collector.check_no_source')
 }

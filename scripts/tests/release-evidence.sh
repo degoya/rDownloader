@@ -63,8 +63,10 @@ expect_output "naming it" "compat             NO EVIDENCE"
 
 run_status bash "$TREE/scripts/release-pipeline.sh" 9.9.9 --plan
 expect_status "--plan prints the steps" 0
-expect "--plan: compat right after preflight, before the long steps" "  - compat" \
-    "$(grep -A1 -x -- '  - preflight' <<< "$output" | tail -1)"
+expect "--plan: the advisories and compat right after preflight, before the long steps" \
+    "  - advisories   - compat" "$(grep -A2 -x -- '  - preflight' <<< "$output" | tail -2 | paste -sd' ')"
+expect_output "--plan without --push: no candidate, no second look at the advisories" \
+    "  - advisories-again (skipped: --push not given)"
 
 gate_with "printf '##RD-STEP id=test nonce=%s version=9.9.9 exit=101 bytes=5 started=x ended=y\n' \"\$NONCE\" >> \"\$LOG\""
 expect_status "the last attempt at a step failed: refused" 1

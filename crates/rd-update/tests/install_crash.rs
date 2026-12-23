@@ -3,7 +3,10 @@
 //! new one took its place, and after the switch was recorded but before anyone proved the new
 //! version. The next start never runs a mix of both versions. `update.after_leftover_set_aside`:
 //! the stage stops after a leftover of the update before went into the trash; nothing live
-//! changed, and the next update goes on from there.
+//! changed, and the next update goes on from there. `update.after_database_set_aside`
+//! (RD-1640-13): the way back stops with no database in its place; the next start puts the copy
+//! there and keeps the one that was moved. `update.before_database_copy_synced`: the copy is not
+//! written to its end, as on a full disk.
 #![cfg(feature = "failpoints")]
 
 use std::fs;
@@ -12,7 +15,7 @@ use std::path::{Path, PathBuf};
 use rd_core::failpoint::FailpointGuard;
 use rd_update::InstallKind;
 use rd_update::install::recover::{Recovery, confirm_started, recover_at_start};
-use rd_update::install::{Journal, Phase, Plan, portable};
+use rd_update::install::{Journal, Phase, Plan, portable, steps};
 use sha2::{Digest, Sha256};
 
 const OLD: &str = "1.0.0";
@@ -222,4 +225,70 @@ fn a_stage_stopped_after_a_leftover_went_into_the_trash_changes_nothing_live() {
     portable::switch(&mut again).expect("switch");
     installation.assert_version(false);
     assert!(!trash.exists());
+}
+
+#[test]
+fn a_roll_back_stopped_without_a_database_in_place_is_finished_by_the_next_start() {
+    let mut installation = installation();
+    portable::switch(&mut installation.journal).expect("switch");
+    installation.journal.new_started = true;
+    installation
+        .journal
+        .advance(Phase::RollingBack)
+        .expect("rolling back");
+    portable::roll_back(&installation.journal).expect("the program files");
+    let guard = FailpointGuard::once("update.after_database_set_aside");
+    assert!(steps::restore_database(&installation.journal.plan).is_err());
+    assert!(
+        guard.fired(),
+        "update.after_database_set_aside was never reached"
+    );
+    drop(guard);
+    let live = installation.data.join("rdownloader.sqlite3");
+    assert!(!live.exists(), "the stop is between the two moves");
+
+    let outcome =
+        recover_at_start(&installation.data, &installation.executable(), OLD).expect("start");
+    assert_eq!(outcome, Recovery::Continue);
+    installation.assert_version(true);
+    assert_eq!(installation.phase(), Phase::RolledBack);
+    assert_eq!(database(&installation.data), "database before the update");
+    assert_eq!(
+        database(&installation.data.join("update").join("replaced-database")),
+        "live database"
+    );
+    assert!(
+        !installation
+            .data
+            .join("rdownloader.sqlite3.restoring")
+            .exists()
+    );
+}
+
+#[test]
+fn a_roll_back_whose_copy_cannot_be_written_leaves_the_database_in_its_place() {
+    let mut installation = installation();
+    portable::switch(&mut installation.journal).expect("switch");
+    let wal = installation.data.join("rdownloader.sqlite3-wal");
+    fs::write(&wal, "live journal").expect("journal file");
+    let guard = FailpointGuard::once("update.before_database_copy_synced");
+    assert!(steps::restore_database(&installation.journal.plan).is_err());
+    assert!(
+        guard.fired(),
+        "update.before_database_copy_synced was never reached"
+    );
+    drop(guard);
+    assert_eq!(database(&installation.data), "live database");
+    assert_eq!(
+        fs::read_to_string(&wal).expect("journal file"),
+        "live journal"
+    );
+    assert!(
+        !installation
+            .data
+            .join("rdownloader.sqlite3.restoring")
+            .exists()
+    );
+    assert!(steps::restore_database(&installation.journal.plan).expect("again"));
+    assert_eq!(database(&installation.data), "database before the update");
 }

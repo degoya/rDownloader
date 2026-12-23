@@ -58,6 +58,9 @@ impl PackageSettings {
             .or(category.and_then(|category| category.script.clone()))
             .filter(|name| !name.trim().is_empty());
         let rules = cleanup_job::CleanupRules {
+            // A torrent is shared with all its files: one that goes is missing for the peers and
+            // for the next check of the payload (RD-1640-11).
+            removes: package.kind != rd_core::DownloadKind::Torrent,
             // Same precedence as the level and script above: the category overrides the global
             // list, and an empty override switches cleanup off for that category.
             extensions: category

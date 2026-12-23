@@ -67,12 +67,16 @@ pub struct SubscriptionItem {
     /// (`1` protected), never the secret itself.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub attributes: BTreeMap<String, String>,
-    /// The archive password the source announced, when it announced one.
+    /// Whether an archive password is stored.
+    #[serde(default)]
+    pub has_password: bool,
+    /// The archive password the source announced, when it announced one, in clear for a session
+    /// and a token with `api:queue`; a caller without that scope reads `has_password` and finds
+    /// this left out (RD-1640-03).
     ///
     /// Deliberately readable like `DownloadPackage::password`: release passwords come from the
     /// title, feed or NZB rather than from an account credential, and seeing the exact value is
-    /// what lets a person diagnose an extraction failure. The subscription routes still require
-    /// an authenticated session.
+    /// what lets a person diagnose an extraction failure.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
     pub discovered_at: Timestamp,
@@ -144,7 +148,8 @@ pub struct SubscriptionRun {
     pub subscription_id: SubscriptionId,
     pub started_at: Timestamp,
     pub finished_at: Option<Timestamp>,
-    /// Items the source offered.
+    /// Items the source offered. A media or site-rule source with more than the 200 entries a
+    /// poll reads of it counts 201 (RD-1640-08).
     pub found: u32,
     /// Items that were new *and* passed the filters.
     pub accepted: u32,

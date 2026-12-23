@@ -7,7 +7,7 @@
 //! 1. **Staged.** `restore-staged/` holds the database copy, `torrent-session/` and `torrents/`
 //!    (both always present, empty when the backup had none), and `restore-pending.json` says
 //!    `staged`. Nothing live has changed.
-//! 2. **Switch** ([`switch`]). Every live item — the database, its `-wal` and `-shm`, the two
+//! 2. **Switch** ([`switch`]). Every live item — the database's journals, the database, the two
 //!    torrent folders — is renamed into `restore-previous/`, and the staged one into its place.
 //!    Each step looks at what is where, so a switch stopped anywhere is finished by the next
 //!    start (crash point `restore.after_live_set_aside`). The marker then says `switched`.
@@ -17,9 +17,11 @@
 //! **The previous installation stays startable until then.** A restored database that does not
 //! open is put back by [`roll_back`] in the same start; a start that ended without reaching
 //! [`finish`] leaves the marker at `switched`, and the next start rolls back rather than trying
-//! the restored state again. A rolled-back state is kept in `restore-failed/` with the reason,
-//! for the interface to report, until it is dismissed.
+//! the restored state again. A roll-back can stop anywhere too and is finished by the next start
+//! (RD-1640-12). A rolled-back state is kept in `restore-failed/` with the reason, for the
+//! interface to report, until it is dismissed.
 
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -27,6 +29,8 @@ use anyhow::{Context, Result};
 use rd_core::Timestamp;
 use rd_files::durable::{exists, remove_any, sync_directory};
 use serde::{Deserialize, Serialize};
+
+pub use super::roll_back::roll_back;
 
 /// Below the data directory: the throwaway unpacks of previews and test restores.
 pub(crate) const WORK_DIR: &str = "restore-work";
@@ -103,23 +107,49 @@ impl Layout {
         self.data.join(MARKER)
     }
 
-    /// Every item the switch moves: its name inside the staging (`None`: it has no staged
-    /// counterpart and only goes aside), and its live place.
-    fn items(&self) -> Vec<(Option<String>, PathBuf)> {
-        let file_name = self.database.file_name().map_or_else(
-            || "rdownloader.sqlite3".into(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        let mut items = vec![
-            (None, self.data.join(format!("{file_name}-wal"))),
-            (None, self.data.join(format!("{file_name}-shm"))),
-            (Some(STAGED_DATABASE.to_owned()), self.database.clone()),
-        ];
-        for folder in TORRENT_FOLDERS {
-            items.push((Some(folder.to_owned()), self.data.join(folder)));
+    /// Everything the switch moves, with every place it can be in.
+    pub(super) fn items(&self) -> Items {
+        let database = self
+            .database
+            .file_name()
+            .map_or_else(|| OsString::from("rdownloader.sqlite3"), OsStr::to_owned);
+        let item = |live: &OsStr, staged: &OsStr| Item {
+            live: self.data.join(live),
+            staged: self.staged().join(staged),
+            aside: self.previous().join(live),
+            old_failed: self.failed().join(live),
+        };
+        let journal = |suffix: &str| {
+            let mut live = database.clone();
+            live.push(suffix);
+            item(&live, OsStr::new(&format!("{STAGED_DATABASE}{suffix}")))
+        };
+        Items {
+            journals: ["-journal", "-wal", "-shm"].map(journal),
+            database: item(&database, OsStr::new(STAGED_DATABASE)),
+            folders: TORRENT_FOLDERS.map(|folder| item(OsStr::new(folder), OsStr::new(folder))),
         }
-        items
     }
+}
+
+/// One file or folder of an installation, and where the switch and the roll-back put it.
+pub(super) struct Item {
+    pub(super) live: PathBuf,
+    /// The restored one, before the switch and again once a roll-back took it out.
+    pub(super) staged: PathBuf,
+    /// The installation's own one, set aside.
+    pub(super) aside: PathBuf,
+    /// Where a roll-back before 1.64 put the restored one.
+    pub(super) old_failed: PathBuf,
+}
+
+/// The [`Item`]s of an installation.
+pub(super) struct Items {
+    /// Never staged: a journal belongs to the database it was written for, and SQLite would
+    /// apply one it finds beside another database.
+    pub(super) journals: [Item; 3],
+    pub(super) database: Item,
+    pub(super) folders: [Item; 2],
 }
 
 /// Where a restore stands.
@@ -175,11 +205,11 @@ pub enum Cutover {
 /// another process" (os error 32).
 const RELEASE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
-fn rename(from: &Path, to: &Path) -> Result<()> {
+pub(super) fn rename(from: &Path, to: &Path) -> Result<()> {
     rd_files::durable::rename(from, to, RELEASE_WAIT)
 }
 
-fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     rd_files::durable::write_atomically(path, bytes, RELEASE_WAIT)
 }
 
@@ -228,6 +258,7 @@ pub fn stage(layout: &Layout, prepared: &Path, pending: &PendingRestore) -> Resu
     for folder in TORRENT_FOLDERS {
         fs::create_dir_all(prepared.join(folder))?;
     }
+    clear_leftovers(layout)?;
     rename(prepared, &layout.staged())?;
     sync_directory(layout.data());
     let marker = PendingRestore {
@@ -239,6 +270,20 @@ pub fn stage(layout: &Layout, prepared: &Path, pending: &PendingRestore) -> Resu
             tracing::debug!(error = %cleanup, "a staged restore without its marker could not be removed");
         }
         return Err(error);
+    }
+    Ok(())
+}
+
+/// Removes what an earlier restore left and a roll-back of the coming one would have to tell from
+/// its own: a `restore-previous/` that could not go when that restore was finished, and a
+/// `restore-failed/` without its record, which nothing shows.
+fn clear_leftovers(layout: &Layout) -> Result<()> {
+    if exists(&layout.database) {
+        remove_any(&layout.previous())?;
+    }
+    let failed = layout.failed();
+    if exists(&failed) && !exists(&failed.join(FAILURE_FILE)) {
+        remove_any(&failed)?;
     }
     Ok(())
 }
@@ -271,32 +316,36 @@ pub fn discard(layout: &Layout) -> Result<Option<PendingRestore>> {
 ///
 /// When a rename fails or the items are in a state no switch leaves them in.
 pub fn switch(layout: &Layout, pending: &PendingRestore) -> Result<()> {
-    let staged = layout.staged();
-    let previous = layout.previous();
-    fs::create_dir_all(&previous)?;
-    for (staged_name, live) in layout.items() {
-        let name = live
-            .file_name()
-            .context("a live item has no name")?
-            .to_owned();
-        let aside = previous.join(&name);
-        let incoming = staged_name.map(|staged_name| staged.join(staged_name));
-        let arriving = incoming.as_deref().is_some_and(exists);
-        // An item without a staged counterpart is set aside once; a staged one only while it
-        // still waits in the staging — once it left it, it is the live one.
-        if exists(&live) && (arriving || incoming.is_none()) {
-            anyhow::ensure!(
-                !exists(&aside),
-                "{} and its previous copy both exist; the switch cannot tell them apart",
-                live.display()
-            );
-            rename(&live, &aside)?;
-            rd_core::failpoint!("restore.after_live_set_aside", || anyhow::anyhow!(
-                "crash point"
-            ));
-        }
-        if let Some(incoming) = incoming.filter(|incoming| exists(incoming)) {
-            rename(&incoming, &live)?;
+    let items = layout.items();
+    let database = &items.database;
+    // Asked before anything moves. Without a restored database there is nothing to switch to, and
+    // going on would only take the installation's journals away from it.
+    if exists(&database.staged) {
+        anyhow::ensure!(
+            !(exists(&database.live) && exists(&database.aside)),
+            "{} and its previous copy both exist; the switch cannot tell them apart",
+            database.live.display()
+        );
+    } else {
+        anyhow::ensure!(
+            exists(&layout.staged()) && exists(&database.live) && exists(&database.aside),
+            "the staged restore has no database"
+        );
+    }
+    fs::create_dir_all(layout.previous())?;
+    // A roll-back before 1.64 that stopped at once left it empty; it must not speak for this one.
+    if let Err(error) = fs::remove_dir(layout.failed()) {
+        tracing::trace!(%error, "no empty folder of a failed restore to remove");
+    }
+    for item in &items.journals {
+        set_aside(item)?;
+    }
+    for item in std::iter::once(database).chain(&items.folders) {
+        // Only while the restored one still waits in the staging: once it left it, it is the live
+        // one.
+        if exists(&item.staged) {
+            set_aside(item)?;
+            rename(&item.staged, &item.live)?;
         }
     }
     sync_directory(layout.data());
@@ -309,64 +358,19 @@ pub fn switch(layout: &Layout, pending: &PendingRestore) -> Result<()> {
     )
 }
 
-/// Puts the previous installation back and keeps the restored state in `restore-failed/` with
-/// `reason`. Works from any point of a switch.
-///
-/// # Errors
-///
-/// When a rename fails; the start must then not go on.
-pub fn roll_back(layout: &Layout, reason: &str) -> Result<Option<PendingRestore>> {
-    let pending = read_marker(layout).ok().flatten();
-    let failed = layout.failed();
-    remove_any(&failed)?;
-    fs::create_dir_all(&failed)?;
-    let previous = layout.previous();
-    let staged = layout.staged();
-    let staging = exists(&staged);
-    // An item came out of the staging when the staging is there and the item no longer is. A
-    // missing staging proves nothing: an unreadable marker may stand for a switch that never
-    // began, and then every live item is still the installation's own.
-    let came_out = |staged_name: &str| staging && !exists(&staged.join(staged_name));
-    let database_name = layout
-        .database
-        .file_name()
-        .context("the database has no file name")?
-        .to_owned();
-    // The journal files have no staged counterpart and go first; once the database itself was
-    // touched, any journal beside it belongs to the restored database.
-    let database_touched = exists(&previous.join(&database_name)) || came_out(STAGED_DATABASE);
-    for (staged_name, live) in layout.items() {
-        let name = live
-            .file_name()
-            .context("a live item has no name")?
-            .to_owned();
-        let aside = previous.join(&name);
-        let live_is_restored = exists(&aside)
-            || match staged_name.as_deref() {
-                Some(staged_name) => came_out(staged_name),
-                None => database_touched,
-            };
-        if exists(&live) && live_is_restored {
-            rename(&live, &failed.join(&name))?;
-        }
-        if exists(&aside) {
-            rename(&aside, &live)?;
-        }
+fn set_aside(item: &Item) -> Result<()> {
+    if exists(&item.live) {
+        anyhow::ensure!(
+            !exists(&item.aside),
+            "{} and its previous copy both exist; the switch cannot tell them apart",
+            item.live.display()
+        );
+        rename(&item.live, &item.aside)?;
+        rd_core::failpoint!("restore.after_live_set_aside", || anyhow::anyhow!(
+            "crash point"
+        ));
     }
-    sync_directory(layout.data());
-    let record = FailedRestore {
-        failed_at: Timestamp::now(),
-        reason: reason.to_owned(),
-        archive_name: pending.as_ref().map(|pending| pending.archive_name.clone()),
-    };
-    write_atomically(
-        &failed.join(FAILURE_FILE),
-        &serde_json::to_vec_pretty(&record)?,
-    )?;
-    remove_any(&layout.marker())?;
-    remove_any(&staged)?;
-    remove_any(&previous)?;
-    Ok(pending)
+    Ok(())
 }
 
 /// What the start runs before it opens the database: empties the throwaway folders, switches
@@ -374,7 +378,8 @@ pub fn roll_back(layout: &Layout, reason: &str) -> Result<Option<PendingRestore>
 ///
 /// # Errors
 ///
-/// Only when a roll-back itself fails: then the installation is in no state to start.
+/// When a roll-back itself fails, or the only database there is lies in `restore-previous/`: then
+/// the installation is in no state to start, and nothing was removed. The next start tries again.
 pub fn apply_pending(layout: &Layout) -> Result<Cutover> {
     for folder in [layout.work(), layout.uploads()] {
         if let Err(error) = remove_any(&folder) {
@@ -390,6 +395,13 @@ pub fn apply_pending(layout: &Layout) -> Result<Cutover> {
         }
     };
     let Some(pending) = pending else {
+        let database = layout.items().database;
+        anyhow::ensure!(
+            exists(&database.live) || !exists(&database.aside),
+            "there is no {}, but a restore set one aside: {}",
+            database.live.display(),
+            database.aside.display()
+        );
         // A staging without its marker was never complete; a previous state without one is
         // what a completed restore left when it stopped while cleaning up.
         for folder in [layout.staged(), layout.previous()] {

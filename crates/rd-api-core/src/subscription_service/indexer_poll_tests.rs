@@ -39,7 +39,7 @@ fn start() -> Timestamp {
     rd_core::Timestamp::from_ymd_hms(2030, 1, 15, 12, 0, 0).expect("time")
 }
 
-fn indexer() -> rd_db::NewSubscription {
+pub(super) fn indexer() -> rd_db::NewSubscription {
     rd_db::NewSubscription {
         name: "Busy category".to_owned(),
         url: "https://indexer.test/api".parse().expect("url"),

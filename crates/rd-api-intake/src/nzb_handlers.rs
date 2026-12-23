@@ -1,9 +1,11 @@
 //! NZB imports: the upload, the capture agent's drop and the review list.
 
 use axum::{
+    Extension,
     extract::{Multipart, State},
     http::{HeaderMap, StatusCode},
 };
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::{Json, Path};
 use rd_api_core::list_bounds::total_header;
 use rd_db::StoreErrorKind;
@@ -11,6 +13,7 @@ use rd_db::StoreErrorKind;
 use crate::{
     ApiError, AppState,
     dto::{MessageResponse, NzbImportUpdateRequest, PageQuery},
+    stored_password::Told,
 };
 
 /// The NZB imports waiting for review; `limit`/`offset` cut a page out of the list's order
@@ -108,9 +111,14 @@ pub async fn delete_nzb_import(
     )))
 }
 
+/// Takes one NZB in for review; one that is here already is answered with its import.
+///
+/// `password` is there for a session and a token with `api:queue`; every other token reads in
+/// `has_password` whether one is set (RD-1640-03).
 #[utoipa::path(post, path = "/api/v1/nzb/imports", tag = "collector", request_body(content((Vec<u8> = "multipart/form-data"), (crate::container_upload::ContainerUpload = "application/json"))), responses((status = 201, body = rd_core::NzbImport), (status = 400, description = "The NZB cannot be parsed, a field is invalid, or the JSON content is not base64"), (status = 413, description = "The JSON content decodes to more than 48 MiB, or the body exceeds the service's limit")))]
 pub async fn import_nzb(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     body: crate::container_upload::UploadBody,
 ) -> Result<(StatusCode, Json<rd_core::NzbImport>), ApiError> {
     let upload = body.read().await?;
@@ -155,7 +163,7 @@ pub async fn import_nzb(
             .map_or_else(|| "import.nzb".to_owned(), rd_files::sanitize_file_name),
     };
     let content = file.bytes;
-    store_nzb_import(
+    let mut import = store_nzb_import(
         &state,
         &content,
         &file_name,
@@ -165,8 +173,9 @@ pub async fn import_nzb(
         rd_core::IngressSource::Manual,
         priority,
     )
-    .await
-    .map(|import| (StatusCode::CREATED, Json(import)))
+    .await?;
+    Told::to(granted).apply(std::slice::from_mut(&mut import));
+    Ok((StatusCode::CREATED, Json(import)))
 }
 
 /// Parses an NZB and records it as a review-mode import.
@@ -185,7 +194,7 @@ pub async fn store_nzb_import(
     let parsed = rd_collector::parse_nzb(content)
         .map_err(|error| ApiError::bad_request("nzb.parse_failed", error.to_string()))?;
     // SABnzbd convention: `release{{password}}.nzb` carries the archive password.
-    let (file_name, marker_password) = rd_files::strip_password_marker(file_name);
+    let (file_name, marker_password) = rd_files::split_file_name(file_name);
     let password = marker_password.or_else(|| parsed.password.clone());
     let import = rd_db::NewNzbImport {
         name: rd_files::sanitize_file_name(&file_name),
@@ -225,10 +234,12 @@ pub async fn store_nzb_import(
 #[utoipa::path(post, path = "/api/v1/capture/nzb", tag = "capture", request_body(content = Vec<u8>, content_type = "multipart/form-data"), responses((status = 201, body = rd_core::NzbImport), (status = 400, description = "The form or the NZB cannot be read, or a field is invalid")))]
 pub async fn capture_nzb(
     state: State<AppState>,
+    granted: Option<Extension<Granted>>,
     multipart: Multipart,
 ) -> Result<(StatusCode, Json<rd_core::NzbImport>), ApiError> {
     import_nzb(
         state,
+        granted,
         crate::container_upload::UploadBody::Multipart(multipart),
     )
     .await

@@ -386,6 +386,12 @@ pub struct SettingsResponse {
     /// would be noise.
     #[serde(default)]
     pub duplicates_include_history: bool,
+    /// Check a hoster link no account can check at the hoster itself, without an account
+    /// (RD-1640-02). On by default. The hoster sees this machine's IP address, or the global
+    /// proxy's, and never an account, a password or an account's cookie. Off, no request goes
+    /// to a hoster for such a link, and it stays unknown until its download.
+    #[serde(default = "default_true")]
+    pub check_links_at_hoster: bool,
     /// Run the reconnect script when free downloads are stuck behind an IP limit.
     #[serde(default)]
     pub reconnect_enabled: bool,

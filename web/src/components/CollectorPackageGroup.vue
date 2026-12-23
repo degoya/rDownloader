@@ -9,7 +9,7 @@ import type { PackageHandOverTarget } from '@/composables/usePackageHandOver'
 import { priorityItems, formatBytes } from '@/utils/format'
 import { pickableCategories } from '@/utils/pickableCategories'
 import { NO_SELECTION } from '@/utils/select'
-import { isEnqueueable, isUnverified } from '@/utils/candidateState'
+import { isEnqueueable, isUnknown } from '@/utils/candidateState'
 
 const { t } = useI18n()
 const PRIORITY_ITEMS = computed(() => priorityItems())
@@ -70,9 +70,11 @@ const someSelected = computed(() => selectable.value.some(id => props.selectedId
 const online = computed(() => props.candidates.filter(c => c.state === 'online').length)
 const checking = computed(() => props.candidates.filter(c => c.state === 'checking').length)
 const offline = computed(() => props.candidates.filter(c => c.state === 'offline').length)
-// Split out of the offline count: a check that never got an answer is not a missing file, and
-// showing both as "offline" is what made an account problem read like a dead link.
-const unverified = computed(() => props.candidates.filter(c => isUnverified(c.state)).length)
+// Split out of the offline count: a check that failed is not a missing file, and showing both as
+// "offline" is what made an account problem read like a dead link. Nor is a link nobody could
+// check a failure (RD-1640-02).
+const failed = computed(() => props.candidates.filter(c => c.state === 'error').length)
+const unknown = computed(() => props.candidates.filter(c => isUnknown(c.state)).length)
 const total = computed(() => props.candidates.reduce((sum, c) => sum + BigInt(c.size ?? '0'), 0n))
 /** How many entries a playlist among the links was cut to; `null` when none was (RD-1630-07). */
 const playlistLimit = computed(() => props.candidates.find(c => c.media?.playlist_limit)?.media?.playlist_limit ?? null)
@@ -157,7 +159,8 @@ const priorityModel = computed({
             <span v-if="online" class="text-success"> · {{ t('linkgrabber.package.online', { count: online }) }}</span>
             <span v-if="checking" class="text-primary"> · {{ t('linkgrabber.package.checking', { count: checking }) }}</span>
             <span v-if="offline" class="text-error"> · {{ t('linkgrabber.package.offline', { count: offline }) }}</span>
-            <span v-if="unverified" class="text-warning"> · {{ t('linkgrabber.package.unverified', { count: unverified }) }}</span>
+            <span v-if="failed" class="text-error"> · {{ t('linkgrabber.package.check_failed', { count: failed }) }}</span>
+            <span v-if="unknown"> · {{ t('linkgrabber.package.unknown', { count: unknown }) }}</span>
           </span>
           <span class="numeric hidden w-24 shrink-0 text-right text-xs text-muted @min-[40rem]:block @min-[64rem]:hidden @min-[76rem]:block">{{ total > 0n ? formatBytes(total) : '–' }}</span>
         </div>

@@ -2,20 +2,23 @@
 //! LinkGrabber through the ordinary intake, so the blocklist, the routing rules, the online
 //! check and the review apply exactly as they do to a pasted link.
 
-use axum::{extract::State, http::StatusCode};
+use axum::{Extension, extract::State, http::StatusCode};
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::{Json, Path};
 
 use crate::{
     ApiError, AppState,
     collector_handlers::collector_intake_inner,
     dto::{CaptureLinkRequest, CollectorIntakeRequest, CollectorIntakeResponse},
+    stored_password::Told,
 };
 
 /// Puts a history entry's sources back into the LinkGrabber as one package under its name.
 ///
 /// The sources are the masked ones the history kept: a link whose token was masked arrives
 /// without it and is checked like any other. An entry with no source of its own — an imported
-/// NZB — is refused with `history.nothing_to_readd`.
+/// NZB — is refused with `history.nothing_to_readd`. A token without `api:queue` is answered
+/// without archive passwords, as the history itself answers it (RD-1640-03).
 #[utoipa::path(
     post,
     path = "/api/v1/history/{id}/readd",
@@ -29,6 +32,7 @@ use crate::{
 )]
 pub async fn readd_history_entry(
     State(state): State<AppState>,
+    granted: Option<Extension<Granted>>,
     Path(id): Path<i64>,
 ) -> Result<(StatusCode, Json<CollectorIntakeResponse>), ApiError> {
     let entry = state
@@ -52,7 +56,7 @@ pub async fn readd_history_entry(
             request: None,
         })
         .collect();
-    let response = collector_intake_inner(
+    let mut response = collector_intake_inner(
         &state,
         CollectorIntakeRequest {
             text: None,
@@ -66,5 +70,6 @@ pub async fn readd_history_entry(
         },
     )
     .await?;
+    Told::to(granted).apply(&mut response.packages);
     Ok((StatusCode::CREATED, Json(response)))
 }

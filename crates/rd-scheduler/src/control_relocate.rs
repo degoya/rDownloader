@@ -4,19 +4,30 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use rd_core::{DownloadFile, NzbImportId, PackageId, PackageState};
-use rd_files::{move_directory, verified_move_file};
 
 pub(crate) use self::files::staging_directory;
-use crate::{
-    SchedulerHandle,
-    promised::{Own, PromisedNames},
-};
+use self::place::discard_asides;
+use crate::{SchedulerHandle, move_turns::Route};
 
 #[path = "control_relocate_files.rs"]
 mod files;
 #[cfg(test)]
 #[path = "control_relocate_gate.rs"]
 pub(crate) mod gate;
+#[path = "control_relocate_place.rs"]
+mod place;
+
+/// How one pass over a recorded move ended.
+enum Pass {
+    /// The destination changed while it ran: another move is recorded now.
+    Again,
+    /// Nothing is left to do, or whoever holds the rest asks for the move when it lets go.
+    Over,
+    /// A drive is missing; [`SchedulerHandle::retry_waiting_moves`] knows.
+    Waits,
+    /// Something could not be carried over.
+    Failed,
+}
 
 impl SchedulerHandle {
     /// Carries a package's data over to the destination its new category resolved to.
@@ -35,9 +46,9 @@ impl SchedulerHandle {
     /// Nothing to do, and no error, when the package has no outstanding move recorded.
     pub async fn relocate_package(&self, package_id: PackageId) -> Result<()> {
         // Called at the end of every attempt: a package without an outstanding move must not
-        // queue behind another package's move, which can copy a whole directory across
-        // devices. Read again under the lock, since a move recorded in between is carried
-        // over by the call that recorded it.
+        // wait for a turn, which can be a whole directory's copy across devices. Read again in
+        // its turn, since a move recorded in between is carried over by the call that recorded
+        // it.
         if self
             .database
             .package_previous_destination(package_id)
@@ -61,26 +72,69 @@ impl SchedulerHandle {
 
     /// [`Self::relocate_package`] once it is this package's turn.
     async fn carry_recorded_moves(&self, package_id: PackageId) -> Result<()> {
-        let _one_move_at_a_time = self.relocations.lock().await;
-        // One round carries one recorded move over. A round that ends on a destination the row
-        // no longer names recorded where the data is now, and the next round goes on from
-        // there (RD-1580-11).
-        while self.relocate_recorded(package_id).await? {}
-        Ok(())
+        let _one_move_of_the_package = self.move_turns.packages.turn(package_id).await;
+        let ended = self.carry_rounds(package_id).await;
+        match &ended {
+            Ok(Pass::Waits) => {}
+            // Nothing else asks for it again: a finished package has nothing left that runs.
+            Ok(Pass::Failed) | Err(_) => self.drives.move_failed(package_id),
+            Ok(Pass::Again | Pass::Over) => self.drives.move_goes_on(package_id),
+        }
+        ended.map(|_| ())
     }
 
-    /// Carries the move the row records over, under the lock. `true` when the destination
-    /// changed while it ran, so that another move is recorded now.
-    async fn relocate_recorded(&self, package_id: PackageId) -> Result<bool> {
+    /// One round carries one recorded move over. A round that ends on a destination the row
+    /// no longer names recorded where the data is now, and the next round goes on from
+    /// there (RD-1580-11).
+    async fn carry_rounds(&self, package_id: PackageId) -> Result<Pass> {
+        while let Some(route) = self.move_route(package_id).await? {
+            let _one_move_on_the_way = self.move_turns.routes.turn(route.clone()).await;
+            // The category may have changed again during the wait: then these are not the
+            // drives to wait for any more.
+            if self.move_route(package_id).await?.as_ref() != Some(&route) {
+                continue;
+            }
+            let pass = self.relocate_recorded(package_id).await?;
+            if !matches!(pass, Pass::Again) {
+                return Ok(pass);
+            }
+        }
+        Ok(Pass::Over)
+    }
+
+    /// The drives the recorded move of `package_id` reads from and writes to; `None` without one.
+    async fn move_route(&self, package_id: PackageId) -> Result<Option<Route>> {
+        let former = self
+            .database
+            .package_previous_destination(package_id)
+            .await?;
+        let (Some(former), Some(package)) = (former, self.database.get_package(package_id).await?)
+        else {
+            return Ok(None);
+        };
+        let to = PathBuf::from(package.destination);
+        let mut folders = self
+            .move_origins(package_id, PathBuf::from(former), &to)
+            .await?;
+        folders.push(to);
+        let mut route = Route::new();
+        for folder in folders {
+            route.insert(self.drives.drive_of(&folder).await);
+        }
+        Ok(Some(route))
+    }
+
+    /// Carries the move the row records over, with the turn of the package and of its drives.
+    async fn relocate_recorded(&self, package_id: PackageId) -> Result<Pass> {
         let Some(previous) = self
             .database
             .package_previous_destination(package_id)
             .await?
         else {
-            return Ok(false);
+            return Ok(Pass::Over);
         };
         let Some(package) = self.database.get_package(package_id).await? else {
-            return Ok(false);
+            return Ok(Pass::Over);
         };
         let from = PathBuf::from(&previous);
         let to = PathBuf::from(&package.destination);
@@ -94,14 +148,14 @@ impl SchedulerHandle {
             self.database
                 .clear_package_previous_destination(package_id)
                 .await?;
-            return Ok(false);
+            return Ok(Pass::Over);
         }
         let origins = self.move_origins(package_id, from, &to).await?;
         if origins.is_empty() {
             return self.settled(package_id, package.destination).await;
         }
         if self.move_waits_for_drive(package_id, &origins, &to).await {
-            return Ok(false);
+            return Ok(Pass::Waits);
         }
         let import_id = package.nzb_import_id;
         let files = self.database.downloads_for_package(package_id).await?;
@@ -110,7 +164,7 @@ impl SchedulerHandle {
             && (package.state == PackageState::Postprocessing
                 || !self.database.waits_for_collision_answer(&files).await?)
         {
-            return Ok(false);
+            return Ok(Pass::Over);
         }
 
         // On record before the first file moves (RD-1580-20): should the destination change while
@@ -118,7 +172,9 @@ impl SchedulerHandle {
         self.database
             .record_package_move_target(package_id, package.destination.clone())
             .await?;
-        let mut outstanding = false;
+        discard_asides(&origins, &to, package_id).await;
+        // A file somebody works on is asked about again when that ends; a failed one is not.
+        let (mut outstanding, mut failed) = (false, false);
         for listed in files {
             let Some(_hold) = self.hold_for_move(listed.id).await else {
                 outstanding = true;
@@ -135,8 +191,12 @@ impl SchedulerHandle {
             }
             #[cfg(test)]
             self.move_gate.pass(file.id).await;
+            // Before each of them: the one before may have taken an hour.
+            if self.move_waits_for_drive(package_id, &origins, &to).await {
+                return Ok(Pass::Waits);
+            }
             if let Err(error) = self.relocate_file(&file, &origins, &to, import_id).await {
-                outstanding = true;
+                failed = true;
                 tracing::warn!(
                     download_id = %file.id,
                     %error,
@@ -151,8 +211,14 @@ impl SchedulerHandle {
         }
         // Looked for once more: a drive that went while the files were on their way failed the
         // move of one, or left an empty folder that looks like one with nothing to carry.
-        if self.move_waits_for_drive(package_id, &origins, &to).await || outstanding {
-            return Ok(false);
+        if self.move_waits_for_drive(package_id, &origins, &to).await {
+            return Ok(Pass::Waits);
+        }
+        if failed {
+            return Ok(Pass::Failed);
+        }
+        if outstanding {
+            return Ok(Pass::Over);
         }
         // Only the files the database knows about were moved above, and only from the top
         // level. Extracted output has no download row at all — it is found by walking the
@@ -166,11 +232,13 @@ impl SchedulerHandle {
                     .shares_directory(package_id, &from.to_string_lossy())
                     .await?
             {
-                let _turn = self.folder_turn(&to).await;
-                let promised = self.promised_names(&to, Own::Package(package_id)).await?;
-                carry_over_remaining(from, &to, &promised).await;
+                failed |= !self.carry_over_remaining(package_id, from, &to).await;
             }
             sweep_former_directory(from, &to, &self.config.downloads_directory, import_id).await;
+        }
+        // Settled now, what stayed behind would be in a folder no row names.
+        if failed {
+            return Ok(Pass::Failed);
         }
         // The data is in `to` and the record still names the former folder: stopping here must leave a
         // move the next pass ends without moving anything a second time.
@@ -184,35 +252,56 @@ impl SchedulerHandle {
     /// row still names `reached`: a category changed while the move ran wrote a new destination
     /// and kept the record of the old folder, which this move has just emptied. Clearing it
     /// regardless lost that second move, and the data stayed in a folder no row named.
-    async fn settled(&self, package_id: PackageId, reached: String) -> Result<bool> {
+    async fn settled(&self, package_id: PackageId, reached: String) -> Result<Pass> {
         let settled = self
             .database
             .settle_package_move(package_id, reached)
             .await?;
-        Ok(!settled)
+        Ok(if settled { Pass::Over } else { Pass::Again })
     }
 
-    /// Carries on every package move that is still recorded as outstanding.
+    /// Carries on every package move that is still recorded as outstanding, beside each other:
+    /// those between the same drives wait for their turn, and one whose drive does not answer
+    /// for nobody. Returns when all of them have ended.
     pub(crate) async fn relocate_outstanding(&self) {
-        match self.database.packages_with_outstanding_move().await {
-            Ok(packages) => {
-                for package_id in packages {
-                    if let Err(error) = self.relocate_package(package_id).await {
-                        tracing::warn!(
-                            %package_id,
-                            %error,
-                            "an outstanding category move was not completed"
-                        );
-                    }
-                }
+        let packages = match self.database.packages_with_outstanding_move().await {
+            Ok(packages) => packages,
+            Err(error) => {
+                tracing::warn!(%error, "outstanding category moves were not read");
+                return;
             }
-            Err(error) => tracing::warn!(%error, "outstanding category moves were not read"),
+        };
+        let mut moves = tokio::task::JoinSet::new();
+        for package_id in packages {
+            let scheduler = self.clone();
+            moves.spawn(async move { scheduler.relocate_or_log(package_id).await });
         }
+        while moves.join_next().await.is_some() {}
+    }
+
+    /// [`Self::relocate_package`] in a task of its own, for a loop that must not wait for it.
+    pub(crate) fn relocate_in_background(&self, package_id: PackageId) {
+        let scheduler = self.clone();
+        tokio::spawn(async move { scheduler.relocate_or_log(package_id).await });
+    }
+
+    async fn relocate_or_log(&self, package_id: PackageId) {
+        if let Err(error) = self.relocate_package(package_id).await {
+            tracing::warn!(%package_id, %error, "an outstanding category move was not completed");
+        }
+    }
+
+    /// Whether a move of `package_id` is recorded; one that cannot be read is asked for.
+    async fn move_is_recorded(&self, package_id: PackageId) -> bool {
+        self.database
+            .package_previous_destination(package_id)
+            .await
+            .map_or(true, |former| former.is_some())
     }
 
     /// Runs the moves a package's post-processing held back, once its pipeline ended
     /// (RD-1290-01): the end is the package becoming completed or failed, whichever writes it.
-    /// Cheap for every other package: [`Self::relocate_package`] finds nothing outstanding.
+    /// Cheap for every other package: one read finds nothing outstanding.
     ///
     /// `events` is subscribed by the caller, before the task runs, so no end falls between.
     pub(crate) async fn relocate_after_postprocess(
@@ -229,18 +318,17 @@ impl SchedulerHandle {
                     let Some(package_id) = postprocess_ended(&event) else {
                         continue;
                     };
-                    if let Err(error) = self.relocate_package(package_id).await {
-                        tracing::warn!(
-                            %package_id,
-                            %error,
-                            "the category move held back by post-processing was not completed"
-                        );
+                    // Asked here, in the order of the events; the move itself must not hold
+                    // up the package that ends next.
+                    if self.move_is_recorded(package_id).await {
+                        self.relocate_in_background(package_id);
                     }
                 }
                 // The missed events may have held the end of a pipeline, so every outstanding
                 // move is looked at instead; one still held back simply stays outstanding.
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                    self.relocate_outstanding().await;
+                    let scheduler = self.clone();
+                    tokio::spawn(async move { scheduler.relocate_outstanding().await });
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
             }
@@ -284,57 +372,6 @@ fn owns_directory(from: &Path, to: &Path, downloads_directory: &Path) -> bool {
     from != downloads_directory && to.parent() != Some(from)
 }
 
-/// Moves whatever is still sitting in the former package directory into the new one.
-///
-/// Best-effort: a leftover that cannot be moved is logged and skipped, which leaves the old
-/// directory standing rather than losing the file. Staging directories are skipped because
-/// `relocate_file` already carried their checkpoints over.
-async fn carry_over_remaining(from: &Path, to: &Path, promised: &PromisedNames) {
-    // The listing is taken in full before anything moves: moving entries out of a directory
-    // that is still being iterated makes the reader skip the ones behind them.
-    let mut leftovers = Vec::new();
-    let Ok(mut entries) = tokio::fs::read_dir(from).await else {
-        return;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let name = entry.file_name();
-        let Some(name) = name.to_str().map(str::to_owned) else {
-            continue;
-        };
-        if name.starts_with(".rdownloader") {
-            continue;
-        }
-        let Ok(file_type) = entry.file_type().await else {
-            continue;
-        };
-        leftovers.push((name, entry.path(), file_type.is_dir()));
-    }
-    if leftovers.is_empty() {
-        return;
-    }
-    if tokio::fs::create_dir_all(to).await.is_err() {
-        return;
-    }
-    for (name, path, is_directory) in leftovers {
-        let target = promised.free_path(to, &name);
-        let result = if is_directory {
-            move_directory(&path, &target).await
-        } else {
-            verified_move_file(&path, &target)
-                .await
-                .map(|_| ())
-                .map_err(anyhow::Error::from)
-        };
-        if let Err(error) = result {
-            tracing::warn!(
-                path = %path.display(),
-                %error,
-                "leftover was not carried over to the new category directory"
-            );
-        }
-    }
-}
-
 /// Removes what is left of a package's former directory once its data has moved on.
 ///
 /// Both removals only take an empty directory, so anything the user kept there survives. Two
@@ -357,9 +394,18 @@ async fn sweep_former_directory(
     crate::finish::remove_if_empty(from).await;
 }
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "control_relocate_drives_tests.rs"]
+mod drives_tests;
+#[cfg(test)]
+#[path = "control_relocate_leftovers_tests.rs"]
+mod leftovers_tests;
 #[cfg(test)]
 #[path = "control_relocate_race_tests.rs"]
 mod race_tests;
+#[cfg(test)]
+#[path = "control_relocate_same_folder_tests.rs"]
+mod same_folder_tests;
 #[cfg(test)]
 #[path = "control_relocate_tests.rs"]
 mod tests;

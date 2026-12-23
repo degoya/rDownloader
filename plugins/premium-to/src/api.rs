@@ -1,7 +1,7 @@
 //! Target-independent Premium.to logic: addresses, answers and the failure classification.
 //!
-//! Written after the published description, <https://premium.to/API.html> (read on 2026-12-22),
-//! and never run against a real account. What it states:
+//! Written after the published description, <https://premium.to/API.html> (read on 2026-12-22);
+//! the download confirmed with a real account by a user on 2026-12-23. What it states:
 //!
 //! - every method takes `userid` and `apikey` as parameters of its address;
 //! - every answer is JSON with a `code`, an error included, under HTTP `200`; only

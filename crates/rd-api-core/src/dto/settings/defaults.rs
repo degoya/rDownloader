@@ -189,6 +189,7 @@ impl Default for SettingsResponse {
             prevent_display_standby: false,
             mirror_detection: default_mirror_detection(),
             duplicates_include_history: false,
+            check_links_at_hoster: true,
             reconnect_enabled: false,
             reconnect_script: None,
             reconnect_windows: Vec::new(),

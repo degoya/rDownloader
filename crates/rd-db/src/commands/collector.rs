@@ -29,9 +29,9 @@ pub(crate) enum CollectorCommand {
 
 /// The fields of one link candidate: its media, enrichment, provider and sign-in profile.
 pub(crate) enum CandidateFieldsCommand {
-    /// Appends probed playlist entries to an existing LinkGrabber package.
+    /// Appends probed playlist entries to the package the playlist's own link is in.
     AddMediaCandidates {
-        package_id: rd_core::CollectorPackageId,
+        playlist: rd_core::CandidateId,
         entries: Vec<rd_core::MediaCandidate>,
         reply: Reply<Vec<rd_core::LinkCandidate>>,
     },

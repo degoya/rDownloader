@@ -38,6 +38,12 @@ const PASSWORD_SETTING: &str = "auth.admin_password_hash";
 #[derive(Clone, Debug, Default)]
 pub struct Granted(pub(crate) Vec<rd_core::Scope>);
 
+impl From<Vec<rd_core::Scope>> for Granted {
+    fn from(scopes: Vec<rd_core::Scope>) -> Self {
+        Self(scopes)
+    }
+}
+
 impl Granted {
     /// Whether this credential carries `scope`.
     pub fn holds(&self, scope: rd_core::Scope) -> bool {
@@ -49,10 +55,32 @@ impl Granted {
         &self.0
     }
 
+    /// Whether this credential reads the archive password of a package, or only that one is set
+    /// (`has_password`, RD-1640-03).
+    ///
+    /// The queue scope, which a signed-in session and `api:*` hold too. `Read` shows the queue
+    /// and hands out no stored value, so the scopes that merely include it do not either.
+    pub fn reads_archive_passwords(&self) -> bool {
+        reads_archive_passwords(&self.0)
+    }
+
     /// Whether an event of this kind may be streamed to this subscriber.
     pub fn may_observe(&self, kind: &rd_core::EventKind) -> bool {
         self.0.contains(&rd_core::Scope::of_event(kind))
     }
+}
+
+/// [`Granted::reads_archive_passwords`] for a caller that holds the bare scopes.
+#[must_use]
+pub fn reads_archive_passwords(scopes: &[rd_core::Scope]) -> bool {
+    scopes.contains(&rd_core::Scope::Queue)
+}
+
+/// [`Granted::reads_archive_passwords`] for a handler; a request that reached one without the
+/// session layer carries no scope and reads none.
+#[must_use]
+pub fn caller_reads_archive_passwords(granted: Option<axum::Extension<Granted>>) -> bool {
+    granted.is_some_and(|axum::Extension(granted)| granted.reads_archive_passwords())
 }
 
 const SESSION_COOKIE: &str = "rd_session";

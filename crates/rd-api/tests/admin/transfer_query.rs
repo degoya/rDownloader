@@ -20,9 +20,11 @@ use crate::{
 
 use std::{path::Path, sync::Arc, time::Duration};
 
-use rd_core::{DownloadFile, DownloadId, DownloadState};
+use async_trait::async_trait;
+use rd_core::{AccountId, DownloadFile, DownloadId, DownloadState, Failure, FailureKind};
 use rd_diagnostics::capture::{CaptureStats, LogCaptureLayer, LogStream};
 use rd_http::test_support::{Log, Reply, TestCa, entries, listen as bind, tls_service};
+use rd_plugin_api::{AccountStatus, ResolveRequest, ResolvedDownload, Resolver, ResolverMetadata};
 use rd_provider_registry::{
     CredentialKind, DynamicProvider, ProviderKind, ProviderSource, ProviderSpec, SecretFilledBy,
     SecretSlot, TransferAuth,
@@ -101,6 +103,10 @@ async fn the_run() {
     let router = &harness.router;
     let (heard, listener) = listen(router).await;
     register();
+    harness
+        .scheduler
+        .resolvers()
+        .install_for_tests(vec![Arc::new(SameAddress::new())]);
     let ca = TestCa::new();
     let (port, seen) = provider(&ca).await;
     harness
@@ -198,6 +204,53 @@ fn register() {
         },
     }]);
     assert!(rejected.is_empty(), "{rejected:?}");
+}
+
+/// The provider's resolver: the credential goes to an address the account's plugin gave, and
+/// this one answers every link with the link itself.
+struct SameAddress(ResolverMetadata);
+
+impl SameAddress {
+    fn new() -> Self {
+        Self(ResolverMetadata {
+            plugin_id: "019d0000-0000-7000-8000-000000164005"
+                .parse()
+                .expect("plugin id"),
+            name: "query canary".to_owned(),
+            version: "1.0.0".to_owned(),
+            provider_slug: "querycanary".to_owned(),
+            domains: Vec::new(),
+            max_concurrent_downloads: 4,
+            max_chunks_per_file: None,
+            requires_account: true,
+        })
+    }
+}
+
+#[async_trait]
+impl Resolver for SameAddress {
+    fn metadata(&self) -> &ResolverMetadata {
+        &self.0
+    }
+
+    fn matches(&self, _url: &url::Url) -> bool {
+        true
+    }
+
+    async fn check_account(&self, _account_id: AccountId) -> Result<AccountStatus, Failure> {
+        Err(Failure::new(FailureKind::Permanent, "not asked here"))
+    }
+
+    async fn resolve(&self, request: ResolveRequest) -> Result<ResolvedDownload, Failure> {
+        Ok(ResolvedDownload {
+            url: request.url,
+            file_name: None,
+            size: None,
+            headers: Vec::new(),
+            checksum: None,
+            client: request.client,
+        })
+    }
 }
 
 /// Serves `link=file` from a foreign host it redirects to, with the credential written into that

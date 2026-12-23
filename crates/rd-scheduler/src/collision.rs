@@ -16,7 +16,6 @@
 //! destroying it.
 
 use std::{
-    collections::HashMap,
     ops::ControlFlow,
     path::{Path, PathBuf},
 };
@@ -60,6 +59,8 @@ impl SchedulerHandle {
 
     /// Whether `path` is, or lies inside, the payload of another download that is running,
     /// being post-processed or seeding. Such a file is never replaced and never linked over.
+    /// Asked for every file "overwrite" is about to replace, so it reads those downloads only,
+    /// in one query, and not the lists (RD-1640-07).
     pub async fn file_in_use(&self, path: &Path, except: Option<DownloadId>) -> Result<bool> {
         let running = self
             .active
@@ -69,25 +70,12 @@ impl SchedulerHandle {
             .keys()
             .copied()
             .collect::<Vec<_>>();
-        let destinations = self
-            .database
-            .list_packages()
-            .await?
-            .into_iter()
-            .map(|package| (package.id, PathBuf::from(package.destination)))
-            .collect::<HashMap<_, _>>();
         Ok(self
             .database
-            .list_downloads()
+            .held_files(&running, except)
             .await?
-            .iter()
-            .filter(|other| Some(other.id) != except && !other.file_name.is_empty())
-            .filter(|other| other.state.holds_the_file() || running.contains(&other.id))
-            .filter_map(|other| {
-                destinations
-                    .get(&other.package_id)
-                    .map(|destination| destination.join(&other.file_name))
-            })
+            .into_iter()
+            .map(|(destination, file_name)| PathBuf::from(destination).join(file_name))
             .any(|payload| path.starts_with(&payload)))
     }
 }

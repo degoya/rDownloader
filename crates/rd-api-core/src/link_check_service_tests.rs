@@ -174,22 +174,20 @@ fn a_missing_answer_and_an_unclear_one_are_two_different_messages() {
     assert_ne!(missing.text, unclear.text);
 }
 
-/// Without an account for the link's own hoster, the message says so.
+/// Without an account the message promises nothing about one (RD-1640-02).
 ///
-/// This is the situation the report described: the check needs an account, the download
-/// does not, and the row claimed neither.
+/// Most hosters are now checked without an account, so "checking it needs an account" is not
+/// true of every link that ends here, and nothing in the answer tells which one it is. What is
+/// always true is that the download shows whether the file is there.
 #[test]
-fn an_unclear_answer_without_an_account_names_the_account() {
+fn an_unclear_answer_without_an_account_points_at_the_download() {
     let message = provider_message(Some(&probed(LinkStatus::Unknown)), false).expect("a message");
     assert_eq!(
         message.code.as_deref(),
         Some("collector.check_unknown_no_account")
     );
-    assert!(
-        message.text.contains("account"),
-        "the English fallback has to name it too: {}",
-        message.text
-    );
+    assert!(!message.text.contains("account"), "{}", message.text);
+    assert!(message.text.contains("download"), "{}", message.text);
 }
 
 /// A conclusive answer leaves nothing behind, whichever way it went.

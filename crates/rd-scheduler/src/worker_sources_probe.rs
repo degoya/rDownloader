@@ -10,7 +10,7 @@ use rd_core::{
 use rd_http::{SourceEndpoint, probe_with_credential};
 use tokio_util::sync::CancellationToken;
 
-use super::super::{NetworkClient, provider_authorization, provider_query, transition_stopped};
+use super::super::{NetworkClient, provider_query, transition_stopped};
 use crate::{SchedulerHandle, profile_boundary::admitted};
 
 /// What probing one source gave: its endpoint and the size it offers, `None` when nothing here
@@ -159,7 +159,7 @@ async fn probe_one(
 }
 
 /// Probes an HTTP mirror: the endpoint the chunks go to — where the probe ended, with the
-/// headers decided again for that address (RD-120-38) — and the size it offers. A failure is
+/// headers decided again for that address (RD-120-43) — and the size it offers. A failure is
 /// the source's, and the attempt goes on with the others.
 pub(super) async fn http_endpoint(
     scheduler: &SchedulerHandle,
@@ -167,12 +167,9 @@ pub(super) async fn http_endpoint(
     network: &NetworkClient,
     source: &DownloadSource,
 ) -> Result<std::result::Result<Option<(SourceEndpoint, Option<u64>)>, Failure>> {
-    let headers = match headers_for(scheduler, file, network, &source.url).await? {
-        Ok(headers) => headers,
-        Err(failure) => return Ok(Err(failure)),
-    };
+    let headers = headers_for(scheduler, file, network, &source.url).await?;
     let credential = network.provider_credential.as_ref();
-    let query = match provider_query(scheduler, credential).await? {
+    let query = match provider_query(scheduler, credential, false).await? {
         Ok(query) => query,
         Err(failure) => return Ok(Err(failure)),
     };
@@ -202,10 +199,7 @@ pub(super) async fn http_endpoint(
     let headers = if probe.final_url == source.url {
         headers
     } else {
-        match headers_for(scheduler, file, network, &probe.final_url).await? {
-            Ok(headers) => headers,
-            Err(failure) => return Ok(Err(failure)),
-        }
+        headers_for(scheduler, file, network, &probe.final_url).await?
     };
     Ok(Ok(Some((
         SourceEndpoint {
@@ -269,24 +263,19 @@ async fn mirror_endpoint(
 }
 
 /// The headers a request to `target` carries: the download's profile's where its scope admits
-/// them, the account's credential where its provider's gate does, and on a mirror's own host
-/// the profile that host matches (RD-1320-05). Decided per address, because the mirrors of one
+/// them, and on a mirror's own host the profile that host matches (RD-1320-05), never the
+/// account's credential (RD-1640-05). Decided per address, because the mirrors of one
 /// file sit on hosts that have nothing to do with each other.
 pub(super) async fn headers_for(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     network: &NetworkClient,
     target: &url::Url,
-) -> Result<std::result::Result<Vec<(String, String)>, Failure>> {
+) -> Result<Vec<(String, String)>> {
     let mut headers = admitted(&network.headers, network.profile_boundary.as_ref(), target);
-    match provider_authorization(scheduler, network.provider_credential.as_ref(), target).await? {
-        Ok(Some(header)) => headers.push(header),
-        Ok(None) => {}
-        Err(failure) => return Ok(Err(failure)),
-    }
     let mirror = super::profile::mirror_profile_headers(scheduler, file, target, &headers).await?;
     headers.extend(mirror);
-    Ok(Ok(headers))
+    Ok(headers)
 }
 
 /// Takes a source out for good with a stable code; the attempt goes on with the others.

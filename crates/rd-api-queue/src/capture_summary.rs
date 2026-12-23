@@ -22,7 +22,15 @@ pub async fn capture_summary(
     headers: HeaderMap,
 ) -> Result<impl IntoResponse, ApiError> {
     let update = rd_api_core::capture_agents::update_exchange(&state, &headers).await;
-    let downloads = state.database.download_figures().await?;
+    let mut downloads = state.database.download_figures().await?;
+    // What a reconnect has paused waits for it and goes on by itself: no "resume" for the tray to
+    // offer (RD-1640-08).
+    let held = state.scheduler.reconnect_paused().await;
+    for download in &mut downloads {
+        if download.state == rd_core::DownloadState::Paused && held.contains(&download.id) {
+            download.state = rd_core::DownloadState::Queued;
+        }
+    }
     let mut figures = capture_figures(
         &downloads,
         &crate::download_handlers::moving_rates(state.scheduler.transfer_rates(), &downloads),

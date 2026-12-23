@@ -204,25 +204,19 @@ pub(crate) async fn remove_packages_reporting(
     let mut removed = Vec::with_capacity(targets.len());
     let mut errors = Vec::new();
     for package in targets {
-        let mut complete = true;
-        for file in downloads
+        let files: Vec<_> = downloads
             .iter()
             .filter(|file| file.package_id == package.id)
-        {
-            let finished = matches!(
-                file.state,
-                DownloadState::Completed | DownloadState::Seeding
-            );
-            // A file that never finished has no payload of its own: the name it carries may
-            // be a stranger's file the collision rule kept (RD-1540-05).
-            let discard = match discard {
-                Discard::Unfinished if finished => Discard::Nothing,
-                Discard::All if !finished => Discard::Unfinished,
-                other => other,
-            };
-            if let Err(error) =
-                crate::download_handlers::remove_with_cancel(state, file.id, discard).await
-            {
+            .collect();
+        let asked: Vec<_> = files
+            .iter()
+            .map(|file| (file.id, discard_of(file.state, discard)))
+            .collect();
+        // Together, so the package is judged once and not after every file (RD-1640-07).
+        let answers = crate::download_handlers::remove_files(state, &asked).await;
+        let mut complete = true;
+        for (file, answer) in files.into_iter().zip(answers) {
+            if let Err(error) = answer {
                 complete = false;
                 errors.push(format!("{}: {error}", file.file_name));
             }
@@ -242,4 +236,16 @@ pub(crate) async fn remove_packages_reporting(
         packages: removed,
         error,
     })
+}
+
+/// What a file in `state` gives up when its package goes with `discard`. A file that never
+/// finished has no payload of its own: the name it carries may be a stranger's file the
+/// collision rule kept (RD-1540-05).
+const fn discard_of(state: DownloadState, discard: Discard) -> Discard {
+    let finished = matches!(state, DownloadState::Completed | DownloadState::Seeding);
+    match discard {
+        Discard::Unfinished if finished => Discard::Nothing,
+        Discard::All if !finished => Discard::Unfinished,
+        other => other,
+    }
 }

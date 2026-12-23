@@ -262,8 +262,9 @@ pub(crate) struct CollectLinksParams {
     /// (package.password_length).
     pub password: Option<String>,
     /// Queue the links once their check is done, as the REST intake's `enqueue` does: only the
-    /// ones that come out online, each with its package; offline, unsupported, failed, duplicate,
-    /// filter-hidden links and media links without a format stay in the LinkGrabber for review.
+    /// ones that come out online or unknown (state unsupported), each with its package; offline,
+    /// failed, duplicate, filter-hidden links, those with collector.check_no_source and media
+    /// links without a format stay in the LinkGrabber for review.
     /// Default false.
     #[serde(default)]
     pub enqueue: bool,
@@ -353,6 +354,9 @@ pub(crate) struct DownloadItem {
     /// for it (RD-1540-01): the hoster and when the first account is free again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_for_accounts: Option<AccountWaitItem>,
+    /// A paused file a running reconnect holds and resumes itself (RD-1640-08).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub paused_for_reconnect: bool,
     /// NNTP connections working for a running Usenet file right now (RD-1270-21).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connections: Option<u32>,
@@ -380,6 +384,7 @@ impl From<rd_core::DownloadFile> for DownloadItem {
             updated_at: file.updated_at,
             waiting_for_host: None,
             waiting_for_accounts: None,
+            paused_for_reconnect: false,
             connections: None,
         }
     }

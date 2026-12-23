@@ -54,6 +54,7 @@ mod facade_history;
 mod facade_indexers;
 mod facade_link_filters;
 mod facade_logs;
+mod facade_marked_names;
 mod facade_network;
 mod facade_notify;
 mod facade_nzb;

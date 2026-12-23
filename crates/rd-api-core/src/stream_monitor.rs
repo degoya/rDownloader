@@ -422,7 +422,7 @@ pub async fn start_recording(
     settings: &rd_core::StreamSettings,
 ) -> Result<rd_core::DownloadPackage> {
     let source = Url::parse(url).context("channel URL is not a valid URL")?;
-    let destination = crate::destination::resolve_destination(database, category_id)
+    let destination = crate::destination::resolve_destination(database, scheduler, category_id)
         .await?
         .unwrap_or_else(|| scheduler.downloads_directory().to_path_buf());
     let stamp = rd_core::Timestamp::now().strftime("%Y%m%d-%H%M%S");

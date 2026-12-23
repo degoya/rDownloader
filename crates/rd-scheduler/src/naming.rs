@@ -83,13 +83,17 @@ impl SchedulerHandle {
         if file.file_name != rd_files::FALLBACK_FILE_NAME || file.committed_bytes.get() > 0 {
             return Ok(None);
         }
-        let Some(name) = disposition
-            .and_then(rd_files::disposition_file_name)
-            .map(|name| rd_files::sanitize_file_name(&name))
-            .filter(|name| name != rd_files::FALLBACK_FILE_NAME)
-        else {
+        let Some(declared) = disposition.and_then(rd_files::disposition_file_name) else {
             return Ok(None);
         };
+        let (name, password) = rd_files::split_file_name(&declared);
+        let name = rd_files::sanitize_file_name(&name);
+        if name == rd_files::FALLBACK_FILE_NAME {
+            return Ok(None);
+        }
+        self.database
+            .fill_package_password(file.package_id, password)
+            .await;
         self.database
             .set_download_file_name(file.id, name.clone())
             .await?;

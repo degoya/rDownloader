@@ -244,7 +244,7 @@ async fn watch(
                 if let Err(error) = scanner.inspect(path.clone()).await {
                     tracing::warn!(
                         %error,
-                        path = %path.display(),
+                        path = %rd_files::loggable_path(&path),
                         "hotfolder could not process this file; it stays for the next pass"
                     );
                 }

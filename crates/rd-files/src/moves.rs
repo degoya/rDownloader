@@ -3,7 +3,6 @@
 use std::{io::ErrorKind, path::Path};
 
 use anyhow::{Context, Result};
-use rd_core::ChecksumAlgorithm;
 
 /// Moves `from` to `to`, falling back to copy-and-remove across filesystem boundaries.
 ///
@@ -20,127 +19,25 @@ pub async fn move_file(from: &Path, to: &Path) -> Result<()> {
     }
 }
 
-/// Moves a directory with its whole subtree, falling back to a recursive copy across devices.
+/// Moves a directory with its whole subtree, falling back to a verified copy across devices.
 ///
 /// Same contract as [`move_file`]: the caller creates the parent of `to`, and a cross-device
-/// move copies before it removes, so a failure leaves the source intact. Since RD-150-02 the
-/// copy is also verified — every file hashed on both sides — before the source goes, and a copy
-/// that failed or did not verify is removed again when this call created it.
+/// move copies before it removes, so a failure leaves the source intact.
 pub async fn move_directory(from: &Path, to: &Path) -> Result<()> {
-    match tokio::fs::rename(from, to).await {
-        Ok(()) => Ok(()),
-        Err(error) if is_cross_device(&error) => {
-            let created = !tokio::fs::try_exists(to).await.unwrap_or(true);
-            let copied = async {
-                copy_tree(from, to).await?;
-                verify_tree(from, to).await
-            }
-            .await;
-            if let Err(error) = copied {
-                if created && let Err(cleanup) = tokio::fs::remove_dir_all(to).await {
-                    tracing::warn!(
-                        path = %to.display(),
-                        error = %cleanup,
-                        "partial directory copy was left behind after a failed move"
-                    );
-                }
-                return Err(error);
-            }
-            tokio::fs::remove_dir_all(from)
-                .await
-                .with_context(|| format!("remove {} after copying it", from.display()))
-        }
-        Err(error) => {
-            Err(error).with_context(|| format!("move {} to {}", from.display(), to.display()))
-        }
-    }
+    move_file(from, to).await
 }
 
-/// Copies a directory tree entry by entry.
+/// The cross-device fallback, for a file and for a folder.
 ///
-/// Iterative rather than recursive: an async function cannot call itself without boxing, and a
-/// deeply nested release would otherwise be a stack-depth question.
-async fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-    let mut pending = vec![(from.to_path_buf(), to.to_path_buf())];
-    while let Some((source, target)) = pending.pop() {
-        tokio::fs::create_dir_all(&target)
-            .await
-            .with_context(|| format!("create {}", target.display()))?;
-        let mut entries = tokio::fs::read_dir(&source)
-            .await
-            .with_context(|| format!("read {}", source.display()))?;
-        while let Some(entry) = entries.next_entry().await? {
-            let child_source = entry.path();
-            let child_target = target.join(entry.file_name());
-            if entry.file_type().await?.is_dir() {
-                pending.push((child_source, child_target));
-            } else {
-                tokio::fs::copy(&child_source, &child_target)
-                    .await
-                    .with_context(|| {
-                        format!(
-                            "copy {} to {}",
-                            child_source.display(),
-                            child_target.display()
-                        )
-                    })?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Proves that every file below `from` arrived below `to` with the same SHA-256.
-async fn verify_tree(from: &Path, to: &Path) -> Result<()> {
-    let mut pending = vec![(from.to_path_buf(), to.to_path_buf())];
-    while let Some((source, target)) = pending.pop() {
-        let mut entries = tokio::fs::read_dir(&source)
-            .await
-            .with_context(|| format!("read {}", source.display()))?;
-        while let Some(entry) = entries.next_entry().await? {
-            let child_source = entry.path();
-            let child_target = target.join(entry.file_name());
-            if entry.file_type().await?.is_dir() {
-                pending.push((child_source, child_target));
-                continue;
-            }
-            let original =
-                crate::compute_checksum(&child_source, ChecksumAlgorithm::Sha256).await?;
-            let copy = crate::compute_checksum(&child_target, ChecksumAlgorithm::Sha256)
-                .await
-                .with_context(|| format!("hash the copy {}", child_target.display()))?;
-            if original.value != copy.value {
-                anyhow::bail!(
-                    "the copy {} did not verify against {}",
-                    child_target.display(),
-                    child_source.display()
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The cross-device fallback.
-///
-/// A failed copy leaves no half-written file behind, and the source is never dropped until its
-/// copy is complete — a retry therefore starts from the same state as the first attempt.
+/// A failed copy leaves nothing behind, and the source is dropped only when its copy is complete
+/// and proven, and only as far as it is what was copied (RD-1640-06). A drive that is mounted twice
+/// answers a rename as two drives do; what is at `to` by the other way already stays (RD-1640-10).
 async fn copy_and_remove(from: &Path, to: &Path) -> Result<()> {
-    if let Err(error) = tokio::fs::copy(from, to).await {
-        if let Err(cleanup) = tokio::fs::remove_file(to).await
-            && cleanup.kind() != ErrorKind::NotFound
-        {
-            tracing::warn!(
-                path = %to.display(),
-                error = %cleanup,
-                "partial copy was left behind after a failed move"
-            );
-        }
-        return Err(error).with_context(|| format!("copy {} to {}", from.display(), to.display()));
+    if crate::same_place::is_name_of(to, from).await? {
+        return Ok(());
     }
-    tokio::fs::remove_file(from)
-        .await
-        .with_context(|| format!("remove {} after copying it", from.display()))
+    let placed = crate::copy_verified(from, to).await?;
+    Ok(crate::release_source(from, &placed).await?)
 }
 
 /// `rename` across filesystems: `EXDEV` on Unix, `ERROR_NOT_SAME_DEVICE` on Windows.
@@ -176,7 +73,7 @@ pub(crate) fn is_cross_device(error: &std::io::Error) -> bool {
 mod tests {
     use std::io::ErrorKind;
 
-    use super::{copy_and_remove, copy_tree, is_cross_device, move_file, verify_tree};
+    use super::{copy_and_remove, is_cross_device, move_file};
 
     #[tokio::test]
     async fn a_move_within_one_filesystem_carries_the_content_over() {
@@ -225,32 +122,24 @@ mod tests {
         assert!(!target.exists(), "no partial target survives a failed copy");
     }
 
+    /// The former fallback for a folder removed all of it, whatever was in it by then.
     #[tokio::test]
-    async fn a_copied_tree_verifies_and_a_changed_copy_does_not() {
+    async fn the_cross_device_fallback_carries_a_whole_folder() {
         let temporary = tempfile::tempdir().expect("temporary directory");
-        let from = temporary.path().join("release");
-        let to = temporary.path().join("copy");
-        tokio::fs::create_dir_all(from.join("sub"))
-            .await
-            .expect("tree");
-        tokio::fs::write(from.join("a.rar"), b"one")
-            .await
-            .expect("write");
-        tokio::fs::write(from.join("sub").join("b.nfo"), b"two")
-            .await
-            .expect("write");
+        let source = temporary.path().join("release");
+        let target = temporary.path().join("copy");
+        std::fs::create_dir_all(source.join("sub")).expect("tree");
+        std::fs::write(source.join("a.rar"), b"one").expect("write");
+        std::fs::write(source.join("sub").join("b.nfo"), b"two").expect("write");
 
-        copy_tree(&from, &to).await.expect("copy");
-        verify_tree(&from, &to)
-            .await
-            .expect("an exact copy verifies");
+        copy_and_remove(&source, &target).await.expect("fallback");
 
-        tokio::fs::write(to.join("sub").join("b.nfo"), b"TWO")
-            .await
-            .expect("corrupt");
-        verify_tree(&from, &to)
-            .await
-            .expect_err("a copy with different bytes must not verify");
+        assert!(!source.exists(), "the source is removed once copied");
+        assert_eq!(std::fs::read(target.join("a.rar")).expect("read"), b"one");
+        assert_eq!(
+            std::fs::read(target.join("sub").join("b.nfo")).expect("read"),
+            b"two"
+        );
     }
 
     /// The raw fallback is the platform's own code, never the other platform's.

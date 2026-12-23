@@ -215,6 +215,7 @@ def main(argv):
         for line in run.stale:
             print(f"stale: {line}")
         if run.stale:
+            flag = "--wiki-only" if wiki_only else "--wiki"
             print(f"{len(run.stale)} stale value(s) — run scripts/doc-facts.sh"
                   + (f" {flag} {wiki}" if wiki else ""))
         elif not run.missing:

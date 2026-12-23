@@ -67,6 +67,18 @@ describe('CollectorPackageGroup', () => {
     expect(paused.getAttribute('title')).toBe(en.package.enqueue_paused_hint)
   })
 
+  // RD-1640-02: a link nobody could check is unknown, not a failure, and says so without colour.
+  it('counts unknown links neutrally and failed checks apart from them', () => {
+    const { container } = renderGroup([candidate('unsupported'), { ...candidate('unsupported'), id: 'second' }, candidate('error')])
+    const parts = [...container.querySelectorAll('span')]
+    const unknown = parts.find(part => part.textContent?.trim() === '· 2 unknown') as HTMLElement
+    const failed = parts.find(part => part.textContent?.trim() === '· 1 check failed') as HTMLElement
+
+    expect(unknown).toBeTruthy()
+    expect(unknown.className).not.toMatch(/warning|error/)
+    expect(failed.className).toContain('text-error')
+  })
+
   it('emits enqueuePaused with the package id', async () => {
     const { container, emitted } = renderGroup([candidate('online')])
     const { paused } = actionButtons(container)

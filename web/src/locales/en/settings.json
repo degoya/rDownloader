@@ -1454,5 +1454,9 @@
     "choose": "Choose a hoster",
     "add": "Add row",
     "remove": "Remove the row for {host}"
+  },
+  "check_at_hoster": {
+    "label": "Check links at the hoster without an account",
+    "description": "When none of your accounts can check a link, for example because the multihoster does not offer it, the hoster itself is asked whether the file is still there. The hoster sees your IP address, but no account. The download still goes through your account. Switched off, no request goes to the hoster, and the link stays unknown until its download."
   }
 }

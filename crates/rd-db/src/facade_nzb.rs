@@ -13,6 +13,7 @@ impl Database {
     /// Its archive password goes into the vault once the row exists (RD-190-04). A file that
     /// is already here keeps the password it arrived with the first time.
     pub async fn add_nzb_import(&self, mut import: NewNzbImport) -> Result<rd_core::NzbImport> {
+        crate::facade_marked_names::split_import_name(&mut import);
         import.password = import.password.filter(|value| !value.is_empty());
         let password = import.password.clone();
         let mut added = writer::request(&self.writer, |reply| NzbCommand::AddNzbImport {
@@ -46,8 +47,9 @@ impl Database {
     /// REST caller is handed the same reason in the response (RD-108-20).
     pub async fn record_nzb_import_failure(
         &self,
-        failure: crate::FailedNzbImport,
+        mut failure: crate::FailedNzbImport,
     ) -> Result<rd_core::NzbImport> {
+        failure.name = rd_files::split_file_name(&failure.name).0;
         writer::request(&self.writer, |reply| NzbCommand::RecordNzbImportFailure {
             failure,
             reply,

@@ -268,7 +268,8 @@ async fn provider_transfer_credential(
 /// Either way only over TLS and only to an exact host the provider's own manifest listed under
 /// `secret_domains`. `target` is the address the request goes to, never the one the download
 /// started from: a resolver answering with somebody else's host, or a source redirecting to
-/// one, must not take the credential there.
+/// one, must not take the credential there. The caller asks only for a transfer whose address
+/// the account's own plugin gave (RD-1640-05).
 ///
 /// The secret is read from the vault only once the gate has said yes. The inner `Err` is an
 /// account that cannot form a Basic pair — a provider that requires a user name and an account
@@ -300,11 +301,14 @@ pub(super) async fn provider_authorization(
 ///
 /// It is handed to the probe and the engine beside the address, never inside it: `rd_http` adds
 /// it to a request as it goes out and judges every address, each redirect included. After a
-/// probe it is [`rd_http::QueryCredential::after`] that goes on. The inner `Err` is an account
+/// probe it is [`rd_http::QueryCredential::after`] that goes on. `resolved` says that the
+/// account's own plugin gave the address; without it no request carries the credential, and the
+/// provider's answers are still read for a refusal (RD-1640-05). The inner `Err` is an account
 /// without a user name, as in [`provider_authorization`].
 pub(super) async fn provider_query(
     scheduler: &SchedulerHandle,
     credential: Option<&ProviderCredential>,
+    resolved: bool,
 ) -> Result<std::result::Result<Option<Arc<rd_http::QueryCredential>>, Failure>> {
     let Some(credential) =
         credential.filter(|held| rd_plugin_host::provider_transfers_by_query(&held.provider))
@@ -317,7 +321,7 @@ pub(super) async fn provider_query(
         credential.username.as_deref(),
         secret,
     )
-    .map(|query| query.map(Arc::new)))
+    .map(|query| query.map(|query| Arc::new(if resolved { query } else { query.withheld() }))))
 }
 
 /// Renders the `Authorization` value for a profile.

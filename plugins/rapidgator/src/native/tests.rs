@@ -323,3 +323,6 @@ async fn check_maps_online_offline_and_unparseable_batch() {
 
 #[path = "free_tests.rs"]
 mod free_tests;
+
+#[path = "check_tests.rs"]
+mod check_tests;

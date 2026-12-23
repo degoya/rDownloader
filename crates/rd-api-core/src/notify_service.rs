@@ -21,6 +21,8 @@ mod delivery;
 mod delivery_tests;
 mod events;
 mod placeholders;
+#[cfg(test)]
+mod removal_tests;
 // The package rule is the automations' too (RD-1270-03).
 pub(crate) mod transitions;
 mod web_push;

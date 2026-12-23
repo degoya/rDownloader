@@ -14,25 +14,23 @@
 //! The canary: every case runs under a subscriber that records everything down to `TRACE`,
 //! and neither the password nor the encoded pair may appear in it or in any failure.
 
+#[path = "provider_transfer_credential/origin.rs"]
+mod origin;
+
 use std::{
-    net::SocketAddr,
     path::Path,
     sync::{Arc, Mutex, Once, OnceLock},
     time::Duration,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
+use origin::{resolver, tls_fixture};
 use rd_core::{AccountId, DownloadFile, DownloadState};
 use rd_provider_registry::{
     CredentialKind, DynamicProvider, ProviderKind, ProviderSource, ProviderSpec, SecretFilledBy,
     SecretSlot, TransferAuth,
 };
 use rd_scheduler::{FileSpec, PackageSpec, RuntimeSettings, SchedulerConfig, SchedulerHandle};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
-};
 
 const PASSWORD: &str = "canary-password-6f1d0c";
 const USERNAME: &str = "person@example.test";
@@ -123,7 +121,7 @@ fn row(slug: &str, username_required: bool) -> DynamicProvider {
             }],
             request_domains: vec!["127.0.0.1".to_owned()],
             cookie_scope: None,
-            // No claimed host: the source is fetched as it is, with no resolver in between.
+            // No claimed host: the resolver of `origin.rs` takes every address.
             match_hosts: Vec::new(),
             host_aliases: Vec::new(),
             source: ProviderSource::Plugin,
@@ -140,144 +138,6 @@ fn register_providers() {
             rd_provider_registry::replace_dynamic(vec![row(REQUIRED, true), row(OPTIONAL, false)]);
         assert!(rejected.is_empty(), "{rejected:?}");
     });
-}
-
-// -- the TLS listener -------------------------------------------------------------------------
-
-/// Host header, path and `Authorization` of every request the listener saw.
-type Seen = Arc<Mutex<Vec<(String, String, Option<String>)>>>;
-
-struct Fixture {
-    address: SocketAddr,
-    ca_pem: String,
-    seen: Seen,
-}
-
-impl Fixture {
-    fn origin(&self, path: &str) -> url::Url {
-        format!("https://127.0.0.1:{}{path}", self.address.port())
-            .parse()
-            .expect("url")
-    }
-
-    fn seen(&self) -> Vec<(String, String, Option<String>)> {
-        self.seen.lock().expect("seen").clone()
-    }
-}
-
-/// Serves `/redirect` (302 to the same path on `localhost`), `/payload` (the file) and
-/// `/denied` (401, echoing the `Authorization` it was sent, as a careless server might).
-async fn tls_fixture() -> Fixture {
-    let mut ca_params = rcgen::CertificateParams::new(Vec::new()).expect("ca params");
-    ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
-    // rcgen names every certificate `CN=rcgen self signed cert`. Windows reads a leaf whose
-    // subject equals its issuer as self-signed and fails it on its own signature
-    // (TRUST_E_CERT_SIGNATURE), so the CA gets a name of its own.
-    ca_params
-        .distinguished_name
-        .push(rcgen::DnType::CommonName, "rDownloader test CA");
-    let ca_key = rcgen::KeyPair::generate().expect("ca key");
-    let ca_cert = ca_params.self_signed(&ca_key).expect("ca cert");
-    let issuer = rcgen::Issuer::from_params(&ca_params, &ca_key);
-    let mut server_params =
-        rcgen::CertificateParams::new(vec!["localhost".to_owned()]).expect("server params");
-    server_params
-        .subject_alt_names
-        .push(rcgen::SanType::IpAddress(std::net::IpAddr::from([
-            127, 0, 0, 1,
-        ])));
-    let server_key = rcgen::KeyPair::generate().expect("server key");
-    let server_cert = server_params
-        .signed_by(&server_key, &issuer)
-        .expect("server cert");
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let chain = vec![CertificateDer::from(server_cert.der().to_vec())];
-    let key = PrivateKeyDer::try_from(server_key.serialize_der()).expect("server key der");
-    let mut config = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .and_then(|builder| builder.with_no_client_auth().with_single_cert(chain, key))
-        .expect("server config");
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
-
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-    let address = listener.local_addr().expect("address");
-    let seen: Seen = Arc::default();
-    let log = Arc::clone(&seen);
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let acceptor = acceptor.clone();
-            let log = Arc::clone(&log);
-            tokio::spawn(async move {
-                let Ok(mut tls) = acceptor.accept(stream).await else {
-                    return;
-                };
-                let mut request = Vec::new();
-                let mut buffer = [0_u8; 4096];
-                while !request.windows(4).any(|window| window == b"\r\n\r\n") {
-                    match tls.read(&mut buffer).await {
-                        Ok(0) | Err(_) => return,
-                        Ok(read) => request.extend_from_slice(&buffer[..read]),
-                    }
-                }
-                let text = String::from_utf8_lossy(&request).into_owned();
-                let mut lines = text.lines();
-                let mut first = lines.next().unwrap_or_default().split(' ');
-                let method = first.next().unwrap_or_default().to_owned();
-                let path = first.next().unwrap_or_default().to_owned();
-                let header = |name: &str| {
-                    text.lines().find_map(|line| {
-                        let (key, value) = line.split_once(':')?;
-                        key.trim()
-                            .eq_ignore_ascii_case(name)
-                            .then(|| value.trim().to_owned())
-                    })
-                };
-                let host = header("host").unwrap_or_default();
-                let authorization = header("authorization");
-                log.lock()
-                    .expect("seen")
-                    .push((host.clone(), path.clone(), authorization.clone()));
-                let port = address.port();
-                let response = match path.as_str() {
-                    "/redirect" => format!(
-                        "HTTP/1.1 302 Found\r\nlocation: https://localhost:{port}/payload\r\n\
-                         content-length: 0\r\nconnection: close\r\n\r\n"
-                    )
-                    .into_bytes(),
-                    "/payload" => {
-                        let mut head = format!(
-                            "HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\n\
-                             content-length: {}\r\nconnection: close\r\n\r\n",
-                            PAYLOAD.len()
-                        )
-                        .into_bytes();
-                        if method != "HEAD" {
-                            head.extend_from_slice(PAYLOAD);
-                        }
-                        head
-                    }
-                    _ => {
-                        let body = format!("Authorization: {}", authorization.unwrap_or_default());
-                        format!(
-                            "HTTP/1.1 401 Unauthorized\r\nwww-authenticate: Basic realm=\"x\"\r\n\
-                             content-type: text/plain\r\ncontent-length: {}\r\n\
-                             connection: close\r\n\r\n{body}",
-                            body.len()
-                        )
-                        .into_bytes()
-                    }
-                };
-                let _ = tls.write_all(&response).await;
-                let _ = tls.shutdown().await;
-            });
-        }
-    });
-    Fixture {
-        address,
-        ca_pem: ca_cert.pem(),
-        seen,
-    }
 }
 
 // -- the scheduler ----------------------------------------------------------------------------
@@ -309,6 +169,9 @@ async fn scheduler_over(
         })
         .await
         .expect("trust the fixture CA");
+    scheduler
+        .resolvers()
+        .install_for_tests(vec![resolver(REQUIRED), resolver(OPTIONAL)]);
     (scheduler, database, secrets)
 }
 
@@ -470,6 +333,30 @@ async fn a_source_on_a_foreign_host_carries_nothing() {
         "{:?}",
         fixture.seen()
     );
+}
+
+/// The provider's own host, but an address its plugin did not give: nothing is sent.
+#[tokio::test]
+async fn a_link_no_plugin_resolved_carries_nothing() {
+    register_providers();
+    let fixture = tls_fixture().await;
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database, secrets) = scheduler_over(directory.path(), &fixture.ca_pem).await;
+    scheduler.resolvers().install_for_tests(Vec::new());
+    let account = account(&database, &secrets, REQUIRED, Some(USERNAME)).await;
+
+    let finished = download(
+        &scheduler,
+        &database,
+        directory.path(),
+        fixture.origin("/payload"),
+        account,
+    )
+    .await;
+    assert_eq!(finished.state, DownloadState::Completed);
+    let seen = fixture.seen();
+    assert!(!seen.is_empty());
+    assert!(seen.iter().all(|(_, _, auth)| auth.is_none()), "{seen:?}");
 }
 
 /// Pixeldrain's shape: no user name, and the row does not require one — the pair goes out as

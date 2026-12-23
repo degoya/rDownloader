@@ -329,7 +329,11 @@ async fn a_move_that_fails_does_not_keep_the_file_from_loading() {
         .await
         .expect("the pass itself");
     assert!(part.exists(), "the move was meant to fail");
-    assert!(!scheduler.active.lock().await.untouchable(&file.id));
+    // It is tried again now and then, and lets go each time (RD-1640-06).
+    eventually("the move lets go of the file", async || {
+        !scheduler.active.lock().await.untouchable(&file.id)
+    })
+    .await;
 
     scheduler.resume(file.id).await.expect("resume");
     until(&database, file.id, DownloadState::Completed).await;

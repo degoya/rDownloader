@@ -243,11 +243,21 @@ pub async fn require_session(
     if let Some(refusal) = scope_refusal(facts.as_ref(), &granted) {
         return Err(refusal);
     }
+    // A stored name is told a reading caller without the archive password in it (RD-1640-03).
+    let masked = !reads_archive_passwords(&granted)
+        && facts.as_ref().is_some_and(|facts| {
+            crate::password_markers::answers_stored_names(&facts.path, &facts.method)
+        });
     request.extensions_mut().insert(Granted(granted));
     // Who acted, for any handler that writes an audit record (RD-110-03). Established here
     // because this is the one place every authenticated request passes through.
     request.extensions_mut().insert(actor);
-    Ok(next.run(request).await)
+    let response = next.run(request).await;
+    Ok(if masked {
+        crate::password_markers::mask_response(response).await
+    } else {
+        response
+    })
 }
 
 /// The name a request gives this service: its `Host`, else the URI authority -- an HTTP/2

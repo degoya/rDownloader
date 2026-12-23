@@ -120,8 +120,7 @@ export function useDownloadsActions(view: {
   }
 
   function canControlPackage(id: string, action: 'pause' | 'resume'): boolean {
-    const states = action === 'pause' ? PAUSABLE_STATES : RESUMABLE_STATES
-    return packageDownloads(id).some(download => states.includes(download.state))
+    return packageDownloads(id).some(download => transfers.controls(action, download))
   }
 
   /** One request by the list filter for the whole package, whatever its size (RD-1250-08). */

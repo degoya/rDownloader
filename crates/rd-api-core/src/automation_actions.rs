@@ -176,9 +176,13 @@ async fn set_category(
     );
     // The same layout the enqueue path builds: every package keeps its own folder below the
     // category directory, so a moved package is indistinguishable from one created there.
-    let root = crate::destination::resolve_destination(&context.database, Some(category_id))
-        .await?
-        .unwrap_or_else(|| context.scheduler.downloads_directory().to_path_buf());
+    let root = crate::destination::resolve_destination(
+        &context.database,
+        &context.scheduler,
+        Some(category_id),
+    )
+    .await?
+    .unwrap_or_else(|| context.scheduler.downloads_directory().to_path_buf());
     let directory = rd_files::package_directory(&root, &package.name);
     context
         .database

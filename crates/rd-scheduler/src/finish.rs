@@ -17,6 +17,15 @@ pub(crate) async fn current_destination(
     let Some(package) = scheduler.database.get_package(file.package_id).await? else {
         return Ok(None);
     };
+    // Opening the folder creates it, which below the mount point of a drive that is gone leaves
+    // an empty one on the disk underneath (RD-1640-08). Whoever puts the file there waits.
+    if scheduler
+        .missing_drive(Path::new(&package.destination))
+        .await
+        .is_some()
+    {
+        return Ok(None);
+    }
     let root = StorageRoot::download_destination(&package.destination).await?;
     Ok(Some(root.path().to_path_buf()))
 }

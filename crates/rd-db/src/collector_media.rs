@@ -3,8 +3,8 @@
 
 use anyhow::{Context, Result, bail};
 use rd_core::{
-    CandidateId, CollectorPackageId, DownloadId, DownloadState, EventEnvelope, EventKind,
-    LinkCandidate, MediaCandidate, MediaCandidateState, MediaInfo, MediaSelectionUpdate, Timestamp,
+    CandidateId, DownloadId, DownloadState, EventEnvelope, EventKind, LinkCandidate,
+    MediaCandidate, MediaCandidateState, MediaInfo, MediaSelectionUpdate, Timestamp,
 };
 use sqlx::{Connection, QueryBuilder, Sqlite, SqliteConnection};
 
@@ -17,23 +17,27 @@ use crate::{
     writer,
 };
 
-/// Appends one candidate per probed playlist entry to the package (skips URLs already known).
+/// Appends one candidate per probed playlist entry beside the link `playlist` (skips URLs its
+/// package already knows), put there by whoever put the link there (RD-1640-08).
 pub(crate) async fn add_media_candidates(
     connection: &mut SqliteConnection,
-    package_id: CollectorPackageId,
+    playlist: CandidateId,
     entries: Vec<MediaCandidate>,
 ) -> Result<(Vec<LinkCandidate>, EventEnvelope)> {
-    let (batch_id, category_id): (String, Option<String>) =
-        sqlx::query_as("SELECT batch_id, category_id FROM collector_packages WHERE id = ?")
-            .bind(package_id.to_string())
-            .fetch_optional(&mut *connection)
-            .await?
-            .context(StoreError::not_found("collector package not found"))?;
+    type Beside = (String, String, Option<String>, Option<String>);
+    let (package_id, batch_id, category_id, set_by): Beside = sqlx::query_as(
+        "SELECT p.id, p.batch_id, p.category_id, c.package_set_by FROM link_candidates c \
+             JOIN collector_packages p ON p.id = c.package_id WHERE c.id = ?",
+    )
+    .bind(playlist.to_string())
+    .fetch_optional(&mut *connection)
+    .await?
+    .context(StoreError::not_found("collector package not found"))?;
     let mut tx = connection.begin().await?;
     let mut position: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(position), 0) FROM link_candidates WHERE package_id = ?",
     )
-    .bind(package_id.to_string())
+    .bind(&package_id)
     .fetch_one(&mut *tx)
     .await?;
     let mut ids = Vec::with_capacity(entries.len());
@@ -42,7 +46,7 @@ pub(crate) async fn add_media_candidates(
             "SELECT EXISTS(SELECT 1 FROM link_candidates WHERE url = ? AND package_id = ?)",
         )
         .bind(info.page_url.as_str())
-        .bind(package_id.to_string())
+        .bind(&package_id)
         .fetch_one(&mut *tx)
         .await?;
         if exists != 0 {
@@ -56,8 +60,8 @@ pub(crate) async fn add_media_candidates(
             .and_then(|variant| variant.filesize_approx)
             .and_then(|value| i64::try_from(value).ok());
         sqlx::query(
-            "INSERT INTO link_candidates (id, batch_id, url, state, file_name, size, provider, category_id, priority, package_id, position, checked_at, media_json, media_formats_json, created_at) \
-             VALUES (?, ?, ?, 'online', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO link_candidates (id, batch_id, url, state, file_name, size, provider, category_id, priority, package_id, position, checked_at, media_json, media_formats_json, created_at, package_set_by) \
+             VALUES (?, ?, ?, 'online', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(id.to_string())
         .bind(&batch_id)
@@ -66,12 +70,13 @@ pub(crate) async fn add_media_candidates(
         .bind(size)
         .bind(rd_core::MEDIA_PROVIDER)
         .bind(&category_id)
-        .bind(package_id.to_string())
+        .bind(&package_id)
         .bind(position)
         .bind(Timestamp::now())
         .bind(serde_json::to_string(&info)?)
         .bind(serde_json::to_string(&state)?)
         .bind(Timestamp::now())
+        .bind(&set_by)
         .execute(&mut *tx)
         .await?;
         ids.push(id);

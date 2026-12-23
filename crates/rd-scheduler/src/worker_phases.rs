@@ -16,8 +16,6 @@ use rd_files::StorageRoot;
 use rd_http::{
     ChunkSpec, ProbeResult, StreamTransform, TransformCheckpoint, TransformPlan, plan_chunks,
 };
-use rd_plugin_api::ResolvedDownload;
-use tokio_util::sync::CancellationToken;
 
 use super::{to_persisted, transition_stopped, validators_changed};
 use crate::{
@@ -28,12 +26,6 @@ use crate::{
 
 /// A phase's answer: `Break` once the attempt's outcome is recorded, `Continue` otherwise.
 pub(super) type Step<T> = Result<ControlFlow<(), T>>;
-
-/// What a resolver or a stream-transform plugin made of the link.
-pub(super) type Resolution = (
-    Option<ResolvedDownload>,
-    Option<(ContentTransform, TransformKey)>,
-);
 
 /// Records the stop the cancellation asked for and ends the run.
 pub(super) async fn stopped<T>(scheduler: &SchedulerHandle, file: &DownloadFile) -> Step<T> {
@@ -51,115 +43,6 @@ pub(super) async fn recorded<T>(
     record_error(scheduler, file, failure)
         .await
         .map(ControlFlow::Break)
-}
-
-/// Moves the download to `Resolving` and asks the resolvers, then the stream-transform
-/// plugins, what the link stands for.
-pub(super) async fn resolve_source(
-    scheduler: &SchedulerHandle,
-    file: &DownloadFile,
-    cancellation: &CancellationToken,
-) -> Step<Resolution> {
-    if file.state == DownloadState::RetryWait {
-        scheduler
-            .database
-            .transition_download(file.id, DownloadState::Queued)
-            .await?;
-    }
-    scheduler
-        .database
-        .transition_download(file.id, DownloadState::Resolving)
-        .await?;
-    // The link the last attempt made and could not use, for want of a free connection: taken
-    // up again rather than sending the hoster's form once more (RD-1600-09).
-    if let Some(kept) = scheduler.account_links.take(file.id) {
-        scheduler.account_links.made(file.id, &kept);
-        return Ok(ControlFlow::Continue((Some(kept), None)));
-    }
-    let resolver_pin = scheduler.pin_for_resolving(file).await?;
-    // A span of its own inside the download's trace (RD-110-03), so a slow or failing
-    // resolver is visible as a step rather than as a gap. No address goes on it: the span
-    // carries the download id, and the trace leads to the log records that name the rest.
-    let resolve = tracing::Instrument::instrument(
-        scheduler.resolvers.resolve(
-            file.source.clone(),
-            file.account_id,
-            file.proxy_profile_id,
-            resolver_pin.as_ref(),
-        ),
-        tracing::info_span!("download.resolve", download_id = %file.id),
-    );
-    let resolved = match tokio::select! {
-        () = cancellation.cancelled() => return stopped(scheduler, file).await,
-        result = resolve => result,
-    } {
-        Ok(resolved) => {
-            if let Some(resolved) = &resolved
-                && file.account_id.is_some()
-            {
-                scheduler.account_links.made(file.id, resolved);
-            }
-            resolved
-        }
-        Err(failure) => {
-            crate::resolve_log::resolve_failed(file, &failure);
-            if scheduler.waits_for_connection(file, &failure).await? {
-                return Ok(ControlFlow::Break(()));
-            }
-            return recorded(scheduler, file, failure).await;
-        }
-    };
-    // A provider that encrypts on the client answers with an address *and* how its bytes
-    // become a file (RD-103-02, ADR 0011). Asked only where the resolver chain said nothing,
-    // so an ordinary link never pays for a world no installed plugin may even implement.
-    let transformed = if resolved.is_some() || scheduler.transforms.is_empty() {
-        None
-    } else {
-        // The fragment the intake put in the vault comes back here, and only here
-        // (RD-110-38). The stored address lost it so that no row, event or log line could
-        // ever carry a decryption key; the plugin needs it to derive one, so it is restored
-        // onto the address a single call before it is handed over, and the restored `Url`
-        // never leaves this block. A download with no reference, or a vault that cannot open
-        // it, is asked with the address exactly as it is stored -- the plugin then refuses on
-        // its own terms instead of being handed something half-rebuilt.
-        let mut url = file.source.clone();
-        match scheduler.database.download_secret_fragment(file.id).await {
-            Ok(Some(fragment)) => url.set_fragment(Some(&fragment)),
-            Ok(None) => {}
-            Err(error) => tracing::warn!(
-                %error,
-                download_id = %file.id,
-                "the vaulted link fragment could not be read back"
-            ),
-        }
-        let request = rd_plugin_api::ResolveRequest {
-            url,
-            client: rd_plugin_api::ClientIdentity {
-                account_id: file.account_id,
-                proxy_profile_id: file.proxy_profile_id,
-                tls_revision: 0,
-            },
-        };
-        let ask = tracing::Instrument::instrument(
-            scheduler.transforms.resolve(&request),
-            tracing::info_span!("download.transform", download_id = %file.id),
-        );
-        match tokio::select! {
-            () = cancellation.cancelled() => return stopped(scheduler, file).await,
-            answer = ask => answer,
-        } {
-            None => None,
-            Some(Ok(answer)) => Some(answer),
-            Some(Err(failure)) => return recorded(scheduler, file, failure).await,
-        }
-    };
-    // From here the address is handled exactly like a resolver's, which is the point: the
-    // only thing the twelfth world adds is the description travelling beside it.
-    let (resolved, transform) = match transformed {
-        Some(answer) => (Some(answer.download), Some((answer.transform, answer.key))),
-        None => (resolved, None),
-    };
-    Ok(ControlFlow::Continue((resolved, transform)))
 }
 
 /// Checks the probe against what the hoster announced and what an earlier attempt recorded,
@@ -280,6 +163,10 @@ pub(super) async fn prepare_destination(
     file: &DownloadFile,
     total_bytes: Option<u64>,
 ) -> Step<Destination> {
+    // Asked again: resolving the link may have taken minutes (RD-1640-08).
+    if let Some(failure) = scheduler.waits_for_drive(file).await? {
+        return recorded(scheduler, file, failure).await;
+    }
     let package = scheduler
         .database
         .get_package(file.package_id)

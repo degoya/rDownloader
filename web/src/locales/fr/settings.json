@@ -1454,5 +1454,9 @@
     "choose": "Choisir un hébergeur",
     "add": "Ajouter une ligne",
     "remove": "Retirer la ligne de {host}"
+  },
+  "check_at_hoster": {
+    "label": "Vérifier les liens chez l’hébergeur sans compte",
+    "description": "Si aucun de vos comptes ne peut vérifier un lien, par exemple parce que le multihébergeur ne le propose pas, l’hébergeur lui-même est interrogé pour savoir si le fichier est toujours là. L’hébergeur voit votre adresse IP, mais aucun compte. Le téléchargement passe toujours par votre compte. Désactivé, aucune requête n’est envoyée à l’hébergeur et le lien reste inconnu jusqu’au téléchargement."
   }
 }

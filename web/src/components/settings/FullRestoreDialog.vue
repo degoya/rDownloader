@@ -24,6 +24,7 @@ import type { BackupRun, RestorePreview, RestoreProblem, RestoreReport, RestoreS
 import { translateServerMessage } from '@/i18n/server'
 import { useSessionStore } from '@/stores/session'
 import { formatBytes, formatMoment } from '@/utils/format'
+import SecretField from '@/components/SecretField.vue'
 
 const props = defineProps<{ runs: BackupRun[] }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -232,7 +233,7 @@ function kindLabel(value: string): string {
             :description="t('system.backup.full_restore.passphrase.hint')"
             required
           >
-            <UInput v-model="passphrase" type="password" autocomplete="off" class="w-full" data-testid="full-restore-passphrase" />
+            <SecretField v-model="passphrase" purpose="foreign" class="w-full" data-testid="full-restore-passphrase" />
           </UFormField>
           <UButton
             type="submit"
@@ -332,7 +333,7 @@ function kindLabel(value: string): string {
             :description="t('system.backup.full_restore.password.hint')"
             required
           >
-            <UInput v-model="password" type="password" autocomplete="current-password" class="w-full" data-testid="full-restore-password" />
+            <SecretField v-model="password" purpose="sign-in" class="w-full" data-testid="full-restore-password" />
           </UFormField>
         </section>
       </div>

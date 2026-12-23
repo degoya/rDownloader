@@ -22,6 +22,7 @@ pub mod cutover;
 pub mod inspect;
 pub mod paths;
 pub mod plan;
+mod roll_back;
 
 /// Why a restore step failed: a stable code for the interface, and the detail.
 #[derive(Clone, Debug, thiserror::Error)]

@@ -64,7 +64,8 @@ crate has no count recorded yet. RD-191-12 added one `rd-scheduler` case
 the next run. RD-1100-04 added one `rd-db` case in a binary of its own
 (`tests/download_history_crash.rs`, the history entry written with the package's outcome); its
 count is measured with the next run. RD-1280-01 added a third (`tests/automation_reset_crash.rs`,
-the automation version reset), one case; its count is measured with the next run.
+the automation version reset), one case; its count is measured with the next run. RD-1640-13 added
+two `rd-update` cases (`update.after_database_set_aside`, `update.before_database_copy_synced`, in `tests/install_crash.rs`).
 
 the next run. RD-1100-05 added one `rd-usenet` case (`usenet.before_traffic_flushed`, in
 `src/traffic_crash_tests.rs`) behind the feature and four ordinary ones without it; both counts
@@ -134,7 +135,13 @@ row for a point that does not exist.
 | `postprocess.before_unpack_recorded` | rd-extract | an archive unpacked before its step was recorded is unpacked again by the next start into the same place, replacing what the first run wrote; the package leaves post-processing completed, and no staging directory, not even one a killed extraction left, survives |
 | `pre_update.before_archive_published` | rd-backup | an archive sealed and checked before an update but not yet moved into the pre-update folder never appears there; the next start removes the staging with the unencrypted copy it held, and the next preparation seals a whole one |
 | `pre_update.before_copy_published` | rd-backup | a database copy written before an update but not yet checked never carries a copy's name, so no rollback can pick it; the live database is untouched and opens as it was, the next start removes the partial file, and the next preparation writes a whole, checked copy |
+| `restore.after_earlier_failure_removed` | rd-backup | a roll-back of a restore stopped after an earlier failure's folder went and before the restored state took its place has the installation in place already; the next start keeps the restored state and moves nothing of the installation |
+| `restore.after_failed_kept` | rd-backup | a roll-back of a restore stopped after the restored state became restore-failed and before its reason was recorded has the installation in place already; the next start moves nothing, records a reason and removes the marker |
 | `restore.after_live_set_aside` | rd-backup | a switch to a restored state stopped after a live item was set aside and before the restored one took its place is finished by the next start, which then opens the restored database; the previous installation stays in restore-previous until that start completes |
+| `restore.after_previous_put_back` | rd-backup | a roll-back of a restore stopped after any item of the installation came back is finished by the next start: what is back stays, the database with its own journals and torrent folders, the rest follows, and only the restored state ends in restore-failed |
+| `restore.after_restored_taken_out` | rd-backup | a roll-back of a restore stopped after any restored item went back into the staging is finished by the next start, which takes out the rest and brings the installation back; no journal of the restored database ends beside the installation's, nor the other way round |
+| `restore.after_rollback_committed` | rd-backup | a roll-back of a restore stopped after its marker went is over: the next start opens the installation and removes the empty folder it was set aside in |
+| `restore.before_rollback_committed` | rd-backup | a roll-back of a restore stopped before its marker went keeps the installation in place at the next start, and the reason the first pass recorded |
 | `scheduler.after_package_file_moved` | rd-scheduler | a package move stopped after one of its files arrived, whose category then changed again, ends with everything in the folder the package names now: the next pass collects from the former folder and from every folder a stopped pass carried files to, leaves no second copy and none of those folders |
 | `scheduler.after_package_row` | rd-scheduler | a package row written before any of its files is dropped by the next start, never left in the queue as an empty one |
 | `scheduler.after_queue_pause_recorded` | rd-scheduler | a timed pause recorded before its files were paused holds the queue from the next start until its end, so none of its files starts early; once the end has passed, every file it paused is queued again and none stays paused for good |
@@ -142,6 +149,7 @@ row for a point that does not exist.
 | `scheduler.after_torrent_selection` | rd-scheduler | a torrent row whose reviewed file selection was written before it joined the queue stays paused with that selection after the next start, never queued and never started with the default selection; resuming it starts the reviewed one |
 | `scheduler.before_auto_retry_requeued` | rd-scheduler | a failed download whose automatic retry came due before it was put back into the queue stays failed with its due time and its round uncounted; the pass after the next start puts it back exactly once and counts one round, with its attempts and limit waits starting from zero |
 | `scheduler.before_mirror_promoted` | rd-scheduler | a mirror group whose active member has failed before its successor was promoted is given its next mirror by the start that follows, never left waiting for a link that is not coming |
+| `scheduler.before_move_copy_placed` | rd-scheduler | a move to another drive stopped after its copy was proven and before the copy got its name leaves the original as it was and nothing under the final name; the next pass drops the temporary copy, copies again and ends with exactly one file or folder, at the new place |
 | `scheduler.before_move_source_removed` | rd-scheduler | a move stopped between its verified copy and the removal of the original ends on the next pass with exactly one copy, at the new place, never a second one beside it |
 | `scheduler.before_package_move` | rd-scheduler | a package whose row already points at the new folder still finds its data and finishes the move |
 | `scheduler.before_package_move_settled` | rd-scheduler | a package move stopped after its data arrived and before its record was settled keeps the record; the next pass finds the data in the new folder, moves nothing a second time and clears the record |
@@ -152,9 +160,11 @@ row for a point that does not exist.
 | `torrent.before_relocation_commit` | rd-torrent | a torrent move stopped after its files were placed in the new folder and before its package was pointed there is taken back by the next start: every file is at the old place exactly once, nothing is left in the new folder, the journal is cleared and a seed seeds again from the old place |
 | `torrent.before_seed_completed` | rd-torrent | a seed stopped after its seed time was closed and before its row completed is still seeding after the restart, is taken up again and completes when it is stopped; the seeded time is counted once |
 | `transfer_file.before_progress_recorded` | rd-transfer-file | bytes an FTP, SFTP or bucket transfer synced to its part file before the row recorded them are cut off by the next run, which continues at the row's checkpoint after the remote file was checked against what the first run saw; only the bytes past the checkpoint are fetched again, and the finished file matches the source byte for byte |
+| `update.after_database_set_aside` | rd-update | a roll-back stopped after the new version's database was moved aside and before the copy from before the update took its place is finished by the next start: the copy is in place, the replaced database is still whole aside, and no half-written copy stays beside it |
 | `update.after_leftover_set_aside` | rd-update | a portable update stopped after a leftover of the update before (its .previous, staging or .failed folder) was moved into the trash and before the trash was swept has changed nothing live: the next start records it as failed with the old version in place and the database as it was, and the next update sweeps the trash and goes through; a leftover a running program still holds never fails an update |
 | `update.after_new_placed` | rd-update | a portable update stopped after a new entry took its place, with other entries still the old version's, is taken back by the next start, whichever version that start runs: every entry is the old version's again, the new ones leave, and a newer program restarts as the old one; nothing below the data directory changes |
 | `update.after_previous_set_aside` | rd-update | a portable update stopped after an old entry went into .previous and before its new one took its place is taken back by the next start: the entry comes back from .previous, nothing of the new version stays and the database is left as it was, since the new version never ran |
+| `update.before_database_copy_synced` | rd-update | a roll-back whose copy of the database from before the update could not be written to its end, on a full disk for example, leaves the new version's database in its place with its journal and no half-written copy beside it, removes nothing else, and goes through once the copy can be written |
 | `update.before_health_check` | rd-update | a portable update recorded as switched but never proven is proven by the first start of the new version that answers, and taken back with the database copy from before the update by the next start if that first one never answered; the program is never left as a mix of both versions |
 | `usenet.after_article_write` | rd-usenet | an article on disk without its checkpoint is truncated and fetched again, never counted as confirmed |
 | `usenet.before_checkpoint_batch` | rd-usenet | the articles of a checkpoint batch that did not commit are on disk but fetched again, never counted as confirmed; every batch committed before stays confirmed |
@@ -274,6 +284,15 @@ database in place, and that the next update sweeps the trash and switches. Every
 ended update sweeps the trash again, so what a running program held goes once it has ended. The
 case sits beside the four above and runs with `rd-update/failpoints` too.
 
+`update.before_database_copy_synced` and `update.after_database_set_aside` are the way back of the database (RD-1640-13,
+`rd_update::install::steps::restore_database`). The copy from before the update is written and
+synced beside the database first, so a full disk fails while the live database is still in its
+place; then the live files are moved into `update/replaced-database/`, and the copy is renamed into
+place. A stop between the last two leaves no database where the start looks for one. Its case
+asserts that the next start, whose journal still says that the update is being taken back, puts
+the copy in place and does not clear away the database set aside by the first pass. The other
+point is that full disk. Both cases sit beside the others of the update and run with `rd-update/failpoints`.
+
 `restore.after_live_set_aside` is the restore's cutover (RD-160-03). A restore never replaces
 the running service's database: it stages the restored state in `restore-staged/` with a marker,
 and the next start switches before it opens the database, renaming each live item (the
@@ -283,6 +302,17 @@ looks for it. Its case asserts that the next start finishes the switch from exac
 opens the restored database, and that the completed start removes the marker and the previous
 state; a restored database that does not open is put back by the roll-back case beside it. The
 case runs with `rd-backup/failpoints`.
+
+The other six `restore.` points are the way back (RD-1640-12, `rd_backup::restore::roll_back`).
+The staging says whose the live files are: the restored items go back into it first, the journals
+before the database, then the installation's come back, the database before its journals, and only
+then the staging becomes `restore-failed/`, the reason is recorded and the marker goes. The first
+two, `restore.after_restored_taken_out` and `restore.after_previous_put_back`, stop after every
+single item; the others once the installation is complete. The cases stop a roll-back at every
+point and item, the start after it as well, and a third one, with journals and torrent folders on
+both sides or on one, and after every file operation of the roll-back before 1.64. Two more starts
+later the installation is in place with its content. They run with `rd-backup/failpoints` as well;
+the states without a crash point are in `roll_back_every_stop` and `roll_back_again`.
 
 `http.before_piece_check` belongs to the multi-source transfer (RD-150-03). A chunk fetched
 from one mirror of a Metalink file is confirmed by its checkpoints like any other, and only
@@ -380,10 +410,15 @@ time (RD-150-02). Across devices a file is copied under a temporary name, both s
 hashed, the verified copy is renamed into place, and only then is the original removed; the
 point sits right before that removal, where both copies exist and are identical. Its case
 asserts that the next pass recognises the identical target as this file, removes the original
-and records the move, rather than filing the payload a second time as `name (1)`. A stop
-earlier than that leaves the original and at most a temporary file, which the next copy
-discards; the unit tests of `rd_files::place_verified` walk those states one by one, because a
-test cannot make `rename` answer `EXDEV`.
+and records the move, rather than filing the payload a second time as `name (1)`.
+
+`scheduler.before_move_copy_placed` is the step before it (RD-1640-06). The copy is whole and
+proven and still has its temporary name, because the target folder is free for others while it is
+made and its name is chosen only now. A stop there, or anywhere during the copy, leaves the
+original and a temporary file or folder named after the download or the package, which the next
+pass discards. Its cases move a payload and an unpacked folder from the temporary folder to
+`/dev/shm`, two file systems on every Linux, so `rename` answers `EXDEV` as it does between two
+disks; they run on Linux only.
 
 `scheduler.before_mirror_promoted` is the mirror fallback's own two-phase step (RD-110-20).
 When the link that held a mirror group's turn fails for a reason that lies at the hoster, the

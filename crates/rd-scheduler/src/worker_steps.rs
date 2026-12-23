@@ -16,7 +16,9 @@ use url::Url;
 use super::{
     NetworkClient, ProviderCredential, build_replay_client, internal_address,
     phases::{self, Step, recorded, stopped},
-    provider_authorization, provider_query, sources, transition_stopped,
+    provider_authorization, provider_query,
+    resolve::AddressFrom,
+    sources, transition_stopped,
 };
 use crate::{
     ProfileBoundary, SchedulerHandle,
@@ -61,12 +63,18 @@ pub(super) async fn try_sources(
     Ok(ControlFlow::Continue(address_policy))
 }
 
+/// The address an attempt starts from, the headers that came with it and who gave it.
+pub(super) struct Address {
+    pub(super) url: Url,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) from: AddressFrom,
+}
+
 /// What the transfer starts from once the resolver had its say.
 pub(super) struct Origin {
     /// The download, under the name the resolver gave it.
     pub(super) file: DownloadFile,
-    pub(super) source: Url,
-    pub(super) headers: Vec<(String, String)>,
+    pub(super) address: Address,
     pub(super) resolved_size: Option<rd_core::ByteCount>,
 }
 
@@ -76,12 +84,19 @@ pub(super) async fn adopt_resolution(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     resolved: Option<ResolvedDownload>,
+    from: AddressFrom,
 ) -> Result<Origin> {
     let mut working_file = file.clone();
-    let (source, headers, resolved_size) = match resolved {
+    let (url, headers, resolved_size) = match resolved {
         Some(resolved) => {
             if let Some(name) = resolved.file_name {
+                // No name keeps the archive password it carried (RD-1640-03).
+                let (name, password) = rd_files::split_file_name(&name);
                 let name = rd_files::sanitize_file_name(&name);
+                scheduler
+                    .database
+                    .fill_package_password(file.package_id, password)
+                    .await;
                 scheduler
                     .database
                     .set_download_file_name(file.id, name.clone())
@@ -110,8 +125,7 @@ pub(super) async fn adopt_resolution(
     };
     Ok(Origin {
         file: working_file,
-        source,
-        headers,
+        address: Address { url, headers, from },
         resolved_size,
     })
 }
@@ -127,29 +141,32 @@ pub(super) async fn adopt_resolution(
 async fn refresh_before_resume(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
-    source: Url,
-    headers: Vec<(String, String)>,
+    mut address: Address,
     replay: Option<&ReplayContext>,
-    resolved_now: bool,
-) -> Step<(Url, Vec<(String, String)>)> {
-    let mut source = source;
-    let mut headers = headers;
-    if file.committed_bytes.get() > 0 && !resolved_now {
-        match crate::replay::before_resume(scheduler, file, &source, replay).await? {
+) -> Step<Address> {
+    if file.committed_bytes.get() > 0 && !address.from.is_resolved() {
+        match crate::replay::before_resume(scheduler, file, &address.url, replay).await? {
             crate::replay::Refreshed::Fresh => {}
-            crate::replay::Refreshed::Replaced {
-                url,
-                headers: resolved,
-            } => {
-                source = url;
-                headers = resolved;
+            crate::replay::Refreshed::Resolved { url, headers } => {
+                address = Address {
+                    url,
+                    headers,
+                    from: AddressFrom::Resolver,
+                };
+            }
+            crate::replay::Refreshed::Recaptured(url) => {
+                address = Address {
+                    url,
+                    headers: Vec::new(),
+                    from: AddressFrom::Link,
+                };
             }
             crate::replay::Refreshed::Impossible(reason) => {
                 return recorded(scheduler, file, crate::replay::blocked(reason)).await;
             }
         }
     }
-    Ok(ControlFlow::Continue((source, headers)))
+    Ok(ControlFlow::Continue(address))
 }
 
 /// An address a stranger's document or page named is judged before the first request
@@ -193,29 +210,22 @@ pub(super) struct Connected {
 }
 
 /// The address the attempt starts from, refreshed for a resume and held to the address rule,
-/// with the client and the headers that go to it. `resolved_now`: a resolver or a
-/// stream-transform plugin gave `source` in this attempt.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one more flag of the attempt; a struct for a single caller would only rename them"
-)]
+/// with the client and the headers that go to it.
 pub(super) async fn connect(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
-    source: Url,
-    headers: Vec<(String, String)>,
+    address: Address,
     replay: Option<&ReplayContext>,
     address_policy: Option<rd_http::AddressPolicy>,
-    resolved_now: bool,
     cancellation: &CancellationToken,
 ) -> Step<(Url, Connected)> {
-    let ControlFlow::Continue((source, headers)) =
-        refresh_before_resume(scheduler, file, source, headers, replay, resolved_now).await?
+    let ControlFlow::Continue(address) =
+        refresh_before_resume(scheduler, file, address, replay).await?
     else {
         return Ok(ControlFlow::Break(()));
     };
     let ControlFlow::Continue(()) =
-        refuse_internal_address(scheduler, file, address_policy.as_ref(), &source).await?
+        refuse_internal_address(scheduler, file, address_policy.as_ref(), &address.url).await?
     else {
         return Ok(ControlFlow::Break(()));
     };
@@ -224,25 +234,23 @@ pub(super) async fn connect(
         file,
         replay,
         address_policy,
-        &source,
-        headers,
+        &address,
         cancellation,
     )
     .await?
     else {
         return Ok(ControlFlow::Break(()));
     };
-    Ok(ControlFlow::Continue((source, connected)))
+    Ok(ControlFlow::Continue((address.url, connected)))
 }
 
-/// Builds the transfer client and the headers for `source`.
+/// Builds the transfer client and the headers for `address`.
 async fn client_for(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     replay: Option<&ReplayContext>,
     address_policy: Option<rd_http::AddressPolicy>,
-    source: &Url,
-    headers: Vec<(String, String)>,
+    address: &Address,
     cancellation: &CancellationToken,
 ) -> Step<Connected> {
     let network = tokio::select! {
@@ -255,8 +263,9 @@ async fn client_for(
         profile_boundary,
         provider_credential,
     } = network;
-    let unauthenticated = headers.clone();
-    let mut headers = headers;
+    let source = &address.url;
+    let unauthenticated = address.headers.clone();
+    let mut headers = address.headers.clone();
     // The profile was chosen for the link as it was added; `source` may be a resolver's answer
     // on another host, and gets the profile's headers only inside its scope (RD-120-43).
     headers.extend(admitted(
@@ -264,16 +273,22 @@ async fn client_for(
         profile_boundary.as_ref(),
         source,
     ));
+    // The account's credential is for an address its own plugin gave (RD-1640-05): any other gets
+    // none, though it may be on the provider's host.
+    let own = provider_credential
+        .as_ref()
+        .is_some_and(|held| address.from.is_of(held));
+    let query = match provider_query(scheduler, provider_credential.as_ref(), own).await? {
+        Ok(query) => query,
+        Err(failure) => return recorded(scheduler, file, failure).await,
+    };
+    let provider_credential = provider_credential.filter(|_| own);
     // Credential headers go in before the probe so the online check authenticates too.
     match provider_authorization(scheduler, provider_credential.as_ref(), source).await? {
         Ok(Some(header)) => headers.push(header),
         Ok(None) => {}
         Err(failure) => return recorded(scheduler, file, failure).await,
     }
-    let query = match provider_query(scheduler, provider_credential.as_ref()).await? {
-        Ok(query) => query,
-        Err(failure) => return recorded(scheduler, file, failure).await,
-    };
     Ok(ControlFlow::Continue(Connected {
         client,
         headers,

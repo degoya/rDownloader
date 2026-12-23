@@ -27,13 +27,13 @@ impl Writer {
     async fn collector_candidate_fields(&mut self, command: CandidateFieldsCommand) {
         match command {
             CandidateFieldsCommand::AddMediaCandidates {
-                package_id,
+                playlist,
                 entries,
                 reply,
             } => {
                 let result = crate::collector_media::add_media_candidates(
                     &mut self.connection,
-                    package_id,
+                    playlist,
                     entries,
                 )
                 .await;

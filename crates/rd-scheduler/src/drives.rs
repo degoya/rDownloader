@@ -17,22 +17,26 @@
 //!
 //! A package move that waits for a drive is remembered here as well and tried again every minute
 //! ([`SchedulerHandle::retry_waiting_moves`]): a package of finished files has nothing else left
-//! that would ask for it. A restart carries on every recorded move by itself.
+//! that would ask for it. So is a move that could not carry everything over (RD-1640-06): a share
+//! that answers with errors, and every drive on Windows, is not known to be missing. It is tried
+//! again after a minute, and then after twice as long each time, up to a quarter of an hour. A
+//! restart carries on every recorded move by itself.
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
 use anyhow::Result;
 use rd_core::{
-    DownloadFile, DownloadState, Failure, FailureKind, PackageId, SignedDuration, Timestamp,
+    DownloadFile, DownloadId, DownloadState, Failure, FailureKind, PackageId, SignedDuration,
+    Timestamp,
 };
 use rd_files::Mounted;
 
-use crate::SchedulerHandle;
+use crate::{SchedulerHandle, move_turns::Turns};
 
 /// The drive a download's folder lies on is not mounted.
 pub(crate) const DRIVE_MISSING_CODE: &str = "download.drive_missing";
@@ -51,14 +55,20 @@ const MOVES_EVERY: Duration = Duration::from_secs(60);
 #[cfg(test)]
 const MOVES_EVERY: Duration = Duration::from_millis(50);
 
+/// How often the wait of a move that failed doubles: 16 minutes at most.
+const DOUBLED_AT_MOST: u32 = 4;
+
 /// The mount points package folders were seen on.
 #[derive(Default)]
 pub(crate) struct Drives {
     seen: Mutex<BTreeSet<PathBuf>>,
     /// The missing ones by their mount point.
     away: Mutex<HashMap<PathBuf, Away>>,
-    /// The packages whose move waits for a drive.
-    moves: Mutex<HashSet<PackageId>>,
+    /// The packages whose move waits for a drive or failed.
+    moves: Mutex<HashMap<PackageId, WaitingMove>>,
+    /// One look at a folder at a time for those that lie beside each other: a drive that does
+    /// not answer keeps one thread, and not one for every package on it.
+    looks: Turns<PathBuf>,
     /// What a test says instead of the file system.
     #[cfg(test)]
     pretend: Mutex<Option<Probe>>,
@@ -70,6 +80,29 @@ struct Away {
     look_again: Timestamp,
     /// The download folders on it that were asked about, as their packages name them.
     folders: HashSet<PathBuf>,
+}
+
+/// A package move somebody has to ask for again.
+struct WaitingMove {
+    /// It waits for a drive that is known to be missing.
+    drive_missing: bool,
+    /// How many passes in a row did not carry everything over.
+    failures: u32,
+    due: tokio::time::Instant,
+    /// The files whose failure is in the storage history already: one line each, not one with
+    /// every attempt.
+    recorded: HashSet<DownloadId>,
+}
+
+impl Default for WaitingMove {
+    fn default() -> Self {
+        Self {
+            drive_missing: false,
+            failures: 0,
+            due: tokio::time::Instant::now(),
+            recorded: HashSet::new(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -118,21 +151,98 @@ impl Drives {
             .any(|drive| now < drive.look_again && drive.folders.contains(folder))
     }
 
-    /// The move of `package_id` does not wait for a drive any more, or is done.
-    pub(crate) fn move_goes_on(&self, package_id: PackageId) {
-        self.moves
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&package_id);
+    fn waiting(&self) -> MutexGuard<'_, HashMap<PackageId, WaitingMove>> {
+        self.moves.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn waiting_moves(&self) -> Vec<PackageId> {
-        self.moves
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    /// Nobody has to ask for the move of `package_id` again: it is done, or somebody will.
+    pub(crate) fn move_goes_on(&self, package_id: PackageId) {
+        self.waiting().remove(&package_id);
+    }
+
+    /// The move of `package_id` waits for a drive; `true` when that is new.
+    fn move_waits(&self, package_id: PackageId) -> bool {
+        let mut moves = self.waiting();
+        let waiting = moves.entry(package_id).or_default();
+        waiting.due = tokio::time::Instant::now();
+        !std::mem::replace(&mut waiting.drive_missing, true)
+    }
+
+    /// A pass over `package_id` left something behind that has to be tried again.
+    pub(crate) fn move_failed(&self, package_id: PackageId) {
+        let mut moves = self.waiting();
+        let waiting = moves.entry(package_id).or_default();
+        waiting.due = tokio::time::Instant::now()
+            + MOVES_EVERY * (1_u32 << waiting.failures.min(DOUBLED_AT_MOST));
+        waiting.failures = waiting.failures.saturating_add(1);
+    }
+
+    /// Whether the failure to move `file` is in the storage history since the move waits.
+    pub(crate) fn failure_recorded(&self, package_id: PackageId, file: DownloadId) -> bool {
+        self.waiting()
+            .get(&package_id)
+            .is_some_and(|waiting| waiting.recorded.contains(&file))
+    }
+
+    pub(crate) fn record_failure(&self, package_id: PackageId, file: DownloadId) {
+        self.waiting()
+            .entry(package_id)
+            .or_default()
+            .recorded
+            .insert(file);
+    }
+
+    fn due_moves(&self) -> Vec<PackageId> {
+        let now = tokio::time::Instant::now();
+        self.waiting()
             .iter()
-            .copied()
+            .filter(|(_, waiting)| waiting.due <= now)
+            .map(|(package_id, _)| *package_id)
             .collect()
+    }
+
+    /// The drive `folder` is on, by its mount point; where that cannot be told, by the root of
+    /// its path, which on Windows names the drive or the share. On a share that does not answer
+    /// this takes as long as the share does.
+    pub(crate) async fn drive_of(&self, folder: &Path) -> PathBuf {
+        let beside = folder.parent().unwrap_or(folder).to_path_buf();
+        let _one_look = self.looks.turn(beside).await;
+        match self.look(folder).await {
+            Some(now) => now.mount_point,
+            None => folder.ancestors().last().unwrap_or(folder).to_path_buf(),
+        }
+    }
+
+    /// Whether `one` and `other` are one folder ([`rd_files::same_folder`]). Each is looked at in
+    /// its turn before that, so a share that does not answer keeps one thread here as well.
+    pub(crate) async fn same_folder(&self, one: &Path, other: &Path) -> Result<bool> {
+        for folder in [one, other] {
+            self.drive_of(folder).await;
+        }
+        Ok(rd_files::same_folder(one, other).await?)
+    }
+
+    /// `drive` is a mount point for as long as the answer says so; everything else is on `/`.
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) fn pretend_mounted(
+        &self,
+        drive: &Path,
+    ) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        let mounted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let (there, drive) = (std::sync::Arc::clone(&mounted), drive.to_path_buf());
+        *rd_testkit::lock(&self.pretend) = Some(std::sync::Arc::new(move |path: &Path| {
+            let on_drive =
+                there.load(std::sync::atomic::Ordering::SeqCst) && path.starts_with(&drive);
+            Some(Mounted {
+                path: path.to_path_buf(),
+                mount_point: if on_drive {
+                    drive.clone()
+                } else {
+                    PathBuf::from("/")
+                },
+            })
+        }));
+        mounted
     }
 
     async fn look(&self, folder: &Path) -> Option<Mounted> {
@@ -163,7 +273,7 @@ pub(crate) fn waits(file: &DownloadFile) -> bool {
 impl SchedulerHandle {
     /// The mount point of the drive `folder` was on and is not on now. `None` while it is
     /// there, and where it cannot be told.
-    pub(crate) async fn missing_drive(&self, folder: &Path) -> Option<PathBuf> {
+    pub async fn missing_drive(&self, folder: &Path) -> Option<PathBuf> {
         if folder.as_os_str().is_empty() {
             return None;
         }
@@ -198,17 +308,13 @@ impl SchedulerHandle {
         to: &Path,
     ) -> bool {
         let Some(drive) = self.missing_drive_of(origins, to).await else {
-            self.drives.move_goes_on(package_id);
+            if let Some(waiting) = self.drives.waiting().get_mut(&package_id) {
+                waiting.drive_missing = false;
+            }
             return false;
         };
-        let first = self
-            .drives
-            .moves
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(package_id);
         // Once, not with every look.
-        if first {
+        if self.drives.move_waits(package_id) {
             tracing::warn!(
                 %package_id,
                 drive = %drive.display(),
@@ -218,26 +324,18 @@ impl SchedulerHandle {
         true
     }
 
-    /// Tries the package moves that wait for a drive again, one after the other, for as long as
-    /// the service runs. With none it reads nothing. Each takes the turn of the moves like any
-    /// other caller's, so no two of one package run at once, and a pass that takes long only
-    /// puts the next one off.
+    /// Tries the package moves that wait for a drive or failed again, for as long as the service
+    /// runs. With none it reads nothing. Each is a task of its own, so that one whose drive does
+    /// not answer holds no other up, and one that is still under way is left alone.
     pub(crate) async fn retry_waiting_moves(self) {
         loop {
             tokio::select! {
                 () = self.shutdown.cancelled() => return,
                 () = tokio::time::sleep(MOVES_EVERY) => {}
             }
-            for package_id in self.drives.waiting_moves() {
-                if self.shutdown.is_cancelled() {
-                    return;
-                }
-                if let Err(error) = self.relocate_package(package_id).await {
-                    tracing::warn!(
-                        %package_id,
-                        %error,
-                        "a package move that waited for a drive was not completed"
-                    );
+            for package_id in self.drives.due_moves() {
+                if !self.move_turns.packages.taken(&package_id) {
+                    self.relocate_in_background(package_id);
                 }
             }
         }

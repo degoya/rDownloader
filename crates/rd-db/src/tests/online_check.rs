@@ -412,3 +412,66 @@ async fn a_cache_answer_is_a_time_and_the_next_check_clears_it() {
     assert_eq!(cleared.cached_at, None);
     assert_eq!(cleared.cached_by, None);
 }
+
+/// RD-1640-02: an answer that says nothing about the file is not an online file. The link is
+/// `unsupported` -- shown as unknown, still queueable -- with the message that came along.
+#[tokio::test]
+async fn an_unknown_answer_is_not_stored_as_online() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = Database::open(directory.path().join("check-unknown.sqlite"))
+        .await
+        .expect("database");
+    let urls: Vec<url::Url> = vec!["https://rapidgator.net/file/123456".parse().expect("URL")];
+    let (_batch, _packages, candidates) = database
+        .add_collector_batch(crate::NewCollectorBatch {
+            package_hints: Vec::new(),
+            mirror_hints: Vec::new(),
+            source: IngressSource::Manual,
+            source_label: Some("test".to_owned()),
+            package_name: None,
+            password: None,
+            passwords: Vec::new(),
+            category_id: None,
+            priority: None,
+            providers: vec![None; urls.len()],
+            urls,
+            file_names: Vec::new(),
+            sizes: Vec::new(),
+            requests: Vec::new(),
+            body_refs: Vec::new(),
+            auto_check: true,
+            source_attributes: Vec::new(),
+        })
+        .await
+        .expect("batch");
+    let id = candidates[0].id;
+
+    database
+        .record_candidate_check(
+            id,
+            Some(rd_core::LinkCheckResult {
+                url: candidates[0].url.clone(),
+                status: rd_core::LinkStatus::Unknown,
+                file_name: None,
+                size: None,
+                media: None,
+            }),
+            Some(rd_core::CandidateMessage::coded(
+                "collector.check_unknown",
+                "The hoster could not say whether this link is still available",
+            )),
+            false,
+            None,
+        )
+        .await
+        .expect("record");
+
+    let row = database
+        .get_candidate(id)
+        .await
+        .expect("read")
+        .expect("row");
+    assert_eq!(row.state, rd_core::LinkCandidateState::Unsupported);
+    assert!(row.state.is_enqueueable());
+    assert_eq!(row.error_code.as_deref(), Some("collector.check_unknown"));
+}

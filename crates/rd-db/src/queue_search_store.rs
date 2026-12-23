@@ -6,7 +6,7 @@
 use anyhow::Result;
 use rd_core::{DownloadId, DownloadState, PackageId, PackageState};
 
-use crate::{Database, escape_like, models::PACKAGE_ORDER, parse_id};
+use crate::{Database, escape_like, helpers::unless_marked, models::PACKAGE_ORDER, parse_id};
 
 /// What the queue holds under a name.
 #[derive(Clone, Debug, Default)]
@@ -33,16 +33,19 @@ pub struct QueueSearchDownload {
 
 impl Database {
     /// The packages and the files whose name contains `term`, at most `limit` of each, in queue
-    /// order. A blank term finds nothing.
-    pub async fn search_queue(&self, term: &str, limit: u32) -> Result<QueueSearch> {
+    /// order. A blank term finds nothing. A name with a `{{password}}` marker is found only when
+    /// `marked` names are searched too, for a caller who reads archive passwords (RD-1640-03).
+    pub async fn search_queue(&self, term: &str, limit: u32, marked: bool) -> Result<QueueSearch> {
         let term = term.trim();
         if term.is_empty() || limit == 0 {
             return Ok(QueueSearch::default());
         }
         let pattern = format!("%{}%", escape_like(term));
+        let clean_package = unless_marked("packages.name", marked);
+        let clean_file = unless_marked("downloads.file_name", marked);
         let packages: Vec<(String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT packages.id, packages.name, packages.state FROM packages \
-                 WHERE packages.name LIKE ? ESCAPE '\\' {PACKAGE_ORDER}, packages.id ASC LIMIT ?"
+                 WHERE packages.name LIKE ? ESCAPE '\\'{clean_package} {PACKAGE_ORDER}, packages.id ASC LIMIT ?"
         )))
         .bind(&pattern)
         .bind(i64::from(limit))
@@ -52,7 +55,7 @@ impl Database {
             sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT downloads.id, downloads.package_id, packages.name, downloads.file_name, \
                  downloads.state FROM downloads JOIN packages ON packages.id = downloads.package_id \
-                 WHERE downloads.file_name LIKE ? ESCAPE '\\' {PACKAGE_ORDER}, \
+                 WHERE downloads.file_name LIKE ? ESCAPE '\\'{clean_file} {PACKAGE_ORDER}, \
                  downloads.position ASC, downloads.created_at ASC, downloads.id ASC LIMIT ?"
             )))
             .bind(&pattern)
@@ -142,7 +145,10 @@ mod tests {
             .await
             .expect("download");
 
-        let found = database.search_queue("UBUNTU", 10).await.expect("search");
+        let found = database
+            .search_queue("UBUNTU", 10, true)
+            .await
+            .expect("search");
         assert_eq!(
             found
                 .packages
@@ -155,12 +161,15 @@ mod tests {
         assert_eq!(found.downloads[0].id, created.id);
         assert_eq!(found.downloads[0].package_name, "Ubuntu 26.04");
 
-        let bounded = database.search_queue("ubuntu", 1).await.expect("search");
+        let bounded = database
+            .search_queue("ubuntu", 1, true)
+            .await
+            .expect("search");
         assert_eq!(bounded.packages.len(), 1);
         // `%` and `_` are text, not wildcards.
         assert!(
             database
-                .search_queue("%", 10)
+                .search_queue("%", 10, true)
                 .await
                 .expect("search")
                 .packages
@@ -168,11 +177,19 @@ mod tests {
         );
         assert!(
             database
-                .search_queue("   ", 10)
+                .search_queue("   ", 10, true)
                 .await
                 .expect("search")
                 .packages
                 .is_empty()
         );
+
+        for name in ["Mint{{secret}}", "Mint%7b%7Bsecret%7d%7D"] {
+            package(&database, directory.path(), name).await;
+        }
+        for (marked, expected) in [(true, 2), (false, 0)] {
+            let found = database.search_queue("mint", 10, marked).await;
+            assert_eq!(found.expect("search").packages.len(), expected);
+        }
     }
 }

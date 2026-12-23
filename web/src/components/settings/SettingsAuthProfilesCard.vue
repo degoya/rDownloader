@@ -6,6 +6,7 @@ import type { AuthMethod, AuthProfile } from '@/api/types'
 import DateField from '@/components/DateField.vue'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useFormFocus } from '@/composables/useFormFocus'
 import ProfileListRow from '@/components/settings/ProfileListRow.vue'
@@ -130,8 +131,8 @@ async function submit(): Promise<void> {
             :description="form.method === 'cookies' ? t('settings.auth_profiles.secret_cookies_description') : t('settings.auth_profiles.secret_keep')"
             :required="editingId === null"
           >
-            <UTextarea v-if="form.method === 'cookies'" v-model="form.secret" :rows="4" class="w-full font-mono text-xs" />
-            <UInput v-else v-model="form.secret" type="password" class="w-full" />
+            <SecretField v-if="form.method === 'cookies'" v-model="form.secret" purpose="foreign" multiline :rows="4" class="w-full font-mono text-xs" />
+            <SecretField v-else v-model="form.secret" purpose="foreign" class="w-full" />
           </UFormField>
           <UFormField :label="t('settings.auth_profiles.name_label')" required>
             <UInput v-model="form.name" maxlength="100" :placeholder="t('settings.auth_profiles.name_placeholder')" icon="i-lucide-shield-check" class="w-full" />
@@ -141,7 +142,7 @@ async function submit(): Promise<void> {
           </UFormField>
           <USwitch v-model="form.include_subdomains" :label="t('settings.auth_profiles.subdomains_label')" />
           <UFormField :label="t('settings.auth_profiles.certificate_label')" :description="t('settings.auth_profiles.certificate_description')">
-            <UTextarea v-model="form.certificate_pem" :rows="4" class="w-full font-mono text-xs" placeholder="-----BEGIN PRIVATE KEY-----" />
+            <SecretField v-model="form.certificate_pem" purpose="foreign" multiline :rows="4" class="w-full font-mono text-xs" placeholder="-----BEGIN PRIVATE KEY-----" />
           </UFormField>
           <UCheckbox v-if="editingId" v-model="clearCertificate" :label="t('settings.auth_profiles.certificate_clear')" />
           <UFormField :label="t('settings.auth_profiles.expires_label')" :description="t('settings.auth_profiles.expires_description')">

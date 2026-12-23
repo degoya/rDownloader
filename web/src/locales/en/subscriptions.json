@@ -150,7 +150,8 @@
     "filter_all": "All",
     "page_limit": "This check paged through {limit} indexer results without reaching one it already knew, so entries that appeared since the previous check may be missing. A narrower category or a shorter interval closes the gap.",
     "show_cover": "Show the cover larger",
-    "hide_cover": "Close the enlarged cover"
+    "hide_cover": "Close the enlarged cover",
+    "source_cut": "The source has more entries: only the first {limit} are read. New entries behind them are not found."
   },
   "runs": {
     "title": "Recent checks",

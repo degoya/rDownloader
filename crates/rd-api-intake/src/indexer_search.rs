@@ -23,13 +23,14 @@
 
 use std::collections::BTreeMap;
 
-use axum::extract::State;
+use axum::{Extension, extract::State};
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::Json;
 use rd_core::{CategoryId, Indexer, IndexerId, IndexerSearch, Timestamp};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{AppState, dto::MessageResponse, error::ApiError};
+use crate::{AppState, dto::MessageResponse, error::ApiError, stored_password::Told};
 
 mod bodies;
 mod grab;

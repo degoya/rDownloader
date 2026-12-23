@@ -15,7 +15,7 @@ pub(super) const DIRECT_CHECK_DEADLINE: std::time::Duration = std::time::Duratio
 pub(super) const REMOTE_CHECK_DEADLINE: std::time::Duration = std::time::Duration::from_secs(600);
 
 impl LinkCheckService {
-    pub(super) async fn process(&self, job: CheckJob) -> Result<()> {
+    pub(super) async fn process(&self, job: CheckJob, place: OwnedSemaphorePermit) -> Result<()> {
         let (ids, batch_id) = match job {
             CheckJob::Candidates(ids) => (ids, None),
             CheckJob::Batch(batch_id) => (
@@ -67,7 +67,8 @@ impl LinkCheckService {
         };
         let routes = account_routes::route(claimed, &accounts, &self.inner.scheduler);
         self.record_held(routes.held).await;
-        self.check_by_account(routes.by_account, &accounts, &hints)
+        let mut open = self
+            .check_by_account(routes.by_account, &accounts, &hints)
             .await;
         self.check_direct(routes.direct, &guards).await?;
         for candidate in routes.media {
@@ -79,8 +80,18 @@ impl LinkCheckService {
             self.check_remote(candidate, guard.as_ref()).await;
         }
         self.pass_unprobed(routes.gallery, &hints).await;
-        self.mark_unsupported(routes.unsupported, &resolvers, &hints)
-            .await;
+        // Last, because it is the slowest: every other link has its answer by now, and the job
+        // gives its place back in there.
+        open.extend(
+            routes
+                .unsupported
+                .into_iter()
+                .map(|candidate| without_account::Unanswered {
+                    candidate,
+                    message: None,
+                }),
+        );
+        self.check_at_hosters(open, &hints, place).await;
         if let Some(batch_id) = batch_id {
             self.inner
                 .database
@@ -275,39 +286,37 @@ impl LinkCheckService {
         }
     }
 
-    /// Marks the hoster links no account can check, with whether a free download is possible.
-    async fn mark_unsupported(
+    /// Marks a hoster link no account covers and no hoster answered about, with whether a free
+    /// download is possible.
+    pub(super) async fn mark_unsupported(
         &self,
-        unsupported: Vec<LinkCandidate>,
-        resolvers: &rd_plugin_host::ResolverService,
-        hints: &HashMap<CandidateId, link_check_cache::CacheHint>,
+        candidate: &LinkCandidate,
+        hint: Option<&link_check_cache::CacheHint>,
     ) {
-        // These links were never checked, so they must not be presented as online: checking
-        // a hoster link needs an account. Downloading it may still work when a resolver
-        // offers a free path, so the message distinguishes the two cases.
-        for candidate in unsupported {
-            let message = if resolvers.has_free_resolver(&candidate.url) {
-                rd_core::CandidateMessage::coded(
-                    "collector.check_not_checked_free",
-                    "Not checked (no account); a free download will be attempted",
-                )
-            } else {
-                rd_core::CandidateMessage::coded(
-                    "collector.check_no_source",
-                    "No check source for this hoster (account missing)",
-                )
-            };
-            // Another provider's cache may hold the file all the same (RD-130-11): the state and
-            // the message stay, and the answer is stamped next to them.
-            let cached_by = link_check_cache::unsupported_cached_by(hints.get(&candidate.id));
-            if let Err(problem) = self
-                .inner
-                .database
-                .mark_candidate_unsupported(candidate.id, message, cached_by)
-                .await
-            {
-                tracing::warn!(candidate_id = %candidate.id, %problem, "could not store link check");
-            }
+        // Never presented as online: nothing answered. Downloading it may still work when a
+        // resolver offers a free path, so the message distinguishes the two cases.
+        let resolvers = self.inner.scheduler.resolvers();
+        let message = if resolvers.has_free_resolver(&candidate.url) {
+            rd_core::CandidateMessage::coded(
+                "collector.check_not_checked_free",
+                "Not checked (no account); a free download will be attempted",
+            )
+        } else {
+            rd_core::CandidateMessage::coded(
+                rd_core::CODE_CHECK_NO_SOURCE,
+                "No check source for this hoster (account missing)",
+            )
+        };
+        // Another provider's cache may hold the file all the same (RD-130-11): the state and
+        // the message stay, and the answer is stamped next to them.
+        let cached_by = link_check_cache::unsupported_cached_by(hint);
+        if let Err(problem) = self
+            .inner
+            .database
+            .mark_candidate_unsupported(candidate.id, message, cached_by)
+            .await
+        {
+            tracing::warn!(candidate_id = %candidate.id, %problem, "could not store link check");
         }
     }
 }
@@ -316,13 +325,7 @@ impl LinkCheckService {
 pub(super) fn unanswered(
     candidate: &LinkCandidate,
 ) -> (Option<LinkCheckResult>, Option<rd_core::CandidateMessage>) {
-    let result = LinkCheckResult {
-        url: candidate.url.clone(),
-        status: LinkStatus::Unknown,
-        file_name: None,
-        size: None,
-        media: None,
-    };
+    let result = without_account::unknown_result(candidate);
     let message = direct_message(Some(&result));
     (Some(result), message)
 }

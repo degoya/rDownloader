@@ -303,3 +303,129 @@ async fn a_busy_package_refuses_the_bulk_delete_before_anything_goes() {
         "a refused request recorded a deletion"
     );
 }
+
+/// RD-1640-07: the files of a package go in one step, and what is left is as if they had gone
+/// one by one: the package keeps its state, its history entry stays the one it had, one event
+/// names the files that went and the package that is still there, and a file that is being
+/// unpacked refuses for itself alone. Its data and a stranger's stay, the others' go.
+#[tokio::test]
+async fn the_files_of_a_package_go_together_and_a_busy_one_stays() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::parked_harness(directory.path()).await;
+    let (package, files) = harness
+        .scheduler
+        .enqueue_package(
+            rd_scheduler::PackageSpec {
+                name: "Together".to_owned(),
+                destination: directory.path().join("storage"),
+                category_id: None,
+                priority: Some(rd_core::DownloadPriority::default()),
+                password: None,
+                start_paused: true,
+                postprocess_level: None,
+                script: None,
+                enrichment: Vec::new(),
+            },
+            ["busy.bin", "done.bin", "paused.bin"]
+                .map(file_spec)
+                .to_vec(),
+        )
+        .await
+        .expect("enqueue");
+    let [busy, done, paused] = files.as_slice() else {
+        panic!("three files");
+    };
+    let folder = std::path::PathBuf::from(&package.destination);
+    std::fs::create_dir_all(&folder).expect("folder");
+    // `paused.bin` is somebody else's: the row never finished.
+    for name in ["busy.bin", "done.bin", "paused.bin", "paused.f137.bin.part"] {
+        std::fs::write(folder.join(name), b"data").expect("file");
+    }
+    harness
+        .database
+        .set_package_state(package.id, PackageState::Completed, None, None, None)
+        .await
+        .expect("package settled");
+    for (id, last) in [
+        (busy.id, DownloadState::Extracting),
+        (done.id, DownloadState::Completed),
+    ] {
+        for state in [DownloadState::Downloading, DownloadState::Verifying, last] {
+            harness
+                .database
+                .transition_download(id, state)
+                .await
+                .expect("transition");
+        }
+    }
+    let history = || async {
+        let page = harness
+            .database
+            .list_download_history(&rd_db::HistoryQuery::default())
+            .await
+            .expect("history");
+        serde_json::to_value(page.entries).expect("json")
+    };
+    let before = history().await;
+    let state_before = harness
+        .database
+        .get_package(package.id)
+        .await
+        .expect("read")
+        .expect("package")
+        .state;
+    let mut events = harness.database.subscribe();
+
+    let (status, body) = common::delete_json(
+        &harness.router,
+        &format!(
+            "/api/v1/packages/{}?force=true&delete_files=true",
+            package.id
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "package.files_remove_failed", "{body}");
+    let detail = body["params"]["detail"].as_str().expect("detail");
+    assert!(detail.starts_with("busy.bin: "), "{body}");
+    for (name, stays) in [
+        ("busy.bin", true),
+        ("done.bin", false),
+        ("paused.bin", true),
+        ("paused.f137.bin.part", false),
+    ] {
+        assert_eq!(folder.join(name).exists(), stays, "{name}");
+    }
+    let left = harness.database.list_downloads().await.expect("list");
+    assert_eq!(
+        left.iter().map(|file| file.id).collect::<Vec<_>>(),
+        [busy.id]
+    );
+    let state_after = harness
+        .database
+        .get_package(package.id)
+        .await
+        .expect("read")
+        .expect("the package stays with its file")
+        .state;
+    assert_eq!(state_after, state_before);
+    assert_eq!(history().await, before);
+
+    let mut removals = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        assert_ne!(
+            event.kind,
+            rd_core::EventKind::PackageState,
+            "{:?}",
+            event.payload
+        );
+        if event.payload["removed"] == true {
+            removals.push(event.payload.clone());
+        }
+    }
+    assert_eq!(removals.len(), 1, "announced together: {removals:?}");
+    assert_eq!(removals[0]["count"], 2);
+    assert_eq!(removals[0]["download_ids"], json!([done.id, paused.id]));
+    assert_eq!(removals[0]["package_ids"], json!([package.id]));
+}

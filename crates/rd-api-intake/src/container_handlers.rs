@@ -16,7 +16,8 @@
 //! `enqueue` straight in the download list. A `.crawljob` is read by the host with the
 //! `crawljob-intake` plugin's rules — no folder, no start of its own.
 
-use axum::{extract::State, http::StatusCode};
+use axum::{Extension, extract::State, http::StatusCode};
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::Json;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -31,6 +32,7 @@ use crate::{
     collector_source_sets::{from_own_hand, of_caller},
     container_upload::{ContainerUpload, UploadBody},
     dlc_import::{DlcImportOptions, DlcIntake},
+    stored_password::Told,
 };
 use rd_api_core::{
     links_file::{Passphrase, read_links},
@@ -47,7 +49,8 @@ pub struct ContainerImportResponse {
     /// Links the domain blocklist dropped before they reached the LinkGrabber.
     pub skipped_excluded: u32,
     /// The NZBs an `.rdlinks` file carried, as NZB imports: in review, or already queued when
-    /// `enqueue` was set (RD-1220-02). Empty for every other format.
+    /// `enqueue` was set (RD-1220-02). Empty for every other format. A token without `api:queue`
+    /// reads in `has_password` whether one has an archive password (RD-1640-03).
     pub nzb_imports: Vec<rd_core::NzbImport>,
 }
 
@@ -55,9 +58,10 @@ pub struct ContainerImportResponse {
 pub async fn import_container(
     State(state): State<AppState>,
     audit: AuditContext,
+    granted: Option<Extension<Granted>>,
     body: UploadBody,
 ) -> Result<(StatusCode, Json<ContainerImportResponse>), ApiError> {
-    import(state, &audit, body, None).await
+    import(state, &audit, Told::to(granted), body, None).await
 }
 
 /// The original DLC route, kept so an existing client and the browser extension keep working.
@@ -65,9 +69,17 @@ pub async fn import_container(
 pub async fn import_dlc(
     State(state): State<AppState>,
     audit: AuditContext,
+    granted: Option<Extension<Granted>>,
     body: UploadBody,
 ) -> Result<(StatusCode, Json<ContainerImportResponse>), ApiError> {
-    import(state, &audit, body, Some(ContainerFormat::Dlc)).await
+    import(
+        state,
+        &audit,
+        Told::to(granted),
+        body,
+        Some(ContainerFormat::Dlc),
+    )
+    .await
 }
 
 /// Both bodies arrive here as the same [`crate::container_upload::Upload`]; nothing below
@@ -75,6 +87,7 @@ pub async fn import_dlc(
 async fn import(
     state: AppState,
     audit: &AuditContext,
+    told: Told,
     body: UploadBody,
     forced: Option<ContainerFormat>,
 ) -> Result<(StatusCode, Json<ContainerImportResponse>), ApiError> {
@@ -130,7 +143,8 @@ async fn import(
         // A file a token hands in is a program's choice, never the person's own hand.
         own_hand: from_own_hand(of_caller(audit, rd_core::IngressSource::Manual)),
     };
-    let response = import_content(&state, request).await?;
+    let mut response = import_content(&state, request).await?;
+    told.apply(&mut response.nzb_imports);
     Ok((StatusCode::CREATED, Json(response)))
 }
 

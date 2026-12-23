@@ -137,8 +137,9 @@ pub async fn rename_candidate(
             "No change specified",
         ));
     };
-    let file_name = rd_files::sanitize_file_name(file_name.trim());
-    if file_name.is_empty() || file_name.chars().count() > 255 {
+    let file_name = file_name.trim();
+    let portable = rd_files::sanitize_file_name(file_name);
+    if portable.is_empty() || portable.chars().count() > 255 {
         return Err(ApiError::bad_request(
             "collector.file_name_length",
             "File name must be between 1 and 255 characters",
@@ -147,7 +148,8 @@ pub async fn rename_candidate(
     }
     state
         .database
-        .set_candidate_file_name(id, file_name)
+        // As typed: the store takes a password marker off before it cleans the name.
+        .set_candidate_file_name(id, file_name.to_owned())
         .await
         .map(Json)
         .map_err(|error| {

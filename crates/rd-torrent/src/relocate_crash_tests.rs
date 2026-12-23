@@ -86,3 +86,64 @@ async fn a_move_stopped_after_its_commit_is_finished_by_the_next_start() {
     assert!(state.relocation_error.is_none());
     assert_eq!(seed.phase().await, Some(TorrentPhase::Seeding));
 }
+
+/// RD-1640-06: an original that is not what was copied is somebody's newer file. The move ends
+/// and leaves it where it is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_original_that_changed_since_its_copy_is_not_removed_by_the_next_start() {
+    let mut seed = Seed::new().await;
+    {
+        let guard = FailpointGuard::once("torrent.after_relocation_commit");
+        assert!(
+            seed.service
+                .relocate(seed.id, seed.to.clone())
+                .await
+                .is_err()
+        );
+        assert!(guard.fired(), "the crash point was never reached");
+    }
+    // The originals of a copy across filesystems; one was written to since.
+    std::fs::create_dir_all(seed.from.join("sub")).expect("old folder");
+    std::fs::write(seed.from.join("a.bin"), b"changed").expect("changed original");
+    std::fs::write(seed.from.join("sub").join("b.bin"), b"b").expect("original");
+
+    seed.restart().await;
+
+    assert!(Seed::holds_both(&seed.to), "the moved files were touched");
+    let kept = std::fs::read(seed.from.join("a.bin")).expect("the changed original is gone");
+    assert_eq!(kept, b"changed");
+    assert!(!seed.from.join("sub").exists(), "an original stayed behind");
+    let state = seed.service.job_state(seed.id).await;
+    assert!(state.relocation.is_none(), "the journal was not cleared");
+}
+
+/// RD-1640-10: by the next start the two folders are one, because somebody made a link of the
+/// other. Neither end of the move may take the torrent's files for copies of themselves.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_move_whose_folders_became_one_keeps_the_files() {
+    for point in [
+        "torrent.before_relocation_commit",
+        "torrent.after_relocation_commit",
+    ] {
+        let mut seed = Seed::new().await;
+        {
+            let guard = FailpointGuard::once(point);
+            assert!(
+                seed.service
+                    .relocate(seed.id, seed.to.clone())
+                    .await
+                    .is_err()
+            );
+            assert!(guard.fired(), "the crash point was never reached");
+        }
+        let _ = std::fs::remove_dir_all(&seed.from);
+        std::os::unix::fs::symlink(&seed.to, &seed.from).expect("link");
+
+        seed.restart().await;
+
+        assert!(Seed::holds_both(&seed.to), "{point}: the files are gone");
+        let state = seed.service.job_state(seed.id).await;
+        assert!(state.relocation.is_none(), "the journal was not cleared");
+    }
+}

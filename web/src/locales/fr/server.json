@@ -112,7 +112,7 @@
     "collector.check_remote_unreachable": "Le serveur n’a pas pu être joint",
     "collector.check_started": "Aucune vérification lancée | Vérification lancée pour {count} lien | Vérification lancée pour {count} liens",
     "collector.check_unknown": "L’hébergeur n’a pas pu dire si ce lien est encore disponible",
-    "collector.check_unknown_no_account": "L’hébergeur n’a pas pu dire si ce lien est encore disponible ; la vérification exige un compte chez cet hébergeur. Le téléchargement peut fonctionner sans",
+    "collector.check_unknown_no_account": "Personne n’a pu dire si ce lien est encore disponible. Le téléchargement montrera si le fichier est toujours là",
     "collector.crawl_not_a_file": "{dropped} des {found} adresses renvoyées par le robot répondent par une page et non par un fichier ; aucune n’a été ajoutée.",
     "collector.entry_anchor_listed": "L’ancre ne peut pas faire partie des entrées déplacées",
     "collector.entry_duplicate": "La même entrée figure deux fois",
@@ -1427,7 +1427,11 @@
     "download.provider.traffic_exhausted": "Le trafic du compte chez le fournisseur est épuisé.",
     "download.provider.file_offline": "Le fournisseur signale que le fichier n’est pas disponible.",
     "download.provider.too_many_connections": "Le fournisseur signale trop de connexions ouvertes sur ce compte.",
-    "download.provider.refused": "Le fournisseur a envoyé un message d’erreur au lieu du fichier (code {code})."
+    "download.provider.refused": "Le fournisseur a envoyé un message d’erreur au lieu du fichier (code {code}).",
+    "storage.move_original_changed": "Un élément a été ajouté ou modifié pendant le déplacement et reste où il est",
+    "plugin.check_limit_reached": "La vérification des liens a interrogé cet hébergeur autant de fois qu’elle le peut en un passage",
+    "collector.check_not_possible": "Personne n’a pu vérifier ce lien. Le téléchargement montrera si le fichier est toujours disponible",
+    "collector.check_interrupted": "La vérification de ce lien a été interrompue par l’arrêt de rDownloader. Vérifiez-le à nouveau ; sinon, le téléchargement montrera si le fichier est toujours disponible"
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

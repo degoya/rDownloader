@@ -183,6 +183,7 @@ pub(super) struct ItemRow {
     source_category: Option<String>,
     media_type: Option<String>,
     attributes_json: Option<String>,
+    has_password: bool,
     discovered_at: Timestamp,
 }
 
@@ -272,6 +273,7 @@ impl TryFrom<ItemRow> for SubscriptionItem {
                     )
                 })
                 .unwrap_or_default(),
+            has_password: row.has_password,
             // In the vault (RD-190-04); revealed for the answers that show it.
             password: None,
             discovered_at: row.discovered_at,

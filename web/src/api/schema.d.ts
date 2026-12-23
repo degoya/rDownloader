@@ -3586,7 +3586,7 @@ export interface paths {
          *     | Event | Permission area | `payload` |
          *     | --- | --- | --- |
          *     | `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |
-         *     | `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain |
+         *     | `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain, and the `removed_package_ids` of those that went with all their files |
          *     | `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |
          *     | `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |
          *     | `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |
@@ -3728,7 +3728,8 @@ export interface paths {
          * Puts a history entry's sources back into the LinkGrabber as one package under its name.
          * @description The sources are the masked ones the history kept: a link whose token was masked arrives
          *     without it and is checked like any other. An entry with no source of its own — an imported
-         *     NZB — is refused with `history.nothing_to_readd`.
+         *     NZB — is refused with `history.nothing_to_readd`. A token without `api:queue` is answered
+         *     without archive passwords, as the history itself answers it (RD-1640-03).
          */
         post: operations["readd_history_entry"];
         delete?: never;
@@ -3803,6 +3804,9 @@ export interface paths {
          *     import, a torrent as a LinkGrabber package (RD-1100-03).
          * @description Each hit on its own: one that fails is reported with a stable code and the others still
          *     arrive, because a person who picked ten releases wants the nine that worked.
+         *
+         *     A row's `password` is there for a session and a token with `api:queue`; every other token
+         *     reads in `has_password` whether one is set (RD-1640-03).
          */
         post: operations["grab_indexer_results"];
         delete?: never;
@@ -4381,6 +4385,11 @@ export interface paths {
          */
         get: operations["list_nzb_imports"];
         put?: never;
+        /**
+         * Takes one NZB in for review; one that is here already is answered with its import.
+         * @description `password` is there for a session and a token with `api:queue`; every other token reads in
+         *     `has_password` whether one is set (RD-1640-03).
+         */
         post: operations["import_nzb"];
         delete?: never;
         options?: never;
@@ -4571,7 +4580,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every package in the queue's order; `limit`/`offset` cut a page out of it (API-15). */
+        /**
+         * Every package in the queue's order; `limit`/`offset` cut a page out of it (API-15).
+         * @description `password` is there for a session and a token with `api:queue`; every other token reads in
+         *     `has_password` whether one is set (RD-1640-03).
+         */
         get: operations["list_packages"];
         put?: never;
         post?: never;
@@ -4685,7 +4698,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One package, with its archive password as the list shows it.
+         * One package. Its archive password is there for a session and a token with `api:queue`; every
+         *     other token reads in `has_password` whether one is set.
          * @description The row as its list shows it, at the list's permission; an unknown id is a `404` with a code.
          */
         get: operations["get_package"];
@@ -5738,7 +5752,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The queue's packages and files whose name contains `q`, at most `limit` of each. */
+        /**
+         * The queue's packages and files whose name contains `q`, at most `limit` of each.
+         * @description A name with a `{{password}}` marker is found only by who reads archive passwords.
+         */
         get: operations["search_queue"];
         put?: never;
         post?: never;
@@ -7010,7 +7027,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists one state-filtered page of a subscription's items. */
+        /**
+         * Lists one state-filtered page of a subscription's items.
+         * @description `password` is there for a session and a token with `api:queue`; every other token reads in
+         *     `has_password` whether one is set, and titles and addresses without the password of a
+         *     `{{password}}` marker (RD-1640-03).
+         */
         get: operations["list_subscription_item_page"];
         put?: never;
         post?: never;
@@ -9501,7 +9523,10 @@ export interface components {
         CaptureFileResponse: {
             container?: components["schemas"]["ContainerImportResponse"] | null;
             kind: components["schemas"]["CaptureFileKind"];
-            /** @description The NZB imports, one per NZB; empty for a torrent. */
+            /**
+             * @description The NZB imports, one per NZB; empty for a torrent. `has_password` says whether one has an
+             *     archive password (RD-1640-03).
+             */
             nzb_imports: components["schemas"]["NzbImport"][];
             torrent?: components["schemas"]["CollectorIntakeResponse"] | null;
         };
@@ -9806,7 +9831,8 @@ export interface components {
             /**
              * Format: int32
              * @description Files paused, by a person or by a pause of the whole queue: what the tray's "resume all"
-             *     would queue again (RD-1100-06).
+             *     would queue again (RD-1100-06). What a running reconnect has paused counts as queued: it
+             *     goes on by itself (RD-1640-08).
              */
             paused: number;
             /**
@@ -10345,9 +10371,10 @@ export interface components {
             /**
              * @description Queue what this hand-over brings once its check is done (RD-1540-04). The links still go
              *     the whole LinkGrabber way -- resolution, media detection, link filters, duplicate and
-             *     category rules, packages -- and only the ones that come out `online` are queued, each with
-             *     its package; everything that needs a look (offline, unsupported, an error, a duplicate, a
-             *     media link without a format, a link a filter hid) stays in the LinkGrabber, and so does
+             *     category rules, packages -- and only the ones that come out `online`, or `unsupported`
+             *     because nobody could say whether the file is there, are queued, each with its package;
+             *     everything that needs a look (offline, `collector.check_no_source`, an error, a duplicate,
+             *     a media link without a format, a link a filter hid) stays in the LinkGrabber, and so does
              *     whatever was there before. Over `capture/batches` it needs `capture:queue`. A restart
              *     before the check ends leaves the links in the LinkGrabber.
              */
@@ -10631,7 +10658,8 @@ export interface components {
             format: string;
             /**
              * @description The NZBs an `.rdlinks` file carried, as NZB imports: in review, or already queued when
-             *     `enqueue` was set (RD-1220-02). Empty for every other format.
+             *     `enqueue` was set (RD-1220-02). Empty for every other format. A token without `api:queue`
+             *     reads in `has_password` whether one has an archive password (RD-1640-03).
              */
             nzb_imports: components["schemas"]["NzbImport"][];
             packages: components["schemas"]["CollectorPackage"][];
@@ -11336,7 +11364,8 @@ export interface components {
             name: string;
             nzb_import_id?: components["schemas"]["NzbImportId"] | null;
             /**
-             * @description The stored archive password, in clear.
+             * @description The stored archive password, in clear, for a session and a token with `api:queue`; a
+             *     caller without that scope reads `has_password` and finds this left out (RD-1640-03).
              *
              *     Deliberately readable (RD-104-04): an archive password comes from the release title,
              *     the `{{password}}` marker of a file name or the feed, so it is public already, and a
@@ -11419,6 +11448,11 @@ export interface components {
              * @description Seconds until the queue is through, or `None` when no honest figure exists.
              */
             eta_seconds?: number | null;
+            /**
+             * @description Paused entries a running reconnect holds and queues again when it is over (RD-1640-08).
+             *     Pausing the queue means them too; there is nothing to resume about them.
+             */
+            paused_for_reconnect: components["schemas"]["DownloadId"][];
             /**
              * @description Every entry a runner works on - resolving, downloading, verifying, repairing or
              *     extracting - with its bytes, so a client that holds the list follows a transfer without
@@ -13888,7 +13922,10 @@ export interface components {
             id: components["schemas"]["NzbImportId"];
             import_mode: components["schemas"]["ImportMode"];
             name: string;
-            /** @description The stored archive password, in clear; see `DownloadPackage::password` (RD-104-04). */
+            /**
+             * @description The stored archive password, in clear, for a session and a token with `api:queue`; every
+             *     other caller finds it left out. See `DownloadPackage::password` (RD-104-04, RD-1640-03).
+             */
             password?: string | null;
             /**
              * Format: int64
@@ -14335,7 +14372,10 @@ export interface components {
             clear_password?: boolean;
             clear_postprocess_level?: boolean;
             clear_script?: boolean;
-            /** @description New display name (1–200 characters). */
+            /**
+             * @description New display name (1–200 characters). A `{{password}}` marker in it is taken off and becomes
+             *     the archive password unless `password` or `clear_password` is set too.
+             */
             name?: string | null;
             /**
              * @description Archive password used for extraction.
@@ -16585,6 +16625,14 @@ export interface components {
              */
             byte_unit: string;
             /**
+             * @description Check a hoster link no account can check at the hoster itself, without an account
+             *     (RD-1640-02). On by default. The hoster sees this machine's IP address, or the global
+             *     proxy's, and never an account, a password or an account's cookie. Off, no request goes
+             *     to a hoster for such a link, and it stays unknown until its download.
+             * @default true
+             */
+            check_links_at_hoster: boolean;
+            /**
              * @description Where `clamd` listens: `host:port`, or `unix:/path` for its local socket; empty =
              *     `127.0.0.1:3310`. Nothing but the files' bytes goes there, and nothing goes anywhere else.
              * @default null
@@ -18408,6 +18456,8 @@ export interface components {
             discovered_at: string;
             /** Format: int32 */
             duration_seconds?: number | null;
+            /** @description Whether an archive password is stored. */
+            has_password?: boolean;
             id: components["schemas"]["SubscriptionItemId"];
             /** @description Canonical, source-stable identity. Unique per subscription. */
             item_key: string;
@@ -18420,12 +18470,13 @@ export interface components {
              */
             media_type?: string | null;
             /**
-             * @description The archive password the source announced, when it announced one.
+             * @description The archive password the source announced, when it announced one, in clear for a session
+             *     and a token with `api:queue`; a caller without that scope reads `has_password` and finds
+             *     this left out (RD-1640-03).
              *
              *     Deliberately readable like `DownloadPackage::password`: release passwords come from the
              *     title, feed or NZB rather than from an account credential, and seeing the exact value is
-             *     what lets a person diagnose an extraction failure. The subscription routes still require
-             *     an authenticated session.
+             *     what lets a person diagnose an extraction failure.
              */
             password?: string | null;
             /** Format: date-time */
@@ -18675,7 +18726,8 @@ export interface components {
             finished_at?: string | null;
             /**
              * Format: int32
-             * @description Items the source offered.
+             * @description Items the source offered. A media or site-rule source with more than the 200 entries a
+             *     poll reads of it counts 201 (RD-1640-08).
              */
             found: number;
             id: components["schemas"]["SubscriptionRunId"];
@@ -30172,7 +30224,10 @@ export interface operations {
                 limit?: number;
                 /** @description Rows to skip first; alone it returns everything after them. */
                 offset?: number;
-                /** @description Part of the name or of a source address, case-insensitive. */
+                /**
+                 * @description Part of the name or of a source address, case-insensitive. One that holds a
+                 *     `{{password}}` marker is searched only for who reads archive passwords.
+                 */
                 q?: string;
                 /** @description `completed` or `failed`. */
                 outcome?: components["schemas"]["HistoryOutcome"];
@@ -30258,7 +30313,10 @@ export interface operations {
             query?: {
                 /** @description `csv` (the default) or `ndjson`. */
                 format?: "csv" | "ndjson";
-                /** @description Part of the name or of a source address, case-insensitive. */
+                /**
+                 * @description Part of the name or of a source address, case-insensitive. One that holds a
+                 *     `{{password}}` marker is searched only for who reads archive passwords.
+                 */
                 q?: string;
                 /** @description `completed` or `failed`. */
                 outcome?: components["schemas"]["HistoryOutcome"];

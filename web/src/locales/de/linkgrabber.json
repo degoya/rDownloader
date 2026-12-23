@@ -66,12 +66,13 @@
     "online": "{count} online",
     "checking": "{count} in Prüfung",
     "offline": "{count} offline",
-    "unverified": "{count} nicht prüfbar",
+    "unknown": "{count} unbekannt",
     "enqueue_paused_hint": "Dieses Paket pausiert in die Downloadliste übernehmen",
     "queue_name_hint": "Wird mit aufgeräumtem Namen hinzugefügt (Paketnamen aufräumen); ursprünglich: {name}",
     "actions": "Paketaktionen",
     "playlist_cut": "nur die ersten {limit}",
-    "playlist_cut_hint": "Die Playlist hat mehr Einträge: Übernommen wurden nur die ersten {limit}."
+    "playlist_cut_hint": "Die Playlist hat mehr Einträge: Übernommen wurden nur die ersten {limit}.",
+    "check_failed": "{count} mit fehlgeschlagener Prüfung"
   },
   "candidate": {
     "select": "Link auswählen",
@@ -82,7 +83,7 @@
       "checking": "prüfe…",
       "error": "Prüfung fehlgeschlagen",
       "resolving": "wird übernommen",
-      "unsupported": "nicht geprüft",
+      "unsupported": "unbekannt",
       "enqueued": "übernommen",
       "unresolvable": "nicht auflösbar"
     },

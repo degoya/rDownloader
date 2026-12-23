@@ -15,6 +15,7 @@
 //! tool takes as its input come out exactly as they went in. A webhook address of a service that
 //! keeps its secret in the path loses that path too (`super::webhook_mask`, RD-1190-21).
 
+use rd_api_core::password_markers;
 use rmcp::model::{CallToolResponse, CallToolResult, ContentBlock};
 use serde_json::Value;
 
@@ -38,6 +39,56 @@ pub(crate) fn mask_response(
             }
             Err(error)
         }
+    }
+}
+
+/// The caller of the current tool call, as a route's handler is handed it.
+pub(crate) fn caller() -> axum::Extension<rd_api_core::auth::Granted> {
+    axum::Extension(super::granted_now().into())
+}
+
+/// How an answer tells a name that is stored with a `{{password}}` marker (RD-1640-03).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Names {
+    Whole,
+    WithoutPassword,
+}
+
+impl Names {
+    /// A tool that answers stored names tells a token that reads no archive password the name
+    /// without it: one that costs `api:read`, or one whose route is masked for the same token.
+    pub(crate) fn told(tool: &str, required: rd_core::Scope, granted: &[rd_core::Scope]) -> Self {
+        let answers_names = required == rd_core::Scope::Read
+            || super::TOOL_POLICY.iter().any(|entry| {
+                entry.tool == tool
+                    && password_markers::answers_stored_names(entry.path, &entry.method)
+            });
+        if answers_names && !rd_api_core::auth::reads_archive_passwords(granted) {
+            Self::WithoutPassword
+        } else {
+            Self::Whole
+        }
+    }
+
+    pub(crate) fn mask(
+        self,
+        mut answer: Result<CallToolResponse, rmcp::ErrorData>,
+    ) -> Result<CallToolResponse, rmcp::ErrorData> {
+        if self == Self::WithoutPassword
+            && let Ok(CallToolResponse::Complete(result)) = &mut answer
+        {
+            for block in &mut result.content {
+                if let ContentBlock::Text(content) = block
+                    && let Some(masked) = password_markers::mask_text(&content.text)
+                {
+                    content.text = masked;
+                }
+            }
+            if let Some(structured) = result.structured_content.as_mut() {
+                password_markers::mask_value(structured);
+            }
+        }
+        answer
     }
 }
 
@@ -125,10 +176,26 @@ fn mask_string(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{mask_response, mask_value};
+    use super::{Names, mask_response, mask_value};
     use rmcp::model::{CallToolResponse, CallToolResult, ContentBlock};
 
     const KEY: &str = "0123456789abcdef";
+
+    #[test]
+    fn a_tool_over_a_route_that_answers_names_follows_that_route() {
+        use rd_core::Scope;
+        for (tool, scope) in [
+            ("list_downloads", Scope::Read),
+            ("list_subscription_items", Scope::Config),
+            ("readd_history_entry", Scope::Intake),
+        ] {
+            let told = |granted: &[Scope]| Names::told(tool, scope, granted);
+            assert_eq!(told(&[scope]), Names::WithoutPassword, "{tool}");
+            assert_eq!(told(&[scope, Scope::Queue]), Names::Whole, "{tool}");
+        }
+        let settings = Names::told("get_settings", Scope::Config, &[Scope::Config]);
+        assert_eq!(settings, Names::Whole, "a template keeps its braces");
+    }
 
     fn text_of(answer: Result<CallToolResponse, rmcp::ErrorData>) -> String {
         match answer {

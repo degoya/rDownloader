@@ -101,11 +101,16 @@ pub(crate) async fn events(
         granted.scopes().to_vec(),
     );
     let agents = state.admin.capture_agents.clone();
-    let frame = move |event: EventEnvelope| {
-        granted
-            .may_observe(&event.kind)
-            .then(|| full_frame(&with_toast_owner(event, agents.any_connected())))
-            .flatten()
+    let whole = granted.reads_archive_passwords();
+    let frame = move |mut event: EventEnvelope| {
+        if !granted.may_observe(&event.kind) {
+            return None;
+        }
+        // A quoted name is told without the archive password in it (RD-1640-03).
+        if !whole {
+            rd_api_core::password_markers::mask_value(&mut event.payload);
+        }
+        full_frame(&with_toast_owner(event, agents.any_connected()))
     };
     let stopping = state.runtime.shutdown.clone().cancelled_owned();
     Sse::new(

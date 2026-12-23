@@ -27,6 +27,7 @@ mod reresolve;
 mod summary;
 
 pub use bulk_filter::apply_download_action_to;
+pub(crate) use bulk_removal::remove_files;
 pub use create::*;
 pub(crate) use removal::*;
 pub use reresolve::*;
@@ -66,7 +67,11 @@ pub async fn rename_download(
     }
     state
         .database
-        .rename_download(parse_id::<DownloadId>(&id)?, file_name)
+        .rename_download(
+            parse_id::<DownloadId>(&id)?,
+            // As typed: the store takes a password marker off before it cleans the name.
+            request.file_name.trim().to_owned(),
+        )
         .await
         .map(Json)
         .map_err(|error| match rd_db::store_kind(&error) {
@@ -111,7 +116,7 @@ async fn act_on_ids(
     // The removal (RD-1120-17), the pause and the resume (RD-1250-08) go through the writer
     // once for the whole batch; every other action is still one call per id.
     let results = match action {
-        DownloadBulkAction::Remove => bulk_removal::remove_many_with_cancel(state, &ids).await,
+        DownloadBulkAction::Remove => remove_keeping_data(state, &ids).await,
         DownloadBulkAction::Pause => state.scheduler.pause_many(&ids).await,
         DownloadBulkAction::Resume => state.scheduler.resume_many(&ids).await,
         _ => {
@@ -138,6 +143,12 @@ async fn act_on_ids(
     }
 }
 
+/// The bulk action's removal: the partial data stays, as it always has there.
+async fn remove_keeping_data(state: &AppState, ids: &[DownloadId]) -> Vec<anyhow::Result<()>> {
+    let files: Vec<_> = ids.iter().map(|&id| (id, Discard::Nothing)).collect();
+    remove_files(state, &files).await
+}
+
 /// One id of a batch, by the path its single endpoint takes.
 async fn apply_to_one(
     state: &AppState,
@@ -148,7 +159,10 @@ async fn apply_to_one(
         DownloadBulkAction::Pause => state.scheduler.pause(id).await,
         DownloadBulkAction::Resume => state.scheduler.resume(id).await,
         DownloadBulkAction::Cancel => state.scheduler.cancel(id).await,
-        DownloadBulkAction::Remove => remove_with_cancel(state, id, Discard::Nothing).await,
+        DownloadBulkAction::Remove => remove_keeping_data(state, &[id])
+            .await
+            .into_iter()
+            .collect(),
         DownloadBulkAction::Reset => reset_download_file(state, id, false).await,
         DownloadBulkAction::ResetDeleteFiles => reset_download_file(state, id, true).await,
     }

@@ -150,7 +150,8 @@
     "filter_all": "Todos",
     "page_limit": "Esta comprobación recorrió {limit} resultados del indexador sin llegar a ninguno ya conocido, así que pueden faltar entradas aparecidas desde la comprobación anterior. Una categoría más concreta o un intervalo más corto cierra el hueco.",
     "show_cover": "Mostrar la portada más grande",
-    "hide_cover": "Cerrar la portada ampliada"
+    "hide_cover": "Cerrar la portada ampliada",
+    "source_cut": "La fuente tiene más entradas: solo se leen las primeras {limit}. Las entradas nuevas que haya detrás no se encuentran."
   },
   "runs": {
     "title": "Comprobaciones recientes",

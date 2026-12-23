@@ -28,3 +28,4 @@ crates/rd-db/tests/database/migration_forward.rs            rd-db       test:dat
 crates/rd-db/tests/database/migration_forward/baselines.rs  rd-db       test:database            test(/^migration_forward::baselines::/)
 crates/rd-tools/src/manifest_tests.rs                       rd-tools    lib                      test(/^manifest::tests::/)
 crates/rd-update/src/settings.rs                            rd-update   lib                      test(/^settings::tests::/)
+crates/rdownloader/tests/serve_start/vault.rs               rdownloader test:serve_start         test(/^vault::/)

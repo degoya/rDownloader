@@ -152,8 +152,9 @@ impl SchedulerHandle {
             free_slots: Arc::new(Mutex::new(HashMap::new())),
             runners: Arc::new(runner::RunnerRegistry::new(runners)),
             rates: Arc::new(rates::RateSampler::default()),
-            relocations: Arc::new(tokio::sync::Mutex::new(())),
+            move_turns: Arc::default(),
             places: Arc::default(),
+            silent_folders: Arc::default(),
             drives: Arc::default(),
             storage_recovered: Arc::new(tokio::sync::watch::Sender::new(false)),
             capacity_probes: Arc::default(),
@@ -198,7 +199,7 @@ impl SchedulerHandle {
         // A category move post-processing held back follows once the pipeline ends (RD-1290-01).
         let events = handle.database.subscribe();
         tokio::spawn(handle.clone().relocate_after_postprocess(events));
-        // And one that waits for a drive once that is back (RD-1630-04).
+        // And one that waits for a drive once that is back, or failed (RD-1630-04, RD-1640-06).
         tokio::spawn(handle.clone().retry_waiting_moves());
         for runner in handle.runners.all() {
             runner.attach(&handle);

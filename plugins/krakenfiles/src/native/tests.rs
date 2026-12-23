@@ -261,3 +261,33 @@ mod flow_tests;
 
 #[path = "request_tests.rs"]
 mod request_tests;
+
+/// RD-1640-02: a request that fails is one link nobody knows about, not a failed batch.
+#[tokio::test]
+async fn one_failed_request_does_not_cost_the_other_links_their_answer() {
+    // The mock answers the first request and fails the second.
+    let host = MockHost::free(
+        vec![response(
+            200,
+            "https://krakenfiles.com/json/dp3ngkjnsx",
+            "application/json",
+            JSON_FILE,
+        )],
+        None,
+    );
+    let resolver = KrakenfilesResolver::new(host);
+    let results = resolver
+        .check(CheckRequest {
+            urls: vec![
+                CANONICAL_LINK.parse().expect("url"),
+                "https://krakenfiles.com/view/other12345/file.html"
+                    .parse()
+                    .expect("url"),
+            ],
+            client: guest(),
+        })
+        .await
+        .expect("checked");
+    assert_eq!(results[0].status, LinkStatus::Online);
+    assert_eq!(results[1].status, LinkStatus::Unknown);
+}

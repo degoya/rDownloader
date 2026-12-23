@@ -8,10 +8,13 @@ use rd_core::{
     AccountId, CategoryId, DownloadFile, DownloadId, DownloadPackage, DownloadPriority,
     DownloadState, PackageId, ProxyProfileId,
 };
-use rd_db::{Database, NewDownload, NewPackage, PackageChange};
+use rd_db::{Database, NewDownload, NewPackage};
 use url::Url;
 
-use crate::{PackageOptions, SchedulerHandle};
+use crate::{
+    PackageOptions, SchedulerHandle,
+    enqueue_names::{split_names, split_single, store_password},
+};
 
 /// Package attributes for `enqueue_package`.
 #[derive(Clone, Debug)]
@@ -140,10 +143,12 @@ impl SchedulerHandle {
 /// the only remaining way to leave rows behind is the future being dropped mid-loop.
 async fn write_package(
     database: &Database,
-    spec: PackageSpec,
-    files: Vec<FileSpec>,
+    mut spec: PackageSpec,
+    mut files: Vec<FileSpec>,
     mut torrent_states: Vec<(Url, rd_core::TorrentJobState)>,
 ) -> Result<(DownloadPackage, Vec<DownloadFile>)> {
+    // Before the folder is named after the package (RD-1640-03).
+    split_names(&mut spec, &mut files);
     let package_id = PackageId::new();
     let destination = rd_files::package_directory(&spec.destination, &spec.name);
     // The files' kind when they share one (RD-1490-13): a torrent package used to be `http`.
@@ -173,26 +178,7 @@ async fn write_package(
     rd_core::failpoint!("scheduler.after_package_row", || anyhow::anyhow!(
         "crash point: the package row is written and no file is"
     ));
-    if spec.password.is_some()
-        && let Err(error) = database
-            .update_packages(
-                vec![package_id],
-                PackageChange {
-                    category: None,
-                    priority: None,
-                    name: None,
-                    password: Some(spec.password),
-                    postprocess_level: None,
-                    script: None,
-                },
-            )
-            .await
-    {
-        // The package row exists and has no files yet: the same empty-package case the first
-        // `create_download` failure hits, so it takes the same route out.
-        roll_back_partial_package(database, package_id, &[]).await;
-        return Err(error.context("package password could not be stored"));
-    }
+    store_password(database, package_id, spec.password.take()).await?;
     let mut created = Vec::with_capacity(files.len());
     for file in files {
         let torrent_state = torrent_states
@@ -360,7 +346,7 @@ async fn remove_unfinished_row(database: &Database, download: &DownloadFile) {
 /// now, and `delete_empty_package` is a no-op on a package that still has files, so this can
 /// end with it unconditionally rather than having to work out which of the deletions above
 /// already took the package along.
-async fn roll_back_partial_package(
+pub(crate) async fn roll_back_partial_package(
     database: &Database,
     package_id: PackageId,
     created: &[DownloadFile],
@@ -443,6 +429,7 @@ impl SchedulerHandle {
         proxy_profile_id: Option<ProxyProfileId>,
         options: PackageOptions,
     ) -> Result<rd_core::DownloadFile> {
+        let (package_name, file_name, password) = split_single(&package_name, &file_name);
         let package_id = PackageId::new();
         let destination = rd_files::package_directory(&destination, &package_name);
         self.database
@@ -458,6 +445,7 @@ impl SchedulerHandle {
                 enrichment: Vec::new(),
             })
             .await?;
+        store_password(&self.database, package_id, password).await?;
         // A stranger's address is held to the rule through its source row (RD-1190-18).
         let held = options
             .address_reach

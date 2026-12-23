@@ -29,6 +29,9 @@ fn recorded() -> &'static Mutex<HashMap<u64, Vec<String>>> {
     RECORDED.get_or_init(Default::default)
 }
 
+/// While [`statements_of_everyone`] runs: every statement of the process, in a span or not.
+static EVERYONE: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
 /// The process-wide subscriber; a second call finds it installed.
 fn install() {
     static INSTALLED: OnceLock<()> = OnceLock::new();
@@ -51,6 +54,18 @@ pub async fn statements_of<F: std::future::Future>(future: F) -> (F::Output, Sta
         .unwrap_or_default();
     drop(span);
     (output, Statements(statements))
+}
+
+/// Every statement the process ran while `future` did, the database writer's among them: the
+/// writer is a task of its own, outside the span [`statements_of`] counts under. The other
+/// services' statements are in it too, so a caller counts one statement by its text. One at a
+/// time in a process.
+pub async fn statements_of_everyone<F: std::future::Future>(future: F) -> (F::Output, Statements) {
+    install();
+    *EVERYONE.lock().expect("statements") = Some(Vec::new());
+    let output = future.await;
+    let statements = EVERYONE.lock().expect("statements").take();
+    (output, Statements(statements.unwrap_or_default()))
 }
 
 /// The SQL of one request's statements, whitespace collapsed.
@@ -89,12 +104,6 @@ where
         if event.metadata().target() != "sqlx::query" {
             return;
         }
-        let Some(scope) = context.event_scope(event) else {
-            return;
-        };
-        let Some(probe) = scope.from_root().find(|span| span.name() == PROBE) else {
-            return;
-        };
         let mut sql = Sql::default();
         event.record(&mut sql);
         // sqlx puts a short statement in `summary` alone and a longer one in `db.statement`.
@@ -104,6 +113,15 @@ where
             sql.statement
         };
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if let Some(everyone) = EVERYONE.lock().expect("statements").as_mut() {
+            everyone.push(text.clone());
+        }
+        let Some(scope) = context.event_scope(event) else {
+            return;
+        };
+        let Some(probe) = scope.from_root().find(|span| span.name() == PROBE) else {
+            return;
+        };
         recorded()
             .lock()
             .expect("statements")

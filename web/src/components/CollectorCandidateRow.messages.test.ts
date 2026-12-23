@@ -77,3 +77,42 @@ describe('CollectorCandidateRow and the parameters of its message (RD-1250-03)',
     expect(errorLine(failed(undefined))).toBe(`yt-dlp failed: ${detail}`)
   })
 })
+
+// RD-1640-02: nobody could check the link. That is no failure, so nothing about it is red or
+// orange, and the sentence says when the reader finds out.
+describe('CollectorCandidateRow and a link nobody could check (RD-1640-02)', () => {
+  const unknown = {
+    ...failed(undefined),
+    state: 'unsupported',
+    error: 'Nobody could check this link; whether the file is still there shows at the download',
+    error_code: 'collector.check_not_possible'
+  } as LinkCandidate
+
+  it.each([
+    ['de', 'unbekannt', 'zeigt sich beim Download'],
+    ['en', 'unknown', 'shows at the download'],
+    ['es', 'desconocido', 'Al descargarlo se verá'],
+    ['fr', 'inconnu', 'Le téléchargement montrera']
+  ])('says so in %s', (locale, state, sentence) => {
+    appI18n.global.locale.value = locale as never
+    expect(appI18n.global.t('linkgrabber.candidate.state.unsupported')).toBe(state)
+    expect(errorLine(unknown)).toBe('')
+    expect(document.querySelector('[data-testid="candidate-message"]')?.textContent).toContain(sentence)
+    const badge = document.querySelector('.queue-cell-state')?.firstElementChild
+    expect(badge?.getAttribute('color')).toBe('neutral')
+  })
+
+  // Checked without an account or cut off by a stop: neither sentence may send the reader for an
+  // account, and both say where the answer comes from.
+  it.each(['collector.check_unknown_no_account', 'collector.check_interrupted'])('names no account for %s', (code) => {
+    const sentences = [['de', /konto/i, 'Download'], ['en', /account/i, 'download'], ['es', /cuenta/i, 'descarg'], ['fr', /compte/i, 'téléchargement']] as const
+    for (const [locale, account, download] of sentences) {
+      appI18n.global.locale.value = locale as never
+      errorLine({ ...unknown, error: 'untranslated', error_code: code } as LinkCandidate)
+      const lines = document.querySelectorAll('[data-testid="candidate-message"]')
+      const text = lines[lines.length - 1]?.textContent ?? ''
+      expect(text, locale).not.toMatch(account)
+      expect(text, locale).toContain(download)
+    }
+  })
+})

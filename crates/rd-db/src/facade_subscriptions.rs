@@ -35,7 +35,8 @@ impl Database {
             .await
     }
 
-    /// [`Self::subscription_item_page`] of the rows found at or before `until` only.
+    /// [`Self::subscription_item_page`] of the rows found at or before `until` only, with the
+    /// archive passwords of that page read from the vault.
     pub async fn subscription_item_page_until(
         &self,
         id: rd_core::SubscriptionId,
@@ -44,11 +45,24 @@ impl Database {
         offset: i64,
         until: Option<rd_core::Timestamp>,
     ) -> Result<rd_core::SubscriptionItemPage> {
-        let mut page =
-            crate::subscription_store::item_page(&self.readers, id, state, limit, offset, until)
-                .await?;
+        let mut page = self
+            .subscription_item_page_without_passwords(id, state, limit, offset, until)
+            .await?;
         self.reveal_archive_passwords(&mut page.items).await;
         Ok(page)
+    }
+
+    /// [`Self::subscription_item_page_until`] with `has_password` alone, as
+    /// [`Self::packages_page`] answers packages (RD-1640-03).
+    pub async fn subscription_item_page_without_passwords(
+        &self,
+        id: rd_core::SubscriptionId,
+        state: Option<rd_core::SubscriptionItemState>,
+        limit: i64,
+        offset: i64,
+        until: Option<rd_core::Timestamp>,
+    ) -> Result<rd_core::SubscriptionItemPage> {
+        crate::subscription_store::item_page(&self.readers, id, state, limit, offset, until).await
     }
 
     pub async fn subscription_review_summary(&self) -> Result<rd_core::SubscriptionReviewSummary> {

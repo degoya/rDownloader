@@ -14,7 +14,7 @@ import type { Download, DownloadState } from '@/api/types'
 import common from '@/locales/en/common.json'
 import downloads from '@/locales/en/downloads.json'
 import torrent from '@/locales/en/torrent.json'
-import { mountComponent } from '@/test/mount'
+import { mountComponent, passTime } from '@/test/mount'
 
 import TransferCard from './TransferCard.vue'
 
@@ -240,6 +240,16 @@ describe('TransferCard next attempt', () => {
       expect(line).toMatch(/\d/)
       view.unmount()
     }
+  })
+
+  /** RD-1640-08: a file whose drive is missing waits on when its time has come. */
+  it('names no time that has passed', async () => {
+    const passed = card('retry_wait', new Date(Date.now() - 60_000).toISOString())
+    expect(passed.queryByTestId('next-attempt')).toBeNull()
+    passed.unmount()
+    let view: ReturnType<typeof card> | undefined
+    await passTime(61_000, () => { view = card('retry_wait', new Date(Date.now() + 60_000).toISOString()) })
+    expect(view?.queryByTestId('next-attempt')).toBeNull()
   })
 
   it('says nothing without a due time, or once the file is queued again', () => {

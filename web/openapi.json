@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.63.0"
+    "version": "1.64.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -17899,7 +17899,7 @@
           "system"
         ],
         "summary": "Live events as Server-Sent Events",
-        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
+        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain, and the `removed_package_ids` of those that went with all their files |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
         "operationId": "events",
         "parameters": [
           {
@@ -18017,7 +18017,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Part of the name or of a source address, case-insensitive.",
+            "description": "Part of the name or of a source address, case-insensitive. One that holds a\n`{{password}}` marker is searched only for who reads archive passwords.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18219,7 +18219,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Part of the name or of a source address, case-insensitive.",
+            "description": "Part of the name or of a source address, case-insensitive. One that holds a\n`{{password}}` marker is searched only for who reads archive passwords.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18331,7 +18331,7 @@
           "history"
         ],
         "summary": "Puts a history entry's sources back into the LinkGrabber as one package under its name.",
-        "description": "The sources are the masked ones the history kept: a link whose token was masked arrives\nwithout it and is checked like any other. An entry with no source of its own — an imported\nNZB — is refused with `history.nothing_to_readd`.",
+        "description": "The sources are the masked ones the history kept: a link whose token was masked arrives\nwithout it and is checked like any other. An entry with no source of its own — an imported\nNZB — is refused with `history.nothing_to_readd`. A token without `api:queue` is answered\nwithout archive passwords, as the history itself answers it (RD-1640-03).",
         "operationId": "readd_history_entry",
         "parameters": [
           {
@@ -18897,7 +18897,7 @@
           "indexers"
         ],
         "summary": "Fetches the chosen hits and puts each into the LinkGrabber (RD-180-19): an NZB as an NZB\nimport, a torrent as a LinkGrabber package (RD-1100-03).",
-        "description": "Each hit on its own: one that fails is reported with a stable code and the others still\narrive, because a person who picked ten releases wants the nine that worked.",
+        "description": "Each hit on its own: one that fails is reported with a stable code and the others still\narrive, because a person who picked ten releases wants the nine that worked.\n\nA row's `password` is there for a session and a token with `api:queue`; every other token\nreads in `has_password` whether one is set (RD-1640-03).",
         "operationId": "grab_indexer_results",
         "requestBody": {
           "content": {
@@ -21943,6 +21943,8 @@
         "tags": [
           "collector"
         ],
+        "summary": "Takes one NZB in for review; one that is here already is answered with its import.",
+        "description": "`password` is there for a session and a token with `api:queue`; every other token reads in\n`has_password` whether one is set (RD-1640-03).",
         "operationId": "import_nzb",
         "requestBody": {
           "content": {
@@ -23076,6 +23078,7 @@
           "downloads"
         ],
         "summary": "Every package in the queue's order; `limit`/`offset` cut a page out of it (API-15).",
+        "description": "`password` is there for a session and a token with `api:queue`; every other token reads in\n`has_password` whether one is set (RD-1640-03).",
         "operationId": "list_packages",
         "parameters": [
           {
@@ -23654,7 +23657,7 @@
         "tags": [
           "downloads"
         ],
-        "summary": "One package, with its archive password as the list shows it.",
+        "summary": "One package. Its archive password is there for a session and a token with `api:queue`; every\nother token reads in `has_password` whether one is set.",
         "description": "The row as its list shows it, at the list's permission; an unknown id is a `404` with a code.",
         "operationId": "get_package",
         "parameters": [
@@ -28468,6 +28471,7 @@
           "downloads"
         ],
         "summary": "The queue's packages and files whose name contains `q`, at most `limit` of each.",
+        "description": "A name with a `{{password}}` marker is found only by who reads archive passwords.",
         "operationId": "search_queue",
         "parameters": [
           {
@@ -34675,6 +34679,7 @@
           "subscriptions"
         ],
         "summary": "Lists one state-filtered page of a subscription's items.",
+        "description": "`password` is there for a session and a token with `api:queue`; every other token reads in\n`has_password` whether one is set, and titles and addresses without the password of a\n`{{password}}` marker (RD-1640-03).",
         "operationId": "list_subscription_item_page",
         "parameters": [
           {
@@ -42301,7 +42306,7 @@
             "items": {
               "$ref": "#/components/schemas/NzbImport"
             },
-            "description": "The NZB imports, one per NZB; empty for a torrent."
+            "description": "The NZB imports, one per NZB; empty for a torrent. `has_password` says whether one has an\narchive password (RD-1640-03)."
           },
           "torrent": {
             "oneOf": [
@@ -42935,7 +42940,7 @@
           "paused": {
             "type": "integer",
             "format": "int32",
-            "description": "Files paused, by a person or by a pause of the whole queue: what the tray's \"resume all\"\nwould queue again (RD-1100-06).",
+            "description": "Files paused, by a person or by a pause of the whole queue: what the tray's \"resume all\"\nwould queue again (RD-1100-06). What a running reconnect has paused counts as queued: it\ngoes on by itself (RD-1640-08).",
             "minimum": 0
           },
           "paused_until": {
@@ -44295,7 +44300,7 @@
         "properties": {
           "enqueue": {
             "type": "boolean",
-            "description": "Queue what this hand-over brings once its check is done (RD-1540-04). The links still go\nthe whole LinkGrabber way -- resolution, media detection, link filters, duplicate and\ncategory rules, packages -- and only the ones that come out `online` are queued, each with\nits package; everything that needs a look (offline, unsupported, an error, a duplicate, a\nmedia link without a format, a link a filter hid) stays in the LinkGrabber, and so does\nwhatever was there before. Over `capture/batches` it needs `capture:queue`. A restart\nbefore the check ends leaves the links in the LinkGrabber."
+            "description": "Queue what this hand-over brings once its check is done (RD-1540-04). The links still go\nthe whole LinkGrabber way -- resolution, media detection, link filters, duplicate and\ncategory rules, packages -- and only the ones that come out `online`, or `unsupported`\nbecause nobody could say whether the file is there, are queued, each with its package;\neverything that needs a look (offline, `collector.check_no_source`, an error, a duplicate,\na media link without a format, a link a filter hid) stays in the LinkGrabber, and so does\nwhatever was there before. Over `capture/batches` it needs `capture:queue`. A restart\nbefore the check ends leaves the links in the LinkGrabber."
           },
           "links": {
             "type": "array",
@@ -45111,7 +45116,7 @@
             "items": {
               "$ref": "#/components/schemas/NzbImport"
             },
-            "description": "The NZBs an `.rdlinks` file carried, as NZB imports: in review, or already queued when\n`enqueue` was set (RD-1220-02). Empty for every other format."
+            "description": "The NZBs an `.rdlinks` file carried, as NZB imports: in review, or already queued when\n`enqueue` was set (RD-1220-02). Empty for every other format. A token without `api:queue`\nreads in `has_password` whether one has an archive password (RD-1640-03)."
           },
           "packages": {
             "type": "array",
@@ -46913,7 +46918,7 @@
               "string",
               "null"
             ],
-            "description": "The stored archive password, in clear.\n\nDeliberately readable (RD-104-04): an archive password comes from the release title,\nthe `{{password}}` marker of a file name or the feed, so it is public already, and a\nperson who wants to unpack by hand — or to understand why an unpack failed — needs it.\nThis is the *only* secret rDownloader hands back: account passwords, API keys and NNTP\nor proxy credentials live in `rd-secrets` and stay write-only."
+            "description": "The stored archive password, in clear, for a session and a token with `api:queue`; a\ncaller without that scope reads `has_password` and finds this left out (RD-1640-03).\n\nDeliberately readable (RD-104-04): an archive password comes from the release title,\nthe `{{password}}` marker of a file name or the feed, so it is public already, and a\nperson who wants to unpack by hand — or to understand why an unpack failed — needs it.\nThis is the *only* secret rDownloader hands back: account passwords, API keys and NNTP\nor proxy credentials live in `rd-secrets` and stay write-only."
           },
           "position": {
             "type": "integer",
@@ -47047,6 +47052,7 @@
           "progress",
           "waiting_for_host",
           "waiting_for_accounts",
+          "paused_for_reconnect",
           "usenet_servers"
         ],
         "properties": {
@@ -47069,6 +47075,13 @@
             "format": "int64",
             "description": "Seconds until the queue is through, or `None` when no honest figure exists.",
             "minimum": 0
+          },
+          "paused_for_reconnect": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadId"
+            },
+            "description": "Paused entries a running reconnect holds and queues again when it is over (RD-1640-08).\nPausing the queue means them too; there is nothing to resume about them."
           },
           "progress": {
             "type": "array",
@@ -53044,7 +53057,7 @@
               "string",
               "null"
             ],
-            "description": "The stored archive password, in clear; see `DownloadPackage::password` (RD-104-04)."
+            "description": "The stored archive password, in clear, for a session and a token with `api:queue`; every\nother caller finds it left out. See `DownloadPackage::password` (RD-104-04, RD-1640-03)."
           },
           "position": {
             "type": "integer",
@@ -54207,7 +54220,7 @@
               "string",
               "null"
             ],
-            "description": "New display name (1–200 characters)."
+            "description": "New display name (1–200 characters). A `{{password}}` marker in it is taken off and becomes\nthe archive password unless `password` or `clear_password` is set too."
           },
           "password": {
             "type": [
@@ -59859,6 +59872,11 @@
             "description": "Which magnitude of the ladder byte counts are printed in: `auto` picks the step that\nfits each value, while `byte`, `kilo`, `mega`, `giga`, `tera` or `peta` pin every value\nto that step so a list of sizes can be compared column by column (RD-106-14).\n\nNamed by magnitude rather than by unit because the unit names belong to `byte_display`:\n`mega` reads as MiB on the binary ladder and MB on the decimal one.",
             "default": "auto"
           },
+          "check_links_at_hoster": {
+            "type": "boolean",
+            "description": "Check a hoster link no account can check at the hoster itself, without an account\n(RD-1640-02). On by default. The hoster sees this machine's IP address, or the global\nproxy's, and never an account, a password or an account's cookie. Off, no request goes\nto a hoster for such a link, and it stays unknown until its download.",
+            "default": true
+          },
           "clamd_address": {
             "type": [
               "string",
@@ -62878,6 +62896,10 @@
             "format": "int32",
             "minimum": 0
           },
+          "has_password": {
+            "type": "boolean",
+            "description": "Whether an archive password is stored."
+          },
           "id": {
             "$ref": "#/components/schemas/SubscriptionItemId"
           },
@@ -62897,7 +62919,7 @@
               "string",
               "null"
             ],
-            "description": "The archive password the source announced, when it announced one.\n\nDeliberately readable like `DownloadPackage::password`: release passwords come from the\ntitle, feed or NZB rather than from an account credential, and seeing the exact value is\nwhat lets a person diagnose an extraction failure. The subscription routes still require\nan authenticated session."
+            "description": "The archive password the source announced, when it announced one, in clear for a session\nand a token with `api:queue`; a caller without that scope reads `has_password` and finds\nthis left out (RD-1640-03).\n\nDeliberately readable like `DownloadPackage::password`: release passwords come from the\ntitle, feed or NZB rather than from an account credential, and seeing the exact value is\nwhat lets a person diagnose an extraction failure."
           },
           "published_at": {
             "type": [
@@ -63415,7 +63437,7 @@
           "found": {
             "type": "integer",
             "format": "int32",
-            "description": "Items the source offered.",
+            "description": "Items the source offered. A media or site-rule source with more than the 200 entries a\npoll reads of it counts 201 (RD-1640-08).",
             "minimum": 0
           },
           "id": {

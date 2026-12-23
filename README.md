@@ -76,6 +76,7 @@ systemctl --user daemon-reload && systemctl --user enable --now rdownloader
 docker run -d --name rdownloader -p 127.0.0.1:8710:8710 \
   -v rdownloader-config:/config -v "$HOME/Downloads:/downloads" \
   -e PUID="$(id -u)" -e PGID="$(id -g)" \
+  --restart unless-stopped \
   ghcr.io/degoya/rdownloader:latest
 ```
 

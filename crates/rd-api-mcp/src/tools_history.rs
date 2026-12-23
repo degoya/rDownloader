@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     RdMcpServer,
     error::{McpToolResult, respond},
+    mask::caller,
     params_insight::DataClearToolParams,
 };
 use rd_api_intake::history_readd_handlers;
@@ -81,7 +82,7 @@ fn instant(value: Option<String>) -> Result<Option<rd_core::Timestamp>, ApiError
 #[tool_router(router = history_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "Search the download history, newest first: every package that completed or failed, also after it was removed from the queue or cleaned up automatically. Each entry has the name, kind, category, destination, size, file count, the source addresses (credentials masked), the outcome and, for a failure, its stable error code. Filter by `query` (part of the name or a source), `outcome`, `kind` and the `from`/`to` time range; page with `limit` and `offset`. `total` counts every match."
+        description = "Search the download history, newest first: every package that completed or failed, also after it was removed from the queue or cleaned up automatically. Each entry has the name, kind, category, destination, size, file count, the source addresses (credentials masked), the outcome and, for a failure, its stable error code. Filter by `query` (part of the name or a source), `outcome`, `kind` and the `from`/`to` time range; page with `limit` and `offset`. `total` counts every match. A name or address with a {{password}} marker is matched only for a token with api:queue."
     )]
     pub async fn list_download_history(
         &self,
@@ -97,6 +98,7 @@ impl RdMcpServer {
             };
             let (headers, Json(entries)) = history_handlers::list_download_history(
                 State(self.state.clone()),
+                Some(caller()),
                 rd_api_core::list_bounds::Page(PageQuery {
                     limit: Some(params.limit.unwrap_or(50)),
                     offset: params.offset,
@@ -125,6 +127,7 @@ impl RdMcpServer {
         respond(
             history_readd_handlers::readd_history_entry(
                 State(self.state.clone()),
+                Some(caller()),
                 AxumPath(params.id),
             )
             .await

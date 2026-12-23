@@ -10,6 +10,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import { useMfaCredentials } from '@/composables/useMfaCredentials'
 import { PasskeyAbort, createCredential, passkeysSupported, publicKeyOptions } from '@/webauthn'
 import { formatMoment } from '@/utils/format'
+import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 
 type MfaCredential = components['schemas']['MfaCredential']
@@ -168,7 +169,7 @@ function defaultLabel(): string {
     <template v-else>
       <!-- The password adding or removing a passkey asks for again. -->
       <UFormField class="mt-4" :label="t('system.mfa.step_up.label')" :description="t('system.passkeys.step_up_hint')">
-        <UInput v-model="password" type="password" autocomplete="current-password" class="w-full sm:max-w-sm" />
+        <SecretField v-model="password" purpose="sign-in" class="w-full sm:max-w-sm" />
       </UFormField>
       <UButton
         class="mt-4"

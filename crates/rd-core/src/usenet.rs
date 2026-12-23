@@ -290,7 +290,8 @@ pub struct NzbImport {
     /// Whether an archive password (from `{{password}}` in the file name) is stored.
     #[serde(default)]
     pub has_password: bool,
-    /// The stored archive password, in clear; see `DownloadPackage::password` (RD-104-04).
+    /// The stored archive password, in clear, for a session and a token with `api:queue`; every
+    /// other caller finds it left out. See `DownloadPackage::password` (RD-104-04, RD-1640-03).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
     /// Place in the LinkGrabber's manual order, shared with `collector_packages`.

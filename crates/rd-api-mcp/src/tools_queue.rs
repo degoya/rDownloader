@@ -17,6 +17,7 @@ use serde::Deserialize;
 use super::{
     RdMcpServer,
     error::{McpToolResult, respond},
+    mask::caller,
     params_config::IdParams,
     params_delivery::DefinitionParams,
     params_handling::{
@@ -159,7 +160,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Rename the folder a download package is written into, on disk and in the queue. Refused while a member is being written."
+        description = "Rename the folder a download package is written into, on disk and in the queue. A {{password}} marker in the name is taken off and becomes the package's archive password. Refused while a member is being written."
     )]
     pub async fn rename_package_folder(
         &self,
@@ -325,7 +326,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Find download packages and files by name, without reading the whole queue: `q` is part of a name (case-insensitive for ASCII letters), `limit` the rows of each kind (1-50, default 8). Answers packages (id, name, state) and downloads (id, package_id, package_name, file_name, state), each in queue order; the ids work with every package and download tool."
+        description = "Find download packages and files by name, without reading the whole queue: `q` is part of a name (case-insensitive for ASCII letters), `limit` the rows of each kind (1-50, default 8). Answers packages (id, name, state) and downloads (id, package_id, package_name, file_name, state), each in queue order; the ids work with every package and download tool. A name or address with a {{password}} marker is matched only for a token with api:queue."
     )]
     pub async fn search_queue(
         &self,
@@ -334,6 +335,7 @@ impl RdMcpServer {
         respond(
             queue_search::search_queue(
                 State(self.state.clone()),
+                Some(caller()),
                 queue_search::QueueSearchParams(queue_search::QueueSearchQuery {
                     q: Some(params.q),
                     limit: params.limit,

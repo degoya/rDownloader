@@ -317,6 +317,36 @@ async fn a_file_in_use_is_recognised_and_a_download_is_not_in_its_own_way() {
     );
 }
 
+/// What is in use reaches past the state of the row itself: what lies inside a seeding
+/// payload, and the file of a row a worker still runs whatever its state says. A neighbour
+/// whose name only begins alike is not.
+#[tokio::test]
+async fn a_seeding_folder_and_a_running_row_hold_what_is_theirs() {
+    let temporary = tempfile::tempdir().expect("tempdir");
+    let (scheduler, database, file, destination) = colliding(temporary.path()).await;
+    let target = destination.join("file.bin");
+    let inside = target.join("disc 1").join("track.flac");
+    let beside = destination.join("file.bin.1");
+    let ask = async |path: &Path| scheduler.file_in_use(path, None).await.expect("guard");
+
+    let token = tokio_util::sync::CancellationToken::new();
+    scheduler.active.lock().await.tokens.insert(file.id, token);
+    assert!(ask(&target).await, "a worker still runs the paused row");
+    scheduler.active.lock().await.tokens.remove(&file.id);
+    assert!(!ask(&target).await);
+
+    started(&database, &file).await;
+    database
+        .transition_download(file.id, DownloadState::Seeding)
+        .await
+        .expect("seeding");
+    assert!(ask(&target).await);
+    assert!(ask(&inside).await, "a file of the seeding folder");
+    assert!(!ask(&beside).await, "another name");
+    assert!(!ask(&destination).await, "the folder around it");
+    assert!(!ask(&temporary.path().join("file.bin")).await);
+}
+
 /// `compare` after the transfer: identical bytes keep the existing file, drop the part and
 /// index the result; the download completes without a second copy.
 #[tokio::test]

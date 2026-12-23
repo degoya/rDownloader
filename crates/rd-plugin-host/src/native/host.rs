@@ -96,6 +96,30 @@ pub(crate) async fn with_own_network<F: std::future::Future>(
     OWN_NETWORK.scope(allowed, request).await
 }
 
+#[cfg(test)]
+tokio::task_local! {
+    /// A shorter [`SEND_TIMEOUT`], for a test with a server that never answers.
+    static TEST_SEND_TIMEOUT: Duration;
+}
+
+/// Runs `call` with `limit` in place of [`SEND_TIMEOUT`].
+#[cfg(test)]
+pub(super) async fn with_send_timeout<F: std::future::Future>(
+    limit: Duration,
+    call: F,
+) -> F::Output {
+    TEST_SEND_TIMEOUT.scope(limit, call).await
+}
+
+/// How long the server may take to send its headers: [`SEND_TIMEOUT`].
+fn send_timeout() -> Duration {
+    #[cfg(test)]
+    if let Ok(limit) = TEST_SEND_TIMEOUT.try_with(|limit| *limit) {
+        return limit;
+    }
+    SEND_TIMEOUT
+}
+
 /// Which addresses a plugin request to `url` may reach (RA-HOST-01, owner 2026-10-04):
 /// [`crate::OwnEndpoints::policy`], with the person's own network where the invocation says
 /// they entered the address. Before, a manifest that listed `localhost` reached the service's
@@ -130,11 +154,20 @@ fn send_failure(error: reqwest::Error, own: &crate::OwnEndpoints, url: &Url) -> 
     if rd_http::is_refusal(&error) {
         return own.refused(url);
     }
+    if error.is_connect() || error.is_timeout() {
+        super::check_gate::unanswered();
+    }
     // The proxy would not open the tunnel to the checked address (RD-1320-07).
     if let Some(failure) = rd_http::tunnel_failure(&error) {
         return failure;
     }
     http_failure(error)
+}
+
+/// A request that ran into one of its two time limits.
+fn timed_out() -> Failure {
+    super::check_gate::unanswered();
+    transient("plugin.http_timeout", "Resolver HTTP request timed out")
 }
 
 /// How much longer than the head timeout a request with a body of `body_bytes` is given:
@@ -256,7 +289,7 @@ async fn exchange(
         let sent = rd_http::with_redirect_gate(gate, builder.send());
         let mut response = tokio::time::timeout(limits.head, sent)
             .await
-            .map_err(|_| transient("plugin.http_timeout", "Resolver HTTP request timed out"))?
+            .map_err(|_| timed_out())?
             .map_err(|error| send_failure(error, own, source))?;
         let status = response.status().as_u16();
         let final_url = response.url().clone();
@@ -298,7 +331,7 @@ async fn exchange(
     };
     tokio::time::timeout(limits.whole, exchange)
         .await
-        .map_err(|_| transient("plugin.http_timeout", "Resolver HTTP request timed out"))?
+        .map_err(|_| timed_out())?
 }
 
 /// Where a redirect that was not followed points.

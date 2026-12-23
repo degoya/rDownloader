@@ -5,7 +5,10 @@
 import { fireEvent, screen } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 
+import de from '@/locales/de/settings.json'
 import settings from '@/locales/en/settings.json'
+import es from '@/locales/es/settings.json'
+import fr from '@/locales/fr/settings.json'
 import { defaultSettings } from '@/settingsDefaults'
 import { SETTINGS_SEARCH_ENTRIES } from '@/settingsSearch'
 import { axeViolations } from '@/test/axe'
@@ -50,6 +53,22 @@ describe('SettingsLinkgrabberTab', () => {
     expect(model.mirror_detection).toBe(false)
   })
 
+  // RD-1640-02: on by default, and the text says what the hoster gets to see.
+  it('switches the check at the hoster', async () => {
+    const model = defaultSettings()
+    const { container } = mountComponent(SettingsLinkgrabberTab, { messages: { settings }, props: { modelValue: model }, stubs })
+    const field = container.querySelector('[data-settings-anchor="linkgrabber.check_at_hoster"]') as HTMLElement
+    expect(model.check_links_at_hoster).toBe(true)
+
+    await fireEvent.click(field.querySelector('[role="switch"]') as HTMLElement)
+    expect(model.check_links_at_hoster).toBe(false)
+  })
+
+  it.each([[de, 'IP-Adresse'], [settings, 'IP address'], [es, 'dirección IP'], [fr, 'adresse IP']])(
+    'says in every language that the hoster sees the address', (catalogue, address) => {
+      expect(catalogue.check_at_hoster.description).toContain(address)
+    })
+
   // RD-1440-07: the package hand-over's two switches, both on by default.
   it('switches the package hand-over and the removal of handed-over links', async () => {
     const model = defaultSettings()
@@ -91,7 +110,7 @@ describe('SettingsLinkgrabberTab', () => {
     const { container } = mount()
 
     const entries = SETTINGS_SEARCH_ENTRIES.filter(entry => entry.section === 'linkgrabber')
-    expect(entries).toHaveLength(7)
+    expect(entries).toHaveLength(8)
     for (const entry of entries) {
       expect(panel(container, entry.tab ?? '').querySelector(`[data-settings-anchor="${entry.id}"]`), entry.id).not.toBeNull()
     }

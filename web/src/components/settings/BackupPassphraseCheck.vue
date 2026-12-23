@@ -11,6 +11,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import SecretField from '@/components/SecretField.vue'
 import { api, responseError } from '@/api/client'
 import { previewRestore } from '@/api/fullRestore'
 import { formatMoment } from '@/utils/format'
@@ -82,7 +83,7 @@ async function check(): Promise<void> {
           :description="t('system.backup.full.destinations.passphrase_check.hint')"
           required
         >
-          <UInput v-model="passphrase" type="password" autocomplete="off" class="w-full" data-testid="backup-passphrase-check-input" />
+          <SecretField v-model="passphrase" purpose="foreign" class="w-full" data-testid="backup-passphrase-check-input" />
         </UFormField>
         <UButton
           type="submit"

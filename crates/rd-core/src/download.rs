@@ -249,7 +249,8 @@ pub struct DownloadPackage {
     /// Whether an archive password is stored.
     #[serde(default)]
     pub has_password: bool,
-    /// The stored archive password, in clear.
+    /// The stored archive password, in clear, for a session and a token with `api:queue`; a
+    /// caller without that scope reads `has_password` and finds this left out (RD-1640-03).
     ///
     /// Deliberately readable (RD-104-04): an archive password comes from the release title,
     /// the `{{password}}` marker of a file name or the feed, so it is public already, and a

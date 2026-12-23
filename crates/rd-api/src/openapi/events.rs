@@ -61,7 +61,8 @@ fn payload(kind: &EventKind) -> &'static str {
         EventKind::DownloadState => {
             "`download_id`, `previous`, `state`, `failure`; about many files `count` and the \
              first 100 `download_ids`; `true` under the name of another change, `renamed` for \
-             one; with `removed` the `package_ids` of the packages that lost a file and remain"
+             one; with `removed` the `package_ids` of the packages that lost a file and remain, \
+             and the `removed_package_ids` of those that went with all their files"
         }
         EventKind::PackageState => {
             "`package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, \

@@ -65,7 +65,7 @@ bleibt dynamisch und ist direkt vor dem Test in der Account-Hosterliste zu kontr
 | Debrid-Link | Debrid-Link-Account/API-Key explizit auswählen | Eigener 1fichier-Upload |
 | LinkSnappy | LinkSnappy-Account explizit auswählen | Eigener 1fichier-Upload |
 | Premiumize.me | Premiumize-Account/API-Key explizit auswählen | Eigener 1fichier-Upload |
-| Premium.to | Premium.to-Account (User-ID und API-Key) explizit auswählen | Link eines Hosters aus der Account-Hosterliste; ohne echtes Konto noch nicht geprüft |
+| Premium.to | Premium.to-Account (User-ID und API-Key) explizit auswählen | Link eines Hosters aus der Account-Hosterliste; Download am 2026-12-23 von einem Nutzer mit echtem Konto bestätigt |
 
 Die „Test Download“-URLs auf der LinkSnappy-Statusseite sind bereits erzeugte
 `dlserv*.linksnappy.com`-Direktlinks. Sie sind keine ursprünglichen Hoster-Links und eignen

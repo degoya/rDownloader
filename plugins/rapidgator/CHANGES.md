@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.28
+
+A link that none of your accounts can check is looked up on Rapidgator's public file page, without an account: online where that page offers the file, offline when it does not exist, and unknown for everything else.
+
 ## 0.7.27
 
 Maintenance release: internal changes only, no change in behaviour.

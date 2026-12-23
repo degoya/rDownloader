@@ -45,7 +45,7 @@ impl Scanner<'_> {
             if let Err(error) = self.inspect(path.clone()).await {
                 tracing::warn!(
                     %error,
-                    path = %path.display(),
+                    path = %rd_files::loggable_path(&path),
                     "hotfolder could not process this file; it stays for the next pass"
                 );
             }
@@ -111,8 +111,8 @@ impl Scanner<'_> {
             let processed_path = unique_destination(&self.processed, &path);
             tracing::warn!(
                 code = DUPLICATE_CODE,
-                path = %path.display(),
-                processed_path = %processed_path.display(),
+                path = %rd_files::loggable_path(&path),
+                processed_path = %rd_files::loggable_path(&processed_path),
                 "hotfolder file repeats one already imported; moved without a second import"
             );
             self.sink
@@ -143,8 +143,8 @@ impl Scanner<'_> {
                 let failed_path = unique_destination(&self.failed, &path);
                 tracing::warn!(
                     %error,
-                    path = %path.display(),
-                    failed_path = %failed_path.display(),
+                    path = %rd_files::loggable_path(&path),
+                    failed_path = %rd_files::loggable_path(&failed_path),
                     "hotfolder import failed; file moved to failed directory"
                 );
                 failure = Some(FailedIntake {

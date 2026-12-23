@@ -171,7 +171,14 @@ impl StorageRoot {
         }))
     }
 
-    /// Returns the canonical root path.
+    /// The root at `path` whose drive is not mounted: nothing is created, because that would be on
+    /// the disk below the mount point.
+    pub async fn on_missing_drive(id: StorageRootId, name: String, path: &Path) -> Self {
+        let path = crate::resolved_folder(path).await;
+        Self { id, name, path }
+    }
+
+    /// Returns the root path, canonical where the folder is there.
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path

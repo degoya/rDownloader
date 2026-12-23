@@ -150,7 +150,8 @@
     "filter_all": "Tous",
     "page_limit": "Cette vérification a parcouru {limit} résultats de l’indexeur sans atteindre un résultat déjà connu ; des entrées parues depuis la vérification précédente peuvent donc manquer. Une catégorie plus précise ou un intervalle plus court comble ce manque.",
     "show_cover": "Afficher la jaquette en grand",
-    "hide_cover": "Fermer la jaquette agrandie"
+    "hide_cover": "Fermer la jaquette agrandie",
+    "source_cut": "La source contient plus d’entrées : seules les {limit} premières sont lues. Les nouvelles entrées situées après ne sont pas trouvées."
   },
   "runs": {
     "title": "Vérifications récentes",

@@ -137,7 +137,8 @@ pub(crate) fn staleness(
 pub(crate) enum Refreshed {
     /// Nothing needed renewing.
     Fresh,
-    /// The URL was renewed; the transfer continues against this one, and **only** this one.
+    /// A resolver renewed the URL; the transfer continues against this one, and **only** this
+    /// one.
     ///
     /// Deliberately not persisted (RD-108-17). A renewed address arrives with no statement
     /// of how long it is good for: `ResolvedDownload` has no expiry field, and
@@ -156,10 +157,13 @@ pub(crate) enum Refreshed {
     /// the consent identity for the same reason. The cost of that choice is one windowed
     /// budget slot per resume of an expired capture, which is what the window in migration
     /// 0027 is sized for.
-    Replaced {
+    Resolved {
         url: Url,
         headers: Vec<(String, String)>,
     },
+    /// The captured request answered with this URL, used and not persisted like the one above.
+    /// No plugin gave it, so it gets no account's credential (RD-1640-05).
+    Recaptured(Url),
     /// Nothing could renew it. The download is blocked with this reason, and the partial
     /// file stays on disk so a person can decide what to do.
     Impossible(ReplayBlockReason),
@@ -204,7 +208,7 @@ pub(crate) async fn before_resume(
                 .into_iter()
                 .map(|header| (header.name, header.value))
                 .collect();
-            return Ok(Refreshed::Replaced {
+            return Ok(Refreshed::Resolved {
                 url: resolved.url,
                 headers,
             });
@@ -230,12 +234,7 @@ pub(crate) async fn before_resume(
             return Ok(Refreshed::Impossible(ReplayBlockReason::RefreshUnavailable));
         }
         match renew_from_capture(scheduler, file, replay).await {
-            Ok(Some(url)) => {
-                return Ok(Refreshed::Replaced {
-                    url,
-                    headers: Vec::new(),
-                });
-            }
+            Ok(Some(url)) => return Ok(Refreshed::Recaptured(url)),
             Ok(None) => {}
             Err(error) => {
                 tracing::warn!(

@@ -125,6 +125,9 @@ pub struct DownloadRatesResponse {
     /// Queued entries held back because every account that covers their hoster is at its
     /// limit for it (RD-1540-01).
     pub waiting_for_accounts: Vec<DownloadAccountWait>,
+    /// Paused entries a running reconnect holds and queues again when it is over (RD-1640-08).
+    /// Pausing the queue means them too; there is nothing to resume about them.
+    pub paused_for_reconnect: Vec<rd_core::DownloadId>,
     /// The Usenet servers of the connection pool in force, in the order they are asked, with
     /// their busy connections (RD-1270-21). Empty until the first Usenet file has run.
     pub usenet_servers: Vec<UsenetServerConnections>,
@@ -191,7 +194,8 @@ pub struct CaptureSummaryResponse {
     /// one question, which is the mistake RD-104-02 exists to have ended.
     pub eta_seconds: Option<u64>,
     /// Files paused, by a person or by a pause of the whole queue: what the tray's "resume all"
-    /// would queue again (RD-1100-06).
+    /// would queue again (RD-1100-06). What a running reconnect has paused counts as queued: it
+    /// goes on by itself (RD-1640-08).
     pub paused: u32,
     /// When the timed pause of the whole queue ends, while one holds (RD-190-20); the tray says
     /// "paused until" with it.
@@ -227,7 +231,8 @@ pub struct PackageUpdateRequest {
     #[serde(default)]
     pub clear_category: bool,
     pub priority: Option<rd_core::DownloadPriority>,
-    /// New display name (1–200 characters).
+    /// New display name (1–200 characters). A `{{password}}` marker in it is taken off and becomes
+    /// the archive password unless `password` or `clear_password` is set too.
     pub name: Option<String>,
     /// Archive password used for extraction.
     ///

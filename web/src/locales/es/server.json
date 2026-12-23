@@ -112,7 +112,7 @@
     "collector.check_remote_unreachable": "No se pudo contactar con el servidor",
     "collector.check_started": "Ninguna comprobación iniciada | Comprobación iniciada para {count} enlace | Comprobación iniciada para {count} enlaces",
     "collector.check_unknown": "El hoster no pudo indicar si este enlace sigue disponible",
-    "collector.check_unknown_no_account": "El hoster no pudo indicar si este enlace sigue disponible; la comprobación necesita una cuenta en ese hoster. La descarga puede funcionar igualmente sin cuenta",
+    "collector.check_unknown_no_account": "Nadie pudo decir si este enlace sigue disponible. Al descargarlo se verá si el archivo sigue ahí",
     "collector.crawl_not_a_file": "{dropped} de {found} direcciones devueltas por el rastreador responden con una página en lugar de un archivo; ninguna se añadió.",
     "collector.entry_anchor_listed": "El ancla no puede ser una de las entradas movidas",
     "collector.entry_duplicate": "La misma entrada aparece dos veces",
@@ -1427,7 +1427,11 @@
     "download.provider.traffic_exhausted": "El tráfico de la cuenta en el proveedor está agotado.",
     "download.provider.file_offline": "El proveedor informa de que el archivo no está disponible.",
     "download.provider.too_many_connections": "El proveedor informa de demasiadas conexiones abiertas en esta cuenta.",
-    "download.provider.refused": "El proveedor envió un mensaje de error en lugar del archivo (código {code})."
+    "download.provider.refused": "El proveedor envió un mensaje de error en lugar del archivo (código {code}).",
+    "storage.move_original_changed": "Algo se añadió o cambió durante el traslado y se queda donde está",
+    "plugin.check_limit_reached": "La comprobación de enlaces ya consultó a este hoster tantas veces como puede en una pasada",
+    "collector.check_not_possible": "Nadie pudo comprobar este enlace. Al descargarlo se verá si el archivo sigue disponible",
+    "collector.check_interrupted": "La comprobación de este enlace se interrumpió al detenerse rDownloader. Compruébalo de nuevo; si no, al descargarlo se verá si el archivo sigue disponible"
   },
   "capabilities": {
     "media_download": "las descargas multimedia",
