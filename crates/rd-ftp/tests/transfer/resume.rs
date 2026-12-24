@@ -1,5 +1,6 @@
 //! What a continued FTP transfer may build on (RD-1190-01): a timestamp that can no longer be
-//! read (TR-03), and a mirror that acknowledges `REST` and sends from the first byte (TR-02).
+//! read (TR-03), and a mirror that acknowledges `REST` and sends from the first byte (TR-02); and
+//! what a transfer the server aborted leaves for the next attempt (RD-1650-18).
 
 use std::{collections::HashMap, sync::Arc};
 
@@ -76,6 +77,54 @@ async fn a_recorded_timestamp_the_server_no_longer_reports_refuses_the_resume() 
     }
     assert!(harness.part_path(&file).exists());
     assert!(!harness.destination.join("movie.bin").exists());
+}
+
+/// A server that closes the data connection early and says so ends the attempt with its own
+/// error. What it sent is recorded, and the next attempt asks for the rest.
+#[tokio::test]
+async fn a_transfer_the_server_aborted_goes_on_where_it_stopped() {
+    let harness = Harness::start().await;
+    harness
+        .fixture
+        .put("/pub/movie.bin", RemoteFile::new(payload()));
+    let file = harness.queue("/pub/movie.bin", "movie.bin").await;
+    let package = harness.package_of(&file).await;
+
+    harness.fixture.set_behaviour(Behaviour {
+        truncate_after: Some(50_000),
+        report_abort: true,
+        ..Behaviour::default()
+    });
+    let aborted = harness
+        .runner()
+        .run(&file, &package, CancellationToken::new(), run_limits())
+        .await
+        .expect("first run");
+    assert!(matches!(aborted, RunOutcome::Failed(_)), "{aborted:?}");
+    let reloaded = harness
+        .database
+        .get_download(file.id)
+        .await
+        .expect("reload")
+        .expect("row");
+    assert_eq!(reloaded.committed_bytes.get(), 50_000);
+
+    harness.fixture.set_behaviour(Behaviour::default());
+    let outcome = harness
+        .runner()
+        .run(&reloaded, &package, CancellationToken::new(), run_limits())
+        .await
+        .expect("second run");
+    assert!(matches!(outcome, RunOutcome::Fetched { .. }), "{outcome:?}");
+    let commands = harness.fixture.commands.lock().expect("commands").clone();
+    assert!(
+        commands.iter().any(|command| command == "REST"),
+        "{commands:?}"
+    );
+    let written = tokio::fs::read(harness.part_path(&file))
+        .await
+        .expect("part file");
+    assert!(written == payload(), "{} bytes arrived", written.len());
 }
 
 /// Records nothing; the case reads the part file and the outcome.

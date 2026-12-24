@@ -403,6 +403,8 @@ pub(crate) struct PackageItem {
     pub id: String,
     pub name: String,
     pub state: rd_core::PackageState,
+    /// `not_unpacked` beside `completed`: its archives wait for an unpack program (RD-1650-25).
+    pub extraction_result: Option<rd_core::ExtractionResult>,
     pub destination: String,
     pub category_id: Option<String>,
     pub priority: rd_core::DownloadPriority,
@@ -417,6 +419,7 @@ impl From<rd_core::DownloadPackage> for PackageItem {
             id: package.id.to_string(),
             name: package.name,
             state: package.state,
+            extraction_result: package.extraction_result,
             destination: package.destination,
             category_id: package.category_id.map(|id| id.to_string()),
             priority: package.priority,

@@ -88,7 +88,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Replace one subscription. `definition` is the same body as create; it is a replacement, so send every field you want to keep. A stored indexer key survives an edit that does not mention one. A script subscription can be neither made nor changed here (subscription.script_via_mcp)."
+        description = "Replace one subscription. `definition` is the same body as create; it is a replacement, so send every field you want to keep. A stored indexer key or repository token is kept without being mentioned while kind and server (scheme, host, port of url) stay the same; another one is refused (credentials.address_changed) and is changed in the web UI, where the key is entered again; a kind that takes no key drops it. indexer_id takes over a defined indexer with its key, and clear_api_key true goes on without a key. A script subscription can be neither made nor changed here (subscription.script_via_mcp)."
     )]
     pub async fn update_subscription(
         &self,

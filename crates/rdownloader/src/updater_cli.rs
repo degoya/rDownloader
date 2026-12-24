@@ -14,26 +14,34 @@
 //! 3. switches: the portable archive through `rd_update::install::portable`, the Windows
 //!    installer with `msiexec /i … /qn`, which Windows Installer undoes itself when it fails;
 //! 4. starts the new version as the service was started and waits until its health route names
-//!    the target version ([`HEALTH_TIMEOUT`] by default, the plan says);
+//!    the target version, for as long as the plan says and longer while it reports progress
+//!    (`rd_update::install::progress`) -- through its systemd user unit when it ran as one
+//!    (`rd_update::install::user_unit`);
 //! 5. on a crash, a timeout or a wrong version: stops it, takes the switch back (the previous
 //!    MSI reinstalled when one was kept), puts the database copy from before the update back,
-//!    and starts the old version.
+//!    records that, and starts the old version.
 //!
 //! Exit codes: `0` the new version runs, `2` the previous one runs again, `1` anything else; the
 //! journal says what happened, and the restarted service shows it.
 
 use std::path::{Path, PathBuf};
-use std::process::Child;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::Args;
 use rd_files::NoConsoleWindow as _;
 use rd_update::InstallKind;
-use rd_update::install::recover::{Recovery, confirm_started, recover_at_start};
+use rd_update::install::recover::{Recovery, recover_at_start};
 use rd_update::install::{
-    self, InstallError, Journal, Phase, UpdaterLock, portable, process, steps,
+    self, InstallError, Journal, Phase, UpdaterLock, portable, process,
+    progress::StartWatch,
+    steps,
+    user_unit::{self, Started},
 };
+
+mod confirm;
+pub(crate) mod start_report;
+pub(crate) use confirm::confirm_when_answering;
 
 /// Honoured by a debug build only: the new version's health counts as failed once it answered,
 /// so a test proves the way back without publishing a broken release.
@@ -98,8 +106,9 @@ async fn apply(journal: &mut Journal) -> Result<()> {
             return journal.end(Phase::Failed, "update.service_did_not_stop", detail);
         }
     }
+    user_unit::hold_back();
     let fit = steps::verify_artifact(&journal.plan)
-        .and_then(|()| install::preflight(&journal.plan.install_dir, journal.plan.size));
+        .and_then(|()| install::room::before_switch(&journal.plan));
     if let Err(error) = fit {
         return restart_old(journal, error.code, &error.detail).await;
     }
@@ -216,7 +225,7 @@ async fn restart_old(journal: &mut Journal, code: &'static str, detail: &str) ->
 /// The new version failed: stops it, takes the switch back, and starts the old version.
 async fn take_back(
     journal: &mut Journal,
-    new: Option<Child>,
+    new: Option<Started>,
     code: &'static str,
     detail: String,
 ) -> Result<()> {
@@ -254,12 +263,8 @@ async fn take_back(
         }
         _ => portable::roll_back(journal),
     };
-    let taken_back = taken_back.and_then(|()| {
-        if journal.new_started {
-            steps::restore_database(&journal.plan)?;
-        }
-        Ok(())
-    });
+    // Recorded before the previous version starts: what it writes from then on is its own.
+    let taken_back = taken_back.and_then(|()| steps::finish_way_back(journal));
     if let Err(error) = taken_back {
         tracing::error!(%error, "the previous version could not be put back; see the manual recovery in docs/development.md");
         return journal.end(
@@ -320,19 +325,21 @@ fn reinstall(journal: &Journal, previous: &Path) -> Result<()> {
 }
 
 /// Asks the new version to stop and makes sure its process is gone before its files move.
-async fn stop_new(journal: &Journal, child: &mut Child) {
+async fn stop_new(journal: &Journal, child: &mut Started) {
     if let Err(error) = crate::stop_cli::stop(&journal.plan.data_dir, Duration::from_secs(60)).await
     {
         tracing::warn!(%error, "the new version did not stop when asked");
     }
-    for _ in 0..50 {
-        if matches!(child.try_wait(), Ok(Some(_))) {
-            return;
+    // A unit is stopped also when its program ended: systemd may be about to start it again.
+    if matches!(child, Started::Process(_)) {
+        for _ in 0..50 {
+            if child.ended().is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    child.end();
 }
 
 /// Starts the program in the folder and waits for it to answer as `version`; whether it did.
@@ -355,7 +362,7 @@ async fn start_and_await(journal: &Journal, version: &str) -> bool {
 /// Waits until the started process answers its health route with `version` ([`await_answer`]).
 async fn await_health(
     journal: &Journal,
-    child: &mut Child,
+    child: &mut Started,
     version: &str,
     is_new: bool,
 ) -> Result<(), Failure> {
@@ -376,39 +383,35 @@ async fn await_health(
 }
 
 /// Waits until the started process answers its health route with `version`: the address is the
-/// one its own local control file in `data` names, once that file carries its process id. Shared
+/// one its own local control file in `data` names, once that file carries its process id. A start
+/// that reports progress may take longer than `timeout_secs` ([`StartWatch`]). Shared
 /// with the relauncher of a restart (RD-1240-32).
 pub(crate) async fn await_answer(
     data: &Path,
     timeout_secs: u64,
-    child: &mut Child,
+    child: &mut Started,
     version: &str,
 ) -> Result<(), Failure> {
     let limit = Duration::from_secs(timeout_secs).max(HEALTH_TIMEOUT);
-    let deadline = tokio::time::Instant::now() + limit;
+    let mut watch = StartWatch::begin(data, limit);
+    let started = tokio::time::Instant::now();
     let client = crate::remote::local_http(Duration::from_secs(5))
         .map_err(|error| ("update.health_timeout", format!("{error:#}")))?;
     loop {
-        if let Ok(Some(status)) = child.try_wait() {
+        if let Some(status) = child.ended() {
             return Err((
                 "update.new_version_exited",
                 format!("{version} ended right after its start ({status})"),
             ));
         }
         if let Ok(Some(control)) = rd_api::local_control::read(data)
-            && control.pid == child.id()
+            && child.is(control.pid)
             && answers_as(&client, &control.address, version).await
         {
             return Ok(());
         }
-        if tokio::time::Instant::now() >= deadline {
-            return Err((
-                "update.health_timeout",
-                format!(
-                    "{version} did not answer within {} seconds",
-                    limit.as_secs()
-                ),
-            ));
+        if let Some(why) = watch.given_up(started.elapsed()) {
+            return Err(("update.health_timeout", format!("{version} {why}")));
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -443,6 +446,7 @@ pub(crate) fn recover(database: &Path) -> Result<bool> {
         Recovery::Continue => Ok(false),
         Recovery::Restart(program) => {
             tracing::warn!(program = %program.display(), "the previous version is back; it starts in this one's place");
+            user_unit::continue_as(&program)?;
             std::process::Command::new(&program)
                 .no_console_window()
                 .args(std::env::args_os().skip(1))
@@ -453,35 +457,5 @@ pub(crate) fn recover(database: &Path) -> Result<bool> {
     }
 }
 
-/// Once the service answers: an update whose updater is gone is proven by that
-/// (`rd_update::install::recover::confirm_started`). Polls only when one waits for its proof.
-pub(crate) fn confirm_when_answering(database: &Path, listen: std::net::SocketAddr) {
-    let data = crate::auth_cli::data_directory_of(database);
-    let waiting = Journal::read(&data)
-        .ok()
-        .flatten()
-        .is_some_and(|journal| journal.phase == Phase::Switched);
-    if !waiting {
-        return;
-    }
-    let address = rd_api::local_control::reachable(listen);
-    tokio::spawn(async move {
-        let Ok(client) = crate::remote::local_http(Duration::from_secs(5)) else {
-            return;
-        };
-        for _ in 0..120 {
-            let answered = client
-                .get(format!("http://{address}/api/v1/health"))
-                .send()
-                .await
-                .is_ok_and(|answer| answer.status().is_success());
-            if answered {
-                if let Err(error) = confirm_started(&data, env!("CARGO_PKG_VERSION")) {
-                    tracing::warn!(%error, "the update could not be recorded as proven");
-                }
-                return;
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-    });
-}
+#[cfg(all(test, unix))]
+mod tests;

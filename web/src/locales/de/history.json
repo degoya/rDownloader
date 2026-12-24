@@ -45,7 +45,8 @@
     "destination": "Ziel",
     "added": "Hinzugefügt",
     "sources": "Quellen",
-    "more": "Weitere laden"
+    "more": "Weitere laden",
+    "not_unpacked": "Nicht entpackt"
   },
   "readd": {
     "button": "Erneut hinzufügen",

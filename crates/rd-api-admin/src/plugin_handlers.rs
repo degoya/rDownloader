@@ -310,7 +310,10 @@ pub struct PluginEnabledRequest {
     tag = "plugins",
     params(("id" = String, Path, description = "Plugin id")),
     request_body = PluginEnabledRequest,
-    responses((status = 200, body = MessageResponse))
+    responses(
+        (status = 200, body = MessageResponse),
+        (status = 409, description = "Another switched-on plugin has its short name", body = crate::error::ErrorBody)
+    )
 )]
 /// Switches one installed plugin off or back on.
 ///
@@ -318,6 +321,10 @@ pub struct PluginEnabledRequest {
 /// on — but it is no longer loaded, compiled or executed. Like an update, this takes full effect
 /// on the next start, because resolvers and extension hosts are built when their subsystem
 /// starts.
+///
+/// A plugin whose short name (its provider slug) another switched-on plugin has is not switched
+/// on: 409 `plugin.short_name_taken`, with `slug` and the other plugin's `name`. Switch that one
+/// off first.
 pub async fn set_plugin_enabled(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -325,6 +332,10 @@ pub async fn set_plugin_enabled(
 ) -> Result<Json<MessageResponse>, ApiError> {
     let turn = state.admin.settings_turn.take().await;
     let before = crate::settings_store::stored_settings(&state.database).await?;
+    // Within the turn, so two requests cannot both find the name free.
+    if request.enabled && before.disabled_plugins.contains(&id) {
+        refuse_taken_short_name(&state, &id).await?;
+    }
     let mut settings = before.clone();
     settings.disabled_plugins.retain(|entry| entry != &id);
     if !request.enabled {
@@ -374,6 +385,23 @@ pub async fn set_plugin_enabled(
     } else {
         MessageResponse::new("plugin.disabled", "Plugin switched off. Restart to apply.")
     }))
+}
+
+/// Refuses to switch on the plugin `id` while another switched-on plugin has its short name
+/// (RD-1650-12): accounts and links are matched by it, so it has one plugin at a time.
+async fn refuse_taken_short_name(state: &AppState, id: &str) -> Result<(), ApiError> {
+    let Some(holder) = state.admin.plugins.short_name_holder(id).await? else {
+        return Ok(());
+    };
+    Err(ApiError::conflict(
+        "plugin.short_name_taken",
+        format!(
+            "The short name {} belongs to {}, which is switched on",
+            holder.slug, holder.name
+        ),
+    )
+    .with_param("slug", holder.slug)
+    .with_param("name", holder.name))
 }
 
 #[utoipa::path(

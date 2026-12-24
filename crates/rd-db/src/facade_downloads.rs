@@ -125,39 +125,9 @@ impl Database {
         Ok(())
     }
 
-    /// [`Self::delete_download`] for many rows in one writer transaction (RD-1120-17).
-    ///
-    /// One answer per id, in order: a row that is gone or still working is refused on its own
-    /// and the others are removed. Only the vaulted material of a removed row is forgotten, and
-    /// the archive passwords are swept once for the whole batch.
-    ///
-    /// # Errors
-    ///
-    /// When the transaction itself fails; then no row of the batch was removed.
-    pub async fn delete_downloads(&self, ids: Vec<DownloadId>) -> Result<Vec<Result<()>>> {
-        let mut references = Vec::with_capacity(ids.len());
-        for &id in &ids {
-            references.push(self.vaulted_references(id).await);
-        }
-        let outcomes = writer::request(&self.writer, |reply| DownloadsCommand::DeleteDownloads {
-            ids,
-            reply,
-        })
-        .await?;
-        let released = references
-            .into_iter()
-            .zip(&outcomes)
-            .filter(|(_, outcome)| outcome.is_ok())
-            .flat_map(|(references, _)| references)
-            .collect();
-        self.forget_secrets(released).await;
-        self.sweep_archive_passwords().await;
-        Ok(outcomes)
-    }
-
     /// The vault references a download row holds, read before the row goes: afterwards nothing
     /// names them any more.
-    async fn vaulted_references(&self, id: DownloadId) -> Vec<String> {
+    pub(crate) async fn vaulted_references(&self, id: DownloadId) -> Vec<String> {
         // The second owner of a vaulted link fragment (RD-110-38). Read before the delete for
         // the same reason the candidate's is: the reference is a column of the row going away.
         let orphaned = self.download_secret_fragment_ref(id).await.unwrap_or(None);

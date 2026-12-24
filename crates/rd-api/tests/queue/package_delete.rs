@@ -151,7 +151,7 @@ async fn without_delete_files_the_finished_files_stay() {
 }
 
 /// A paused file of one package, as the LinkGrabber hands it over.
-fn file_spec(name: &str) -> rd_scheduler::FileSpec {
+pub(super) fn file_spec(name: &str) -> rd_scheduler::FileSpec {
     rd_scheduler::FileSpec {
         source: format!("https://example.invalid/{name}")
             .parse()

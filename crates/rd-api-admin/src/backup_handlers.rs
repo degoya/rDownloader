@@ -98,8 +98,10 @@ pub struct BackupRunResponse {
     pub size_bytes: Option<u64>,
     pub sha256: Option<String>,
     pub parts: Vec<BackupPartResponse>,
-    /// Stable code of a failed or interrupted run, or `backup.destinations_partial` when a
-    /// run reached some destinations and not others.
+    /// Stable code of a failed or interrupted run. On a succeeded one `backup.destinations_partial`
+    /// when it reached some destinations and not others, or what the archive had to leave out:
+    /// `backup.scripts_folder_left_out`, `backup.scripts_left_out` or
+    /// `backup.password_list_left_out`.
     pub error_code: Option<String>,
     pub error_detail: Option<String>,
     /// How each destination fared (RD-160-02).

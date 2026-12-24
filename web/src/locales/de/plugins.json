@@ -13,7 +13,7 @@
   "installed": {
     "eyebrow": "Installierte Versionen",
     "title": "Lokaler Bestand",
-    "empty": "Noch keine Plugins installiert. Hoster-Links brauchen ein Resolver-Plugin: Installiere einen Dienst aus dem Paket-Bündel im Reiter „Hinzufügen“ oder aus einem Repository.",
+    "empty": "Noch keine Plugins installiert. Hoster-Links brauchen ein Resolver-Plugin: Installiere einen Dienst im Reiter „Katalog“.",
     "filter_label": "Nach Plugin-Gruppe filtern"
   },
   "card": {
@@ -72,7 +72,16 @@
     "captcha": "CAPTCHA-Lösung",
     "secret": "Zugangsdaten: {reference}",
     "net_stream": "Direktverbindungen (Ports {ports})",
-    "key_derivation": "Schlüsselableitung"
+    "key_derivation": "Schlüsselableitung",
+    "account": "Konto bei {provider}",
+    "secret_host": "Zugangsdaten {reference} an {host}",
+    "cookies_host": "Konto-Cookies an {host}",
+    "link_key": "Schlüssel aus Links von {host}",
+    "any_link": "Alle Links",
+    "package_files_read": "Dateien des Pakets lesen",
+    "package_files_rename": "Dateien des Pakets umbenennen",
+    "package_files_upload": "Dateien des Pakets hochladen",
+    "generic_links": "Jede Adresse, die kein anderes Plugin übernimmt"
   },
   "incompatible": {
     "eyebrow": "Abgelehnte Pakete",
@@ -154,7 +163,7 @@
     "auto_update_hint": "Sonst wird ein Update angezeigt und per Klick installiert. Aktiv wird es in beiden Fällen erst nach einem Neustart.",
     "release_notes": "Versionshinweise ({count})",
     "release_notes_from": "aus {repository}",
-    "auto_update_global_hint": "Gilt gerade für alle Plugins: Unter „Updates“ ist „Updates aller Plugins automatisch installieren“ eingeschaltet. Schaltest du es aus, gilt wieder die Wahl dieses Plugins.",
+    "auto_update_global_hint": "Gilt gerade für alle Plugins: Im Reiter „Katalog“ ist „Updates aller Plugins automatisch installieren“ eingeschaltet. Schaltest du es aus, gilt wieder die Wahl dieses Plugins.",
     "release_notes_more": "Mehr",
     "release_notes_less": "Weniger"
   },
@@ -180,10 +189,15 @@
     "digest": "Paket-Prüfsumme",
     "withdrawn": "Genau dieses Paket wurde zurückgezogen und kann nicht installiert werden.",
     "incompatible": "Diese Version kann es nicht ausführen: {reason}",
-    "restart": "Ein Plugin wird nach dem nächsten Neustart aktiv.",
+    "restart": "Diese Version wird nach dem nächsten Neustart aktiv.",
     "install": "Installieren",
     "added_permissions": "Neu gegenüber v{version}",
-    "no_added_permissions": "Verlangt nichts, was v{version} nicht schon hat."
+    "no_added_permissions": "Verlangt nichts, was v{version} nicht schon hat.",
+    "runs_at_once": "Bei der ersten Installation läuft dieses Plugin sofort, ohne Neustart.",
+    "kind_access": "Durch seine Art",
+    "links": "Links",
+    "download_domains": "Downloads von",
+    "credentials": "Zugangsdaten"
   },
   "updates": {
     "version_change": "v{from} → v{to}",
@@ -191,13 +205,14 @@
     "automatic_hint": "Wird beim nächsten Abruf installiert; aktiv nach einem Neustart.",
     "review": "Update prüfen",
     "review_package": "Prüfen",
-    "adds_permissions": "Neue Rechte",
+    "adds_permissions": "Verlangt mehr",
     "adds_permissions_hint": "Verlangt mehr als die installierte Version und wird deshalb erst nach deiner Prüfung installiert, auch bei automatischen Updates.",
-    "added_permissions": "Neu: {permissions}",
     "automatic_all": "Updates aller Plugins automatisch installieren",
-    "automatic_all_hint": "Gilt für jedes installierte Plugin, auch für später installierte, egal was bei einem Plugin eingestellt ist. Ein Update, das neue Berechtigungen will, wartet trotzdem auf deinen Klick, und aktiv wird jedes Update erst nach einem Neustart.",
+    "automatic_all_hint": "Gilt für jedes installierte Plugin, auch für später installierte, egal was bei einem Plugin eingestellt ist. Ein Update, das neue Berechtigungen, Links, Adressen oder Zugangsdaten will, wartet trotzdem auf deinen Klick, und aktiv wird jedes Update erst nach einem Neustart.",
     "automatic_all_on": "Updates aller Plugins werden jetzt automatisch installiert.",
-    "automatic_all_off": "Jedes Plugin aktualisiert sich wieder nach seiner eigenen Einstellung."
+    "automatic_all_off": "Jedes Plugin aktualisiert sich wieder nach seiner eigenen Einstellung.",
+    "added_kind": "Neu · {kind}:",
+    "compared_in_preview": "Links und Zugangsdaten vergleicht erst die Vorschau."
   },
   "repositories": {
     "eyebrow": "Quellen",

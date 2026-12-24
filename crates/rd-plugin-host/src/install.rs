@@ -142,6 +142,14 @@ impl PluginInstaller {
         self.contents.invalidate();
     }
 
+    /// Adds to the set of switched-off plugins.
+    pub(crate) fn switch_off(&self, ids: impl IntoIterator<Item = String>) {
+        if let Ok(mut disabled) = self.disabled.write() {
+            disabled.extend(ids);
+        }
+        self.contents.invalidate();
+    }
+
     /// Whether this plugin id is switched off.
     #[must_use]
     pub(crate) fn is_disabled(&self, id: &str) -> bool {

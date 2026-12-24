@@ -11,6 +11,8 @@ use serde_json::json;
 
 use crate::common::{self, Harness};
 
+mod run_ends;
+
 const PASSPHRASE: &str = "correct horse battery staple";
 
 async fn set_passphrase(harness: &Harness) -> serde_json::Value {

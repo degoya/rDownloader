@@ -11,20 +11,27 @@ generated part between two markers, and this script writes it:
     ...
     <!-- END wit-reference -->
 
+The page's two examples, the manifest and the repository index, and its sentence on the supported
+version are written by hand, but the `api_version` in them is the newest contract the program
+accepts (`SUPPORTED_API_VERSIONS` in crates/rd-plugin-host/src/manifest.rs), and this script writes
+that value too (RD-1650-23).
+
 Every world with its imports, exports and scaffold; every interface with its functions, records,
 variants and enums, each with the doc comment the WIT gives it. Nothing in the generated part is
 edited by hand: a contract change is followed by a run of this script, in the same change.
 
   --print        the Markdown to stdout
-  --wiki DIR     write it into DIR/plugins/plugin-reference.md between the markers
+  --wiki DIR     write it into DIR/plugins/plugin-reference.md between the markers, and the
+                 `api_version` its examples and its sentence name
   --wiki DIR --check
-                 write nothing; exit 1 when the page's generated part differs from the WIT
+                 write nothing; exit 1 when the page's generated part differs from the WIT or an
+                 example or the sentence names another `api_version`
   --check        (without --wiki) parse the contract strictly and write nothing: exit 0 when
                  every line is understood. CI runs this, since the wiki is a repository of its
                  own; a construct the reader does not know (a `resource`, a `flags`, a type
                  alias) is exit 2, so the reference cannot silently leave part of the contract out.
 
-Exit 2 also when the page has no markers, or they are out of order: the run refuses rather than
+Exit 2 also when the page has no markers, or they are out of order, or one of those is gone: the run refuses rather than
 guess where the part belongs.
 
 The wiki names no job ids and no ADRs, the WIT's comments do: a parenthesis holding only those,
@@ -37,10 +44,17 @@ import re
 import sys
 
 WIT = "crates/rd-plugin-api/wit/rdownloader.wit"
+MANIFEST = "crates/rd-plugin-host/src/manifest.rs"
 PAGE = "plugins/plugin-reference.md"
 BEGIN = "<!-- BEGIN wit-reference -->"
 END = "<!-- END wit-reference -->"
 
+# The hand-written places of the page that name the supported contract.
+STATED = {
+    "manifest example": re.compile(r'^(api_version = ")([^"]*)(")', re.MULTILINE),
+    "repository index example": re.compile(r'^(\s*"api_version": ")([^"]*)(")', re.MULTILINE),
+    "Compatibility section": re.compile(r"(today that is `)([0-9.]+)(` alone)"),
+}
 
 # `(RD-150-03)`, `(RD-103-00, RD-106-01)`, `(RD-110-33, ADR 0011)`, with the space before it,
 # also when the WIT broke the line right before the parenthesis.
@@ -281,6 +295,28 @@ def splice(page, generated, where):
     return page[: begin + len(BEGIN)] + "\n" + generated + page[end:]
 
 
+def newest_api_version(source):
+    """The newest contract version the program accepts, from the host's manifest rules."""
+    supported = re.search(r"SUPPORTED_API_VERSIONS: &\[&str\] = &\[([^\]]*)\]", source)
+    versions = re.findall(r'"(\d+\.\d+\.\d+)"', supported.group(1)) if supported else []
+    if not versions:
+        raise Refusal(f"{MANIFEST}: no `SUPPORTED_API_VERSIONS`")
+    return max(versions, key=lambda version: tuple(map(int, version.split("."))))
+
+
+def with_api_version(page, version, where):
+    """`page` with `version` where it names the contract, and what each stale place named."""
+    stale = []
+    for name, pattern in STATED.items():
+        found = pattern.findall(page)
+        if not found:
+            raise Refusal(f"{where}: no `api_version` in the {name}")
+        stale += [f"the {name} names api_version {have}, the program supports {version}"
+                  for _, have, _ in found if have != version]
+        page = pattern.sub(rf"\g<1>{version}\g<3>", page)
+    return page, stale
+
+
 def main(argv):
     if not argv or argv[0].startswith("-"):
         print(__doc__, file=sys.stderr)
@@ -315,7 +351,10 @@ def main(argv):
         path = os.path.join(wiki, PAGE)
         with open(path, encoding="utf-8") as handle:
             page = handle.read()
-        updated = splice(page, generated, path)
+        with open(os.path.join(repo, MANIFEST), encoding="utf-8") as handle:
+            api_version = newest_api_version(handle.read())
+        spliced = splice(page, generated, path)
+        updated, stale = with_api_version(spliced, api_version, path)
     except (Refusal, OSError) as refusal:
         print(f"wit-reference: {refusal}", file=sys.stderr)
         return 2
@@ -323,7 +362,11 @@ def main(argv):
         print(f"wit-reference: {path} is current")
         return 0
     if check:
-        print(f"wit-reference: {path} differs from {WIT}; run scripts/wit-reference.sh --wiki {wiki}")
+        if spliced != page:
+            print(f"wit-reference: {path} differs from {WIT}")
+        for line in stale:
+            print(f"wit-reference: {path}: {line}")
+        print(f"wit-reference: run scripts/wit-reference.sh --wiki {wiki}")
         return 1
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(updated)

@@ -436,3 +436,20 @@ fn the_handbook_table_is_generated_from_the_code() {
          there and into the wiki's Notifications page"
     );
 }
+
+/// What fills a rule's own wording is shortened; an address the author wrote is the author's.
+#[test]
+fn an_address_in_a_value_is_filled_in_shortened() {
+    let values = values(NotificationEvent::PackageFailed).with(
+        Placeholder::Error,
+        "GET https://files.example.test/rd1650/a.rar?key=rd1650 failed",
+    );
+    let own = "See https://nas.example.test/queue?view=failed: {error}";
+    assert_eq!(
+        render(TemplatePart::Body, own, &values).as_deref(),
+        Some(
+            "See https://nas.example.test/queue?view=failed: \
+             GET https://files.example.test/a.rar failed"
+        )
+    );
+}

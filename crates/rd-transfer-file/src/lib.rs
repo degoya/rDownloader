@@ -22,6 +22,7 @@
 mod remote;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -34,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use remote::{
     DirectoryLister, ListedEntry, LiveRemoteSettings, SharedRemoteSettings, credential_for, join,
-    walk,
+    unless_stopped, walk,
 };
 
 /// How much is read from the remote source at a time.
@@ -108,7 +109,9 @@ pub struct Staging<'a> {
     file: &'a DownloadFile,
     part_path: &'a Path,
     labels: Labels,
-    committed: u64,
+    committed: AtomicU64,
+    /// Whether [`Self::committed`] is only what a broken connection left (RD-1650-18).
+    kept: AtomicBool,
     size: u64,
 }
 
@@ -152,20 +155,58 @@ impl<'a> Staging<'a> {
                 .set_download_progress(file.id, committed, None)
                 .await?;
         }
+        if committed == 0 {
+            rd_files::discard_kept(part_path).await;
+        }
+        let kept = committed > 0
+            && rd_files::kept_up_to(part_path, &file.id.to_string()).await >= committed;
         Ok(Self {
             database,
             file,
             part_path,
             labels,
-            committed,
+            committed: AtomicU64::new(committed),
+            kept: AtomicBool::new(kept),
             size,
         })
     }
 
     /// Bytes already on disk when this attempt started.
     #[must_use]
-    pub const fn committed(&self) -> u64 {
-        self.committed
+    pub fn committed(&self) -> u64 {
+        self.committed.load(Ordering::Relaxed)
+    }
+
+    /// Whether those bytes are only what a broken connection left. Where they cannot be
+    /// continued, the transfer starts over ([`Self::start_over`]) instead of failing.
+    #[must_use]
+    pub fn only_kept(&self) -> bool {
+        self.kept.load(Ordering::Relaxed)
+    }
+
+    /// Gives up bytes that are [`Self::only_kept`]: the row, then the part file, which is cut to
+    /// nothing, and records the validators for the fresh start. `false`, and nothing done, for
+    /// progress of an ordinary checkpoint.
+    pub async fn start_over(&self, etag: Option<String>, modified: Option<String>) -> Result<bool> {
+        if !self.only_kept() {
+            return Ok(false);
+        }
+        tracing::info!(
+            download = %self.file.id,
+            kept = self.committed(),
+            "what a broken connection left cannot be continued; the transfer starts over"
+        );
+        self.database.reset_transfer(self.file.id).await?;
+        cut_back(self.part_path, 0)
+            .await
+            .context(self.labels.open_part)?;
+        rd_files::discard_kept(self.part_path).await;
+        self.committed.store(0, Ordering::Relaxed);
+        self.kept.store(false, Ordering::Relaxed);
+        self.database
+            .prepare_transfer(self.file.id, Some(self.size), etag, modified, Vec::new())
+            .await?;
+        Ok(true)
     }
 
     /// Decides whether the partial file may be continued, and records the validators when
@@ -190,7 +231,7 @@ impl<'a> Staging<'a> {
         etag: Option<String>,
         modified: Option<String>,
     ) -> Result<Resume> {
-        if self.committed == 0 {
+        if self.committed() == 0 {
             self.database
                 .prepare_transfer(self.file.id, Some(self.size), etag, modified, Vec::new())
                 .await?;
@@ -219,10 +260,24 @@ impl<'a> Staging<'a> {
             .is_some_and(|(old, new)| old != new);
         // More on disk than the server says the whole file holds means the two disagree
         // about what was downloaded, whatever the validators claim.
-        if size_changed || time_changed || version_changed || self.committed > self.size {
-            return Ok(Resume::Refused);
+        if size_changed || time_changed || version_changed || self.committed() > self.size {
+            // What a broken connection left is not worth a refusal.
+            return Ok(if self.start_over(etag, modified).await? {
+                Resume::Fresh
+            } else {
+                Resume::Refused
+            });
         }
-        if self.committed == self.size {
+        // Nor is it continued on the size alone (RD-1650-18): the date or the version has to be
+        // the one it was fetched with, or a checksum has to be known, which the queue holds the
+        // finished file against.
+        let proven = self.file.expected_checksum.is_some()
+            || (stored.last_modified.is_some() && modified.is_some())
+            || (stored.etag.is_some() && etag.is_some());
+        if !proven && self.start_over(etag, modified).await? {
+            return Ok(Resume::Fresh);
+        }
+        if self.committed() == self.size {
             return Ok(Resume::Complete);
         }
         Ok(Resume::Continue)
@@ -243,6 +298,10 @@ impl<'a> Staging<'a> {
     /// The source must already be positioned at [`Self::committed`]; this function never
     /// seeks, because a protocol that silently ignored the request to resume would
     /// otherwise have its restart written on top of the existing partial file.
+    ///
+    /// A source that breaks or falls silent is an error, and what it sent until then is synced and
+    /// recorded first, so the next attempt goes on from there (RD-1650-18). An error of the disk
+    /// records nothing past the last checkpoint.
     pub async fn stream<R>(
         &self,
         source: &mut R,
@@ -255,8 +314,8 @@ impl<'a> Staging<'a> {
         R: AsyncRead + Unpin,
     {
         let mut buffer = vec![0u8; CHUNK_BYTES];
-        let mut written = self.committed;
-        let mut last_reported = self.committed;
+        let mut written = self.committed();
+        let mut last_reported = self.committed();
         let mut reported_at = tokio::time::Instant::now();
         loop {
             // Also checked ahead of the select, which picks at random between two ready
@@ -267,9 +326,16 @@ impl<'a> Staging<'a> {
             let read = tokio::select! {
                 () = cancellation.cancelled() => return Ok(TransferEnd::Stopped),
                 result = tokio::time::timeout(read_timeout, source.read(&mut buffer)) => match result {
-                    Ok(result) => result?,
-                    Err(_) => anyhow::bail!("{}", self.labels.stalled),
+                    Ok(result) => result.map_err(anyhow::Error::from),
+                    Err(_) => Err(anyhow::anyhow!("{}", self.labels.stalled)),
                 },
+            };
+            let read = match read {
+                Ok(read) => read,
+                Err(error) => {
+                    self.keep(sink, written).await?;
+                    return Err(error);
+                }
             };
             if read == 0 {
                 return Ok(TransferEnd::Complete);
@@ -282,26 +348,63 @@ impl<'a> Staging<'a> {
             if written.saturating_sub(last_reported) >= CHECKPOINT_BYTES
                 || reported_at.elapsed() >= CHECKPOINT_INTERVAL
             {
-                sink.sync_data().await.context(self.labels.flush_part)?;
-                // Durable on disk, not yet in the row: the next run resumes at the row's
-                // checkpoint and fetches what lies behind it again (RD-1560-18).
-                rd_core::failpoint!("transfer_file.before_progress_recorded", || {
-                    anyhow::anyhow!("crash point: transfer_file.before_progress_recorded")
-                });
+                self.checkpoint(sink, written).await?;
                 last_reported = written;
                 reported_at = tokio::time::Instant::now();
-                self.database
-                    .set_download_progress(self.file.id, written, Some(self.size))
-                    .await?;
             }
         }
     }
 
+    /// How much of the file is in `sink` once its writes are through.
+    pub async fn received(&self, sink: &mut tokio::fs::File) -> Result<u64> {
+        sink.flush().await.context(self.labels.flush_part)?;
+        Ok(rd_files::existing_bytes(self.part_path).await)
+    }
+
+    /// Records the first `written` bytes on the way out of a broken connection. While nothing but
+    /// such bytes is on record, a note beside the part file says so first; without the note they
+    /// are not recorded, and the next attempt starts where it would have without them.
+    pub async fn keep(&self, sink: &mut tokio::fs::File, written: u64) -> Result<()> {
+        let recorded = self
+            .database
+            .get_download(self.file.id)
+            .await?
+            .map_or(0, |row| row.committed_bytes.get());
+        if written <= recorded {
+            return Ok(());
+        }
+        let key = self.file.id.to_string();
+        if (recorded == 0 || rd_files::kept_up_to(self.part_path, &key).await >= recorded)
+            && let Err(error) = rd_files::note_kept(self.part_path, &key, written).await
+        {
+            tracing::warn!(download = %self.file.id, %error, "what arrived is not recorded");
+            return Ok(());
+        }
+        self.checkpoint(sink, written).await
+    }
+
+    /// Makes the first `written` bytes durable, then records them.
+    async fn checkpoint(&self, sink: &mut tokio::fs::File, written: u64) -> Result<()> {
+        // The flush reports the last write's error, which the sync drops.
+        sink.flush().await.context(self.labels.flush_part)?;
+        sink.sync_data().await.context(self.labels.flush_part)?;
+        // Durable on disk, not yet in the row: the next run resumes at the row's
+        // checkpoint and fetches what lies behind it again (RD-1560-18).
+        rd_core::failpoint!("transfer_file.before_progress_recorded", || {
+            anyhow::anyhow!("crash point: transfer_file.before_progress_recorded")
+        });
+        self.database
+            .set_download_progress(self.file.id, written, Some(self.size))
+            .await
+    }
+
     /// Syncs the staging file, then either reports the stop or checks the delivered length
     /// and hands the file over.
-    pub async fn finish(&self, sink: tokio::fs::File, end: TransferEnd) -> Result<RunOutcome> {
+    pub async fn finish(&self, mut sink: tokio::fs::File, end: TransferEnd) -> Result<RunOutcome> {
         // The queue's rename publishes this file. Without the sync, a crash straight after it
         // leaves a file the queue calls Completed whose tail is still only in page cache.
+        // The flush first: it reports the last write's error, which the sync drops.
+        sink.flush().await.context(self.labels.flush_part)?;
         sink.sync_all().await.context(self.labels.flush_part)?;
         drop(sink);
         // Recorded on a stop too: the checkpoint cadence leaves the row up to 8 MiB behind the

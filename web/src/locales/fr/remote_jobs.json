@@ -40,7 +40,7 @@
   "discard": {
     "action": "Supprimer chez le fournisseur",
     "confirm_title": "Supprimer ce travail chez le fournisseur ?",
-    "confirm_description": "Cela supprime le travail dans votre compte chez le fournisseur. Cela se passe en dehors de cette machine et ne peut pas être annulé. L’entrée reste ensuite dans cette liste et garde la trace de la suppression.",
+    "confirm_description": "Cela supprime le travail « {job} » dans votre compte « {account} » chez le fournisseur. Cela se passe en dehors de cette machine et ne peut pas être annulé. L’entrée reste ensuite dans cette liste et garde la trace de la suppression.",
     "confirm_label": "Supprimer chez le fournisseur",
     "done": "Le travail a été supprimé chez le fournisseur."
   },

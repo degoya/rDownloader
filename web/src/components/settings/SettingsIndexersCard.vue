@@ -27,6 +27,7 @@ import { useEditableList } from '@/composables/useEditableList'
 import { useFetchState } from '@/composables/useFetchState'
 import { useFormFocus } from '@/composables/useFormFocus'
 import { useIndexersStore } from '@/stores/indexers'
+import { sameServer } from '@/utils/credentialAddress'
 import { editingRowClass } from '@/utils/editingRow'
 import FormFeedback from '@/components/FormFeedback.vue'
 
@@ -80,6 +81,11 @@ const list = useEditableList<Indexer, IndexerRequest>({
   })
 })
 const { editingId, pending, error } = list
+/** The stored key belongs to its server (RD-1650-08): another one asks for it again. */
+const keyMoved = computed(() => {
+  const stored = indexers.value.find(indexer => indexer.id === editingId.value)
+  return Boolean(stored?.has_secret) && !sameServer(stored!.url, form.url)
+})
 
 onMounted(() => void load(() => store.refresh()))
 
@@ -198,13 +204,13 @@ async function remove(indexer: Indexer): Promise<void> {
           <UFormField :label="t('usenet.indexers.url')" name="url" :description="t('usenet.indexers.url_hint')" required>
             <UInput v-model="form.url" type="url" required class="w-full font-mono" placeholder="https://api.example.org/api" data-testid="indexer-url" />
           </UFormField>
-          <UFormField :label="t('usenet.indexers.api_key')" name="api_key" :required="!editingId">
+          <UFormField :label="t('usenet.indexers.api_key')" name="api_key" :description="keyMoved ? t('common.forms.credential_address_changed') : undefined" :required="!editingId || keyMoved">
             <SecretField
               v-model="form.apiKey"
               purpose="foreign"
               class="w-full"
-              :required="!editingId"
-              :placeholder="editingId ? t('usenet.indexers.api_key_keep') : ''"
+              :required="!editingId || keyMoved"
+              :placeholder="editingId && !keyMoved ? t('usenet.indexers.api_key_keep') : ''"
               data-testid="indexer-api-key"
             />
           </UFormField>

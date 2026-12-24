@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.24
+
+The upload signs in with the stored user name and password, and sends no login to a server without one. A file counts as uploaded only when the server names exactly its size. A file above 60 MiB is refused before anything is sent, and the message names rclone as the way for it.
+
 ## 0.9.23
 
 Maintenance release: internal changes only, no change in behaviour.

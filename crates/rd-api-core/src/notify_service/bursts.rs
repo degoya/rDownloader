@@ -75,7 +75,7 @@ impl NotificationService {
                     return Ok(());
                 };
                 let database = &self.inner.database;
-                let Some(file) = database.get_download(id).await? else {
+                let Some(file) = self.file_told(id).await? else {
                     return Ok(());
                 };
                 let category_id = database

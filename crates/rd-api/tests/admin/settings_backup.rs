@@ -4,6 +4,8 @@ use axum::{Router, http::StatusCode};
 use common::{Harness, post_json_strict, test_harness};
 use secrecy::ExposeSecret;
 
+mod credentials;
+
 /// Token seeded into an auth profile; a bundle without secrets must never contain it.
 const AUTH_PROFILE_TOKEN: &str = "auth-profile-token-must-stay-out-of-backups";
 
@@ -416,30 +418,6 @@ async fn dangling_category_reference_is_rejected() {
             .id,
         seeded.category_id
     );
-}
-
-#[tokio::test]
-async fn secretless_import_removes_credentials() {
-    let directory = tempfile::tempdir().expect("tempdir");
-    let harness = test_harness(directory.path()).await;
-    let seeded = seed_all(&harness, directory.path()).await;
-    let bundle = export(&harness.router, false).await;
-    assert!(bundle["secrets"].is_null());
-    assert!(bundle["accounts"][0]["secret_slot"].is_null());
-    let (status, _) = import(&harness.router, bundle, None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        harness
-            .database
-            .account_secret_refs(seeded.account_id)
-            .await
-            .expect("refs"),
-        Some((None, None))
-    );
-    assert!(!harness.database.list_accounts().await.expect("accounts")[0].has_secret);
-    for reference in seeded.old_refs {
-        assert!(harness.secrets.get(&reference).await.is_err());
-    }
 }
 
 #[tokio::test]

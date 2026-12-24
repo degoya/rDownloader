@@ -187,6 +187,126 @@ async fn notify_needs_a_target_that_still_exists() {
     assert!(error.to_string().contains("no longer exists"), "{error}");
 }
 
+async fn stored_target(
+    database: &rd_db::Database,
+    kind: rd_notify::TargetKind,
+    config: serde_json::Value,
+) -> rd_core::NotificationTargetId {
+    database
+        .upsert_notification_target(
+            None,
+            rd_db::NewNotificationTarget {
+                name: format!("{kind:?}"),
+                kind,
+                enabled: true,
+                endpoint: "downloads".to_owned(),
+                config,
+                secret_ref: None,
+                clear_secret: false,
+            },
+        )
+        .await
+        .expect("target")
+        .id
+}
+
+/// RD-1650-13: a push target gets the message through the notification hub, for every browser
+/// that turned push on -- the action names the target, so the events a browser chose for the
+/// rules leave none out. The addresses are this machine's, which the hub refuses before any
+/// request, naming each browser it had the message for.
+#[tokio::test]
+async fn notify_hands_a_push_target_s_message_to_every_browser() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = open(directory.path()).await;
+    let context = context(&database, directory.path()).await;
+    for (device, events) in [
+        ("Phone", Vec::new()),
+        (
+            "Tablet",
+            vec![rd_notify::NotificationEvent::PackageCompleted],
+        ),
+    ] {
+        database
+            .upsert_web_push_subscription(rd_db::NewWebPushSubscription {
+                endpoint: format!("https://127.0.0.1:9/{device}"),
+                p256dh: "key".to_owned(),
+                auth: "auth".to_owned(),
+                device_name: device.to_owned(),
+                events,
+            })
+            .await
+            .expect("subscription");
+    }
+    let action = Action::Notify {
+        target_id: stored_target(
+            &database,
+            rd_notify::TargetKind::WebPush,
+            serde_json::json!({}),
+        )
+        .await,
+        message: "Night queue started".to_owned(),
+    };
+    let error = execute(&context, &action, None, Trigger::Schedule, "run:0")
+        .await
+        .expect_err("no push address on this machine")
+        .to_string();
+    for device in ["Phone", "Tablet"] {
+        assert!(
+            error.contains(&format!("{device}: the push address is not a public")),
+            "{error}"
+        );
+    }
+}
+
+/// RD-1650-13: a plugin target is looked up among the installed destinations, as a rule's is.
+/// One that gets the message is `an_automation_reaches_a_plugin_target_on_real_components`.
+#[tokio::test]
+async fn notify_asks_the_installed_destinations_for_a_plugin_target() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = open(directory.path()).await;
+    let context = context(&database, directory.path()).await;
+    let plugin = "019d0000-0000-7000-8000-0000000fffff";
+    let action = Action::Notify {
+        target_id: stored_target(
+            &database,
+            rd_notify::TargetKind::Plugin,
+            serde_json::json!({ "plugin_id": plugin }),
+        )
+        .await,
+        message: "Night queue started".to_owned(),
+    };
+    let error = execute(&context, &action, None, Trigger::Schedule, "run:0")
+        .await
+        .expect_err("not installed")
+        .to_string();
+    assert_eq!(
+        error,
+        format!("no installed notification destination with id {plugin}")
+    );
+}
+
+/// RD-1650-13: a webhook action is refused on such a target when it is saved; one whose target
+/// changed its kind since then says why it cannot run.
+#[tokio::test]
+async fn a_webhook_action_names_the_target_it_cannot_serve() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = open(directory.path()).await;
+    let context = context(&database, directory.path()).await;
+    for kind in [
+        rd_notify::TargetKind::Plugin,
+        rd_notify::TargetKind::WebPush,
+    ] {
+        let action = Action::Webhook {
+            target_id: stored_target(&database, kind, serde_json::json!({})).await,
+        };
+        let error = execute(&context, &action, None, Trigger::Schedule, "run:0")
+            .await
+            .expect_err("no webhook")
+            .to_string();
+        assert!(error.contains("takes no webhook"), "{kind:?}: {error}");
+    }
+}
+
 #[test]
 fn a_notification_says_the_author_s_words_first() {
     assert_eq!(

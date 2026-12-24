@@ -150,8 +150,8 @@ async fn plan_transfer(
     } else {
         1
     };
-    let transfer = scheduler.database.load_transfer(file.id).await?;
-    let committed = transfer
+    let mut transfer = scheduler.database.load_transfer(file.id).await?;
+    let mut committed = transfer
         .chunks
         .iter()
         .any(|chunk| chunk.committed > chunk.start);
@@ -160,25 +160,34 @@ async fn plan_transfer(
             .total_bytes
             .is_some_and(|recorded| recorded != total)
     {
-        scheduler
-            .database
-            .block_download(file.id, BlockReason::ValidatorsChanged.as_str())
-            .await?;
-        return Ok(ControlFlow::Break(()));
+        // What a broken connection left is worth no question (RD-1650-18).
+        if !crate::part_progress::start_over_kept(scheduler, file).await? {
+            scheduler
+                .database
+                .block_download(file.id, BlockReason::ValidatorsChanged.as_str())
+                .await?;
+            return Ok(ControlFlow::Break(()));
+        }
+        transfer = scheduler.database.load_transfer(file.id).await?;
+        committed = false;
     }
-    let chunks: Vec<ChunkSpec> = if transfer.chunks.is_empty() || !committed {
-        plan_chunks(scheduler, file, total, endpoints, parallel, pieces.as_ref()).await?
-    } else {
-        transfer
+    // Sets record no validator: only a hash that is checked proves what an earlier attempt's
+    // broken connection left (RD-1650-18).
+    let proven = file.expected_checksum.is_some()
+        || pieces.as_ref().is_some_and(|pieces| {
+            chunks_aligned(&recorded_chunks(&transfer), pieces.length, total)
+        });
+    if committed && !proven && crate::part_progress::give_up_kept(scheduler, file).await? {
+        transfer = scheduler.database.load_transfer(file.id).await?;
+        committed = transfer
             .chunks
             .iter()
-            .map(|chunk| ChunkSpec {
-                id: chunk.id,
-                start: chunk.start,
-                end: chunk.end,
-                committed: chunk.committed,
-            })
-            .collect()
+            .any(|chunk| chunk.committed > chunk.start);
+    }
+    let chunks = if transfer.chunks.is_empty() || !committed {
+        plan_chunks(scheduler, file, total, endpoints, parallel, pieces.as_ref()).await?
+    } else {
+        recorded_chunks(&transfer)
     };
     // A plan that does not fall on piece boundaries — written before the set had pieces —
     // cannot be checked chunk by chunk; the whole-file hash still is, before promotion.
@@ -199,6 +208,19 @@ async fn plan_transfer(
         pieces,
         unverified,
     }))
+}
+
+fn recorded_chunks(transfer: &rd_db::TransferMetadata) -> Vec<ChunkSpec> {
+    transfer
+        .chunks
+        .iter()
+        .map(|chunk| ChunkSpec {
+            id: chunk.id,
+            start: chunk.start,
+            end: chunk.end,
+            committed: chunk.committed,
+        })
+        .collect()
 }
 
 /// Plans fresh chunks on piece boundaries, as many as the mirrors fetching at once allow, and
@@ -310,6 +332,7 @@ async fn transfer(
             Arc::new(DatabaseLedger {
                 database: scheduler.database.clone(),
                 download_id: file.id,
+                keeper: crate::part_progress::Keeper::new(scheduler, file, &part_path),
             }),
             cancellation,
         )
@@ -386,6 +409,9 @@ fn nothing_ready(sources: &[DownloadSource], now: Timestamp) -> Failure {
     }
 }
 
+#[cfg(test)]
+#[path = "worker_sources_kept_tests.rs"]
+mod kept_tests;
 #[cfg(test)]
 #[path = "worker_sources_query_tests.rs"]
 mod query_tests;

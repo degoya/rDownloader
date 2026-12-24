@@ -698,6 +698,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Sets the administrator password of an installation that has none, and on a new installation the
+         *     time zone.
+         */
         post: operations["setup"];
         delete?: never;
         options?: never;
@@ -1020,7 +1024,9 @@ export interface paths {
         get: operations["get_restore_status"];
         put?: never;
         /**
-         * Checks the archive like a test restore and stages it; the next start switches to it.
+         * Checks the archive like a test restore and stages it; the next start switches to it. The
+         *     user's own scripts and the archive password list of the backup go into the data directory; what
+         *     they replace there is kept beside them. A backup without them leaves the ones here alone.
          *     Requires a signed-in session and the password.
          */
         post: operations["start_restore"];
@@ -3050,6 +3056,8 @@ export interface paths {
         /**
          * Every download in queue order; `limit`/`offset` cut a page out of that order (API-15), and
          *     the database cuts it: only the page is read, not the table (RD-1120-17).
+         * @description `source` is the whole address for a session and a token with `api:queue`; every other token
+         *     reads scheme, host and file name, here and wherever else an answer names an address.
          */
         get: operations["list_downloads"];
         put?: never;
@@ -3069,6 +3077,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Applies one action to many files, named by id or by a filter.
+         * @description `remove` takes a finished file's unneeded mirrors off the list with it, as the removal of one
+         *     file does; `affected` counts only the files that were named.
+         */
         post: operations["bulk_downloads"];
         delete?: never;
         options?: never;
@@ -3178,6 +3191,12 @@ export interface paths {
         get: operations["get_download"];
         put?: never;
         post?: never;
+        /**
+         * Removes one file from the download list.
+         * @description A finished file stays on disk. The mirrors that waited beside it are of no use any more and
+         *     leave the list in the same step: those that wait, failed, were cancelled or were given up. One
+         *     that runs, is queued or was paused stays.
+         */
         delete: operations["delete_download"];
         options?: never;
         head?: never;
@@ -3579,7 +3598,7 @@ export interface paths {
         };
         /**
          * Live events as Server-Sent Events
-         * @description Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.
+         * @description Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them. A download address in a payload is whole for a session and a token with `api:queue`, and scheme, host and file name for every other.
          *
          *     `Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.
          *
@@ -3587,7 +3606,7 @@ export interface paths {
          *     | --- | --- | --- |
          *     | `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |
          *     | `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain, and the `removed_package_ids` of those that went with all their files |
-         *     | `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |
+         *     | `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`, `extraction_result`; `created`, `removed`, `reset` or `reordered_downloads` |
          *     | `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |
          *     | `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |
          *     | `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |
@@ -3729,7 +3748,8 @@ export interface paths {
          * @description The sources are the masked ones the history kept: a link whose token was masked arrives
          *     without it and is checked like any other. An entry with no source of its own — an imported
          *     NZB — is refused with `history.nothing_to_readd`. A token without `api:queue` is answered
-         *     without archive passwords, as the history itself answers it (RD-1640-03).
+         *     without archive passwords and with shortened addresses, as the history itself answers it
+         *     (RD-1640-03, RD-1650-28).
          */
         post: operations["readd_history_entry"];
         delete?: never;
@@ -5175,7 +5195,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Installs one offered package. A first install runs at once; an update from the next start
+         * Installs one offered package; with `package_digest`, only the one the preview showed. A first install runs at once; an update from the next start
          *     (RD-170-12).
          */
         post: operations["install_repository_package"];
@@ -5320,6 +5340,10 @@ export interface paths {
          *     on — but it is no longer loaded, compiled or executed. Like an update, this takes full effect
          *     on the next start, because resolvers and extension hosts are built when their subsystem
          *     starts.
+         *
+         *     A plugin whose short name (its provider slug) another switched-on plugin has is not switched
+         *     on: 409 `plugin.short_name_taken`, with `slug` and the other plugin's `name`. Switch that one
+         *     off first.
          */
         patch: operations["set_plugin_enabled"];
         trace?: never;
@@ -5902,7 +5926,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every remote job this installation knows about, newest first. */
+        /**
+         * Every remote job this installation knows about, newest first.
+         * @description Without `api:queue`, `content_key` is empty, because it is the info hash or a digest of the
+         *     source, and a `source_name` that is only a piece of the address is the host's name.
+         */
         get: operations["list_remote_jobs"];
         put?: never;
         post?: never;
@@ -6179,10 +6207,36 @@ export interface paths {
          * Replaces all configuration tables atomically after validation. Secret-store writes made before
          *     the database swap are removed on failure. A process crash after the swap but before settings
          *     persistence can temporarily leave new tables with old settings; the next settings save heals it.
-         * @description Requires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,
+         * @description A stored credential the bundle brings no value for is gone afterwards; `credentials_removed`
+         *     says how many of each kind, and `POST /api/v1/settings/import/preview` says it before.
+         *
+         *     Requires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,
          *     the hot folders and the settings the sign-in reads.
          */
         post: operations["import_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Says which stored credentials an import of this bundle would remove
+         * @description Counted per kind, as accounts, proxies and so on that lose at least one: a password, a
+         *     cookie, a key or a sign-in the bundle brings no value for. A bundle exported without
+         *     credentials removes all of them. Nothing is changed, no value is decrypted, and no
+         *     passphrase is asked for.
+         */
+        post: operations["preview_settings_import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7013,7 +7067,13 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Removes settled items and poll history while preserving everything still awaiting review. */
+        /**
+         * Removes settled items and poll history while preserving everything still awaiting review.
+         * @description A subscription in mode `auto_queue` does not queue a cleared item again while its source goes
+         *     on listing it: a hash of the item's key stays, nothing else, until the source has left the
+         *     item out on 90 different days or the subscription is deleted. A subscription in mode `review`
+         *     may list a cleared item again as waiting for review.
+         */
         delete: operations["clear_subscription_history"];
         options?: never;
         head?: never;
@@ -7031,7 +7091,7 @@ export interface paths {
          * Lists one state-filtered page of a subscription's items.
          * @description `password` is there for a session and a token with `api:queue`; every other token reads in
          *     `has_password` whether one is set, and titles and addresses without the password of a
-         *     `{{password}}` marker (RD-1640-03).
+         *     `{{password}}` marker (RD-1640-03), an address as scheme, host and file name (RD-1650-28).
          */
         get: operations["list_subscription_item_page"];
         put?: never;
@@ -8538,8 +8598,10 @@ export interface components {
             /** @description How each destination fared (RD-160-02). */
             destinations: components["schemas"]["BackupRunDestinationResponse"][];
             /**
-             * @description Stable code of a failed or interrupted run, or `backup.destinations_partial` when a
-             *     run reached some destinations and not others.
+             * @description Stable code of a failed or interrupted run. On a succeeded one `backup.destinations_partial`
+             *     when it reached some destinations and not others, or what the archive had to leave out:
+             *     `backup.scripts_folder_left_out`, `backup.scripts_left_out` or
+             *     `backup.password_list_left_out`.
              */
             error_code?: string | null;
             error_detail?: string | null;
@@ -10413,6 +10475,12 @@ export interface components {
              *     of them was judged. Zero when no crawler ran.
              */
             crawled_found: number;
+            /**
+             * Format: int32
+             * @description Links left out because an address, or a document an intake plugin read, holds more than
+             *     1000, the most taken from one (RD-1650-21). Not counted in `crawled_found`.
+             */
+            crawled_left_out: number;
             packages: components["schemas"]["CollectorPackage"][];
             /**
              * Format: int32
@@ -10948,7 +11016,7 @@ export interface components {
             username?: string | null;
         };
         /**
-         * @description A new stored login for an FTP, FTPS or SFTP server.
+         * @description A new stored login for an FTP, FTPS or SFTP server, or for uploads to a WebDAV server.
          *
          *     Credential fields are write-only: they are handed to the secret store on arrival and
          *     no endpoint ever returns them or their `vault://` reference.
@@ -11307,7 +11375,11 @@ export interface components {
             remote_credential_id?: components["schemas"]["RemoteCredentialId"] | null;
             /** Format: int32 */
             retry_count: number;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description Where the file comes from. A caller without `api:queue` is told scheme, host and file
+             *     name.
+             */
             source: string;
             state: components["schemas"]["DownloadState"];
             total_bytes?: components["schemas"]["ByteCount"] | null;
@@ -11521,7 +11593,10 @@ export interface components {
             priority?: number | null;
             protocol: components["schemas"]["SourceProtocol"];
             state: components["schemas"]["SourceState"];
-            /** @description The address, with credentials and signed query values replaced. */
+            /**
+             * @description The address, with credentials and signed query values replaced. A caller without
+             *     `api:queue` is told scheme, host and file name.
+             */
             url: string;
         };
         /** @description Every source of a download and what its bytes are checked against. */
@@ -11777,9 +11852,13 @@ export interface components {
          * @description Persisted outcome of the unpack stage, kept after the pipeline finished so the UI can
          *     show whether a package was extracted. `None` on the package means nothing was unpacked
          *     (no archives, or the level does not unpack).
+         *
+         *     `not_unpacked` is an archive no program is there for (RD-1650-25). The package state is
+         *     `completed` then, and the package is still not finished ([`crate::DownloadPackage::is_not_unpacked`]):
+         *     its archives and PAR2 files stay, and unpacking it again once the program is there finishes it.
          * @enum {string}
          */
-        ExtractionResult: "success" | "failed";
+        ExtractionResult: "success" | "failed" | "not_unpacked";
         /**
          * @description Structured failure with a redaction-safe English message and an optional stable
          *     code (`<domain>.<subject>_<condition>`) that clients translate.
@@ -11965,7 +12044,10 @@ export interface components {
              */
             created_at: string;
             destination: string;
-            /** @description The stable code of the failure, for `failed`. */
+            /**
+             * @description The stable code of the failure, for `failed`. With `completed` it is `extract.no_tool`: the
+             *     package is not unpacked, its archives wait for an unpack program.
+             */
             error_code?: string | null;
             /** @description The parameters that code is translated with, already redacted. */
             error_params?: components["schemas"]["BTreeMap"];
@@ -11986,7 +12068,8 @@ export interface components {
             /**
              * @description The addresses the files came from, with every credential masked
              *     ([`history_source`]). Empty for a package whose files had no address of their own (an
-             *     imported NZB); such an entry cannot be added again.
+             *     imported NZB); such an entry cannot be added again. A caller without `api:queue` is told
+             *     scheme, host and file name.
              */
             sources: string[];
             total_bytes: components["schemas"]["ByteCount"];
@@ -12075,6 +12158,8 @@ export interface components {
             accounts: number;
             categories: number;
             category_rules: number;
+            /** @description The stored credentials that are gone because the bundle brought no value for them. */
+            credentials_removed: components["schemas"]["RemovedCredentials"];
             hotfolders: number;
             indexers: number;
             proxy_profiles: number;
@@ -12224,7 +12309,8 @@ export interface components {
         IndexerRequest: {
             /**
              * @description The API key; write-only, stored in the vault. Required when creating; omitted on an edit
-             *     it keeps the stored key.
+             *     it keeps the stored key, for the same server only: another scheme, host or port in `url`
+             *     is refused with `credentials.address_changed` until the key is sent again.
              */
             api_key?: string | null;
             /** @description The indexer's own category ids a search asks for when it names none. Empty asks for all. */
@@ -12475,6 +12561,11 @@ export interface components {
             execution_count?: number;
             homepage?: string | null;
             id: components["schemas"]["PluginId"];
+            /**
+             * @description What its type allows without the manifest asking, as in the install preview:
+             *     `package_files_read`, `package_files_rename`, `package_files_upload`.
+             */
+            kind_access: string[];
             license?: string | null;
             /** Format: int32 */
             max_concurrent_downloads: number;
@@ -12659,7 +12750,10 @@ export interface components {
             sources?: components["schemas"]["CandidateSource"][];
             state: components["schemas"]["LinkCandidateState"];
             torrent?: components["schemas"]["TorrentCandidateSummary"] | null;
-            /** Format: uri */
+            /**
+             * Format: uri
+             * @description The link. A caller without `api:queue` is told scheme, host and file name.
+             */
             url: string;
         };
         /**
@@ -13872,7 +13966,11 @@ export interface components {
             name: string;
             /**
              * @description Webhook signing secret, SMTP password or the full apprise target URL. Write-only:
-             *     it goes straight into the vault and is never returned.
+             *     it goes straight into the vault and is never returned. An edit that omits it keeps the
+             *     stored one for the same address only: another kind, plugin, mail server (host, port,
+             *     encryption) or server in a plugin's address is refused with
+             *     `credentials.address_changed` until the secret is sent again or cleared. A webhook's
+             *     signing secret is kept for another URL.
              */
             secret?: string | null;
         };
@@ -14177,8 +14275,8 @@ export interface components {
         /** @description A package the clear pass deliberately left alone, and the stable code saying why. */
         PackageClearSkip: {
             /**
-             * @description `package.members_active`, `package.members_seeding`, `package.postprocess_running`
-             *     or `package.members_unfinished`.
+             * @description `package.members_active`, `package.members_seeding`, `package.postprocess_running`,
+             *     `package.members_unfinished`, `package.postprocess_failed` or `package.not_unpacked`.
              */
             code: string;
             /** @description The package name, so the reader can find it without looking up the id. */
@@ -14510,8 +14608,37 @@ export interface components {
         PluginAddedPermissionsResponse: {
             /** @description The installed version the package is compared with. */
             installed_version: string;
-            /** @description Empty lists when the package asks for nothing new. */
-            permissions: components["schemas"]["PluginPermissionsResponse"];
+            /** @description Empty lists when the package claims nothing new. */
+            permissions: components["schemas"]["PluginClaimsResponse"];
+        };
+        /**
+         * @description Everything a package claims by its own manifest, one list per kind (RD-1650-29). An update,
+         *     the install preview and the notice name new entries in this form.
+         */
+        PluginClaimsResponse: {
+            /**
+             * @description The credentials it works with: `account:<provider>`, `secret:<reference>:<host>` and
+             *     `cookies:<host>` for where they are sent, `link_key:<host>` for keys in links.
+             */
+            credentials: string[];
+            /** @description Hosts its downloads may come from, beyond `http_domains`. */
+            download_domains: string[];
+            /** @description Capability names, `secrets:<reference>` and `net_stream:<ports>` included. */
+            granted: string[];
+            /** @description Web addresses the plugin may talk to; `*.` covers what lies below. */
+            http_domains: string[];
+            /**
+             * @description What its type allows without the manifest asking: `package_files_read`,
+             *     `package_files_rename`, `package_files_upload`.
+             */
+            kind_access: string[];
+            /**
+             * @description The links it takes: a host pattern (`*` for every link), `<scheme>://`, a container
+             *     format as `.<format>`, or `generic` for any address no other plugin takes.
+             */
+            links: string[];
+            /** @description Hosts it may open a direct connection to. */
+            stream_hosts: string[];
         };
         /**
          * @description Which package to withdraw: the digest itself, or the installed version to hash.
@@ -14649,7 +14776,7 @@ export interface components {
          * @enum {string}
          */
         PluginOrigin: "bundled" | "repository" | "upload";
-        /** @description What a package asks for. */
+        /** @description What a package asks for, as the index states it. */
         PluginPermissionsResponse: {
             /** @description Capability names, `secrets:<reference>` and `net_stream:<ports>` included. */
             granted: string[];
@@ -14674,7 +14801,7 @@ export interface components {
             min_app_version?: string | null;
             name: string;
             package_digest: string;
-            permissions: components["schemas"]["PluginPermissionsResponse"];
+            permissions: components["schemas"]["PluginClaimsResponse"];
             plugin_id: string;
             plugin_type: string;
             publisher?: components["schemas"]["PluginPublisherResponse"] | null;
@@ -14766,15 +14893,21 @@ export interface components {
         };
         /** @description A newer version of an installed plugin, from the key it is already signed with. */
         PluginUpdateResponse: {
-            /** @description Those permissions, one list each; empty when `adds_permissions` is false (RD-160-09). */
-            added_permissions: components["schemas"]["PluginPermissionsResponse"];
+            /** @description What that is, one list per kind; empty when `adds_permissions` is false (RD-160-09). */
+            added_permissions: components["schemas"]["PluginClaimsResponse"];
             /**
-             * @description Asks for a permission the installed version does not have; never installed
-             *     automatically, whatever the policy.
+             * @description Claims something the installed version does not; never installed automatically, whatever
+             *     the policy.
              */
             adds_permissions: boolean;
             installed_version: string;
             offer: components["schemas"]["PluginOfferResponse"];
+            /**
+             * @description Whether the package itself was compared. While it was not, as for an update that is not
+             *     automatic, `added_permissions` holds only what the index states and no links or
+             *     credentials; the preview always compares the package.
+             */
+            package_compared: boolean;
             /** @description `manual` or `automatic`. */
             policy: string;
         };
@@ -14924,6 +15057,11 @@ export interface components {
              */
             approval_missing: boolean;
             capabilities: components["schemas"]["PowerCapabilities"];
+            /**
+             * @description Whether the machine should be kept awake now and is not: the platform refused, or the
+             *     helper that held it ended (RD-1650-21). Asked again once the queue has been idle.
+             */
+            inhibit_failed: boolean;
             /** @description Whether the machine is currently being kept awake. */
             inhibiting: boolean;
             /**
@@ -15041,6 +15179,13 @@ export interface components {
             field: components["schemas"]["Field"];
             operator: components["schemas"]["Operator"];
             value: string;
+        };
+        /**
+         * @description The bundle an import is about to take. It needs no passphrase: only the places its
+         *     credentials belong to are read.
+         */
+        PreviewSettingsImportRequest: {
+            bundle: components["schemas"]["SettingsBundle"];
         };
         /**
          * @description Why the active profile is the one in force (RD-190-20).
@@ -15602,6 +15747,20 @@ export interface components {
          */
         RemoteProtocol: "ftp" | "ftps" | "ftps_implicit" | "sftp" | "webdav";
         /**
+         * @description How many entries of each kind lose a stored credential to an import, because the bundle
+         *     brings no value for it (RD-1650-19).
+         */
+        RemovedCredentials: {
+            /** @description Accounts losing their password or key, their cookies or their sign-in. */
+            accounts: number;
+            /** @description Authentication profiles losing their secret or their client certificate. */
+            auth_profiles: number;
+            indexers: number;
+            proxy_profiles: number;
+            subscriptions: number;
+            usenet_servers: number;
+        };
+        /**
          * @description What the finished recording is converted to.
          * @enum {string}
          */
@@ -15696,6 +15855,11 @@ export interface components {
         };
         /** @description Which package of which repository. */
         RepositoryPackageRequest: {
+            /**
+             * @description Install only: the `package_digest` of the preview the person confirmed. A package that is
+             *     another one by now is refused with `plugin_repository.package_changed`.
+             */
+            package_digest?: string | null;
             plugin_id: string;
             /** @description Install only: the fingerprint of the package's signing key the person confirmed. */
             trust_fingerprint?: string | null;
@@ -15890,7 +16054,7 @@ export interface components {
              */
             supervisor?: string | null;
         };
-        /** @description How much the database copy holds. */
+        /** @description How much the backup brings: the database copy's rows, and the files beside it. */
         RestoreCountsResponse: {
             /** Format: int64 */
             accounts: number;
@@ -15902,12 +16066,23 @@ export interface components {
             hotfolders: number;
             /** Format: int64 */
             packages: number;
+            /** @description Whether the archive password list comes back. */
+            password_list: boolean;
+            /** @description The user's own scripts: programs this installation runs after the restore. */
+            scripts: number;
             /** Format: int64 */
             storage_roots: number;
             /** Format: int64 */
             torrents: number;
             /** Format: int64 */
             unfinished: number;
+        };
+        /** @description Something the backup could not hold when it was made. */
+        RestoreLeftOutResponse: {
+            /** @description A stable code, translated like an error code. */
+            code: string;
+            /** Format: int64 */
+            count: number;
         };
         /** @description A storage root of the backup, moved to a folder on this machine. */
         RestoreMappingRequest: {
@@ -15919,8 +16094,9 @@ export interface components {
         RestorePartGroupResponse: {
             count: number;
             /**
-             * @description `settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session` or
-             *     `torrent_file`.
+             * @description `settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session`,
+             *     `torrent_file`, `script` (one of the user's own scripts) or `password_list` (the archive
+             *     password list).
              */
             kind: string;
             /** Format: int64 */
@@ -15958,6 +16134,8 @@ export interface components {
             /** @description Whether a newer version wrote the backup; its database may not open here. */
             from_newer_version: boolean;
             hotfolders: number;
+            /** @description What the backup had to leave out of the scripts folder or the password list. */
+            left_out: components["schemas"]["RestoreLeftOutResponse"][];
             partial_transfers: number;
             parts: components["schemas"]["RestorePartGroupResponse"][];
             /** @description Hot folders and unfinished transfers' folders, the first fifty. */
@@ -16498,6 +16676,10 @@ export interface components {
             usenet_servers?: components["schemas"]["BundleUsenetServer"][];
             /** Format: int32 */
             version: number;
+        };
+        /** @description What an import would take away. */
+        SettingsImportPreviewResponse: {
+            credentials_removed: components["schemas"]["RemovedCredentials"];
         };
         /** @description Mutable local service settings exposed in version one. */
         SettingsResponse: {
@@ -17651,6 +17833,11 @@ export interface components {
         /** @description Initial administrator password. */
         SetupRequest: {
             password: string;
+            /**
+             * @description The IANA time zone schedules and quiet hours run in, as the person's browser names it. Taken
+             *     on a new installation only; a zone the service does not know leaves the default.
+             */
+            timezone?: string | null;
         };
         /** @description First-run wizard progress plus what the install already has configured. */
         SetupStatus: {
@@ -18595,7 +18782,9 @@ export interface components {
             /**
              * @description Indexer API key (RD-080-11), or a git-release subscription's read-only token
              *     (RD-190-13); write-only, and stored in the vault. Omitting it on an edit keeps the
-             *     existing key rather than clearing it.
+             *     existing key, for the same server only: another kind, or another scheme, host or port in
+             *     `url`, is refused with `credentials.address_changed` until the key is sent again or
+             *     cleared. A kind that takes no key drops it.
              */
             api_key?: string | null;
             /**
@@ -18613,6 +18802,8 @@ export interface components {
             category_id?: components["schemas"]["CategoryId"] | null;
             /** @description Indexer categories routed to categories of ours (RD-080-11). */
             category_map?: components["schemas"]["CategoryMapping"][];
+            /** @description Removes the stored key; without it an omitted `api_key` keeps the key. */
+            clear_api_key?: boolean;
             enabled?: boolean;
             /**
              * @description Keep every release of an episode rather than only the first (RD-110-21). Only a
@@ -18835,7 +19026,10 @@ export interface components {
         TestCaptchaSolverRequest: {
             /** @description Plain http allowed for this test instead of the stored setting, as the form says. */
             allow_plain_http?: boolean | null;
-            /** @description Key to test instead of the stored one; never logged and never echoed back. */
+            /**
+             * @description Key to test instead of the stored one; never logged and never echoed back. An `endpoint`
+             *     on another server than the stored one needs it (`credentials.address_changed`).
+             */
             api_key?: string | null;
             endpoint?: string | null;
         };
@@ -19542,7 +19736,8 @@ export interface components {
             tier: number;
             /**
              * @description The announce URL with userinfo, passkey parameters and passkey path segments
-             *     replaced. The full URL never leaves the service.
+             *     replaced. The full URL never leaves the service, and a caller without `api:queue` is
+             *     told scheme and host.
              */
             url: string;
         };
@@ -19612,17 +19807,24 @@ export interface components {
         UpdateAccountRequest: {
             clear_cookies: boolean;
             clear_secret: boolean;
+            /** @description Kept and asked for like `secret`. */
             cookies?: string | null;
             credential_mode?: components["schemas"]["CredentialMode"] | null;
             enabled: boolean;
             label: string;
             provider: string;
             proxy_profile_id?: components["schemas"]["ProxyProfileId"] | null;
+            /**
+             * @description Omitted, the stored one is kept, for the same provider only: another `provider` is
+             *     refused with `credentials.address_changed` until every stored credential is sent again
+             *     or cleared.
+             */
             secret?: string | null;
             username?: string | null;
         };
         /** @description Editable profile fields. Empty credential fields preserve their stored values. */
         UpdateAuthProfileRequest: {
+            /** @description Kept and asked for like `secret`. */
             certificate_pem?: string | null;
             clear_certificate: boolean;
             enabled: boolean;
@@ -19632,6 +19834,11 @@ export interface components {
             method: components["schemas"]["AuthMethod"];
             name: string;
             scope: string;
+            /**
+             * @description Omitted, the stored one is kept, for the same host only: another host in `scope`, or
+             *     `include_subdomains` switched on, is refused with `credentials.address_changed` until the
+             *     credential is sent again.
+             */
             secret?: string | null;
             username?: string | null;
         };
@@ -19653,7 +19860,11 @@ export interface components {
              *     endpoint stored or sent along is checked against the new value.
              */
             allow_plain_http?: boolean | null;
-            /** @description New API key; stored in the secret store, never echoed back. */
+            /**
+             * @description New API key; stored in the secret store, never echoed back. Omitted, the stored one is
+             *     kept, for the same server only: another scheme, host or port in `endpoint` is refused with
+             *     `credentials.address_changed` until the key is sent again or cleared.
+             */
             api_key?: string | null;
             /** @description Removes the stored API key. */
             clear_api_key?: boolean;
@@ -19869,6 +20080,11 @@ export interface components {
             /** Format: int32 */
             max_connections: number;
             name: string;
+            /**
+             * @description Omitted, the stored one is kept, for the same `host`, `port` and `tls` only: another of
+             *     these is refused with `credentials.address_changed` until the password is sent again or
+             *     cleared.
+             */
             password?: string | null;
             /** Format: int32 */
             port: number;
@@ -20476,7 +20692,15 @@ export interface operations {
                     "application/json": components["schemas"]["Account"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description `credentials.address_changed`: the address changed and the stored credential was not sent again; `params.field` names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             /** @description Not Found */
@@ -30226,7 +30450,8 @@ export interface operations {
                 offset?: number;
                 /**
                  * @description Part of the name or of a source address, case-insensitive. One that holds a
-                 *     `{{password}}` marker is searched only for who reads archive passwords.
+                 *     `{{password}}` marker is searched only for who reads archive passwords. Without
+                 *     `api:queue` the search reads the shortened addresses the entries are answered with.
                  */
                 q?: string;
                 /** @description `completed` or `failed`. */
@@ -30315,7 +30540,8 @@ export interface operations {
                 format?: "csv" | "ndjson";
                 /**
                  * @description Part of the name or of a source address, case-insensitive. One that holds a
-                 *     `{{password}}` marker is searched only for who reads archive passwords.
+                 *     `{{password}}` marker is searched only for who reads archive passwords. Without
+                 *     `api:queue` the search reads the shortened addresses the entries are answered with.
                  */
                 q?: string;
                 /** @description `completed` or `failed`. */
@@ -32057,7 +32283,15 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationTarget"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             /** @description Not Found */
@@ -34502,7 +34736,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Signed by a key the user has not confirmed yet */
+            /** @description Signed by a key the user has not confirmed yet, or no longer the package `package_digest` names */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -34864,6 +35098,15 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            /** @description Another switched-on plugin has its short name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
@@ -37046,6 +37289,45 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    preview_settings_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewSettingsImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsImportPreviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     reset_settings: {
         parameters: {
             query?: never;
@@ -38928,7 +39210,15 @@ export interface operations {
                     "application/json": components["schemas"]["Subscription"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             /** @description Forbidden */
             403: {
@@ -39924,7 +40214,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Nothing to install, not an installation that installs itself, downloads running, or the program folder is not fit */
+            /** @description Nothing to install, not an installation that installs itself, downloads running, the program folder is not writable, or a disk has not enough free space for the new version, the copies of the database and the way back (update.not_enough_space, with folder, needed and available in bytes) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -40368,7 +40658,15 @@ export interface operations {
                     "application/json": components["schemas"]["UsenetServer"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description `credentials.address_changed`: the address changed and the stored credential was not sent again; `params.field` names it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             /** @description Not Found */

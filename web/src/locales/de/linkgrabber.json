@@ -52,7 +52,8 @@
     "enqueued": "Übernommen – Links: {links}, NZB-Importe: {nzbs}",
     "free_download": "{count} Link wird ohne Konto geladen (Gratis/Direkt) | {count} Links werden ohne Konto geladen (Gratis/Direkt)",
     "enqueue_failed": "{count} Paket konnte nicht übernommen werden | {count} Pakete konnten nicht übernommen werden",
-    "removing": "{done} von {total} gelöscht …"
+    "removing": "{done} von {total} gelöscht …",
+    "export_whole_packages": "Exportiert die ganzen Pakete, auch nicht angehakte Links"
   },
   "package": {
     "select": "Paket auswählen",
@@ -113,7 +114,8 @@
     "skipped_excluded": "Keine Links durch die Sperrliste übersprungen | {count} Link durch die Sperrliste übersprungen | {count} Links durch die Sperrliste übersprungen",
     "skipped_disabled": "Keine Links durch einen abgeschalteten Dienst übersprungen | {count} Link übersprungen: Sein Dienst ist abgeschaltet | {count} Links übersprungen: Ihr Dienst ist abgeschaltet",
     "crawled_dropped": "Keine Links verworfen | {count} von {found} gefundenen Links war keine Datei und wurde verworfen | {count} von {found} gefundenen Links waren keine Dateien und wurden verworfen",
-    "listed": "{count} Release wartet auf deine Auswahl | {count} Releases warten auf deine Auswahl"
+    "listed": "{count} Release wartet auf deine Auswahl | {count} Releases warten auf deine Auswahl",
+    "crawled_left_out": "Kein Link fehlt | {count} Link fehlt: Aus einer Adresse oder einem Dokument werden höchstens {max} übernommen | {count} Links fehlen: Aus einer Adresse oder einem Dokument werden höchstens {max} übernommen"
   },
   "nzb": {
     "segments": "keine Segmente | {count} Segment | {count} Segmente",

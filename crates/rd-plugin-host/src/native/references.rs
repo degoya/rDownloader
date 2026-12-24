@@ -60,12 +60,11 @@ impl Secrets {
             .map(|(_, value)| value.expose_secret())
     }
 
-    /// Every value loaded, the granted one first.
-    pub(super) fn values(&self) -> impl Iterator<Item = &str> {
-        self.granted
+    /// Every named reference with its value.
+    pub(super) fn all_named(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.named
             .iter()
-            .chain(self.named.iter().map(|(_, value)| value))
-            .map(ExposeSecret::expose_secret)
+            .map(|(name, value)| (name.as_str(), value.expose_secret()))
     }
 
     /// Whether any credential was loaded at all.

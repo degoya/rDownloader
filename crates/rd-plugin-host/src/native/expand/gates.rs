@@ -212,23 +212,6 @@ pub(in crate::native) fn transient(code: &str, message: &str) -> Failure {
     )
 }
 
-/// Whether a provider signed in with OAuth carries its access token onto the transfer itself,
-/// and whether `target` is one of the hosts it may reach (RD-106-04).
-///
-/// A cloud drive is the case this exists for. Its bytes come from an API address that answers
-/// with the account's access token and with nothing else, and neither half of the usual
-/// arrangement fits: a resolver states download headers as *values*, and it has none to state
-/// — the whole point of `store-oauth-token` is that no plugin ever reads a credential back.
-/// So the decision moves to where the credential already lives, and stays as narrow as it can
-/// be: only `credentials = "oauth"`, only the exact hosts that provider's own manifest listed
-/// under `secret_domains`, and checked against the address the transfer actually goes to
-/// rather than the one it started from — a resolver that answered with somebody else's host
-/// must not take the token there.
-#[must_use]
-pub fn provider_download_bearer(provider: &str, target: &Url) -> bool {
-    rd_provider_registry::by_slug(provider).is_some_and(|spec| bearer_allowed(&spec, target))
-}
-
 /// Whether this provider keeps its access token beside the sign-in flow rather than in the
 /// account's own credential slot (RD-106-03).
 ///
@@ -248,8 +231,18 @@ pub(super) fn token_beside_the_flow(spec: &rd_provider_registry::ProviderSpec) -
     spec.flow_secret_slot().is_some()
 }
 
-/// The decision itself, apart from the lookup so it can be driven without the process-wide
-/// provider table.
+/// Whether a provider signed in with OAuth carries its access token onto the transfer itself,
+/// and whether `target` is one of the hosts it may reach (RD-106-04).
+///
+/// A cloud drive is the case this exists for. Its bytes come from an API address that answers
+/// with the account's access token and with nothing else, and neither half of the usual
+/// arrangement fits: a resolver states download headers as *values*, and it has none to state
+/// — the whole point of `store-oauth-token` is that no plugin ever reads a credential back.
+/// So the decision moves to where the credential already lives, and stays as narrow as it can
+/// be: only `credentials = "oauth"`, only the exact hosts that provider's own manifest listed
+/// under `secret_domains`, and checked against the address the transfer actually goes to
+/// rather than the one it started from — a resolver that answered with somebody else's host
+/// must not take the token there.
 pub(in crate::native) fn bearer_allowed(
     spec: &rd_provider_registry::ProviderSpec,
     target: &Url,

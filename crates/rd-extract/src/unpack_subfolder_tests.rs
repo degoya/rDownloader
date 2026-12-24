@@ -16,7 +16,7 @@ use crate::{
     unpack_job::UnpackTarget,
 };
 
-async fn database_with(temp: &Path, settings: serde_json::Value) -> Database {
+pub(crate) async fn database_with(temp: &Path, settings: serde_json::Value) -> Database {
     let database = Database::open(temp.join("extract.sqlite"))
         .await
         .expect("database");
@@ -28,7 +28,7 @@ async fn database_with(temp: &Path, settings: serde_json::Value) -> Database {
 }
 
 /// A completed package holding the given archives, each one a finished download.
-async fn seed_archives(
+pub(crate) async fn seed_archives(
     database: &Database,
     destination: &Path,
     category_id: Option<CategoryId>,
@@ -58,7 +58,7 @@ async fn seed_archives(
 /// A manual run of a package that is already `Completed`, waited on by its unpack step: the
 /// package state cannot tell this run from the last one (see
 /// `a_renamed_package_folder_does_not_give_a_second_run_a_second_set_of_steps`).
-async fn unpack_again(database: &Database, temp: &Path, package_id: PackageId) {
+pub(crate) async fn unpack_again(database: &Database, temp: &Path, package_id: PackageId) {
     let mark = rd_core::Timestamp::now();
     let service = ExtractionService::start(
         database.clone(),

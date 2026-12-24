@@ -6,8 +6,10 @@
 //! The scheduler's supervision steps ask for the figures of a few rows, one query each step
 //! however many rows it names (RD-1560-20).
 
+use std::collections::HashSet;
+
 use anyhow::{Context, Result};
-use rd_core::{DownloadFigures, DownloadId, DownloadState};
+use rd_core::{DownloadFigures, DownloadId, DownloadState, PackageId};
 
 use crate::{Database, models::i64_to_bytes, parse_id};
 
@@ -71,6 +73,22 @@ impl Database {
         .await?
         .into_iter()
         .map(figures)
+        .collect()
+    }
+
+    /// Those of the named packages that have a completed file (RD-1650-16). The `+` keeps SQLite
+    /// off the index over the state, which would walk every completed file of the queue.
+    pub async fn packages_with_completed(&self, ids: &[PackageId]) -> Result<HashSet<PackageId>> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT package_id FROM downloads \
+             WHERE package_id IN (SELECT value FROM json_each(?)) AND +state = ?",
+        )
+        .bind(id_list(ids)?)
+        .bind(DownloadState::Completed.to_string())
+        .fetch_all(&self.readers)
+        .await?
+        .iter()
+        .map(|id| parse_id(id))
         .collect()
     }
 

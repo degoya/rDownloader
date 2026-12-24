@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { api, responseError } from '@/api/client'
 import type { PowerStatus } from '@/api/types'
 import { useDebouncedEventRefresh } from '@/composables/useDebouncedEventRefresh'
+import { usePausedFiles } from '@/composables/usePausedFiles'
 
 const { t } = useI18n()
 const status = ref<PowerStatus | null>(null)
@@ -19,6 +20,13 @@ const remaining = computed(() => {
   if (!runsAt) return 0
   return Math.max(0, Math.round((new Date(runsAt).getTime() - now.value) / 1000))
 })
+
+const paused = usePausedFiles()
+/** The countdown, and the paused files the action does not wait for. */
+const description = computed(() => [
+  t('power.pending.countdown', { seconds: remaining.value }),
+  ...(paused.value ? [t('power.pending.paused', { count: paused.value }, paused.value)] : [])
+].join(' '))
 
 async function load(): Promise<void> {
   const response = await api.GET('/api/v1/power/status')
@@ -57,7 +65,7 @@ useDebouncedEventRefresh(['power.changed'], load)
       color="warning"
       icon="i-lucide-power"
       :title="t(`power.pending.${status.pending.action}`)"
-      :description="t('power.pending.countdown', { seconds: remaining })"
+      :description="description"
     >
       <template #actions>
         <UButton size="xs" color="warning" icon="i-lucide-x" :label="t('common.actions.cancel')" :loading="cancelling" @click="cancel" />

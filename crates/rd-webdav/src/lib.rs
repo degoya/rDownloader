@@ -27,8 +27,6 @@ pub const PATH_ESCAPES_ROOT: &str = "webdav.path_escapes_root";
 pub const LISTING_TOO_LARGE: &str = "webdav.listing_too_large";
 /// The share needs credentials, or the ones supplied were rejected.
 pub const AUTH_REQUIRED: &str = "webdav.auth_required";
-/// The server does not offer byte ranges, so an interrupted download restarts.
-pub const RANGE_UNSUPPORTED: &str = "webdav.range_unsupported";
 
 /// What a link turned out to be.
 pub enum Probed {
@@ -230,16 +228,6 @@ pub fn entry_url(base: &Url, relative_path: &str) -> Option<Url> {
         }
     }
     Some(url)
-}
-
-/// The failure recorded on a candidate whose server cannot resume a download.
-#[must_use]
-pub fn range_unsupported() -> Failure {
-    Failure::coded(
-        FailureKind::Permanent,
-        RANGE_UNSUPPORTED,
-        "This WebDAV server cannot continue an interrupted download; it would start over",
-    )
 }
 
 #[cfg(test)]

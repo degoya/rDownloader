@@ -94,6 +94,7 @@ fn pending(phase: Phase) -> PendingRestore {
         backup_created_at: rd_core::Timestamp::now(),
         app_version: "1.6.0".to_owned(),
         minted_secrets: vec!["vault://minted".to_owned()],
+        user_files: Vec::new(),
     }
 }
 

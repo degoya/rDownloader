@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { actionComplete, linksOf, MAX_ACTION_LINKS, toDraft, toWire } from './useAutomationDraft'
+import type { NotificationTarget } from '@/api/types'
+
+import { actionComplete, linksOf, MAX_ACTION_LINKS, servableTargets, toDraft, toWire } from './useAutomationDraft'
 
 describe('the automation draft (RD-1240-10)', () => {
   it('keeps an add_links text area as typed and sends the lines as links', () => {
@@ -31,5 +33,11 @@ describe('the automation draft (RD-1240-10)', () => {
     expect(actionComplete({ kind: 'add_links', links_text: 'https://a.example/1' })).toBe(true)
     const tooMany = Array.from({ length: MAX_ACTION_LINKS + 1 }, (_, index) => `https://a.example/${index}`).join('\n')
     expect(actionComplete({ kind: 'add_links', links_text: tooMany })).toBe(false)
+  })
+
+  it('keeps the targets an action can serve, in their order (RD-1650-13)', () => {
+    const targets = ['web_push', 'webhook', 'plugin', 'smtp', 'apprise'].map(kind => ({ id: kind, kind }) as NotificationTarget)
+    expect(servableTargets('webhook', targets).map(target => target.id)).toEqual(['webhook', 'smtp', 'apprise'])
+    expect(servableTargets('notify', targets)).toEqual(targets)
   })
 })

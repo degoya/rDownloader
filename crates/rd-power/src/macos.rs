@@ -63,6 +63,6 @@ impl PowerAdapter for MacosAdapter {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
         let tree = rd_files::ProcessTree::spawn(&mut command)?;
-        Ok(Inhibition::holding(tree))
+        Ok(Inhibition::by_helper(tree))
     }
 }

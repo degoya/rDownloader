@@ -25,6 +25,13 @@ use crate::{
     writer::{self, Writer},
 };
 
+/// Called while [`Database::open_reporting`] works on the file.
+pub type OpenProgress = Arc<dyn Fn() + Send + Sync>;
+
+/// How many steps of SQLite's virtual machine lie between two calls of an [`OpenProgress`]: few
+/// enough that a slow disk, where every row costs a seek, gets through them in about a second.
+const PROGRESS_STEPS: i32 = 1_000;
+
 impl Database {
     /// Opens a database file, applies migrations and starts the writer actor.
     ///
@@ -35,8 +42,27 @@ impl Database {
         Self::open_with(path.as_ref(), &MIGRATOR).await
     }
 
+    /// [`Database::open`], calling `progress` over and over while the copy before an upgrade is
+    /// written and the migrations run (RD-1650-26): for an updater that has to tell a large
+    /// database from a start that hangs. It runs on the database's thread and must not block.
+    ///
+    /// # Errors
+    ///
+    /// As [`Database::open`].
+    pub async fn open_reporting(path: impl AsRef<Path>, progress: OpenProgress) -> Result<Self> {
+        Self::open_with_progress(path.as_ref(), &MIGRATOR, Some(progress)).await
+    }
+
     /// [`Database::open`] with the migrations given; a test hands in a chain with one that fails.
     pub(crate) async fn open_with(path: &Path, migrator: &sqlx::migrate::Migrator) -> Result<Self> {
+        Self::open_with_progress(path, migrator, None).await
+    }
+
+    pub(crate) async fn open_with_progress(
+        path: &Path,
+        migrator: &sqlx::migrate::Migrator,
+        progress: Option<OpenProgress>,
+    ) -> Result<Self> {
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent)
                 .await
@@ -65,10 +91,28 @@ impl Database {
         // connection the pool opens later doing so commits under the writer's open snapshot,
         // which then fails with `SQLITE_BUSY_SNAPSHOT` (517).
         let writer_options = options.clone().auto_vacuum(SqliteAutoVacuum::Incremental);
-        let writer_connection = SqliteConnection::connect_with(&writer_options)
+        let mut writer_connection = SqliteConnection::connect_with(&writer_options)
             .await
             .context("open SQLite writer connection")?;
-        let writer_connection = pre_migration::migrate(writer_connection, path, migrator).await?;
+        let reporting = progress.is_some();
+        if let Some(progress) = progress {
+            writer_connection.lock_handle().await?.set_progress_handler(
+                PROGRESS_STEPS,
+                move || {
+                    progress();
+                    // `false` would interrupt the statement.
+                    true
+                },
+            );
+        }
+        let mut writer_connection =
+            pre_migration::migrate(writer_connection, path, migrator).await?;
+        if reporting {
+            writer_connection
+                .lock_handle()
+                .await?
+                .remove_progress_handler();
+        }
 
         let readers = SqlitePoolOptions::new()
             .max_connections(4)

@@ -140,3 +140,67 @@ async fn a_captured_series_page_is_announced_and_keeps_its_list_when_captured_ag
     assert_eq!(body["code"], "site_rules.pick_not_found");
     assert_eq!(body["params"]["reason"], "discarded");
 }
+
+/// Finds more links than one address may bring, at an address nothing requests.
+struct Crowded;
+
+#[async_trait]
+impl rd_plugin_ext::RuleRunner for Crowded {
+    async fn run(&self, _rule: &Rule, address: &Url) -> Result<Crawl, RunError> {
+        Ok(Crawl {
+            address: address.clone(),
+            links: vec!["http://127.0.0.1:9/f.bin".to_owned(); 1_003],
+            package_name: Some("Show".to_owned()),
+            pages_fetched: 1,
+            mirrors: false,
+            groups: Vec::new(),
+            pick: None,
+        })
+    }
+
+    async fn resolve(
+        &self,
+        _rule: &Rule,
+        _address: &Url,
+        _list: &PickList,
+        index: usize,
+    ) -> Result<CrawlGroup, RunError> {
+        Err(RunError::NoEntry(index))
+    }
+}
+
+/// RD-1650-21: what a captured page left out reaches the answer and, because nobody reads that
+/// in the browser, the interface's event.
+#[tokio::test]
+async fn a_captured_page_with_too_many_links_says_how_many_are_missing() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::test_harness(directory.path()).await;
+    let rules = Arc::new(rd_plugin_ext::SiteRules::new(
+        Catalogue::new(vec![rule()]),
+        Arc::new(Crowded),
+    ));
+    let crawlers = Arc::new(rd_plugin_ext::FolderCrawlers::none().with_rules(rules));
+    let router = rd_api::router(harness.state.clone().with_crawlers(crawlers));
+    let mut events = harness.database.subscribe();
+    let (status, answer) = post_capture(
+        &router,
+        serde_json::json!({ "text": PAGE, "source": "clipboard", "source_label": "Capture-Agent" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    assert_eq!(answer["crawled_left_out"], 3, "{answer}");
+
+    let announced = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let event = events.recv().await.expect("the bus stays open");
+            if event.kind == rd_core::EventKind::CollectorChanged
+                && let Some(left_out) = event.payload.get("links_left_out")
+            {
+                return left_out.clone();
+            }
+        }
+    })
+    .await
+    .expect("the missing links are announced");
+    assert_eq!(announced, 3);
+}

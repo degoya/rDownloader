@@ -35,6 +35,8 @@ const F = 'http://files.example.org'
 const M = 'http://mirror.example.net'
 const PHASES = ['login', 'plugins', 'base', 'ntfy', 'small', 'big', 'grab', 'windows', 'categories', 'accounts', 'remote', 'state', 'poll',
   'pause-on', 'pause-off', 'restart-on', 'restart-off', 'usenet-on', 'usenet-off']
+// Sent again with every change of the server's address: the service keeps it for the old one only.
+const NEWS_PASSWORD = 'not-a-real-password'
 const phase = process.argv[2]
 if (!PHASES.includes(phase)) {
   console.error(`unknown phase '${phase}' (${PHASES.join(', ')})`)
@@ -126,7 +128,7 @@ if (phase === 'base') {
   await ensure('/api/v1/hotfolders', { name: 'NZB drop folder', path: `${DATA}/watch/incoming`, processed_path: 'done', failed_path: 'failed',
     recursive: false, enabled: true, import_mode: 'review', executor: { kind: 'daemon' }, category_id: cats.Movies.id }).catch(e => console.log(e.message))
 
-  await ensure('/api/v1/usenet/servers', { name: 'Primary provider (demo)', host: 'news.example.com', port: 563, tls: true, max_connections: 20, priority: 0, enabled: false, username: 'demo-user', password: 'not-a-real-password' }).catch(e => console.log(e.message))
+  await ensure('/api/v1/usenet/servers', { name: 'Primary provider (demo)', host: 'news.example.com', port: 563, tls: true, max_connections: 20, priority: 0, enabled: false, username: 'demo-user', password: NEWS_PASSWORD }).catch(e => console.log(e.message))
   await ensure('/api/v1/usenet/servers', { name: 'Block account (demo)', host: 'bulk.example.net', port: 563, tls: true, max_connections: 8, priority: 1, enabled: false }).catch(e => console.log(e.message))
 
   for (const [label, ro] of [['Home dashboard (read-only)', true], ['Media server integration', false]]) {
@@ -341,7 +343,7 @@ const NZB = '/nzb/blender-production-files.nzb'
 
 /** A listed server as its UpdateUsenetServerRequest, with `changes` on top; the password stays. */
 const serverBody = (server, changes = {}) => ({ name: server.name, host: server.host, port: server.port, tls: server.tls,
-  username: server.username ?? null, clear_password: false, proxy_profile_id: server.proxy_profile_id ?? null,
+  username: server.username ?? null, password: NEWS_PASSWORD, clear_password: false, proxy_profile_id: server.proxy_profile_id ?? null,
   priority: server.priority, max_connections: server.max_connections, enabled: server.enabled, ...changes })
 
 if (phase === 'usenet-on') {

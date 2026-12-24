@@ -20,11 +20,14 @@ mod direct_unpack;
 mod direct_unpack_tests;
 #[cfg(test)]
 mod fake_clamd;
+mod in_flight;
 mod malware_scan;
 #[cfg(test)]
 mod malware_scan_tests;
 #[cfg(test)]
 mod nested_upload_tests;
+#[cfg(all(test, unix))]
+mod not_unpacked_tests;
 mod object_upload;
 mod package_job;
 mod package_phases;
@@ -41,8 +44,12 @@ mod rar_test_job;
 #[cfg(all(test, unix))]
 mod rclone_hang_tests;
 mod rclone_job;
+#[cfg(all(test, unix))]
+mod rclone_move_tests;
 mod rclone_remote;
 mod remux_job;
+#[cfg(all(test, feature = "failpoints"))]
+mod resume_crash_tests;
 #[cfg(all(test, feature = "failpoints"))]
 mod scan_crash_tests;
 #[cfg(all(test, unix))]
@@ -52,6 +59,9 @@ mod settings;
 #[cfg(test)]
 mod settle_tests;
 mod sfv_job;
+mod shared_folder;
+#[cfg(test)]
+mod shared_folder_tests;
 #[cfg(all(test, feature = "failpoints"))]
 mod sort_crash_tests;
 mod sort_job;
@@ -59,38 +69,59 @@ mod sort_job;
 mod sort_job_tests;
 mod steps;
 mod storage_upload;
+#[cfg(all(test, feature = "failpoints"))]
+mod sync_crash_tests;
+mod sync_job;
+#[cfg(test)]
+mod sync_job_tests;
+#[cfg(test)]
+mod sync_measure_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod torrent_cleanup_tests;
 mod unpack_job;
 #[cfg(test)]
+mod unpack_replaced_tests;
+#[cfg(test)]
+mod unpack_same_names_tests;
+#[cfg(test)]
 mod unpack_subfolder_tests;
 #[cfg(test)]
 mod unpack_tests;
+#[cfg(test)]
+mod unpack_volume_names_tests;
 #[cfg(all(test, feature = "failpoints"))]
 mod unwrap_crash_tests;
 mod unwrap_job;
 #[cfg(test)]
 mod unwrap_job_tests;
+mod upload_folder;
+#[cfg(all(test, unix, feature = "failpoints"))]
+mod upload_folder_crash_tests;
+#[cfg(all(test, unix))]
+mod upload_folder_tests;
+mod upload_login;
+#[cfg(test)]
+mod upload_login_tests;
+mod upload_shared;
+#[cfg(test)]
+mod upload_shared_tests;
 mod upload_step;
 #[cfg(test)]
 mod upload_step_tests;
 #[cfg(test)]
 mod verify_tests;
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::PathBuf,
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::HashSet, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use rd_core::{PackageId, PostprocessHold};
 use rd_db::Database;
 use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
+
+use in_flight::InFlight;
 
 pub use object_upload::{ObjectUpload, ObjectUploader};
 pub use plugin_step::{PluginStepJob, PluginStepOutcome, PluginStepRunner, PluginStepWarning};
@@ -146,40 +177,6 @@ struct Job {
     trigger: ExtractionTrigger,
 }
 
-/// Packages queued for or running in the pipeline, with how many jobs each has.
-///
-/// A set was not enough: a manual trigger queues a second job while the first still waits, and
-/// the first one finishing took the package off the set while the second was still to come, so
-/// `pending` said nothing was left and an automatic trigger could queue a third.
-#[derive(Default)]
-struct InFlight(HashMap<PackageId, usize>);
-
-impl InFlight {
-    /// Counts one more job for `package_id`; `false` when an automatic trigger finds one
-    /// already queued, which it then leaves alone.
-    fn claim(&mut self, package_id: PackageId, trigger: ExtractionTrigger) -> bool {
-        if trigger == ExtractionTrigger::Auto && self.0.contains_key(&package_id) {
-            return false;
-        }
-        *self.0.entry(package_id).or_default() += 1;
-        true
-    }
-
-    /// One job for `package_id` ended, or was never queued.
-    fn release(&mut self, package_id: PackageId) {
-        if let Some(count) = self.0.get_mut(&package_id) {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                self.0.remove(&package_id);
-            }
-        }
-    }
-
-    fn packages(&self) -> HashSet<PackageId> {
-        self.0.keys().copied().collect()
-    }
-}
-
 struct Inner {
     database: Database,
     config: ExtractionConfig,
@@ -198,6 +195,8 @@ struct Inner {
     direct: direct_unpack::DirectUnpacks,
     /// The run in progress, counted on its package until it ends (RD-1620-06).
     attempts: attempts::Attempts,
+    /// Brings unpacked files to the disk before their archives go (RD-1650-25).
+    disk: Arc<dyn sync_job::DiskSync>,
 }
 
 impl Inner {
@@ -207,15 +206,12 @@ impl Inner {
     /// configured that server there, with its password in the vault, and asking them to type
     /// it a second time into an upload setting would be two places to keep in step and two
     /// places for it to leak from.
-    async fn remote_login(&self, destination: &str) -> Option<rd_core::RemoteCredential> {
-        let url = url::Url::parse(destination).ok()?;
-        let host = url.host_str()?.to_ascii_lowercase();
-        let port = url.port_or_known_default();
-        let credentials = self.database.list_remote_credentials().await.ok()?;
-        credentials.into_iter().find(|credential| {
-            credential.host.eq_ignore_ascii_case(&host)
-                && port.is_none_or(|port| credential.port == port)
-        })
+    ///
+    /// Which of the stored ones that is, or that none of them may be used, says
+    /// [`upload_login::choose`].
+    async fn remote_login(&self, destination: &str) -> Result<upload_login::Choice> {
+        let credentials = self.database.list_remote_credentials().await?;
+        Ok(upload_login::choose(credentials, destination))
     }
 
     /// The limiter every upload paces itself with.
@@ -286,6 +282,7 @@ impl ExtractionService {
                 objects,
                 direct: direct_unpack::DirectUnpacks::default(),
                 attempts: attempts::Attempts::default(),
+                disk: Arc::new(sync_job::Disk),
             }),
         };
         tokio::spawn(service.clone().run_jobs(receiver));

@@ -17,8 +17,6 @@
 # shellcheck disable=SC2034  # read by the scripts that source this file
 RD_NEXTEST_VERSION="0.9.146"
 # shellcheck disable=SC2034
-RD_SQLX_CLI_VERSION="0.9.0"
-# shellcheck disable=SC2034
 RD_CARGO_XWIN_VERSION="0.23.1"
 # CI downloads both linters and checks them against these SHA-256 (scripts/ci-tools.sh linters).
 # shellcheck disable=SC2034

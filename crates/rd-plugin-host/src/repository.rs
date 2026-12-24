@@ -35,6 +35,8 @@ use crate::{
 
 #[path = "repository_apply.rs"]
 mod apply;
+#[path = "repository_claims.rs"]
+mod claims;
 #[path = "repository_fetch.rs"]
 mod fetch;
 #[path = "repository_manage.rs"]
@@ -89,6 +91,8 @@ struct Inner {
     policy: RwLock<Arc<dyn UpdatePolicySource>>,
     /// One refresh at a time: two would race the floor and the cache file of one repository.
     refreshing: tokio::sync::Mutex<()>,
+    /// One change of the remembered claims at a time.
+    claims: tokio::sync::Mutex<()>,
     /// Hosts a fetch failed at, and until when installs leave them to the bundle (RD-1260-02).
     unreachable: RwLock<HashMap<String, std::time::Instant>>,
 }
@@ -130,6 +134,7 @@ impl PluginRepositoryService {
             indexes: RwLock::new(HashMap::new()),
             policy: RwLock::new(manual_updates()),
             refreshing: tokio::sync::Mutex::new(()),
+            claims: tokio::sync::Mutex::new(()),
             unreachable: RwLock::new(HashMap::new()),
         }))
     }

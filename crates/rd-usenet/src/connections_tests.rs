@@ -112,6 +112,7 @@ async fn two_files_on_two_connections_read_as_one_each_and_two_busy() {
             },
             traffic: None,
             gauge: gauges.into_iter().next(),
+            login: None,
         }],
         None,
     )

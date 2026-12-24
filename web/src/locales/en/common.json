@@ -64,7 +64,9 @@
   },
   "errors": {
     "request_failed": "The request could not be processed.",
-    "batch_stopped": "{error} – stopped after part {done} of {total}; the parts before it were applied."
+    "batch_stopped": "{error} – stopped after part {done} of {total}; the parts before it were applied.",
+    "raw_detail": "Message: “{detail}”",
+    "poll_failed": "The source or the tool behind it reported an error."
   },
   "data": {
     "loading": "Loading",
@@ -132,7 +134,8 @@
     "queue_status": "{active} of {total} packages downloading",
     "reorder_keys": "Arrow keys up and down move the entry without a mouse",
     "progress_of": "Progress: {name}",
-    "usage_of": "Space used: {name}"
+    "usage_of": "Space used: {name}",
+    "row_action": "{action}: {name}"
   },
   "backup": {
     "export": "Export",
@@ -260,5 +263,9 @@
     "labelled": "{label}: {value}",
     "label": "{label}:",
     "quoted": "“{text}”"
+  },
+  "forms": {
+    "credential_address_changed": "The address changed: the stored value is kept only for the previous address. Enter it again.",
+    "credential_leave_out": "Save without the stored credentials"
   }
 }

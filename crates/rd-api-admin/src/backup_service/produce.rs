@@ -8,6 +8,8 @@ pub(super) struct Written {
     pub(super) size_bytes: u64,
     pub(super) sha256: String,
     pub(super) parts: Vec<rd_backup::ManifestPart>,
+    /// What the archive had to do without.
+    pub(super) left_out: Vec<rd_backup::LeftOut>,
     /// Destinations that have the archive.
     pub(super) delivered: usize,
     /// `<destination>: <code>` of each destination that does not.
@@ -118,6 +120,7 @@ pub(super) async fn produce(
         size_bytes: sealed.size_bytes,
         sha256: sealed.sha256,
         parts: sealed.manifest.parts,
+        left_out: sealed.manifest.left_out,
         delivered,
         failed,
     })
@@ -142,7 +145,8 @@ pub(crate) async fn load_key(
 }
 
 /// What an archive holds besides the database: the settings bundle sealed under `key`, the
-/// torrent session and the stored `.torrent` files.
+/// torrent session, the stored `.torrent` files, the user's own scripts and the archive password
+/// list. An archive is always sealed, so the list lies nowhere it could be read.
 pub(crate) async fn backup_sources(
     state: &AppState,
     key: &BackupKey,
@@ -153,10 +157,20 @@ pub(crate) async fn backup_sources(
         .map_err(|error| BackupError::new("backup.settings_failed", error.message()))?;
     let settings_bundle = serde_json::to_vec_pretty(&bundle)
         .map_err(|error| BackupError::new("backup.settings_failed", error.to_string()))?;
+    let (scripts, password_list) = state
+        .queue
+        .extraction
+        .user_file_locations()
+        .await
+        .map_err(|error| BackupError::new("backup.settings_failed", format!("{error:#}")))?;
     Ok(BackupSources {
         settings_bundle,
         torrent_session: Some(state.queue.torrent.session_directory()),
         torrent_files: Some(state.queue.torrent.torrent_file_directory()),
+        user_files: rd_backup::UserFiles {
+            scripts: Some(scripts),
+            password_list: Some(password_list),
+        },
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         instance_id: instance_id.to_owned(),
     })

@@ -11,7 +11,10 @@ use rd_backup::restore::cutover::{self, Cutover};
 use rd_db::Database;
 use rd_scheduler::{SchedulerConfig, SchedulerHandle};
 
-use crate::{CommonPaths, Telemetry, doctor_site_rules, ensure_paths, site_rules_cli};
+use crate::{
+    CommonPaths, Telemetry, doctor_site_rules, ensure_paths, site_rules_cli,
+    updater_cli::start_report,
+};
 
 /// The data directory with the database and the vault that live in it.
 pub(crate) struct Store {
@@ -58,14 +61,14 @@ pub(crate) async fn open_store(paths: &CommonPaths, telemetry: Telemetry) -> Res
     let layout = cutover::Layout::new(&paths.database);
     let mut restore = cutover::apply_pending(&layout)?;
     crate::vault_start::before_open(&paths.database)?;
-    let database = match Database::open(&paths.database).await {
+    let database = match start_report::open_database(&paths.database).await {
         Ok(database) => database,
         Err(error) if matches!(restore, Cutover::Switched(_)) => {
             let reason = format!("the restored database does not open: {error:#}");
             tracing::error!(%reason, "the previous installation is put back");
             let pending = cutover::roll_back(&layout, &reason)?;
             restore = Cutover::RolledBack { pending, reason };
-            Database::open(&paths.database).await?
+            start_report::open_database(&paths.database).await?
         }
         Err(error) => return Err(error),
     };

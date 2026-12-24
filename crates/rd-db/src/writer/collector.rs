@@ -124,9 +124,14 @@ impl Writer {
                 let result = crate::collector_packages::delete(&mut self.connection, id).await;
                 publish_unit_event(reply, result, &self.events);
             }
-            CollectorIntakeCommand::RegroupBatches { batch_ids, reply } => {
+            CollectorIntakeCommand::RegroupBatches {
+                batch_ids,
+                drafts,
+                reply,
+            } => {
                 let result =
-                    crate::collector_packages::regroup(&mut self.connection, &batch_ids).await;
+                    crate::collector_packages::regroup(&mut self.connection, &batch_ids, drafts)
+                        .await;
                 publish_config(reply, result, &self.events);
             }
             CollectorIntakeCommand::DeleteCandidate { id, reply } => {

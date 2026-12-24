@@ -35,6 +35,9 @@ pub use summary::*;
 
 /// Every download in queue order; `limit`/`offset` cut a page out of that order (API-15), and
 /// the database cuts it: only the page is read, not the table (RD-1120-17).
+///
+/// `source` is the whole address for a session and a token with `api:queue`; every other token
+/// reads scheme, host and file name, here and wherever else an answer names an address.
 #[utoipa::path(get, path = "/api/v1/downloads", tag = "downloads", params(PageQuery), responses((status = 200, body = [rd_core::DownloadFile], headers(("x-total-count" = u64, description = "How many rows the whole list holds; sent only when `limit` or `offset` asked for a page"))), (status = 400)))]
 pub async fn list_downloads(
     State(state): State<AppState>,
@@ -84,6 +87,10 @@ pub async fn rename_download(
         })
 }
 
+/// Applies one action to many files, named by id or by a filter.
+///
+/// `remove` takes a finished file's unneeded mirrors off the list with it, as the removal of one
+/// file does; `affected` counts only the files that were named.
 #[utoipa::path(post, path = "/api/v1/downloads/bulk", tag = "downloads", request_body = DownloadBulkRequest, responses((status = 200, body = DownloadBulkResponse)))]
 pub async fn bulk_downloads(
     State(state): State<AppState>,
@@ -353,6 +360,11 @@ fn reset_failure(error: anyhow::Error) -> ApiError {
     }
 }
 
+/// Removes one file from the download list.
+///
+/// A finished file stays on disk. The mirrors that waited beside it are of no use any more and
+/// leave the list in the same step: those that wait, failed, were cancelled or were given up. One
+/// that runs, is queued or was paused stays.
 #[utoipa::path(delete, path = "/api/v1/downloads/{id}", tag = "downloads", params(("id" = String, Path)), responses((status = 200, body = MessageResponse), (status = 409)))]
 pub async fn delete_download(
     State(state): State<AppState>,

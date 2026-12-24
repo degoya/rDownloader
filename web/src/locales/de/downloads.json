@@ -71,7 +71,7 @@
     "remove_files_description": "{count} Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Datei aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Dateien aus der Downloadliste entfernen? Aktive Downloads werden abgebrochen und unvollständige Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
     "clear_title": "Downloadliste leeren",
     "clear_completed": "Wirklich jedes Paket entfernen, dessen Dateien alle fertig sind? Ein Paket, in dem noch etwas läuft, bleibt unberührt; fertige Dateien bleiben im Zielordner erhalten.",
-    "clear_failed": "Wirklich jedes abgeschlossene Paket mit einer fehlgeschlagenen Datei entfernen und alle seine Dateien von der Festplatte löschen, auch die fertigen? Ein Paket, in dem noch etwas läuft, bleibt unberührt. Ob fertige Dateien mitgelöscht werden, stellst du unter Einstellungen → Warteschlange & Wiederholungen ein.",
+    "clear_failed": "Wirklich jedes abgeschlossene Paket mit einer fehlgeschlagenen Datei entfernen und alle seine Dateien von der Festplatte löschen, auch die fertigen? Ein Paket, in dem noch etwas läuft, bleibt unberührt. Willst du fertige Dateien behalten, ändere das vorher unter Einstellungen → Warteschlange & Wiederholungen.",
     "clear_all": "Wirklich jedes Paket entfernen, das nicht mehr arbeitet – gleich mit welchem Ergebnis? Ein Paket mit laufenden, wartenden oder seedenden Dateien bleibt unberührt; fertige Dateien bleiben im Zielordner erhalten.",
     "clear_label": "Pakete entfernen",
     "remove_download_title": "Download entfernen",
@@ -81,7 +81,9 @@
     "delete_packages_active": "{count} Paket entfernen, davon {busy} noch aktiv? Laufende Downloads werden abgebrochen und ihre unvollständigen Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten. | {count} Pakete entfernen, davon {busy} noch aktiv? Laufende Downloads werden abgebrochen und ihre unvollständigen Dateien gelöscht; fertige Dateien bleiben im Zielordner erhalten.",
     "delete_package_files": "Auch fertige Dateien von der Festplatte löschen",
     "delete_package_files_hint": "Nicht rückgängig zu machen: jede Datei des Pakets geht von der Festplatte, auch fertige und seedende. Entpackte Inhalte bleiben erhalten.",
-    "delete_packages_files_hint": "Nicht rückgängig zu machen: jede Datei der Pakete geht von der Festplatte, auch fertige und seedende. Entpackte Inhalte bleiben erhalten."
+    "delete_packages_files_hint": "Nicht rückgängig zu machen: jede Datei der Pakete geht von der Festplatte, auch fertige und seedende. Entpackte Inhalte bleiben erhalten.",
+    "remove_mirrors": "{count} nicht mehr benötigte Mirrors werden mit entfernt. | {count} nicht mehr benötigter Mirror wird mit entfernt. | {count} nicht mehr benötigte Mirrors werden mit entfernt.",
+    "clear_failed_keep": "Wirklich jedes abgeschlossene Paket mit einer fehlgeschlagenen Datei entfernen? Was nicht fertig wurde, wird von der Festplatte gelöscht; fertige Dateien bleiben im Zielordner erhalten, wie unter Einstellungen → Warteschlange & Wiederholungen eingestellt. Ein Paket, in dem noch etwas läuft, bleibt unberührt."
   },
   "rename_file": {
     "title": "Datei umbenennen",
@@ -158,7 +160,9 @@
     "connections_room": "Belegt sind {busy} der {limit} Verbindungen, die die Server erlauben.",
     "reset_all": "Paket komplett zurücksetzen",
     "reset_all_hint": "Alle Dateien löschen und von vorn laden",
-    "priority_inherited": "Priorität: {priority}, von der Kategorie übernommen"
+    "priority_inherited": "Priorität: {priority}, von der Kategorie übernommen",
+    "not_unpacked": "Nicht entpackt",
+    "not_unpacked_title": "Kein Entpackprogramm (unrar oder 7-Zip) gefunden. Die Archive bleiben liegen: Richte das Programm ein und entpacke das Paket dann erneut."
   },
   "transfer": {
     "actions_aria": "Dateiaktionen",
@@ -355,8 +359,16 @@
     "description": "Alles bisher Geladene wird verworfen und die Übertragung beginnt wieder von vorn.",
     "more_files": "und {count} weitere Datei | und {count} weitere Dateien",
     "delete_files": "Fertige Dateien ebenfalls löschen",
-    "delete_files_hint": "Nicht rückgängig zu machen. Ausgeschaltet bleibt die fertige Datei liegen und der neue Versuch landet daneben.",
-    "confirm": "Zurücksetzen"
+    "delete_files_hint": "Nicht rückgängig zu machen.",
+    "confirm": "Zurücksetzen",
+    "keep": {
+      "rename": "Ausgeschaltet bleibt die fertige Datei liegen und die neue landet daneben (Kollisionsregel „{rule}“).",
+      "overwrite": "Ausgeschaltet ersetzt die neue Datei die fertige, sobald sie geladen ist (Kollisionsregel „{rule}“).",
+      "skip": "Ausgeschaltet bleibt die fertige Datei liegen und es wird keine neue geschrieben (Kollisionsregel „{rule}“). In einem Usenet-Paket landet eine abweichende Datei daneben.",
+      "compare": "Ausgeschaltet bleibt die fertige Datei liegen; eine neue landet nur daneben, wenn ihr Inhalt abweicht (Kollisionsregel „{rule}“).",
+      "ask": "Ausgeschaltet wartet der Download, bis du entscheidest, was mit der fertigen Datei geschieht (Kollisionsregel „{rule}“).",
+      "several": "Ausgeschaltet entscheidet die Kollisionsregel des jeweiligen Pakets: „{rename}“ legt die neue Datei neben die fertige, „{overwrite}“ ersetzt sie, „{skip}“ behält die fertige."
+    }
   },
   "list": {
     "aria": "Warteschlange, {count} Zeile | Warteschlange, {count} Zeilen"
@@ -553,6 +565,7 @@
     "description": "„{name}“: {count} Datei und alles, was das Entpacken daraus erzeugt hat, werden von der Festplatte gelöscht. Danach lädt das Paket von vorn. Fremde Dateien im Ordner bleiben. | „{name}“: {count} Dateien und alles, was das Entpacken daraus erzeugt hat, werden von der Festplatte gelöscht. Danach lädt das Paket von vorn. Fremde Dateien im Ordner bleiben.",
     "description_keep": "„{name}“: {count} Datei wird von der Festplatte gelöscht; was das Entpacken erzeugt hat, bleibt liegen. Danach lädt das Paket von vorn. | „{name}“: {count} Dateien werden von der Festplatte gelöscht; was das Entpacken erzeugt hat, bleibt liegen. Danach lädt das Paket von vorn.",
     "confirm": "Zurücksetzen und löschen",
-    "done": "Paket zurückgesetzt: {count} Datei lädt von vorn | Paket zurückgesetzt: {count} Dateien laden von vorn"
+    "done": "Paket zurückgesetzt: {count} Datei lädt von vorn | Paket zurückgesetzt: {count} Dateien laden von vorn",
+    "done_folders_kept": "Paket zurückgesetzt: {count} Datei lädt von vorn. Wegen anderer Dateien darin nicht gelöscht: {folders} | Paket zurückgesetzt: {count} Dateien laden von vorn. Wegen anderer Dateien darin nicht gelöscht: {folders}"
   }
 }

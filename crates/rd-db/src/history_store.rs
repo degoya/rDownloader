@@ -17,7 +17,9 @@ use sqlx::{Connection, QueryBuilder, Row, Sqlite, SqliteConnection, SqlitePool};
 /// One file of a package as the history keeps it: id, source, sizes, state, failure.
 type FileRow = (String, String, Option<i64>, i64, String, Option<String>);
 
-use crate::{enum_string, escape_like, helpers::unless_marked, parse_enum, parse_time, timestamp};
+mod search;
+
+use crate::{enum_string, parse_enum, parse_time, timestamp};
 
 /// Download states after which a file does nothing more by itself.
 pub(crate) const SETTLED_FAILED: [&str; 4] = ["failed", "blocked", "cancelled", "skipped"];
@@ -37,6 +39,10 @@ pub struct HistoryQuery {
     /// Whether `search` also reads a name or the sources when they hold a `{{password}}` marker:
     /// for a caller who reads archive passwords only (RD-1640-03).
     pub search_marked: bool,
+    /// Whether `search` reads a source address as it is stored: for a caller who is answered it
+    /// whole. For everybody else it reads the shortened form ([`rd_core::shorten_address`]), so a
+    /// hit confirms nothing the answer leaves out (RD-1650-28).
+    pub search_whole_addresses: bool,
     pub outcome: Option<HistoryOutcome>,
     pub kind: Option<DownloadKind>,
     /// Entries that ended at or after this instant.
@@ -118,11 +124,15 @@ pub(crate) async fn record(
         }
     }
 
+    let extraction: Option<String> = package.try_get("extraction_result")?;
     let (error_code, error_params) = match outcome {
-        HistoryOutcome::Completed => (None, MessageParams::new()),
+        HistoryOutcome::Completed => {
+            let not_unpacked = extraction.as_deref() == Some("not_unpacked");
+            let code = not_unpacked.then(|| rd_core::NOT_UNPACKED_CODE.to_owned());
+            (code, MessageParams::new())
+        }
         HistoryOutcome::Failed => {
             let import_id: Option<String> = package.try_get("nzb_import_id")?;
-            let extraction: Option<String> = package.try_get("extraction_result")?;
             let (code, params) = failure_of(
                 connection,
                 package_id,
@@ -248,24 +258,7 @@ const COLUMNS: &str = "id, package_id, name, kind, category, destination, total_
 
 fn push_filters(builder: &mut QueryBuilder<Sqlite>, query: &HistoryQuery) -> Result<()> {
     builder.push(" WHERE 1 = 1");
-    if let Some(search) = query
-        .search
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-    {
-        let pattern = format!("%{}%", escape_like(search));
-        builder
-            .push(" AND ((name LIKE ")
-            .push_bind(pattern.clone())
-            .push(" ESCAPE '\\'")
-            .push(unless_marked("name", query.search_marked))
-            .push(") OR (sources_json LIKE ")
-            .push_bind(pattern)
-            .push(" ESCAPE '\\'")
-            .push(unless_marked("sources_json", query.search_marked))
-            .push("))");
-    }
+    search::push_term(builder, query);
     if let Some(outcome) = query.outcome {
         builder
             .push(" AND outcome = ")
@@ -292,6 +285,11 @@ fn push_filters(builder: &mut QueryBuilder<Sqlite>, query: &HistoryQuery) -> Res
 
 /// The entries matching the query, newest first, and how many match in all.
 pub(crate) async fn list(pool: &SqlitePool, query: &HistoryQuery) -> Result<HistoryPage> {
+    if !query.search_whole_addresses
+        && let Some(term) = search::term(query)
+    {
+        return search::short(pool, query, term).await;
+    }
     let mut count: QueryBuilder<Sqlite> =
         QueryBuilder::new("SELECT COUNT(*) FROM download_history");
     push_filters(&mut count, query)?;

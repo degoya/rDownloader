@@ -21,10 +21,9 @@ impl LinkCheckService {
             CheckJob::Batch(batch_id) => (
                 self.inner
                     .database
-                    .list_candidates()
+                    .batch_candidates(batch_id)
                     .await?
                     .into_iter()
-                    .filter(|candidate| candidate.batch_id == batch_id)
                     .map(|candidate| candidate.id)
                     .collect(),
                 Some(batch_id),

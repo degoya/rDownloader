@@ -1,7 +1,7 @@
 //! The engine's run of an attempt: the chunks a content transform can account for, and the
 //! progress recorded in the database.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, ops::ControlFlow, sync::Arc};
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -9,15 +9,73 @@ use rd_core::{ChunkId, DownloadFile};
 use rd_db::Database;
 use rd_http::{
     CheckpointSink, DownloadEngine, DownloadOutcome, DownloadRequest, HttpDownloadError,
-    plan_resume,
+    TransformCheckpoint, plan_resume,
 };
 use tokio_util::sync::CancellationToken;
 
-use super::super::to_persisted;
+use super::super::{phases::plan_transfer, to_persisted};
 use crate::SchedulerHandle;
 
-/// Runs the transfer, checkpointing into the database.
+/// What a transfer that starts over is planned from.
+pub(in crate::worker) struct Replan<'a> {
+    pub(in crate::worker) probe_result: &'a rd_http::ProbeResult,
+    pub(in crate::worker) resolved_size: Option<rd_core::ByteCount>,
+}
+
+/// Runs the transfer. Where the server does not hand out the rest of what a broken connection
+/// left, the file is fetched from its start in the same attempt (RD-1650-18).
 pub(in crate::worker) async fn fetch(
+    scheduler: &SchedulerHandle,
+    file: &DownloadFile,
+    client: reqwest::Client,
+    query: Option<Arc<rd_http::QueryCredential>>,
+    request: DownloadRequest,
+    replan: Replan<'_>,
+    cancellation: CancellationToken,
+) -> Result<DownloadOutcome, HttpDownloadError> {
+    let again = crate::part_progress::only_kept(scheduler, file)
+        .await?
+        .then(|| request.clone());
+    let outcome = fetch_once(
+        scheduler,
+        file,
+        client.clone(),
+        query.clone(),
+        request,
+        cancellation.clone(),
+    )
+    .await;
+    let Some(mut request) = again else {
+        return outcome;
+    };
+    let Err(error) = &outcome else {
+        return outcome;
+    };
+    if !error.refuses_continuation()
+        || !crate::part_progress::start_over_kept(scheduler, file).await?
+    {
+        return outcome;
+    }
+    if matches!(error, HttpDownloadError::RangeIgnored) {
+        scheduler.host_limits().note_ranges_ignored(&request.url);
+    }
+    crate::part_progress::discard_part(&request.part_path).await;
+    let ControlFlow::Continue((total_bytes, chunks)) =
+        plan_transfer(scheduler, file, replan.probe_result, replan.resolved_size).await?
+    else {
+        return outcome;
+    };
+    request.total_bytes = total_bytes;
+    request.chunks = chunks;
+    if let Some(plan) = &mut request.transform {
+        // The MACs went with the rows.
+        plan.checkpoint = TransformCheckpoint::default();
+    }
+    fetch_once(scheduler, file, client, query, request, cancellation).await
+}
+
+/// Runs the transfer, checkpointing into the database.
+async fn fetch_once(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     client: reqwest::Client,
@@ -42,6 +100,7 @@ pub(in crate::worker) async fn fetch(
     // From here the chunks ask the limiter themselves; the dispatcher stops counting the
     // connections this file promised (RD-1130-02).
     scheduler.host_handed_over(file.id).await;
+    let keeper = crate::part_progress::Keeper::new(scheduler, file, &request.part_path);
     engine
         .download(
             request,
@@ -49,6 +108,7 @@ pub(in crate::worker) async fn fetch(
                 database: scheduler.database.clone(),
                 mac_stream,
                 rewound,
+                keeper,
             }),
             cancellation,
         )
@@ -127,6 +187,8 @@ struct DatabaseCheckpoint {
     /// The offset recorded for each chunk the transform rewound, see
     /// [`settle_transform_layout`].
     rewound: HashMap<ChunkId, u64>,
+    /// What broken connections left, told apart from checkpoints.
+    keeper: crate::part_progress::Keeper,
 }
 
 #[async_trait]
@@ -145,6 +207,11 @@ impl CheckpointSink for DatabaseCheckpoint {
         self.database
             .checkpoint_chunk(chunk_id, committed_offset)
             .await
+    }
+
+    /// An offset below the recorded one, as after a rewind for the MACs, is left out there too.
+    async fn keep(&self, chunk_id: ChunkId, committed_offset: u64) -> Result<()> {
+        self.keeper.keep(chunk_id, committed_offset).await
     }
 
     async fn commit_chunk_mac(&self, index: u64, mac: [u8; 16]) -> Result<()> {

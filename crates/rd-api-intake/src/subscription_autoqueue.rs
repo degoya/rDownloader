@@ -45,13 +45,7 @@ pub fn start(state: AppState) {
 
 /// Enqueues every package of `batch_id`, if it came from an auto-queue subscription.
 async fn promote(state: &AppState, batch_id: rd_core::BatchId) -> anyhow::Result<()> {
-    let Some(batch) = state
-        .database
-        .list_collector_batches()
-        .await?
-        .into_iter()
-        .find(|batch| batch.id == batch_id)
-    else {
+    let Some(batch) = state.database.collector_batch(batch_id).await? else {
         return Ok(());
     };
     if batch.source != rd_core::IngressSource::Subscription {
@@ -76,10 +70,7 @@ async fn promote(state: &AppState, batch_id: rd_core::BatchId) -> anyhow::Result
 
     let packages: Vec<rd_core::CollectorPackageId> = {
         let mut seen = Vec::new();
-        for candidate in state.database.list_candidates().await? {
-            if candidate.batch_id != batch_id {
-                continue;
-            }
+        for candidate in state.database.batch_candidates(batch_id).await? {
             if let Some(package_id) = candidate.package_id
                 && !seen.contains(&package_id)
             {

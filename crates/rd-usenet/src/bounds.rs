@@ -70,6 +70,8 @@ impl Gaps<'_> {
         static ZEROS: [u8; 64 * 1024] = [0; 64 * 1024];
         let bytes = holes.iter().map(|(begin, end)| end - begin + 1).sum();
         self.ensure_room(bytes).await?;
+        // tokio reports the last article's failed write here; `set_len` drops it (RD-1650-03).
+        output.flush().await?;
         output.set_len(size).await?;
         for (begin, end) in holes {
             output.seek(std::io::SeekFrom::Start(begin - 1)).await?;

@@ -66,6 +66,8 @@ export const useCollectorStore = defineStore('collector', () => {
   // A "service could not be reached" alert ends with the outage.
   clearWhenReconnected(error)
   const enqueuingIds = ref<Set<string>>(new Set())
+  /** Links a capture had to leave out, until the LinkGrabber showed it once (RD-1650-21). */
+  const capturedLeftOut = ref(0)
   const deletingIds = ref<Set<string>>(new Set())
   /** When the last read started, for the spacing of the reads. */
   let lastRead = 0
@@ -154,10 +156,10 @@ export const useCollectorStore = defineStore('collector', () => {
         error.value = null
         void useSitePicksStore().listed()
         const listed = Number(failure.params?.entries ?? 0)
-        return { ok: true, skippedExcluded: 0, skippedDisabled: 0, crawledFound: 0, crawledDropped: 0, listed }
+        return { ok: true, skippedExcluded: 0, skippedDisabled: 0, crawledFound: 0, crawledDropped: 0, crawledLeftOut: 0, listed }
       }
       error.value = responseError(response)
-      return { ok: false, skippedExcluded: 0, skippedDisabled: 0, crawledFound: 0, crawledDropped: 0 }
+      return { ok: false, skippedExcluded: 0, skippedDisabled: 0, crawledFound: 0, crawledDropped: 0, crawledLeftOut: 0 }
     }
     error.value = null
     const skippedExcluded = response.data.skipped_excluded
@@ -165,7 +167,7 @@ export const useCollectorStore = defineStore('collector', () => {
     const crawledFound = response.data.crawled_found
     const crawledDropped = response.data.crawled_dropped
     await refresh()
-    return { ok: true, skippedExcluded, skippedDisabled, crawledFound, crawledDropped }
+    return { ok: true, skippedExcluded, skippedDisabled, crawledFound, crawledDropped, crawledLeftOut: response.data.crawled_left_out }
   }
 
   async function updatePackages(ids: string[], change: CollectorPackageChange): Promise<boolean> {
@@ -318,7 +320,7 @@ export const useCollectorStore = defineStore('collector', () => {
    */
   function collectorChanged(event: MessageEvent<string>): void {
     events.schedule()
-    let payload: { candidate_id?: string, pick_listed?: PickListing }
+    let payload: { candidate_id?: string, pick_listed?: PickListing, links_left_out?: number }
     try {
       payload = (JSON.parse(event.data) as { payload?: typeof payload }).payload ?? {}
     } catch {
@@ -326,6 +328,7 @@ export const useCollectorStore = defineStore('collector', () => {
     }
     if (payload.candidate_id) checks.settled(payload.candidate_id)
     if (payload.pick_listed?.list) void useSitePicksStore().announced(payload.pick_listed)
+    if (payload.links_left_out) capturedLeftOut.value += payload.links_left_out
   }
 
   /** Imports and their jobs are listed here; a running transfer's checkpoints change none of them. */
@@ -391,6 +394,7 @@ export const useCollectorStore = defineStore('collector', () => {
     queuedDuplicate,
     enqueuingIds,
     deletingIds,
+    capturedLeftOut,
     refresh,
     collect,
     updatePackages,

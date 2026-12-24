@@ -155,3 +155,45 @@ fn a_browser_session_expires_with_its_earliest_cookie() {
     );
     assert_eq!(earliest_expiry("Cookie: sid=abc; lang=en"), None);
 }
+
+/// RD-1650-12: a provider's cookies are for the scheme its scope names. A header carries no
+/// `Secure` flag of its own, so an `https` scope supplies it.
+#[test]
+fn header_cookies_of_an_https_provider_stay_on_https() {
+    let jar = import_cookie_jar("sid=abc", &provider("https://hoster.example/")).expect("imported");
+    assert!(sends(&jar, "https://hoster.example/file", "sid"));
+    assert!(sends(&jar, "https://api.hoster.example/file", "sid"));
+    assert!(!sends(&jar, "http://hoster.example/file", "sid"));
+    assert!(!sends(&jar, "http://api.hoster.example/file", "sid"));
+
+    let jar = import_cookie_jar("sid=abc", &provider("http://hoster.example/")).expect("imported");
+    assert!(sends(&jar, "http://hoster.example/file", "sid"));
+}
+
+/// A domain profile names a host and no scheme: its header cookies go to a server of the home
+/// network that speaks only `http`, as before.
+#[test]
+fn header_cookies_of_a_profile_follow_its_host() {
+    let scope = CookieScope::new(&url("https://nas.example/"), false).expect("scope");
+    let jar = import_cookie_jar("sid=abc", &scope).expect("imported");
+    assert!(sends(&jar, "http://nas.example/file", "sid"));
+}
+
+/// A browser export says per cookie which connection, domain and path it is for, and every hop
+/// of a redirect is asked anew.
+#[test]
+fn a_row_keeps_its_flag_its_domain_and_its_path() {
+    let content = "hoster.example\tTRUE\t/members\tTRUE\t0\tsecure\t1\n\
+                   hoster.example\tTRUE\t/members\tFALSE\t0\topen\t1\n";
+    let jar = import_cookie_jar(content, &provider("https://hoster.example/")).expect("imported");
+    for (target, secure, open) in [
+        ("https://hoster.example/members/1", true, true),
+        ("http://hoster.example/members/1", false, true),
+        ("https://hoster.example/public", false, false),
+        ("https://hoster.example/membership", false, false),
+        ("https://cdn.example/members/1", false, false),
+    ] {
+        assert_eq!(sends(&jar, target, "secure"), secure, "{target}");
+        assert_eq!(sends(&jar, target, "open"), open, "{target}");
+    }
+}

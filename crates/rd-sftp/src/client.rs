@@ -214,7 +214,7 @@ pub(crate) async fn connect(
 
     let connected = tokio::time::timeout(
         spec.timeout,
-        client::connect(config, addresses.as_slice(), handler),
+        crate::socket::connect(config, addresses.as_slice(), handler),
     )
     .await;
     let mut session = match connected {

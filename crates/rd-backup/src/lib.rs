@@ -2,7 +2,8 @@
 //!
 //! One archive holds everything an installation needs besides its downloaded payload: the
 //! settings bundle with its credentials, a consistent copy of the database, the torrent session
-//! and the stored `.torrent` files, the plugin trust, and the list of unfinished transfers. The
+//! and the stored `.torrent` files, the plugin trust, the list of unfinished transfers, the user's
+//! own scripts and the archive password list. The
 //! archive is a tar stream inside an authenticated encryption stream ([`stream`]), with a
 //! manifest ([`manifest`]) that names every part with its size and SHA-256.
 //!
@@ -38,6 +39,7 @@ pub mod retention;
 pub mod schedule;
 pub mod stream;
 pub mod update_retention;
+mod user_files;
 pub mod verify;
 
 pub use create::{
@@ -50,9 +52,10 @@ pub use destination::{
     BackupDestination, DestinationError, ListedArchive, LocalFolder, StoredBackup, is_archive_name,
 };
 pub use folders::private_folder;
-pub use manifest::{FORMAT_VERSION, Manifest, ManifestPart, PartKind};
+pub use manifest::{FORMAT_VERSION, LeftOut, Manifest, ManifestPart, PartKind};
 pub use remote::{DestinationConfig, DestinationContext};
 pub use retention::{RecordedArchive, RetentionPlan, RetentionPolicy, is_own_archive};
+pub use user_files::UserFiles;
 
 /// The file extension of an archive.
 pub const ARCHIVE_EXTENSION: &str = "rdbackup";

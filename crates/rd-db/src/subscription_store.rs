@@ -8,7 +8,8 @@
 //!
 //! A skipped or dismissed item older than `subscription_item_retention_days` keeps only its key,
 //! in `subscription_item_keys` ([`compact_items`], RD-1240-35); [`record_items`] and
-//! [`knows_item`] count such a key as archived.
+//! [`knows_item`] count such a key as archived. For an automatic subscription they count what its
+//! cleared history held as well (`subscription_cleared_items`, RD-1650-30).
 //!
 //! A repeat poll refreshes an item nobody has decided on yet — its address and the media type
 //! the feed declares — because those are the feed's to correct and a stale one is what an
@@ -28,6 +29,8 @@ use rd_core::{
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 use url::Url;
 
+#[path = "subscription_store_cleared.rs"]
+mod cleared;
 #[path = "subscription_store_compact.rs"]
 mod compact;
 #[path = "subscription_store_items.rs"]
@@ -337,9 +340,10 @@ pub(crate) async fn runs(
 
 /// Whether the subscription's archive holds an item under `key` (RD-1150-05): where an indexer
 /// poll meets what it already has. One lookup on the UNIQUE index over `(subscription_id,
-/// item_key)`, and one on the compacted keys' primary key (RD-1240-35).
+/// item_key)`, one on the compacted keys' primary key (RD-1240-35) and, where neither answers,
+/// one on what an automatic subscription's cleared history left (RD-1650-30).
 pub(crate) async fn knows_item(pool: &SqlitePool, id: SubscriptionId, key: &str) -> Result<bool> {
-    Ok(sqlx::query_scalar::<_, i64>(
+    let archived = sqlx::query_scalar::<_, i64>(
         "SELECT EXISTS(SELECT 1 FROM subscription_items \
                        WHERE subscription_id = ?1 AND item_key = ?2) \
              OR EXISTS(SELECT 1 FROM subscription_item_keys \
@@ -349,7 +353,8 @@ pub(crate) async fn knows_item(pool: &SqlitePool, id: SubscriptionId, key: &str)
     .bind(key)
     .fetch_one(pool)
     .await?
-        != 0)
+        != 0;
+    Ok(archived || cleared::passes_over(pool, id, key).await?)
 }
 
 const fn kind_string(kind: SubscriptionKind) -> &'static str {

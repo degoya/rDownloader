@@ -35,7 +35,7 @@ pub(crate) enum Command {
     /// Opens the link page of the running agent, where a server address and a token link it
     /// without a shell (RD-1390-02); `--print` prints the page's address instead.
     Link(LinkArgs),
-    /// Installs or removes the per-user file association: `.nzb`, and "Import with rDownloader"
+    /// Installs or removes the per-user file association: `.nzb`, and "Import into rDownloader"
     /// for the link containers and `.torrent` without taking another program's default.
     Association(IntegrationArgs),
     /// Puts or removes the "Add to rDownloader" shortcut on the desktop (Windows): files dropped
@@ -110,9 +110,17 @@ pub(crate) struct RunArgs {
         default_values = ["127.0.0.1:9666", "[::1]:9666"]
     )]
     pub(crate) cnl_listen: Vec<SocketAddr>,
-    // Clipboard monitoring is part of the normal agent mode. Keeping the old
-    // --clipboard switch accepted preserves existing autostart registrations.
-    #[arg(long, default_value_t = true)]
+    /// Watches the clipboard for links; `--clipboard=false` runs the agent without it.
+    // On by default. The bare --clipboard stays accepted: existing autostart registrations carry
+    // it. The value needs the `=`, so the bare switch never takes the argument after it.
+    #[arg(
+        long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_value_t = true,
+        default_missing_value = "true"
+    )]
     pub(crate) clipboard: bool,
     /// Runs without desktop notifications for links arriving in the LinkGrabber.
     // Same falsey parser as `--no-tray`, so `RDOWNLOADER_NO_NOTIFICATIONS=1` works.

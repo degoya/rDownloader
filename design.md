@@ -75,7 +75,9 @@ and other initial data are loaded once.
 reads the figures of the rows at work and patches their bytes; the list itself is read again on
 what changes a row otherwise (a state, a package, a deletion it referred to), on a hole in the
 event stream, after a failed read, after a person's own action, and whenever the figures do not fit
-the rows shown — so a missed event never leaves a row stale. A hidden tab reads only what it still
+the rows shown — so a missed event never leaves a row stale. The time between two whole reads grows
+with the rows (0.4 ms a row, five seconds at most, RD-1650-16): a person's own action and the first
+read never wait for it, the figures keep moving meanwhile, and the last state is always read. A hidden tab reads only what it still
 shows, the title's rate and count, at most every five seconds, and reads the queue for desktop
 notifications when they are on; everything missed is read when it is looked at again. A figure
 that only an event can change is announced by one and never polled.
@@ -152,7 +154,10 @@ list in the same design for every service the release ships and every plugin a r
 installed, available or with an update waiting, a second chip row filters by that state, and each
 tile names its origin (bundled, repository, uploaded) in an outline badge. A bundled service
 installs on a click; an update and a plugin only a repository offers open the install preview
-first. It stays add-only; removing there is the installed plugin's own delete. An update never
+first. An update that claims more than the installed version says so on its tile: one line per kind
+(*New · Links:* …) with the first five entries and *+N* for the rest, never only in a tooltip. The
+preview shows a plugin's claims as one row per kind, a kind without an entry left out, and puts the
+new ones first in a box of their own (RD-1650-29). It stays add-only; removing there is the installed plugin's own delete. An update never
 installs a service nobody chose, and never reinstalls one that was removed.
 
 A click-point or image captcha is answered in the interface; reCAPTCHA v2, hCaptcha and Turnstile are
@@ -918,6 +923,13 @@ which browsers do not honour on password fields, is filled with the stored rDown
 `multiline` makes it a text area, for cookies and private keys. A user name beside a foreign secret
 carries no `autocomplete="username"`.
 
+**A stored secret belongs to its address** (RD-1650-08). While an edit names the address the secret
+was entered for, the empty field says that it is kept. As soon as another host, port, scheme, provider
+or kind is typed, the field is marked required and its description is
+`common.forms.credential_address_changed`, before anything is sent; where the target may do without one
+and the form has no switch for removing it, `common.forms.credential_leave_out` stands under the field.
+`utils/credentialAddress.ts` compares addresses for every form, as the server does.
+
 **The archive password is not a secret field.** It is public in nature and shown with its package, so
 it is a plain `UInput` in a monospaced font wherever it is typed, in *Add links* as in *Edit package*:
 what is in it can be seen. `web/src/secretFields.test.ts` refuses a password field beside the component,
@@ -1009,6 +1021,10 @@ recognised as drifting.
   selected*, RD-1260-07); every figure on a button says in its tooltip what it counts.
   From a 1440 px window the bar is one line; the actions wrap inside a group that may shrink, the
   X stands outside it, last in the tab order, and does not shrink.
+  Its pulldowns show what was chosen for this selection: a choice applies at once, so
+  they are empty again as soon as a row is ticked or unticked (`useSelectionChoice`, RD-1650-14). An
+  action that takes more than what is ticked says so in its tooltip, as the LinkGrabber's export does
+  for a package with links that are not ticked.
 - **An action with a start-mode variant offers the variant as a second button, never as a
   hidden modifier.** "Add" and "Add paused" are the pair the LinkGrabber toolbar established;
   a row and a selection bar offering the same action repeat that pair verbatim — same icons
@@ -1146,6 +1162,10 @@ recognised as drifting.
   stated beside it. A default that quietly narrows a list is how a working filter gets reported
   as broken. The same applies to a boundary the list cannot show past: a fetch that returned a
   full page says so, rather than letting "nothing matched" stand for "nothing was asked for".
+- **A stored error is a sentence in the reader's language, with the raw text visible under it.** A
+  poll or a recording stores a stable code or the English words of the tool that failed.
+  `PollErrorText.vue` shows the code's translation, and for anything else a general sentence and
+  the raw text as its detail, on screen and not in a tooltip (`utils/pollError.ts`, RD-1650-24).
 - **A log row is read left to right in the order a person triages: when, how bad, where, what
   code, which job, what happened.** Time in tabular figures, the level as a named badge whose
   colour only reinforces the word, component and correlation id in the monospaced face, the
@@ -1450,7 +1470,9 @@ recognised as drifting.
     (`docs/accessibility.md`).
 
   Below the threshold none of this is switched on: the list renders whole and has no scroll
-  viewport of its own, so an ordinary queue looks exactly as it did.
+  viewport of its own, so an ordinary queue looks exactly as it did. The window follows the height of
+  the list itself, so a list that grows past the threshold, or whose container changes, is filled
+  without a scroll (RD-1650-14).
 
   **Why it is no `UScrollArea virtualize`** (checked against Nuxt UI 4.11, RD-1120-14). Nuxt UI's
   virtualizer is TanStack's, and the pinned rows would fit its `rangeExtractor`, but three of the
@@ -1530,7 +1552,8 @@ recognised as drifting.
 - **A drag starts at the handle, and only there.** The handle is
   `i-lucide-grip-vertical` in `text-muted`, the first cell of the row, `cursor-grab select-none`,
   and it is a `<button>` carrying `draggable="true"` together with a `title` and an `aria-label`
-  that name both the drag and the keys — one component, `DragHandle.vue`, for every list that
+  that name both the drag and the keys, the `aria-label` with the row's name behind them, as the
+  row's checkbox has it (`useRowLabel`, RD-1650-24) — one component, `DragHandle.vue`, for every list that
   reorders (RD-1120-14). The row itself is never `draggable`: a candidate row
   that was made it turned every drag across the file name into a reorder and left no way to
   select the text, while the grip beside it — the one thing that looks like an anchor — did
@@ -1701,7 +1724,7 @@ underneath, or from a glyph. Concretely (RD-109-30):
   above — the name is still there, it is simply not rendered. The same holds for `Usenet`
   (`i-lucide-newspaper`), *waiting for missing files* (`i-lucide-hourglass`), a failed unpack or
   post-processing (`i-lucide-triangle-alert` in the error colour, still the button that opens the
-  steps) and *handed to <provider>* (`i-lucide-cloud`, still the link to the remote jobs): the
+  steps), *not unpacked* (the same button in the warning colour, its tooltip says what to do) and *handed to <provider>* (`i-lucide-cloud`, still the link to the remote jobs): the
   word is the accessible name and the `UTooltip`, because each word pushed the name cell into the
   count beside it (owner, 2026-10-08). The stop mark (RD-1210-02) is one more: an
   `i-lucide-octagon-pause` badge in the warning colour with `role="img"`, *Stop mark* as its name

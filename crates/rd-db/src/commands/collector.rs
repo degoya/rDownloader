@@ -95,6 +95,8 @@ pub(crate) enum CollectorIntakeCommand {
     /// Answers the new packages whose archive password is still to be copied (RD-1620-16).
     RegroupBatches {
         batch_ids: Vec<rd_core::BatchId>,
+        /// The batches' groups, read before the writer was asked.
+        drafts: Vec<crate::collector_packages::RegroupDraft>,
         reply: Reply<Vec<crate::collector_packages::PasswordCopy>>,
     },
     DeleteCandidate {

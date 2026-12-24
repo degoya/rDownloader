@@ -7,6 +7,10 @@ mod fixture_server;
 mod harness;
 #[path = "transfer/resume.rs"]
 mod resume;
+#[path = "transfer/start_over.rs"]
+mod start_over;
+#[path = "transfer/tls_missing.rs"]
+mod tls_missing;
 
 use std::sync::Arc;
 

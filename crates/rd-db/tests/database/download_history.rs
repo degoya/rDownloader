@@ -421,3 +421,62 @@ async fn an_entry_a_sabnzbd_client_deleted_stays_in_the_native_history() {
         .expect("native");
     assert_eq!(native.total, 1);
 }
+
+/// A caller who is answered shortened addresses searches those: the page and the count say
+/// nothing of the parts left out (RD-1650-28). The window is cut from the matches, in order.
+#[tokio::test]
+async fn a_search_reads_the_shortened_addresses_unless_the_whole_ones_are_answered() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = open(directory.path()).await;
+    for (name, source) in [
+        (
+            "First",
+            "https://files.example/rd1650/first.bin?part=rd1650",
+        ),
+        ("Second", "https://files.example/rd1650/second.bin"),
+        ("Third", "https://files.example/rd1650"),
+        ("Named rd1650", "https://other.example/x/fourth.bin"),
+    ] {
+        let (package, downloads) = package_with(&database, directory.path(), name, &[source]).await;
+        finish(&database, &downloads).await;
+        database
+            .set_package_state(package, PackageState::Completed, None, None, None)
+            .await
+            .expect("completed");
+    }
+    let found = async |query: HistoryQuery| {
+        let page = database.list_download_history(&query).await;
+        let page = page.expect("history");
+        let names: Vec<String> = page.entries.into_iter().map(|entry| entry.name).collect();
+        (names, page.total)
+    };
+    let all = ["Named rd1650", "Third", "Second", "First"];
+    for (term, short, whole) in [
+        ("rd1650", &all[..1], &all[..]),
+        ("RD16", &all[..1], &all[..]),
+        ("files.example/rd1650", &[][..], &all[1..]),
+        ("bin?part", &[][..], &all[3..]),
+        ("files.example/", &all[1..], &all[1..]),
+        ("files.example/SECOND", &all[2..3], &[][..]),
+        ("https://", &all[..], &all[..]),
+        ("%", &[][..], &[][..]),
+    ] {
+        let expected = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+            let total = u64::try_from(names.len()).expect("count");
+            (names, total)
+        };
+        assert_eq!(found(search(term)).await, expected(short), "{term}");
+        let query = HistoryQuery {
+            search_whole_addresses: true,
+            ..search(term)
+        };
+        assert_eq!(found(query).await, expected(whole), "whole: {term}");
+    }
+    let window = HistoryQuery {
+        offset: 1,
+        limit: Some(1),
+        ..search("files.example")
+    };
+    assert_eq!(found(window).await, (vec!["Second".to_owned()], 3));
+}

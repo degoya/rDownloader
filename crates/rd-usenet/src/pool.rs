@@ -2,9 +2,8 @@
 //! more than one request at a time.
 
 use std::{
-    collections::HashSet,
     sync::{
-        Arc, LazyLock,
+        Arc,
         atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     time::Duration,
@@ -20,12 +19,15 @@ use crate::{
 };
 
 mod fetch_error;
+mod in_step;
 mod line;
+pub(crate) mod login;
 mod slot;
 
 pub use fetch_error::FetchError;
 
-use line::{Line, Named, Outcome};
+use line::{Line, Outcome};
+use login::{LoginGate, LoginRefused};
 
 /// `BODY` commands kept in flight on one connection at a time.
 ///
@@ -57,15 +59,6 @@ const MAX_BACKOFF_MS: u64 = 2_000;
 /// needs (RD-108-27) and a line that lost its answer to an earlier request. Bounded as well,
 /// so no server can keep a request spinning in here.
 const MAX_PASSES: usize = 3 * ARTICLE_ATTEMPTS;
-
-/// Servers whose answers were found out of step under pipelining, by `host:port`.
-///
-/// A pool lives for one file; without this, every file would probe the same server again,
-/// lose a line and two articles to the probe and log the same warning. Process-wide on
-/// purpose and forgotten at restart: a provider that fixes its frontend gets pipelining back
-/// with the next start, not with a reinstall.
-static OUT_OF_STEP: LazyLock<std::sync::Mutex<HashSet<String>>> =
-    LazyLock::new(|| std::sync::Mutex::new(HashSet::new()));
 
 /// Decoded article plus the number of prioritized servers tried.
 pub struct PooledArticle {
@@ -111,6 +104,7 @@ impl NntpPool {
                     config,
                     traffic,
                     gauge: None,
+                    login: None,
                 })
                 .collect(),
             cap,
@@ -129,6 +123,7 @@ impl NntpPool {
             config,
             traffic,
             gauge,
+            login,
         } in configs
         {
             if config.max_connections == 0 {
@@ -143,7 +138,11 @@ impl NntpPool {
             if let Some(gauge) = &gauge {
                 gauge.set_limit(connections);
             }
-            servers.push(ServerPool::new(config, connections, traffic, gauge));
+            let login = login.unwrap_or_else(|| {
+                let credentials = config.username.is_some();
+                Arc::new(LoginGate::new(config.host.clone(), credentials, None))
+            });
+            servers.push(ServerPool::new(config, connections, traffic, gauge, login));
         }
         Ok(Self {
             servers: Arc::new(servers),
@@ -205,6 +204,7 @@ impl NntpPool {
     ) -> Result<PooledArticle, FetchError> {
         let mut failures = Vec::new();
         let mut faulted = false;
+        let mut refused: Option<(Vec<String>, Duration)> = None;
         for server in self.servers.iter() {
             match server.article(message_id, file).await {
                 Ok(article) => {
@@ -216,6 +216,17 @@ impl NntpPool {
                 }
                 Err(error) => {
                     faulted |= matches!(error, FetchError::ServerFault(_));
+                    if let FetchError::LoginRefused {
+                        servers,
+                        retry_after,
+                        ..
+                    } = &error
+                    {
+                        let (names, first) =
+                            refused.get_or_insert_with(|| (Vec::new(), *retry_after));
+                        names.push(servers.clone());
+                        *first = (*first).min(*retry_after);
+                    }
                     failures.push(format!("{}: {error}", server.config.host));
                 }
             }
@@ -224,6 +235,14 @@ impl NntpPool {
             "segment {message_id} failed on every server: {}",
             failures.join("; ")
         );
+        // Named before a fault: it is what a person can put right.
+        if let Some((names, retry_after)) = refused {
+            return Err(FetchError::LoginRefused {
+                servers: names.join(", "),
+                retry_after,
+                detail,
+            });
+        }
         Err(if faulted {
             FetchError::ServerFault(detail)
         } else {
@@ -239,6 +258,9 @@ pub(crate) struct PoolServer {
     pub(crate) traffic: Option<Arc<AtomicU64>>,
     /// Where its busy lines are counted (RD-1270-21).
     pub(crate) gauge: Option<Arc<ServerGauge>>,
+    /// Whether it takes its login, shared with the pools before this one (RD-1650-17); `None`
+    /// for a pool that stands alone.
+    pub(crate) login: Option<Arc<LoginGate>>,
 }
 
 struct ServerPool {
@@ -264,6 +286,10 @@ struct ServerPool {
     gauge: Option<Arc<ServerGauge>>,
     /// How long opening a line may take: [`crate::nntp::CONNECT_TIMEOUT`] (RD-1560-18).
     connect_timeout: Duration,
+    /// How long a line may rest and still be used: [`slot::IDLE_LIMIT`] (RD-1650-17).
+    idle_limit: Duration,
+    /// Whether the server takes the login, and until when it is not asked (RD-1650-17).
+    login: Arc<LoginGate>,
 }
 
 impl ServerPool {
@@ -272,12 +298,9 @@ impl ServerPool {
         connections: usize,
         traffic: Option<Arc<AtomicU64>>,
         gauge: Option<Arc<ServerGauge>>,
+        login: Arc<LoginGate>,
     ) -> Self {
-        let depth = if out_of_step().contains(&endpoint(&config)) {
-            1
-        } else {
-            PIPELINE_DEPTH
-        };
+        let depth = in_step::starting_depth(&config);
         Self {
             requests: Semaphore::new(connections.saturating_mul(PIPELINE_DEPTH)),
             connections,
@@ -289,6 +312,8 @@ impl ServerPool {
             traffic,
             gauge,
             connect_timeout: crate::nntp::CONNECT_TIMEOUT,
+            idle_limit: slot::IDLE_LIMIT,
+            login,
         }
     }
 
@@ -328,6 +353,10 @@ impl ServerPool {
                 // A server that will not take another connection right now is as transient
                 // as one that answers `400`, and is counted the same way.
                 Err(error) => {
+                    // Asking again in a moment gets the same answer (RD-1650-17).
+                    if let Some(refused) = error.downcast_ref::<LoginRefused>() {
+                        return Err(refused.into());
+                    }
                     self.count_fault(&mut faults, &mut first_fault, format!("{error:#}"))
                         .await;
                     continue;
@@ -380,7 +409,13 @@ impl ServerPool {
                     ));
                     continue;
                 }
-                Outcome::Broken(error) => {
+                // The server closed an idle line while the command was on its way. That says
+                // nothing about the article, and a line just opened answers for itself.
+                Outcome::Closed(_) if slot.after_rest => {
+                    self.retire(&slot.line).await;
+                    continue;
+                }
+                Outcome::Closed(error) | Outcome::Broken(error) => {
                     self.retire(&slot.line).await;
                     Some(format!("{error:#}"))
                 }
@@ -432,36 +467,6 @@ impl ServerPool {
             tokio::time::sleep(backoff(*faults)).await;
         }
     }
-
-    /// What the `222` line named, and what that says about pipelining on this server.
-    fn note_naming(&self, named: &Named, message_id: &str) {
-        match named {
-            Named::Requested => {}
-            Named::Nothing => {
-                self.keep_in_step("the server names no message-id on its 222 line");
-            }
-            Named::Other(answered) => self.keep_in_step(&format!(
-                "its 222 line named {answered} for {message_id}, an id nobody asked for"
-            )),
-        }
-    }
-
-    /// One command per connection from now on, for this server, for the rest of the process.
-    ///
-    /// The wire behaviour before RD-108-25, which the field showed this server to be fine
-    /// with. Logged once per process, at the moment the pipelining is given up.
-    fn keep_in_step(&self, reason: &str) {
-        if self.depth.swap(1, Ordering::AcqRel) == 1 {
-            return;
-        }
-        out_of_step().insert(endpoint(&self.config));
-        tracing::warn!(
-            host = %self.config.host,
-            reason,
-            "NNTP pipelining given up for this server; one command per connection from now on"
-        );
-        self.changed.notify_waiters();
-    }
 }
 
 /// The wait before attempt `attempt + 1`, doubling and capped: `rd_core`'s one backoff.
@@ -472,15 +477,4 @@ fn backoff(attempt: usize) -> Duration {
         BACKOFF_MS,
         MAX_BACKOFF_MS,
     ))
-}
-
-fn endpoint(config: &NntpServerConfig) -> String {
-    format!("{}:{}", config.host, config.port)
-}
-
-fn out_of_step() -> std::sync::MutexGuard<'static, HashSet<String>> {
-    match OUT_OF_STEP.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
 }

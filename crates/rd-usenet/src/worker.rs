@@ -1,12 +1,13 @@
 //! NZB file assembly: segment download, resume, gap filling and final placement.
 
-use std::{ops::ControlFlow, path::PathBuf};
+use std::{ops::ControlFlow, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use futures_util::{FutureExt, StreamExt};
 use rd_core::{Failure, FailureKind, NzbFileStatus, NzbSegmentState};
 use rd_db::Database;
 use rd_files::sanitize_file_name;
+use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -95,6 +96,24 @@ fn server_unavailable_failure(detail: &str) -> Failure {
         "The Usenet server could not deliver the article",
     )
     .with_param("detail", detail)
+}
+
+/// The code of a file that waits because a news server refuses the login.
+pub const LOGIN_REFUSED_CODE: &str = "usenet.login_refused";
+
+/// The failure for a server that refuses the login while no other delivers (RD-1650-17).
+///
+/// Retryable like [`server_unavailable_failure`]: a provider refuses a right login too, for a
+/// while, and a corrected one lets the file go on.
+fn login_refused_failure(servers: &str, retry_after: Duration) -> Failure {
+    Failure::coded(
+        FailureKind::Transient {
+            retry_after_seconds: Some(retry_after.as_secs().max(SERVER_RETRY_SECONDS)),
+        },
+        LOGIN_REFUSED_CODE,
+        format!("The Usenet server refused the login: {servers}"),
+    )
+    .with_param("server", servers)
 }
 
 /// How long the queue waits before it asks the server again.
@@ -256,6 +275,9 @@ async fn fetch_segment(
                     // discover is broken (RD-108-29). The file goes back to the queue
                     // instead, with its `.part` file and its checkpoints intact.
                     FetchError::ServerFault(detail) => Err(server_unavailable_failure(&detail).into()),
+                    FetchError::LoginRefused { servers, retry_after, .. } => {
+                        Err(login_refused_failure(&servers, retry_after).into())
+                    }
                     FetchError::Unavailable(detail) if single_segment => {
                         Err(anyhow::anyhow!("{detail}"))
                     }
@@ -395,6 +417,8 @@ async fn finish(
     if !gaps.fill(&mut output, expected, &holes).await? {
         return Ok(None);
     }
+    // The error of the last write is the flush's to report; the sync drops it (RD-1650-03).
+    output.flush().await?;
     output.sync_all().await?;
     // The queue takes the file by its name (RD-1630-04).
     let open = output.metadata().await?;

@@ -65,12 +65,24 @@ the next run. RD-1100-04 added one `rd-db` case in a binary of its own
 (`tests/download_history_crash.rs`, the history entry written with the package's outcome); its
 count is measured with the next run. RD-1280-01 added a third (`tests/automation_reset_crash.rs`,
 the automation version reset), one case; its count is measured with the next run. RD-1640-13 added
-two `rd-update` cases (`update.after_database_set_aside`, `update.before_database_copy_synced`, in `tests/install_crash.rs`).
+two `rd-update` cases (`update.after_database_set_aside`, `update.before_database_copy_synced`, in `tests/install_crash.rs`), RD-1650-26 a third
+(`update.after_restore_recorded`).
+RD-1650-18 added one case each to `rd-http` (`http.after_part_sync`) and `rd-transfer-file`
+(`transfer_file.before_progress_recorded`): the same two points on the way out of a broken
+connection, where what arrived is recorded before the error goes on. It also added one
+`rd-scheduler` case (`scheduler.after_kept_note`), behind the feature: the note `<id>.kept` is
+written before that record, and the staging half's case covers the same window for
+`rd-transfer-file`. The counts are measured with the next run.
 
 the next run. RD-1100-05 added one `rd-usenet` case (`usenet.before_traffic_flushed`, in
 `src/traffic_crash_tests.rs`) behind the feature and four ordinary ones without it; both counts
 are measured with the next run. RD-1620-06 added two `rd-extract` cases
 (`postprocess.after_attempt_recorded`, in `src/attempts_crash_tests.rs`) behind the feature.
+RD-1650-25 added one `rd-extract` case (`postprocess.after_archives_deleted`, in
+`src/sync_crash_tests.rs`) behind the feature, and RD-1650-31 eleven (that point,
+`postprocess.before_archives_deleted` and `postprocess.after_par2_deleted`, in
+`src/resume_crash_tests.rs`). RD-1650-22 added one `rd-extract` case
+(`postprocess.after_upload_folder_recorded`, in `src/upload_folder_crash_tests.rs`) behind the feature.
 
 Axis A returns an error at the crash point rather than killing the process. That drops the
 whole worker, the open file handle included, which is the state a restart finds — everything
@@ -128,10 +140,15 @@ row for a point that does not exist.
 | `plugin_transfer.after_pin_saved` | rd-plugin-transfer | a plugin transfer stopped after its backend version was pinned and before its first byte runs again on the pinned version and finishes with the source's bytes; when that version is gone it begins anew on the newest backend, never refused for bytes it does not have |
 | `plugin_transfer.before_checkpoint_saved` | rd-plugin-transfer | bytes a stopped plugin transfer wrote before its checkpoint was saved are continued by the next run from the part file, on the backend version pinned before its first byte and after the remote file was checked against what the first run saw; nothing past them is counted, and the finished file matches the source byte for byte |
 | `postprocess.before_direct_unpack_adopted` | rd-extract | a set unpacked directly while its package downloaded, stopped before the pipeline moved it into the package, has put nothing at the destination; the next start removes its staging directory, unpacks the set the normal way and completes the package with the same files |
+| `postprocess.after_archives_deleted` | rd-extract | a package stopped right after the archives of an unpacked set were deleted finds every file that came out of them whole, because each file and the folders holding it were synced before the first volume went; the next start completes the package |
 | `postprocess.after_attempt_recorded` | rd-extract | a package's post-processing run counted before it begins and stopped there is started again by the next start, and the run that ends takes the count back to nothing; a package whose runs end with the process three times in a row is marked failed by the start after them, with the step it was in saying so, instead of being started a fourth time |
+| `postprocess.after_par2_deleted` | rd-extract | a package stopped right after a PAR2 set was deleted finds the set gone and the step of its deletion open; the next start records it as deleted and completes the package, and no start after that runs the package again |
 | `postprocess.after_sort_move` | rd-extract | a sort stopped after it placed a file and before it recorded the step is run again by the next start: the files still in the package are placed by the same templates, the ones already placed are neither moved again nor copied beside themselves, and the package leaves post-processing completed |
 | `postprocess.after_unwrap_move` | rd-extract | a dissolve of a folder named like the package stopped after an entry moved up and before the last one did leaves every entry either up or in the working folder, none lost and none overwritten; the next start moves the rest up, removes the working folder and completes the package |
+| `postprocess.after_upload_folder_recorded` | rd-extract | a package's folder at the upload destination recorded before the first byte is sent there stays the package's: another package of the same name that uploads in between gets a folder of its own, and the next start of the first one sends its files into the recorded folder |
+| `postprocess.before_archives_deleted` | rd-extract | a set stopped between being recorded as unpacked and the deletion of its archives has the deletion recorded as due; the next start syncs the files that came out of it and deletes exactly the archives that were unpacked, or keeps them where that is not the setting any more, a file is missing or the sync fails, and the package is not started again after that |
 | `postprocess.before_scan_recorded` | rd-extract | a package whose malware scan ran before its verdict was recorded is scanned again by the next start and never released on a verdict nobody recorded; a finding fails it then, with the steps after the scan skipped and not run |
+| `postprocess.before_unpack_moved` | rd-extract | files about to be moved out of an unpack's staging directory, recorded as their archive's and not all there yet, are given the same places by the next start, which unpacks the set again; one cut short is replaced and not kept beside the new one, and a file another archive of the package put there stays |
 | `postprocess.before_unpack_recorded` | rd-extract | an archive unpacked before its step was recorded is unpacked again by the next start into the same place, replacing what the first run wrote; the package leaves post-processing completed, and no staging directory, not even one a killed extraction left, survives |
 | `pre_update.before_archive_published` | rd-backup | an archive sealed and checked before an update but not yet moved into the pre-update folder never appears there; the next start removes the staging with the unencrypted copy it held, and the next preparation seals a whole one |
 | `pre_update.before_copy_published` | rd-backup | a database copy written before an update but not yet checked never carries a copy's name, so no rollback can pick it; the live database is untouched and opens as it was, the next start removes the partial file, and the next preparation writes a whole, checked copy |
@@ -142,6 +159,8 @@ row for a point that does not exist.
 | `restore.after_restored_taken_out` | rd-backup | a roll-back of a restore stopped after any restored item went back into the staging is finished by the next start, which takes out the rest and brings the installation back; no journal of the restored database ends beside the installation's, nor the other way round |
 | `restore.after_rollback_committed` | rd-backup | a roll-back of a restore stopped after its marker went is over: the next start opens the installation and removes the empty folder it was set aside in |
 | `restore.before_rollback_committed` | rd-backup | a roll-back of a restore stopped before its marker went keeps the installation in place at the next start, and the reason the first pass recorded |
+| `restore.before_user_files_kept` | rd-backup | a restore stopped after its marker went and before the scripts and the password list it replaced were put away is final; the next start moves them out of restore-previous to names of their own in the data directory before it removes that folder |
+| `scheduler.after_kept_note` | rd-scheduler | a transfer whose connection broke, stopped after the note about what arrived was written and before the row counted it, starts from the row's older progress after the next start; the note speaks about bytes no row counts, goes with the partial file, and the finished file matches the source byte for byte |
 | `scheduler.after_package_file_moved` | rd-scheduler | a package move stopped after one of its files arrived, whose category then changed again, ends with everything in the folder the package names now: the next pass collects from the former folder and from every folder a stopped pass carried files to, leaves no second copy and none of those folders |
 | `scheduler.after_package_row` | rd-scheduler | a package row written before any of its files is dropped by the next start, never left in the queue as an empty one |
 | `scheduler.after_queue_pause_recorded` | rd-scheduler | a timed pause recorded before its files were paused holds the queue from the next start until its end, so none of its files starts early; once the end has passed, every file it paused is queued again and none stays paused for good |
@@ -164,6 +183,7 @@ row for a point that does not exist.
 | `update.after_leftover_set_aside` | rd-update | a portable update stopped after a leftover of the update before (its .previous, staging or .failed folder) was moved into the trash and before the trash was swept has changed nothing live: the next start records it as failed with the old version in place and the database as it was, and the next update sweeps the trash and goes through; a leftover a running program still holds never fails an update |
 | `update.after_new_placed` | rd-update | a portable update stopped after a new entry took its place, with other entries still the old version's, is taken back by the next start, whichever version that start runs: every entry is the old version's again, the new ones leave, and a newer program restarts as the old one; nothing below the data directory changes |
 | `update.after_previous_set_aside` | rd-update | a portable update stopped after an old entry went into .previous and before its new one took its place is taken back by the next start: the entry comes back from .previous, nothing of the new version stays and the database is left as it was, since the new version never ran |
+| `update.after_restore_recorded` | rd-update | a roll-back stopped after its files and database were recorded as back in place, with the previous version running since, is only ended by the next start: the database keeps what that version wrote, the program stays as it is, and the reason the update was taken back for is kept |
 | `update.before_database_copy_synced` | rd-update | a roll-back whose copy of the database from before the update could not be written to its end, on a full disk for example, leaves the new version's database in its place with its journal and no half-written copy beside it, removes nothing else, and goes through once the copy can be written |
 | `update.before_health_check` | rd-update | a portable update recorded as switched but never proven is proven by the first start of the new version that answers, and taken back with the database copy from before the update by the next start if that first one never answered; the program is never left as a mix of both versions |
 | `usenet.after_article_write` | rd-usenet | an article on disk without its checkpoint is truncated and fetched again, never counted as confirmed |
@@ -293,6 +313,13 @@ asserts that the next start, whose journal still says that the update is being t
 the copy in place and does not clear away the database set aside by the first pass. The other
 point is that full disk. Both cases sit beside the others of the update and run with `rd-update/failpoints`.
 
+`update.after_restore_recorded` is the step after them (RD-1650-26, `steps::finish_way_back`): the
+journal records that the previous version's files and database are back before that version is
+started, because from its start on the database is written to again. The updater still waits for
+the version to answer and may end there. The case lets the previous version write, and asserts that
+the next start keeps that and only records how the update ended. It runs with
+`rd-update/failpoints` like the others.
+
 `restore.after_live_set_aside` is the restore's cutover (RD-160-03). A restore never replaces
 the running service's database: it stages the restored state in `restore-staged/` with a marker,
 and the next start switches before it opens the database, renaming each live item (the
@@ -303,7 +330,7 @@ opens the restored database, and that the completed start removes the marker and
 state; a restored database that does not open is put back by the roll-back case beside it. The
 case runs with `rd-backup/failpoints`.
 
-The other six `restore.` points are the way back (RD-1640-12, `rd_backup::restore::roll_back`).
+Six more `restore.` points are the way back (RD-1640-12, `rd_backup::restore::roll_back`).
 The staging says whose the live files are: the restored items go back into it first, the journals
 before the database, then the installation's come back, the database before its journals, and only
 then the staging becomes `restore-failed/`, the reason is recorded and the marker goes. The first
@@ -313,6 +340,15 @@ point and item, the start after it as well, and a third one, with journals and t
 both sides or on one, and after every file operation of the roll-back before 1.64. Two more starts
 later the installation is in place with its content. They run with `rd-backup/failpoints` as well;
 the states without a crash point are in `roll_back_every_stop` and `roll_back_again`.
+
+`restore.before_user_files_kept` belongs to the two things a restore replaces and does not throw
+away (RD-1650-19, `rd_backup::restore::user_files`): the user's own scripts and the archive password
+list. They are switched and rolled back with the other items, at the same crash points, and only
+when the backup has them. When the restore is over its marker goes first, then they move out of
+`restore-previous/` to `scripts-before-restore-<time>` and `passwords-before-restore-<time>.txt`,
+then the folder goes. A stop in between leaves a folder every start removes; the case asserts that
+the next start keeps the two first. `user_files_crash` also stops the switch at every item and the
+roll-back at every point with them on both sides.
 
 `http.before_piece_check` belongs to the multi-source transfer (RD-150-03). A chunk fetched
 from one mirror of a Metalink file is confirmed by its checkpoints like any other, and only
@@ -363,6 +399,13 @@ exists to avoid. Its case (`src/traffic_crash_tests.rs`) asserts the bound: the 
 stays whole, the lost counts are not invented after the restart, and counting afterwards adds to
 what was written. The quota is counted in the same transaction, so a crash can delay its
 notification by one interval and never fire it twice.
+
+`scheduler.after_kept_note` is the way out of a broken connection (RD-1650-18). What arrived is
+synced, the note `<id>.kept` beside the partial file says up to where it is only that, and then the
+chunk's row counts it. In this order a stop leaves a note about bytes no row counts; the other way
+round it would leave progress that looks like an ordinary checkpoint's. Its case asserts that the
+next start fetches from the row's older progress, that the file matches the source and that the note
+is gone with the partial file.
 
 `scheduler.after_package_row` is the enqueue path's own two-phase step, and the only one of
 the three where the order cannot be chosen: a download row needs a package to belong to, so
@@ -433,8 +476,8 @@ mirror, and it does so without the person touching anything.
 
 `scheduler.before_package_reset_rows` is the full reset of a failed package (RD-1390-07,
 `crates/rd-scheduler/src/control_reset_package.rs`). The data goes first - every file's staging,
-scratch and finished data, its Usenet files' assembled outputs and the entries its unpacks
-recorded in `package_outputs` - and the rows last, in one writer transaction. A stop in between
+scratch and finished data, its Usenet files' assembled outputs and the files its unpacks
+recorded in `package_outputs`, then the recorded folders that are empty (RD-1650-04) - and the rows last, in one writer transaction. A stop in between
 leaves rows that still say what they had and a folder that no longer holds it: rows that know
 less data, never data that no row knows. The case asserts that nothing else changed - a stranger's
 file in the shared folder stays, the package still reads as failed and keeps its record of what
@@ -477,7 +520,44 @@ records one step for it and completes the package. A kill *inside* the extractio
 staging directory the archive was being written into, with part of its output. Nothing removed
 that before RD-180-12; now every extraction first removes the staging directories a killed one
 left in its destination (only one job runs at a time, so any that is there is stale), and the case
-plants one to prove it goes. The case runs with `rd-extract/failpoints`.
+plants one to prove it goes. The point also covers content that was given another name because its
+own is the archive's (RD-1650-06): a second case asserts that it is there once and the archive
+unchanged. The cases run with `rd-extract/failpoints`.
+
+`postprocess.before_unpack_moved` lies between the unpack step recording which files will be its
+archive's and the first move out of staging (RD-1650-06, `rd_extract::unpack_job::place`). The record
+is what tells the files at a taken name apart: the archive's own is replaced, whole or cut short, and
+one another archive of the package put there stays, with the incoming file under a free name. The
+case stops the second of two archives that hold a file of one name, plants the piece of it a power
+cut would leave, and asserts that the restart leaves both files, whole, and no third. It runs with
+`rd-extract/failpoints`.
+
+`postprocess.after_archives_deleted` lies behind the deletion of an unpacked set's volumes
+(RD-1650-25, `rd_extract::sync_job`). Before it, every file that came out of them and the folders
+holding it are synced; a sync that fails keeps the volumes. A killed process does not lose what the
+system has in memory, so neither Axis A nor Axis B can show a power cut here. The case puts a
+recorder in the disk's place, stops the pipeline at the point, empties every file that was not synced
+with its whole content while the archive was there, and asserts that the restart completes the
+package with all files whole. It proves the order, synced and then deleted; that the drive keeps what
+it acknowledged is assumed. The other cases of that order are in `src/sync_job_tests.rs` and need no
+feature. The case runs with `rd-extract/failpoints`.
+
+`postprocess.before_archives_deleted` lies between a set being recorded as unpacked and the deletion
+of its volumes (RD-1650-31, `rd_extract::unpack_job::volumes`). Before the set is recorded, the step
+of the deletion holds the volumes with their size and time, so the next start can finish it before
+it looks at what the package holds: volumes that are gone are gone, those that are still the same
+files go once the unpacked files are synced, and anything else stays. The record of an unpacked set
+also says that a later start may go on from it, which is how the inner archives are found when the
+outer one is deleted already. The cases stop at this point and at `postprocess.after_archives_deleted`,
+in the outer archive and in an inner one, and assert that the archives are gone or kept, that a
+finished package is not started again, that inner archives are unpacked, and that archives of a
+person or of another package in the folder stay as they are. They run with `rd-extract/failpoints`.
+
+`postprocess.after_par2_deleted` lies between the last file of a PAR2 set being deleted and the step
+saying so (RD-1650-31, `rd_extract::par2_job`). The main index goes last, so one that is still there
+has the deletion planned and run again, and an open step without its index is one whose set is gone.
+The case stops there, starts twice, and asserts that the first start closes the step and completes the
+package and that the second does not touch it. It runs with `rd-extract/failpoints`.
 
 `postprocess.before_direct_unpack_adopted` is direct unpack (RD-1100-07, `rd_extract::direct_unpack`)
 between a set unpacked while its package was still downloading and the pipeline moving that
@@ -506,6 +586,12 @@ asserts that the restart runs the package to its end and that the count is then 
 stops there three times and asserts that the start after them does not begin the pipeline, that the
 package is failed and that the step it was in names the reason. The cases run with
 `rd-extract/failpoints`.
+
+`postprocess.after_upload_folder_recorded` is an upload between its folder at the destination being
+recorded and the first byte going there (RD-1650-22, `rd_extract::upload_folder`). A stop there leaves a
+name that nothing at the destination shows, which a listing would call free. The case stops there,
+uploads another package of the same name, asserts that it goes into `Release (2)`, and that the restart
+sends the first package's file into `Release`. The case runs with `rd-extract/failpoints`.
 
 `postprocess.after_sort_move` is the sort between one file reaching its place and the next
 (RD-1100-08, `rd_extract::sort_job`). The sort writes nothing but the files it moves and its step,

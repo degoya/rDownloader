@@ -138,7 +138,11 @@ async fn a_real_seven_zip_gets_a_password_with_a_quote_or_a_trailing_backslash()
             );
             continue;
         }
-        let (report, used) = result.unwrap_or_else(|error| {
+        let crate::Extraction {
+            report,
+            password: used,
+            ..
+        } = result.unwrap_or_else(|error| {
             panic!("{label} on {platform} with 7-Zip {version} did not extract: {error}")
         });
         assert_eq!(

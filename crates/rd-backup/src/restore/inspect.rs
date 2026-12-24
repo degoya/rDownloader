@@ -18,7 +18,7 @@ use super::RestoreError;
 use crate::archive;
 use crate::crypto::BackupKey;
 use crate::manifest::{
-    MANIFEST_NAME, MAX_MANIFEST_BYTES, Manifest, ManifestPart, is_safe_member_name,
+    MANIFEST_NAME, MAX_MANIFEST_BYTES, Manifest, ManifestPart, ManifestRefusal, is_safe_member_name,
 };
 use crate::stream::{self, OpeningReader};
 
@@ -71,7 +71,8 @@ pub struct ArchiveContents {
 ///
 /// # Errors
 ///
-/// `backup.restore_damaged` when a member is unknown, missing, doubled or does not match.
+/// `backup.restore_damaged` when a member is unknown, missing, doubled or does not match,
+/// `backup.restore_format_newer` and `backup.restore_scripts_too_large` when the manifest is refused.
 pub async fn read_archive(
     archive: &Path,
     key: BackupKey,
@@ -81,7 +82,15 @@ pub async fn read_archive(
     tokio::task::spawn_blocking(move || read_blocking(&archive, &key, keep))
         .await
         .map_err(|error| RestoreError::new("backup.restore_failed", error))?
-        .map_err(|error| RestoreError::new("backup.restore_damaged", format!("{error:#}")))
+        .map_err(|error| refused(&error))
+}
+
+/// The refusal of an archive: a manifest's own code, damage otherwise.
+fn refused(error: &anyhow::Error) -> RestoreError {
+    let code = error
+        .downcast_ref::<ManifestRefusal>()
+        .map_or("backup.restore_damaged", |refusal| refusal.code());
+    RestoreError::new(code, format!("{error:#}"))
 }
 
 /// Whether a part is held in memory: `keep` asks for it and its manifest entry is within
@@ -113,12 +122,7 @@ fn read_blocking(
     let mut manifest_bytes = Vec::new();
     first.read_to_end(&mut manifest_bytes)?;
     let manifest: Manifest = serde_json::from_slice(&manifest_bytes)?;
-    anyhow::ensure!(
-        manifest.is_supported(),
-        "unsupported backup format {} version {}",
-        manifest.format,
-        manifest.format_version
-    );
+    manifest.check()?;
 
     let mut kept = BTreeMap::new();
     let mut seen = BTreeSet::new();
@@ -195,7 +199,7 @@ pub async fn unpack(archive: &Path, key: BackupKey, into: &Path) -> Result<Manif
     })
     .await
     .map_err(|error| RestoreError::new("backup.restore_failed", error))?
-    .map_err(|error| RestoreError::new("backup.restore_damaged", format!("{error:#}")))
+    .map_err(|error| refused(&error))
 }
 
 #[cfg(test)]

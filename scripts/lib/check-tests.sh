@@ -4,12 +4,12 @@
 #
 # The Rust tests of scripts/check.sh, kept here so check.sh stays readable (RD-1100-12 T16): the
 # workspace or the touched crates and one level of reverse dependencies, rd-api's library and
-# the integration suites the change maps to in batches, the crash matrix and the sqlx offline
-# data — each command through `attempt`, so a failure is listed and the run goes on.
+# the integration suites the change maps to in batches, and the crash matrix — each command through
+# `attempt`, so a failure is listed and the run goes on.
 #
 # Expects from the caller what check.sh's scope section computes (`wide_reason`, `test_packages`,
 # `dependant_packages`, `rd_api_selected`, `rd_api_all`, `rd_api_binaries`, `rd_api_filter`,
-# `rd_api_reason`, `RD_API_MAP`, `failpoints`, `crash_triggers`, `sqlx`), `run_tests`, `step`,
+# `rd_api_reason`, `RD_API_MAP`, `failpoints`, `crash_triggers`), `run_tests`, `step`,
 # `skip` and `attempt`, rd_crash_matrix_runs from lib/crash-matrix.sh, and the working directory
 # at the checkout root. A --full that builds on a green per crate (lib/check-reuse-crates.sh) also
 # sets `test_packages_label`, `rd_api_lib`, `crash_packages` and the `*_skip_reason`s.
@@ -18,7 +18,6 @@ rd_check_rust_tests() {
     rd_check_rust_tests_crates
     rd_check_rust_tests_rd_api
     rd_check_rust_tests_crash
-    rd_check_rust_tests_sqlx
 }
 
 # The named steps of rd_check_rust_tests (RD-1280-08), in its order.
@@ -122,25 +121,5 @@ rd_check_rust_tests_crash() {
         done
     else
         skip "crash and restart matrix" "${crash_skip_reason:-none of ${crash_triggers[*]}, failpoint.rs, the recovery matrix or scripts/lib/crash-matrix.list changed}"
-    fi
-}
-
-# The sqlx offline data, when an rd-db source or a .sql file changed.
-rd_check_rust_tests_sqlx() {
-    if [[ "$sqlx" -eq 1 ]]; then
-        step "sqlx offline data"
-        if cargo sqlx --version > /dev/null 2>&1; then
-            # sqlx-cli 0.9 wants a database URL even offline; see .github/workflows/ci.yml.
-            attempt env SQLX_OFFLINE=true DATABASE_URL="${DATABASE_URL:-sqlite::memory:}" \
-                cargo sqlx prepare --check --workspace
-        else
-            # shellcheck source=tool-versions.sh
-            source "$ROOT/scripts/lib/tool-versions.sh"
-            echo "    sqlx-cli not installed; skipping (install: cargo install sqlx-cli --version $RD_SQLX_CLI_VERSION \\"
-            echo "      --locked --no-default-features --features sqlite-unbundled)"
-            skip "sqlx offline data" "sqlx-cli is not installed"
-        fi
-    else
-        skip "sqlx offline data" "${sqlx_skip_reason:-no rd-db source and no .sql file changed}"
     fi
 }

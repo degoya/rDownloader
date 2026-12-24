@@ -22,9 +22,11 @@ const BUNDLE_VERSION: u32 = 1;
 
 mod checks;
 mod export;
+mod removed;
 
 use checks::*;
 pub(crate) use export::*;
+pub use removed::*;
 
 #[utoipa::path(
     post,
@@ -51,6 +53,9 @@ pub async fn export_settings(
 /// Replaces all configuration tables atomically after validation. Secret-store writes made before
 /// the database swap are removed on failure. A process crash after the swap but before settings
 /// persistence can temporarily leave new tables with old settings; the next settings save heals it.
+///
+/// A stored credential the bundle brings no value for is gone afterwards; `credentials_removed`
+/// says how many of each kind, and `POST /api/v1/settings/import/preview` says it before.
 ///
 /// Requires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,
 /// the hot folders and the settings the sign-in reads.
@@ -131,6 +136,7 @@ pub async fn import_settings(
         .into_iter()
         .map(|account| account.id)
         .collect::<Vec<_>>();
+    let credentials_removed = removed_credentials(&state, &bundle).await?;
     let old_references = crate::settings_backup_secrets::current_secret_references(&state).await?;
     let minted = crate::settings_backup_secrets::mint_secret_references(
         &state,
@@ -139,7 +145,7 @@ pub async fn import_settings(
     )
     .await?;
     let minted_for_cleanup = minted.values().cloned().map(Some).collect::<Vec<_>>();
-    let summary = ImportSummaryResponse::from_bundle(&bundle);
+    let summary = ImportSummaryResponse::from_bundle(&bundle, credentials_removed);
     let imported_account_ids = bundle
         .accounts
         .iter()

@@ -20,7 +20,6 @@ const { t } = useI18n()
 const props = defineProps<{
   listing: ResolvedRemoteListing
   busy?: boolean
-  readonly?: boolean
 }>()
 const emit = defineEmits<{ change: [excluded: string[]] }>()
 
@@ -93,7 +92,6 @@ function filesUnder(node: TreeNode): TreeNode[] {
 
 /** A checkbox click: one node, or with Shift a range of rows ending here (RD-170-13). */
 function toggle(node: TreeNode, include: boolean): void {
-  if (props.readonly) return
   range.pick(node.path, include)
 }
 
@@ -109,7 +107,6 @@ function setFiles(paths: string[], include: boolean): void {
 }
 
 function setAll(include: boolean): void {
-  if (props.readonly) return
   const next = include
     ? new Set<string>()
     : new Set(tree.value.flatMap(filesUnder).map(file => file.path))
@@ -173,7 +170,7 @@ const range = useRangeSelection(
         {{ t('remote.listing.selected', { count: listing.selected_files, total: totalFiles }) }}
         · {{ t('remote.listing.selected_bytes', { size: selectedBytes }) }}
       </span>
-      <div v-if="!readonly" class="flex gap-1">
+      <div class="flex gap-1">
         <UButton size="xs" color="neutral" variant="ghost" :label="t('common.actions.select_all')" :disabled="busy" @click="setAll(true)" />
         <UButton size="xs" color="neutral" variant="ghost" :label="t('remote.listing.select_none')" :disabled="busy" @click="setAll(false)" />
       </div>
@@ -226,7 +223,8 @@ const range = useRangeSelection(
         <UCheckbox
           :model-value="node.isDir ? folderState(node) === 'all' : !isExcluded(node.path)"
           :indeterminate="node.isDir && folderState(node) === 'some'"
-          :disabled="readonly || busy"
+          :disabled="busy"
+          :aria-label="t('remote.listing.select_entry', { name: node.name })"
           @update:model-value="toggle(node, $event === true)"
         />
         <UIcon :name="node.isDir ? 'i-lucide-folder' : 'i-lucide-file'" class="shrink-0 text-muted" />

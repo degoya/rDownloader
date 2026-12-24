@@ -176,6 +176,7 @@ pub(crate) async fn replace_all(
     // The same for categories: zero defaults leaves routing without a fallback for links no
     // rule matched, and two of them are refused outright by `idx_categories_single_default`.
     crate::config_store::normalize_category_defaults(&mut replacement.categories);
+    drop_mappings_to_missing_categories(&mut replacement);
     let now = Timestamp::now();
     let mut tx = connection.begin().await?;
 
@@ -187,7 +188,7 @@ pub(crate) async fn replace_all(
         .await?;
     let released_secrets = clear_replaced_rows(&mut tx, &replacement).await?;
     insert_replacement(&mut tx, replacement, now).await?;
-    clear_dangling_categories(&mut tx).await?;
+    clear_dangling_categories(&mut tx, now).await?;
 
     let events = replacement_events();
     for event in &events {
@@ -256,17 +257,55 @@ async fn insert_replacement(
     Ok(())
 }
 
-/// Clears the review/queue rows' category references the bundle no longer holds.
-async fn clear_dangling_categories(tx: &mut SqliteConnection) -> Result<()> {
-    for table in ["link_candidates", "nzb_imports", "collector_packages"] {
+/// Takes every category reference the bundle no longer holds out of the rows that carry one, as
+/// deleting the category does (`config_store::delete_category`, RD-1650-19) -- except that
+/// packages still in the queue do not hold the import up: without a category they go on under
+/// the default one. A category's storage root needs nothing here: it is a foreign key, and a
+/// bundle whose category names a missing root does not commit.
+async fn clear_dangling_categories(tx: &mut SqliteConnection, now: Timestamp) -> Result<()> {
+    const MISSING: &str = "category_id IS NOT NULL \
+         AND NOT EXISTS (SELECT 1 FROM categories WHERE categories.id = category_id)";
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE packages SET category_id = NULL, updated_at = ? WHERE {MISSING}"
+    )))
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    // A category rule is nothing without its category, so it goes.
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM category_rules WHERE {MISSING}"
+    )))
+    .execute(&mut *tx)
+    .await?;
+    for table in [
+        "hotfolders",
+        "nzb_imports",
+        "collector_packages",
+        "link_candidates",
+        "subscriptions",
+        "stream_channels",
+        "link_filter_rules",
+    ] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE {table} SET category_id = NULL WHERE category_id IS NOT NULL \
-             AND NOT EXISTS (SELECT 1 FROM categories WHERE categories.id = {table}.category_id)"
+            "UPDATE {table} SET category_id = NULL WHERE {MISSING}"
         )))
         .execute(&mut *tx)
         .await?;
     }
     Ok(())
+}
+
+/// A subscription's mapping to a category the bundle does not carry would route items to a
+/// category that is gone; without it they take the subscription's own (RD-1650-19).
+fn drop_mappings_to_missing_categories(replacement: &mut ConfigReplacement) {
+    let categories = &replacement.categories;
+    for subscription in &mut replacement.subscriptions {
+        subscription.category_map.retain(|mapping| {
+            categories
+                .iter()
+                .any(|category| category.id == mapping.category_id)
+        });
+    }
 }
 
 /// Deletes the accounts the bundle does not name -- or names for another provider, whose
@@ -356,6 +395,7 @@ async fn drop_unnamed_subscriptions(
         for statement in [
             "DELETE FROM subscription_items WHERE subscription_id = ?",
             "DELETE FROM subscription_item_keys WHERE subscription_id = ?",
+            "DELETE FROM subscription_cleared_items WHERE subscription_id = ?",
             "DELETE FROM subscription_runs WHERE subscription_id = ?",
             "DELETE FROM subscriptions WHERE id = ?",
         ] {

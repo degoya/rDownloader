@@ -13,16 +13,6 @@ use std::{
 
 use rd_core::{AccountId, Timestamp};
 
-/// One held pair, as the interface and MCP report it.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct HostHold {
-    pub account_id: AccountId,
-    /// The hoster in [`rd_core::canonical_host`] form.
-    pub host: String,
-    /// When the account serves the hoster again.
-    pub until: Timestamp,
-}
-
 /// The held pairs, each with the end of its hold.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct HostHolds {
@@ -60,27 +50,6 @@ impl HostHolds {
             held.get(&(account, host.to_owned())).copied()
         })
     }
-
-    /// The pairs held at `now`, the soonest to end first.
-    pub(crate) fn list(&self, now: Timestamp) -> Vec<HostHold> {
-        let mut holds = self.with(|held| {
-            held.retain(|_, until| *until > now);
-            held.iter()
-                .map(|((account_id, host), until)| HostHold {
-                    account_id: *account_id,
-                    host: host.clone(),
-                    until: *until,
-                })
-                .collect::<Vec<_>>()
-        });
-        holds.sort_by(|left, right| {
-            left.until
-                .cmp(&right.until)
-                .then_with(|| left.host.cmp(&right.host))
-                .then_with(|| left.account_id.cmp(&right.account_id))
-        });
-        holds
-    }
 }
 
 #[cfg(test)]
@@ -109,7 +78,6 @@ mod tests {
             "another account for the same hoster is not held"
         );
         assert_eq!(holds.held_until(first, "rapidgator.net", until), None);
-        assert!(holds.list(until).is_empty());
     }
 
     #[test]

@@ -6,7 +6,8 @@
 //!
 //! * **supervisor** -- a container (`InstallKind::Docker`), or systemd ([`SYSTEMD_ENV`] in the
 //!   environment, which systemd sets for every unit it starts): the service stops as for any stop
-//!   and ends with [`RESTART_EXIT_CODE`] instead of `0`. The packaged unit's `Restart=on-failure`
+//!   and ends with [`RESTART_EXIT_CODE`] instead of `0`. The packaged unit's `Restart=on-failure`,
+//!   the `RestartForceExitStatus=` of the unit the autostart writes (`rd_autostart`)
 //!   and the compose file's `restart: unless-stopped` start it again. A container started without
 //!   a restart policy stays stopped; the interface says so.
 //! * **self** -- every other installation whose executable is known and whose arguments are text:

@@ -89,6 +89,7 @@ async fn every_document_and_package_upload_route_takes_more_than_the_default() {
     let empty = || padded(&json!({}), PADDING);
     let uploads: Vec<(&str, Option<&str>, &str, Vec<u8>)> = vec![
         ("/api/v1/settings/import", None, JSON, empty()),
+        ("/api/v1/settings/import/preview", None, JSON, empty()),
         ("/api/v1/routing/import", None, JSON, empty()),
         ("/api/v1/automations/import", None, JSON, empty()),
         ("/api/v1/link-filters/import", None, JSON, empty()),

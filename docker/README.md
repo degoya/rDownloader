@@ -34,7 +34,7 @@ line to wait for is `rDownloader listening`.
 ## Running the published image
 
 ```bash
-docker run -d --name rdownloader --restart unless-stopped \
+docker run -d --name rdownloader --restart unless-stopped --stop-timeout 70 \
   -p 127.0.0.1:8710:8710 \
   -v rdownloader-config:/config \
   -v /srv/downloads:/downloads \
@@ -60,6 +60,13 @@ restart policy starts it again — `restart: unless-stopped` in `compose.yml`, `
 unless-stopped` above. A container started without a restart policy stays stopped after such a
 restart; start it with `docker start rdownloader`. Exit code 75 is only ever this restart; a stop
 you ask for (`docker stop`) ends with 0 and stays stopped.
+
+## Stopping
+
+`docker stop` asks rDownloader to stop, and it saves the queue and the running transfers first,
+which takes a minute at most. Docker by itself ends a container after ten seconds, so
+`compose.yml` sets `stop_grace_period: 70s` and the command above `--stop-timeout 70`; keep that in
+your own setup. A stop cut short loses no finished file, but a transfer may repeat its last part.
 
 ## Volumes and paths
 
@@ -153,8 +160,8 @@ environment:
 
 Bandwidth windows, quiet hours, the reconnect window, the time spans of a package and the window for
 automatic updates do **not** follow `TZ`. They are read in the time zone set under *Settings →
-Bandwidth*, which is `Europe/Berlin` until you change it. The full backup and each stream schedule
-have a time zone of their own.
+Bandwidth*: the one chosen at the first setup, your browser's unless you change it there, otherwise
+`Europe/Berlin`. The full backup and each stream schedule have a time zone of their own.
 
 ## Log level
 
@@ -335,7 +342,8 @@ Then enter that hostname as the external URL under *Settings → Security*
   stopped container; for a running one, use the application's own backup under
   *Settings → Backup* instead.
 - **The capture agent does not run on the NAS.** Use the browser extension for link capture and
-  pair it with a capture token from *Settings → System*.
+  pair it with a capture token from
+  *Settings → Clients & API → Browser*.
 
 ## Unraid and TrueNAS
 

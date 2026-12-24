@@ -87,24 +87,25 @@ async fn a_program_joins_two_answers_and_returns_only_the_sum() {
 /// is needed for that, and a machine under load cannot break it.
 #[tokio::test]
 async fn an_endless_loop_ends_at_the_time_limit() {
-    // Enough time to answer the call before the loop, on a machine under load as well.
-    let limits = Limits {
-        wall: Duration::from_secs(5),
-        ..SMALL
-    };
-    let started = Instant::now();
     // Catching does not help either: the interrupt cannot be caught.
-    let ((outcome, calls), caught) = tokio::join!(
-        run("await rd.call('count', {}); while (true) {}", limits),
-        run(
-            "await rd.call('count', {}); for (;;) { try { while (true) {} } catch (e) {} }",
-            limits,
-        ),
-    );
-    assert_eq!((outcome, calls), (Outcome::Limit(LimitKind::Time), 1));
-    assert!(started.elapsed() >= limits.wall);
-    let (outcome, calls) = caught;
-    assert_eq!((outcome, calls), (Outcome::Limit(LimitKind::Time), 1));
+    for program in [
+        "await rd.call('count', {}); while (true) {}",
+        "await rd.call('count', {}); for (;;) { try { while (true) {} } catch (e) {} }",
+    ] {
+        // A busy machine can use the time up before the call is made: again, with twice of it.
+        let mut limits = BRIEF;
+        loop {
+            let started = Instant::now();
+            let (outcome, calls) = run(program, limits).await;
+            assert_eq!(outcome, Outcome::Limit(LimitKind::Time));
+            assert!(started.elapsed() >= limits.wall);
+            if calls == 1 {
+                break;
+            }
+            limits.wall *= 2;
+            assert!(limits.wall <= SMALL.wall, "no run made its call: {program}");
+        }
+    }
 }
 
 #[tokio::test]

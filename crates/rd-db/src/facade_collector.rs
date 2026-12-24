@@ -244,8 +244,14 @@ impl Database {
 
     /// Re-derives automatically named packages after an online check learned file names.
     pub async fn regroup_collector_batches(&self, batch_ids: Vec<BatchId>) -> Result<()> {
+        // Grouped here, so the writer only looks whether the links are still the same.
+        let drafts = crate::collector_packages::draft_regroup(&self.readers, &batch_ids).await?;
         let copies = writer::request(&self.writer, |reply| {
-            CollectorIntakeCommand::RegroupBatches { batch_ids, reply }
+            CollectorIntakeCommand::RegroupBatches {
+                batch_ids,
+                drafts,
+                reply,
+            }
         })
         .await?;
         self.copy_package_passwords(copies).await;

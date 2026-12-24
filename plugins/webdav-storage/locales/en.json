@@ -2,6 +2,10 @@
   "name": "WebDAV",
   "description": "Uploads finished packages to a WebDAV server, verifying each file before anything local is deleted.",
   "codes": {
-    "webdav_storage.upload_rejected": "The WebDAV server refused the upload."
+    "webdav_storage.upload_rejected": "The WebDAV server refused {file} (HTTP {status}).",
+    "webdav_storage.file_too_large": "{file} is too large for the WebDAV upload, which takes files up to {max_mib} MiB. Nothing of it was sent. For larger files, set the server up as an rclone remote and choose that as the destination.",
+    "webdav_storage.size_mismatch": "The WebDAV server does not hold all of {file}: {held} of {expected} bytes. The local file stays.",
+    "webdav_storage.size_unknown": "The WebDAV server names no size for {file}. The upload is not confirmed, and the local file stays.",
+    "webdav_storage.username_missing": "The login stored for this WebDAV server has a password but no user name. Add the user name to it."
   }
 }

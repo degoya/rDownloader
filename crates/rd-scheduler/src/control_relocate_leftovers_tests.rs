@@ -145,3 +145,94 @@ async fn unpacked_leftovers_that_failed_follow_by_themselves() {
     assert_eq!(moved.expect("the moved file"), "film");
     assert!(!folder.exists());
 }
+
+/// The folder `real` below `directory`, and a link to it.
+#[cfg(unix)]
+fn two_ways(directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let (real, link) = (directory.join("real"), directory.join("link"));
+    std::fs::create_dir(&real).expect("folder");
+    std::os::unix::fs::symlink(&real, &link).expect("link");
+    (real, link)
+}
+
+/// RD-1650-04: two packages of one folder, and the second names it through a link.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_move_leaves_the_files_of_a_package_that_names_the_folder_differently() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, _database) = scheduler(directory.path()).await;
+    let (real, link) = two_ways(directory.path());
+    let (first, folder) = finished(&scheduler, &real, "first.bin").await;
+    finished(&scheduler, &link, "second.bin").await;
+    std::fs::write(folder.join("second.nfo"), "about the second").expect("another file");
+    let films = directory.path().join("films");
+    point_at(&scheduler, &first, &films).await;
+
+    scheduler
+        .relocate_package(first.package_id)
+        .await
+        .expect("the move");
+
+    assert!(films.join("first.bin").exists());
+    assert!(!folder.join("first.bin").exists());
+    for file in ["second.bin", "second.nfo"] {
+        assert!(folder.join(file).exists(), "{file} was taken along");
+    }
+}
+
+/// RD-1650-04: a package folder that is a link to the download folder holds everybody's files.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_move_out_of_the_download_folder_takes_only_the_file_of_the_row() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, _database) = scheduler(directory.path()).await;
+    let downloads = scheduler.config.downloads_directory.clone();
+    std::fs::create_dir_all(&downloads).expect("download folder");
+    let way = directory.path().join("way");
+    std::os::unix::fs::symlink(&downloads, &way).expect("link");
+    let (file, _) = finished(&scheduler, directory.path(), "own.bin").await;
+    point_at(&scheduler, &file, &way).await;
+    scheduler
+        .relocate_package(file.package_id)
+        .await
+        .expect("into the download folder");
+    assert!(downloads.join("own.bin").exists());
+    std::fs::write(downloads.join("mine.txt"), "a person's").expect("another file");
+    let films = directory.path().join("films");
+    point_at(&scheduler, &file, &films).await;
+
+    scheduler
+        .relocate_package(file.package_id)
+        .await
+        .expect("and out of it");
+
+    assert!(films.join("own.bin").exists());
+    assert!(downloads.join("mine.txt").exists(), "taken along");
+}
+
+/// RD-1650-04: a package whose folder is around this one keeps what it has inside it; without
+/// anything there it does not hold the rest back.
+#[tokio::test]
+async fn a_package_around_the_folder_counts_only_with_a_file_inside() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, _database) = scheduler(directory.path()).await;
+    let (first, folder) = finished(&scheduler, directory.path(), "first.bin").await;
+    std::fs::write(folder.join("notes.txt"), "unpacked").expect("leftover");
+    let (around, _) = finished(&scheduler, &directory.path().join("else"), "around.bin").await;
+    let storage = folder.parent().expect("the folder around").to_path_buf();
+    point_at(&scheduler, &around, &storage).await;
+    scheduler
+        .relocate_package(around.package_id)
+        .await
+        .expect("the package around");
+    let films = directory.path().join("films");
+    point_at(&scheduler, &first, &films).await;
+
+    scheduler
+        .relocate_package(first.package_id)
+        .await
+        .expect("the move");
+
+    assert!(films.join("notes.txt").exists(), "nobody took the rest");
+    assert!(storage.join("around.bin").exists());
+}

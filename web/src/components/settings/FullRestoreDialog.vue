@@ -71,6 +71,9 @@ const mappings = computed<RestoreMapping[]>(() => (preview.value?.storage_roots 
   .filter(mapping => mapping.path !== '' && mapping.path !== mapping.from)
   .map(({ storage_root_id, path }) => ({ storage_root_id, path })))
 
+/** The user's own scripts the archive brings: programs, so the preview says so by itself. */
+const scripts = computed(() => preview.value?.parts.find(part => part.kind === 'script')?.count ?? 0)
+
 const canPreview = computed(() => source.value !== null && passphrase.value.length > 0 && busy.value === null)
 const canRestore = computed(() => report.value?.ok === true && confirmed.value && busy.value === null
   && (!needsPassword.value || password.value.length > 0))
@@ -152,7 +155,7 @@ async function restore(): Promise<void> {
   emit('staged')
 }
 
-function problemText(problem: RestoreProblem): string {
+function problemText(problem: Pick<RestoreProblem, 'code' | 'count'>): string {
   return translateServerMessage({
     code: problem.code,
     message: problem.code,
@@ -263,6 +266,17 @@ function kindLabel(value: string): string {
             {{ t('system.backup.full_restore.preview.state', { partial: preview.partial_transfers, trust: preview.plugin_trust_rows }) }}
             {{ preview.credentials_included ? t('system.backup.full_restore.preview.credentials_included') : t('system.backup.full_restore.preview.credentials_missing') }}
           </p>
+
+          <UAlert
+            v-if="scripts > 0"
+            color="warning"
+            icon="i-lucide-file-terminal"
+            :description="t('system.backup.full_restore.preview.scripts', { count: scripts }, scripts)"
+            data-testid="full-restore-scripts"
+          />
+          <ul v-if="preview.left_out?.length" class="space-y-1 text-sm text-warning" data-testid="full-restore-left-out">
+            <li v-for="left in preview.left_out" :key="left.code">{{ problemText(left) }}</li>
+          </ul>
 
           <h3 class="pt-2 text-sm font-semibold text-highlighted">{{ t('system.backup.full_restore.mapping.title') }}</h3>
           <p class="text-xs text-muted">{{ t('system.backup.full_restore.mapping.hint') }}</p>

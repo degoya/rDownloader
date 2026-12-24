@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import notifications from '@/locales/en/notifications.json'
 import settings from '@/locales/en/settings.json'
-import { mountComponent } from '@/test/mount'
+import { useWebPush } from '@/composables/useWebPush'
+import { mountComponent, settle } from '@/test/mount'
 
 vi.mock('@/api/webPush', () => ({
   webPushKey: vi.fn(),
@@ -42,5 +43,20 @@ describe('SettingsWebPushField', () => {
     expect(toggle?.hasAttribute('disabled')).toBe(true)
     expect(container.querySelector('[data-settings-anchor="interface.web_push"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="web-push-events"]')).toBeNull()
+  })
+
+  // RD-1650-24: the rule behind the switch sends these five only once they are ticked in it.
+  it('names the events the rule leaves out, and the rule', async () => {
+    const description = { props: ['description'], template: '<div><p>{{ description }}</p><slot /></div>' }
+    const { findByText } = mountComponent(SettingsWebPushField, {
+      messages: { settings, notifications },
+      stubs: { UFormField: description }
+    })
+    await settle()
+    useWebPush().state.value = 'on'
+    const hint = await findByText(/“Browser push” rule/)
+    for (const event of ['download_started', 'links_added', 'queue_paused', 'queue_resumed', 'queue_finished'] as const) {
+      expect(hint.textContent).toContain(notifications.event[event])
+    }
   })
 })

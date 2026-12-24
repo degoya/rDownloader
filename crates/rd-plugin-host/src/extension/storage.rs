@@ -6,7 +6,7 @@ use anyhow::Result;
 use rd_plugin_api::ResolverHost;
 
 use super::{ExtensionRuntime, SourceState, bindings::storage};
-use crate::{PluginManifest, runtime::PluginStoreState};
+use crate::{PluginManifest, component::from_wit_failure, runtime::PluginStoreState};
 
 /// How an upload ended.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -20,6 +20,9 @@ pub enum UploadOutcome {
     },
     Failed {
         message: String,
+        /// The plugin's own code for it, which its catalogue translates.
+        code: Option<String>,
+        params: rd_core::MessageParams,
     },
 }
 
@@ -58,6 +61,7 @@ impl StoragePlugin {
             host_of(upload.destination).as_deref(),
             source,
         )?;
+        store.data_mut().granted_username = upload.username.map(str::to_owned);
         let job = storage::exports::rdownloader::plugin::storage::UploadJob {
             handle,
             file_name: upload.file_name.to_owned(),
@@ -80,20 +84,27 @@ impl StoragePlugin {
         Ok(match end {
             UploadEnd::Complete(remote_id) => UploadOutcome::Complete { remote_id },
             UploadEnd::Stopped(checkpoint) => UploadOutcome::Stopped { checkpoint },
-            UploadEnd::Failed(failure) => UploadOutcome::Failed {
-                message: failure.message,
-            },
+            UploadEnd::Failed(failure) => {
+                let failure = from_wit_failure(failure);
+                UploadOutcome::Failed {
+                    message: failure.message,
+                    code: failure.code,
+                    params: failure.params,
+                }
+            }
         })
     }
 
     /// Asks the destination to confirm it holds the object.
     ///
     /// The host deletes nothing until this says yes: commit before delete is the whole
-    /// reason this call exists separately from `put`.
+    /// reason this call exists separately from `put`. A refusal of the plugin's own arrives as
+    /// the [`rd_core::Failure`] it gave, code and parameters with it.
     pub async fn verify(
         &self,
         handle: &str,
         remote_id: &str,
+        username: Option<&str>,
         secret_ref: Option<&str>,
     ) -> Result<bool> {
         let mut store = self.runtime.store_for(
@@ -101,6 +112,7 @@ impl StoragePlugin {
             secret_ref.map(str::to_owned),
             host_of(remote_id).as_deref(),
         )?;
+        store.data_mut().granted_username = username.map(str::to_owned);
         self.runtime
             .invoke(
                 "verify",
@@ -114,7 +126,7 @@ impl StoragePlugin {
                 },
             )
             .await?
-            .map_err(|failure| anyhow::anyhow!("{}", failure.message))
+            .map_err(|failure| anyhow::Error::new(from_wit_failure(failure)))
     }
 }
 
@@ -140,7 +152,8 @@ pub struct Upload<'a> {
     pub destination: &'a str,
     /// The stored login's user name, if it has one.
     pub username: Option<&'a str>,
-    /// The vault reference the plugin's `{{secret}}` expands to.
+    /// The vault reference the plugin's `{{secret}}` expands to, and, with the user name,
+    /// `{{basic}}`.
     pub secret_ref: Option<&'a str>,
     pub checkpoint: Option<Vec<u8>>,
 }

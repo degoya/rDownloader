@@ -124,6 +124,90 @@ async fn a_time_trigger_is_stored_with_its_schedule_and_refused_without_one() {
     }
 }
 
+/// A target of `kind` straight in the store: no plugin has to be installed and no browser to
+/// subscribe for it.
+async fn stored(database: &rd_db::Database, name: &str, kind: rd_notify::TargetKind) -> String {
+    database
+        .upsert_notification_target(
+            None,
+            rd_db::NewNotificationTarget {
+                name: name.to_owned(),
+                kind,
+                enabled: true,
+                endpoint: "downloads".to_owned(),
+                config: json!({}),
+                secret_ref: None,
+                clear_secret: false,
+            },
+        )
+        .await
+        .expect("target")
+        .id
+        .to_string()
+}
+
+/// RD-1650-13: a target an action cannot serve is refused when the automation is saved, new,
+/// changed or imported. A message goes to every kind of target, a webhook to those that take one.
+#[tokio::test]
+async fn a_target_the_action_cannot_serve_is_refused_when_saving() {
+    use rd_notify::TargetKind::{Apprise, Plugin, Smtp, WebPush, Webhook};
+
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = parked_harness(directory.path()).await;
+    let router = &harness.router;
+    let body = |name: &str, action: Value| {
+        json!({ "name": name, "trigger": "package_completed",
+                "actions": [{ "kind": "start_queue" }, action] })
+    };
+    for (kind, takes_webhook) in [
+        (Webhook, true),
+        (Smtp, true),
+        (Apprise, true),
+        (Plugin, false),
+        (WebPush, false),
+    ] {
+        let name = format!("{kind:?}");
+        let target = stored(&harness.database, &name, kind).await;
+        let notify = json!({ "kind": "notify", "target_id": target, "message": "Done" });
+        let id = create(router, body(&format!("Notify {name}"), notify)).await;
+        let webhook = body(
+            &format!("Webhook {name}"),
+            json!({ "kind": "webhook", "target_id": target }),
+        );
+        let created = post_json(router, "/api/v1/automations", webhook.clone()).await;
+        let changed = common::put_json(router, &format!("/api/v1/automations/{id}"), webhook).await;
+        if takes_webhook {
+            assert_eq!(created.0, StatusCode::CREATED, "{name}: {}", created.1);
+            continue;
+        }
+        for (status, refused) in [created, changed] {
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{name}: {refused}");
+            assert_eq!(
+                refused["code"], "automation.target_not_supported",
+                "{name}: {refused}"
+            );
+        }
+    }
+
+    // The same rule for a bundle whose target has another kind here: skipped, not half imported.
+    let source_dir = tempfile::tempdir().expect("tempdir");
+    let source = test_router(source_dir.path()).await;
+    let ops = target(&source, "WebPush").await;
+    create(
+        &source,
+        body(
+            "From elsewhere",
+            json!({ "kind": "webhook", "target_id": ops }),
+        ),
+    )
+    .await;
+    let (_, bundle) = get_json(&source, "/api/v1/automations/export").await;
+    let (status, summary) = post_json(router, "/api/v1/automations/import", bundle).await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    assert_eq!(summary["created"], 0, "{summary}");
+    assert_eq!(summary["skipped"], 1, "{summary}");
+}
+
 #[tokio::test]
 async fn the_dry_run_names_the_next_run_and_what_would_run() {
     let directory = tempfile::tempdir().expect("tempdir");

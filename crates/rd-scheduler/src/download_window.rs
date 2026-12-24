@@ -91,6 +91,12 @@ impl SchedulerHandle {
         Ok(gate.held.get(&package.id).copied())
     }
 
+    /// The files a download window or the bandwidth schedule paused, which go on by themselves
+    /// once it ends. The record is behind the queue by a step, so a caller checks the state too.
+    pub async fn window_paused_files(&self) -> Result<Vec<DownloadId>> {
+        Ok(self.load_schedule_hold().await?.files)
+    }
+
     /// One supervision step: pauses the running transfers of held packages that can resume, and
     /// resumes the ones it paused once their package may download again.
     pub(crate) async fn supervise_download_windows(&self) -> Result<()> {

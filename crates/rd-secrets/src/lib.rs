@@ -423,14 +423,9 @@ fn load_keyring_key() -> Result<Option<[u8; 32]>> {
 
 #[cfg(unix)]
 async fn write_private(path: &std::path::Path, content: &[u8]) -> Result<()> {
-    use tokio::io::AsyncWriteExt;
-
     let mut options = tokio::fs::OpenOptions::new();
     options.create_new(true).write(true).mode(0o600);
-    let mut file = options.open(path).await?;
-    file.write_all(content).await?;
-    file.sync_data().await?;
-    Ok(())
+    fill_new(options.open(path).await?, path, content).await
 }
 
 // `create_new` for the same reason as the Unix path: a plain write truncates, and the one file
@@ -443,17 +438,35 @@ async fn write_private(path: &std::path::Path, content: &[u8]) -> Result<()> {
 // `SetNamedSecurityInfo` from a Win32 binding, which is a dependency this crate does not carry.
 #[cfg(not(unix))]
 async fn write_private(path: &std::path::Path, content: &[u8]) -> Result<()> {
-    use tokio::io::AsyncWriteExt;
-
-    let mut file = tokio::fs::OpenOptions::new()
+    let file = tokio::fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .open(path)
         .await?;
-    file.write_all(content).await?;
-    file.sync_data().await?;
+    fill_new(file, path, content).await
+}
+
+/// Writes `content` into `file`, just created at `path`, and makes it durable. A file that did
+/// not take all of it is removed: a `master.key` cut short would end every later start.
+async fn fill_new(mut file: tokio::fs::File, path: &std::path::Path, content: &[u8]) -> Result<()> {
+    use tokio::io::AsyncWriteExt;
+
+    let written = async {
+        file.write_all(content).await?;
+        // tokio reports a failed write with the next one or here; the sync drops it.
+        file.flush().await?;
+        file.sync_data().await
+    }
+    .await;
+    drop(file);
+    if let Err(error) = written {
+        let _ = tokio::fs::remove_file(path).await;
+        return Err(error.into());
+    }
     Ok(())
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod full_disk_tests;
 #[cfg(test)]
 mod tests;

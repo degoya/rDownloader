@@ -370,7 +370,7 @@ impl RdMcpServer {
         {
             return Err(refusal(extra, &request.name));
         }
-        let names = mask::Names::told(&request.name, required, &granted);
+        let withheld = mask::withheld(&request.name, &granted);
         let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
         // Scoped rather than passed: the generated tool methods take only their parameters,
         // and the credential is visible here and nowhere below (RD-110-03).
@@ -380,8 +380,8 @@ impl RdMcpServer {
                 crate::audit::with_context(audit, self.tool_router.call(tcc)),
             )
             .await;
-        // As the route behind the tool answers it (RD-1640-03).
-        names.mask(answer)
+        // As the routes behind the tool answer it (RD-1640-03, RD-1650-28).
+        mask::told(withheld, answer, &self.state).await
     }
 }
 

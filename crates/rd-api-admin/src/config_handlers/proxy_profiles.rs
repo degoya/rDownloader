@@ -3,6 +3,8 @@
 //! A stored password belongs to the proxy it was typed for: a changed scheme, host or port asks
 //! for it again, and every change to a profile is audited (RD-1200-06).
 
+use rd_api_core::credential_address::CredentialAddress;
+
 use super::*;
 use crate::audit::{AuditContext, AuditEvent};
 
@@ -212,9 +214,7 @@ pub async fn delete_proxy_profile(
 /// Whether two proxy addresses name the same proxy: scheme, host and port. A changed scheme
 /// counts too — `http` sends the login in the clear where `https` did not.
 pub(super) fn same_proxy(stored: &url::Url, entered: &url::Url) -> bool {
-    stored.scheme() == entered.scheme()
-        && stored.host_str() == entered.host_str()
-        && stored.port_or_known_default() == entered.port_or_known_default()
+    CredentialAddress::from_url(stored) == CredentialAddress::from_url(entered)
 }
 
 fn password_host_changed() -> ApiError {

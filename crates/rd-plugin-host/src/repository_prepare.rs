@@ -53,8 +53,9 @@ pub struct PreparedPlugin {
 pub struct PreparedPlugins {
     pub prepared: Vec<PreparedPlugin>,
     /// Names of installed plugins the new version refuses that no repository offered a package
-    /// for, or whose package could not be fetched: the bundle replaces them at the next start
-    /// where it can, and the plugin manager offers what the repositories have later.
+    /// for, or whose package could not be fetched or claims more than it: the bundle replaces
+    /// them at the next start where it can, and the plugin manager offers what the repositories
+    /// have later.
     pub missing: Vec<String>,
 }
 
@@ -102,7 +103,7 @@ fn candidate<'a>(
             && compatibility_with(&offer.entry, contracts, version)
                 == PackageCompatibility::Compatible
             && base.fingerprint.as_deref() == Some(offer.entry.publisher.fingerprint.as_str())
-            && !offer.entry.permissions.widens(&base.permissions);
+            && !offer.entry.permissions.widens(&base.claims.permissions);
         let Some(found) = fits
             .then(|| semver::Version::parse(&offer.entry.version).ok())
             .flatten()
@@ -188,6 +189,19 @@ impl PluginRepositoryService {
                     continue;
                 }
             };
+            // The start installs it without a click, so what only its manifest says counts too.
+            let widens = match self.claims_beyond_installed(&id, &bytes).await {
+                Ok(added) => !added.is_empty(),
+                Err(error) => {
+                    tracing::warn!(plugin = %offer.entry.name, %error, "a plugin for the update could not be compared with the installed one");
+                    true
+                }
+            };
+            if widens {
+                tracing::info!(plugin = %offer.entry.name, version = %offer.entry.version, "a plugin for the update claims more than the installed one; the bundle stays its fallback");
+                outcome.missing.push(offer.entry.name.clone());
+                continue;
+            }
             let digest = offer.entry.package_digest.clone();
             tokio::fs::write(staging.join(format!("{digest}.rdplug")), &bytes)
                 .await

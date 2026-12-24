@@ -84,6 +84,10 @@ const {
   editingAccountId,
   clearSecret,
   clearCookies,
+  secretMoved,
+  cookiesMoved,
+  secretCleared,
+  cookiesCleared,
   proxyItems,
   accountProxySelection,
   providerItems,
@@ -221,8 +225,8 @@ async function createAccount(): Promise<void> {
   if (editingAccountId.value) {
     const updateBody: UpdateAccount = {
       ...body,
-      clear_secret: clearSecret.value,
-      clear_cookies: clearCookies.value
+      clear_secret: secretCleared.value,
+      clear_cookies: cookiesCleared.value
     }
     const response = await api.PUT('/api/v1/accounts/{id}', {
       params: { path: { id: editingAccountId.value } },
@@ -315,11 +319,11 @@ function proxyName(id: string | null | undefined): string {
             <SearchableSelect v-model="accountProxySelection" :items="proxyItems" class="w-full" :placeholder="t('network.account.proxy_placeholder')" />
           </UFormField>
           <SettingsCrossLink v-if="!embedded" class="-mt-2" anchor="network.proxies" />
-          <UFormField v-if="showSecretInput" :label="credentialNoun">
-            <SecretField v-model="accountForm.secret" purpose="foreign" class="w-full" :aria-label="credentialNoun" :placeholder="secretPlaceholder" />
+          <UFormField v-if="showSecretInput" :label="credentialNoun" :description="secretMoved ? t('common.forms.credential_address_changed') : undefined" :required="secretMoved">
+            <SecretField v-model="accountForm.secret" purpose="foreign" class="w-full" :required="secretMoved" :aria-label="credentialNoun" :placeholder="secretPlaceholder" />
           </UFormField>
-          <UFormField v-if="showCookiesInput" :label="t('network.account.cookies_label')">
-            <SecretField v-model="accountForm.cookies" purpose="foreign" multiline :rows="3" autoresize class="w-full font-mono text-xs" :placeholder="cookiesPlaceholder" />
+          <UFormField v-if="showCookiesInput" :label="t('network.account.cookies_label')" :description="cookiesMoved ? t('common.forms.credential_address_changed') : undefined" :required="cookiesMoved">
+            <SecretField v-model="accountForm.cookies" purpose="foreign" multiline :required="cookiesMoved" :rows="3" autoresize class="w-full font-mono text-xs" :placeholder="cookiesPlaceholder" />
           </UFormField>
           <USwitch v-if="editingAccountId && showSecretInput" v-model="clearSecret" size="sm" :label="t('network.account.clear_secret')" />
           <USwitch v-if="editingAccountId" v-model="clearCookies" size="sm" :label="t('network.account.clear_cookies')" />

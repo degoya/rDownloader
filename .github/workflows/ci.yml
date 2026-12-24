@@ -218,21 +218,6 @@ jobs:
       - name: Object storage without the optional connectors
         if: runner.os == 'Linux'
         run: cargo nextest run --no-fail-fast -p rd-object-storage --no-default-features
-      # A prebuilt binary instead of a source build in every run: install-action hands sqlx-cli to
-      # cargo-binstall, which takes the signed build from cargo-quickinstall.
-      - name: Install SQLx CLI
-        if: runner.os == 'Linux'
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: sqlx-cli@0.9.0
-      - name: Check SQLx offline metadata
-        if: runner.os == 'Linux'
-        # sqlx-cli 0.9 refuses `prepare` without a database URL even when every query is checked
-        # offline; an in-memory SQLite satisfies it and is never written.
-        env:
-          SQLX_OFFLINE: "true"
-          DATABASE_URL: "sqlite::memory:"
-        run: cargo sqlx prepare --check --workspace
 
   # Clippy and the platform smoke tests with the Defender scan of their build, beside `rust`'s
   # tests (RD-1560-29): ci-platform.yml, one call per image.
@@ -455,7 +440,7 @@ jobs:
       # document) agrees with Cargo.toml's workspace version. Reads files only.
       - name: Versions agree
         run: scripts/set-version.sh --check
-      # Every copy of a tool pin (Rust, wasm-tools, nextest, sqlx-cli, …) in the workflows, the
+      # Every copy of a tool pin (Rust, wasm-tools, nextest, …) in the workflows, the
       # Dockerfile and the documentation agrees with its one source (RD-1280-12). Reads files only.
       - name: Tool pins agree
         run: scripts/tool-versions.sh --check

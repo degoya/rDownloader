@@ -83,7 +83,7 @@ impl AutomationService {
     #[must_use]
     pub fn start(
         database: rd_db::Database,
-        secrets: rd_secrets::SecretStore,
+        notifications: crate::notify_service::NotificationService,
         scheduler: rd_scheduler::SchedulerHandle,
         extraction: rd_extract::ExtractionService,
         links: crate::automation_links::LinkIntake,
@@ -92,7 +92,7 @@ impl AutomationService {
             inner: Arc::new(Inner {
                 context: ActionContext {
                     database,
-                    secrets,
+                    notifications,
                     scheduler,
                     extraction,
                     links: Some(links),

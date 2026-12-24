@@ -12,7 +12,9 @@ pub(crate) enum SubscriptionsCommand {
     UpdateSubscription {
         id: rd_core::SubscriptionId,
         input: Box<crate::subscription_store::NewSubscription>,
-        /// The subscription, plus the secret reference the edit replaced, if any.
+        /// Removes a stored secret the input does not replace.
+        clear_secret: bool,
+        /// The subscription, plus the secret reference the edit replaced or removed, if any.
         reply: Reply<(rd_core::Subscription, Option<String>)>,
     },
     SetSubscriptionEnabled {

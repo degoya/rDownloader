@@ -8,6 +8,7 @@
 //! | Journal | The start |
 //! | --- | --- |
 //! | `handed`, `stopping`, `staged` | nothing live changed: removes the staging, records `update.interrupted` |
+//! | `rolling_back` with `restored` | the previous version is back and may have run since: records why the update was taken back, touches nothing |
 //! | `switching`, `rolling_back` (portable) | takes the switch back, puts the database copy back if the new version had started, records `update.interrupted`, and restarts as the old version if this is not it |
 //! | `switching` (MSI) | Windows Installer finished or undid its own transaction: this version tells which |
 //! | `switched`, this is the new version | first such start: may prove it ([`confirm_started`]); a second one (the first never answered) takes it back like a failed health check |
@@ -58,6 +59,10 @@ pub fn recover_at_start(data: &Path, executable: &Path, running_version: &str) -
                 "update.interrupted",
                 "the updater ended before it changed the program",
             )?;
+            Ok(Recovery::Continue)
+        }
+        Phase::RollingBack if journal.restored => {
+            end_restored(&mut journal)?;
             Ok(Recovery::Continue)
         }
         Phase::Switching | Phase::RollingBack if is_portable => {
@@ -121,28 +126,64 @@ pub fn recover_at_start(data: &Path, executable: &Path, running_version: &str) -
     }
 }
 
-/// The new version answers: an update whose updater is gone is proven by that. Returns whether
-/// this proved one.
+/// The program that runs answers and the updater is gone, so nobody else ends the update: the new
+/// version is proven by that, and the previous one ends a way back that only waited for its start.
+/// Returns whether this ended an update.
+///
+/// A new version the updater had given up is proven too (RD-1650-26): the updater stops it before
+/// it moves a file, so a version that still runs and answers was never taken back, and the next
+/// start would put the older database over what it writes from now on.
 ///
 /// # Errors
 ///
 /// When the journal cannot be read or written.
 pub fn confirm_started(data: &Path, running_version: &str) -> Result<bool> {
+    // Asked before the journal is read: what an updater that ends writes last is then in it.
+    if updater_running(data) {
+        return Ok(false);
+    }
     let Some(mut journal) = Journal::read(data)? else {
         return Ok(false);
     };
-    if journal.phase != Phase::Switched
-        || journal.plan.target_version != running_version
-        || updater_running(data)
-    {
+    if !awaits_answer(&journal, running_version) {
         return Ok(false);
     }
+    if journal.restored {
+        end_restored(&mut journal)?;
+        return Ok(true);
+    }
+    journal.reason = None;
+    journal.detail = None;
     journal.advance(Phase::Verified)?;
     tracing::info!(
         version = running_version,
         "the update is proven by this start"
     );
     Ok(true)
+}
+
+/// Whether an answer of `running_version` ends the update of `journal`, if its updater does not
+/// ([`confirm_started`]).
+#[must_use]
+pub fn awaits_answer(journal: &Journal, running_version: &str) -> bool {
+    let plan = &journal.plan;
+    match journal.phase {
+        Phase::Switched => plan.target_version == running_version,
+        Phase::RollingBack if journal.restored => plan.from_version == running_version,
+        Phase::RollingBack => plan.target_version == running_version,
+        _ => false,
+    }
+}
+
+/// Ends a way back whose updater did not come to it, with the reason it recorded.
+fn end_restored(journal: &mut Journal) -> Result<()> {
+    let code = journal.reason.clone();
+    let detail = journal.detail.clone().unwrap_or_default();
+    journal.end(
+        Phase::RolledBack,
+        code.as_deref().unwrap_or("update.interrupted"),
+        detail,
+    )
 }
 
 /// Whether the copies kept for taking the last update back may thin out (RD-1240-34): no update
@@ -168,12 +209,7 @@ pub fn update_proven(data: &Path, running_version: &str) -> bool {
 fn take_back(journal: &mut Journal, code: &str, detail: &str) -> Result<()> {
     journal.phase = Phase::RollingBack;
     journal.write()?;
-    let result = portable::roll_back(journal).and_then(|()| {
-        if journal.new_started {
-            steps::restore_database(&journal.plan)?;
-        }
-        Ok(())
-    });
+    let result = portable::roll_back(journal).and_then(|()| steps::finish_way_back(journal));
     match result {
         Ok(()) => journal.end(Phase::RolledBack, code, detail),
         Err(error) => {

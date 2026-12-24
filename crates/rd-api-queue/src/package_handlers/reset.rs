@@ -3,6 +3,7 @@
 //!
 //! The scheduler does the work (`SchedulerHandle::reset_package`); this answers its refusals
 //! with stable codes and adds the one it cannot see, a post-processing run that is under way.
+//! A folder of the unpack that holds something else stays, and the answer names it (RD-1650-04).
 //! Whether the unpacked results go too is the setting `package_reset_delete_extracted`.
 
 use axum::extract::State;
@@ -39,18 +40,45 @@ pub async fn reset_package(
     let delete_extracted = crate::settings_store::stored_settings(&state.database)
         .await?
         .package_reset_delete_extracted;
-    let count = state
+    let reset = state
         .scheduler
         .reset_package(id, delete_extracted)
         .await
         .map_err(|error| reset_refusal(error, &package.name))?;
+    let count = reset.files;
+    let said = format!("Package reset: {count} file(s) start again from the beginning");
+    if reset.kept_folders.is_empty() {
+        return Ok(Json(
+            MessageResponse::new("package.reset", said).with_count(count),
+        ));
+    }
+    let folders = shown_folders(&reset.kept_folders);
     Ok(Json(
         MessageResponse::new(
-            "package.reset",
-            format!("Package reset: {count} file(s) start again from the beginning"),
+            "package.reset_folders_kept",
+            format!(
+                "{said}. Kept, because they hold files that are not known to be unpacked: {folders}"
+            ),
         )
-        .with_count(count),
+        .with_count(count)
+        .with_param("folders", folders),
     ))
+}
+
+/// How many of the kept folders the answer names.
+const NAMED_AT_MOST: usize = 3;
+
+/// The first folders by name, and an ellipsis for the rest.
+fn shown_folders(folders: &[String]) -> String {
+    let mut names: Vec<&str> = folders
+        .iter()
+        .take(NAMED_AT_MOST)
+        .map(String::as_str)
+        .collect();
+    if folders.len() > NAMED_AT_MOST {
+        names.push("…");
+    }
+    names.join(", ")
 }
 
 /// Maps the scheduler's refusals onto the codes the interface translates.

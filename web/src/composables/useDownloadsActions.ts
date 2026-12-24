@@ -1,6 +1,7 @@
 import { ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { getPackageCollisionPolicy, type CollisionPolicy } from '@/api/storage'
 import type { Download, DownloadState } from '@/api/types'
 import { useClearEverythingConfirm } from '@/composables/useClearEverythingConfirm'
 import { useConfirm } from '@/composables/useConfirm'
@@ -12,8 +13,10 @@ import { usePackageStorage } from '@/composables/usePackageStorage'
 import type { QueueGroup, useQueueSelection } from '@/composables/useQueueSelection'
 import { useRename } from '@/composables/useRename'
 import { useResetConfirm } from '@/composables/useResetConfirm'
+import { useSettingsStore } from '@/stores/settings'
 import { PAUSABLE_STATES, PENDING_STATES, RESETTABLE_STATES, RESUMABLE_STATES, useTransfersStore, type PackageChange } from '@/stores/transfers'
 import { MIB } from '@/utils/format'
+import { leavingMirrors } from '@/utils/leavingMirrors'
 
 const ACTIVE = ['resolving', 'downloading', 'verifying', 'repairing', 'extracting']
 
@@ -139,18 +142,29 @@ export function useDownloadsActions(view: {
     }
   }
 
+  /** The dialog's sentence about the mirrors that go with a finished file; empty without one. */
+  function mirrorsNote(count: number): string {
+    return count ? ` ${t('downloads.confirm.remove_mirrors', { count }, count)}` : ''
+  }
+
   async function bulkRemove(): Promise<void> {
-    const count = selection.selectedIds.value.length
+    const selected = selection.selectedIds.value
+    const count = selected.length
+    const leaving = new Set(leavingMirrors(selected, transfers.downloads))
+    // The server takes them with their finished file; named as well, one in a later batch of a
+    // long selection would be reported as not found.
+    const ids = selected.filter(id => !leaving.has(id))
+    const unselected = leaving.size - (count - ids.length)
     const confirmed = await confirm({
       title: t('downloads.confirm.remove_files_title'),
-      description: t('downloads.confirm.remove_files_description', { count }, count),
+      description: t('downloads.confirm.remove_files_description', { count }, count) + mirrorsNote(unselected),
       confirmLabel: t('common.actions.remove'),
       confirmIcon: 'i-lucide-trash-2',
       destructive: true
     })
     if (!confirmed) return
     bulkBusy.value = true
-    await transfers.bulk(selection.selectedIds.value, 'remove')
+    await transfers.bulk(ids, 'remove')
     selection.clear()
     bulkBusy.value = false
   }
@@ -168,15 +182,25 @@ export function useDownloadsActions(view: {
       transfers.notice = t('downloads.notices.nothing_to_reset')
       return
     }
+    const finished = targets.filter(download => download.state === 'completed' || download.state === 'seeding')
     const result = await confirmReset(
       targets.map(download => download.file_name),
-      targets.some(download => download.state === 'completed' || download.state === 'seeding')
+      finished.length > 0,
+      await finishedFilePolicy(finished)
     )
     if (!result.confirmed) return
     bulkBusy.value = true
     await transfers.reset(targets.map(download => download.id), result.deleteFiles)
     selection.clear()
     bulkBusy.value = false
+  }
+
+  /** The collision rule the finished files' package runs under; `null` for several packages or unread. */
+  async function finishedFilePolicy(finished: Download[]): Promise<CollisionPolicy | null> {
+    const [packageId, ...others] = new Set(finished.map(download => download.package_id))
+    if (!packageId || others.length) return null
+    const answer = await getPackageCollisionPolicy(packageId)
+    return answer.ok ? answer.data.effective.policy : null
   }
 
   async function bulkExtract(): Promise<void> {
@@ -252,10 +276,17 @@ export function useDownloadsActions(view: {
     if (name) await transfers.renameDownload(id, name)
   }
 
+  /** Whether clearing the failed packages leaves finished files; unread settings warn of the loss (RD-1650-24). */
+  async function keepsFinishedOfFailed(): Promise<boolean> {
+    const settings = await useSettingsStore().fetchSettings().then(response => response.data, () => undefined)
+    return settings?.clear_failed_delete_files === false
+  }
+
   async function clearDownloads(scope: 'completed' | 'failed' | 'all'): Promise<void> {
     // `k` opens the question for the completed packages, and `k` again answers it (RD-180-17).
     const confirmKey = scope === 'completed' ? 'k' : undefined
-    const confirmed = await confirm({ title: t('downloads.confirm.clear_title'), description: t(`downloads.confirm.clear_${scope}`), confirmLabel: t('downloads.confirm.clear_label'), confirmIcon: 'i-lucide-trash-2', destructive: true, confirmKey })
+    const key = scope === 'failed' && await keepsFinishedOfFailed() ? 'failed_keep' : scope
+    const confirmed = await confirm({ title: t('downloads.confirm.clear_title'), description: t(`downloads.confirm.clear_${key}`), confirmLabel: t('downloads.confirm.clear_label'), confirmIcon: 'i-lucide-trash-2', destructive: true, confirmKey })
     if (confirmed) await transfers.clear(scope)
   }
 
@@ -268,6 +299,7 @@ export function useDownloadsActions(view: {
   async function removeDownload(id: string): Promise<void> {
     const download = transfers.downloads.find(item => item.id === id)
     const description = t(download?.state === 'completed' ? 'downloads.confirm.remove_download_completed' : 'downloads.confirm.remove_download_partial')
+      + mirrorsNote(leavingMirrors([id], transfers.downloads).length)
     const confirmed = await confirm({ title: t('downloads.confirm.remove_download_title'), description, confirmLabel: t('downloads.confirm.remove_download_title'), confirmIcon: 'i-lucide-trash-2', destructive: true })
     if (confirmed) await transfers.remove(id)
   }

@@ -79,3 +79,61 @@ fn a_machine_without_ca_certificates_gets_clients_not_a_panic() {
         "{stdout}\n{stderr}"
     );
 }
+
+/// Requests `/start` with `own` as its `Referer`, if any, follows its redirect to `/next` on
+/// another host name, and answers the two request heads the server got.
+async fn redirected(own: Option<&str>) -> Vec<String> {
+    use tokio::io::AsyncWriteExt;
+
+    let (listener, port) = crate::test_support::listen().await;
+    let server = tokio::spawn(async move {
+        let mut heads = Vec::new();
+        for answer in [
+            format!(
+                "HTTP/1.1 302 Found\r\nlocation: http://localhost:{port}/next\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            ),
+            "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_owned(),
+        ] {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            heads.push(crate::test_support::read_head(&mut stream).await);
+            stream.write_all(answer.as_bytes()).await.expect("answer");
+        }
+        heads
+    });
+    let client = client_builder(ClientPurpose::Direct)
+        .resolve(
+            "localhost",
+            std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port)),
+        )
+        .build()
+        .expect("client");
+    let mut request = client.get(format!("http://127.0.0.1:{port}/start?ticket=4711"));
+    if let Some(own) = own {
+        request = request.header(reqwest::header::REFERER, own);
+    }
+    assert_eq!(request.send().await.expect("answer").status(), 200);
+    server.await.expect("server")
+}
+
+/// RD-1650-12: a redirect adds no `Referer`; the address that redirected stays with its server.
+#[tokio::test]
+async fn a_redirect_adds_no_referer() {
+    let heads = redirected(None).await;
+    assert_eq!(heads.len(), 2);
+    for head in heads {
+        assert!(!head.to_ascii_lowercase().contains("referer"), "{head}");
+        assert_eq!(head.contains("ticket"), head.starts_with("GET /start"));
+    }
+}
+
+/// The one the sender set itself goes along unchanged.
+#[tokio::test]
+async fn a_referer_the_sender_set_survives_a_redirect() {
+    for head in redirected(Some("https://hoster.example/file/1")).await {
+        assert!(
+            head.to_ascii_lowercase()
+                .contains("referer: https://hoster.example/file/1\r\n"),
+            "{head}"
+        );
+    }
+}

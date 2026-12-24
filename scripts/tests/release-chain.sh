@@ -128,7 +128,8 @@ case "$status" in
 esac
 exit "$status"
 EOF_SUPPLY
-cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/tag-release.sh" "$STUBS/"
+cp "$ROOT/scripts/release-pipeline.sh" "$ROOT/scripts/tag-release.sh" \
+    "$ROOT/scripts/release-push-targets.sh" "$STUBS/"
 chmod +x "$BIN"/* "$STUBS"/*.sh
 export PATH="$BIN:$PATH"
 
@@ -297,6 +298,21 @@ chmod -x "$CASE/tree.git/hooks/pre-receive"
 chain --resume
 expect_status "allowed again: --resume pushes and ends" 0
 
+# --- a push target away (RD-1650-02) -------------------------------------------------------------
+
+new_case target-away
+mv "$CASE/site.git" "$CASE/away.git"
+chain --push
+expect_status "a push target that is away: the chain ends" 1
+expect_output "naming it" "website            NOT REACHABLE"
+expect "as its first step, before the preflight and every build" "push-targets" \
+    "$(sed -n 's/^===== STEP \([^ ]*\) .*/\1/p' "$EVIDENCE" | paste -sd' ')"
+mv "$CASE/away.git" "$CASE/site.git"
+chain --resume
+expect_status "it is back: --resume asks again and goes on to the end" 0
+expect "asked once more, not after the tag" "1 0" \
+    "$(sed -n 's/^##RD-STEP id=push-targets .* exit=\([0-9]*\) .*/\1/p' "$EVIDENCE" | paste -sd' ')"
+
 # --- the advisories (RD-1640-01) ----------------------------------------------------------------
 
 # What the chain left on GitHub, in the public repository and of the local check: nothing.
@@ -367,6 +383,19 @@ tagged="$(git -C "$TREE" rev-parse 'v9.9.9^{tree}')"
 expect "the local check on the fixed tree" "--full $tagged" "$(cat "$FAKE/check.calls")"
 expect "the candidate on the same" "$tagged" "$(awk '{ print $2 }' "$FAKE/dispatched" | sort -u)"
 expect "the fix is in the tag" "fn main() { fixed() }" "$(git -C "$TREE" show v9.9.9:crates/a.rs)"
+
+# A full disk leaves the step's status file empty (1.64.0): the step counts as failed, not as passed.
+(
+    # shellcheck disable=SC2034  # read by lane_record
+    LOG="$SCRATCH/lane.log" NONCE=n VERSION=9.9.9 LANES_FAILED=() lanes_status=0
+    # shellcheck source=/dev/null
+    source "$ROOT/scripts/lib/release-lanes.sh"
+    echo "said something" > "$LOG.test.part"
+    : > "$LOG.test.part.status"
+    lane_record test || true
+    echo "failed: ${LANES_FAILED[*]} with $lanes_status"
+) > "$SCRATCH/lane.out" 2>&1
+expect "a step whose status is empty is a failed one" "failed: test with 1" "$(tail -n 1 "$SCRATCH/lane.out")"
 
 # --- the candidate red --------------------------------------------------------------------------
 

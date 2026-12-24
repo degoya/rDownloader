@@ -7,17 +7,20 @@
 import { fireEvent, screen, within } from '@testing-library/vue'
 import { describe, expect, it, vi } from 'vitest'
 import { apiClientMock } from '@/test/mocks'
-import { reactive } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
+import { nextTick, reactive } from 'vue'
 
 import type { Settings } from '@/api/types'
 import common from '@/locales/en/common.json'
 import power from '@/locales/en/power.json'
 import { defaultSettings, emptyNumberFields } from '@/settingsDefaults'
+import { useTransfersStore } from '@/stores/transfers'
 import { axeViolations } from '@/test/axe'
 import { mountComponent } from '@/test/mount'
 
 vi.mock('@/api/client', () => apiClientMock({ GET: vi.fn(async () => ({ data: undefined })) }))
 
+import { api } from '@/api/client'
 import SettingsPowerCard from './SettingsPowerCard.vue'
 
 describe('SettingsPowerCard', () => {
@@ -66,6 +69,27 @@ describe('SettingsPowerCard', () => {
     const latest = (updates.at(-1)?.[0] as Settings | undefined) ?? settings
     const window = (latest.quiet_hours as { windows: { start_minute: number, end_minute: number }[] } | undefined)?.windows[0]
     expect(window).toMatchObject({ start_minute: 23 * 60, end_minute: 6 * 60 + 30 })
+  })
+
+  // RD-1650-21: a refused or ended helper is an error to see, not "the machine is kept awake".
+  it('says that the machine could not be kept awake', async () => {
+    vi.mocked(api.GET).mockResolvedValueOnce({ data: { capabilities: {}, inhibiting: false, inhibit_failed: true } } as never)
+    const settings = { quiet_hours: { enabled: false, windows: [] }, completion_action: 'none' } as unknown as Settings
+    mountComponent(SettingsPowerCard, { messages: { power }, props: { modelValue: settings } })
+    expect(await screen.findByText(power.context.inhibit_failed)).toBeTruthy()
+    expect(screen.queryByText(power.context.inhibiting)).toBeNull()
+  })
+
+  // RD-1650-24: a file paused by hand does not hold the action up, so the paused ones are counted beside it.
+  it('says how many paused files the chosen action would leave', async () => {
+    setActivePinia(createPinia())
+    useTransfersStore().downloads = [{ id: 'a', state: 'paused' }, { id: 'b', state: 'completed' }] as never
+    const settings = reactive({ quiet_hours: { enabled: false, windows: [] }, completion_action: 'none' }) as unknown as Settings
+    mountComponent(SettingsPowerCard, { messages: { power }, props: { modelValue: settings }, keepPinia: true })
+    expect(screen.queryByTestId('completion-paused')).toBeNull()
+    settings.completion_action = 'shutdown'
+    await nextTick()
+    expect(screen.getByTestId('completion-paused').textContent).toBe('1 file is paused right now; paused by hand, it would stay unfinished.')
   })
 
   it('names each switch by the label of its field', () => {

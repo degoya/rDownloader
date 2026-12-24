@@ -5,7 +5,8 @@ import { defineComponent, ref } from 'vue'
 
 import { api } from '@/api/client'
 import en from '@/locales/en/captcha.json'
-import { mountComponent } from '@/test/mount'
+import common from '@/locales/en/common.json'
+import { describedField, mountComponent } from '@/test/mount'
 
 import SettingsCaptchaCard from './SettingsCaptchaCard.vue'
 
@@ -165,5 +166,26 @@ describe('SettingsCaptchaCard', () => {
         (screen.getByRole('button', { name: en.settings.test.button }) as HTMLButtonElement).disabled
       ).toBe(true)
     )
+  })
+})
+
+/** RD-1650-08: the stored key belongs to its solver, for the save and the test alike. */
+describe('SettingsCaptchaCard moved endpoint', () => {
+  it('asks for the key again and tests another solver only with a typed one', async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { ...storedConfig } } as never)
+    mountComponent(Harness, { messages: { captcha: en }, stubs: { ...stubs, UFormField: describedField } })
+    await waitFor(() => expect(timeoutField().value).toBe('180'))
+    const endpoint = screen.getByPlaceholderText('https://api.2captcha.com')
+    const testButton = () => screen.getByRole('button', { name: en.settings.test.button }) as HTMLButtonElement
+
+    await fireEvent.update(endpoint, 'https://API.2captcha.com:443')
+    expect(screen.queryByText(common.forms.credential_address_changed)).toBeNull()
+    expect(testButton().disabled).toBe(false)
+
+    await fireEvent.update(endpoint, 'https://solver.example')
+    expect(screen.getByText(common.forms.credential_address_changed)).toBeTruthy()
+    expect(testButton().disabled).toBe(true)
+    await fireEvent.update(screen.getByPlaceholderText('••••••••'), 'typed-key')
+    expect(testButton().disabled).toBe(false)
   })
 })

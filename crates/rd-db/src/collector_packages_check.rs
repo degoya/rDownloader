@@ -15,8 +15,23 @@ use crate::{
     link_filter_check::CheckFiltered,
 };
 
+/// Whether the link in the enclosing `link_candidates` row is a duplicate, by the intake's test: its
+/// address is in the download list, or an earlier link in the LinkGrabber has it. For a row whose
+/// `duplicate` a check's claim overwrote with `checking`.
+macro_rules! is_duplicate {
+    () => {
+        "(EXISTS(SELECT 1 FROM link_candidates AS earlier \
+             WHERE earlier.url = link_candidates.url \
+             AND earlier.rowid < link_candidates.rowid \
+             AND earlier.state NOT IN ('duplicate', 'enqueued')) \
+         OR EXISTS(SELECT 1 FROM downloads WHERE source_url = link_candidates.url))"
+    };
+}
+
 /// Moves checkable candidates into `checking` and returns them with their *pre-claim*
-/// state, so callers can tell duplicates apart and restore that state after the check.
+/// state, so callers can tell duplicates apart and restore that state after the check. A link
+/// another check is at work on is in `checking` already, which is no result: for a duplicate the
+/// state handed back is `duplicate` all the same (RD-1650-15).
 ///
 /// One transaction for the whole selection (DB-11): a claim is all of it or none, and a large
 /// re-check costs one commit rather than one per link.
@@ -45,11 +60,27 @@ pub(crate) async fn claim_for_check(
         .execute(&mut *tx)
         .await?;
         if result.rows_affected() == 1 {
-            claimed.push(row.try_into()?);
+            let mut candidate: LinkCandidate = row.try_into()?;
+            if candidate.state == LinkCandidateState::Checking && is_duplicate(&mut tx, *id).await?
+            {
+                candidate.state = LinkCandidateState::Duplicate;
+            }
+            claimed.push(candidate);
         }
     }
     tx.commit().await?;
     Ok(claimed)
+}
+
+async fn is_duplicate(connection: &mut SqliteConnection, id: CandidateId) -> Result<bool> {
+    Ok(sqlx::query_scalar::<_, bool>(concat!(
+        "SELECT ",
+        is_duplicate!(),
+        " FROM link_candidates WHERE id = ?"
+    ))
+    .bind(id.to_string())
+    .fetch_one(connection)
+    .await?)
 }
 
 /// Stores the outcome of an online check; only rows still in `checking` are touched.
@@ -221,20 +252,16 @@ pub(crate) async fn settle_interrupted(
     connection: &mut SqliteConnection,
     now: Timestamp,
 ) -> Result<()> {
-    sqlx::query(
-        "UPDATE link_candidates SET \
-         state = CASE WHEN EXISTS(SELECT 1 FROM link_candidates AS earlier \
-                 WHERE earlier.url = link_candidates.url \
-                 AND earlier.rowid < link_candidates.rowid \
-                 AND earlier.state NOT IN ('duplicate', 'enqueued')) \
-             OR EXISTS(SELECT 1 FROM downloads WHERE source_url = link_candidates.url) \
-             THEN 'duplicate' ELSE 'unsupported' END, \
+    sqlx::query(concat!(
+        "UPDATE link_candidates SET state = CASE WHEN ",
+        is_duplicate!(),
+        " THEN 'duplicate' ELSE 'unsupported' END, \
          error = CASE WHEN error_code = ?1 THEN error ELSE ?2 END, \
          error_params_json = CASE WHEN error_code = ?1 THEN error_params_json END, \
          error_code = CASE WHEN error_code = ?1 THEN error_code ELSE ?3 END, \
          checked_at = ?4, cached_at = NULL, cached_by = NULL \
          WHERE state = 'checking'",
-    )
+    ))
     .bind(rd_core::CODE_CHECK_NO_SOURCE)
     .bind(
         "The check of this link was cut off when rDownloader stopped. Check it again; otherwise \

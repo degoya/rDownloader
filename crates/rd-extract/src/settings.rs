@@ -13,6 +13,27 @@ pub async fn load_postprocess_settings(database: &Database) -> Result<Postproces
     database.service_settings().await
 }
 
+impl crate::ExtractionService {
+    /// Where the scripts and the archive password list lie, by the settings or their defaults, for
+    /// the full backup (RD-1650-19). Nothing is created, and nothing has to be there.
+    pub async fn user_file_locations(&self) -> Result<(PathBuf, PathBuf)> {
+        let settings = load_postprocess_settings(&self.inner.database).await?;
+        let or = |named: Option<String>, default: &PathBuf| {
+            named.map_or_else(|| default.clone(), PathBuf::from)
+        };
+        Ok((
+            or(
+                settings.scripts_directory,
+                &self.inner.config.default_scripts_directory,
+            ),
+            or(
+                settings.passwords_file,
+                &self.inner.config.default_passwords_file,
+            ),
+        ))
+    }
+}
+
 pub(crate) fn archive_limits(settings: &PostprocessSettings) -> ArchiveLimits {
     ArchiveLimits {
         max_files: u64::from(settings.archive_max_files),
@@ -47,6 +68,14 @@ pub(crate) struct RarToolChoice {
     pub outdated: Option<OutdatedTool>,
 }
 
+impl RarToolChoice {
+    /// No program is there. One that is refused, or settings that contradict each other, are a
+    /// failure instead.
+    pub(crate) const fn is_missing(&self) -> bool {
+        self.tool.is_none() && self.conflict.is_none() && self.outdated.is_none()
+    }
+}
+
 /// An archive tool refused for its version (security review 2026-09-28, finding 5).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct OutdatedTool {
@@ -75,6 +104,15 @@ pub(crate) async fn refuse_outdated(choice: RarToolChoice, refuse_unknown: bool)
     let Some(tool) = choice.tool.as_ref() else {
         return choice;
     };
+    // A configured program that is gone is a missing one, as for every other tool
+    // (`rd_core::locate_tool`): the archives wait for it (RD-1650-25).
+    if !tokio::fs::metadata(&tool.executable)
+        .await
+        .is_ok_and(|there| there.is_file())
+    {
+        tracing::warn!(tool = %tool.executable.display(), "the configured archive tool is not there");
+        return RarToolChoice::default();
+    }
     let name = kind_name(tool.kind);
     let assessment = rd_tools::compat::assess_archive_tool(name, &tool.executable).await;
     match assessment.verdict {

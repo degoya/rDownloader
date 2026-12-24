@@ -71,22 +71,12 @@ pub fn parse_replay_capability(output: &str) -> bool {
     })
 }
 
-/// Probes one channel URL; `Ok(true)` = live now. Errors mean the probe itself failed
-/// (missing tool, timeout, a proxy streamlink cannot use), not that the channel is offline.
-pub async fn probe_live(
-    streamlink: &Path,
-    url: &str,
-    network: &ToolNetwork,
-    cookies: Option<&StreamCookies>,
-) -> Result<bool> {
-    Ok(probe_stream(streamlink, url, network, cookies).await?.live)
-}
-
 /// Runs `streamlink --json <url>` and hands back what it printed to stdout.
 ///
-/// Both public probes ask streamlink this one question and differ only in what they read out
-/// of the answer, so the invocation is written once. The stdio wiring, the timeout and the
-/// Windows console-window flag come from rd-tools, which owns them for every short tool run.
+/// The channel probe and the sidecar capture ask streamlink this one question and differ only in
+/// what they read out of the answer, so the invocation is written once. The stdio wiring, the
+/// timeout and the Windows console-window flag come from rd-tools, which owns them for every
+/// short tool run.
 ///
 /// **The exit status is deliberately not checked.** streamlink exits 1 and prints a JSON
 /// `error` field when a channel is simply offline, which is an answer and not a failure; the

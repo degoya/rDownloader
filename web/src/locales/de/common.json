@@ -64,7 +64,9 @@
   },
   "errors": {
     "request_failed": "Die Anfrage konnte nicht verarbeitet werden.",
-    "batch_stopped": "{error} – abgebrochen nach Teil {done} von {total}; die Teile davor sind ausgeführt."
+    "batch_stopped": "{error} – abgebrochen nach Teil {done} von {total}; die Teile davor sind ausgeführt.",
+    "raw_detail": "Meldung: „{detail}“",
+    "poll_failed": "Die Quelle oder das Werkzeug dahinter hat einen Fehler gemeldet."
   },
   "data": {
     "loading": "Wird geladen",
@@ -132,7 +134,8 @@
     "queue_status": "{active} von {total} Paketen werden geladen",
     "reorder_keys": "Pfeiltasten hoch und runter verschieben den Eintrag ohne Maus",
     "progress_of": "Fortschritt: {name}",
-    "usage_of": "Belegung: {name}"
+    "usage_of": "Belegung: {name}",
+    "row_action": "{action}: {name}"
   },
   "backup": {
     "export": "Exportieren",
@@ -260,5 +263,9 @@
     "labelled": "{label}: {value}",
     "label": "{label}:",
     "quoted": "„{text}“"
+  },
+  "forms": {
+    "credential_address_changed": "Adresse geändert: Der gespeicherte Wert gilt nur für die bisherige Adresse. Gib ihn erneut ein.",
+    "credential_leave_out": "Ohne die gespeicherten Zugangsdaten speichern"
   }
 }

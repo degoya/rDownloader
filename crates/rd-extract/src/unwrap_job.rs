@@ -8,6 +8,8 @@
 //! after the unpack, the archives' deletion and the cleanup, and before everything that hands the
 //! package on — the scan, the plugin steps, the user script, the upload and the sort.
 //!
+//! A folder another package has files in is left as it is (RD-1650-04).
+//!
 //! Nothing is overwritten and no link is followed. The folder is first renamed to [`STAGING`], so
 //! its parent holds nothing else while the entries move up one at a time, each only to a name that
 //! is free; a stop between two moves leaves that folder behind, and the next pass finishes the
@@ -89,6 +91,16 @@ async fn dissolve(run: &Run<'_>, parent: &Path, keep: &[PathBuf]) -> Result<()> 
     };
     let folder = parent.join(&name);
     if keep.contains(&folder) || !named_like(parent, &name) {
+        return Ok(());
+    }
+    // Everything in the folder would move, and some of it can be the other package's.
+    let neighbours = run
+        .inner
+        .database
+        .packages_with_files_in(run.package_id, parent)
+        .await?;
+    if let Some(other) = neighbours.first() {
+        tracing::info!(package_id = %run.package_id, other = %other.package_id, "a folder named like the package stays: another package has files there");
         return Ok(());
     }
     let label = name.to_string_lossy().into_owned();

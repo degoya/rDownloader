@@ -132,3 +132,25 @@ pub(crate) fn status_failure(status: StatusCode, headers: &header::HeaderMap) ->
         .with_param("status", status)
         .into()
 }
+
+impl HttpDownloadError {
+    /// Whether the server answered and would not hand out the rest of the file, where it might
+    /// still send it from the start: another version, no parts, a page or a refusal in their
+    /// place. A connection that broke and a server that is busy say nothing of the kind.
+    #[must_use]
+    pub fn refuses_continuation(&self) -> bool {
+        match self {
+            Self::RangeIgnored | Self::RemoteChanged => true,
+            Self::Failure(failure) => {
+                failure.code.as_deref() == Some("download.not_a_file")
+                    || !matches!(
+                        failure.category,
+                        FailureKind::Transient { .. }
+                            | FailureKind::RateLimited { .. }
+                            | FailureKind::Offline
+                    )
+            }
+            Self::Internal(_) | Self::Local(_) => false,
+        }
+    }
+}

@@ -2,7 +2,9 @@
 
 use rd_power::{CompletionAction, PendingAction};
 
-use super::CountdownNotice;
+use rd_core::{ByteCount, DownloadFigures, DownloadId, DownloadState};
+
+use super::{CountdownNotice, is_busy};
 
 fn countdown(cycle: u64) -> PendingAction {
     PendingAction {
@@ -56,4 +58,26 @@ fn a_new_countdown_is_announced_and_an_idle_queue_never() {
         .observe(Some(&countdown(2)), false, false)
         .expect("a countdown of the next cycle is news");
     assert_eq!(next["state"], "pending");
+}
+
+/// RD-1650-21: a file its download window or the bandwidth schedule paused goes on by itself, so
+/// the queue is not done; one paused by hand waits for a person, who may be asleep by then.
+#[test]
+fn a_file_the_schedule_paused_is_open_and_one_paused_by_hand_is_not() {
+    let paused = DownloadFigures {
+        id: DownloadId::new(),
+        state: DownloadState::Paused,
+        total_bytes: None,
+        committed_bytes: ByteCount::default(),
+    };
+    let files = [paused];
+    assert!(!is_busy(&files, &[]));
+    assert!(!is_busy(&files, &[DownloadId::new()]));
+    assert!(is_busy(&files, &[paused.id]));
+    // Finished or cancelled since: the record is only read, and behind the queue by a step.
+    let done = DownloadFigures {
+        state: DownloadState::Cancelled,
+        ..paused
+    };
+    assert!(!is_busy(&[done], &[paused.id]));
 }

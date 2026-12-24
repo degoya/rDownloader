@@ -18,7 +18,7 @@
   <WebUI>http://[IP]:[PORT:8710]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/degoya/rDownloader/main/packaging/unraid/rdownloader.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/degoya/rDownloader/main/web/public/icons/icon-512.png</Icon>
-  <ExtraParams/>
+  <ExtraParams>--stop-timeout 70</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
@@ -31,6 +31,6 @@
   <Config Name="Media" Target="/media" Default="/mnt/user/media" Mode="rw" Description="A share for storage roots: create them in the application at paths below /media. Add one path like this for every further share you download into." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/media</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Numeric id of the user that owns the shares; 99 is Unraid's nobody." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Numeric id of the group that owns the shares; 100 is Unraid's users." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
-  <Config Name="TZ" Target="TZ" Default="UTC" Mode="" Description="Time zone for schedules, quiet hours and completion actions, such as Europe/Berlin." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
+  <Config Name="TZ" Target="TZ" Default="UTC" Mode="" Description="Time zone for scheduled automations and subscriptions and for the times in notifications, such as Europe/Berlin. Bandwidth windows, quiet hours and the update window use the time zone under Settings, Bandwidth." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
   <Config Name="Install all bundled plugins" Target="RDOWNLOADER_INSTALL_ALL_BUNDLED_PLUGINS" Default="false" Mode="" Description="true installs every bundled plugin at the first start instead of only those that need no account." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
 </Container>

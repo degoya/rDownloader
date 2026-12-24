@@ -13,6 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use rd_core::{ChecksumAlgorithm, ExpectedChecksum};
 use rd_files::NoConsoleWindow as _;
 use rd_tools::Keep;
 
@@ -198,6 +199,42 @@ impl RcloneRemote {
         }
     }
 
+    /// The names of the folders directly in the folder; one that does not exist yet has none.
+    ///
+    /// # Errors
+    ///
+    /// When rclone is not there, does not succeed or answers with something unreadable. An entry
+    /// without a name is unreadable: a folder nobody was told of would count as free.
+    pub async fn folders(&self) -> Result<Vec<String>, RcloneFailure> {
+        let arguments = [
+            "lsjson",
+            "--dirs-only",
+            "--no-mimetype",
+            "--no-modtime",
+            "--",
+            &self.remote,
+        ];
+        let arguments = arguments.map(OsString::from).to_vec();
+        match self.run(arguments, Some(METADATA_TIMEOUT)).await {
+            Ok(stdout) => parse_folders(&stdout),
+            Err(RcloneFailure::NotFound) => Ok(Vec::new()),
+            Err(other) => Err(other),
+        }
+    }
+
+    /// The checksums the remote gives for `name`, of the kinds rDownloader computes itself;
+    /// empty when the backend keeps none of them.
+    ///
+    /// # Errors
+    ///
+    /// [`RcloneFailure::NotFound`] when there is no such file.
+    pub async fn checksums(&self, name: &str) -> Result<Vec<ExpectedChecksum>, RcloneFailure> {
+        let mut arguments = self.arguments("lsjson", false, &[self.path_of(name).into()]);
+        arguments.insert(1, "--hash".into());
+        let stdout = self.run(arguments, Some(METADATA_TIMEOUT)).await?;
+        parse_checksums(&stdout, name)
+    }
+
     /// The arguments of one call: the verb, its flags, `--`, the paths.
     fn arguments(&self, verb: &str, upload: bool, paths: &[OsString]) -> Vec<OsString> {
         let mut arguments: Vec<OsString> = vec![verb.into()];
@@ -255,7 +292,11 @@ impl RcloneRemote {
             Some(3 | 4) => Err(RcloneFailure::NotFound),
             status => Err(RcloneFailure::Failed {
                 status,
-                output: rd_core::redact_remote_in(&tail(&output.stderr), &self.remote),
+                // Without the slash at the end, which rclone does not always repeat.
+                output: rd_core::redact_remote_in(
+                    &tail(&output.stderr),
+                    self.remote.trim_end_matches('/'),
+                ),
             }),
         }
     }
@@ -266,6 +307,36 @@ fn tail(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n")
+}
+
+/// The checksums of the file `name` in an `lsjson --hash` answer.
+fn parse_checksums(stdout: &[u8], name: &str) -> Result<Vec<ExpectedChecksum>, RcloneFailure> {
+    let entries: Vec<serde_json::Value> = serde_json::from_slice(stdout)
+        .map_err(|error| RcloneFailure::Unreadable(error.to_string()))?;
+    let entry = entries
+        .iter()
+        .find(|entry| entry.get("Name").and_then(serde_json::Value::as_str) == Some(name))
+        .ok_or(RcloneFailure::NotFound)?;
+    let Some(hashes) = entry.get("Hashes").and_then(serde_json::Value::as_object) else {
+        return Ok(Vec::new());
+    };
+    Ok(hashes
+        .iter()
+        .filter_map(|(kind, value)| {
+            // Older rclone versions write `SHA-1` and `MD5`, current ones `sha1` and `md5`.
+            let algorithm = match kind.to_ascii_lowercase().replace('-', "").as_str() {
+                "sha256" => ChecksumAlgorithm::Sha256,
+                "sha1" => ChecksumAlgorithm::Sha1,
+                "md5" => ChecksumAlgorithm::Md5,
+                _ => return None,
+            };
+            let value = value.as_str().filter(|value| !value.is_empty())?;
+            Some(ExpectedChecksum {
+                algorithm,
+                value: value.to_ascii_lowercase(),
+            })
+        })
+        .collect())
 }
 
 /// The files of an `lsjson` answer.
@@ -292,11 +363,29 @@ pub(crate) fn parse_lsjson(stdout: &[u8]) -> Result<Vec<RcloneEntry>, RcloneFail
         .collect())
 }
 
+/// The names in an `lsjson --dirs-only` answer.
+fn parse_folders(stdout: &[u8]) -> Result<Vec<String>, RcloneFailure> {
+    let entries: Vec<serde_json::Value> = serde_json::from_slice(stdout)
+        .map_err(|error| RcloneFailure::Unreadable(error.to_string()))?;
+    entries
+        .iter()
+        .map(|entry| {
+            let name = entry.get("Name").and_then(serde_json::Value::as_str);
+            name.map(str::to_owned)
+                .ok_or_else(|| RcloneFailure::Unreadable("a folder without a name".to_owned()))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{RcloneEntry, RcloneRemote, parse_lsjson};
+    use rd_core::ChecksumAlgorithm;
+
+    use super::{
+        RcloneEntry, RcloneFailure, RcloneRemote, parse_checksums, parse_folders, parse_lsjson,
+    };
 
     fn strings(arguments: &[std::ffi::OsString]) -> Vec<String> {
         arguments
@@ -366,5 +455,43 @@ mod tests {
             }]
         );
         assert!(parse_lsjson(b"Failed to lsjson").is_err());
+    }
+
+    #[test]
+    fn folders_are_all_named_or_the_answer_is_refused() {
+        let answer = br#"[{"Path":"Release","Name":"Release","Size":-1,"IsDir":true}]"#;
+        assert_eq!(parse_folders(answer).expect("folders"), ["Release"]);
+        assert!(parse_folders(b"[\n]\n").expect("none").is_empty());
+        for unreadable in [&b""[..], b"[{\"IsDir\":true}]", b"{}"] {
+            assert!(parse_folders(unreadable).is_err());
+        }
+    }
+
+    #[test]
+    fn a_file_s_checksums_are_the_ones_that_can_be_compared() {
+        let answer = br#"[{"Name":"a.rdbackup","Size":4,"IsDir":false,
+            "Hashes":{"SHA-1":"ABCD","md5":"12ef","quickxor":"zz","sha256":""}}]"#;
+        let mut found = parse_checksums(answer, "a.rdbackup").expect("checksums");
+        found.sort_by(|left, right| left.value.cmp(&right.value));
+        assert_eq!(
+            found
+                .iter()
+                .map(|checksum| (checksum.algorithm, checksum.value.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (ChecksumAlgorithm::Md5, "12ef"),
+                (ChecksumAlgorithm::Sha1, "abcd")
+            ]
+        );
+        let without = br#"[{"Name":"a.rdbackup","Size":4,"IsDir":false}]"#;
+        assert!(
+            parse_checksums(without, "a.rdbackup")
+                .expect("none")
+                .is_empty()
+        );
+        assert!(matches!(
+            parse_checksums(b"[]", "a.rdbackup"),
+            Err(RcloneFailure::NotFound)
+        ));
     }
 }

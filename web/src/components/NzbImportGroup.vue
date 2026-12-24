@@ -8,12 +8,14 @@ import DragHandle from '@/components/DragHandle.vue'
 import PostprocessSteps from '@/components/PostprocessSteps.vue'
 import SearchableSelect from '@/components/SearchableSelect.vue'
 import type { NzbHandOverTarget } from '@/composables/useNzbHandOver'
+import { useRowLabel } from '@/composables/useRowLabel'
 import { translateServerMessage } from '@/i18n/server'
 import { formatBytes, priorityItems } from '@/utils/format'
 import { pickableCategories } from '@/utils/pickableCategories'
 import { NO_SELECTION } from '@/utils/select'
 
 const { t } = useI18n()
+const rowLabel = useRowLabel()
 const PRIORITY_ITEMS = computed(() => priorityItems())
 
 const props = defineProps<{
@@ -131,10 +133,11 @@ function completedSegments(file: NzbFileStatus): number {
       -->
       <DragHandle
         :label="dragTitle"
+        :name="props.item.name"
         @dragstart="emit('dragstart', props.item.id)"
         @move="(delta: -1 | 1) => emit('move', props.item.id, delta)"
       />
-      <UCheckbox :model-value="props.selected" :aria-label="t('linkgrabber.nzb.select')" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.item.id, value === true)" />
+      <UCheckbox :model-value="props.selected" :aria-label="rowLabel(t('linkgrabber.nzb.select'), props.item.name)" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.item.id, value === true)" />
       <UButton :icon="open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" size="xs" color="neutral" variant="ghost" :loading="pending" :aria-expanded="open" :aria-label="open ? t('linkgrabber.nzb.hide_files') : t('linkgrabber.nzb.show_files')" @click="toggle" />
       <div class="flex min-w-0 shrink grow basis-[200px] items-center gap-3">
         <p class="min-w-50 flex-1 truncate text-left text-sm font-semibold text-highlighted" :title="props.item.name">{{ props.item.name }}</p>

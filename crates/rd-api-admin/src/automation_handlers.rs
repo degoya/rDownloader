@@ -83,7 +83,8 @@ pub async fn create_automation(
     State(state): State<AppState>,
     Json(request): Json<AutomationRequest>,
 ) -> Result<(StatusCode, Json<Automation>), ApiError> {
-    let input = validated(request)?;
+    let targets = state.database.list_notification_targets().await?;
+    let input = validated(request, &targets)?;
     Ok((
         StatusCode::CREATED,
         Json(state.database.upsert_automation(None, input).await?),
@@ -96,7 +97,8 @@ pub async fn update_automation(
     Path(id): Path<AutomationId>,
     Json(request): Json<AutomationRequest>,
 ) -> Result<Json<Automation>, ApiError> {
-    let input = validated(request)?;
+    let targets = state.database.list_notification_targets().await?;
+    let input = validated(request, &targets)?;
     Ok(Json(
         state
             .database

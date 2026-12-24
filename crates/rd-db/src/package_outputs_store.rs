@@ -9,11 +9,19 @@ use anyhow::Result;
 use rd_core::{PackageId, PostprocessKind, Timestamp};
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 
+/// The steps that unpack an archive.
+pub(crate) const UNPACKS: [PostprocessKind; 3] = [
+    PostprocessKind::ExtractZip,
+    PostprocessKind::ExtractSevenZip,
+    PostprocessKind::ExtractRar,
+];
+
 /// What a full package reset may delete beyond its downloads' own files, read before it starts.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PackageResetPlan {
-    /// The entries an unpack created in the package's folder, absolute: a file, or a folder that
-    /// did not exist before and holds nothing but the archive's content.
+    /// What the unpacks added to the package's folder, absolute (RD-1650-04): every file that
+    /// replaced none, and with a `/` at its end every folder they created. A folder without the `/`
+    /// is a record of a version before 1.65, which did not note what is in it.
     pub unpack_outputs: Vec<String>,
     /// The folders unpacks wrote into (their steps' output path), removed once they are empty.
     pub unpack_folders: Vec<String>,
@@ -63,11 +71,7 @@ pub(crate) async fn plan(pool: &SqlitePool, package_id: PackageId) -> Result<Pac
     .fetch_all(pool)
     .await?;
     let mut unpack_folders = Vec::new();
-    for kind in [
-        PostprocessKind::ExtractZip,
-        PostprocessKind::ExtractSevenZip,
-        PostprocessKind::ExtractRar,
-    ] {
+    for kind in UNPACKS {
         unpack_folders.extend(
             sqlx::query_scalar::<_, String>(
                 "SELECT DISTINCT output_path FROM postprocess_steps \

@@ -196,7 +196,7 @@ async fn a_category_override_switches_the_sfv_check_off() {
 /// This is the reported case reduced to its bones: intact archives beside recovery data
 /// nothing can read. Nothing about the payload is wrong, and until RD-104-04 the package was
 /// unreachable anyway — no unpack, no cleanup, no plugin steps, and no way to ask for them.
-async fn seed_usenet_package_with_a_broken_par2(
+pub(crate) async fn seed_usenet_package_with_a_broken_par2(
     database: &Database,
     root: &std::path::Path,
 ) -> (PackageId, std::path::PathBuf) {

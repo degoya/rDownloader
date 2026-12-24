@@ -17,6 +17,9 @@ use tokio_util::sync::CancellationToken;
 /// Below the updater's wait for the stop (120 s), so a slow stop no longer fails an update. What
 /// a forced end leaves is what a crash leaves, and every persistence path survives a crash
 /// (`crates/rd-core/recovery-matrix.md`).
+///
+/// The stop scripts and the container files wait longer than this; `scripts/tests/stop-wait.sh`
+/// reads the number here and holds theirs above it (RD-1650-21).
 const STOP_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The exit code of a stop a second signal cut short, the shell convention for an interrupt.

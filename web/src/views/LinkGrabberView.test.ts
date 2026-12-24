@@ -788,7 +788,7 @@ describe('LinkGrabberView adds only what a filter shows', () => {
     const { container } = render(LinkGrabberView, { global: { plugins: [i18n], stubs: { ...stubs, BulkActionBar: bulkBar } } })
     await settle()
 
-    const box = container.querySelector<HTMLInputElement>(`[data-row-key="link:cand-0-0"] input[aria-label="${linkgrabber.candidate.select}"]`)
+    const box = container.querySelector<HTMLInputElement>(`[data-row-key="link:cand-0-0"] input[aria-label^="${linkgrabber.candidate.select}: "]`)
     if (!box) throw new Error('no checkbox for the mirror group')
     await fireEvent.click(box)
     await nextTick()
@@ -1195,7 +1195,7 @@ describe('LinkGrabberView NZB hand-over', () => {
   }
 
   async function selectNzb(container: Element): Promise<void> {
-    const box = container.querySelector<HTMLInputElement>(`input[aria-label="${linkgrabber.nzb.select}"]`)
+    const box = container.querySelector<HTMLInputElement>(`input[aria-label^="${linkgrabber.nzb.select}: "]`)
     if (!box) throw new Error('no NZB checkbox')
     await fireEvent.click(box)
     await settle()

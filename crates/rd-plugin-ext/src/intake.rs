@@ -4,7 +4,7 @@
 //! same LinkGrabber review, the same blocklist and the same routing rules a pasted link
 //! does, so the worst a bad parser can do is suggest links a person then declines.
 
-use rd_plugin_host::extension::IntakeParser;
+use rd_plugin_host::extension::{IntakeParser, IntakeProposal, MAX_CRAWLED_LINKS};
 
 use crate::PluginSet;
 
@@ -17,11 +17,43 @@ pub struct IntakeCandidate {
     pub package_hint: Option<String>,
 }
 
-/// Most candidates accepted from one plugin for one input.
-///
-/// A parser that answers with thousands of links is either broken or hostile; either way the
-/// review list is not the place to find out.
-const MAX_CANDIDATES: usize = 500;
+/// What the parsers proposed for one input. One parser brings at most [`MAX_CRAWLED_LINKS`], as
+/// one folder does; what lies above is named, so the person hears of it (RD-1650-21).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct IntakeProposals {
+    pub candidates: Vec<IntakeCandidate>,
+    /// The addresses past the limit.
+    pub left_out: Vec<url::Url>,
+}
+
+impl IntakeProposals {
+    /// Adds one parser's answer.
+    fn take(&mut self, parser: &str, proposals: Vec<IntakeProposal>) {
+        for (index, proposal) in proposals.into_iter().enumerate() {
+            // A proposal that is not a URL is dropped rather than reported: the person pasting
+            // the text cannot fix someone else's parser.
+            let Ok(url) = url::Url::parse(&proposal.url) else {
+                if index < MAX_CRAWLED_LINKS {
+                    tracing::warn!(
+                        plugin = parser,
+                        "intake parser proposed something that is not a URL"
+                    );
+                }
+                continue;
+            };
+            if index >= MAX_CRAWLED_LINKS {
+                self.left_out.push(url);
+                continue;
+            }
+            self.candidates.push(IntakeCandidate {
+                url,
+                file_name: proposal.file_name,
+                size: proposal.size,
+                package_hint: proposal.package_hint,
+            });
+        }
+    }
+}
 
 /// The installed intake parsers, newest version of each.
 ///
@@ -34,29 +66,11 @@ impl IntakeParsers {
     ///
     /// Failures are logged and dropped: a parser that errors must not turn a paste that the
     /// native scanner would have handled into an error the person cannot act on.
-    pub async fn parse(&self, input: &str) -> Vec<IntakeCandidate> {
-        let mut collected = Vec::new();
+    pub async fn parse(&self, input: &str) -> IntakeProposals {
+        let mut collected = IntakeProposals::default();
         for parser in self.iter() {
             match parser.plugin.parse(input).await {
-                Ok(candidates) => {
-                    for proposal in candidates.into_iter().take(MAX_CANDIDATES) {
-                        // A proposal that is not a URL is dropped rather than reported: the
-                        // person pasting the text cannot fix someone else's parser.
-                        let Ok(url) = url::Url::parse(&proposal.url) else {
-                            tracing::warn!(
-                                plugin = %parser.manifest.name,
-                                "intake parser proposed something that is not a URL"
-                            );
-                            continue;
-                        };
-                        collected.push(IntakeCandidate {
-                            url,
-                            file_name: proposal.file_name,
-                            size: proposal.size,
-                            package_hint: proposal.package_hint,
-                        });
-                    }
-                }
+                Ok(proposals) => collected.take(&parser.manifest.name, proposals),
                 Err(error) => tracing::warn!(
                     plugin = %parser.manifest.name,
                     %error,
@@ -91,7 +105,7 @@ impl IntakeParsers {
                     continue;
                 }
             };
-            for proposal in proposals.into_iter().take(MAX_CANDIDATES) {
+            for proposal in proposals.into_iter().take(MAX_CRAWLED_LINKS) {
                 let Some(checked) = checked_set(proposal) else {
                     tracing::warn!(
                         plugin = %parser.manifest.name,
@@ -158,9 +172,38 @@ fn checked_set(
 
 #[cfg(test)]
 mod tests {
-    use rd_plugin_host::extension::SourceSetProposal;
+    use rd_plugin_host::extension::{IntakeProposal, MAX_CRAWLED_LINKS, SourceSetProposal};
 
-    use super::checked_set;
+    use super::{IntakeProposals, checked_set};
+
+    fn document(files: usize) -> IntakeProposals {
+        let mut taken = IntakeProposals::default();
+        taken.take(
+            "metalink",
+            (0..files)
+                .map(|index| IntakeProposal {
+                    url: format!("https://a.example/{index}.iso"),
+                    file_name: None,
+                    size: None,
+                    package_hint: None,
+                })
+                .collect(),
+        );
+        taken
+    }
+
+    /// RD-1650-21: a document brings as many links as a folder, and what lies above is named.
+    #[test]
+    fn a_document_brings_a_thousand_links_and_names_the_rest() {
+        let whole = document(MAX_CRAWLED_LINKS);
+        assert_eq!(whole.candidates.len(), MAX_CRAWLED_LINKS);
+        assert!(whole.left_out.is_empty());
+
+        let cut = document(MAX_CRAWLED_LINKS + 2);
+        assert_eq!(cut.candidates.len(), MAX_CRAWLED_LINKS);
+        let left_out: Vec<&str> = cut.left_out.iter().map(url::Url::path).collect();
+        assert_eq!(left_out, ["/1000.iso", "/1001.iso"]);
+    }
 
     fn proposal(primary: &str, sources: &[&str]) -> SourceSetProposal {
         SourceSetProposal {

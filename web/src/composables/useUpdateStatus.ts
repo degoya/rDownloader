@@ -38,10 +38,14 @@ let downloading = false
 
 export const FOLLOW_INTERVAL_MS = 2000
 /**
- * Longer than the updater's worst case: two minutes for the stop, the switch, a minute and a half
- * for the new version's health, as long again for the old one after a roll-back.
+ * Longer than the updater's worst case: two minutes for the stop, the switch, up to twenty for a
+ * new version that reports progress while it brings a large database up to date (RD-1650-26), and
+ * a minute and a half for the old one after a roll-back. Said earlier, "end it and start it by
+ * hand" would stop that work half way.
  */
-export const FOLLOW_LIMIT_MS = 6 * 60 * 1000
+export const FOLLOW_LIMIT_MS = 25 * 60 * 1000
+/** How long a download that runs beside everything else is watched. */
+const DOWNLOAD_LIMIT_MS = 6 * 60 * 1000
 export const DOWNLOAD_INTERVAL_MS = 1000
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -108,7 +112,7 @@ async function download(): Promise<boolean> {
 async function followDownload(): Promise<void> {
   if (downloading) return
   downloading = true
-  const deadline = Date.now() + FOLLOW_LIMIT_MS
+  const deadline = Date.now() + DOWNLOAD_LIMIT_MS
   try {
     while (status.value?.download?.state === 'downloading' && Date.now() < deadline) {
       await pause(DOWNLOAD_INTERVAL_MS)

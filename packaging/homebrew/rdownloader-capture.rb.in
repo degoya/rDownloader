@@ -50,7 +50,7 @@ class RdownloaderCapture < Formula
   def caveats
     <<~EOS
       Pair the agent with the service once — the capture token is issued in the web interface
-      under Settings -> Desktop client and read from standard input:
+      under Settings -> Clients & API -> Desktop and read from standard input:
         rdownloader-capture configure --token-stdin
 
       Then start it now and at every login:

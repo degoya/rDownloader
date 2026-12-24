@@ -316,7 +316,7 @@ async fn an_import_naming_an_id_for_another_provider_starts_that_account_afresh(
 }
 
 /// A primed feed subscription with one archived item carrying an archive password.
-async fn polled_subscription(database: &Database, name: &str) -> rd_core::Subscription {
+pub(crate) async fn polled_subscription(database: &Database, name: &str) -> rd_core::Subscription {
     let created = database
         .create_subscription(NewSubscription {
             name: name.to_owned(),
@@ -390,7 +390,10 @@ async fn polled_subscription(database: &Database, name: &str) -> rd_core::Subscr
         .expect("stored")
 }
 
-fn named_subscription(subscription: &rd_core::Subscription, name: &str) -> ReplacementSubscription {
+pub(crate) fn named_subscription(
+    subscription: &rd_core::Subscription,
+    name: &str,
+) -> ReplacementSubscription {
     ReplacementSubscription {
         id: subscription.id,
         name: name.to_owned(),

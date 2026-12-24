@@ -54,7 +54,9 @@
     "server_update_help": "Erlaubt „Install server update“ im Tray-Menü des Agenten: Er installiert das angebotene Update von rDownloader, und der Dienst startet neu. Ohne diese Wahl öffnet der Eintrag die Update-Seite im Browser. Dieselbe Wahl erlaubt „Restart server“ im Tray-Menü, das rDownloader neu startet.",
     "copy_service": "Server-Adresse kopieren",
     "tray_hint": "Oder wähle im Tray-Menü des Agenten „Link capture agent“ und füge dort Adresse und Token ein.",
-    "loopback_hint": "Diese Adresse gilt nur auf diesem Computer. Auf einem anderen nimmst du stattdessen die Netzwerkadresse dieses Computers, z. B. http://192.168.x.y:{port}."
+    "loopback_hint": "Diese Adresse gilt nur auf diesem Computer. Auf einem anderen nimmst du stattdessen die Netzwerkadresse dieses Computers, z. B. http://192.168.x.y:{port}.",
+    "command_hint": "Für ein Terminal unter Linux oder macOS und für PowerShell unter Windows, nicht für die Eingabeaufforderung (cmd). Das Token erscheint nicht in der Prozessliste, die Shell kann die Zeile aber in ihrem Verlauf behalten.",
+    "insecure_hint": "Diese Adresse ist unverschlüsselt, deshalb lehnt der Agent sie ab. Nimm eine https-Adresse; nur in einem Netz, dem du vertraust, hänge --allow-insecure-service an den Befehl an."
   },
   "agents": {
     "eyebrow": "Gekoppelte Verbindungen",
@@ -99,12 +101,21 @@
       "success": "Einstellungen wiederhergestellt",
       "success_description": "{count} Konfigurationseintrag importiert. | {count} Konfigurationseinträge importiert.",
       "password": "Administrator-Passwort",
-      "password_hint": "Das Ersetzen der Konfiguration verlangt das Passwort noch einmal."
+      "password_hint": "Das Ersetzen der Konfiguration verlangt das Passwort noch einmal.",
+      "credentials_removed": "Zu diesen Einträgen bringt die Datei keine Zugangsdaten mit; die hier gespeicherten werden gelöscht: {list}.",
+      "credential_kinds": {
+        "accounts": "{count} Konto | {count} Konten",
+        "proxy_profiles": "{count} Proxyprofil | {count} Proxyprofile",
+        "usenet_servers": "{count} Usenet-Server | {count} Usenet-Server",
+        "auth_profiles": "{count} Authentifizierungsprofil | {count} Authentifizierungsprofile",
+        "indexers": "{count} Indexer | {count} Indexer",
+        "subscriptions": "{count} Abo | {count} Abos"
+      }
     },
     "full": {
       "eyebrow": "Voll-Backup",
       "title": "Geplantes verschlüsseltes Voll-Backup",
-      "description": "Sichert Datenbank, Warteschlange, LinkGrabber, Torrent-Sitzungen, Plugin-Vertrauen und Zugangsdaten verschlüsselt an deine Ziele – auch während Downloads laufen. Heruntergeladene Dateien gehören nicht dazu.",
+      "description": "Sichert Datenbank, Warteschlange, LinkGrabber, Torrent-Sitzungen, Plugin-Vertrauen, Zugangsdaten, deine Skripte und die Archiv-Passwortliste verschlüsselt an deine Ziele – auch während Downloads laufen. Heruntergeladene Dateien gehören nicht dazu.",
       "key": {
         "title": "Passphrase",
         "missing": "Noch keine Passphrase eingerichtet. Ohne sie wird kein Voll-Backup geschrieben.",
@@ -268,12 +279,15 @@
           "plugin_trust": "Plugin-Vertrauen",
           "partial_transfers": "Unfertige Übertragungen",
           "torrent_session": "Torrent-Sitzung",
-          "torrent_file": "Torrent-Dateien"
+          "torrent_file": "Torrent-Dateien",
+          "script": "Eigene Skripte",
+          "password_list": "Archiv-Passwortliste"
         },
         "path_kind": {
           "hotfolder": "Hotfolder",
           "partial_transfer": "Unfertige Übertragung"
-        }
+        },
+        "scripts": "Dieses Backup bringt {count} Skript mit. Skripte sind Programme, die rDownloader ausführt: Stelle nur ein Backup wieder her, dem du vertraust. | Dieses Backup bringt {count} Skripte mit. Skripte sind Programme, die rDownloader ausführt: Stelle nur ein Backup wieder her, dem du vertraust."
       },
       "mapping": {
         "title": "Speicherorte",
@@ -407,7 +421,7 @@
       "wizard": {
         "label": "Einrichtung abgeschlossen",
         "done": "Die Einrichtung wurde abgeschlossen.",
-        "missing": "Die Einrichtung wurde nie beendet; starte sie erneut über die Seitenleiste."
+        "missing": "Die Einrichtung wurde nie beendet; starte sie erneut mit „{button}“ auf dieser Seite."
       }
     }
   },
@@ -465,7 +479,7 @@
   "mfa": {
     "eyebrow": "Zweiter Faktor",
     "title": "Zwei-Faktor-Anmeldung",
-    "description": "Optional. Nach dem Passwort wird zusätzlich ein Code aus einer Authenticator-App verlangt. Die Wiederherstellungscodes sind der einzige andere Weg zurück — es gibt niemanden, bei dem man sich ausweisen könnte.",
+    "description": "Optional. Nach dem Passwort wird zusätzlich ein Code aus einer Authenticator-App verlangt. Ohne die App kommst du mit einem Wiederherstellungscode hinein. Fehlen auch die, setzt „rdownloader auth reset-password --disable-totp“ auf dem Rechner, auf dem der Dienst läuft, ein neues Passwort und entfernt die App samt Wiederherstellungscodes.",
     "enrol": {
       "start": "Einrichten",
       "once": "Nur jetzt sichtbar. Nach dem Verlassen der Seite ist nichts davon wieder abrufbar.",
@@ -528,7 +542,7 @@
   "password": {
     "eyebrow": "Passwort",
     "title": "Administratorpasswort",
-    "description": "Ersetzt das Passwort, mit dem du dich anmeldest. Du brauchst dafür das aktuelle. Eine Wiederherstellung ohne das aktuelle Passwort gibt es nicht.",
+    "description": "Ersetzt das Passwort, mit dem du dich anmeldest. Du brauchst dafür das aktuelle. Hast du es vergessen, setzt „rdownloader auth reset-password“ auf dem Rechner, auf dem der Dienst läuft, ein neues.",
     "current_label": "Aktuelles Passwort",
     "new_label": "Neues Passwort",
     "confirm_label": "Neues Passwort wiederholen",

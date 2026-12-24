@@ -42,6 +42,7 @@ mod remote_job_providers_contract;
 mod rename_postprocess_contract;
 mod seedr_remote_job_contract;
 mod storage_contract;
+mod storage_verify_contract;
 mod stream_transform_contract;
 mod torbox_auth_contract;
 mod torbox_remote_job_contract;

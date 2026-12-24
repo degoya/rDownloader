@@ -355,3 +355,70 @@ async fn with_the_pin_a_refused_tunnel_is_reported_with_its_status() {
     assert_eq!(seen.len(), 1, "{seen:?}");
     assert_eq!(seen[0].0, "CONNECT 93.184.216.34:80 HTTP/1.1");
 }
+
+/// Marks the child process of [`the_environments_proxy_is_not_the_fetchs`].
+const CHILD: &str = "RD_CAPTURE_FETCH_PROXY_CHILD";
+
+/// The two ways out with the environment naming a proxy nothing listens at: without a profile
+/// straight to the server, with one through the profile's proxy.
+#[tokio::test]
+#[ignore = "run in a child process with HTTP_PROXY set"]
+async fn child_with_a_proxy_in_the_environment() {
+    // Only as the parent's child: a run of every ignored test has no such proxy.
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let (server, asked) = plain().await;
+    let direct = fetch_once(
+        &plan(&format!("http://{server}/file"), None),
+        1024,
+        None,
+        &FetchNetwork::default(),
+    )
+    .await
+    .expect("without a profile the fetch goes out directly");
+    assert_eq!(direct.bytes, BODY);
+    // Origin form: a proxy would be asked for the whole address.
+    assert_eq!(rd_testkit::lock(&asked)[0].0, "GET /file HTTP/1.1");
+
+    let (address, seen) = plain().await;
+    let proxied = fetch_once(
+        &plan("http://indexer.test/file", None),
+        1024,
+        Some(&rd_http::AddressPolicy::new(true)),
+        &FetchNetwork::new(Some(proxy(address)), Vec::new()),
+    )
+    .await
+    .expect("with a profile the fetch goes through its proxy");
+    assert_eq!(proxied.bytes, BODY);
+    assert_eq!(
+        rd_testkit::lock(&seen)[0].0,
+        "GET http://indexer.test/file HTTP/1.1"
+    );
+}
+
+/// RD-1650-21: like a download, the fetch takes its proxy from the settings alone. In a child
+/// process, because the environment belongs to the whole process.
+#[test]
+fn the_environments_proxy_is_not_the_fetchs() {
+    let nowhere = "http://127.0.0.1:9";
+    let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args([
+            "capture_fetch::network_tests::child_with_a_proxy_in_the_environment",
+            "--exact",
+            "--ignored",
+        ])
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .env("HTTP_PROXY", nowhere)
+        .env("http_proxy", nowhere)
+        .env(CHILD, "1")
+        .output()
+        .expect("run the child");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

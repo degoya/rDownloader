@@ -12,6 +12,7 @@ import { useFormFocus } from '@/composables/useFormFocus'
 import ProfileListRow from '@/components/settings/ProfileListRow.vue'
 import FormFeedback from '@/components/FormFeedback.vue'
 import {
+  reachesFurther,
   type AuthProfileForm,
   emptyForm,
   formFor,
@@ -65,8 +66,20 @@ const secretLabel = computed(() => t(`settings.auth_profiles.secret_${form.metho
 /** A new profile always needs a credential; an edit may keep the stored one. */
 const canSubmit = computed(() =>
   form.name.trim().length > 0 && form.scope.trim().length > 0
-  && (editingId.value !== null || form.secret.trim().length > 0)
+  && ((editingId.value !== null && !secretMoved.value) || form.secret.trim().length > 0)
+  && (!certificateMoved.value || form.certificate_pem.trim().length > 0)
 )
+/** The profile being edited, when the form names hosts its credentials were not entered for (RD-1650-08). */
+const moved = computed(() => {
+  const stored = profiles.value.find(profile => profile.id === editingId.value)
+  return stored && reachesFurther(form, stored) ? stored : null
+})
+const secretMoved = computed(() => Boolean(moved.value?.has_secret))
+const certificateMoved = computed(() => Boolean(moved.value?.has_client_certificate) && !clearCertificate.value)
+const secretDescription = computed(() => {
+  if (secretMoved.value) return t('common.forms.credential_address_changed')
+  return form.method === 'cookies' ? t('settings.auth_profiles.secret_cookies_description') : t('settings.auth_profiles.secret_keep')
+})
 
 onMounted(() => void refresh())
 
@@ -128,8 +141,8 @@ async function submit(): Promise<void> {
           </UFormField>
           <UFormField
             :label="secretLabel"
-            :description="form.method === 'cookies' ? t('settings.auth_profiles.secret_cookies_description') : t('settings.auth_profiles.secret_keep')"
-            :required="editingId === null"
+            :description="secretDescription"
+            :required="editingId === null || secretMoved"
           >
             <SecretField v-if="form.method === 'cookies'" v-model="form.secret" purpose="foreign" multiline :rows="4" class="w-full font-mono text-xs" />
             <SecretField v-else v-model="form.secret" purpose="foreign" class="w-full" />
@@ -141,7 +154,7 @@ async function submit(): Promise<void> {
             <UInput v-model="form.scope" class="w-full font-mono" placeholder="files.example.com/reports" />
           </UFormField>
           <USwitch v-model="form.include_subdomains" :label="t('settings.auth_profiles.subdomains_label')" />
-          <UFormField :label="t('settings.auth_profiles.certificate_label')" :description="t('settings.auth_profiles.certificate_description')">
+          <UFormField :label="t('settings.auth_profiles.certificate_label')" :description="certificateMoved ? t('common.forms.credential_address_changed') : t('settings.auth_profiles.certificate_description')" :required="certificateMoved">
             <SecretField v-model="form.certificate_pem" purpose="foreign" multiline :rows="4" class="w-full font-mono text-xs" placeholder="-----BEGIN PRIVATE KEY-----" />
           </UFormField>
           <UCheckbox v-if="editingId" v-model="clearCertificate" :label="t('settings.auth_profiles.certificate_clear')" />

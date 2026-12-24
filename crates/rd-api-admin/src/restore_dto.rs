@@ -71,8 +71,9 @@ pub struct RestoreUploadChunkQuery {
 /// One kind of member of the archive.
 #[derive(Serialize, ToSchema)]
 pub struct RestorePartGroupResponse {
-    /// `settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session` or
-    /// `torrent_file`.
+    /// `settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session`,
+    /// `torrent_file`, `script` (one of the user's own scripts) or `password_list` (the archive
+    /// password list).
     pub kind: String,
     pub count: usize,
     pub size: u64,
@@ -96,6 +97,14 @@ pub struct RestorePathResponse {
     pub kind: String,
     pub path: String,
     pub native: bool,
+}
+
+/// Something the backup could not hold when it was made.
+#[derive(Serialize, ToSchema)]
+pub struct RestoreLeftOutResponse {
+    /// A stable code, translated like an error code.
+    pub code: String,
+    pub count: u64,
 }
 
 /// What a preview found, from the manifest and the small parts only.
@@ -125,6 +134,8 @@ pub struct RestorePreviewResponse {
     pub credentials_included: bool,
     pub plugin_trust_rows: usize,
     pub partial_transfers: usize,
+    /// What the backup had to leave out of the scripts folder or the password list.
+    pub left_out: Vec<RestoreLeftOutResponse>,
 }
 
 /// A finding of a test restore or a restore.
@@ -148,7 +159,7 @@ pub struct RestoreSchemaResponse {
     pub migrated: usize,
 }
 
-/// How much the database copy holds.
+/// How much the backup brings: the database copy's rows, and the files beside it.
 #[derive(Serialize, ToSchema)]
 pub struct RestoreCountsResponse {
     pub packages: u64,
@@ -159,6 +170,10 @@ pub struct RestoreCountsResponse {
     pub categories: u64,
     pub accounts: u64,
     pub hotfolders: u64,
+    /// The user's own scripts: programs this installation runs after the restore.
+    pub scripts: usize,
+    /// Whether the archive password list comes back.
+    pub password_list: bool,
 }
 
 /// A storage root and where the restore puts it.

@@ -1,22 +1,33 @@
 //! rclone upload of a finished package folder to a configured remote
-//! (`remote:path/<package>`), with progress parsed from rclone's JSON log.
+//! (`remote:path/<the package's folder>`), with progress parsed from rclone's JSON log.
 //!
 //! The upload limit (RD-150-15) reaches rclone as `--bwlimit`, the rate in force when the run
 //! starts. A profile switch during a run applies from the next run on: rclone can change its
 //! rate live only through its remote-control server — a listening port per upload — and
 //! restarting it mid-file throws away the partial file, which costs more than a stale rate.
+//!
+//! "Move" is two runs (RD-1650-05): `rclone copy` of the folder, and once that is done and no
+//! other package may have files there, `rclone move` of the files that were listed before the
+//! copy. The second run finds them at the target, compares them and deletes them here. One
+//! `rclone move` of the folder deletes from its first file on, where nobody can ask any more
+//! whether the folder is still the package's own.
 
 use std::{path::Path, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result};
 use rd_core::{PostprocessKind, PostprocessStage, PostprocessState};
 use rd_files::NoConsoleWindow as _;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt as _, BufReader};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     Inner,
+    rclone_remote::RcloneRemote,
     steps::{Outcome, StepEnd, checkpoint, checkpoint_outcome, codes},
+    upload_folder::{self, Reserved},
+    upload_shared::{
+        files_to_upload, kept_for, other_package, rclone_excludes, remove_empty_folders,
+    },
     upload_step::UPLOAD_FAILED,
 };
 
@@ -26,6 +37,16 @@ pub(crate) const PROGRESS_INTERVAL: Duration = Duration::from_millis(750);
 pub(crate) enum UploadMode {
     Copy,
     Move,
+    /// A copy where "move" is set: the package's local files may be what a second try needs.
+    CopyInstead(Unfinished),
+}
+
+/// What of a package's post-processing did not succeed (RD-1650-05).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Unfinished {
+    Check,
+    Unpack,
+    PluginStep,
 }
 
 impl UploadMode {
@@ -38,32 +59,70 @@ impl UploadMode {
         }
     }
 
+    /// The mode for a package some of whose post-processing did not succeed.
+    pub(crate) fn unless(self, unfinished: Option<Unfinished>) -> Self {
+        match (self, unfinished) {
+            (Self::Move, Some(unfinished)) => Self::CopyInstead(unfinished),
+            (mode, _) => mode,
+        }
+    }
+
+    /// What the step says when this mode is what kept the files here.
+    pub(crate) fn kept(self) -> Option<Outcome<'static>> {
+        let (code, reason) = match self {
+            Self::Copy | Self::Move => return None,
+            Self::CopyInstead(Unfinished::Check) => (
+                codes::UPLOAD_KEPT_CHECK_FAILED,
+                "a check of the package failed",
+            ),
+            Self::CopyInstead(Unfinished::Unpack) => (
+                codes::UPLOAD_KEPT_UNPACK_FAILED,
+                "the package could not be unpacked",
+            ),
+            Self::CopyInstead(Unfinished::PluginStep) => {
+                (codes::UPLOAD_KEPT_STEP_FAILED, "a plugin step failed")
+            }
+        };
+        Some(Outcome::new(
+            code,
+            &[],
+            format!("uploaded and kept locally: {reason}"),
+        ))
+    }
+
     const fn verb(self) -> &'static str {
         match self {
-            Self::Copy => "copy",
+            Self::Copy | Self::CopyInstead(_) => "copy",
             Self::Move => "move",
         }
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct UploadContext<'a> {
     pub remote: &'a str,
     pub mode: UploadMode,
     pub package_name: &'a str,
     pub directory: &'a Path,
+    /// The files of `directory` this run is about, by their relative names; `None` is everything
+    /// but what an upload leaves alone.
+    pub only: Option<&'a [String]>,
     pub executable: Option<&'a str>,
     pub vendor_directory: Option<&'a str>,
     /// The upload limit in bytes per second when the run starts; `None` = unlimited.
     pub bwlimit: Option<u64>,
 }
 
-/// `remote:path/<sanitized package name>` — the package keeps its own folder remotely.
-pub(crate) fn destination(remote: &str, package_name: &str) -> String {
-    format!(
-        "{}/{}",
-        remote.trim_end_matches('/'),
-        rd_files::sanitize_file_name(package_name)
-    )
+/// `remote:path/<folder>` — the package has a folder of its own remotely
+/// ([`crate::upload_folder`]).
+pub(crate) fn destination(remote: &str, folder: &str) -> String {
+    format!("{}{folder}", around(remote))
+}
+
+/// The remote folder the packages' folders are in, with the slash every target has behind it:
+/// `nas:` and `nas:/` are two places on some backends, and the one listed is the one written to.
+fn around(remote: &str) -> String {
+    format!("{}/", remote.trim_end_matches('/'))
 }
 
 /// The `--bwlimit` value for a rate in bytes per second; rclone reads a bare number as KiB/s,
@@ -87,8 +146,13 @@ fn command(tool: &Path, context: &UploadContext<'_>, target: &str) -> tokio::pro
     if let Some(rate) = bwlimit(context.bwlimit) {
         command.args(["--bwlimit", &rate]);
     }
-    if context.mode == UploadMode::Move {
-        command.arg("--delete-empty-src-dirs");
+    if context.only.is_some() {
+        // Read from standard input and word for word. rclone takes no other filter beside it.
+        command.args(["--files-from-raw", "-"]);
+    } else {
+        for pattern in rclone_excludes() {
+            command.args(["--exclude", &pattern]);
+        }
     }
     command
         // `--` before the positionals, as every other external invocation in the tree does:
@@ -134,6 +198,8 @@ pub(crate) enum Ended {
     Stalled(Duration),
     /// The service is stopping; rclone was killed and the next start runs the step again.
     Stopped,
+    /// The remote did not say which folders it has, so nothing was sent; rclone's words.
+    FoldersUnknown(String),
 }
 
 /// Runs the upload step: done when rclone exited with status 0, stopped by a shutdown (the
@@ -143,9 +209,8 @@ pub(crate) async fn run(
     owner: &str,
     context: &UploadContext<'_>,
 ) -> Result<StepEnd> {
-    let target = destination(context.remote, context.package_name);
     // What the queue shows and the step keeps: the target without its connection parameters.
-    let shown = rd_core::redact_remote(&target);
+    let mut shown = rd_core::redact_remote(context.remote);
     crate::steps::stage(
         inner,
         owner,
@@ -164,13 +229,35 @@ pub(crate) async fn run(
     )
     .await?;
     let stop = inner.shutdown.child_token();
-    let ended = execute(inner, owner, context, &target, &stop, STALL_TIMEOUT).await;
+    let mut other = None;
+    let ended = match folder(inner, owner, context).await? {
+        Err(ended) => Ok(ended),
+        Ok(folder) => {
+            let target = destination(context.remote, &folder);
+            shown = rd_core::redact_remote(&target);
+            crate::steps::stage(
+                inner,
+                owner,
+                PostprocessStage::Uploading,
+                Some(shown.clone()),
+            )
+            .await?;
+            if context.mode == UploadMode::Move {
+                move_away(inner, owner, context, &target, &stop, &mut other).await
+            } else {
+                execute(inner, owner, context, &target, &stop, STALL_TIMEOUT).await
+            }
+        }
+    };
     let (state, end, output, outcome) = match ended {
         Ok(Ended::Uploaded) => (
             PostprocessState::Completed,
             StepEnd::Done,
             Some(shown),
-            None,
+            other
+                .as_deref()
+                .map(kept_for)
+                .or_else(|| context.mode.kept()),
         ),
         Ok(Ended::Stopped) => (PostprocessState::Queued, StepEnd::Stopped, None, None),
         Ok(Ended::Failed(tail)) => (
@@ -192,6 +279,12 @@ pub(crate) async fn run(
                 ),
             )),
         ),
+        Ok(Ended::FoldersUnknown(detail)) => (
+            PostprocessState::Failed,
+            StepEnd::Failed,
+            None,
+            Some(upload_folder::unknown(&detail)),
+        ),
         Err(error) => (
             PostprocessState::Failed,
             StepEnd::Failed,
@@ -212,6 +305,71 @@ pub(crate) async fn run(
     Ok(end)
 }
 
+/// The package's folder on the remote, or how the run ends without one.
+async fn folder(
+    inner: &Inner,
+    owner: &str,
+    context: &UploadContext<'_>,
+) -> Result<std::result::Result<String, Ended>> {
+    let remote = match RcloneRemote::locate(
+        context.executable,
+        context.vendor_directory,
+        &around(context.remote),
+        None,
+    ) {
+        Ok(remote) => remote,
+        Err(missing) => return Ok(Err(Ended::Failed(missing.to_string()))),
+    };
+    let place = rd_core::remote_place(context.remote);
+    let list = async { remote.folders().await.map_err(|error| error.to_string()) };
+    let reserved = upload_folder::reserve(inner, owner, &place, context.package_name, list).await?;
+    Ok(match reserved {
+        Reserved::Folder(folder) => Ok(folder),
+        Reserved::Unknown(detail) => Err(Ended::FoldersUnknown(detail)),
+        Reserved::Stopped => Err(Ended::Stopped),
+    })
+}
+
+/// Copies the package and then has rclone move the files that were there before the copy; `other`
+/// is set to the package that keeps it at the copy.
+async fn move_away(
+    inner: &Inner,
+    owner: &str,
+    context: &UploadContext<'_>,
+    target: &str,
+    stop: &CancellationToken,
+    other: &mut Option<String>,
+) -> Result<Ended> {
+    *other = other_package(inner, owner, context.directory).await?;
+    let mut files = files_to_upload(context.directory).await;
+    // The list has one name per line; a name with a line break in it is copied and stays.
+    files.retain(|file| !file.contains(['\n', '\r']));
+    let copy = UploadContext {
+        mode: UploadMode::Copy,
+        ..*context
+    };
+    let ended = execute(inner, owner, &copy, target, stop, STALL_TIMEOUT).await?;
+    if ended != Ended::Uploaded || other.is_some() {
+        return Ok(ended);
+    }
+    *other = other_package(inner, owner, context.directory).await?;
+    if other.is_some() {
+        return Ok(ended);
+    }
+    if !files.is_empty() {
+        let listed = UploadContext {
+            only: Some(&files),
+            ..*context
+        };
+        let ended = execute(inner, owner, &listed, target, stop, STALL_TIMEOUT).await?;
+        if ended != Ended::Uploaded {
+            return Ok(ended);
+        }
+    }
+    remove_empty_folders(context.directory).await;
+    Ok(Ended::Uploaded)
+}
+
 pub(crate) async fn execute(
     inner: &Inner,
     owner: &str,
@@ -226,12 +384,28 @@ pub(crate) async fn execute(
     };
     let mut command = command(&tool.path, context, target);
     command
-        .stdin(Stdio::null())
+        .stdin(if context.only.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     // A stop or a stall ends rclone and whatever it started (RD-1560-05).
     let mut child = rd_tools::ProcessTree::spawn(&mut command).context("spawn rclone")?;
     let stderr = child.take_stderr().context("rclone stderr")?;
+    if let Some(files) = context.only {
+        let mut stdin = child.take_stdin().context("rclone stdin")?;
+        let list: String = files
+            .iter()
+            .flat_map(|file| [file.as_str(), "\n"])
+            .collect();
+        // Beside the reading below, so a long list and a full log do not wait for each other. An
+        // rclone that ends before it has read everything says why itself.
+        tokio::spawn(async move {
+            let _ = stdin.write_all(list.as_bytes()).await;
+        });
+    }
     // Split on bytes and read each line lossily: `lines()` ends at the first line that is not
     // UTF-8 (a file name in a legacy encoding), and a pipe nobody drains any more is one rclone
     // blocks on once it is full (audit 1.9.1, INTAKE-05).
@@ -299,108 +473,5 @@ pub(crate) async fn execute(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        UploadContext, UploadMode, bwlimit, command, destination, parse_stats_line, percent,
-    };
-
-    #[test]
-    fn parses_json_log_stats_lines() {
-        let line = r#"{"level":"info","msg":"...","stats":{"bytes":512,"totalBytes":2048,"transferring":[{"name":"a.bin"}]},"time":"2026-01-01T00:00:00Z"}"#;
-        assert_eq!(parse_stats_line(line), Some((512, Some(2048))));
-        assert_eq!(percent(512, Some(2048)), Some(25));
-        assert_eq!(parse_stats_line(r#"{"level":"error","msg":"boom"}"#), None);
-        assert_eq!(parse_stats_line("plain text"), None);
-        // Unknown totals must not break the parse.
-        assert_eq!(
-            parse_stats_line(r#"{"stats":{"bytes":7}}"#),
-            Some((7, None))
-        );
-        assert_eq!(percent(7, None), None);
-        assert_eq!(percent(7, Some(0)), None);
-    }
-
-    #[test]
-    fn destination_keeps_the_remote_and_sanitizes_the_package() {
-        assert_eq!(
-            destination("gdrive:downloads/", "My: Release?"),
-            "gdrive:downloads/My_ Release_"
-        );
-        assert_eq!(UploadMode::from_setting("MOVE"), UploadMode::Move);
-        assert_eq!(UploadMode::from_setting("weird"), UploadMode::Copy);
-    }
-
-    fn arguments(bwlimit: Option<u64>) -> Vec<String> {
-        args_of(
-            UploadMode::Copy,
-            std::path::Path::new("/downloads/Release"),
-            bwlimit,
-            "gdrive:downloads/Release",
-        )
-    }
-
-    fn args_of(
-        mode: UploadMode,
-        directory: &std::path::Path,
-        bwlimit: Option<u64>,
-        target: &str,
-    ) -> Vec<String> {
-        let context = UploadContext {
-            remote: "gdrive:downloads",
-            mode,
-            package_name: "Release",
-            directory,
-            executable: None,
-            vendor_directory: None,
-            bwlimit,
-        };
-        command(std::path::Path::new("rclone"), &context, target)
-            .as_std()
-            .get_args()
-            .map(|argument| argument.to_string_lossy().into_owned())
-            .collect()
-    }
-
-    #[test]
-    fn the_upload_limit_reaches_rclone_as_bwlimit_in_bytes() {
-        let arguments = arguments(Some(1_500_000));
-        let at = arguments
-            .iter()
-            .position(|argument| argument == "--bwlimit")
-            .expect("--bwlimit is passed");
-        assert_eq!(arguments[at + 1], "1500000B");
-        // A flag, so it has to come before the `--` that ends them.
-        let end = arguments
-            .iter()
-            .position(|argument| argument == "--")
-            .expect("--");
-        assert!(at < end, "{arguments:?}");
-    }
-
-    #[test]
-    fn an_unlimited_upload_passes_no_bwlimit() {
-        assert!(
-            !arguments(None)
-                .iter()
-                .any(|argument| argument == "--bwlimit")
-        );
-        assert_eq!(bwlimit(Some(0)), None);
-    }
-
-    #[test]
-    fn every_flag_comes_before_the_paths() {
-        let directory = std::path::Path::new("-release");
-        let moved = args_of(UploadMode::Move, directory, None, "gdrive:-x");
-        let separator = moved.iter().position(|a| a == "--").expect("separator");
-        assert_eq!(moved[separator + 1..], ["-release", "gdrive:-x"]);
-        assert!(
-            moved[..separator]
-                .iter()
-                .any(|a| a == "--delete-empty-src-dirs")
-        );
-        assert_eq!(moved[0], "move");
-        let copied = args_of(UploadMode::Copy, directory, None, "gdrive:x");
-        assert!(!copied.iter().any(|a| a == "--delete-empty-src-dirs"));
-        assert_eq!(copied[0], "copy");
-    }
-}
+#[path = "rclone_job_tests.rs"]
+mod tests;

@@ -49,7 +49,7 @@ utoipa.workspace = true
 workspace = true
 
 [dev-dependencies]
-# The synthetic DLC of `intake/dlc_link_counts.rs` is encrypted in the test (RD-1610-04).
+# The synthetic containers of `common/link_containers.rs` are encrypted in the test (RD-1610-04).
 aes.workspace = true
 cbc.workspace = true
 jiff.workspace = true

@@ -13,7 +13,7 @@
   "installed": {
     "eyebrow": "Versions installées",
     "title": "Inventaire local",
-    "empty": "Aucun plugin installé pour le moment. Les liens d’hébergeurs ont besoin d’un plugin résolveur : installez un service du lot fourni dans l’onglet « Ajouter » ou d’un dépôt.",
+    "empty": "Aucun plugin installé pour le moment. Les liens d’hébergeurs ont besoin d’un plugin résolveur : installez un service dans l’onglet « Catalogue ».",
     "filter_label": "Filtrer par groupe de plugins"
   },
   "card": {
@@ -72,7 +72,16 @@
     "captcha": "Résolution de CAPTCHA",
     "secret": "Identifiant : {reference}",
     "net_stream": "Connexions directes (ports {ports})",
-    "key_derivation": "Dérivation de clés"
+    "key_derivation": "Dérivation de clés",
+    "account": "Compte chez {provider}",
+    "secret_host": "Identifiant {reference} envoyé à {host}",
+    "cookies_host": "Cookies du compte envoyés à {host}",
+    "link_key": "Clés des liens de {host}",
+    "any_link": "Tous les liens",
+    "package_files_read": "Lire les fichiers du paquet",
+    "package_files_rename": "Renommer les fichiers du paquet",
+    "package_files_upload": "Téléverser les fichiers du paquet",
+    "generic_links": "Toute adresse qu’aucun autre plugin ne prend"
   },
   "incompatible": {
     "eyebrow": "Paquets refusés",
@@ -154,7 +163,7 @@
     "auto_update_hint": "Sinon, une mise à jour est affichée et installée d’un clic. Dans les deux cas, elle devient active après un redémarrage.",
     "release_notes": "Notes de version ({count})",
     "release_notes_from": "depuis {repository}",
-    "auto_update_global_hint": "S’applique en ce moment à tous les plugins : « Installer automatiquement les mises à jour de tous les plugins » est activé sous Mises à jour. Désactivez-le là-bas et le choix propre à ce plugin s’applique de nouveau.",
+    "auto_update_global_hint": "S’applique en ce moment à tous les plugins : « Installer automatiquement les mises à jour de tous les plugins » est activé dans l’onglet « Catalogue ». Désactivez-le là-bas et le choix propre à ce plugin s’applique de nouveau.",
     "release_notes_more": "Plus",
     "release_notes_less": "Moins"
   },
@@ -180,10 +189,15 @@
     "digest": "Empreinte du paquet",
     "withdrawn": "Ce paquet précis a été retiré et ne peut pas être installé.",
     "incompatible": "Cette version ne peut pas l’exécuter : {reason}",
-    "restart": "Un plugin devient actif après le prochain redémarrage.",
+    "restart": "Cette version devient active après le prochain redémarrage.",
     "install": "Installer",
     "added_permissions": "Nouveau par rapport à v{version}",
-    "no_added_permissions": "Ne demande rien que la v{version} n’ait déjà."
+    "no_added_permissions": "Ne demande rien que la v{version} n’ait déjà.",
+    "runs_at_once": "À la première installation, ce plugin fonctionne aussitôt, sans redémarrage.",
+    "kind_access": "De par son type",
+    "links": "Liens",
+    "download_domains": "Téléchargements depuis",
+    "credentials": "Identifiants"
   },
   "updates": {
     "version_change": "v{from} → v{to}",
@@ -191,13 +205,14 @@
     "automatic_hint": "Installée à la prochaine vérification ; active après un redémarrage.",
     "review": "Vérifier la mise à jour",
     "review_package": "Vérifier",
-    "adds_permissions": "Nouvelles autorisations",
+    "adds_permissions": "Demande davantage",
     "adds_permissions_hint": "Demande plus que la version installée ; elle ne s’installe donc qu’après votre examen, même si les mises à jour sont automatiques.",
-    "added_permissions": "Nouveau : {permissions}",
     "automatic_all": "Installer automatiquement les mises à jour de tous les plugins",
-    "automatic_all_hint": "S’applique à chaque plugin installé, y compris ceux installés plus tard, quel que soit son réglage. Une mise à jour qui demande de nouvelles autorisations attend toujours votre clic, et chaque mise à jour ne devient active qu’après un redémarrage.",
+    "automatic_all_hint": "S’applique à chaque plugin installé, y compris ceux installés plus tard, quel que soit son réglage. Une mise à jour qui demande de nouveaux liens, adresses, identifiants ou autorisations attend toujours votre clic, et chaque mise à jour ne devient active qu’après un redémarrage.",
     "automatic_all_on": "Les mises à jour de tous les plugins s’installent désormais automatiquement.",
-    "automatic_all_off": "Chaque plugin se met de nouveau à jour selon son propre réglage."
+    "automatic_all_off": "Chaque plugin se met de nouveau à jour selon son propre réglage.",
+    "added_kind": "Nouveau · {kind} :",
+    "compared_in_preview": "Les liens et les identifiants sont comparés dans l’aperçu."
   },
   "repositories": {
     "eyebrow": "Sources",

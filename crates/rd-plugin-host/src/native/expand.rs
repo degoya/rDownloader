@@ -12,6 +12,7 @@ use url::Url;
 use super::references::{SECRET_MARKER_OPEN, Secrets, substitute};
 
 mod gates;
+mod granted_basic;
 
 use gates::header_forbids_credentials;
 pub(super) use gates::{
@@ -19,7 +20,8 @@ pub(super) use gates::{
     method_allowed, reference_active_for_account, secret_domain_allowed, transient,
     username_domain_allowed, validate_redirect, validate_request_domain,
 };
-pub use gates::{provider_cookie_scope, provider_download_bearer, provider_token_beside_the_flow};
+pub use gates::{provider_cookie_scope, provider_token_beside_the_flow};
+pub(super) use granted_basic::{expand_granted_basic, has_granted_basic_marker};
 
 pub(super) const USERNAME_MARKER: &str = "{{username}}";
 /// `{{basic:<reference>}}`: the account's username and that secret, as one HTTP Basic blob

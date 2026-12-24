@@ -21,7 +21,8 @@
   },
   "backlog": {
     "from_now": "Nur neue Einträge ab jetzt",
-    "review_all": "Alles zur Prüfung sammeln"
+    "review_all": "Alles zur Prüfung sammeln",
+    "since": "Nur Einträge ab {time}"
   },
   "reasons": {
     "title_not_included": "Titel passt nicht zur Einschlussliste",
@@ -179,8 +180,10 @@
   "history": {
     "action": "Erledigten Verlauf löschen",
     "title": "Erledigten Verlauf von „{name}“ löschen?",
-    "description": "Erledigte Treffer ({count}) und Prüfprotokolle ({runs}) werden endgültig gelöscht. Offene Treffer bleiben erhalten. Gelöschte Treffer können bei einer späteren Prüfung erneut erscheinen.",
-    "done": "Gelöscht – erledigte Treffer: {deleted_items}, Prüfprotokolle: {deleted_runs}."
+    "description": "Erledigte Treffer ({count}) und Prüfprotokolle ({runs}) werden endgültig gelöscht. Offene Treffer bleiben erhalten.",
+    "done": "Gelöscht – erledigte Treffer: {deleted_items}, Prüfprotokolle: {deleted_runs}.",
+    "auto_queue": "Dieses Abo reiht automatisch ein: Es reiht gelöschte Treffer nicht erneut ein, auch wenn die Quelle sie noch listet. Willst du einen davon doch laden, füge seinen Link im LinkGrabber hinzu.",
+    "review": "Gelöschte Treffer können bei einer späteren Prüfung erneut als offen erscheinen; geladen wird nichts, bevor du entscheidest."
   },
   "notices": {
     "poll_started": "Prüfung von „{name}“ wurde angestoßen. Das Ergebnis erscheint hier, sobald sie fertig ist.",
@@ -195,5 +198,13 @@
     "duplicate_confirm": "Trotzdem einreihen",
     "done": "{count} Eintrag erneut eingereiht. | {count} Einträge erneut eingereiht.",
     "partial": "{requeued} erneut eingereiht, {refused} nicht: {reason}"
+  },
+  "api_filters": {
+    "note": "Über die API gesetzte Filter sind aktiv und bleiben beim Speichern erhalten – {filters}",
+    "languages": "Sprachen: {value}",
+    "min_duration": "Mindestdauer: {value}",
+    "max_duration": "Höchstdauer: {value}",
+    "published_after": "Veröffentlicht nach: {value}",
+    "min_height": "Mindestauflösung: {value}p"
   }
 }

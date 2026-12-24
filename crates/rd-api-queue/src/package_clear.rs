@@ -151,6 +151,12 @@ pub(crate) fn clear_targets(
                     (scope == PackageClearScope::Completed && postprocess_failed)
                         .then_some("package.postprocess_failed")
                 })
+                // Nor is one finished whose archives wait for the unpack program (RD-1650-25).
+                // "Remove the failed ones" does not take it either: that deletes its files.
+                .or_else(|| {
+                    (scope == PackageClearScope::Completed && package.is_not_unpacked())
+                        .then_some("package.not_unpacked")
+                })
         };
         match reason {
             Some(code) => plan.skipped.push(PackageClearSkip {

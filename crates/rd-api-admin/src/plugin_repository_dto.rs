@@ -1,6 +1,7 @@
 //! Request and response bodies of the plugin repository routes (RD-140-01).
 
 use rd_plugin_host::{
+    Claims,
     index::{IndexPackage, Permissions, Publisher},
     preview::{KeyStatus, PackagePreview},
     repository::{Offer, PackageCompatibility, Update, UpdatePolicy},
@@ -121,7 +122,7 @@ impl From<Publisher> for PluginPublisherResponse {
     }
 }
 
-/// What a package asks for.
+/// What a package asks for, as the index states it.
 #[derive(Serialize, ToSchema)]
 pub struct PluginPermissionsResponse {
     /// Capability names, `secrets:<reference>` and `net_stream:<ports>` included.
@@ -136,6 +137,43 @@ impl From<Permissions> for PluginPermissionsResponse {
             granted: permissions.granted,
             http_domains: permissions.http_domains,
             stream_hosts: permissions.stream_hosts,
+        }
+    }
+}
+
+/// Everything a package claims by its own manifest, one list per kind (RD-1650-29). An update,
+/// the install preview and the notice name new entries in this form.
+#[derive(Serialize, ToSchema)]
+pub struct PluginClaimsResponse {
+    /// Capability names, `secrets:<reference>` and `net_stream:<ports>` included.
+    pub granted: Vec<String>,
+    /// Web addresses the plugin may talk to; `*.` covers what lies below.
+    pub http_domains: Vec<String>,
+    /// Hosts it may open a direct connection to.
+    pub stream_hosts: Vec<String>,
+    /// Hosts its downloads may come from, beyond `http_domains`.
+    pub download_domains: Vec<String>,
+    /// The links it takes: a host pattern (`*` for every link), `<scheme>://`, a container
+    /// format as `.<format>`, or `generic` for any address no other plugin takes.
+    pub links: Vec<String>,
+    /// The credentials it works with: `account:<provider>`, `secret:<reference>:<host>` and
+    /// `cookies:<host>` for where they are sent, `link_key:<host>` for keys in links.
+    pub credentials: Vec<String>,
+    /// What its type allows without the manifest asking: `package_files_read`,
+    /// `package_files_rename`, `package_files_upload`.
+    pub kind_access: Vec<String>,
+}
+
+impl From<Claims> for PluginClaimsResponse {
+    fn from(claims: Claims) -> Self {
+        Self {
+            granted: claims.permissions.granted,
+            http_domains: claims.permissions.http_domains,
+            stream_hosts: claims.permissions.stream_hosts,
+            download_domains: claims.download_domains,
+            links: claims.links,
+            credentials: claims.credentials,
+            kind_access: claims.kind_access,
         }
     }
 }
@@ -208,11 +246,15 @@ pub struct PluginUpdateResponse {
     pub installed_version: String,
     /// `manual` or `automatic`.
     pub policy: String,
-    /// Asks for a permission the installed version does not have; never installed
-    /// automatically, whatever the policy.
+    /// Claims something the installed version does not; never installed automatically, whatever
+    /// the policy.
     pub adds_permissions: bool,
-    /// Those permissions, one list each; empty when `adds_permissions` is false (RD-160-09).
-    pub added_permissions: PluginPermissionsResponse,
+    /// What that is, one list per kind; empty when `adds_permissions` is false (RD-160-09).
+    pub added_permissions: PluginClaimsResponse,
+    /// Whether the package itself was compared. While it was not, as for an update that is not
+    /// automatic, `added_permissions` holds only what the index states and no links or
+    /// credentials; the preview always compares the package.
+    pub package_compared: bool,
 }
 
 impl From<Update> for PluginUpdateResponse {
@@ -227,6 +269,7 @@ impl From<Update> for PluginUpdateResponse {
             .to_owned(),
             adds_permissions: update.adds_permissions,
             added_permissions: update.added_permissions.into(),
+            package_compared: update.package_compared,
         }
     }
 }
@@ -250,6 +293,10 @@ pub struct RepositoryPackageRequest {
     /// Install only: the fingerprint of the package's signing key the person confirmed.
     #[serde(default)]
     pub trust_fingerprint: Option<String>,
+    /// Install only: the `package_digest` of the preview the person confirmed. A package that is
+    /// another one by now is refused with `plugin_repository.package_changed`.
+    #[serde(default)]
+    pub package_digest: Option<String>,
 }
 
 /// Where a previewed package comes from, when a repository offered it.
@@ -265,8 +312,8 @@ pub struct PluginPreviewSourceResponse {
 pub struct PluginAddedPermissionsResponse {
     /// The installed version the package is compared with.
     pub installed_version: String,
-    /// Empty lists when the package asks for nothing new.
-    pub permissions: PluginPermissionsResponse,
+    /// Empty lists when the package claims nothing new.
+    pub permissions: PluginClaimsResponse,
 }
 
 /// Everything the install preview shows. Nothing is installed by asking for it.
@@ -285,7 +332,7 @@ pub struct PluginPreviewResponse {
     pub size: u64,
     /// `None` for an unsigned package.
     pub publisher: Option<PluginPublisherResponse>,
-    pub permissions: PluginPermissionsResponse,
+    pub permissions: PluginClaimsResponse,
     /// `trusted`, `untrusted`, `mismatch`, `withdrawn` or `unsigned`.
     pub key_status: String,
     /// Whether this exact package was withdrawn by its digest.
@@ -305,8 +352,8 @@ pub struct PluginPreviewResponse {
 }
 
 impl PluginPreviewResponse {
-    /// `installed` is every installed version of the same plugin with what it asks for.
-    pub(crate) fn new(preview: PackagePreview, installed: Vec<(String, Permissions)>) -> Self {
+    /// `installed` is every installed version of the same plugin with what it claims.
+    pub(crate) fn new(preview: PackagePreview, installed: Vec<(String, Claims)>) -> Self {
         let installable = preview.installable();
         let versions: Vec<String> = installed
             .iter()
@@ -321,7 +368,7 @@ impl PluginPreviewResponse {
             })
             .map(|(installed_version, held)| PluginAddedPermissionsResponse {
                 installed_version,
-                permissions: preview.permissions.beyond(&held).into(),
+                permissions: preview.claims.beyond(&held).into(),
             });
         Self {
             plugin_id: preview.id.to_string(),
@@ -336,7 +383,7 @@ impl PluginPreviewResponse {
             package_digest: preview.package_digest,
             size: preview.size,
             publisher: preview.publisher.map(Into::into),
-            permissions: preview.permissions.into(),
+            permissions: preview.claims.into(),
             key_status: match preview.key {
                 KeyStatus::Trusted => "trusted",
                 KeyStatus::Untrusted => "untrusted",

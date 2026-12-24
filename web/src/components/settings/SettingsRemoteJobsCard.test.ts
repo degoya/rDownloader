@@ -67,6 +67,8 @@ const providersGate = vi.hoisted(() => ({ value: null as Promise<void> | null })
  * function is awaited, so a test can hold one request open and look at the others.
  */
 const submitAnswers = vi.hoisted(() => [] as (unknown | (() => Promise<unknown>))[])
+/** What each confirmation dialog was opened with. */
+const asked = vi.hoisted(() => [] as unknown[])
 const confirmResult = vi.hoisted(() => ({ value: true }))
 const posts = vi.hoisted(() => [] as { path: string, init: unknown }[])
 const deletes = vi.hoisted(() => [] as string[])
@@ -128,7 +130,7 @@ vi.mock('vue-router', async () => {
   })
   return { useRoute: () => router.route, useRouter: () => ({ replace: router.replace }) }
 })
-vi.mock('@nuxt/ui/composables', () => toastMock({ overlay: { open: () => ({ result: Promise.resolve(confirmResult.value) }) } }))
+vi.mock('@nuxt/ui/composables', () => toastMock({ overlay: { open: (options: unknown) => { asked.push(options); return { result: Promise.resolve(confirmResult.value) } } } }))
 
 function mount(accounts: Account[] = [ACCOUNT], installed: string[] | null = ['realdebrid', 'premiumize']) {
   posts.length = 0
@@ -225,6 +227,20 @@ describe('SettingsRemoteJobsCard', () => {
     await fireEvent.click(button)
     await waitFor(() => expect(screen.getByText(en.states.working, ROWS)).toBeTruthy())
     expect(posts).toEqual([])
+    confirmResult.value = true
+  })
+
+  // RD-1650-24: two jobs at two accounts asked the same question.
+  it('names the job and the account before anything is deleted there', async () => {
+    jobs.value = [WORKING]
+    confirmResult.value = false
+    asked.length = 0
+    mount()
+    await fireEvent.click(await waitFor(() => screen.getByRole('button', { name: en.discard.action })))
+    await waitFor(() => expect(asked.length).toBe(1))
+    const { description } = asked[0] as { description: string }
+    expect(description).toContain(`“${WORKING.content_key}”`)
+    expect(description).toContain(`“${ACCOUNT.label}”`)
     confirmResult.value = true
   })
 

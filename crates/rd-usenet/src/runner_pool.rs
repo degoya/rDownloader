@@ -55,14 +55,21 @@ impl UsenetRunner {
         }
         let ids: Vec<_> = ordered.servers.iter().map(|(id, _)| *id).collect();
         let gauges = self.connections.servers(&ids);
+        let mut logins = Vec::with_capacity(ids.len());
+        for id in &ids {
+            let stored = self.database.usenet_connection_config(*id).await?;
+            logins.push(stored.map(|stored| self.logins.gate(&self.database, &stored)));
+        }
         let servers = ordered
             .servers
             .into_iter()
             .zip(gauges)
-            .map(|((id, config), gauge)| PoolServer {
+            .zip(logins)
+            .map(|(((id, config), gauge), login)| PoolServer {
                 config,
                 traffic: Some(self.traffic.counter(id)),
                 gauge: Some(gauge),
+                login,
             })
             .collect();
         let pool = NntpPool::gauged(servers, cap)?;

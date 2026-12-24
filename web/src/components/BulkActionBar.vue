@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Category, DownloadPriority, PostprocessLevel } from '@/api/types'
 import SearchableSelect from '@/components/SearchableSelect.vue'
+import { useSelectionChoice } from '@/composables/useSelectionChoice'
 import { INHERIT_LEVEL, postprocessLevelItems, priorityItems } from '@/utils/format'
 import { pickableCategories } from '@/utils/pickableCategories'
 import { NO_SELECTION } from '@/utils/select'
@@ -19,6 +20,8 @@ const { t } = useI18n()
  */
 const props = defineProps<{
   count: number
+  /** What is ticked, by key: the pulldowns are empty again once it is another selection (RD-1650-14). */
+  selectedKeys: string[]
   categories: Category[]
   busy?: boolean
   /** Show start/pause (downloader) instead of enqueue (LinkGrabber). */
@@ -30,6 +33,8 @@ const props = defineProps<{
   summary: string
   /** Nothing in the selection can be exported (the LinkGrabber's NZB imports alone). */
   exportDisabled?: boolean
+  /** The export button's tooltip where the file holds more than what is ticked. */
+  exportHint?: string | undefined
   /** Category/priority act on whole packages; disable when the selection is partial. */
   packageActionsDisabled?: boolean
   /**
@@ -59,9 +64,10 @@ const emit = defineEmits<{
   clear: []
 }>()
 
-const categoryChoice = ref(NO_SELECTION)
-const priorityChoice = ref<DownloadPriority | ''>('')
-const levelChoice = ref('')
+const selectedKeys = computed(() => props.selectedKeys)
+const { shown: categoryChoice, choose: chooseCategory } = useSelectionChoice<string>(selectedKeys, NO_SELECTION)
+const { shown: priorityChoice, choose: choosePriority } = useSelectionChoice<DownloadPriority | ''>(selectedKeys, '')
+const { shown: levelChoice, choose: chooseLevel } = useSelectionChoice<string>(selectedKeys, '')
 
 /**
  * The three pulldowns apply as soon as they change — there is no confirm button.
@@ -70,17 +76,17 @@ const levelChoice = ref('')
  * user, so resetting a control from code never triggers an update of the whole selection.
  */
 function applyCategory(value: string): void {
-  categoryChoice.value = value
+  chooseCategory(value)
   emit('category', value === NO_SELECTION ? null : value)
 }
 
 function applyPriority(value: DownloadPriority): void {
-  priorityChoice.value = value
+  choosePriority(value)
   emit('priority', value)
 }
 
 function applyLevel(value: string): void {
-  levelChoice.value = value
+  chooseLevel(value)
   emit('postprocess', value === INHERIT_LEVEL ? null : value as PostprocessLevel)
 }
 </script>
@@ -125,7 +131,7 @@ function applyLevel(value: string): void {
           <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-pause" :aria-label="t('downloads.bulk.enqueue_paused')" :title="t('downloads.bulk.enqueue_paused_hint')" :loading="props.busy" data-bulk-action="pause" @click="emit('enqueuePaused')" />
         </template>
         <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-crosshair" :aria-label="t('common.actions.reveal')" :title="t('common.actions.reveal')" data-bulk-action="reveal" @click="emit('reveal')" />
-        <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-file-down" :aria-label="t('common.export.action')" :title="t('common.export.action')" :disabled="props.exportDisabled" data-bulk-action="export" data-testid="bulk-export" @click="emit('export')" />
+        <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-file-down" :aria-label="t('common.export.action')" :title="props.exportHint ?? t('common.export.action')" :disabled="props.exportDisabled" data-bulk-action="export" data-testid="bulk-export" @click="emit('export')" />
         <UButton v-if="props.transferActions" size="sm" color="neutral" variant="outline" icon="i-lucide-package-open" :aria-label="t('common.actions.extract')" :title="props.canExtract === false ? t('downloads.bulk.extract_no_archive') : t('common.actions.extract')" :disabled="props.canExtract === false" :loading="props.busy" @click="emit('extract')" />
         <!-- The view's own actions, then its red ones with a count (icon and figure, the sentence in the tooltip). -->
         <slot />

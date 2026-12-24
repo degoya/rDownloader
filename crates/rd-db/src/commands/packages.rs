@@ -77,6 +77,14 @@ pub(crate) enum PackagesCommand {
         change: crate::postprocess_attempts_store::AttemptChange,
         reply: Reply<u32>,
     },
+    /// Records the package's folder at an upload destination (RD-1650-22); `None` when another
+    /// package has it.
+    ClaimUploadFolder {
+        id: rd_core::PackageId,
+        place: String,
+        folder: String,
+        reply: Reply<Option<String>>,
+    },
     /// Adds entries an unpack created in the package's folder to its record (RD-1390-07).
     RecordPackageOutputs {
         id: rd_core::PackageId,

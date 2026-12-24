@@ -1,7 +1,7 @@
 //! Pausing and resuming many files at once (RD-1250-08): the running ones stopped by their
 //! tokens, the held ones refused, the rest through the one transaction.
 
-use rd_core::{DownloadId, DownloadState};
+use rd_core::{DownloadId, DownloadState, Failure, SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
 
 use super::super::tests::paused_package;
@@ -90,4 +90,39 @@ async fn a_resume_of_many_refuses_a_held_file() {
         .state;
     assert_eq!(state, DownloadState::Paused, "a held file is not queued");
     scheduler.active.lock().await.release_hold(&file.id);
+}
+
+/// Only what waits for the cause named is queued again, and without its due time coming first
+/// (RD-1650-17).
+#[tokio::test]
+async fn files_waiting_for_a_cause_put_right_go_on_at_once() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let database = rd_db::Database::open(temporary.path().join("waiting.sqlite3"))
+        .await
+        .expect("database");
+    let scheduler = crate::common::start(temporary.path(), &database, 0).await;
+    let mut files = Vec::new();
+    for code in ["usenet.login_refused", "usenet.server_unavailable"] {
+        let file = crate::common::listener_file(&scheduler, temporary.path(), 9).await;
+        let failure = Failure::coded(crate::common::transient(), code, "refused");
+        let due = Timestamp::now() + SignedDuration::from_hours(1);
+        database
+            .record_failure(file.id, failure, Some(due))
+            .await
+            .expect("waits");
+        files.push(file.id);
+    }
+
+    let queued = scheduler
+        .retry_waiting_for("usenet.login_refused")
+        .await
+        .expect("queued");
+
+    assert_eq!(queued, 1);
+    let states = [
+        crate::common::state(&database, files[0]).await,
+        crate::common::state(&database, files[1]).await,
+    ];
+    assert_eq!(states, [DownloadState::Queued, DownloadState::RetryWait]);
+    scheduler.shutdown().await.expect("shutdown");
 }

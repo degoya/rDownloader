@@ -9,20 +9,9 @@ const MAX_ARTICLE_BYTES: usize = 128 * 1024 * 1024;
 
 /// Resolves one redaction-safe database record into a connection configuration.
 ///
-/// The endpoint is trusted against the platform store alone. Callers that know the operator's
-/// custom CA - everything on the download path does, through the scheduler's network defaults -
-/// use [`server_config_with_ca`] instead, so a news server is trusted by the same rule as an
-/// HTTP host and an FTPS server.
-pub async fn server_config(
-    database: &Database,
-    secrets: &SecretStore,
-    id: UsenetServerId,
-) -> Result<Option<NntpServerConfig>> {
-    server_config_with_ca(database, secrets, id, &[]).await
-}
-
-/// [`server_config`] with the operator's custom CA bundles, in the `Vec<Vec<u8>>` shape
-/// `rd_http::NetworkDefaults` carries them.
+/// The endpoint is trusted against the platform store and `custom_ca_pem`, the operator's custom
+/// CA bundles in the `Vec<Vec<u8>>` shape `rd_http::NetworkDefaults` carries them: a news server
+/// is trusted by the same rule as an HTTP host and an FTPS server.
 pub async fn server_config_with_ca(
     database: &Database,
     secrets: &SecretStore,
@@ -53,25 +42,6 @@ pub async fn server_config_with_ca(
     }))
 }
 
-/// Loads all enabled servers in persisted priority order, trusting `custom_ca_pem` beside the
-/// platform store on every one of them.
-pub async fn enabled_server_configs(
-    database: &Database,
-    secrets: &SecretStore,
-    custom_ca_pem: &[Vec<u8>],
-) -> Result<Vec<NntpServerConfig>> {
-    let mut configs = Vec::new();
-    for server in database.list_usenet_servers().await? {
-        if server.enabled
-            && let Some(config) =
-                server_config_with_ca(database, secrets, server.id, custom_ca_pem).await?
-        {
-            configs.push(config);
-        }
-    }
-    Ok(configs)
-}
-
 /// The enabled servers in the order the pool asks them, each with its id (RD-1100-05).
 pub struct OrderedServers {
     pub servers: Vec<(UsenetServerId, NntpServerConfig)>,
@@ -79,7 +49,8 @@ pub struct OrderedServers {
     pub paused: usize,
 }
 
-/// [`enabled_server_configs`] with the quotas applied; see [`order_by_quota`].
+/// Loads the enabled servers in the order [`order_by_quota`] gives, trusting `custom_ca_pem`
+/// beside the platform store on every one of them.
 pub async fn servers_by_quota(
     database: &Database,
     secrets: &SecretStore,

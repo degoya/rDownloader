@@ -52,6 +52,19 @@ pub fn host_pattern_matches(pattern: &str, host: &str, apex: WildcardApex) -> bo
     }
 }
 
+/// Whether the entry `wide` covers every host the entry `narrow` covers, each read as a sandbox
+/// allowlist reads it: `*.example.org` is the sub-domains and never the bare suffix. Like
+/// [`host_pattern_matches`], the catch-all `*` is the caller's to allow.
+#[must_use]
+pub fn host_pattern_covers(wide: &str, narrow: &str) -> bool {
+    match (wide.strip_prefix("*."), narrow.strip_prefix("*.")) {
+        (_, None) => narrow != "*" && host_pattern_matches(wide, narrow, WildcardApex::Excluded),
+        // `*.x` covers `*.x` and `*.a.x`: the narrow suffix is the wide one's or below it.
+        (Some(_), Some(narrow)) => host_pattern_matches(wide, narrow, WildcardApex::Included),
+        (None, Some(_)) => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{WildcardApex, host_pattern_matches};

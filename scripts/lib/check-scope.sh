@@ -5,12 +5,12 @@
 # What a scripts/check.sh run demands, from its change set, kept here so check.sh stays readable
 # (RD-1100-12 T16): whether the change is documentation only or touches the Rust build, the
 # touched crates and their reverse dependencies, a reason to run the whole workspace, the rd-api
-# integration suites, and the triggers of the crash matrix, sqlx, the web half and the extension.
+# integration suites, and the triggers of the crash matrix, the web half and the extension.
 #
 # Sets, as globals for check.sh and lib/check-tests.sh: docs_only, rust_touched, packages,
 # wide_reason, lock_paths, test_packages, dependant_packages, RD_API_MAP, rd_api_all,
 # rd_api_selected, rd_api_reason, rd_api_binaries, rd_api_filter, crash_triggers, failpoints,
-# sqlx, web_changed, extension_changed. Expects `changed`, `boundary`, `full`, `ROOT` and
+# web_changed, extension_changed. Expects `changed`, `boundary`, `full`, `ROOT` and
 # `touches` as check.sh defines them, lib/scope.sh sourced, and the working directory at the
 # checkout root.
 
@@ -171,7 +171,7 @@ rd_check_scope_rd_api() {
     fi
 }
 
-# crash_triggers, failpoints, sqlx, web_changed, extension_changed.
+# crash_triggers, failpoints, web_changed, extension_changed.
 rd_check_scope_triggers() {
     # The crash matrix's runs and the crates that call for them: scripts/lib/crash-matrix.list, the
     # one list check.sh and ci.yml read (RD-191-09).
@@ -185,8 +185,6 @@ rd_check_scope_triggers() {
         failpoints=1
     fi
 
-    sqlx=0
-    if [[ "$full" -eq 1 ]] || touches '^crates/rd-db/|\.sql$'; then sqlx=1; fi
 
     web_changed=0
     if [[ "$full" -eq 1 ]] || touches '^web/'; then web_changed=1; fi

@@ -4,22 +4,24 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use rd_core::{DownloadFile, DownloadState, PackageId, PackageState};
+use rd_core::{DownloadFile, DownloadState, ExtractionResult, PackageId, PackageState};
 use rd_postprocess::{group_archive_sets, is_sfv};
 
 use super::{Run, forget_import_history};
 use crate::{
     ExtractionTrigger, Inner, direct_unpack,
     package_settings::PackageSettings,
-    par2_refill,
+    par2_job, par2_refill,
     pipeline::{self, PlanInput},
     settings,
+    sync_job::Unsynced,
+    unpack_job,
 };
 
 /// Loads the package, resolves what it runs with and plans its steps.
 ///
-/// `None` when nothing runs: the package is waiting for recovery volumes, or its plan is
-/// empty and it was recorded as completed.
+/// `None` when nothing runs: the package is waiting for recovery volumes, its plan is empty and it
+/// was recorded as completed, or a stop came while a deletion was finished.
 pub(super) async fn prepare(
     inner: &Inner,
     package_id: PackageId,
@@ -59,7 +61,7 @@ pub(super) async fn prepare(
         .direct
         .settle(package_id, trigger == ExtractionTrigger::Auto)
         .await;
-    direct_unpack::sweep(Path::new(&package.destination), &direct).await;
+    direct_unpack::sweep(inner, package_id, Path::new(&package.destination), &direct).await;
     let settings = settings::load_postprocess_settings(&inner.database).await?;
     let categories = inner.database.list_categories().await?;
     let category = package
@@ -67,6 +69,25 @@ pub(super) async fn prepare(
         .and_then(|id| categories.iter().find(|category| category.id == id));
     let chosen = PackageSettings::resolve(inner, &package, category, &settings, trigger);
     let directory = PathBuf::from(&package.destination);
+    let owner = package_id.to_string();
+    let unsynced = Unsynced::default();
+    // Before anything looks at what the package holds: archives a stop left to be deleted, or
+    // some volumes of a set, would count as its files (RD-1650-31).
+    if trigger == ExtractionTrigger::Auto {
+        let deletes = chosen.level.deletes();
+        if !unpack_job::finish_deletions(inner, &owner, &directory, deletes, &unsynced).await? {
+            return Ok(None);
+        }
+    }
+    // The run after one that ended without the unpack: an inner archive that waited for its
+    // program is known by those records alone once the outer one is deleted (RD-1650-25). It can
+    // take more than one, the first with a wrong password for example.
+    let again = matches!(
+        package.extraction_result,
+        Some(ExtractionResult::NotUnpacked | ExtractionResult::Failed)
+    );
+    let unpacked_before = (resuming || again)
+        && unpack_job::unpacked_before(&inner.database.list_postprocess_steps(&owner).await?);
     let finished: Vec<PathBuf> = downloads
         .iter()
         .filter(|file| {
@@ -77,6 +98,9 @@ pub(super) async fn prepare(
         })
         .map(|file| directory.join(&file.file_name))
         .collect();
+    if trigger == ExtractionTrigger::Auto {
+        par2_job::close_deleted(inner, &owner, &directory, &finished).await?;
+    }
     let rules = chosen.rules.clone();
     let files = tokio::task::spawn_blocking(move || rules.present_without_samples(finished))
         .await
@@ -87,7 +111,6 @@ pub(super) async fn prepare(
     } else {
         Vec::new()
     };
-    let owner = package_id.to_string();
     let plan = pipeline::plan(&PlanInput {
         level: chosen.level,
         kind: package.kind,
@@ -118,8 +141,9 @@ pub(super) async fn prepare(
         .database
         .set_package_extraction(package_id, None)
         .await?;
-    if plan.is_empty() {
+    if plan.is_empty() && !(unpacked_before && chosen.level.unpacks()) {
         direct_unpack::discard(&direct).await;
+        crate::steps::close_open(inner, &owner).await?;
         // Nothing to do is no success while a file is missing (RD-1190-13): only a manual run
         // gets here with one, and the package then reads as failed, not as finished.
         let state = if crate::completion::parts_missing(package.kind, &downloads) {
@@ -151,9 +175,11 @@ pub(super) async fn prepare(
         owner,
         files,
         sets,
+        unpacked_before,
         sfv_indexes,
         plan,
         download_failed,
         direct,
+        unsynced,
     }))
 }

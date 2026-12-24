@@ -8,19 +8,26 @@
 //! the automatic install makes (`update_auto_install`), and restarts through
 //! `restart_service::begin`, the same steps as the button, recorded as the service's own. With
 //! automatic plugin updates on, this is what brings an updated plugin into service.
+//!
+//! A restart refused at its start is tried again after an hour, and each reason is recorded once
+//! (RD-1650-21, `refusals`).
 
 use std::time::Duration;
 
-use rd_core::Timestamp;
+use rd_core::{AuditAction, Timestamp};
 use rd_update::auto_install::Wait;
 use rd_update::auto_restart::{AutoRestart, RestartMoment};
 
 use crate::AppState;
-use crate::audit::{Actor, AuditContext};
+use crate::audit::{Actor, AuditContext, AuditEvent};
 use crate::dto::RestartRequest;
+use crate::refusals::Refusals;
 
 /// How often the loop looks.
 pub const TICK: Duration = Duration::from_secs(60);
+
+/// What the restart is remembered as in [`Refusals`].
+const RESTART: &str = "restart";
 
 /// What one look came to.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -33,10 +40,11 @@ pub enum Tick {
     Refused(String),
 }
 
-/// The loop's memory between two looks: the quiet clock.
+/// The loop's memory between two looks: the quiet clock and the refusals.
 #[derive(Debug, Default)]
 pub struct AutoRestarter {
     decision: AutoRestart,
+    refusals: Refusals,
 }
 
 /// Remembers what the start found pending already, then starts the loop. Returns at once; the
@@ -73,21 +81,40 @@ impl AutoRestarter {
             }
             return Tick::Waiting(wait);
         }
+        if self.refusals.holds(RESTART, now) {
+            return Tick::Waiting(Wait::Refused);
+        }
         let audit = AuditContext {
             actor: Actor::system(),
             trace: None,
         };
-        tracing::info!(
-            reasons = status.reasons.len(),
-            "nothing has run for a while; restarting to apply what waits for the next start"
-        );
+        if !self.refusals.seen(RESTART) {
+            tracing::info!(
+                reasons = status.reasons.len(),
+                "nothing has run for a while; restarting to apply what waits for the next start"
+            );
+        }
         match crate::restart_service::begin(state, RestartRequest::default(), &audit, true).await {
             Ok(started) => Tick::Started(started.how),
             Err(error) => {
+                let code = error.code().to_owned();
                 // A download that started in between is no failure: the next quiet moment tries
                 // again.
-                tracing::warn!(code = error.code(), error = %error.message(), "the automatic restart did not start");
-                Tick::Refused(error.code().to_owned())
+                let passing = code == "restart.transfers_active";
+                if self.refusals.refused(RESTART, &code, passing, now) {
+                    tracing::warn!(code, error = %error.message(), "the automatic restart did not start");
+                    crate::audit::record(
+                        state,
+                        AuditEvent::failure(AuditAction::ServiceStopRequested)
+                            .actor(Actor::system())
+                            .target("service", "rdownloader")
+                            .detail("restart", true)
+                            .detail("automatic", true)
+                            .detail("code", &code),
+                    )
+                    .await;
+                }
+                Tick::Refused(code)
             }
         }
     }

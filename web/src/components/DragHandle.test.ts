@@ -11,13 +11,13 @@ import { mountComponent } from '@/test/mount'
 import DragHandle from './DragHandle.vue'
 
 function renderHandle() {
-  return mountComponent(DragHandle, { props: { label: 'Drag to reorder — arrow keys move it' } })
+  return mountComponent(DragHandle, { props: { label: 'Drag to reorder — arrow keys move it', name: 'movie.mkv' } })
 }
 
 describe('DragHandle', () => {
-  it('is a draggable button named by its label', () => {
+  it('is a draggable button named by its label and its row', () => {
     renderHandle()
-    const handle = screen.getByRole('button', { name: 'Drag to reorder — arrow keys move it' })
+    const handle = screen.getByRole('button', { name: 'Drag to reorder — arrow keys move it: movie.mkv' })
     expect(handle.getAttribute('draggable')).toBe('true')
     expect(handle.getAttribute('title')).toBe('Drag to reorder — arrow keys move it')
     expect(handle.hasAttribute('data-row-handle')).toBe(true)

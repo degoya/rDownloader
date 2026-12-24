@@ -37,7 +37,9 @@
     "rule": "mindestens 10 Zeichen",
     "submit": "Passwort setzen",
     "configured": "Passwort bereits eingerichtet",
-    "configured_hint": "Das Administrator-Passwort ist gesetzt. Du kannst es jederzeit unter Einstellungen → Sicherheit ändern."
+    "configured_hint": "Das Administrator-Passwort ist gesetzt. Du kannst es jederzeit unter Einstellungen → Sicherheit ändern.",
+    "timezone": "Zeitzone",
+    "timezone_hint": "Aus deinem Browser übernommen. In ihr laufen der Bandbreiten-Zeitplan und die Ruhezeiten; du kannst sie später unter Bandbreite ändern."
   },
   "pairing": {
     "intro": "Das Pairing ist optional — Links lassen sich immer auch von Hand hinzufügen. Ein verbundener Client schickt erfasste Links, Click'n'Load und .nzb-Dateien in den LinkGrabber."

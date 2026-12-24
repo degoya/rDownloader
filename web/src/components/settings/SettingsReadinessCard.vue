@@ -35,7 +35,7 @@ const checks = computed<Check[]>(() => [
     // Switching the login off is a decision, not an omission: on a trusted loopback setup it
     // is the documented way to run, so it counts as settled rather than as a gap.
     done: !session.setupRequired || session.loginDisabled,
-    to: '/settings/system'
+    to: '/settings/security'
   },
   {
     key: 'storage',
@@ -75,7 +75,7 @@ const outstanding = computed(() => checks.value.filter(check => !check.done).len
           <p class="text-sm text-highlighted">{{ t(`system.readiness.checks.${check.key}.label`) }}</p>
           <p class="mt-0.5 text-xs leading-5 text-muted">
             <template v-if="check.warn">{{ t(`system.readiness.checks.${check.key}.ephemeral`) }}</template>
-            <template v-else>{{ check.done ? t(`system.readiness.checks.${check.key}.done`) : t(`system.readiness.checks.${check.key}.missing`) }}</template>
+            <template v-else>{{ check.done ? t(`system.readiness.checks.${check.key}.done`) : t(`system.readiness.checks.${check.key}.missing`, { button: t('wizard.rerun') }) }}</template>
           </p>
         </div>
         <ULink v-if="(!check.done || check.warn) && check.to" :to="check.to" class="ml-auto shrink-0 text-xs">

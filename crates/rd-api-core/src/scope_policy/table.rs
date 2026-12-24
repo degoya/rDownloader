@@ -813,6 +813,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/settings/capture-agent", Method::PATCH, CONFIG),
     entry("/api/v1/settings/export", Method::POST, ADMIN),
     entry("/api/v1/settings/import", Method::POST, ADMIN),
+    entry("/api/v1/settings/import/preview", Method::POST, ADMIN),
     entry("/api/v1/settings/reset", Method::POST, ADMIN),
     entry("/api/v1/setup/complete", Method::POST, ADMIN),
     entry("/api/v1/setup/status", Method::GET, CONFIG),

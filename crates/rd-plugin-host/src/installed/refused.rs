@@ -40,7 +40,8 @@ impl PluginInstaller {
 
     /// The installed manifests an update is measured against: the ones this build runs and the
     /// refused ones that still read as this manifest revision. Unverified, like
-    /// `list_installed`; only versions and keys are read from it.
+    /// `list_installed`; only versions, keys and claims are
+    /// read from it.
     pub(crate) async fn list_update_bases(&self) -> Result<Vec<PluginManifest>> {
         let mut manifests = self.list_installed().await?;
         manifests.extend(

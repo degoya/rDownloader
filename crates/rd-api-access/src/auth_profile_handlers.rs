@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use axum::{extract::State, http::StatusCode};
+use rd_api_core::credential_address::{CredentialAddress, EditedCredential, require_credentials};
 use rd_api_core::extract::{Json, Path};
 use rd_api_core::input_checks::optional_text;
 use rd_core::{
@@ -103,11 +104,26 @@ pub async fn update_auth_profile(
         secret.as_deref(),
         !keeps_secret,
     )?;
+    require_credentials(
+        reaches_further(&stored.scope, &scope),
+        &[
+            EditedCredential {
+                field: "secret",
+                stored: stored.secret_ref.is_some(),
+                answered: !keeps_secret,
+            },
+            EditedCredential {
+                field: "certificate_pem",
+                stored: stored.certificate_ref.is_some(),
+                answered: certificate.is_some() || request.clear_certificate,
+            },
+        ],
+    )?;
     if request.method == AuthMethod::Cookies {
         match (secret.as_deref(), &stored.secret_ref) {
             (Some(cookies), _) => validate_cookies(&scope, cookies)?,
-            // Kept cookies were checked against the stored scope; a new host or subdomain
-            // setting has to hold for them as well.
+            // Kept cookies were checked against the stored scope; a narrower one has to hold
+            // for them as well.
             (None, Some(reference))
                 if keeps_secret && changes_cookie_reach(&stored.scope, &scope) =>
             {
@@ -351,6 +367,14 @@ fn validate_cookies(scope: &AuthScope, cookies: &str) -> Result<(), ApiError> {
             )
             .with_param("reason", error),
         })
+}
+
+/// Whether an edit makes the profile answer hosts its credential was not entered for: another
+/// host, or the subdomains of the same one. The path decides which requests carry the credential,
+/// not where it goes.
+fn reaches_further(stored: &AuthScope, next: &AuthScope) -> bool {
+    CredentialAddress::named(&stored.host) != CredentialAddress::named(&next.host)
+        || (next.include_subdomains && !stored.include_subdomains)
 }
 
 /// Whether a scope change can move a stored cookie out of reach: the path prefix plays no

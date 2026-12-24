@@ -67,7 +67,8 @@
       "downloads": "Téléchargements"
     },
     "link_count": "{count} lien | {count} liens",
-    "pause_queue": "Mettre la file en pause"
+    "pause_queue": "Mettre la file en pause",
+    "no_webhook_targets": "Aucun de vos destinataires de notification n’accepte de webhook. Utilisez « Notifier » ou créez un destinataire de type webhook, e-mail ou Apprise dans Paramètres → Notifications."
   },
   "dry_run": {
     "heading": "Essai à blanc",

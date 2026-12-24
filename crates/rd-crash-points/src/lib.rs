@@ -135,9 +135,19 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "bytes a stopped plugin transfer wrote before its checkpoint was saved are continued by the next run from the part file, on the backend version pinned before its first byte and after the remote file was checked against what the first run saw; nothing past them is counted, and the finished file matches the source byte for byte",
     },
     CrashPoint {
+        name: "postprocess.after_archives_deleted",
+        owner: "rd-extract",
+        invariant: "a package stopped right after the archives of an unpacked set were deleted finds every file that came out of them whole, because each file and the folders holding it were synced before the first volume went; the next start completes the package",
+    },
+    CrashPoint {
         name: "postprocess.after_attempt_recorded",
         owner: "rd-extract",
         invariant: "a package's post-processing run counted before it begins and stopped there is started again by the next start, and the run that ends takes the count back to nothing; a package whose runs end with the process three times in a row is marked failed by the start after them, with the step it was in saying so, instead of being started a fourth time",
+    },
+    CrashPoint {
+        name: "postprocess.after_par2_deleted",
+        owner: "rd-extract",
+        invariant: "a package stopped right after a PAR2 set was deleted finds the set gone and the step of its deletion open; the next start records it as deleted and completes the package, and no start after that runs the package again",
     },
     CrashPoint {
         name: "postprocess.after_sort_move",
@@ -150,6 +160,16 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "a dissolve of a folder named like the package stopped after an entry moved up and before the last one did leaves every entry either up or in the working folder, none lost and none overwritten; the next start moves the rest up, removes the working folder and completes the package",
     },
     CrashPoint {
+        name: "postprocess.after_upload_folder_recorded",
+        owner: "rd-extract",
+        invariant: "a package's folder at the upload destination recorded before the first byte is sent there stays the package's: another package of the same name that uploads in between gets a folder of its own, and the next start of the first one sends its files into the recorded folder",
+    },
+    CrashPoint {
+        name: "postprocess.before_archives_deleted",
+        owner: "rd-extract",
+        invariant: "a set stopped between being recorded as unpacked and the deletion of its archives has the deletion recorded as due; the next start syncs the files that came out of it and deletes exactly the archives that were unpacked, or keeps them where that is not the setting any more, a file is missing or the sync fails, and the package is not started again after that",
+    },
+    CrashPoint {
         name: "postprocess.before_direct_unpack_adopted",
         owner: "rd-extract",
         invariant: "a set unpacked directly while its package downloaded, stopped before the pipeline moved it into the package, has put nothing at the destination; the next start removes its staging directory, unpacks the set the normal way and completes the package with the same files",
@@ -158,6 +178,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         name: "postprocess.before_scan_recorded",
         owner: "rd-extract",
         invariant: "a package whose malware scan ran before its verdict was recorded is scanned again by the next start and never released on a verdict nobody recorded; a finding fails it then, with the steps after the scan skipped and not run",
+    },
+    CrashPoint {
+        name: "postprocess.before_unpack_moved",
+        owner: "rd-extract",
+        invariant: "files about to be moved out of an unpack's staging directory, recorded as their archive's and not all there yet, are given the same places by the next start, which unpacks the set again; one cut short is replaced and not kept beside the new one, and a file another archive of the package put there stays",
     },
     CrashPoint {
         name: "postprocess.before_unpack_recorded",
@@ -208,6 +233,16 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         name: "restore.before_rollback_committed",
         owner: "rd-backup",
         invariant: "a roll-back of a restore stopped before its marker went keeps the installation in place at the next start, and the reason the first pass recorded",
+    },
+    CrashPoint {
+        name: "restore.before_user_files_kept",
+        owner: "rd-backup",
+        invariant: "a restore stopped after its marker went and before the scripts and the password list it replaced were put away is final; the next start moves them out of restore-previous to names of their own in the data directory before it removes that folder",
+    },
+    CrashPoint {
+        name: "scheduler.after_kept_note",
+        owner: "rd-scheduler",
+        invariant: "a transfer whose connection broke, stopped after the note about what arrived was written and before the row counted it, starts from the row's older progress after the next start; the note speaks about bytes no row counts, goes with the partial file, and the finished file matches the source byte for byte",
     },
     CrashPoint {
         name: "scheduler.after_package_file_moved",
@@ -318,6 +353,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         name: "update.after_previous_set_aside",
         owner: "rd-update",
         invariant: "a portable update stopped after an old entry went into .previous and before its new one took its place is taken back by the next start: the entry comes back from .previous, nothing of the new version stays and the database is left as it was, since the new version never ran",
+    },
+    CrashPoint {
+        name: "update.after_restore_recorded",
+        owner: "rd-update",
+        invariant: "a roll-back stopped after its files and database were recorded as back in place, with the previous version running since, is only ended by the next start: the database keeps what that version wrote, the program stays as it is, and the reason the update was taken back for is kept",
     },
     CrashPoint {
         name: "update.before_database_copy_synced",

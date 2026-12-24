@@ -26,6 +26,8 @@ export function useAccountForm(providers: Ref<Provider[]>, proxies: Ref<ProxyPro
   const editingAccountId = ref<string | null>(null)
   const clearSecret = ref(false)
   const clearCookies = ref(false)
+  /** The account in the form as it is stored; its credentials belong to its provider (RD-1650-08). */
+  const stored = ref<Account | null>(null)
 
   const accountForm = reactive<CreateAccount>({
     // Filled with the first installed provider once the list is loaded; there is no default
@@ -172,18 +174,26 @@ export function useAccountForm(providers: Ref<Provider[]>, proxies: Ref<ProxyPro
   /** The provider's own word for its secret, used as the field label and in the edit hint. */
   const credentialNoun = computed(() => credentialText('secret', accountForm.provider))
 
+  /** Another provider asks for each stored credential again; one it has no field for goes with the old. */
+  const moved = computed(() => stored.value !== null && stored.value.provider !== accountForm.provider)
+  const secretMoved = computed(() => moved.value && stored.value!.has_secret && showSecretInput.value && !clearSecret.value)
+  const cookiesMoved = computed(() => moved.value && stored.value!.has_cookies && showCookiesInput.value && !clearCookies.value)
+  const secretCleared = computed(() => clearSecret.value || (moved.value && !showSecretInput.value))
+  const cookiesCleared = computed(() => clearCookies.value || (moved.value && !showCookiesInput.value))
+
   const secretPlaceholder = computed(() => {
-    if (editingAccountId.value) {
+    if (editingAccountId.value && !secretMoved.value) {
       return t('network.account.secret_keep', { credential: credentialNoun.value })
     }
     return credentialNoun.value
   })
-  const cookiesPlaceholder = computed(() => editingAccountId.value ? t('network.account.cookies_keep') : t('network.account.cookies_placeholder'))
+  const cookiesPlaceholder = computed(() => editingAccountId.value && !cookiesMoved.value ? t('network.account.cookies_keep') : t('network.account.cookies_placeholder'))
   const credentialHint = computed(() => credentialText('hint', accountForm.provider))
 
   /** Puts an existing account into the form; nothing secret is shown back. */
   function fillFrom(account: Account): void {
     editingAccountId.value = account.id
+    stored.value = account
     accountForm.provider = account.provider
     accountForm.label = account.label
     accountForm.username = account.username ?? null
@@ -200,6 +210,7 @@ export function useAccountForm(providers: Ref<Provider[]>, proxies: Ref<ProxyPro
 
   function resetAccountForm(): void {
     editingAccountId.value = null
+    stored.value = null
     accountForm.label = ''
     accountForm.username = null
     accountForm.credential_mode = credentialModes.value[0] ?? null
@@ -216,6 +227,10 @@ export function useAccountForm(providers: Ref<Provider[]>, proxies: Ref<ProxyPro
     editingAccountId,
     clearSecret,
     clearCookies,
+    secretMoved,
+    cookiesMoved,
+    secretCleared,
+    cookiesCleared,
     proxyItems,
     accountProxySelection,
     providerItems,

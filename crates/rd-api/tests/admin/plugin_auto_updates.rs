@@ -21,7 +21,7 @@ impl MapFetcher {
         self.0.lock().expect("lock").insert(url.to_owned(), bytes);
     }
 
-    fn go_offline(&self, url: &str) {
+    pub(crate) fn go_offline(&self, url: &str) {
         self.0.lock().expect("lock").remove(url);
     }
 }
@@ -54,7 +54,7 @@ impl rd_plugin_host::repository::Fetcher for MapFetcher {
 const AUTOMATIC: &str = "019d0000-0000-7000-8000-0000001609a1";
 const WIDER: &str = "019d0000-0000-7000-8000-0000001609b2";
 const MANUAL: &str = "019d0000-0000-7000-8000-0000001609c3";
-const GOOD_INDEX: &str = "https://plugins.example.test/rdownloader-plugin-index.json";
+pub(crate) const GOOD_INDEX: &str = "https://plugins.example.test/rdownloader-plugin-index.json";
 const GONE_INDEX: &str = "https://gone.example.test/rdownloader-plugin-index.json";
 
 /// A signed package of one of the three plugins below, asking for `domains`.
@@ -99,12 +99,12 @@ credentials = "api_key"
     .expect("package")
 }
 
-fn package_url(id: &str, version: &str) -> String {
+pub(crate) fn package_url(id: &str, version: &str) -> String {
     format!("https://plugins.example.test/{id}-{version}.rdplug")
 }
 
 /// An index of `packages` (`(id, version, bytes)`), signed with the repository key.
-fn signed_index(
+pub(crate) fn signed_index(
     repository: &rd_plugin_host::GeneratedKey,
     sequence: u64,
     packages: &[(&str, &str, &[u8])],
@@ -128,7 +128,7 @@ fn signed_index(
 
 /// Adds a third-party repository the way the settings page does: refused once with the
 /// fingerprint, then confirmed with it.
-async fn add_repository(router: &axum::Router, url: &str, public_key: &str) {
+pub(crate) async fn add_repository(router: &axum::Router, url: &str, public_key: &str) {
     let request = serde_json::json!({ "url": url, "public_key": public_key });
     let (status, body) = post_json(router, "/api/v1/plugins/repositories", request.clone()).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
@@ -293,7 +293,12 @@ async fn the_refresh_installs_only_automatic_updates_that_ask_for_nothing_new() 
         serde_json::json!({
             "granted": [],
             "http_domains": ["more.example.test"],
-            "stream_hosts": []
+            "stream_hosts": [],
+            "download_domains": [],
+            // Without a list of its own a resolver takes the links of its addresses.
+            "links": ["more.example.test"],
+            "credentials": [],
+            "kind_access": []
         })
     );
 

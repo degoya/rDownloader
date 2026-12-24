@@ -23,6 +23,9 @@ mod events;
 mod placeholders;
 #[cfg(test)]
 mod removal_tests;
+mod told;
+#[cfg(test)]
+mod told_tests;
 // The package rule is the automations' too (RD-1270-03).
 pub(crate) mod transitions;
 mod web_push;
@@ -72,7 +75,22 @@ impl NotificationService {
         plugins: rd_plugin_host::PluginInstaller,
         plugin_host: Arc<dyn rd_plugin_api::ResolverHost>,
     ) -> Self {
-        let service = Self {
+        let service = Self::idle(database, secrets, power, bandwidth, plugins, plugin_host);
+        crate::background::supervised("notification_events", service.clone().watch_events());
+        service.start_delivering();
+        service
+    }
+
+    /// The hub without its two loops: what a test sweeps by hand or only sends through.
+    pub(crate) fn idle(
+        database: rd_db::Database,
+        secrets: rd_secrets::SecretStore,
+        power: rd_power::PowerService,
+        bandwidth: rd_scheduler::BandwidthService,
+        plugins: rd_plugin_host::PluginInstaller,
+        plugin_host: Arc<dyn rd_plugin_api::ResolverHost>,
+    ) -> Self {
+        Self {
             inner: Arc::new(Inner {
                 database,
                 secrets,
@@ -85,10 +103,7 @@ impl NotificationService {
                 bursts: Mutex::new(rd_notify::Coalescer::default()),
                 shutdown: CancellationToken::new(),
             }),
-        };
-        crate::background::supervised("notification_events", service.clone().watch_events());
-        service.start_delivering();
-        service
+        }
     }
 
     pub fn shutdown(&self) {
@@ -171,7 +186,6 @@ impl NotificationService {
 
     /// Sends one message to a target right now, for the test action.
     pub async fn test_target(&self, target: &NotificationTarget) -> Attempt {
-        let config = target_config(target);
         let language = notification_language(&self.inner.database).await;
         let title = Text::new("test.title").say(language);
         let body = Text::new("test.body").say(language);
@@ -185,13 +199,35 @@ impl NotificationService {
             payload,
         };
         // A test names no package, so a media server refreshes its whole library.
-        if target.kind == rd_notify::TargetKind::Plugin {
-            return self
-                .deliver_through_plugin(target, &config, &message, None)
-                .await;
-        }
-        if target.kind == rd_notify::TargetKind::WebPush {
-            return self.deliver_web_push(&message, true).await;
+        self.send_now(target, &message, None, true).await
+    }
+
+    /// One attempt at handing `message` to `target`, by the transport its kind has: the one way
+    /// out for a rule's delivery, the test action and an automation (RD-1650-13).
+    ///
+    /// `package_path` is the finished package's folder, which only a plugin destination is told.
+    /// `every_browser` reaches each browser that turned push on, whatever events it chose for
+    /// the rules; the test action and an automation name the target themselves.
+    pub(crate) async fn send_now(
+        &self,
+        target: &NotificationTarget,
+        message: &Message,
+        package_path: Option<&str>,
+        every_browser: bool,
+    ) -> Attempt {
+        let config = target_config(target);
+        match target.kind {
+            rd_notify::TargetKind::Plugin => {
+                return self
+                    .deliver_through_plugin(target, &config, message, package_path)
+                    .await;
+            }
+            rd_notify::TargetKind::WebPush => {
+                return self.deliver_web_push(message, every_browser).await;
+            }
+            rd_notify::TargetKind::Webhook
+            | rd_notify::TargetKind::Smtp
+            | rd_notify::TargetKind::Apprise => {}
         }
         let secret = match self.resolve_secret(target).await {
             Ok(secret) => secret,
@@ -202,7 +238,7 @@ impl NotificationService {
             &webhook_reach(target),
             target,
             &config,
-            &message,
+            message,
             secret.as_ref(),
             vendor.as_deref(),
         )
@@ -281,7 +317,7 @@ const PLUGIN_HTTP_ERROR: &str = "plugin.http_error";
 /// person entered, so their own network and a receiver on this machine are reachable, while
 /// link-local and rDownloader's own listeners are not — the rule a plugin destination keeps to.
 /// An endpoint that is no URL gets no loopback; its send fails on the address anyway.
-pub(crate) fn webhook_reach(target: &NotificationTarget) -> rd_http::AddressPolicy {
+fn webhook_reach(target: &NotificationTarget) -> rd_http::AddressPolicy {
     url::Url::parse(target.endpoint.trim()).map_or_else(
         |_| rd_http::AddressPolicy::new(true),
         |url| rd_plugin_host::entered_address_policy(&url),

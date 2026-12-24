@@ -255,3 +255,121 @@ async fn the_install_window_is_kept_and_validated() {
     install_reaches(&harness, "restarting").await;
     assert_eq!(launched.lock().expect("launched").len(), 1);
 }
+
+/// RD-1650-21: an install refused at its start is tried again once an hour, and each version and
+/// reason is in the audit log once.
+#[tokio::test]
+async fn a_refused_install_is_recorded_once_and_tried_hourly() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (harness, launched) = installable(
+        directory.path(),
+        rd_update::InstallKind::Portable,
+        ARTIFACT_BYTES,
+    )
+    .await;
+    set(&harness, json!({ "update_auto_install": true })).await;
+    // A file in the folder's place: nothing can be written into it, as root neither.
+    let program = directory.path().join("program");
+    std::fs::remove_dir_all(&program).expect("remove");
+    std::fs::write(&program, b"no folder").expect("write");
+    let refused = Tick::Refused("update.install_dir_not_writable".to_owned());
+
+    let mut installer = AutoInstaller::default();
+    let now = Timestamp::now();
+    installer.tick(&harness.state, now).await;
+    let mut tries = 0;
+    for minutes in 6..=130 {
+        let tick = installer
+            .tick(&harness.state, now + SignedDuration::from_mins(minutes))
+            .await;
+        if tick == refused {
+            tries += 1;
+        } else {
+            assert!(
+                matches!(tick, Tick::Waiting(_)),
+                "minute {minutes}: {tick:?}"
+            );
+        }
+    }
+    assert_eq!(tries, 3, "at the minutes 6, 66 and 126");
+    let recorded = harness
+        .database
+        .query_audit_records(&rd_db::AuditQuery {
+            limit: 500,
+            ..rd_db::AuditQuery::default()
+        })
+        .await
+        .expect("audit")
+        .into_iter()
+        .filter(|record| record.action == rd_core::AuditAction::UpdateInstallStarted)
+        .count();
+    assert_eq!(recorded, 1);
+
+    // The cause is gone: the next try installs.
+    std::fs::remove_file(&program).expect("remove");
+    std::fs::create_dir_all(&program).expect("folder");
+    assert_eq!(
+        installer
+            .tick(&harness.state, now + SignedDuration::from_mins(186))
+            .await,
+        Tick::Started("99.0.0".to_owned())
+    );
+    install_reaches(&harness, "restarting").await;
+    assert_eq!(launched.lock().expect("launched").len(), 1);
+}
+
+/// RD-1650-26: a disk without room for the copy of the database and the way back refuses the
+/// install before anything is written, whoever asks, and says how much is missing.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_disk_without_room_for_the_way_back_refuses_the_install_and_names_the_bytes() {
+    // More than twice this is free on no disk a test runs on. The database's own journal has a
+    // hole of it at its end, which takes no space and which SQLite never reads.
+    const JOURNAL_BYTES: u64 = 8 << 40;
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (harness, launched) = installable(
+        directory.path(),
+        rd_update::InstallKind::Portable,
+        ARTIFACT_BYTES,
+    )
+    .await;
+    set(&harness, json!({ "update_auto_install": true })).await;
+    let mut installer = AutoInstaller::default();
+    let now = Timestamp::now();
+    installer.tick(&harness.state, now).await;
+    let mut journal = harness.database.path().as_os_str().to_owned();
+    journal.push("-wal");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(journal)
+        .expect("the database's journal")
+        .set_len(JOURNAL_BYTES)
+        .expect("a hole");
+
+    let (status, body) =
+        post_json(&harness.router, "/api/v1/system/update/install", json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "update.not_enough_space", "{body}");
+    let bytes = |name: &str| -> u64 {
+        body["params"][name]
+            .as_str()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or_else(|| panic!("no {name}: {body}"))
+    };
+    assert!(bytes("needed") > 2 * JOURNAL_BYTES, "{body}");
+    assert!(bytes("available") < bytes("needed"), "{body}");
+    assert_eq!(
+        installer
+            .tick(&harness.state, now + SignedDuration::from_mins(6))
+            .await,
+        Tick::Refused("update.not_enough_space".to_owned())
+    );
+
+    // Nothing was begun: no install to follow, no copy, no download.
+    let (_, status) = get_json(&harness.router, "/api/v1/system/update").await;
+    assert!(status["install"].is_null(), "{status}");
+    let data = harness.state.admin.updates.data_dir();
+    assert!(!data.join("pre-update").exists());
+    assert!(!rd_update::install::update_dir(&data).exists());
+    assert!(launched.lock().expect("launched").is_empty());
+}

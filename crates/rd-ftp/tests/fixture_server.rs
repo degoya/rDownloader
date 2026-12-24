@@ -38,6 +38,8 @@ impl RemoteFile {
 pub struct Behaviour {
     /// Refuse `REST`, as servers without resume support do.
     pub refuse_rest: bool,
+    /// Acknowledge `REST` and refuse the `RETR` behind it.
+    pub refuse_retr_inside: bool,
     /// Leave `REST` out of the `FEAT` reply.
     pub hide_rest_feature: bool,
     /// Answer `MLSD` with an error so the client falls back to `LIST`.
@@ -54,6 +56,8 @@ pub struct Behaviour {
     pub silent_on: Option<&'static str>,
     /// Send the whole file and close the data connection, but never the closing reply.
     pub silent_after_data: bool,
+    /// Answer `426` instead of `226` once the data connection is closed.
+    pub report_abort: bool,
     /// Wait this long before every reply.
     pub reply_delay: Option<Duration>,
     /// Answer a listing with this piece over and over, until the client hangs up.
@@ -301,6 +305,10 @@ impl Fixture {
                     };
                     let offset = rest_offset.min(file.content.len());
                     rest_offset = 0;
+                    if behaviour.refuse_retr_inside && offset > 0 {
+                        write.write_all(b"551 cannot restart there\r\n").await?;
+                        continue;
+                    }
                     let mut payload = file.content[offset..].to_vec();
                     let truncated = self.behaviour().truncate_after;
                     if let Some(limit) = truncated {
@@ -313,6 +321,10 @@ impl Fixture {
                     }
                     if behaviour.silent_after_data {
                         std::future::pending::<()>().await;
+                    }
+                    if behaviour.report_abort {
+                        write.write_all(b"426 transfer aborted\r\n").await?;
+                        continue;
                     }
                     write.write_all(b"226 transfer complete\r\n").await?;
                 }

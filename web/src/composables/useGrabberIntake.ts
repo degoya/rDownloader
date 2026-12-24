@@ -1,10 +1,14 @@
 import { useToast } from '@nuxt/ui/composables'
+import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useIntakeModal } from '@/composables/useIntakeModal'
 import { useCollectorStore } from '@/stores/collector'
 import { sharedText } from '@/utils/sharedLinks'
+
+/** Most links the service takes from one address or document (`MAX_CRAWLED_LINKS`). */
+const MAX_LINKS_PER_ADDRESS = 1000
 
 /** Links into the LinkGrabber: pasted in the intake dialog, or shared from a mobile browser. */
 export function useGrabberIntake() {
@@ -14,6 +18,18 @@ export function useGrabberIntake() {
   const toast = useToast()
   const route = useRoute()
   const router = useRouter()
+
+  function sayLeftOut(count: number): void {
+    toast.add({ title: t('linkgrabber.intake.crawled_left_out', { count, max: MAX_LINKS_PER_ADDRESS }, count), color: 'warning', icon: 'i-lucide-list-x' })
+  }
+
+  // A capture answers the browser extension or the capture agent, so what it left out waits here
+  // for the LinkGrabber to be open.
+  watch(() => collector.capturedLeftOut, (count) => {
+    if (!count) return
+    collector.capturedLeftOut = 0
+    sayLeftOut(count)
+  }, { immediate: true })
 
   /**
    * Takes over a link shared from a mobile browser (RD-090-08).
@@ -47,6 +63,7 @@ export function useGrabberIntake() {
     if (outcome.crawledDropped) {
       toast.add({ title: t('linkgrabber.intake.crawled_dropped', { count: outcome.crawledDropped, found: outcome.crawledFound }, outcome.crawledDropped), color: 'warning', icon: 'i-lucide-file-x' })
     }
+    if (outcome.crawledLeftOut) sayLeftOut(outcome.crawledLeftOut)
   }
 
   return { addLinks, handleSharedLinks }

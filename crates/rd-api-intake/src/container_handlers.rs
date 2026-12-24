@@ -9,11 +9,12 @@
 //! body (RD-120-31); [`crate::container_upload`] reads both into one shape before any of this
 //! runs.
 //!
-//! An `.rdlinks` file (RD-1210-01) is rDownloader's own export: its links are proposals of a
-//! document, held to the address rule of `LinkOrigin::Proposed`, and assigned to their hosts
-//! again. Any container may be queued once its check has finished (`enqueue`). The NZBs such a
-//! file carries (RD-1220-02) become NZB imports like a dropped NZB: in the LinkGrabber, or with
-//! `enqueue` straight in the download list. A `.crawljob` is read by the host with the
+//! Whatever the format, the links are proposals of a document, held to the address rule of
+//! `LinkOrigin::Proposed` (RD-1650-09). An `.rdlinks` file (RD-1210-01) is rDownloader's own
+//! export, and its links are assigned to their hosts again. Any container may be queued once its
+//! check has finished (`enqueue`). The NZBs an `.rdlinks` file carries (RD-1220-02) become NZB
+//! imports like a dropped NZB: in the LinkGrabber, or with `enqueue` straight in the download
+//! list. A `.crawljob` is read by the host with the
 //! `crawljob-intake` plugin's rules — no folder, no start of its own.
 
 use axum::{Extension, extract::State, http::StatusCode};
@@ -161,8 +162,8 @@ pub(crate) struct ContainerRequest {
     pub(crate) priority: Option<rd_core::DownloadPriority>,
     /// What the LinkGrabber records the intake as, for the routing rules.
     pub(crate) source: rd_core::IngressSource,
-    /// Whether the person handed it in themselves; an `.rdlinks` file's addresses are held to
-    /// that (`LinkOrigin::Proposed`).
+    /// Whether the person handed it in themselves; the addresses in it are held to that
+    /// (`LinkOrigin::Proposed`).
     pub(crate) own_hand: bool,
 }
 
@@ -217,6 +218,7 @@ pub(crate) async fn import_content(
         category_id,
         priority,
     };
+    let reach = LinkOrigin::Proposed.reach(own_hand);
     // Followed before the import starts the check, so a check that is over at once is heard.
     let completed = enqueue.then(|| state.intake.link_check.follow_completed());
     let outcome = if format == ContainerFormat::RdLinks {
@@ -226,17 +228,10 @@ pub(crate) async fn import_content(
         } else {
             NzbLanding::Review
         };
-        crate::dlc_import::import_links(
-            &intake,
-            document,
-            options,
-            LinkOrigin::Proposed.reach(own_hand),
-            nzbs,
-        )
-        .await?
+        crate::dlc_import::import_links(&intake, document, options, reach, nzbs).await?
     } else {
         let document = decode(state, format, &content).await?;
-        crate::dlc_import::import_document(&intake, document, options).await?
+        crate::dlc_import::import_document(&intake, document, options, reach).await?
     };
     if let Some(completed) = completed {
         crate::container_enqueue::packages_after_check(state.clone(), completed, &outcome.packages);

@@ -183,7 +183,9 @@ pub(crate) async fn reset_transfer(
         .await?;
     crate::models::keep_traffic_of(&mut tx, &id.to_string()).await?;
     sqlx::query(
-        "UPDATE downloads SET committed_bytes = 0, total_bytes = NULL, etag = NULL, \
+        // What is lost here is no progress when it is loaded again (RD-1650-18).
+        "UPDATE downloads SET retry_mark = MAX(retry_mark, committed_bytes), \
+         committed_bytes = 0, total_bytes = NULL, etag = NULL, \
          last_modified = NULL, updated_at = ? WHERE id = ?",
     )
     .bind(now)

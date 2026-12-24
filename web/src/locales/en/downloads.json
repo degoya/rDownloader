@@ -5,7 +5,7 @@
     "pause_all": "Pause all",
     "clear_list": "Clear list",
     "clear_completed": "Remove completed packages",
-    "clear_failed": "Remove failed packages + files",
+    "clear_failed": "Delete failed packages + files",
     "clear_all": "Remove all stopped packages",
     "select_all_hint": "Select all files",
     "clear_everything": "Clear the entire list"
@@ -71,7 +71,7 @@
     "remove_files_description": "Remove {count} files from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder. | Remove {count} file from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder. | Remove {count} files from the download list? Active downloads are cancelled and incomplete files deleted; finished files stay in the destination folder.",
     "clear_title": "Clear download list",
     "clear_completed": "Really remove every package whose files have all finished? A package that is still working is left untouched, and finished files stay in the destination folder.",
-    "clear_failed": "Really remove every finished package that contains a failed file and delete all its files from disk, the finished ones too? A package that is still working is left untouched. Whether finished files are deleted as well is set under Settings → Queue & retries.",
+    "clear_failed": "Really remove every finished package that contains a failed file and delete all its files from disk, the finished ones too? A package that is still working is left untouched. If you want to keep finished files, change that first under Settings → Queue & retries.",
     "clear_all": "Really remove every package that has stopped working, whatever the outcome? A package with running, waiting or seeding files is left untouched, and finished files stay in the destination folder.",
     "clear_label": "Remove packages",
     "remove_download_title": "Remove download",
@@ -81,7 +81,9 @@
     "delete_packages_active": "Remove {count} package, {busy} of them still working? Running downloads are cancelled and their incomplete files deleted; finished files stay in the destination folder. | Remove {count} packages, {busy} of them still working? Running downloads are cancelled and their incomplete files deleted; finished files stay in the destination folder.",
     "delete_package_files": "Also delete finished files from disk",
     "delete_package_files_hint": "Cannot be undone: every file of the package goes from disk, finished and seeding ones included. Extracted contents stay.",
-    "delete_packages_files_hint": "Cannot be undone: every file of the packages goes from disk, finished and seeding ones included. Extracted contents stay."
+    "delete_packages_files_hint": "Cannot be undone: every file of the packages goes from disk, finished and seeding ones included. Extracted contents stay.",
+    "remove_mirrors": "{count} mirrors that are no longer needed are removed with it. | {count} mirror that is no longer needed is removed with it. | {count} mirrors that are no longer needed are removed with it.",
+    "clear_failed_keep": "Really remove every finished package that contains a failed file? What did not finish is deleted from disk; finished files stay in the destination folder, as set under Settings → Queue & retries. A package that is still working is left untouched."
   },
   "rename_file": {
     "title": "Rename file",
@@ -158,7 +160,9 @@
     "connections_room": "{busy} of the {limit} connections the servers allow are busy.",
     "reset_all": "Reset the package completely",
     "reset_all_hint": "Delete every file and download it again from the start",
-    "priority_inherited": "Priority: {priority}, from the category"
+    "priority_inherited": "Priority: {priority}, from the category",
+    "not_unpacked": "Not unpacked",
+    "not_unpacked_title": "No unpack program (unrar or 7-Zip) was found. The archives are kept: set the program up, then unpack the package again."
   },
   "transfer": {
     "actions_aria": "File actions",
@@ -355,8 +359,16 @@
     "description": "Everything downloaded so far is discarded and the transfer starts again from the beginning.",
     "more_files": "and {count} more file | and {count} more files",
     "delete_files": "Delete finished files as well",
-    "delete_files_hint": "Cannot be undone. Left switched off, the finished file stays and the new attempt lands beside it.",
-    "confirm": "Reset"
+    "delete_files_hint": "Cannot be undone.",
+    "confirm": "Reset",
+    "keep": {
+      "rename": "Left switched off, the finished file stays and the new one lands beside it (collision rule “{rule}”).",
+      "overwrite": "Left switched off, the new file replaces the finished one once it is downloaded (collision rule “{rule}”).",
+      "skip": "Left switched off, the finished file stays and no new one is written (collision rule “{rule}”). In a Usenet package, a file that differs lands beside it.",
+      "compare": "Left switched off, the finished file stays; a new one lands beside it only if its contents differ (collision rule “{rule}”).",
+      "ask": "Left switched off, the download waits until you decide what happens to the finished file (collision rule “{rule}”).",
+      "several": "Left switched off, each package's collision rule decides: “{rename}” puts the new file beside the finished one, “{overwrite}” replaces it, “{skip}” keeps the finished one."
+    }
   },
   "list": {
     "aria": "Download queue, {count} row | Download queue, {count} rows"
@@ -553,6 +565,7 @@
     "description": "“{name}”: {count} file and everything unpacking made of it are deleted from disk. The package then downloads again from the start. Other files in the folder stay. | “{name}”: {count} files and everything unpacking made of them are deleted from disk. The package then downloads again from the start. Other files in the folder stay.",
     "description_keep": "“{name}”: {count} file is deleted from disk; what unpacking made stays. The package then downloads again from the start. | “{name}”: {count} files are deleted from disk; what unpacking made stays. The package then downloads again from the start.",
     "confirm": "Reset and delete",
-    "done": "Package reset: {count} file downloads again from the start | Package reset: {count} files download again from the start"
+    "done": "Package reset: {count} file downloads again from the start | Package reset: {count} files download again from the start",
+    "done_folders_kept": "Package reset: {count} file downloads again from the start. Kept because of other files in it: {folders} | Package reset: {count} files download again from the start. Kept because of other files in it: {folders}"
   }
 }

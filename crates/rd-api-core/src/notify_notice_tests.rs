@@ -2,7 +2,7 @@
 
 use jiff::civil::Date;
 use rd_notify::{NotificationEvent, NotificationLanguage as L, Text};
-use rd_plugin_host::{AccountStatus, LabelPart};
+use rd_plugin_host::{AccountStatus, Claims, LabelPart};
 
 use super::{Notice, account_check_notices, account_failure_notice, premium_end};
 
@@ -90,7 +90,14 @@ fn a_failed_automatic_plugin_update_is_keyed_by_plugin_and_version() {
     assert_eq!(notice.key, "plugin_update_failed:rapidgator:1.3.0");
     assert_ne!(
         notice.key,
-        Notice::plugin_update_available("rapidgator", "Rapidgator", "1.2.0", "1.3.0").key,
+        Notice::plugin_update_available(
+            "rapidgator",
+            "Rapidgator",
+            "1.2.0",
+            "1.3.0",
+            &Claims::default()
+        )
+        .key,
         "failing and waiting are two notices"
     );
     assert!(notice.body.say(L::En).contains("repository.offline"));
@@ -120,7 +127,13 @@ fn an_update_is_keyed_by_its_version_and_a_plugin_update_by_plugin_and_version()
         failed.body.say(L::En).contains("update.health_timeout")
             && failed.body.say(L::En).contains("1.9.0")
     );
-    let plugin = Notice::plugin_update_available("rapidgator", "Rapidgator", "1.2.0", "1.3.0");
+    let plugin = Notice::plugin_update_available(
+        "rapidgator",
+        "Rapidgator",
+        "1.2.0",
+        "1.3.0",
+        &Claims::default(),
+    );
     assert_eq!(plugin.event, NotificationEvent::PluginUpdateAvailable);
     assert_eq!(plugin.key, "plugin_update_available:rapidgator:1.3.0");
     assert!(plugin.body.say(L::En).contains("1.2.0"));
@@ -316,6 +329,35 @@ fn a_notice_carries_its_placeholder_values_and_no_user_name() {
                     "{placeholder:?}"
                 );
             }
+        }
+    }
+}
+
+/// RD-1650-29: what an update claims newly stands in its notice, and in the one of a plugin that
+/// came with the program; the key stays the version's.
+#[test]
+fn a_plugin_that_claims_more_names_it_in_its_notice() {
+    let added = Claims {
+        links: vec!["*.short.test".to_owned()],
+        ..Claims::default()
+    };
+    let waiting = Notice::plugin_update_available("box", "Box", "1.2.0", "1.3.0", &added);
+    assert_eq!(waiting.key, "plugin_update_available:box:1.3.0");
+    let bundled = Notice::bundled_plugin_widened(&rd_plugin_host::WidenedPlugin {
+        id: rd_core::PluginId::new(),
+        name: "Box".to_owned(),
+        from: "1.2.0".to_owned(),
+        version: "1.3.0".to_owned(),
+        added,
+    });
+    assert_ne!(bundled.key, waiting.key);
+    for language in L::ALL {
+        for notice in [&waiting, &bundled] {
+            let said = notice.body.say(language);
+            assert!(
+                said.contains("*.short.test") && said.contains("1.2.0") && !said.contains('{'),
+                "{language:?}: {said}"
+            );
         }
     }
 }

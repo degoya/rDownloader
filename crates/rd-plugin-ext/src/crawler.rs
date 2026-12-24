@@ -25,7 +25,7 @@ use rd_core::AccountId;
 use rd_plugin_api::ResolverHost;
 use rd_plugin_host::{
     PluginType, PluginTypeRegistry,
-    extension::{CrawlRefusal, FolderCrawler},
+    extension::{CrawlRefusal, FolderCrawler, MAX_CRAWLED_LINKS},
 };
 
 use crate::siterules::{RuleOutcome, SiteRules};
@@ -35,12 +35,8 @@ mod rule_links;
 
 pub use links::{CrawledLink, ShareLogin, share_login, split_crawled_address};
 
-/// Most links accepted from one crawler for one address.
-///
-/// Lower than the host's own ceiling on purpose: this is the number that lands in somebody's
-/// review list, and a folder with more files than this is a job for a subscription rather
-/// than for one paste.
-const MAX_LINKS: usize = 500;
+// A rule may hand over as many links as a crawler plugin; past that number it refuses itself.
+const _: () = assert!(rd_siterules::MAX_LINKS == MAX_CRAWLED_LINKS);
 
 /// What asking the installed crawlers about one address produced.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -49,6 +45,12 @@ pub enum CrawlOutcome {
     NotClaimed,
     /// The files behind the address. Never empty — an empty answer is a refusal.
     Links(Vec<CrawledLink>),
+    /// The first [`MAX_CRAWLED_LINKS`] files of a larger folder, and how many more it holds
+    /// (RD-1650-21).
+    LinksCut {
+        links: Vec<CrawledLink>,
+        left_out: usize,
+    },
     /// The address was claimed and produced nothing usable, with a code the interface can
     /// translate. Reported rather than swallowed: an empty or unreachable folder that says
     /// nothing is the defect this job exists to fix.
@@ -59,6 +61,17 @@ pub enum CrawlOutcome {
         rule: String,
         page: crate::picks::PickSummary,
     },
+}
+
+impl CrawlOutcome {
+    /// How many links behind the address were left out because it holds too many.
+    #[must_use]
+    pub const fn left_out(&self) -> usize {
+        match self {
+            Self::LinksCut { left_out, .. } => *left_out,
+            _ => 0,
+        }
+    }
 }
 
 /// The stable code used when a plugin refuses without naming one of its own.
@@ -347,7 +360,7 @@ impl FolderCrawlers {
         let name = &job.rule.name;
         let links = rule_links::picked(name, &job.address, job.index, group, job.label.clone());
         match Self::accept(name, &job.address, links, RULE_EMPTY, true) {
-            CrawlOutcome::Links(links) => links,
+            CrawlOutcome::Links(links) | CrawlOutcome::LinksCut { links, .. } => links,
             _ => Vec::new(),
         }
     }
@@ -360,8 +373,9 @@ impl FolderCrawlers {
         empty: &str,
         by_rule: bool,
     ) -> CrawlOutcome {
+        let left_out = links.len().saturating_sub(MAX_CRAWLED_LINKS);
         let mut accepted = Vec::new();
-        for link in links.into_iter().take(MAX_LINKS) {
+        for link in links.into_iter().take(MAX_CRAWLED_LINKS) {
             // A proposal that is not usable is dropped rather than reported: the person who
             // pasted the folder cannot fix somebody else's plugin. An address carrying a
             // password is one of these; see `split_crawled_address`.
@@ -391,6 +405,13 @@ impl FolderCrawlers {
             return CrawlOutcome::Refused {
                 code: empty.to_owned(),
                 message: format!("{source} found no files behind this address"),
+            };
+        }
+        if left_out > 0 {
+            tracing::warn!(source, left_out, "a folder holds more links than are taken");
+            return CrawlOutcome::LinksCut {
+                links: accepted,
+                left_out,
             };
         }
         CrawlOutcome::Links(accepted)
@@ -458,3 +479,7 @@ pub(crate) fn sanitize(value: Option<&str>) -> Option<String> {
 #[cfg(test)]
 #[path = "crawler_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "crawler_limit_tests.rs"]
+mod limit_tests;

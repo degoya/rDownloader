@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { Subscription, SubscriptionItem } from '@/api/types'
 import DataState from '@/components/DataState.vue'
+import PollErrorText from '@/components/PollErrorText.vue'
 import SubscriptionItemActions from '@/components/SubscriptionItemActions.vue'
 import SubscriptionItemRow from '@/components/SubscriptionItemRow.vue'
 import { useConfirm } from '@/composables/useConfirm'
@@ -187,7 +188,11 @@ async function clearHistory(subscription: Subscription): Promise<void> {
   if ((!count && !runs) || historyBusy.value) return
   const confirmed = await confirm({
     title: t('subscriptions.history.title', { name: subscription.name }),
-    description: t('subscriptions.history.description', { count, runs }),
+    // An automatic subscription passes over what was cleared, a reviewed one offers it again (RD-1650-30).
+    description: [
+      t('subscriptions.history.description', { count, runs }),
+      t(subscription.mode === 'auto_queue' ? 'subscriptions.history.auto_queue' : 'subscriptions.history.review')
+    ].join(' '),
     confirmLabel: t('subscriptions.history.action'),
     confirmIcon: 'i-lucide-eraser',
     destructive: true
@@ -332,7 +337,7 @@ function stateColor(state: SubscriptionItem['state']): 'warning' | 'success' | '
         <li v-for="run in store.runs[subscription.id]" :key="run.id">
           {{ formatMoment(run.started_at) }} —
           {{ t('subscriptions.runs.counts', { found: run.found, accepted: run.accepted, skipped: run.skipped }) }}
-          <span v-if="run.error" class="text-error">{{ run.error }}</span>
+          <PollErrorText v-if="run.error" class="text-error" :error="run.error" />
         </li>
       </ul>
     </div>

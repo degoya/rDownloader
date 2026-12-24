@@ -62,6 +62,9 @@ pub struct CollectorIntakeResponse {
     /// them to be files (RD-110-07). A rule reaching one element too far shows up here
     /// rather than as a page that quietly became a download.
     pub crawled_dropped: u32,
+    /// Links left out because an address, or a document an intake plugin read, holds more than
+    /// 1000, the most taken from one (RD-1650-21). Not counted in `crawled_found`.
+    pub crawled_left_out: u32,
 }
 
 /// Editable LinkGrabber package fields.

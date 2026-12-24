@@ -71,7 +71,7 @@
     "remove_files_description": "Retirer {count} fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} fichier de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} fichiers de la liste de téléchargement ? Les téléchargements actifs sont annulés et les fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
     "clear_title": "Vider la liste de téléchargement",
     "clear_completed": "Vraiment retirer tous les paquets dont les fichiers sont terminés ? Un paquet encore en cours reste intact et les fichiers terminés restent dans le dossier de destination.",
-    "clear_failed": "Vraiment retirer tous les paquets terminés contenant un fichier en échec et effacer du disque tous leurs fichiers, terminés compris ? Un paquet encore en cours reste intact. La suppression des fichiers terminés se règle dans Paramètres → File d’attente et reprises.",
+    "clear_failed": "Vraiment retirer tous les paquets terminés contenant un fichier en échec et effacer du disque tous leurs fichiers, terminés compris ? Un paquet encore en cours reste intact. Pour conserver les fichiers terminés, changez d’abord ce réglage dans Paramètres → File d’attente et reprises.",
     "clear_all": "Vraiment retirer tous les paquets qui ne travaillent plus, quel qu’en soit le résultat ? Un paquet avec des fichiers en cours, en attente ou en seed reste intact et les fichiers terminés restent dans le dossier de destination.",
     "clear_label": "Retirer les paquets",
     "remove_download_title": "Retirer le téléchargement",
@@ -81,7 +81,9 @@
     "delete_packages_active": "Retirer {count} paquet, dont {busy} encore en cours ? Les téléchargements en cours sont annulés et leurs fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination. | Retirer {count} paquets, dont {busy} encore en cours ? Les téléchargements en cours sont annulés et leurs fichiers incomplets supprimés ; les fichiers terminés restent dans le dossier de destination.",
     "delete_package_files": "Supprimer aussi les fichiers terminés du disque",
     "delete_package_files_hint": "Irréversible : chaque fichier du paquet est supprimé du disque, y compris ceux terminés et en partage. Le contenu extrait est conservé.",
-    "delete_packages_files_hint": "Irréversible : chaque fichier des paquets est supprimé du disque, y compris ceux terminés et en partage. Le contenu extrait est conservé."
+    "delete_packages_files_hint": "Irréversible : chaque fichier des paquets est supprimé du disque, y compris ceux terminés et en partage. Le contenu extrait est conservé.",
+    "remove_mirrors": "{count} miroirs devenus inutiles sont également retirés. | {count} miroir devenu inutile est également retiré. | {count} miroirs devenus inutiles sont également retirés.",
+    "clear_failed_keep": "Vraiment retirer tous les paquets terminés contenant un fichier en échec ? Ce qui n’a pas abouti est effacé du disque ; les fichiers terminés restent dans le dossier de destination, selon Paramètres → File d’attente et reprises. Un paquet encore en cours reste intact."
   },
   "rename_file": {
     "title": "Renommer le fichier",
@@ -158,7 +160,9 @@
     "connections_room": "{busy} des {limit} connexions autorisées par les serveurs sont occupées.",
     "reset_all": "Réinitialiser entièrement le paquet",
     "reset_all_hint": "Supprimer tous les fichiers et les télécharger à nouveau depuis le début",
-    "priority_inherited": "Priorité : {priority}, héritée de la catégorie"
+    "priority_inherited": "Priorité : {priority}, héritée de la catégorie",
+    "not_unpacked": "Non décompressé",
+    "not_unpacked_title": "Aucun programme de décompression (unrar ou 7-Zip) n’a été trouvé. Les archives sont conservées : configurez le programme, puis décompressez à nouveau le paquet."
   },
   "transfer": {
     "actions_aria": "Actions du fichier",
@@ -355,8 +359,16 @@
     "description": "Tout ce qui a été téléchargé jusqu’ici est supprimé et le transfert reprend depuis le début.",
     "more_files": "et {count} autre fichier | et {count} autres fichiers",
     "delete_files": "Supprimer aussi les fichiers terminés",
-    "delete_files_hint": "Irréversible. Désactivé, le fichier terminé est conservé et la nouvelle tentative se place à côté.",
-    "confirm": "Réinitialiser"
+    "delete_files_hint": "Irréversible.",
+    "confirm": "Réinitialiser",
+    "keep": {
+      "rename": "Désactivé, le fichier terminé est conservé et le nouveau se place à côté (règle de collision « {rule} »).",
+      "overwrite": "Désactivé, le nouveau fichier remplace le fichier terminé dès qu’il est téléchargé (règle de collision « {rule} »).",
+      "skip": "Désactivé, le fichier terminé est conservé et aucun nouveau n’est écrit (règle de collision « {rule} »). Dans un paquet Usenet, un fichier différent se place à côté.",
+      "compare": "Désactivé, le fichier terminé est conservé ; un nouveau ne se place à côté que si son contenu diffère (règle de collision « {rule} »).",
+      "ask": "Désactivé, le téléchargement attend que vous décidiez du sort du fichier terminé (règle de collision « {rule} »).",
+      "several": "Désactivé, la règle de collision de chaque paquet décide : « {rename} » place le nouveau fichier à côté du fichier terminé, « {overwrite} » le remplace, « {skip} » conserve le fichier terminé."
+    }
   },
   "list": {
     "aria": "File d’attente, {count} ligne | File d’attente, {count} lignes"
@@ -553,6 +565,7 @@
     "description": "« {name} » : {count} fichier et tout ce que l’extraction en a tiré sont supprimés du disque. Le paquet est ensuite téléchargé à nouveau depuis le début. Les autres fichiers du dossier restent. | « {name} » : {count} fichiers et tout ce que l’extraction en a tiré sont supprimés du disque. Le paquet est ensuite téléchargé à nouveau depuis le début. Les autres fichiers du dossier restent.",
     "description_keep": "« {name} » : {count} fichier est supprimé du disque ; ce que l’extraction a produit reste. Le paquet est ensuite téléchargé à nouveau depuis le début. | « {name} » : {count} fichiers sont supprimés du disque ; ce que l’extraction a produit reste. Le paquet est ensuite téléchargé à nouveau depuis le début.",
     "confirm": "Réinitialiser et supprimer",
-    "done": "Paquet réinitialisé : {count} fichier est téléchargé à nouveau | Paquet réinitialisé : {count} fichiers sont téléchargés à nouveau"
+    "done": "Paquet réinitialisé : {count} fichier est téléchargé à nouveau | Paquet réinitialisé : {count} fichiers sont téléchargés à nouveau",
+    "done_folders_kept": "Paquet réinitialisé : {count} fichier est téléchargé à nouveau. Conservé en raison d’autres fichiers qui s’y trouvent : {folders} | Paquet réinitialisé : {count} fichiers sont téléchargés à nouveau. Conservé en raison d’autres fichiers qui s’y trouvent : {folders}"
   }
 }

@@ -12,7 +12,10 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 
 use crate::crypto::BackupKey;
-use crate::manifest::{MANIFEST_NAME, MAX_MANIFEST_BYTES, Manifest, is_safe_member_name};
+use crate::manifest::{
+    MANIFEST_NAME, MAX_MANIFEST_BYTES, Manifest, ManifestPart, PASSWORD_LIST_PART, PartKind,
+    is_safe_member_name,
+};
 use crate::stream::{OpeningReader, SealingWriter};
 
 /// What was written: the sealed archive's size and SHA-256 as it lies on disk.
@@ -108,18 +111,22 @@ pub fn write_archive(
 /// size and its SHA-256. A member the manifest does not name, a missing one, or one that
 /// differs fails the whole open. Returns the manifest.
 ///
+/// A script the archive marks executable is executable again, and the password list is the owner's
+/// alone; every other mode is the process's default.
+///
 /// # Errors
 ///
 /// When the key does not open the archive, it is damaged, or a member does not match.
 pub fn extract_archive(archive: &Path, key: &BackupKey, into: &Path) -> Result<Manifest> {
-    read_members(archive, key, |name, entry| {
-        let target = into.join(name);
+    read_members(archive, key, |part, executable, entry| {
+        let target = into.join(&part.name);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let mut out =
             File::create_new(&target).with_context(|| format!("create {}", target.display()))?;
         let digest = copy_digest(entry, &mut out)?;
+        set_mode(&out, part, executable)?;
         out.sync_all()?;
         Ok(digest)
     })
@@ -137,7 +144,29 @@ pub fn extract_archive(archive: &Path, key: &BackupKey, into: &Path) -> Result<M
 ///
 /// When the key does not open the archive, it is damaged, or a member does not match.
 pub fn verify_archive(archive: &Path, key: &BackupKey) -> Result<Manifest> {
-    read_members(archive, key, |_, entry| copy_digest(entry, &mut io::sink()))
+    read_members(archive, key, |_, _, entry| {
+        copy_digest(entry, &mut io::sink())
+    })
+}
+
+/// Gives an unpacked file the mode a restore wants it to have. Nothing elsewhere than on Unix.
+fn set_mode(file: &File, part: &ManifestPart, executable: bool) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if part.name == PASSWORD_LIST_PART {
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        } else if executable {
+            // Executable for whoever may read it, so the process's umask still decides.
+            let mode = file.metadata()?.permissions().mode();
+            file.set_permissions(std::fs::Permissions::from_mode(
+                mode | ((mode & 0o444) >> 2),
+            ))?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (file, part, executable, PASSWORD_LIST_PART);
+    Ok(())
 }
 
 /// Copies a member to `out` and returns its size and SHA-256.
@@ -157,14 +186,14 @@ fn copy_digest(entry: &mut dyn Read, out: &mut dyn Write) -> Result<(u64, String
     Ok((size, hex::encode(hasher.finalize())))
 }
 
-/// Opens the sealed stream, reads the manifest, hands every member to `member` — which
-/// returns the size and SHA-256 it read — and checks each against the manifest, then that none
-/// is missing. Reading to the end of the tar stream is what makes the stream check its final
+/// Opens the sealed stream, reads the manifest, hands every member to `member` — which gets its
+/// manifest entry and whether it is a script marked executable, and returns the size and SHA-256
+/// it read — and checks each against the manifest, then that none is missing. Reading to the end of the tar stream is what makes the stream check its final
 /// chunk.
 fn read_members(
     archive: &Path,
     key: &BackupKey,
-    mut member: impl FnMut(&str, &mut dyn Read) -> Result<(u64, String)>,
+    mut member: impl FnMut(&ManifestPart, bool, &mut dyn Read) -> Result<(u64, String)>,
 ) -> Result<Manifest> {
     let file = File::open(archive)
         .with_context(|| format!("open backup archive {}", archive.display()))?;
@@ -189,12 +218,7 @@ fn read_members(
     drop(first);
     let manifest: Manifest =
         serde_json::from_slice(&manifest_bytes).context("parse the manifest")?;
-    anyhow::ensure!(
-        manifest.is_supported(),
-        "unsupported backup format {} version {}",
-        manifest.format,
-        manifest.format_version
-    );
+    manifest.check()?;
 
     let mut seen = BTreeSet::new();
     for entry in entries {
@@ -216,7 +240,13 @@ fn read_members(
             seen.insert(name.clone()),
             "archive member {name} appears twice"
         );
-        let (size, sha256) = member(&name, &mut entry)?;
+        anyhow::ensure!(
+            entry.size() == part.size,
+            "archive member {name} does not match its manifest entry"
+        );
+        let executable = part.kind == PartKind::Script
+            && entry.header().mode().is_ok_and(|mode| mode & 0o100 != 0);
+        let (size, sha256) = member(part, executable, &mut entry)?;
         anyhow::ensure!(
             size == part.size && sha256 == part.sha256,
             "archive member {name} does not match its manifest entry"

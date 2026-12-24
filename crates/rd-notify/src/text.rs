@@ -81,10 +81,14 @@ pub enum Words {
 }
 
 impl Words {
+    /// The words in `language`. A download address in a name or an error is said shortened
+    /// (RD-1650-28): a destination has no scopes of its own to ask.
     #[must_use]
     pub fn say(&self, language: NotificationLanguage) -> String {
         match self {
-            Self::Plain(words) => words.clone(),
+            Self::Plain(words) => {
+                rd_core::shorten_addresses(words, None).unwrap_or_else(|| words.clone())
+            }
             Self::Text(text) => text.say(language),
             Self::List(parts) => parts
                 .iter()

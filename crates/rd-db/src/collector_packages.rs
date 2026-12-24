@@ -23,7 +23,7 @@ pub(crate) use check::{
 };
 pub(crate) use enqueue::{claim_package_for_enqueue, finish_package_enqueue};
 pub(crate) use order::{move_candidates, reorder, reorder_candidates, reorder_entries};
-pub(crate) use regrouping::{PasswordCopy, regroup};
+pub(crate) use regrouping::{PasswordCopy, RegroupDraft, draft_regroup, regroup};
 
 /// Optional field changes for LinkGrabber packages.
 #[derive(Clone, Debug, Default)]

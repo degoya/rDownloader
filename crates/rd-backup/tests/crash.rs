@@ -14,6 +14,7 @@ fn sources() -> BackupSources {
         settings_bundle: b"{}".to_vec(),
         torrent_session: None,
         torrent_files: None,
+        user_files: rd_backup::UserFiles::default(),
         app_version: "test".to_owned(),
         instance_id: "0a1b2c3d".to_owned(),
     }

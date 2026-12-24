@@ -218,3 +218,28 @@ async fn only_a_capture_token_hands_a_container_over() {
     );
     assert!(linkgrabber_urls(&router).await.is_empty());
 }
+
+/// The capture door is the agent's and the extension's, never the person's own hand: the links
+/// of a container that comes through it keep to the public internet, whatever its format
+/// (RD-1650-09).
+#[tokio::test]
+async fn links_of_a_container_handed_over_keep_to_the_public_internet() {
+    const FORMATS: [&str; 5] = ["rdlinks", "dlc", "ccf", "rsdf", "crawljob"];
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::test_harness(directory.path()).await;
+    let (server, _) = common::decryption_service().await;
+    common::use_decryption_service(&harness.router, &server).await;
+
+    for format in FORMATS {
+        let (status, body) = hand_over(
+            &harness.router,
+            Some(CAPTURE_BEARER),
+            &format!("release.{format}"),
+            &common::container_with_inner_addresses(format),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{format}: {body}");
+        assert_eq!(body["kind"], "container", "{format}: {body}");
+    }
+    common::assert_links_follow_the_rule(&harness, &FORMATS, false).await;
+}

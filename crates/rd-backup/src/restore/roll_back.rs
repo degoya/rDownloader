@@ -4,7 +4,8 @@
 //! again from wherever it stopped. What makes that safe is one rule: **the staging says whose the
 //! live files are.** While the restored database is in the staging, the live database and the
 //! journals beside it are the installation's own; while it is not, they are the restored ones. A
-//! torrent folder follows its own name in the staging in the same way. Hence the order:
+//! torrent folder follows its own name in the staging in the same way; the scripts folder and the
+//! password list do so only when the restore brought one (`user_files`). Hence the order:
 //!
 //! 1. The restored items go back into the staging, the journals before the database.
 //! 2. The installation's items come back from `restore-previous/`, the database before the
@@ -29,6 +30,7 @@ use super::cutover::{
     FAILURE_FILE, FailedRestore, Item, Items, Layout, PendingRestore, Phase, read_failure,
     read_marker, rename, write_atomically,
 };
+use super::user_files;
 
 /// What the files on disk say about the live installation.
 enum Found {
@@ -70,7 +72,7 @@ pub fn roll_back(layout: &Layout, reason: &str) -> Result<Option<PendingRestore>
         if matches!(found, Found::OldRollBack) {
             take_over(&items)?;
         }
-        take_out(&items)?;
+        take_out(&items, pending.as_ref())?;
         sync_directory(&layout.staged());
         sync_directory(layout.data());
     }
@@ -207,7 +209,7 @@ fn look_for_old_roll_back(
     Ok(Found::OldRollBack)
 }
 
-/// Every item, the database last.
+/// Every item every restore brings, the database last.
 fn all(items: &Items) -> impl Iterator<Item = &Item> {
     items
         .journals
@@ -231,7 +233,7 @@ fn take_over(items: &Items) -> Result<()> {
 
 /// Takes the restored items out of the installation. The journals go while the database is still
 /// there; once it is in the staging, every journal is the installation's.
-fn take_out(items: &Items) -> Result<()> {
+fn take_out(items: &Items, pending: Option<&PendingRestore>) -> Result<()> {
     if !exists(&items.database.staged) {
         for journal in &items.journals {
             if exists(&journal.live) && !exists(&journal.staged) {
@@ -241,6 +243,11 @@ fn take_out(items: &Items) -> Result<()> {
     }
     for item in std::iter::once(&items.database).chain(&items.folders) {
         if exists(&item.live) && !exists(&item.staged) {
+            into_staging(&item.live, item)?;
+        }
+    }
+    for item in &items.user {
+        if user_files::is_restored(item, pending) {
             into_staging(&item.live, item)?;
         }
     }
@@ -261,6 +268,7 @@ fn put_back(items: &Items) -> Result<()> {
     for item in std::iter::once(&items.database)
         .chain(&items.journals)
         .chain(&items.folders)
+        .chain(&items.user)
     {
         if exists(&item.aside) && !exists(&item.live) {
             rename(&item.aside, &item.live)?;

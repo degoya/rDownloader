@@ -14,6 +14,7 @@ import { useCategories } from '@/stores/categories'
 import { useSubscriptionsStore } from '@/stores/subscriptions'
 import DataState from '@/components/DataState.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
+import PollErrorText from '@/components/PollErrorText.vue'
 import SubscriptionArchive from '@/components/SubscriptionArchive.vue'
 import SubscriptionForm from '@/components/SubscriptionForm.vue'
 import { useConfirm } from '@/composables/useConfirm'
@@ -21,7 +22,7 @@ import { useCopyName } from '@/composables/useCopyName'
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import AreaBackupButtons from '@/components/AreaBackupButtons.vue'
 import { formatMoment } from '@/utils/format'
-import { translateServerMessage } from '@/i18n/server'
+import { pollErrorLine } from '@/utils/pollError'
 
 /** Matches `MAX_NAME` in `crates/rd-api-intake/src/subscription_handlers.rs`. */
 const MAX_SUBSCRIPTION_NAME = 200
@@ -86,7 +87,7 @@ watch(() => store.lastPoll, finished => {
   const subscription = store.subscriptions.find(entry => entry.id === finished.subscriptionId)
   const name = subscription?.name ?? ''
   notice.value = finished.error
-    ? { text: t('subscriptions.notices.poll_failed', { name, error: finished.error }), tone: 'error' }
+    ? { text: t('subscriptions.notices.poll_failed', { name, error: pollErrorLine(finished.error) }), tone: 'error' }
     : {
         text: t('subscriptions.notices.poll_finished', {
           name,
@@ -158,12 +159,6 @@ async function duplicate(subscription: Subscription): Promise<void> {
   if (!await store.create(body)) return
   const copy = store.subscriptions.find(entry => entry.name === body.name)
   if (copy) edit(copy)
-}
-
-/// A poll's error is free text, except where a run reports a stable code, such as a batch file
-/// Windows refused to start with the arguments it was given (RD-150-08).
-function pollError(value: string): string {
-  return translateServerMessage({ code: value, message: value })
 }
 
 /// Deletes a subscription, after asking.
@@ -308,7 +303,7 @@ function rowActions(subscription: Subscription) {
                     </div>
                   </div>
                   <p class="truncate text-xs text-muted">{{ subscription.url }}</p>
-                  <p v-if="subscription.last_error" class="text-xs text-error">{{ pollError(subscription.last_error) }}</p>
+                  <PollErrorText v-if="subscription.last_error" class="block text-xs text-error" :error="subscription.last_error" />
                   <p v-else-if="subscription.last_run_at" class="text-xs text-muted">
                     {{ t('subscriptions.list.last_run', { at: formatMoment(subscription.last_run_at) }) }}
                   </p>

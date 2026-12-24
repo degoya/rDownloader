@@ -12,7 +12,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::segments::NameDeviations;
+use crate::name_deviations::NameDeviations;
 
 /// What the assembly of one file has gathered so far.
 pub(super) struct Assembly {

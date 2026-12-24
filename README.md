@@ -73,7 +73,7 @@ sudo dnf install rdownloader
 systemctl --user daemon-reload && systemctl --user enable --now rdownloader
 
 # Docker (amd64/arm64); docker/README.md covers Compose, volumes and NAS setups
-docker run -d --name rdownloader -p 127.0.0.1:8710:8710 \
+docker run -d --name rdownloader --stop-timeout 70 -p 127.0.0.1:8710:8710 \
   -v rdownloader-config:/config -v "$HOME/Downloads:/downloads" \
   -e PUID="$(id -u)" -e PGID="$(id -g)" \
   --restart unless-stopped \

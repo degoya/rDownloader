@@ -6,7 +6,8 @@
 //! says no, and the tool is stopped. SABnzbd's `directunpacker` drives `unrar` the same way.
 //!
 //! Everything goes into a staging directory of its own inside the package folder, named with
-//! [`DIRECT_STAGING_PREFIX`]; nothing reaches the package until [`adopt_direct`] moves it there.
+//! [`DIRECT_STAGING_PREFIX`]; nothing reaches the package until the plan of
+//! [`crate::plan_merge`] moves it there.
 //! 7-Zip cannot pause between volumes, so it is refused before anything starts.
 
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ use tokio::{
 
 use crate::{
     ArchiveLimits, ExternalRarTool, ExtractionError, ExtractionReport, RarToolKind,
-    archive::{merge_tree, validate_tree},
+    archive::validate_tree,
     rar::{
         OUTPUT_TAIL, RarProcess, SIZE_POLL_INTERVAL, exit_text, log_finished, merged_output,
         spawn_rar, watch_staging_size,
@@ -78,7 +79,7 @@ pub struct DirectStaging {
 /// Unpacks the RAR set that starts at `first_volume`, asking for every further volume.
 ///
 /// On success the tree is validated against the limits, as an ordinary unpack's is, and left in
-/// its staging directory for [`adopt_direct`]. On any failure — the tool's verdict, a question
+/// its staging directory for [`crate::plan_merge`]. On any failure — the tool's verdict, a question
 /// answered with no, the size limit, the timeout — the staging directory is removed again.
 ///
 /// The tool's timeout covers the work on one volume, not the wait for the next: a download may
@@ -113,20 +114,6 @@ pub async fn extract_rar_direct(
             Err(error)
         }
     }
-}
-
-/// Moves a finished direct unpack's tree into `destination` and removes its staging directory.
-///
-/// The same merge an ordinary unpack ends with: same-named files are replaced, same-named
-/// folders merged.
-///
-/// # Errors
-///
-/// A move that failed; what was moved before it stays in `destination`, the rest in staging.
-pub fn adopt_direct(staging: &Path, destination: &Path) -> anyhow::Result<()> {
-    merge_tree(staging, &rd_files::long_path(destination))?;
-    let _ = std::fs::remove_dir_all(staging);
-    Ok(())
 }
 
 /// Runs the tool, answering its volume questions through `request.asks`.

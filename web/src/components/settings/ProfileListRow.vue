@@ -20,7 +20,9 @@ const props = withDefaults(defineProps<{
   busy?: boolean
   /** The edit button's name, `common.actions.edit` when unset. */
   editLabel?: string
-}>(), { subtitle: '', editingShape: 'outline', busy: false, editLabel: '' })
+  /** Whether the server can test this one; a WebDAV login has no test. */
+  testable?: boolean
+}>(), { subtitle: '', editingShape: 'outline', busy: false, editLabel: '', testable: true })
 
 const emit = defineEmits<{ test: [], edit: [], remove: [] }>()
 
@@ -39,7 +41,7 @@ const { t } = useI18n()
     <UBadge v-if="props.editing" size="sm" color="primary" variant="subtle">{{ t('common.editing') }}</UBadge>
     <slot name="badges" />
     <slot name="controls" />
-    <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-plug-zap" :label="t('common.actions.test')" :loading="props.busy" @click="emit('test')" />
+    <UButton v-if="props.testable" size="xs" color="neutral" variant="ghost" icon="i-lucide-plug-zap" :label="t('common.actions.test')" :loading="props.busy" @click="emit('test')" />
     <UButton
       size="xs"
       color="neutral"

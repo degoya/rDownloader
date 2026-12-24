@@ -68,13 +68,14 @@ const PREVIEW = {
   hotfolders: 0,
   credentials_included: true,
   plugin_trust_rows: 3,
-  partial_transfers: 1
+  partial_transfers: 1,
+  left_out: []
 }
 
 const REPORT_OK = {
   ok: true,
   schema: { applied: 109, known: 109, migrated: 0 },
-  counts: { packages: 4, downloads: 5, unfinished: 1, torrents: 0, storage_roots: 2, categories: 2, accounts: 1, hotfolders: 0 },
+  counts: { packages: 4, downloads: 5, unfinished: 1, torrents: 0, storage_roots: 2, categories: 2, accounts: 1, hotfolders: 0, scripts: 0, password_list: false },
   roots: [],
   moved_paths: 3,
   restored_credentials: 1,
@@ -216,5 +217,29 @@ describe('FullRestoreDialog', () => {
     await fireEvent.click(screen.getByTestId('full-restore-preview'))
     await waitFor(() => expect(screen.getByText(server.codes['backup.restore_passphrase_wrong'])).toBeTruthy())
     expect(document.body.textContent).not.toContain('wrong horse battery')
+  })
+
+  it('names the scripts it would bring with their count, and what the backup lacks (RD-1650-19)', async () => {
+    calls.preview.mockResolvedValue({ ok: true, data: {
+      ...PREVIEW,
+      parts: [...PREVIEW.parts, { kind: 'script', count: 3, size: 1024 }, { kind: 'password_list', count: 1, size: 20 }],
+      left_out: [{ code: 'backup.scripts_left_out', count: 2 }]
+    } })
+    mountDialog()
+    await fireEvent.update(screen.getByTestId('full-restore-run'), 'run-1')
+    await fireEvent.update(screen.getByTestId('full-restore-passphrase'), 'correct horse battery')
+    await fireEvent.click(screen.getByTestId('full-restore-preview'))
+    await waitFor(() => expect(screen.getByTestId('full-restore-scripts')).toBeTruthy())
+    expect(screen.getByTestId('full-restore-scripts').textContent).toContain('3 scripts')
+    const contents = screen.getByTestId('full-restore-contents').textContent ?? ''
+    expect(contents).toContain(en.preview.kind.password_list)
+    expect(screen.getByTestId('full-restore-left-out').textContent)
+      .toContain(server.codes['backup.scripts_left_out'])
+  })
+
+  it('says nothing about scripts when the backup has none', async () => {
+    await previewed()
+    expect(screen.queryByTestId('full-restore-scripts')).toBeNull()
+    expect(screen.queryByTestId('full-restore-left-out')).toBeNull()
   })
 })

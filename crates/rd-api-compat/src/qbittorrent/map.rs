@@ -72,6 +72,8 @@ pub(crate) struct ContentPaths {
 #[must_use]
 pub(crate) fn state(package: &DownloadPackage, download: &DownloadFile) -> &'static str {
     match package.state {
+        // Complete and not to be imported yet: its archives wait for the unpack program.
+        PackageState::Completed if package.is_not_unpacked() => "checkingUP",
         PackageState::Completed => "pausedUP",
         PackageState::Failed => "error",
         _ => match download.state {
@@ -96,7 +98,7 @@ pub(crate) fn state(package: &DownloadPackage, download: &DownloadFile) -> &'sta
 /// Whether a package has finished and its files may be imported.
 #[must_use]
 pub(crate) fn is_finished(package: &DownloadPackage) -> bool {
-    package.state == PackageState::Completed
+    package.state == PackageState::Completed && !package.is_not_unpacked()
 }
 
 /// Progress as qBittorrent reports it: a fraction between 0 and 1.

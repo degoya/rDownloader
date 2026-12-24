@@ -200,6 +200,22 @@ pub async fn begin(
             "rDownloader is restarting already",
         ));
     }
+    // Before the restart is recorded and announced: one whose relauncher does not start is none
+    // (RD-1650-21). The relauncher asks for the stop only once it runs itself.
+    if matches!(how, RestartHow::Relaunch) {
+        let launched = plan(state).and_then(|plan| state.runtime.restart.relaunch(&plan));
+        if let Err(error) = launched {
+            state.runtime.restart.abandon();
+            // The automatic restart records a refusal itself, once per reason.
+            if !automatic {
+                tracing::error!(error = %format!("{error:#}"), "the relauncher could not be started; rDownloader keeps running");
+            }
+            return Err(ApiError::conflict(
+                "restart.relaunch_failed",
+                format!("rDownloader could not start its relauncher: {error:#}"),
+            ));
+        }
+    }
     crate::audit::record(
         state,
         AuditEvent::success(AuditAction::ServiceStopRequested)
@@ -223,21 +239,10 @@ pub async fn begin(
     )
     .await;
     tracing::info!(how = how.as_str(), automatic, "rDownloader restarts");
-    match how {
-        RestartHow::Relaunch => {
-            let launched = plan(state).and_then(|plan| state.runtime.restart.relaunch(&plan));
-            if let Err(error) = launched {
-                state.runtime.restart.abandon();
-                tracing::error!(error = %format!("{error:#}"), "the relauncher could not be started; rDownloader keeps running");
-                return Err(ApiError::conflict(
-                    "restart.relaunch_failed",
-                    format!("rDownloader could not start its relauncher: {error:#}"),
-                ));
-            }
-        }
-        // The graceful stop lets the request that asked finish; `serve` then ends with the
-        // restart's exit code, and the supervisor starts it again.
-        RestartHow::Supervisor | RestartHow::Manual => state.runtime.shutdown.cancel(),
+    // The graceful stop lets the request that asked finish; `serve` then ends with the restart's
+    // exit code, and the supervisor starts it again. The relauncher asks for its stop itself.
+    if !matches!(how, RestartHow::Relaunch) {
+        state.runtime.shutdown.cancel();
     }
     Ok(RestartStartedResponse {
         how: how.as_str().to_owned(),

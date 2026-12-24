@@ -17,7 +17,7 @@ the second one starts it at every login, on macOS as a LaunchAgent in the login 
 
 ```bash
 brew install @OWNER@/rdownloader/rdownloader-capture
-rdownloader-capture configure --token-stdin   # the capture token from Settings → Desktop client
+rdownloader-capture configure --token-stdin   # the capture token from Settings → Clients & API → Desktop
 brew services start rdownloader-capture
 ```
 

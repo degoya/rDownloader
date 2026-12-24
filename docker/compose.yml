@@ -9,6 +9,9 @@ services:
       #   RD_BUILD_JOBS: "4"
     image: rdownloader:local
     restart: unless-stopped
+    # A stop saves the queue first and takes up to a minute; Docker ends the container after ten
+    # seconds unless told otherwise.
+    stop_grace_period: 70s
     ports:
       # Loopback only. Change the left-hand side to expose it on the network, and put a reverse
       # proxy with TLS in front of it before you do.
@@ -29,9 +32,11 @@ services:
       # The host user that owns the mounted folders. `id -u` and `id -g` on the host.
       PUID: "1000"
       PGID: "1000"
-      # Schedules, quiet hours and completion actions all run on this clock.
+      # The clock of scheduled automations and subscriptions and of the times in notifications.
+      # Bandwidth windows, quiet hours and the update window use the time zone set in the
+      # interface under Settings > Bandwidth instead.
       TZ: "Europe/Berlin"
-      RUST_LOG: rdownloader=info,rd_=info
+      # The log level is chosen in the interface. RUST_LOG set here overrides it and locks it there.
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8710/api/v1/health"]
       interval: 30s

@@ -5,7 +5,9 @@
 # its exit status, its log and the failing tests and compiler errors in it (each once), a green
 # stage leaves no trace in it, skips are listed with their reason, and the run then ends
 # non-zero — or, with nothing failed, goes on. The script tests collect the same way
-# (RD-1110-15): a red one is recorded and the next one runs.
+# (RD-1110-15): a red one is recorded and the next one runs. In lanes (RD-1650-02) at most so many
+# run at a time, no output mixes, every red one is named, and the tests
+# lib/script-tests-alone.list names run alone after them.
 #
 #   scripts/tests/check-stages.sh
 set -euo pipefail
@@ -53,7 +55,7 @@ run() {
         attempt "$2"
         step "fine"
         attempt true
-        skip "sqlx offline data" "sqlx-cli is not installed"
+        skip "shellcheck" "not installed"
         rd_stages_report
         rd_stages_exit_if_failed
         echo "==> all requested checks passed"
@@ -64,7 +66,7 @@ run "$SCRATCH/nextest" "$SCRATCH/clippy"
 expect_status "a run with failed stages ends non-zero" 1
 expect_output "after every stage ran" "==> fine"
 expect_output "saying it goes on" "!! tests failed (exit 100); the run goes on"
-expect_output "listing the skip with its reason" "- sqlx offline data — sqlx-cli is not installed"
+expect_output "listing the skip with its reason" "- shellcheck — not installed"
 expect_output "and the time of every stage" "total (all stages)"
 expect_true "without the closing line" '! grep -q "all requested checks passed" <<< "$output"'
 FAILURES="$SCRATCH/logs/failures"
@@ -107,6 +109,64 @@ expect_output "after the next test ran" "b is green"
 expect_output "and the run went on to its report" "total (all stages)"
 expect "the failure list names the red test, and only it" \
     "script test: scripts/tests/a.sh — exit 3, log $TESTS/logs/full-01.log" "$(grep ' — exit ' "$TESTS/logs/failures")"
+
+# In lanes: four tests that each wait for a second one to be there, one red, one that needs to be
+# alone and says how many run beside it.
+LANES="$SCRATCH/lanes"
+mkdir -p "$LANES/scripts/tests" "$LANES/scripts/lib" "$LANES/in"
+for name in a b c d; do
+    cat > "$LANES/scripts/tests/$name.sh" <<EOF
+#!/usr/bin/env bash
+echo "first line of $name"
+touch in/$name
+echo "\$(ls in | wc -l)" >> counts
+for _ in \$(seq 300); do [[ -e met || "\$(ls in | wc -l)" -ge 2 ]] && break; sleep 0.1; done
+[[ -e met || "\$(ls in | wc -l)" -ge 2 ]] && touch met && echo "$name met another"
+rm in/$name
+echo "last line of $name"
+[[ $name != c ]] || { echo "c is red"; exit 4; }
+EOF
+done
+printf '#!/usr/bin/env bash\necho "beside alone: $(ls in | wc -l)"\nexit 5\n' > "$LANES/scripts/tests/alone.sh"
+chmod +x "$LANES/scripts/tests/"*.sh
+printf '# a comment\nalone.sh   measures time\n' > "$LANES/scripts/lib/script-tests-alone.list"
+lanes() {
+    rm -rf "$LANES/logs" "$LANES/met" "$LANES/counts"
+    # With one lane nobody comes: the tests are told they have met.
+    [[ "$1" -gt 1 ]] || touch "$LANES/met"
+    run_status env RD_SCRIPT_TEST_LANES="$1" bash -c '
+        set -euo pipefail
+        CHECK_LOGS="$1/logs" RUN_KIND=full
+        source "$2/scripts/lib/stages.sh"
+        source "$2/scripts/lib/script-checks.sh"
+        rd_stages_init
+        cd "$1"
+        step "before"
+        rd_script_tests
+        rd_stages_report
+        rd_stages_exit_if_failed
+    ' run "$LANES" "$ROOT"
+}
+lanes 2
+expect_status "a red script test in a lane fails the run" 1
+expect "each test ran, two at a time" "4 met, at most 2" \
+    "$(grep -c ' met another$' <<< "$output") met, at most $(sort -rn "$LANES/counts" | head -n 1)"
+expect "no output stands inside another's" "a a b b c c d d" \
+    "$(sed -nE 's/^(first|last) line of ([a-d])$/\2/p' <<< "$output" | paste -sd' ' | tr ' ' '\n' | paste -d' ' - - | sort | paste -sd' ')"
+expect_output "the listed test runs alone, after them" "beside alone: 0"
+expect "every red test is in the failure list, with a log of its own" \
+    "script test: scripts/tests/alone.sh exit 5: beside alone: 0|script test: scripts/tests/c.sh exit 4: c is red" \
+    "$(sed -nE 's/^(.*) — exit ([0-9]+), log (.*)$/\1 \2 \3/p' "$LANES/logs/failures" | while read -r _ _ test status log; do
+        echo "script test: $test exit $status: $(tail -n 1 "$log")"; done | sort | paste -sd'|')"
+expect "each is a stage of the report" 5 "$(grep -cE '^ +[0-9]+s  script test: ' <<< "$output")"
+lanes 1
+expect_status "one lane: one after the other" 1
+expect_true "each through its own stage" '! grep -q "side by side" <<< "$output" && grep -q "^==> script test: scripts/tests/a.sh$" <<< "$output"'
+
+# The list itself: each line names a test that is there, and why it runs alone.
+expect "every line of script-tests-alone.list names a test and a reason" "" \
+    "$(grep -vE '^(#|$)' "$ROOT/scripts/lib/script-tests-alone.list" | while read -r name reason; do
+        [[ -f "$ROOT/scripts/tests/$name" && -n "$reason" ]] || echo "$name"; done)"
 
 # A --full over a tree a preflight green covers skips the script lints and tests (audit C2).
 run_status bash -c '

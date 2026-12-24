@@ -138,10 +138,22 @@ impl Database {
         id: rd_core::SubscriptionId,
         input: crate::subscription_store::NewSubscription,
     ) -> Result<(rd_core::Subscription, Option<String>)> {
+        self.replace_subscription(id, input, false).await
+    }
+
+    /// The same edit, which with `clear_secret` removes a stored secret it does not replace
+    /// (RD-1650-08); the removed reference is returned like a replaced one.
+    pub async fn replace_subscription(
+        &self,
+        id: rd_core::SubscriptionId,
+        input: crate::subscription_store::NewSubscription,
+        clear_secret: bool,
+    ) -> Result<(rd_core::Subscription, Option<String>)> {
         crate::writer::request(&self.writer, |reply| {
             crate::commands::SubscriptionsCommand::UpdateSubscription {
                 id,
                 input: Box::new(input),
+                clear_secret,
                 reply,
             }
         })

@@ -166,7 +166,7 @@ impl SchedulerHandle {
         complete
     }
 
-    /// Whether `path` is the payload another download's row names.
+    /// Whether `path` is the payload another download's row names, by whichever path.
     pub(super) async fn owned_by_another(&self, path: &Path, this: DownloadId) -> Result<bool> {
         let destinations = self
             .database
@@ -175,18 +175,16 @@ impl SchedulerHandle {
             .into_iter()
             .map(|package| (package.id, PathBuf::from(package.destination)))
             .collect::<std::collections::HashMap<_, _>>();
-        Ok(self
-            .database
-            .list_downloads()
-            .await?
+        let rows = self.database.list_downloads().await?;
+        let payloads = rows
             .iter()
             .filter(|other| other.id != this && !other.file_name.is_empty())
             .filter_map(|other| {
                 destinations
                     .get(&other.package_id)
                     .map(|destination| destination.join(&other.file_name))
-            })
-            .any(|payload| payload == path))
+            });
+        Ok(rd_files::ClaimedFiles::new(payloads).hold(path).await?)
     }
 }
 

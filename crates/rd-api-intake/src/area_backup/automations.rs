@@ -170,7 +170,7 @@ pub async fn import_automations(
             condition: entry.condition,
             actions,
         };
-        let Ok(input) = crate::automation_input::validated(request) else {
+        let Ok(input) = crate::automation_input::validated(request, &targets) else {
             summary.skipped += 1;
             continue;
         };

@@ -17,7 +17,9 @@ use super::convert::{
 use super::{
     MIN_CAPTCHA_ALLOWANCE, random_bytes, wit_captcha, wit_cookies, wit_host, wit_http, wit_types,
 };
-use crate::{captcha_target_refused, domain_allowed, runtime::PluginStoreState};
+use crate::{
+    captcha_target_refused, domain_allowed, placeholders::Expanded, runtime::PluginStoreState,
+};
 
 impl wit_types::Host for PluginStoreState {}
 
@@ -227,6 +229,9 @@ impl PluginStoreState {
         answer
     }
 
+    /// Runs one request and reads its answer with the placeholders of this invocation: the
+    /// final address, the headers that hold one and a failure name what the host put into the
+    /// request by its marker (RD-1650-12). The checks inside see the address as it is.
     async fn controlled_http_request(
         &mut self,
         method: String,
@@ -234,6 +239,42 @@ impl PluginStoreState {
         query: Vec<wit_http::RequestQuery>,
         headers: Vec<wit_http::RequestHeader>,
         body: Vec<u8>,
+    ) -> Result<wit_http::HttpResponse, Failure> {
+        let mut written = url.clone();
+        for part in &query {
+            written.push_str(&format!(" {}={}", part.name, part.value_template));
+        }
+        let mut expanded = Vec::new();
+        let answer = self
+            .sent_http_request(method, url, query, headers, body, &mut expanded)
+            .await;
+        let reader = self.placeholders.reader(expanded, &written);
+        match answer {
+            Ok(answer) => Ok(wit_http::HttpResponse {
+                final_url: reader.address(&answer.final_url),
+                headers: answer
+                    .headers
+                    .into_iter()
+                    .map(|(name, value)| {
+                        let value = reader.header(&name, value);
+                        (name, value)
+                    })
+                    .collect(),
+                ..answer
+            }),
+            Err(failure) => Err(reader.failure(failure)),
+        }
+    }
+
+    /// The request itself; `noted` receives what the host expanded into it.
+    async fn sent_http_request(
+        &mut self,
+        method: String,
+        url: String,
+        query: Vec<wit_http::RequestQuery>,
+        headers: Vec<wit_http::RequestHeader>,
+        body: Vec<u8>,
+        noted: &mut Vec<Expanded>,
     ) -> Result<wit_http::HttpResponse, Failure> {
         // Only the `{{secret}}` the plugin wrote literally stays the granted marker; the same
         // text encoded into a path from somebody else's file name does not (RD-120-66).
@@ -255,6 +296,7 @@ impl PluginStoreState {
         self.claim_http_request()?;
         let identity = self.identity().clone();
         let granted_secret = self.granted_secret().map(str::to_owned);
+        let granted_username = self.granted_username().map(str::to_owned);
         let authority = self.request_authority();
         let write_methods = self.write_methods();
         // The execution deadline is wall-clock, so every second spent waiting for the hoster
@@ -302,11 +344,13 @@ impl PluginStoreState {
         // Which addresses the request may reach is the store's to say, like the allowance: the
         // person's own network only where they supplied the address (RA-HOST-01).
         let request = crate::native::with_own_network(self.own_network(), request);
+        let request = crate::native::with_granted_username(granted_username, request);
         let (response, expanded) =
             crate::native::with_expanded_credentials(rd_http::with_redirect_gate(gate, request))
                 .await;
         // Remembered whatever the answer: the values were in the request either way (PL-02).
-        self.remember_redactions(expanded);
+        self.remember_redactions(expanded.iter().map(|one| one.value().to_owned()));
+        *noted = expanded;
         // Credited on the failure path too: a request that timed out still spent that time
         // waiting on the network rather than computing -- up to the invocation's allowance.
         self.credit_http_time(started.elapsed());

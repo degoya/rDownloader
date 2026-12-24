@@ -446,6 +446,8 @@ mod superseded;
 
 #[path = "everything_password_marker.rs"]
 mod password_marker;
+#[path = "everything_shortened_addresses.rs"]
+mod shortened_addresses;
 
 #[path = "everything_hardening.rs"]
 mod hardening;
@@ -466,3 +468,5 @@ mod code_mode;
 mod collect_enqueue;
 #[path = "everything_like_routes.rs"]
 mod like_routes;
+#[path = "everything_secret_hosts.rs"]
+mod secret_hosts;

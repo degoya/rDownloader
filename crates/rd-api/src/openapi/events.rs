@@ -66,7 +66,7 @@ fn payload(kind: &EventKind) -> &'static str {
         }
         EventKind::PackageState => {
             "`package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, \
-             `failed_files`; `created`, `removed`, `reset` or `reordered_downloads`"
+             `failed_files`, `extraction_result`; `created`, `removed`, `reset` or `reordered_downloads`"
         }
         EventKind::CollectorChanged => {
             "`batch_id` and `candidate_count`, or `candidate_id`, or what else changed"
@@ -157,7 +157,9 @@ fn web_stream() -> String {
     let mut text = format!(
         "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as \
          JSON in `data`. A subscriber is sent the events whose permission area its credential \
-         holds; a session holds all of them.\n\n{SHARED}\n\n\
+         holds; a session holds all of them. A download address in a payload is whole for a \
+         session and a token with `api:queue`, and scheme, host and file name for every \
+         other.\n\n{SHARED}\n\n\
          | Event | Permission area | `payload` |\n| --- | --- | --- |\n"
     );
     for kind in KINDS {

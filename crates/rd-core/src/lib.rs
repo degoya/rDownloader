@@ -4,6 +4,7 @@
 
 mod account_traffic;
 mod address;
+mod address_name;
 mod audit;
 mod audit_channel;
 mod auth_flow;
@@ -45,6 +46,7 @@ mod remote_job;
 mod request_template;
 mod session;
 mod settings;
+mod short_address;
 mod sorting;
 mod source_identity;
 mod source_set;
@@ -65,6 +67,7 @@ pub use account_traffic::{
     AccountTrafficAction, TRAFFIC_EXHAUSTED_SUFFIX, is_account_traffic_exhausted,
 };
 pub use address::{AddressScope, address_scope, literal_address};
+pub use address_name::AddressNames;
 pub use multihoster::{
     DEFAULT_HOST_HOLD_SECONDS, HOST_HOLD_SUFFIXES, HOST_UNSUPPORTED_SUFFIX, canonical_host,
     canonical_host_with, host_hold_seconds, hoster_slug, is_host_hold, is_host_unsupported,
@@ -197,9 +200,9 @@ pub use package_names::{
     PackageNameRulesOverride, PackageNaming,
 };
 pub use postprocess::{
-    ExtractionResult, PackageState, PostprocessHold, PostprocessHoldGuard, PostprocessLevel,
-    PostprocessStage, PostprocessStatus, is_par2_index, is_par2_volume, par2_volume_belongs_to,
-    par2_volume_blocks,
+    ExtractionResult, NOT_UNPACKED_CODE, PackageState, PostprocessHold, PostprocessHoldGuard,
+    PostprocessLevel, PostprocessStage, PostprocessStatus, is_par2_index, is_par2_volume,
+    par2_volume_belongs_to, par2_volume_blocks,
 };
 pub use postprocess_ready::{parts_missing, ready_for_postprocess};
 pub use rd_provider_registry::{WildcardApex, host_pattern_matches};
@@ -214,7 +217,7 @@ pub use redact::{
     redact_text, redact_url, signed_url_expiry,
 };
 pub use redact_marker::{mask_password_marker, may_hold_password_marker};
-pub use redact_remote::{redact_remote, redact_remote_in};
+pub use redact_remote::{redact_remote, redact_remote_in, remote_place};
 pub use remote::path as remote_path;
 pub use remote::{
     FTP_PROVIDER, ListingLimit, MAX_REMOTE_DEPTH, MAX_REMOTE_ENTRIES, MAX_REMOTE_HOST,
@@ -242,6 +245,7 @@ pub use settings::{
     DEFAULT_CLAMD_ADDRESS, DEFAULT_MALWARE_SCAN_MAX_BYTES, DEFAULT_MALWARE_SCAN_TIMEOUT_SECONDS,
     PostprocessSettings, ServiceSwitches,
 };
+pub use short_address::{may_hold_address, shorten_address, shorten_addresses};
 pub use sorting::{SortKind, SortTemplates};
 pub use source_identity::{
     SourceIdentity, SourceIdentityKind, host_key, magnet_info_hash,

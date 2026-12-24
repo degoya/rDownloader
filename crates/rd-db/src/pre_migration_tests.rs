@@ -4,6 +4,10 @@
 use std::{
     borrow::Cow,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use sqlx::{
@@ -212,4 +216,43 @@ async fn a_failed_migration_puts_the_database_back_and_names_the_copy() {
         .await
         .expect("the previous version starts");
     drop(database);
+}
+
+/// RD-1650-26: a migration that takes its time says so while it runs, so the updater that waits
+/// for the start does not take it for one that hangs. The slow part is a count, not a wait.
+#[tokio::test]
+async fn a_slow_migration_reports_progress_while_it_runs() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let path = directory.path().join("rdownloader.sqlite3");
+    installed(&path, 100).await;
+    let slow = Migration::new(
+        9_999,
+        Cow::Borrowed("slow"),
+        MigrationType::Simple,
+        sqlx::SqlSafeStr::into_sql_str(
+            "CREATE TABLE counted AS WITH RECURSIVE n(i) AS \
+             (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) \
+             SELECT count(*) AS total FROM n;",
+        ),
+        false,
+    );
+    let count = |chain: Migrator, path: PathBuf| async move {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let database = Database::open_with_progress(
+            &path,
+            &chain,
+            Some(Arc::new(move || {
+                counted.fetch_add(1, Ordering::Relaxed);
+            })),
+        )
+        .await
+        .expect("upgrade");
+        database.close().await.expect("close");
+        calls.load(Ordering::Relaxed)
+    };
+    let quick = count(chain(100, Vec::new()), path.clone()).await;
+    let slow = count(chain(100, vec![slow]), path).await;
+    // At least one step of SQLite's machine for each number counted, and a call every thousand.
+    assert!(slow >= quick + 200, "{quick} calls without it, {slow} with");
 }

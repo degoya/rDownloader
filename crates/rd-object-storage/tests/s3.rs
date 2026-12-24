@@ -489,7 +489,7 @@ async fn a_multipart_upload_reaches_the_endpoint_and_is_verified() {
             &harness.profile.id.to_string(),
             ObjectUpload {
                 owner: "package-1",
-                package_name: "release",
+                folder: "release",
                 directory: &directory,
                 files: &files,
                 destination: "",
@@ -526,7 +526,7 @@ async fn an_upload_keeps_the_upload_limit() {
             &harness.profile.id.to_string(),
             ObjectUpload {
                 owner: "package-paced",
-                package_name: "release",
+                folder: "release",
                 directory: &directory,
                 files: &files,
                 destination: "",

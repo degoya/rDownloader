@@ -5,7 +5,7 @@ import { apiClientMock, confirmMock } from '@/test/mocks'
 import { api } from '@/api/client'
 import common from '@/locales/en/common.json'
 import settings from '@/locales/en/settings.json'
-import { mountComponent, openablePopover } from '@/test/mount'
+import { describedField, mountComponent, openablePopover } from '@/test/mount'
 
 import SettingsAuthProfilesCard from './SettingsAuthProfilesCard.vue'
 
@@ -323,5 +323,42 @@ describe('the form follows the shared shape (RD-150-11)', () => {
     await fireEvent.click(screen.getByRole('button', { name: common.actions.edit }))
     expect(screen.getByRole('heading', { name: en.form_edit })).toBeTruthy()
     expect(within(rowOf('Intranet')).getByText(common.editing)).toBeTruthy()
+  })
+})
+
+/** RD-1650-08: the stored credentials belong to the hosts of their profile. */
+describe('moving a profile', () => {
+  it('asks for the credential and the certificate at another host', async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [{ ...STORED, has_client_certificate: true }] } as never)
+    mountComponent(SettingsAuthProfilesCard, {
+      messages: { settings },
+      stubs: { UPopover: openablePopover, UFormField: describedField }
+    })
+    await screen.findByText('Intranet')
+    await fireEvent.click(within(rowOf('Intranet')).getByRole('button', { name: common.actions.edit }))
+    const saveButton = () => screen.getByRole('button', { name: common.actions.save }) as HTMLButtonElement
+
+    await fireEvent.update(field(en.scope_label), 'https://Files.example.com/reports')
+    expect(screen.queryByText(common.forms.credential_address_changed)).toBeNull()
+    expect(saveButton().disabled).toBe(false)
+
+    await fireEvent.update(field(en.scope_label), 'files.example.org')
+    expect(screen.getAllByText(common.forms.credential_address_changed)).toHaveLength(2)
+    expect(saveButton().disabled).toBe(true)
+    await fireEvent.update(field(en.secret_bearer), 'typed-token')
+    expect(saveButton().disabled).toBe(true)
+    await fireEvent.click(screen.getByLabelText(en.certificate_clear))
+    expect(saveButton().disabled).toBe(false)
+  })
+
+  it('counts the subdomains as other hosts', async () => {
+    mountComponent(SettingsAuthProfilesCard, {
+      messages: { settings },
+      stubs: { UPopover: openablePopover, UFormField: describedField }
+    })
+    await screen.findByText('Intranet')
+    await fireEvent.click(within(rowOf('Intranet')).getByRole('button', { name: common.actions.edit }))
+    await fireEvent.click(screen.getByRole('switch', { name: en.subdomains_label }))
+    expect(screen.getByText(common.forms.credential_address_changed)).toBeTruthy()
   })
 })

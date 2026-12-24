@@ -2,7 +2,6 @@
 //! and a sweep decides by what is due once it holds the claim.
 
 use std::{
-    collections::HashSet,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -11,9 +10,8 @@ use std::{
 };
 
 use rd_notify::{DeliveryState, NotificationEvent, NotificationTarget, Severity, TargetKind};
-use tokio::sync::Mutex;
 
-use super::{Inner, NotificationService};
+use super::NotificationService;
 
 pub(super) struct Fixture {
     pub(super) service: NotificationService,
@@ -82,23 +80,17 @@ pub(super) async fn fixture() -> Fixture {
         )
         .await
         .expect("rule");
-    let service = NotificationService {
-        inner: Arc::new(Inner {
-            database: database.clone(),
-            secrets,
-            power: rd_power::PowerService::default(),
-            bandwidth: scheduler.bandwidth(),
-            plugins: rd_plugin_host::PluginInstaller::new(
-                directory.path().join("plugins"),
-                rd_plugin_host::PluginVerifier::new(true),
-            ),
-            plugin_host: scheduler.plugin_host(),
-            notifiers: tokio::sync::OnceCell::new(),
-            in_flight: Mutex::new(HashSet::new()),
-            bursts: Mutex::new(rd_notify::Coalescer::default()),
-            shutdown: tokio_util::sync::CancellationToken::new(),
-        }),
-    };
+    let service = NotificationService::idle(
+        database.clone(),
+        secrets,
+        rd_power::PowerService::default(),
+        scheduler.bandwidth(),
+        rd_plugin_host::PluginInstaller::new(
+            directory.path().join("plugins"),
+            rd_plugin_host::PluginVerifier::new(true),
+        ),
+        scheduler.plugin_host(),
+    );
     Fixture {
         service,
         database,

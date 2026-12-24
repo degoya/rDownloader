@@ -1,4 +1,5 @@
 use axum::{extract::State, http::StatusCode};
+use rd_api_core::credential_address::{CredentialAddress, EditedCredential, require_credentials};
 use rd_api_core::extract::{Json, Path};
 use rd_api_core::input_checks::optional_text;
 use rd_db::StoreErrorKind;
@@ -33,7 +34,7 @@ pub async fn list_usenet_servers(
     Ok(Json(servers))
 }
 
-#[utoipa::path(put, path = "/api/v1/usenet/servers/{id}", tag = "usenet", params(("id" = rd_core::UsenetServerId, Path)), request_body = UpdateUsenetServerRequest, responses((status = 200, body = rd_core::UsenetServer), (status = 404), (status = 409)))]
+#[utoipa::path(put, path = "/api/v1/usenet/servers/{id}", tag = "usenet", params(("id" = rd_core::UsenetServerId, Path)), request_body = UpdateUsenetServerRequest, responses((status = 200, body = rd_core::UsenetServer), (status = 400, description = "`credentials.address_changed`: the address changed and the stored credential was not sent again; `params.field` names it"), (status = 404), (status = 409)))]
 pub async fn update_usenet_server(
     State(state): State<AppState>,
     Path(id): Path<rd_core::UsenetServerId>,
@@ -52,6 +53,15 @@ pub async fn update_usenet_server(
         .await?
         .ok_or_else(crate::error_codes::usenet_server_not_found)?;
     let old_password_ref = stored.password_ref;
+    require_credentials(
+        server_address(&stored.server.host, stored.server.port, stored.server.tls)
+            != server_address(&request.host, request.port, request.tls),
+        &[EditedCredential {
+            field: "password",
+            stored: old_password_ref.is_some(),
+            answered: request.password.is_some() || request.clear_password,
+        }],
+    )?;
     let password_ref = match request.password {
         Some(value) => Some(state.secrets.put_string(value).await?),
         None if request.clear_password => None,
@@ -104,7 +114,21 @@ pub async fn update_usenet_server(
     if old_password_ref != password_ref {
         cleanup_secret(&state.secrets, old_password_ref).await;
     }
+    // What waited for this server's login need not wait out its time (RD-1650-17).
+    if let Err(error) = state
+        .scheduler
+        .retry_waiting_for(rd_usenet::LOGIN_REFUSED_CODE)
+        .await
+    {
+        tracing::warn!(%error, "downloads waiting for a Usenet login were not queued again");
+    }
     Ok(Json(value))
+}
+
+/// The server a password is entered for; without TLS it would cross the network readable, so
+/// that switch is part of the address.
+fn server_address(host: &str, port: u16, tls: bool) -> CredentialAddress {
+    CredentialAddress::server(if tls { "tls" } else { "plain" }, host, Some(port))
 }
 
 #[utoipa::path(delete, path = "/api/v1/usenet/servers/{id}", tag = "usenet", params(("id" = rd_core::UsenetServerId, Path)), responses((status = 200, body = MessageResponse), (status = 404)))]

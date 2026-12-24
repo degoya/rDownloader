@@ -216,7 +216,7 @@ fn the_preflight_asks_for_a_writable_folder_and_twice_the_artifact() {
         preflight(directory.path(), u64::MAX / 2)
             .expect_err("too large")
             .code,
-        "update.not_enough_space"
+        "update.space_ran_out"
     );
     assert_eq!(
         preflight(&directory.path().join("missing"), 1)

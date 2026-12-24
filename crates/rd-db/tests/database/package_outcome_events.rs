@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use rd_core::{
-    DownloadId, DownloadKind, DownloadPriority, DownloadState, EventKind, Failure, FailureKind,
-    PackageId, PackageState,
+    DownloadId, DownloadKind, DownloadPriority, DownloadState, EventKind, ExtractionResult,
+    Failure, FailureKind, PackageId, PackageState,
 };
 use rd_db::{Database, NewDownload, NewPackage};
 use tokio::sync::broadcast::error::TryRecvError;
@@ -126,4 +126,44 @@ async fn a_package_written_twice_names_the_state_before_each_time() {
     assert_eq!(states[1]["previous"], "completed");
     assert_eq!(states[1]["files"], 1);
     assert_eq!(states[1]["failed_files"], 0);
+}
+
+/// A package without its unpack program is completed by its state; the event and the history entry
+/// both say that it is not unpacked, and neither does once it was (RD-1650-25).
+#[tokio::test]
+async fn a_package_that_is_not_unpacked_says_so_in_its_event_and_in_the_history() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = open(directory.path()).await;
+    let (package, _) = package_of(&database, directory.path(), 1).await;
+    for (result, told, code) in [
+        (
+            ExtractionResult::NotUnpacked,
+            "not_unpacked",
+            Some("extract.no_tool"),
+        ),
+        (ExtractionResult::Success, "success", None),
+    ] {
+        let mut events = database.subscribe();
+        database
+            .set_package_extraction(package, Some(result))
+            .await
+            .expect("result");
+        database
+            .set_package_state(package, PackageState::Completed, None, None, None)
+            .await
+            .expect("completed");
+        let states = package_states(&mut events);
+        let last = states.last().expect("an event");
+        assert_eq!(last["extraction_result"], told, "{states:?}");
+        let stored = database.get_package(package).await.expect("package");
+        let stored = stored.expect("exists");
+        assert_eq!(stored.is_not_unpacked(), code.is_some());
+        let page = database
+            .list_download_history(&rd_db::HistoryQuery::default())
+            .await
+            .expect("history");
+        assert_eq!(page.entries.len(), 1);
+        assert_eq!(page.entries[0].outcome, rd_core::HistoryOutcome::Completed);
+        assert_eq!(page.entries[0].error_code.as_deref(), code);
+    }
 }

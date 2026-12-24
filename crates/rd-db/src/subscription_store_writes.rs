@@ -91,7 +91,7 @@ pub(crate) async fn create(
 }
 
 /// Applies an edit. `secret_ref` is only replaced when `Some`, so an unchanged API key is
-/// not silently dropped by a form that does not resend it.
+/// not silently dropped by a form that does not resend it; `clear_secret` removes it.
 ///
 /// A changed schedule clears the next run (RD-130-19): the time the old expression computed
 /// means nothing under the new one, and the poller arms a cleared scheduled row with the new
@@ -104,6 +104,7 @@ pub(crate) async fn update(
     connection: &mut SqliteConnection,
     id: SubscriptionId,
     input: NewSubscription,
+    clear_secret: bool,
 ) -> Result<(Subscription, Option<String>, EventEnvelope)> {
     let existing = sqlx::query_as::<_, SubscriptionRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM subscriptions WHERE id = ?"
@@ -117,9 +118,11 @@ pub(crate) async fn update(
     // reference nothing points at is an orphan that would never be cleaned up.
     let orphan = match (&input.secret_ref, &existing.secret_ref) {
         (Some(new), Some(old)) if new != old => Some(old.clone()),
+        (None, Some(old)) if clear_secret => Some(old.clone()),
         _ => None,
     };
-    let secret_ref = input.secret_ref.or(existing.secret_ref);
+    let kept = existing.secret_ref.filter(|_| !clear_secret);
+    let secret_ref = input.secret_ref.or(kept);
     let git_release = serde_json::to_string(&input.git_release)?;
     let event = changed_event();
     let mut tx = connection.begin().await?;
@@ -249,6 +252,10 @@ pub(crate) async fn delete(
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM subscription_item_keys WHERE subscription_id = ?")
+        .bind(id.to_string())
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM subscription_cleared_items WHERE subscription_id = ?")
         .bind(id.to_string())
         .execute(&mut *tx)
         .await?;

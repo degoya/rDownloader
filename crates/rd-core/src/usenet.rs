@@ -226,9 +226,10 @@ pub struct PostprocessStep {
     pub progress_percent: Option<u8>,
     #[serde(default)]
     pub started_at: Option<Timestamp>,
-    /// What a plugin step wrote when it last stopped, handed back to it verbatim.
+    /// What a plugin step wrote when it last stopped, handed back to it verbatim; for an unpack
+    /// step, which files in the folder are its archive's (RD-1650-06).
     ///
-    /// Never serialised: it is a plugin's own bookkeeping, meaningless to anything else, and
+    /// Never serialised: it is a step's own bookkeeping, meaningless to anything else, and
     /// an API that returned it would be publishing the internals of somebody else's code.
     #[serde(skip)]
     #[schema(ignore)]

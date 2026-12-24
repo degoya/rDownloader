@@ -7,6 +7,7 @@
 //! The search and the grab that use the key are in [`crate::indexer_search`].
 
 use axum::{extract::State, http::StatusCode};
+use rd_api_core::credential_address::{CredentialAddress, EditedCredential, require_credentials};
 use rd_api_core::extract::{Json, Path};
 use rd_api_core::input_checks::{TextLimit, required_text};
 use rd_core::{Indexer, IndexerId, IndexerListStyle, IndexerSearch};
@@ -28,7 +29,8 @@ pub struct IndexerRequest {
     #[schema(format = "uri")]
     pub url: String,
     /// The API key; write-only, stored in the vault. Required when creating; omitted on an edit
-    /// it keeps the stored key.
+    /// it keeps the stored key, for the same server only: another scheme, host or port in `url`
+    /// is refused with `credentials.address_changed` until the key is sent again.
     #[serde(default)]
     #[schema(write_only)]
     pub api_key: Option<String>,
@@ -257,12 +259,22 @@ pub async fn update_indexer(
     Path(id): Path<IndexerId>,
     Json(request): Json<IndexerRequest>,
 ) -> Result<Json<Indexer>, ApiError> {
-    indexer_input(&request, None)?;
-    let minted = crate::config_fields::store_optional(
-        &state.secrets,
-        request.api_key.as_deref().map(|key| key.trim().to_owned()),
-    )
-    .await?;
+    let checked = indexer_input(&request, None)?;
+    let stored = stored(&state, id).await?;
+    let entered = request
+        .api_key
+        .as_deref()
+        .map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty());
+    require_credentials(
+        CredentialAddress::from_url(&stored.url) != CredentialAddress::from_url(&checked.url),
+        &[EditedCredential {
+            field: "api_key",
+            stored: stored.secret_ref.is_some(),
+            answered: entered.is_some(),
+        }],
+    )?;
+    let minted = crate::config_fields::store_optional(&state.secrets, entered).await?;
     let input = indexer_input(&request, minted.clone())?;
     match state.database.update_indexer(id, input).await {
         Ok((updated, orphan)) => {

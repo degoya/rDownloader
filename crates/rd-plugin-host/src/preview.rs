@@ -15,9 +15,9 @@ use rd_core::PluginId;
 use serde::Serialize;
 
 use crate::{
-    APP_VERSION, PluginManifest, PluginType, PluginVerifier, check_app_version,
+    APP_VERSION, Claims, PluginManifest, PluginType, PluginVerifier, check_app_version,
     format_package_digest,
-    index::{MAX_PACKAGE_BYTES, Permissions, Publisher},
+    index::{MAX_PACKAGE_BYTES, Publisher},
     key_fingerprint,
     manifest::validate_manifest,
     package_digest, read_archive, validate_locales,
@@ -56,7 +56,8 @@ pub struct PackagePreview {
     pub size: u64,
     /// Who signed it; `None` for an unsigned package.
     pub publisher: Option<Publisher>,
-    pub permissions: Permissions,
+    /// Everything the package claims, from its own manifest (RD-1650-29).
+    pub claims: Claims,
     pub key: KeyStatus,
     /// Whether this exact package was withdrawn by its digest.
     pub withdrawn: bool,
@@ -134,7 +135,7 @@ pub fn preview_package(bytes: &[u8], verifier: &PluginVerifier) -> Result<Packag
         package_digest: format_package_digest(&digest),
         size,
         publisher,
-        permissions: Permissions::of(&manifest),
+        claims: Claims::of(&manifest),
         key,
         withdrawn,
         incompatible,

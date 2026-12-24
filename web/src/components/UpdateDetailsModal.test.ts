@@ -201,6 +201,19 @@ describe('UpdateDetailsModal: installing', () => {
     expect(screen.getByTestId('update-install-outcome').textContent).toContain('Updated to 1.8.0.')
   })
 
+  it('goes on waiting for a new version that brings a large database up to date first', async () => {
+    confirm.mockResolvedValue(true)
+    installUpdate.mockResolvedValue({ ok: true, data: install('restarting') })
+    fetchUpdateStatus.mockResolvedValue({ ok: false, status: 0, message: null })
+    mount()
+    await clickInstall()
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000)
+    expect(screen.queryByTestId('update-install-lost')).toBeNull()
+    fetchUpdateStatus.mockResolvedValue({ ok: true, data: status({ install: install('done') }) })
+    await vi.advanceTimersByTimeAsync(FOLLOW_INTERVAL_MS)
+    expect(screen.getByTestId('update-install-outcome').textContent).toContain('Updated to 1.8.0.')
+  })
+
   it('stops waiting with what to do when the service never comes back', async () => {
     confirm.mockResolvedValue(true)
     installUpdate.mockResolvedValue({ ok: true, data: install('restarting') })

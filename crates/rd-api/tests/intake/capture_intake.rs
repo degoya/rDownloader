@@ -47,7 +47,8 @@ async fn intercepted_download_keeps_its_request_metadata() {
     assert_eq!(status, StatusCode::CREATED, "{payload}");
     let request = &payload["candidates"][0]["request"];
     assert_eq!(request["method"], "GET");
-    assert_eq!(request["referrer"], "https://example.com/downloads");
+    // The capture token hands links in; it is answered the shortened addresses (RD-1650-28).
+    assert_eq!(request["referrer"], "https://example.com/");
     assert_eq!(request["user_agent"], "Mozilla/5.0");
     assert_eq!(
         request["content_disposition"],
@@ -55,7 +56,7 @@ async fn intercepted_download_keeps_its_request_metadata() {
     );
     assert_eq!(
         request["effective_url"],
-        "https://cdn.example.com/a/report.pdf"
+        "https://cdn.example.com/report.pdf"
     );
     assert_eq!(request["headers"][0]["name"], "accept");
     assert_eq!(payload["candidates"][0]["file_name"], "report.pdf");
@@ -294,8 +295,8 @@ async fn a_password_in_a_fragment_comes_back_in_no_answer_and_goes_into_no_log_l
     .await;
     assert_eq!(status, StatusCode::CREATED, "{payload}");
     assert_eq!(
-        payload["candidates"][0]["url"], "https://cloud.exmaple.org/s/QxT7bK2mNp9wZr4",
-        "the intake answer still carries the password"
+        payload["candidates"][0]["url"], "https://cloud.exmaple.org/",
+        "the intake answer names the host of the share"
     );
     assert!(
         !payload.to_string().contains("s3cret"),

@@ -42,7 +42,7 @@
     "message": "Capture-Token"
   },
   "tokenHint": {
-    "message": "Unter System → Browser-Erweiterung in der rDownloader-Oberfläche erstellen. Es wird nur einmal angezeigt."
+    "message": "Unter Einstellungen → Clients & API → Browser in der rDownloader-Oberfläche erstellen. Es wird nur einmal angezeigt."
   },
   "save": {
     "message": "Speichern"

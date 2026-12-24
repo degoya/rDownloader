@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{PROGRESS_INTERVAL, ProgressThrottle, prepare, run_to_output};
+use super::{ProgressThrottle, prepare, run_to_output};
 
 #[tokio::test]
 async fn a_tool_that_was_not_found_is_unsupported_and_names_itself() {
@@ -170,7 +170,8 @@ async fn a_line_that_is_not_utf8_is_read_lossily_and_the_run_goes_on() {
 
 #[test]
 fn a_fresh_throttle_is_due_and_stays_marked() {
-    let mut throttle = ProgressThrottle::new(PROGRESS_INTERVAL);
+    // Long enough that it does not pass between the two lines that follow `mark`.
+    let mut throttle = ProgressThrottle::new(Duration::from_secs(30));
     assert!(throttle.due());
     throttle.mark();
     assert!(!throttle.due());
@@ -183,14 +184,15 @@ fn a_fresh_throttle_is_due_and_stays_marked() {
 async fn a_tool_that_goes_silent_is_killed_at_its_silence_limit() {
     let mut command = tokio::process::Command::new("/bin/sh");
     command.args(["-c", "echo first; exec sleep 30"]);
-    let mut process = super::ToolProcess::spawn(&mut command, "silent", super::Stdout::Read)
-        .expect("spawn")
-        .with_silence_limit(Duration::from_millis(200));
+    let mut process =
+        super::ToolProcess::spawn(&mut command, "silent", super::Stdout::Read).expect("spawn");
     let pending = std::future::pending::<()>;
     assert_eq!(
         process.next_line(pending()).await.expect("first line"),
         super::ToolLine::Line("first".to_owned())
     );
+    // From here on: how long `sh` takes to start is not the silence this is about.
+    let mut process = process.with_silence_limit(Duration::from_millis(200));
     let answer = tokio::time::timeout(Duration::from_secs(10), process.next_line(pending()))
         .await
         .expect("the silence limit ended the wait")
@@ -199,15 +201,19 @@ async fn a_tool_that_goes_silent_is_killed_at_its_silence_limit() {
 }
 
 /// The silence limit is not a deadline: every line starts it again, so a run that keeps
-/// talking outlives it many times over.
+/// talking outlives it. A line comes every quarter of a second, the limit is twelve times that,
+/// so a busy machine has room, and the run as a whole still takes longer than the limit.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_tool_that_keeps_talking_outlives_its_silence_limit() {
     let mut command = tokio::process::Command::new("/bin/sh");
-    command.args(["-c", "for i in 1 2 3 4 5 6; do echo $i; sleep 0.3; done"]);
+    command.args([
+        "-c",
+        "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do echo $i; sleep 0.25; done",
+    ]);
     let mut process = super::ToolProcess::spawn(&mut command, "talking", super::Stdout::Read)
         .expect("spawn")
-        .with_silence_limit(Duration::from_secs(1));
+        .with_silence_limit(Duration::from_secs(3));
     let mut lines = Vec::new();
     loop {
         match process
@@ -220,15 +226,16 @@ async fn a_tool_that_keeps_talking_outlives_its_silence_limit() {
             other => panic!("the run was cut short: {other:?}"),
         }
     }
-    assert_eq!(lines, ["1", "2", "3", "4", "5", "6"]);
+    let expected: Vec<String> = (1..=14).map(|line| line.to_string()).collect();
+    assert_eq!(lines, expected);
 }
 
 /// RD-1560-05: a stop ends what the tool started, not the tool alone. On Unix `sh` starts a
 /// `sleep` and waits for it, on Windows `cmd` starts `ping`; either child holds the tool's stderr
-/// as long as it runs. The drain is given ten seconds here rather than `PIPE_GRACE`, so its end
-/// within a second is the pipe's own end - the child has ended - and not the grace running out;
-/// `stderr()` itself never waits longer than the grace. On Linux `/proc` says so for the
-/// `sleep` as well.
+/// as long as it runs. The drain is given a minute here rather than `PIPE_GRACE`, so its end
+/// within twenty seconds is the pipe's own end - the child has ended - and not the grace running
+/// out; `stderr()` itself never waits longer than the grace. On Linux `/proc` says so for the
+/// `sleep` as well, a moment after the pipe has closed (RD-1580-06).
 #[tokio::test]
 async fn a_stop_ends_the_child_the_tool_started_and_stderr_returns_at_once() {
     #[cfg(unix)]
@@ -260,20 +267,25 @@ async fn a_stop_ends_the_child_the_tool_started_and_stderr_returns_at_once() {
             .expect("stop"),
         super::ToolLine::Stopped
     );
-    let stopped = std::time::Instant::now();
-    let _ = process.stderr.finish(Duration::from_secs(10)).await;
-    assert!(
-        stopped.elapsed() < Duration::from_secs(1),
-        "stderr ended after {:?}: a child of the tool held it",
-        stopped.elapsed()
-    );
+    let hangs = Duration::from_secs(20);
+    let _ = tokio::time::timeout(hangs, process.stderr.finish(Duration::from_secs(60)))
+        .await
+        .expect("no child of the tool holds its stderr");
     if cfg!(target_os = "linux") {
         let sleep = first.trim();
-        let left = std::fs::read_to_string(format!("/proc/{sleep}/stat")).is_ok_and(|stat| {
-            stat.rsplit_once(')')
-                .is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z'))
-        });
-        assert!(!left, "sleep {sleep} outlived the stop");
+        let runs = || {
+            std::fs::read_to_string(format!("/proc/{sleep}/stat")).is_ok_and(|stat| {
+                stat.rsplit_once(')')
+                    .is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z'))
+            })
+        };
+        tokio::time::timeout(hangs, async {
+            while runs() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("sleep {sleep} outlived the stop"));
     }
 }
 

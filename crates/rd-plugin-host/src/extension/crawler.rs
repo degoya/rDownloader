@@ -15,12 +15,13 @@ use rd_plugin_api::ResolverHost;
 use super::{ExtensionRuntime, bindings::crawler};
 use crate::{PluginManifest, runtime::PluginStoreState};
 
-/// Most links one crawl may hand back.
+/// Most links taken from one address, whoever read it: a crawler plugin or a site rule.
 ///
-/// The plugin has its own, lower limits — a walk that bounds its own depth and breadth is the
-/// only way to keep a crawl from making a thousand requests. This one exists because the host
-/// cannot assume the plugin kept its word: a crawler that answers with a hundred thousand
-/// links is trimmed here rather than obeyed.
+/// The plugin has its own limits — a walk that bounds its own depth and breadth is the only way
+/// to keep a crawl from making a thousand requests. This one exists because the host cannot
+/// assume the plugin kept its word: a crawler that answers with a hundred thousand links is
+/// trimmed rather than obeyed. `rd-plugin-ext`'s acceptance trims, not [`FolderCrawler::crawl`],
+/// because the person is told how many links are missing (RD-1650-21).
 pub const MAX_CRAWLED_LINKS: usize = 1_000;
 
 /// A compiled crawler, pinned to one installed manifest version.
@@ -146,7 +147,6 @@ impl FolderCrawler {
         Ok(match answer {
             Ok(links) => Ok(links
                 .into_iter()
-                .take(MAX_CRAWLED_LINKS)
                 .map(|link| CrawledLink {
                     url: link.url,
                     file_name: link.file_name,

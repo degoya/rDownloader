@@ -2,7 +2,7 @@
 #
 # check.sh --full per crate and per kind (RD-1150-06, lib/check-reuse-crates.sh and
 # lib/crate-graph.sh) against a toy workspace with a --full green on record: what a run builds on,
-# which members it tests, the rd-api binaries, crash runs and sqlx among them, and when the whole
+# which members it tests, the rd-api binaries, crash runs among them, and when the whole
 # half runs instead. The cases of the job: a test change in a leaf crate tests that crate only; a
 # change in a crate with dependants tests the whole reverse hull; Cargo.lock runs everything;
 # translation catalogues alone run Vitest alone; nothing changed ends at once; --again runs all;
@@ -25,7 +25,7 @@ export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 
 # --- the toy workspace ------------------------------------------------------------------------------
-# base <- leaf, base <- mid <- rd-api, mid <-(dev) top, base <- plugins/guest; mid builds on sqlx;
+# base <- leaf, base <- mid <- rd-api, mid <-(dev) top, base <- plugins/guest;
 # the crash list runs mid and one rd-api suite. Its own copy of scripts/lib/, so the lists beside
 # the libraries are the toy's.
 repo="$SCRATCH/repo"
@@ -40,7 +40,6 @@ cat > Cargo.toml <<'EOF'
 members = ["crates/*", "plugins/guest"]
 
 [workspace.dependencies]
-sqlx = "0.9"
 EOF
 echo '# lock' > Cargo.lock
 manifest() {
@@ -52,7 +51,7 @@ manifest() {
 }
 manifest crates/base base
 manifest crates/leaf leaf 'base = { path = "../base" }'
-manifest crates/mid mid 'base = { path = "../base" }' 'sqlx.workspace = true'
+manifest crates/mid mid 'base = { path = "../base" }'
 manifest crates/top top '' '[dev-dependencies]' 'mid = { path = "../mid" }'
 manifest crates/rd-api rd-api 'mid = { path = "../mid" }'
 manifest crates/rd-core rd-core
@@ -133,7 +132,7 @@ plan_run() {
 reset() { git checkout -q -- . && git clean -qfd; }
 change() { local path; for path in "$@"; do mkdir -p "$(dirname "$path")"; echo "// changed" >> "$path"; done; }
 expect_line() { if grep -qF -- "$2" <<< "$3"; then expect "$1" x x; else expect "$1" "$2" "$3"; fi; }
-rust_summary() { echo "${wide_reason:-} | ${test_packages[*]} | lib ${rd_api_lib} | ${rd_api_binaries[*]} | crash ${failpoints} ${crash_packages[*]} | sqlx ${sqlx}"; }
+rust_summary() { echo "${wide_reason:-} | ${test_packages[*]} | lib ${rd_api_lib} | ${rd_api_binaries[*]} | crash ${failpoints} ${crash_packages[*]}"; }
 
 # --- the graph -----------------------------------------------------------------------------------
 rd_crate_load_graph
@@ -146,7 +145,7 @@ expect "a leaf's hull is itself" "leaf" "$(rd_crate_reverse_hull leaf)"
 # --- Rust per crate --------------------------------------------------------------------------------
 change crates/leaf/tests/it.rs
 plan_run
-expect "a test change in a leaf crate: only that crate" " | leaf | lib 0 |  | crash 0  | sqlx 0" "$(rust_summary)"
+expect "a test change in a leaf crate: only that crate" " | leaf | lib 0 |  | crash 0 " "$(rust_summary)"
 expect_line "the plan names the green it builds on" "builds on the --full green of tree ${green:0:12}" "$plan"
 expect_line "and what each path demands" "crates/leaf/tests/it.rs -> the tests of leaf" "$plan"
 expect_line "and how many members it checks" "checks 1 of 7 members: leaf" "$plan"
@@ -156,55 +155,55 @@ reset
 
 change crates/leaf/src/parse_tests.rs
 plan_run
-expect "a test module behind #[cfg(test)]: only its crate" " | leaf | lib 0 |  | crash 0  | sqlx 0" "$(rust_summary)"
+expect "a test module behind #[cfg(test)]: only its crate" " | leaf | lib 0 |  | crash 0 " "$(rust_summary)"
 reset
 
 change crates/base/src/helpers_tests.rs
 plan_run
-expect "a *_tests.rs that is not behind #[cfg(test)]: the hull" " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api | sqlx 1" "$(rust_summary)"
+expect "a *_tests.rs that is not behind #[cfg(test)]: the hull" " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api" "$(rust_summary)"
 reset
 
 change crates/base/src/lib.rs
 plan_run
-expect "a crate with dependants: the whole reverse hull, rd-api, its crash runs and sqlx" \
-    " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api | sqlx 1" "$(rust_summary)"
+expect "a crate with dependants: the whole reverse hull, rd-api and its crash runs" \
+    " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api" "$(rust_summary)"
 expect "every rd-api suite" "alpha beta" "${rd_api_selected[*]}"
 reset
 
 sed -i 's/assert_eq!(1, 1);/assert_eq!(2, 2);/' crates/base/src/lib.rs
 plan_run
-expect "an edit inside a #[cfg(test)] mod block: only its crate" " | base | lib 0 |  | crash 0  | sqlx 0" "$(rust_summary)"
+expect "an edit inside a #[cfg(test)] mod block: only its crate" " | base | lib 0 |  | crash 0 " "$(rust_summary)"
 expect_line "named as test code" "crates/base/src/lib.rs -> the tests of base" "$plan"
 sed -i 's/^mod tests {$/mod tests {\n    use super::*;/' crates/base/src/lib.rs
 plan_run
-expect "and a line added to its top" " | base | lib 0 |  | crash 0  | sqlx 0" "$(rust_summary)"
+expect "and a line added to its top" " | base | lib 0 |  | crash 0 " "$(rust_summary)"
 reset
 
 sed -i 's/^#\[cfg(test)\]$/#[cfg(any(test, feature = "x"))]/' crates/base/src/lib.rs
 plan_run
-expect "an edit of the block's gate: the hull" " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api | sqlx 1" "$(rust_summary)"
+expect "an edit of the block's gate: the hull" " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api" "$(rust_summary)"
 reset
 
 sed -i 's/^pub fn f() {}$/pub fn f() { let _ = 1; }/' crates/base/src/lib.rs
 sed -i 's/assert_eq!(1, 1);/assert_eq!(2, 2);/' crates/base/src/lib.rs
 plan_run
-expect "an edit inside the block and one outside: the hull" " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api | sqlx 1" "$(rust_summary)"
+expect "an edit inside the block and one outside: the hull" " | base guest leaf mid top | lib 1 | one two | crash 1 mid rd-api" "$(rust_summary)"
 reset
 
 change crates/mid/src/lib.rs
 plan_run
-expect "a crate in the middle: it and what builds on it, not what it builds on" " | mid top | lib 1 | one two | crash 1 mid rd-api | sqlx 1" "$(rust_summary)"
+expect "a crate in the middle: it and what builds on it, not what it builds on" " | mid top | lib 1 | one two | crash 1 mid rd-api" "$(rust_summary)"
 reset
 
 change crates/leaf/tests/fixtures/page.html
 plan_run
-expect "a fixture another crate's library reads: that crate's hull too" " | leaf mid top | lib 1 | one two | crash 1 mid rd-api | sqlx 1" "$(rust_summary)"
+expect "a fixture another crate's library reads: that crate's hull too" " | leaf mid top | lib 1 | one two | crash 1 mid rd-api" "$(rust_summary)"
 expect_line "named in the plan" "crates/mid/src/lib.rs -> mid and what builds on it" "$plan"
 reset
 
 change crates/leaf/tests/data/only.html
 plan_run
-expect "a fixture only a comment elsewhere names: its crate's tests" " | leaf | lib 0 |  | crash 0  | sqlx 0" "$(rust_summary)"
+expect "a fixture only a comment elsewhere names: its crate's tests" " | leaf | lib 0 |  | crash 0 " "$(rust_summary)"
 reset
 
 # Thousands of changed paths are more than the environment holds in one value (E2BIG); the strings
@@ -217,23 +216,23 @@ expect "thousands of strings: the same mentions, nothing on stderr" \
 
 change crates/rd-api/tests/two/beta.rs
 plan_run
-expect "an rd-api suite file: its binary alone, no library" " |  | lib 0 | two | crash 0  | sqlx 0" "$(rust_summary)"
+expect "an rd-api suite file: its binary alone, no library" " |  | lib 0 | two | crash 0 " "$(rust_summary)"
 expect "the binary runs whole, unfiltered" "beta |" "${rd_api_selected[*]} |${rd_api_filter[*]+ ${rd_api_filter[*]}}"
 reset
 
 change crates/rd-api/tests/one/alpha.rs
 plan_run
-expect "a suite the crash list runs: that run too" " |  | lib 0 | one | crash 1 rd-api | sqlx 0" "$(rust_summary)"
+expect "a suite the crash list runs: that run too" " |  | lib 0 | one | crash 1 rd-api" "$(rust_summary)"
 reset
 
 change crates/rd-api/tests/common/mod.rs
 plan_run
-expect "rd-api's shared test code: every binary" " |  | lib 1 | one two | crash 1 rd-api | sqlx 0" "$(rust_summary)"
+expect "rd-api's shared test code: every binary" " |  | lib 1 | one two | crash 1 rd-api" "$(rust_summary)"
 reset
 
 change web/src/locales/en/logs.json
 plan_run
-expect "a path the Rust test inputs map names: those crates' hull" " | leaf | lib 0 |  | crash 0  | sqlx 0" "$(rust_summary)"
+expect "a path the Rust test inputs map names: those crates' hull" " | leaf | lib 0 |  | crash 0 " "$(rust_summary)"
 reset
 
 # --- the whole half -------------------------------------------------------------------------------
@@ -263,7 +262,7 @@ git commit -qam "mid moved on"
 rd_record_full "$SCRATCH/later" rust "$(git rev-parse 'HEAD^{tree}')"
 change crates/leaf/tests/it.rs
 plan_run
-expect "the green that differs least is the one built on" " | leaf | lib 0 |  | crash 0  | sqlx 0" "$(rust_summary)"
+expect "the green that differs least is the one built on" " | leaf | lib 0 |  | crash 0 " "$(rust_summary)"
 reset
 git checkout -q development
 rm -f "$(rd_full_marker "$SCRATCH/later")"

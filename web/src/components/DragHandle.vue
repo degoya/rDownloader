@@ -8,10 +8,15 @@
  * import). The arrow keys move the row one step, the keyboard equivalent of the drag. The
  * handle's place in its row's grid comes in as a class from the caller.
  */
+import { useRowLabel } from '@/composables/useRowLabel'
+
 const props = defineProps<{
-  /** Names both the drag and the keys; it is the handle's title and accessible name. */
+  /** Names both the drag and the keys; it is the handle's title and the start of its accessible name. */
   label: string
+  /** The row the handle moves; its accessible name ends with it. */
+  name: string
 }>()
+const rowLabel = useRowLabel()
 
 const emit = defineEmits<{
   dragstart: []
@@ -26,7 +31,7 @@ const emit = defineEmits<{
     data-row-handle
     draggable="true"
     :title="props.label"
-    :aria-label="props.label"
+    :aria-label="rowLabel(props.label, props.name)"
     @dragstart.stop="emit('dragstart')"
     @keydown.up.prevent="emit('move', -1)"
     @keydown.down.prevent="emit('move', 1)"

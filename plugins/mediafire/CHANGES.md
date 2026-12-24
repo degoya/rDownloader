@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.26
+
+A link is shown as offline only when MediaFire names the file as unknown. An error, a rate limit or an answer that leaves the file out shows it as unknown, and the other links of the check keep their result.
+
 ## 0.1.25
 
 Maintenance release: internal changes only, no change in behaviour.

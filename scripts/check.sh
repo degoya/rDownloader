@@ -370,7 +370,7 @@ if [[ "$run_rust" -eq 1 ]]; then
     if [[ "$docs_only" -eq 1 || "$rust_touched" -eq 0 ]]; then
         reason="the change is documentation only"
         [[ "$docs_only" -eq 1 ]] || reason="nothing the Rust build reads changed"
-        skip "rust tests, rd-api, the crash matrix and sqlx" "$reason"
+        skip "rust tests, rd-api and the crash matrix" "$reason"
     else
         rd_check_rust_tests
     fi

@@ -48,6 +48,8 @@ pub(crate) async fn open_plugins(
     // anything loads a plugin (RD-1291-03): the versions nothing can load any more go, and what
     // stays without verifying is reported here once per plugin instead of on every pass.
     plugins.sweep_unloadable_versions().await;
+    // Before anything loads a plugin or registers a provider (RD-1650-12).
+    settle_short_names(database, &plugins, stored).await;
     // What is on disk now is what this start loads; a version installed from here on runs from
     // the next start, and the plugin manager says so (RD-160-09).
     if let Err(error) = plugins.record_started_versions().await {
@@ -59,22 +61,65 @@ pub(crate) async fn open_plugins(
     Ok(plugins)
 }
 
-/// Restores the trust-on-first-use keys so installed third-party plugins still verify.
-async fn load_trusted_plugin_keys(database: &Database, verifier: &rd_plugin_host::PluginVerifier) {
-    let keys = match database.list_plugin_trusted_keys().await {
-        Ok(keys) => keys,
+/// Of two switched-on plugins with one short name, the one installed first runs and the other is
+/// switched off, in the settings as well, so the plugin manager shows it (RD-1650-12). Never
+/// stops the start: what cannot be read or written is said, and settled again the next time.
+async fn settle_short_names(
+    database: &Database,
+    plugins: &rd_plugin_host::PluginInstaller,
+    stored: &StoredSettings,
+) {
+    let losers = match plugins.settle_short_names().await {
+        Ok(losers) => losers,
         Err(error) => {
-            tracing::warn!(error = %error, "could not read confirmed plugin signing keys");
+            tracing::warn!(%error, "could not look for plugins that share a short name");
             return;
         }
     };
-    for key in keys {
-        if let Err(error) = verifier.trust_key_base64(key.key_id.clone(), &key.public_key) {
-            tracing::warn!(
-                key_id = %key.key_id,
-                error = %error,
-                "skipping unreadable confirmed plugin signing key"
-            );
+    if losers.is_empty() {
+        return;
+    }
+    for loser in &losers {
+        tracing::warn!(
+            plugin = %loser.name,
+            id = %loser.id,
+            slug = %loser.holder.slug,
+            keeps = %loser.holder.name,
+            "switched off a plugin whose short name another one already has"
+        );
+    }
+    let ids = losers.into_iter().map(|loser| loser.id).collect();
+    if let Err(error) = record_switched_off(database, stored, ids).await {
+        tracing::warn!(%error, "could not record the plugins this start switched off");
+    }
+}
+
+/// Adds `ids` to the switched-off plugins of the stored settings and leaves every other field of
+/// the document as it is written.
+async fn record_switched_off(
+    database: &Database,
+    stored: &StoredSettings,
+    ids: Vec<String>,
+) -> Result<()> {
+    let mut disabled = stored.disabled_plugins.clone();
+    disabled.extend(ids);
+    let mut document = match database.get_setting(rd_db::SERVICE_SETTINGS_KEY).await? {
+        Some(document) if document.is_object() => document,
+        _ => serde_json::to_value(stored)?,
+    };
+    document["disabled_plugins"] = serde_json::to_value(disabled)?;
+    database
+        .set_setting(rd_db::SERVICE_SETTINGS_KEY.to_owned(), document)
+        .await?;
+    Ok(())
+}
+
+/// Restores the trust-on-first-use keys so installed third-party plugins still verify.
+async fn load_trusted_plugin_keys(database: &Database, verifier: &rd_plugin_host::PluginVerifier) {
+    match database.list_plugin_trusted_keys().await {
+        Ok(keys) => crate::plugin_trust::trust_keys(verifier, keys),
+        Err(error) => {
+            tracing::warn!(error = %error, "could not read confirmed plugin signing keys");
         }
     }
 }
@@ -119,27 +164,11 @@ async fn load_withdrawn_plugin_digests(
     database: &Database,
     verifier: &rd_plugin_host::PluginVerifier,
 ) {
-    let revocations = match database.list_plugin_digest_revocations().await {
-        Ok(revocations) => revocations,
+    match database.list_plugin_digest_revocations().await {
+        Ok(revocations) => crate::plugin_trust::withdraw_digests(verifier, revocations),
         Err(error) => {
             tracing::warn!(error = %error, "could not read withdrawn plugin packages");
-            return;
         }
-    };
-    let mut digests = Vec::with_capacity(revocations.len());
-    for revocation in revocations {
-        match rd_plugin_host::parse_package_digest(&revocation.digest) {
-            Ok(digest) => digests.push(digest),
-            Err(error) => tracing::warn!(
-                digest = %revocation.digest,
-                error = %error,
-                "skipping an unreadable withdrawn plugin package"
-            ),
-        }
-    }
-    // One call: it replaces the set rather than adding to it.
-    if let Err(error) = verifier.set_revoked_package_digests(digests) {
-        tracing::warn!(error = %error, "could not apply the withdrawn plugin packages");
     }
 }
 
@@ -152,13 +181,7 @@ async fn load_withdrawn_plugin_keys(
     verifier: &rd_plugin_host::PluginVerifier,
 ) {
     match database.list_plugin_withdrawn_keys().await {
-        Ok(keys) => {
-            if let Err(error) =
-                verifier.set_withdrawn_keys(keys.into_iter().map(|key| key.fingerprint))
-            {
-                tracing::warn!(error = %error, "could not apply the withdrawn plugin signing keys");
-            }
-        }
+        Ok(keys) => crate::plugin_trust::withdraw_keys(verifier, keys),
         Err(error) => {
             tracing::warn!(error = %error, "could not read withdrawn plugin signing keys");
         }
@@ -269,6 +292,15 @@ async fn sync_bundled_plugins(
             for (id, version) in &report.installed {
                 tracing::info!(%id, version, "installed bundled plugin");
             }
+            // They came with the program and do not wait for a click; what they claim that the
+            // version before did not is announced instead (RD-1650-29).
+            for plugin in &report.widened {
+                rd_api::notify_notice::announce(
+                    database,
+                    rd_api::notify_notice::Notice::bundled_plugin_widened(plugin),
+                )
+                .await;
+            }
             for (name, reason) in &report.rejected {
                 tracing::warn!(package = name, reason, "bundled plugin rejected");
             }
@@ -297,3 +329,7 @@ async fn sync_bundled_plugins(
 #[cfg(test)]
 #[path = "bundled_policy_tests.rs"]
 mod bundled_policy_tests;
+
+#[cfg(test)]
+#[path = "plugin_short_name_tests.rs"]
+mod plugin_short_name_tests;

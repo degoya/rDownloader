@@ -42,6 +42,7 @@ const OFF_WINDOWS_FILES: &[&str] = &[
     "crates/rd-autostart/src/platform_macos.rs",
     "crates/rd-power/src/linux.rs",
     "crates/rd-power/src/macos.rs",
+    "crates/rd-testkit/src/full_disk.rs",
 ];
 
 /// The helper, and the updater, which starts the service with the flag plus a process group and

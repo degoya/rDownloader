@@ -51,7 +51,7 @@ pub async fn put_settings(
     let edit = SettingsEdit::begin(&state).await?;
     edit.require_match(&headers)?;
     tagged(
-        edit.save_settings(&audit, holds_admin(granted), settings)
+        edit.save_settings(&audit, crate::auth::holds_admin(granted), settings)
             .await?,
     )
 }
@@ -72,13 +72,9 @@ pub async fn patch_settings(
     edit.require_match(&headers)?;
     let settings = edit.patched(patch)?;
     tagged(
-        edit.save_settings(&audit, holds_admin(granted), settings)
+        edit.save_settings(&audit, crate::auth::holds_admin(granted), settings)
             .await?,
     )
-}
-
-fn holds_admin(granted: Option<axum::Extension<crate::auth::Granted>>) -> bool {
-    granted.is_some_and(|axum::Extension(granted)| granted.holds(rd_core::Scope::Admin))
 }
 
 /// Restores the built-in runtime defaults without touching accounts, routing or download data.

@@ -112,34 +112,14 @@ impl NotificationService {
             self.inner.in_flight.lock().await.remove(&target.id);
             return;
         };
-        let config = target_config(&target);
         // A summary names no single package, so a media server refreshes its whole library.
         let package_path = match batch.as_slice() {
             [only] => only.package_path.clone(),
             _ => None,
         };
-        let outcome = if target.kind == rd_notify::TargetKind::Plugin {
-            self.deliver_through_plugin(&target, &config, &message, package_path.as_deref())
-                .await
-        } else if target.kind == rd_notify::TargetKind::WebPush {
-            self.deliver_web_push(&message, false).await
-        } else {
-            match self.resolve_secret(&target).await {
-                Ok(secret) => {
-                    let vendor = vendor_directory(&self.inner.database).await;
-                    rd_notify::send(
-                        &super::webhook_reach(&target),
-                        &target,
-                        &config,
-                        &message,
-                        secret.as_ref(),
-                        vendor.as_deref(),
-                    )
-                    .await
-                }
-                Err(unreadable) => unreadable,
-            }
-        };
+        let outcome = self
+            .send_now(&target, &message, package_path.as_deref(), false)
+            .await;
         for delivery in batch {
             let attempt = delivery.attempt.saturating_add(1);
             let (state, next) = settle(&outcome, attempt, rd_core::Timestamp::now());

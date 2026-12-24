@@ -2,6 +2,7 @@
 """Writes or checks the release facts the documentation repeats (RD-140-24).
 
     doc-facts.py <repo> [--check] [--wiki DIR | --wiki-only DIR] [--date YYYY-MM-DD]
+                 [--version X.Y.Z]
 
 Four facts move with a release and are read from their source, never from a document:
 
@@ -30,6 +31,11 @@ current release only, so there every `rdownloader:plugin@X.Y.Z` on any page is t
 --wiki-only DIR does the same for the wiki alone: the facts are still read from <repo>, but no
 file of <repo> is written or checked, so the wiki pass of a release can run from any checkout
 without touching that checkout's documents (RD-1270-16).
+
+The wiki's Synology page pins the image to a release (`ghcr.io/degoya/rdownloader:vX.Y.Z`), which
+is the version as well (RD-1650-23). A pre-release leaves it alone: the public handbook stays on the
+last stable release until the next one. The wiki pass runs before the chain raises the workspace
+version, so it names the release it is written for: --version X.Y.Z, with --wiki-only alone.
 
 Writes by default and prints what it changed. --check writes nothing, prints every stale value
 with its place, and exits 1 when there is one. The release pipeline runs the first as its
@@ -71,6 +77,10 @@ WIKI_ANCHORS = [
     ("home.md", words(r"\| Bundled plugins \| (?P<plugins>\d+) signed")),
     ("integrations/mcp-server.md", words(r"It exposes \*\*(?P<mcp_tools>\d+) tools\*\*")),
     ("reference/faq.md", words(r"Through the built-in MCP server, (?P<mcp_tools>\d+) tools")),
+]
+# Only a stable version: the handbook of a beta is the last stable release's.
+WIKI_STABLE_ANCHORS = [
+    ("operating/synology.md", r"image: ghcr\.io/degoya/rdownloader:v(?P<version>\d+\.\d+\.\d+)$"),
 ]
 WIKI_EVERYWHERE = r"rdownloader:plugin@(?P<wit>\d+\.\d+\.\d+)"
 
@@ -150,12 +160,12 @@ def usage():
 
 
 def arguments(args):
-    """`(repo, check, wiki, wiki_only, date)`, or the exit status of a call that names none.
+    """`(repo, check, wiki, wiki_only, date, version)`, or the exit status of a call that names none.
 
     Every argument is one this script knows (RD-1480-14, PLAN-10): without `--check` a run writes,
     and `--help` or a mistyped `--chekc` was read over and the documentation written.
     """
-    values = {"--wiki": None, "--wiki-only": None, "--date": None}
+    values = {"--wiki": None, "--wiki-only": None, "--date": None, "--version": None}
     repo, check, at = None, False, 0
     while at < len(args):
         argument = args[at]
@@ -179,26 +189,34 @@ def arguments(args):
     if values["--wiki"] and values["--wiki-only"]:
         print("--wiki DIR or --wiki-only DIR, not both", file=sys.stderr)
         return 2
+    version = values["--version"]
+    if version and not (values["--wiki-only"] and re.fullmatch(r"\d+\.\d+\.\d+", version)):
+        print("--version X.Y.Z belongs to --wiki-only DIR", file=sys.stderr)
+        return 2
     if repo is None:
         print(usage(), file=sys.stderr)
         return 2
     date = values["--date"] or datetime.date.today().isoformat()
-    return repo, check, values["--wiki"] or values["--wiki-only"], bool(values["--wiki-only"]), date
+    wiki = values["--wiki"] or values["--wiki-only"]
+    return repo, check, wiki, bool(values["--wiki-only"]), date, version
 
 
 def main(argv):
     parsed = arguments(argv[1:])
     if isinstance(parsed, int):
         return parsed
-    repo, check, wiki, wiki_only, date = parsed
+    repo, check, wiki, wiki_only, date, version = parsed
 
     facts = read_facts(repo)
+    if version:
+        facts["version"] = version
     run = Run(repo, facts, check, date)
     if not wiki_only:
         for rel, pattern in REPO_ANCHORS:
             run.apply(repo, rel, pattern)
     if wiki:
-        for rel, pattern in WIKI_ANCHORS:
+        stable = [] if "-" in facts["version"] else WIKI_STABLE_ANCHORS
+        for rel, pattern in WIKI_ANCHORS + stable:
             run.apply(wiki, rel, pattern)
         for top, dirs, files in os.walk(wiki):
             dirs[:] = sorted(d for d in dirs if not d.startswith("."))

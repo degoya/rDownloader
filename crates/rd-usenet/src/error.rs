@@ -23,7 +23,25 @@
 pub struct NntpStatusError {
     code: u16,
     line: String,
+    /// Whether this answered `AUTHINFO`.
+    at_login: bool,
 }
+
+/// Statuses that refuse a login: RFC 4643's `481`, `482` and `502`, and the `452` of the
+/// `AUTHINFO` before it (RFC 2980).
+const LOGIN_REFUSED: [u16; 4] = [452, 481, 482, 502];
+
+/// What a provider writes when it refuses one connection too many, or used-up traffic, with one
+/// of the same statuses.
+const LIMIT_WORDS: [&str; 7] = [
+    "connections",
+    "too many",
+    "limit",
+    "exceed",
+    "simultaneous",
+    "sessions",
+    "quota",
+];
 
 impl NntpStatusError {
     /// Builds a refusal from the raw status line and the code already parsed out of it.
@@ -32,7 +50,24 @@ impl NntpStatusError {
         Self {
             code,
             line: line.into(),
+            at_login: false,
         }
+    }
+
+    /// The same refusal, as the answer to a login.
+    pub(crate) fn at_login(mut self) -> Self {
+        self.at_login = true;
+        self
+    }
+
+    /// Whether the server refused the user name or the password, rather than one more
+    /// connection of a login it takes (RD-1650-17).
+    #[must_use]
+    pub fn refuses_login(&self) -> bool {
+        let text = self.text().to_ascii_lowercase();
+        self.at_login
+            && LOGIN_REFUSED.contains(&self.code)
+            && !LIMIT_WORDS.iter().any(|word| text.contains(word))
     }
 
     /// The three-digit NNTP status, e.g. `502` for "service unavailable".
@@ -129,6 +164,28 @@ mod tests {
         let status = nntp_status(&wrapped).expect("status");
         assert_eq!(status.code(), 502);
         assert_eq!(status.text(), "Access denied to your node");
+    }
+
+    #[test]
+    fn only_a_refusal_of_the_login_itself_is_one() {
+        for line in [
+            "481 Authentication failed",
+            "482 rejected",
+            "502 No permission",
+        ] {
+            let refusal = NntpStatusError::new(line[..3].parse().expect("status"), line);
+            assert!(!refusal.refuses_login(), "{line}: not an answer to a login");
+            assert!(refusal.at_login().refuses_login(), "{line}");
+        }
+        for line in [
+            "502 Too many connections",
+            "481 Maximum number of simultaneous sessions reached",
+            "502 Traffic limit exceeded",
+            "400 Try again later",
+        ] {
+            let limit = NntpStatusError::new(line[..3].parse().expect("status"), line);
+            assert!(!limit.at_login().refuses_login(), "{line}");
+        }
     }
 
     #[test]

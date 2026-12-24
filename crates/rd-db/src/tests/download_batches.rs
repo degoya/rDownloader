@@ -179,6 +179,55 @@ async fn many_rows_go_in_one_answer_with_a_refusal_per_row() {
     );
 }
 
+/// RD-1650-11: a mirror goes with its finished row, in its transaction and its event, unless the
+/// finished one was refused or somebody took the mirror up in the meantime.
+#[tokio::test]
+async fn a_mirror_goes_only_with_its_finished_row_and_while_it_waits() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = crate::tests::temp_database(directory.path()).await;
+    let normal = DownloadPriority::Normal;
+    let (_, rows) = package(&database, directory.path(), "mirrors", normal, 5).await;
+    let [finished, waits, taken_up, refused, stays] = rows[..] else {
+        panic!("five rows");
+    };
+    for (id, state) in [
+        (waits, DownloadState::Skipped),
+        (taken_up, DownloadState::Paused),
+        (refused, DownloadState::Resolving),
+        (stays, DownloadState::Skipped),
+    ] {
+        database
+            .transition_download(id, state)
+            .await
+            .expect("state");
+    }
+    let mut events = database.subscribe();
+
+    let answers = database
+        .delete_downloads_with_mirrors(
+            vec![finished, refused],
+            vec![(finished, waits), (finished, taken_up), (refused, stays)],
+        )
+        .await
+        .expect("one transaction");
+
+    assert!(answers[0].is_ok() && answers[1].is_err());
+    assert_eq!(answers.len(), 2, "a mirror has no answer of its own");
+    assert_eq!(
+        ids(&database.list_downloads().await.expect("list")),
+        [taken_up, refused, stays]
+    );
+    let removed: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+        .filter(|event| event.payload["removed"] == true)
+        .collect();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].payload["count"], 2);
+    assert_eq!(
+        removed[0].payload["download_ids"],
+        serde_json::json!([finished, waits])
+    );
+}
+
 /// A package deleted with more files than an event names: whoever keeps a list of its own takes
 /// the package out by its id, and all its files with it (RD-1640-07).
 #[tokio::test]

@@ -45,7 +45,8 @@
     "destination": "Destino",
     "added": "Añadido",
     "sources": "Fuentes",
-    "more": "Cargar más"
+    "more": "Cargar más",
+    "not_unpacked": "Sin descomprimir"
   },
   "readd": {
     "button": "Volver a añadir",

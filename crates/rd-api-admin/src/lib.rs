@@ -41,6 +41,7 @@ pub mod plugin_update_policy;
 pub mod pre_update_service;
 mod protected_roots;
 pub mod providers_handlers;
+mod refusals;
 pub mod remote_handlers;
 pub mod restart_auto;
 pub mod restart_handlers;

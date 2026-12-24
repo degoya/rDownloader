@@ -28,7 +28,7 @@ pub use crawler::{
     CrawlOutcome, CrawledLink, FolderCrawlers, ShareLogin, share_login, split_crawled_address,
 };
 pub use enricher::MetadataEnrichers;
-pub use intake::{IntakeCandidate, IntakeParsers};
+pub use intake::{IntakeCandidate, IntakeParsers, IntakeProposals};
 pub use notifier::{DestinationInfo, NotifierPlugins};
 pub use oauth::OAuthProviders;
 pub use picks::{

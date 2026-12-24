@@ -32,9 +32,21 @@ pub(crate) async fn context(
             upload_limit: None,
         },
     );
+    // Without its loops: an action sends through it, nothing here queues a delivery.
+    let notifications = crate::notify_service::NotificationService::idle(
+        database.clone(),
+        secrets,
+        rd_power::PowerService::default(),
+        scheduler.bandwidth(),
+        rd_plugin_host::PluginInstaller::new(
+            directory.join("plugins"),
+            rd_plugin_host::PluginVerifier::new(true),
+        ),
+        scheduler.plugin_host(),
+    );
     ActionContext {
         database: database.clone(),
-        secrets,
+        notifications,
         scheduler,
         extraction,
         links: None,

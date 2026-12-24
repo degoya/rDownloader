@@ -13,8 +13,6 @@ use rd_pack::plugin::{
 };
 use rd_plugin_host::VerifyError;
 
-use crate::trusted_keys::RELEASE_KEY_ID;
-
 #[derive(Args)]
 pub(crate) struct PluginArgs {
     #[command(subcommand)]
@@ -93,14 +91,19 @@ enum KeyRole {
 }
 
 impl KeyRole {
-    /// The `key_id` documents signed with this pair carry, matching `EMBEDDED_KEYS`.
-    fn key_id(self) -> &'static str {
-        match self {
-            Self::Plugin => RELEASE_KEY_ID,
-            Self::Release => rd_sign::UPDATE_KEY_ID,
-            Self::ToolManifest => "rdownloader-tools-v1",
-            Self::Repository => rd_sign::REPOSITORY_KEY_ID,
-        }
+    /// The id of a new pair of this role: the role and the start of the key's own fingerprint.
+    ///
+    /// Never the id of a key this build carries (RD-1650-21): an id is pinned to its key, so a
+    /// new key under one of those is refused wherever it is given.
+    fn key_id(self, key: &rd_sign::VerifyingKey) -> String {
+        let role = match self {
+            Self::Plugin => "plugin",
+            Self::Release => "release",
+            Self::ToolManifest => "tool-manifest",
+            Self::Repository => "repository",
+        };
+        let fingerprint = rd_sign::key_fingerprint(key);
+        format!("{role}-{}", &fingerprint[..12])
     }
 
     /// File-name stem, so two roles never overwrite each other's key files.
@@ -122,6 +125,10 @@ struct PluginInstallArgs {
     /// installed build).
     #[arg(long, env = "RDOWNLOADER_PLUGIN_ROOT")]
     root: Option<PathBuf>,
+    /// Database with the keys confirmed and withdrawn on this installation, read and never
+    /// written; by default the service's, as for `plugin keys`.
+    #[arg(long, env = "RDOWNLOADER_DATABASE")]
+    database: Option<PathBuf>,
 }
 
 /// `given`, or the service's relative default where `serve` resolves it (RD-1120-20): in the
@@ -152,7 +159,15 @@ pub(crate) async fn run(args: PluginArgs) -> Result<()> {
                 &args.package.trusted_keys,
                 !args.package.no_default_plugin_key,
             )?;
-            let root = service_path(&current_exe()?, args.root, "data/plugins")?;
+            let executable = current_exe()?;
+            // Judged as the service judges it at its start: the keys confirmed here are trusted,
+            // what was withdrawn here is refused, and nothing is trusted by itself.
+            let database = service_path(&executable, args.database, "data/rdownloader.sqlite3")?;
+            let stored = rd_db::read_plugin_trust(&database).await?;
+            crate::plugin_trust::trust_keys(&verifier, stored.trusted_keys);
+            crate::plugin_trust::withdraw_digests(&verifier, stored.withdrawn_digests);
+            crate::plugin_trust::withdraw_keys(&verifier, stored.withdrawn_keys);
+            let root = service_path(&executable, args.root, "data/plugins")?;
             let installer = rd_plugin_host::PluginInstaller::new(root, verifier);
             match installer.install(args.package.package).await {
                 Ok(installed) => {
@@ -249,11 +264,16 @@ async fn keygen(args: &KeygenArgs) -> Result<()> {
     tokio::fs::write(&public_path, format!("{}\n", generated.public_base64)).await?;
     println!("private key: {}", private_path.display());
     println!("public key:  {}", public_path.display());
-    println!("key id:      {}", args.role.key_id());
+    let key_id = args.role.key_id(&generated.signing_key.verifying_key());
+    println!("key id:      {key_id}");
     if matches!(args.role, KeyRole::Plugin) {
         println!(
-            "trust flag:  --trusted-plugin-key {RELEASE_KEY_ID}={}",
+            "trust flag:  --trusted-key {key_id}={}",
             generated.public_base64
+        );
+        println!(
+            "             (`serve` takes the same value as --trusted-plugin-key; put the key id \
+             and the public key into your manifest)"
         );
     }
     if matches!(args.role, KeyRole::Release) {
@@ -269,7 +289,8 @@ async fn keygen(args: &KeygenArgs) -> Result<()> {
         );
     }
     println!(
-        "paste the public key into EMBEDDED_KEYS in crates/rd-sign/src/roots.rs to make it the default"
+        "paste the public key into EMBEDDED_KEYS in crates/rd-sign/src/roots.rs to make it the default, \
+         under this key id or another new one"
     );
     Ok(())
 }

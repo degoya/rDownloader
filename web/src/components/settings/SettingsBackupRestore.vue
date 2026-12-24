@@ -9,7 +9,7 @@ import { useToast } from '@nuxt/ui/composables'
 import { useI18n } from 'vue-i18n'
 
 import { api, responseError } from '@/api/client'
-import type { SettingsBundle } from '@/api/types'
+import type { RemovedCredentials, SettingsBundle } from '@/api/types'
 import { useConfirm } from '@/composables/useConfirm'
 import { JsonRefusal, useJsonImport } from '@/composables/useJsonImport'
 import SecretField from '@/components/SecretField.vue'
@@ -108,6 +108,18 @@ async function selectFile(file: File | null | undefined): Promise<void> {
   await jsonImport.select(file)
 }
 
+const CREDENTIAL_KINDS = ['accounts', 'proxy_profiles', 'usenet_servers', 'auth_profiles', 'indexers', 'subscriptions'] as const
+
+/** What the confirmation says: what is replaced, and which stored credentials go with it (RD-1650-19). */
+function confirmText(removed: RemovedCredentials): string {
+  const list = CREDENTIAL_KINDS
+    .filter(kind => removed[kind] > 0)
+    .map(kind => t(`system.backup.import.credential_kinds.${kind}`, { count: removed[kind] }, removed[kind]))
+    .join(', ')
+  const replaced = t('system.backup.import.confirm_description')
+  return list ? `${t('system.backup.import.credentials_removed', { list })} ${replaced}` : replaced
+}
+
 async function restoreBackup(): Promise<void> {
   if (!importBundle.value) return
   importError.value = null
@@ -115,9 +127,16 @@ async function restoreBackup(): Promise<void> {
     importError.value = t('system.backup.import.passphrase_required')
     return
   }
+  importing.value = true
+  const preview = await api.POST('/api/v1/settings/import/preview', { body: { bundle: importBundle.value } })
+  importing.value = false
+  if (!preview.data) {
+    importError.value = responseError(preview)
+    return
+  }
   const accepted = await confirm({
     title: t('system.backup.import.confirm_title'),
-    description: t('system.backup.import.confirm_description'),
+    description: confirmText(preview.data.credentials_removed),
     confirmLabel: t('system.backup.import.confirm'),
     confirmIcon: 'i-lucide-database-backup',
     destructive: true

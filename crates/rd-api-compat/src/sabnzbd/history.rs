@@ -59,8 +59,14 @@ async fn list(state: &AppState) -> Response {
     // The packages that left the queue, newest first after the ones still in it.
     let present: std::collections::HashSet<rd_core::PackageId> =
         packages.iter().map(|package| package.id).collect();
+    // One that left without being unpacked has no files to import (RD-1650-25): it is gone, as a
+    // job removed from SABnzbd's queue is.
     for entry in removed.iter().filter(|entry| {
-        entry.kind == rd_core::DownloadKind::Usenet && !present.contains(&entry.package_id)
+        let not_unpacked =
+            entry.outcome == rd_core::HistoryOutcome::Completed && entry.error_code.is_some();
+        entry.kind == rd_core::DownloadKind::Usenet
+            && !not_unpacked
+            && !present.contains(&entry.package_id)
     }) {
         slots.push(entry_slot(slots.len(), entry));
     }

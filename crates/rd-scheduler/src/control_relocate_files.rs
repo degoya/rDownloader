@@ -13,7 +13,7 @@ use rd_files::{
 use super::place::discard_asides;
 use crate::{
     SchedulerHandle,
-    part_progress::{discard_note, note_of},
+    part_progress::{discard, discard_note, notes_of},
     promised::Own,
 };
 
@@ -135,40 +135,42 @@ impl SchedulerHandle {
         carry_checkpoint(file, &origins, &to, package.nzb_import_id).await
     }
 
-    /// Whether another package still names `directory` as its folder, or has files in it that
-    /// its own move is still to fetch: two packages of one folder that got a new category
-    /// together. What nobody's row names goes with the last of them.
-    pub(super) async fn shares_directory(
+    /// Whether `from` holds this package's data alone, so its whole content may be carried over.
+    ///
+    /// Not while another package has files in it, by whichever path it names the folder
+    /// (RD-1650-04), or is still to fetch some from it by a move of its own: two packages of one
+    /// folder that got a new category together. What nobody's row names goes with the last of them.
+    pub(super) async fn has_folder_alone(
         &self,
         package_id: PackageId,
-        directory: &str,
+        from: &Path,
     ) -> Result<bool> {
-        let named = self
+        let others = self
             .database
-            .list_packages()
+            .packages_with_files_in(package_id, from)
+            .await?;
+        Ok(others.is_empty())
+    }
+
+    /// Whether `from` is a folder made for packages. The service download directory and the
+    /// category directory `to` lies in (the shape of a row written before packages had their own
+    /// folder) are not: they hold every package's data, by whichever path they are named.
+    ///
+    /// # Errors
+    ///
+    /// When two of them cannot be compared: the move is tried again then.
+    pub(super) async fn is_package_folder(&self, from: &Path, to: &Path) -> Result<bool> {
+        if self
+            .drives
+            .same_folder(from, &self.config.downloads_directory)
             .await?
-            .iter()
-            .any(|other| other.id != package_id && other.destination == directory);
-        if named {
-            return Ok(true);
+        {
+            return Ok(false);
         }
-        for other in self.database.packages_with_outstanding_move().await? {
-            if other == package_id {
-                continue;
-            }
-            let former = self.database.package_previous_destination(other).await?;
-            if former.as_deref() == Some(directory)
-                || self
-                    .database
-                    .package_move_targets(other)
-                    .await?
-                    .iter()
-                    .any(|target| target == directory)
-            {
-                return Ok(true);
-            }
+        match to.parent() {
+            Some(category) => Ok(!self.drives.same_folder(from, category).await?),
+            None => Ok(true),
         }
-        Ok(false)
     }
 
     /// Carries one finished payload into `to` with a verified move, recorded in the storage
@@ -306,11 +308,14 @@ async fn carry_checkpoint(
             continue;
         }
         tokio::fs::create_dir_all(&target_staging).await?;
-        // The note first: a `.part` whose note stayed behind would count without it.
-        discard_note(&target).await;
-        let note = note_of(&source);
-        if tokio::fs::try_exists(&note).await? {
-            verified_move_file(&note, &note_of(&target)).await?;
+        // The notes first: a `.part` whose note stayed behind would count without it. One that is
+        // there already, and not here any more, came with a pass that was stopped before the
+        // `.part` followed.
+        for (note, there) in notes_of(&source).iter().zip(notes_of(&target)) {
+            if tokio::fs::try_exists(note).await? {
+                discard(&there).await;
+                verified_move_file(note, &there).await?;
+            }
         }
         verified_move_file(&source, &target).await?;
     }

@@ -340,7 +340,7 @@ describe('CollectorCandidateRow glyphs and metadata', () => {
     expect(within(state).getByTitle(en.candidate.unresolvable_hint)).toBeTruthy()
     // The checkbox gives way to the inert link glyph, as it does for every state that cannot
     // be queued; the enqueue button beside the row is dead for the same reason.
-    expect(screen.queryByLabelText(en.candidate.select)).toBeNull()
+    expect(screen.queryByLabelText(en.candidate.select, { exact: false })).toBeNull()
     const actions = document.querySelector('.queue-cell-actions') as HTMLElement
     expect((within(actions).getByLabelText(en.actions.enqueue_link) as HTMLButtonElement).disabled).toBe(true)
   })
@@ -510,7 +510,7 @@ describe('CollectorCandidateRow as a mirror group (RD-110-19)', () => {
   // A member is not a second candidate: the group is what gets queued, selected and reordered.
   it('gives a member row the one action it exists for and none of the group\'s', async () => {
     const { emitted } = renderMirrorRow({ mirrorMember: true })
-    expect(screen.queryByLabelText(en.candidate.select)).toBeNull()
+    expect(screen.queryByLabelText(en.candidate.select, { exact: false })).toBeNull()
     expect(document.querySelector('[data-row-handle]')).toBeNull()
     expect(screen.queryByLabelText(en.actions.enqueue_link)).toBeNull()
     await fireEvent.click(screen.getByLabelText(en.mirror.use))

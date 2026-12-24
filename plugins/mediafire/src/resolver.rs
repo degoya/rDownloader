@@ -12,11 +12,15 @@
 pub(crate) mod api;
 mod flow;
 
-use mediafire_common::address::{self, Address};
+use std::collections::HashMap;
+
+use mediafire_common::{
+    address::{self, Address},
+    api::FileInfo,
+};
 use plugin_common::address::Parts;
 use plugin_common::{
-    Account, CheckInput, Failure, FailureKind, LinkCheck, LinkStatus, PluginHost, ResolveInput,
-    Resolved,
+    Account, CheckInput, Failure, FailureKind, LinkCheck, PluginHost, ResolveInput, Resolved,
 };
 
 use self::api::coded;
@@ -94,53 +98,111 @@ pub(crate) async fn resolve<H: PluginHost>(
     })
 }
 
+/// Most keys one check asks about by themselves after a refused batch: as many links as the host
+/// hands over in one call.
+const SINGLE_CHECKS: usize = 25;
+
+/// What the API said about one file.
+enum Verdict {
+    Found(FileInfo),
+    Gone,
+}
+
 /// Batched link check through `file/get_info`, up to [`api::CHECK_BATCH`] keys per call.
-/// A key the API did not return is offline; a call refused with 110 as a
-/// whole makes every key in it offline; anything else fails the batch.
+///
+/// Offline is only a key the API names as unknown: listed as `skipped`, or refused with 110 when
+/// it was asked about alone. Every other answer leaves its links unknown (RD-1650-15): an error,
+/// a page, a key the answer does not mention. After a rate limit nothing more is asked.
 pub(crate) async fn check<H: PluginHost>(
     host: &H,
     request: &CheckInput,
 ) -> Result<Vec<LinkCheck>, Failure> {
-    let keyed: Vec<(String, Option<String>)> = request
+    let keyed: Vec<(&String, Option<String>)> = request
         .urls
         .iter()
-        .map(|url| (url.clone(), file_key(url).ok().map(|(key, _)| key)))
+        .map(|url| (url, file_key(url).ok().map(|(key, _)| key)))
         .collect();
-    let mut results = Vec::with_capacity(keyed.len());
-    for chunk in keyed.chunks(api::CHECK_BATCH) {
-        let keys: Vec<&str> = chunk.iter().filter_map(|(_, key)| key.as_deref()).collect();
-        let infos = if keys.is_empty() {
-            Vec::new()
-        } else {
-            match api::file_infos(host, &keys).await {
-                Ok(infos) => infos,
-                Err(failure) if failure.code.as_deref() == Some(messages::FILE_UNAVAILABLE.0) => {
-                    Vec::new()
-                }
-                Err(failure) => return Err(failure),
+    let keys: Vec<&str> = keyed.iter().filter_map(|(_, key)| key.as_deref()).collect();
+    let mut verdicts = HashMap::new();
+    for chunk in keys.chunks(api::CHECK_BATCH) {
+        let asked = match ask(host, chunk, &mut verdicts).await {
+            // The refusal of several keys at once does not say which of them it means.
+            Err(failure) if is_unknown_key(&failure) => {
+                ask_one_by_one(host, chunk, &mut verdicts).await
             }
+            answered => answered,
         };
-        for (url, key) in chunk {
-            let Some(key) = key else {
-                results.push(LinkCheck::unknown(url));
-                continue;
-            };
-            let info = infos.iter().find(|info| &info.key == key);
-            results.push(LinkCheck {
-                url: url.clone(),
-                status: if info.is_some() {
-                    LinkStatus::Online
-                } else {
-                    LinkStatus::Offline
-                },
-                file_name: info
-                    .map(|info| info.name.clone())
-                    .filter(|name| !name.is_empty()),
-                size: info.and_then(|info| info.size),
-            });
+        if asked.is_err_and(|failure| matches!(failure.kind, FailureKind::RateLimited(_))) {
+            break;
         }
     }
-    Ok(results)
+    Ok(keyed
+        .iter()
+        .map(
+            |(url, key)| match key.as_deref().and_then(|key| verdicts.get(key)) {
+                Some(Verdict::Found(info)) => LinkCheck::online(
+                    url,
+                    Some(info.name.clone()).filter(|name| !name.is_empty()),
+                    info.size,
+                ),
+                Some(Verdict::Gone) => LinkCheck::offline(url),
+                None => LinkCheck::unknown(url),
+            },
+        )
+        .collect())
+}
+
+/// Asks about `keys` in one call and notes what the answer says about each. One key refused with
+/// 110 is noted as gone; for several that refusal is handed back.
+async fn ask<'a, H: PluginHost>(
+    host: &H,
+    keys: &[&'a str],
+    verdicts: &mut HashMap<&'a str, Verdict>,
+) -> Result<(), Failure> {
+    let answer = match api::file_infos(host, keys).await {
+        Ok(answer) => answer,
+        Err(failure) => {
+            return match keys {
+                [key] if is_unknown_key(&failure) => {
+                    verdicts.insert(*key, Verdict::Gone);
+                    Ok(())
+                }
+                _ => Err(failure),
+            };
+        }
+    };
+    for &key in keys {
+        if let Some(info) = answer.files.iter().find(|info| info.key == key) {
+            verdicts.insert(key, Verdict::Found(info.clone()));
+        } else if answer.skipped.iter().any(|skipped| skipped == key) {
+            verdicts.insert(key, Verdict::Gone);
+        }
+    }
+    Ok(())
+}
+
+/// Asks about the first [`SINGLE_CHECKS`] of `keys` one call each, until a rate limit, which is
+/// handed back.
+async fn ask_one_by_one<'a, H: PluginHost>(
+    host: &H,
+    keys: &[&'a str],
+    verdicts: &mut HashMap<&'a str, Verdict>,
+) -> Result<(), Failure> {
+    for key in keys.iter().take(SINGLE_CHECKS) {
+        match ask(host, std::slice::from_ref(key), verdicts).await {
+            Err(failure) if matches!(failure.kind, FailureKind::RateLimited(_)) => {
+                return Err(failure);
+            }
+            // Any other failure leaves this one key unknown.
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Error 110: the API does not know the key.
+fn is_unknown_key(failure: &Failure) -> bool {
+    failure.code.as_deref() == Some(messages::FILE_UNAVAILABLE.0)
 }
 
 /// The file key of a link, and whether the link left open that it might be a folder.

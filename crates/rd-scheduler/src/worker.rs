@@ -162,7 +162,7 @@ async fn transfer(
         return Ok(());
     };
     let request = steps::request(
-        probe_result,
+        probe_result.clone(),
         destination.part_path.clone(),
         total_bytes,
         chunks,
@@ -170,7 +170,20 @@ async fn transfer(
         replay,
         transform,
     );
-    let outcome = steps::fetch(scheduler, file, client, query, request, cancellation).await;
+    let replan = steps::Replan {
+        probe_result: &probe_result,
+        resolved_size,
+    };
+    let outcome = steps::fetch(
+        scheduler,
+        file,
+        client,
+        query,
+        request,
+        replan,
+        cancellation,
+    )
+    .await;
     steps::settle(scheduler, file, outcome, replay, &transfer_url, destination).await
 }
 

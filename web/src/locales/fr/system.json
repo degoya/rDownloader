@@ -54,7 +54,9 @@
     "server_update_help": "Autorise « Install server update » dans le menu de la zone de notification de l’agent : il installe la mise à jour proposée de rDownloader, puis le service redémarre. Sans ce choix, l’entrée ouvre la page des mises à jour dans le navigateur. Le même choix autorise « Restart server » dans le menu de la zone de notification, qui redémarre rDownloader.",
     "copy_service": "Copier l’adresse du serveur",
     "tray_hint": "Ou choisissez « Link capture agent » dans le menu de la zone de notification de l’agent et collez-y l’adresse et le jeton.",
-    "loopback_hint": "Cette adresse ne fonctionne que sur cet ordinateur. Sur un autre ordinateur, utilisez plutôt l’adresse réseau de cet ordinateur, par ex. http://192.168.x.y:{port}."
+    "loopback_hint": "Cette adresse ne fonctionne que sur cet ordinateur. Sur un autre ordinateur, utilisez plutôt l’adresse réseau de cet ordinateur, par ex. http://192.168.x.y:{port}.",
+    "command_hint": "Pour un terminal sous Linux ou macOS et pour PowerShell sous Windows, pas pour l’invite de commandes (cmd). Le jeton n’apparaît pas dans la liste des processus, mais le shell peut garder la ligne dans son historique.",
+    "insecure_hint": "Cette adresse n’est pas chiffrée, l’agent la refuse donc. Utilisez une adresse https ; uniquement dans un réseau de confiance, ajoutez --allow-insecure-service à la commande."
   },
   "agents": {
     "eyebrow": "Connexions appairées",
@@ -99,12 +101,21 @@
       "success": "Paramètres restaurés",
       "success_description": "{count} entrée de configuration importée. | {count} entrées de configuration importées.",
       "password": "Mot de passe administrateur",
-      "password_hint": "Remplacer la configuration demande à nouveau le mot de passe."
+      "password_hint": "Remplacer la configuration demande à nouveau le mot de passe.",
+      "credentials_removed": "Le fichier n’apporte pas d’identifiants pour ces entrées ; ceux enregistrés ici seront supprimés : {list}.",
+      "credential_kinds": {
+        "accounts": "{count} compte | {count} comptes",
+        "proxy_profiles": "{count} profil proxy | {count} profils proxy",
+        "usenet_servers": "{count} serveur Usenet | {count} serveurs Usenet",
+        "auth_profiles": "{count} profil d’authentification | {count} profils d’authentification",
+        "indexers": "{count} indexeur | {count} indexeurs",
+        "subscriptions": "{count} abonnement | {count} abonnements"
+      }
     },
     "full": {
       "eyebrow": "Sauvegarde complète",
       "title": "Sauvegarde complète chiffrée planifiée",
-      "description": "Enregistre, chiffrés, la base de données, la file, le LinkGrabber, les sessions torrent, la confiance des plugins et les identifiants vers vos destinations – pendant que les téléchargements continuent. Les fichiers téléchargés n’en font pas partie.",
+      "description": "Enregistre, chiffrés, la base de données, la file, le LinkGrabber, les sessions torrent, la confiance des plugins, les identifiants, vos scripts et la liste de mots de passe d’archives vers vos destinations – pendant que les téléchargements continuent. Les fichiers téléchargés n’en font pas partie.",
       "key": {
         "title": "Phrase secrète",
         "missing": "Aucune phrase secrète configurée. Sans elle, aucune sauvegarde complète n’est écrite.",
@@ -268,12 +279,15 @@
           "plugin_trust": "Confiance des plugins",
           "partial_transfers": "Transferts inachevés",
           "torrent_session": "Session torrent",
-          "torrent_file": "Fichiers torrent"
+          "torrent_file": "Fichiers torrent",
+          "script": "Scripts personnels",
+          "password_list": "Liste de mots de passe d’archives"
         },
         "path_kind": {
           "hotfolder": "Dossier surveillé",
           "partial_transfer": "Transfert inachevé"
-        }
+        },
+        "scripts": "Cette sauvegarde apporte {count} script. Les scripts sont des programmes que rDownloader exécute : ne restaurez qu’une sauvegarde de confiance. | Cette sauvegarde apporte {count} scripts. Les scripts sont des programmes que rDownloader exécute : ne restaurez qu’une sauvegarde de confiance."
       },
       "mapping": {
         "title": "Racines de stockage",
@@ -407,7 +421,7 @@
       "wizard": {
         "label": "Configuration terminée",
         "done": "La configuration a été menée à son terme.",
-        "missing": "La configuration n’a jamais été terminée ; relancez-la depuis la barre latérale."
+        "missing": "La configuration n’a jamais été terminée ; relancez-la avec « {button} » sur cette page."
       }
     }
   },
@@ -465,7 +479,7 @@
   "mfa": {
     "eyebrow": "Deuxième facteur",
     "title": "Connexion à deux facteurs",
-    "description": "Facultatif. Après le mot de passe, un code d’une application d’authentification est également demandé. Les codes de récupération sont le seul autre moyen de revenir — il n’y a personne ici à qui prouver votre identité.",
+    "description": "Facultatif. Après le mot de passe, un code d’une application d’authentification est également demandé. Sans l’application, un code de récupération vous laisse entrer. Sans eux non plus, « rdownloader auth reset-password --disable-totp » sur la machine où tourne le service définit un nouveau mot de passe et retire l’application et ses codes de récupération.",
     "enrol": {
       "start": "Configurer",
       "once": "Visible uniquement maintenant. Rien de tout cela ne pourra être récupéré après avoir quitté la page.",
@@ -528,7 +542,7 @@
   "password": {
     "eyebrow": "Mot de passe",
     "title": "Mot de passe administrateur",
-    "description": "Remplace le mot de passe avec lequel vous vous connectez. Le mot de passe actuel est nécessaire. Il n’existe aucune récupération sans celui-ci.",
+    "description": "Remplace le mot de passe avec lequel vous vous connectez. Le mot de passe actuel est nécessaire. Si vous l’avez oublié, « rdownloader auth reset-password » en définit un nouveau sur la machine où tourne le service.",
     "current_label": "Mot de passe actuel",
     "new_label": "Nouveau mot de passe",
     "confirm_label": "Répétez le nouveau mot de passe",

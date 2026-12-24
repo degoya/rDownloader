@@ -124,6 +124,19 @@ async function refresh(): Promise<void> {
   }
 }
 
+/**
+ * The events the service pushes to this browser, empty for all, or `null` while it pushes none —
+ * read from both sides like {@link refresh}, without touching what the settings show.
+ */
+export async function readPushEvents(): Promise<NotificationEvent[] | null> {
+  if (environment()) return null
+  const subscription = await currentSubscription()
+  if (!subscription) return null
+  const listed = await listWebPushSubscriptions()
+  const mine = listed.ok ? listed.data.find(entry => entry.endpoint === subscription.endpoint) : undefined
+  return mine ? mine.events : null
+}
+
 /** Asks for permission, subscribes with the service's key and hands the subscription over. */
 async function enable(): Promise<void> {
   const blocked = environment()

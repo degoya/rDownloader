@@ -134,7 +134,7 @@
   },
   "retries": {
     "label": "Reintentos por archivo",
-    "description": "Intentos tras errores temporales antes de que una descarga se considere fallida (0–100): cinco en segundos, luego los reintentos en minutos y después la espera larga. Esperar a que pase un límite o un bloqueo de IP del hoster no cuenta."
+    "description": "Intentos tras errores temporales antes de que una descarga se considere fallida (0–100): cinco en segundos, luego los reintentos en minutos y después la espera larga. Esperar a que pase un límite o un bloqueo de IP del hoster no cuenta. Tras un avance real, a partir de 16 MiB o del 5 % del archivo, la cuenta empieza de nuevo."
   },
   "import_history": {
     "label": "Conservar historial de importación",
@@ -291,7 +291,7 @@
     },
     "upload_mode": {
       "label": "Modo de subida",
-      "description": "Mover elimina los archivos locales tras una subida correcta.",
+      "description": "Mover elimina los archivos locales tras una subida correcta. Un paquete que comparte su carpeta con otro, o cuya comprobación, descompresión o paso de plugin ha fallado, solo se copia.",
       "copy": "Copiar (conservar archivos locales)",
       "move": "Mover (eliminar archivos locales)"
     },
@@ -666,7 +666,7 @@
       "description": "Los enlaces de estos hosts van a gallery-dl (los hosts de media ganan si están en ambas listas).",
       "placeholder": "pixiv.net, deviantart.com, …",
       "add_defaults": "Añadir hosts predeterminados",
-      "hint": "gallery-dl soporta muchos más sitios; añade cualquier host compatible."
+      "hint": "gallery-dl admite muchos más sitios; añade cualquier host compatible."
     }
   },
   "streams": {
@@ -719,7 +719,7 @@
       "label": "Límite de subida",
       "description": "Límite global de subida de torrents; vacío = ilimitado."
     },
-    "restart_hint": "El puerto y el límite de subida aplican tras el próximo reinicio; los límites de seeding, de inmediato.",
+    "restart_hint": "Los cambios se aplican en cuanto guardas. Si para ello hay que reconstruir el motor de torrents, p. ej. por un puerto nuevo, los torrents en curso se detienen un momento y luego continúan.",
     "peer_addresses": {
       "label": "Mostrar direcciones completas de los pares",
       "description": "Desactivado de forma predeterminada: la dirección de un par es un dato personal de un tercero, y el prefijo de red basta para valorar un enjambre. En cualquier caso, las direcciones nunca se escriben en un registro ni en un evento."
@@ -1390,7 +1390,7 @@
     "insecure": "Push necesita un contexto seguro: abre rDownloader por https o como localhost en este equipo.",
     "unsupported": "Este navegador no admite web push.",
     "events_label": "Eventos",
-    "events_description": "Qué eventos llegan a este dispositivo; sin elegir ninguno, llegan todos."
+    "events_description": "Qué eventos llegan a este dispositivo; sin elegir ninguno, todos los que envía la regla «Browser push». Estos solo llegan si también están marcados en esa regla, en Ajustes → Notificaciones → Destinos y reglas: {events}."
   },
   "duplicates_history": {
     "label": "Buscar duplicados también en el historial",
@@ -1430,7 +1430,7 @@
     "description": "Minutos que una descarga espera entre sus reintentos posteriores; mientras tanto avanzan los archivos siguientes (1–1440)."
   },
   "clear_failed_delete_files": {
-    "label": "Eliminar paquetes fallidos con sus archivos",
+    "label": "Eliminar paquetes fallidos + archivos",
     "description": "«Eliminar paquetes fallidos + archivos» borra del disco todos los archivos de esos paquetes, también los terminados. Desactivado: solo lo que no terminó."
   },
   "package_reset_delete_extracted": {

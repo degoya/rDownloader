@@ -42,7 +42,7 @@
     "message": "Token de captura"
   },
   "tokenHint": {
-    "message": "Créalo en Sistema → Extensión del navegador en la interfaz de rDownloader. Solo se muestra una vez."
+    "message": "Créalo en Ajustes → Clientes y API → Navegador en la interfaz de rDownloader. Solo se muestra una vez."
   },
   "save": {
     "message": "Guardar"

@@ -37,7 +37,9 @@
     "rule": "au moins 10 caractères",
     "submit": "Définir le mot de passe",
     "configured": "Mot de passe déjà configuré",
-    "configured_hint": "Le mot de passe administrateur est défini. Vous pouvez le modifier à tout moment dans Paramètres → Sécurité."
+    "configured_hint": "Le mot de passe administrateur est défini. Vous pouvez le modifier à tout moment dans Paramètres → Sécurité.",
+    "timezone": "Fuseau horaire",
+    "timezone_hint": "Repris de votre navigateur. La planification de la bande passante et les heures calmes le suivent ; vous pourrez le changer plus tard sous Bande passante."
   },
   "pairing": {
     "intro": "L’association est facultative — vous pouvez toujours ajouter des liens à la main. Un client associé envoie les liens capturés, Click’n’Load et les fichiers .nzb dans le LinkGrabber."
@@ -60,7 +62,7 @@
     "restart_required_title": "Un redémarrage est encore nécessaire",
     "restart_required": "Certains des plugins qui viennent d’être installés ne fonctionnent qu’après le prochain redémarrage. Vous pouvez déjà ajouter leurs comptes ; ils sont vérifiés dès que rDownloader a redémarré.",
     "import_title": "Reprendre depuis un autre programme ?",
-    "import_hint": "Vous venez de JDownloader, SABnzbd ou NZBGet ? Chargez leur fichier et choisissez dans l’aperçu ce qui est repris. Vous pouvez aussi le faire plus tard dans les paramètres.",
+    "import_hint": "Vous venez de JDownloader, SABnzbd ou NZBGet ? Importez leur fichier et choisissez dans l’aperçu ce qui est repris. Vous pouvez aussi le faire plus tard dans les paramètres.",
     "import_accounts": "Comptes de JDownloader",
     "import_usenet": "Serveurs Usenet de SABnzbd ou NZBGet",
     "import_categories": "Catégories de SABnzbd ou NZBGet",

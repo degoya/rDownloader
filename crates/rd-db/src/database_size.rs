@@ -38,7 +38,6 @@ pub struct DatabaseStorage {
     pub item_bytes: u64,
     /// The keys compacted items left behind.
     pub item_key_rows: u64,
-    pub item_key_bytes: u64,
     /// Skipped or dismissed items a compaction with the cut-off asked for would move now, and
     /// their share of `item_bytes` (an estimate: the rows are averaged).
     pub compactable_items: u64,
@@ -69,7 +68,6 @@ impl Database {
             item_rows,
             item_bytes,
             item_key_rows: scalar(pool, "SELECT COUNT(*) FROM subscription_item_keys").await?,
-            item_key_bytes: table_bytes(pool, "subscription_item_keys").await?,
             compactable_items: compactable,
             compactable_bytes: share(item_bytes, compactable, item_rows),
         })

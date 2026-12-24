@@ -1,6 +1,8 @@
 //! Removing packages from the queue, with their files or without them.
 
 use super::*;
+use rd_core::DownloadState;
+
 use crate::download_handlers::Discard;
 
 /// `?force=true` on a package removal: cancel whatever is still running and remove it anyway.

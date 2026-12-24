@@ -12,7 +12,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use rd_core::{PostprocessKind, PostprocessStage, PostprocessState};
 
-use crate::{Inner, steps};
+use crate::{Inner, shared_folder, steps};
 
 /// One package, as a plugin step is allowed to see it.
 pub struct PluginStepJob<'a> {
@@ -74,7 +74,8 @@ pub trait PluginStepRunner: Send + Sync {
 /// The package's files are listed again before every step (RD-191-06, PLUG-05): a step may
 /// rename them, and the next one offered the names from before would ask for files that are no
 /// longer there. `before`, `downloaded` and `cleaned` are what [`removed_files`] needs to name
-/// what the pipeline removed, against each fresh list.
+/// what the pipeline removed, against each fresh list. In a folder another package has files in,
+/// a step is offered only this one's (RD-1650-04).
 ///
 /// Failed if one of them failed, which the caller treats exactly as a failed unpack: the
 /// package is not finished, and the reason is on the step. Stopped if the service stopped one:
@@ -109,8 +110,9 @@ pub(crate) async fn run(
             continue;
         }
         let checkpoint = existing.and_then(|step| step.checkpoint);
-        let files = crate::package_job::package_file_names(directory).await;
-        let removed = removed_files(&files, before, downloaded, cleaned);
+        let there = crate::package_job::package_file_names(directory).await;
+        let removed = removed_files(&there, before, downloaded, cleaned);
+        let files = shared_folder::offered(inner, owner, directory, before, &there).await?;
         steps::stage(
             inner,
             owner,

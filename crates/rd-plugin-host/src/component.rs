@@ -33,6 +33,8 @@ mod convert;
 mod host_impls;
 mod link;
 #[cfg(test)]
+mod placeholder_tests;
+#[cfg(test)]
 mod redaction_tests;
 
 use convert::permanent;

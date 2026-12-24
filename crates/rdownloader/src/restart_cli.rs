@@ -22,7 +22,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use clap::Args;
 use rd_update::RestartPlan;
-use rd_update::install::{UpdaterLock, process};
+use rd_update::install::{UpdaterLock, process, user_unit::Started};
 
 /// How long the service may take to save its queue and end, as for an update.
 const STOP_WAIT: Duration = Duration::from_secs(120);
@@ -74,6 +74,7 @@ async fn restart(plan: &RestartPlan) -> Result<()> {
         }
     }
     let mut child = process::start_program(&plan.executable, &plan.service_args, &plan.service_cwd)
+        .map(Started::Process)
         .context("start rDownloader again")?;
     crate::updater_cli::await_answer(
         &plan.data_dir,

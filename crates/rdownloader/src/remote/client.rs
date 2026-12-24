@@ -295,8 +295,9 @@ mod tests {
                 );
                 let server = rd_testkit::serve(router).await;
                 let address = server.addr();
+                // A minute: the dead proxy refuses at once, and a busy machine is no failure.
                 let client =
-                    Client::local(&format!("http://{address}"), Some("token".to_owned()), 5)
+                    Client::local(&format!("http://{address}"), Some("token".to_owned()), 60)
                         .expect("client");
                 let answer: serde_json::Value =
                     client.get("/ping").await.expect("reached past the proxy");

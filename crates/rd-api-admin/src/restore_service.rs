@@ -33,6 +33,7 @@ use crate::settings_backup_dto::SettingsBundle;
 use crate::{ApiError, AppState};
 
 mod copy_check;
+mod user_files;
 
 pub(crate) use copy_check::*;
 
@@ -315,6 +316,8 @@ pub(crate) async fn stage(
         backup_created_at: checked.manifest.created_at,
         app_version: checked.manifest.app_version.clone(),
         minted_secrets: checked.minted.clone(),
+        // `cutover::stage` reads it off the checked copy.
+        user_files: Vec::new(),
     };
     let work = checked.work.clone();
     let staged = {
@@ -342,7 +345,8 @@ pub(crate) async fn stage(
             .detail("step", "staged")
             .detail("archive", &checked.archive_name)
             .detail("moved_paths", checked.report.moved_paths)
-            .detail("credentials", checked.report.restored_credentials),
+            .detail("credentials", checked.report.restored_credentials)
+            .detail("scripts", checked.report.counts.scripts),
     )
     .await;
     Ok((pending, checked.report))

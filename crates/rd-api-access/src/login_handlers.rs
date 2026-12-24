@@ -56,6 +56,8 @@ pub async fn auth_status(
     }))
 }
 
+/// Sets the administrator password of an installation that has none, and on a new installation the
+/// time zone.
 #[utoipa::path(post, path = "/api/v1/auth/setup", tag = "auth", request_body = SetupRequest, responses((status = 200, body = MessageResponse)))]
 pub async fn setup(
     State(state): State<AppState>,
@@ -63,6 +65,9 @@ pub async fn setup(
     Json(request): Json<SetupRequest>,
 ) -> Result<Json<MessageResponse>, ApiError> {
     state.access.auth.setup(&state, &request.password).await?;
+    if let Some(timezone) = &request.timezone {
+        crate::setup_handlers::adopt_timezone(&state, timezone).await;
+    }
     // Who set the first password, and from where: until this moment the installation belonged
     // to whoever reached it first, so the address is the one fact worth having afterwards.
     crate::audit::record(

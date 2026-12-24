@@ -103,15 +103,37 @@ rd_actionlint() {
     echo "    clean"
 }
 
-# Every test under scripts/tests/, each a stage of its own through `attempt` (RD-1110-15): a red
-# test is recorded and the next one runs. Until 1.11 the first red test ended a --full run there,
-# before the Rust and web stages and without a failure list.
+# The tests that run alone, after the others, each with its reason (rd_script_tests).
+RD_SCRIPT_TESTS_ALONE=scripts/lib/script-tests-alone.list
+
+# Every test under scripts/tests/, each a stage of its own (RD-1110-15): a red test is recorded
+# and the others run. Until 1.11 the first red test ended a --full run there, before the Rust and
+# web stages and without a failure list.
+#
+# Side by side in RD_SCRIPT_TEST_LANES lanes (lib/jobs.sh, RD-1650-02; one after the other they were
+# 310 s of a preflight's 350 s), the largest file first: a long test started last would run on
+# alone. Then, one after the other, those lib/script-tests-alone.list names; one lane runs every
+# test that way.
 rd_script_tests() {
     local test
-    for test in scripts/tests/*.sh; do
+    local -a beside=() alone=()
+    while IFS= read -r test; do
+        if [[ "${RD_SCRIPT_TEST_LANES:-1}" -le 1 ]] || rd_script_test_alone "${test##*/}"; then
+            alone+=("$test")
+        else
+            beside+=("script test: $test=$test")
+        fi
+    done < <(wc -c scripts/tests/*.sh | awk '$2 != "total" { print $1, $2 }' | sort -k1,1nr -k2 | cut -d' ' -f2-)
+    [[ ${#beside[@]} -eq 0 ]] || rd_stages_lanes "$RD_SCRIPT_TEST_LANES" "${beside[@]}"
+    for test in ${alone[@]+"${alone[@]}"}; do
         step "script test: $test"
         attempt "$test"
     done
+}
+
+# Whether the list names test $1, by its file name.
+rd_script_test_alone() {
+    [[ -f "$RD_SCRIPT_TESTS_ALONE" ]] && grep -qE "^${1//./\\.}[[:space:]]" "$RD_SCRIPT_TESTS_ALONE"
 }
 
 rd_script_checks() {

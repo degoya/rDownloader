@@ -68,8 +68,7 @@ pub async fn set_log_level(
     granted: Option<axum::Extension<crate::auth::Granted>>,
     Json(request): Json<LogLevelRequest>,
 ) -> Result<Json<LogLevelResponse>, ApiError> {
-    let holds_admin =
-        granted.is_some_and(|axum::Extension(granted)| granted.holds(rd_core::Scope::Admin));
+    let holds_admin = crate::auth::holds_admin(granted);
     change_log_level(&state, &audit, holds_admin, request.level)
         .await
         .map(Json)

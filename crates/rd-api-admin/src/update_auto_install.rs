@@ -14,6 +14,9 @@
 //! (`Notice::update_installing`) and recorded in the audit log as the service's own; whatever an
 //! install comes to — the new version running, or one that did not go ahead or was taken back —
 //! is announced once per version, for an install a person started as well.
+//!
+//! An install refused at its start is tried again after an hour, and each version and reason is
+//! recorded and announced once (RD-1650-21, `refusals`).
 
 use std::time::Duration;
 
@@ -23,6 +26,7 @@ use rd_update::auto_install::{AutoInstall, Moment, Wait};
 
 use crate::audit::{Actor, AuditContext, AuditEvent};
 use crate::dto::UpdateInstallRequest;
+use crate::refusals::Refusals;
 use crate::{ApiError, AppState};
 
 /// How often the loop looks.
@@ -39,11 +43,13 @@ pub enum Tick {
     Refused(String),
 }
 
-/// The loop's memory between two looks: the quiet clock, and the outcome last announced.
+/// The loop's memory between two looks: the quiet clock, the outcome last announced and the
+/// refusals.
 #[derive(Debug, Default)]
 pub struct AutoInstaller {
     decision: AutoInstall,
     announced: Option<String>,
+    refusals: Refusals,
 }
 
 /// Starts the loop. Returns at once; the first look is a [`TICK`] after the start, the last one
@@ -97,7 +103,10 @@ impl AutoInstaller {
                 return Tick::Waiting(wait);
             }
         };
-        install(state, &version).await
+        if self.refusals.holds(&version, now) {
+            return Tick::Waiting(Wait::Refused);
+        }
+        install(state, &version, now, &mut self.refusals).await
     }
 
     /// Announces the end of the install the status shows, once per version: the new version
@@ -125,31 +134,41 @@ impl AutoInstaller {
 }
 
 /// Installs `version` as the service's own decision, announced before the service stops.
-async fn install(state: &AppState, version: &str) -> Tick {
+async fn install(state: &AppState, version: &str, now: Timestamp, refusals: &mut Refusals) -> Tick {
     let audit = AuditContext {
         actor: Actor::system(),
         trace: None,
     };
     let current = state.admin.updates.current_version().to_owned();
-    tracing::info!(target = %version, "nothing has run for a while; installing the update automatically");
-    // Queued before the start: the updater stops this service soon after, and the delivery
-    // after the restart finds it waiting.
-    announce(
-        &state.database,
-        Notice::update_installing(version, &current),
-    )
-    .await;
+    if !refusals.seen(version) {
+        tracing::info!(target = %version, "nothing has run for a while; installing the update automatically");
+        // Queued before the start: the updater stops this service soon after, and the delivery
+        // after the restart finds it waiting.
+        announce(
+            &state.database,
+            Notice::update_installing(version, &current),
+        )
+        .await;
+    }
     match crate::update_install_service::begin(state, UpdateInstallRequest::default(), &audit, true)
         .await
     {
         Ok(_) => Tick::Started(version.to_owned()),
-        Err(error) => refused(state, version, &current, &error).await,
+        Err(error) => {
+            let code = error.code().to_owned();
+            // A download that started in between is no failure: the next quiet moment tries again.
+            let passing = code == "update.transfers_active";
+            if refusals.refused(version, &code, passing, now) {
+                refused(state, version, &current, &error).await;
+            }
+            Tick::Refused(code)
+        }
     }
 }
 
 /// Records and announces an automatic install refused at its start: a download began in the
 /// moment between the look and the start, the folder is not writable, the disk is full.
-async fn refused(state: &AppState, version: &str, current: &str, error: &ApiError) -> Tick {
+async fn refused(state: &AppState, version: &str, current: &str, error: &ApiError) {
     let code = error.code().to_owned();
     tracing::warn!(target = %version, code, error = %error.message(), "the automatic update did not start");
     crate::audit::record(
@@ -162,7 +181,6 @@ async fn refused(state: &AppState, version: &str, current: &str, error: &ApiErro
             .detail("code", &code),
     )
     .await;
-    // A download that started in between is no failure: the next quiet moment tries again.
     if code != "update.transfers_active" {
         announce(
             &state.database,
@@ -170,7 +188,6 @@ async fn refused(state: &AppState, version: &str, current: &str, error: &ApiErro
         )
         .await;
     }
-    Tick::Refused(code)
 }
 
 /// Whether anything runs that an install would interrupt: a transfer, a post-processing step

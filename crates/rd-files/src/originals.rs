@@ -6,7 +6,7 @@
 use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use crate::{
@@ -31,6 +31,74 @@ impl Stamp {
                 .then(|| metadata.modified().ok())
                 .flatten(),
         }
+    }
+}
+
+/// One file as it was at a moment, to be removed later only if it still is (RD-1650-06).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeenFile {
+    path: PathBuf,
+    stamp: Stamp,
+}
+
+impl SeenFile {
+    /// `path` as it is now.
+    ///
+    /// # Errors
+    ///
+    /// When it is not there or cannot be read.
+    pub fn now(path: &Path) -> std::io::Result<Self> {
+        Ok(Self {
+            path: path.to_path_buf(),
+            stamp: Stamp::of(&std::fs::metadata(path)?),
+        })
+    }
+
+    /// The file as a record keeps it for a later start: where it lay, its size and its time in
+    /// nanoseconds from 1970. A time no record can hold is left out, and the file then stays.
+    #[must_use]
+    pub fn to_record(&self) -> (&Path, u64, Option<i64>) {
+        let nanos = |time: SystemTime| match time.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(after) => i64::try_from(after.as_nanos()).ok(),
+            Err(before) => i64::try_from(before.duration().as_nanos())
+                .ok()
+                .map(|nanos| -nanos),
+        };
+        let Stamp {
+            size_bytes,
+            modified,
+        } = self.stamp;
+        (&self.path, size_bytes, modified.and_then(nanos))
+    }
+
+    /// The file at `path` as [`Self::to_record`] gave it.
+    #[must_use]
+    pub fn from_record(path: PathBuf, size_bytes: u64, nanos: Option<i64>) -> Self {
+        let time = |nanos: i64| {
+            let distance = Duration::from_nanos(nanos.unsigned_abs());
+            if nanos < 0 {
+                SystemTime::UNIX_EPOCH.checked_sub(distance)
+            } else {
+                SystemTime::UNIX_EPOCH.checked_add(distance)
+            }
+        };
+        Self {
+            path,
+            stamp: Stamp {
+                size_bytes,
+                modified: nanos.and_then(time),
+            },
+        }
+    }
+
+    /// Removes the file if it still is what was seen; one that is gone already is no error.
+    ///
+    /// # Errors
+    ///
+    /// [`VerifiedMoveError::Changed`] when something else lies there now, which stays; otherwise
+    /// what the file system said.
+    pub fn remove(&self) -> Result<(), VerifiedMoveError> {
+        remove_unchanged(&self.path, &self.stamp)
     }
 }
 
@@ -117,5 +185,57 @@ fn remove_unchanged(path: &Path, stamp: &Stamp) -> Result<(), VerifiedMoveError>
             _ => Err(VerifiedMoveError::Changed(path.to_path_buf())),
         },
         Err(error) => Err(failed(path, path, error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use super::SeenFile;
+    use crate::VerifiedMoveError;
+
+    #[test]
+    fn a_seen_file_is_removed_only_while_it_is_the_one_that_was_seen() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("a.zip");
+        std::fs::write(&path, b"archive").expect("file");
+        let seen = SeenFile::now(&path).expect("seen");
+
+        std::fs::write(&path, b"something else").expect("file");
+        assert!(
+            matches!(seen.remove(), Err(VerifiedMoveError::Changed(changed)) if changed == path)
+        );
+        assert!(path.is_file());
+
+        let seen = SeenFile::now(&path).expect("seen");
+        seen.remove().expect("remove");
+        assert!(!path.exists());
+        seen.remove().expect("gone already");
+        assert!(SeenFile::now(&path).is_err());
+    }
+
+    #[test]
+    fn a_seen_file_comes_back_from_its_record() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("a.zip");
+        std::fs::write(&path, b"archive").expect("file");
+        for seconds in [-5, 0, 1_700_000_000] {
+            let time = SystemTime::UNIX_EPOCH;
+            let distance = Duration::new(i64::unsigned_abs(seconds), 123_456_700);
+            let time = if seconds < 0 {
+                time - distance
+            } else {
+                time + distance
+            };
+            let file = std::fs::File::options().write(true).open(&path);
+            file.expect("open").set_modified(time).expect("time");
+            let seen = SeenFile::now(&path).expect("seen");
+            let (at, size_bytes, nanos) = seen.to_record();
+            assert_eq!(
+                SeenFile::from_record(at.to_path_buf(), size_bytes, nanos),
+                seen
+            );
+        }
     }
 }

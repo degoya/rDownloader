@@ -8,6 +8,7 @@
 
 #![warn(unreachable_pub)]
 
+pub mod address_names;
 mod app_state;
 pub mod audit;
 pub mod auth;
@@ -25,13 +26,16 @@ pub mod background;
 pub mod browser_session;
 pub mod build_info;
 pub mod capture_agents;
+mod claims_words;
 pub mod client;
 pub mod collector_exclusions;
 pub mod collector_intake;
 pub mod config_fields;
 pub mod container_upload;
+pub mod credential_address;
 pub mod destination;
 pub mod dlc_import;
+pub mod download_addresses;
 pub mod download_window_input;
 pub mod dto;
 pub mod error;
@@ -81,6 +85,7 @@ pub mod subscription_service;
 pub mod torrent_intake;
 pub mod update_service;
 pub mod web_push;
+pub mod withheld;
 
 use rd_db::Database;
 use rd_scheduler::SchedulerHandle;

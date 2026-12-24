@@ -428,6 +428,7 @@ pub(crate) fn extraction_inner(
         objects: None,
         direct: crate::direct_unpack::DirectUnpacks::default(),
         attempts: crate::attempts::Attempts::default(),
+        disk: std::sync::Arc::new(crate::sync_job::Disk),
     })
 }
 

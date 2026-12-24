@@ -166,7 +166,9 @@ pub(super) async fn ask(typed: &Typed, manifest: &PluginManifest) -> Answer {
             id: "storage_unreached_verify",
             about: "The storage destination confirms no upload it could not reach",
             result: judge_unreached_verify(
-                plugin.verify("conformance", UNREACHED_OBJECT, None).await,
+                plugin
+                    .verify("conformance", UNREACHED_OBJECT, None, None)
+                    .await,
             ),
         },
         Typed::RemoteJob(plugin) => {

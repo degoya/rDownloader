@@ -82,7 +82,7 @@ fn instant(value: Option<String>) -> Result<Option<rd_core::Timestamp>, ApiError
 #[tool_router(router = history_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "Search the download history, newest first: every package that completed or failed, also after it was removed from the queue or cleaned up automatically. Each entry has the name, kind, category, destination, size, file count, the source addresses (credentials masked), the outcome and, for a failure, its stable error code. Filter by `query` (part of the name or a source), `outcome`, `kind` and the `from`/`to` time range; page with `limit` and `offset`. `total` counts every match. A name or address with a {{password}} marker is matched only for a token with api:queue."
+        description = "Search the download history, newest first: every package that completed or failed, also after it was removed from the queue or cleaned up automatically. Each entry has the name, kind, category, destination, size, file count, the source addresses (credentials masked), the outcome and, for a failure, its stable error code (a completed entry with extract.no_tool was not unpacked, because no unpack program was there). Filter by `query` (part of the name or a source), `outcome`, `kind` and the `from`/`to` time range; page with `limit` and `offset`. `total` counts every match. A name or address with a {{password}} marker is matched only for a token with api:queue. A token without api:queue reads the source addresses shortened to scheme, host and file name, and `query` matches that form."
     )]
     pub async fn list_download_history(
         &self,
@@ -118,7 +118,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Add a download history entry again: its source addresses go back into the LinkGrabber as one package under the entry's name, checked online like pasted links. Follow up with check_links and enqueue_collector. An entry without a source of its own (an imported NZB) is refused with history.nothing_to_readd."
+        description = "Add a download history entry again: its source addresses go back into the LinkGrabber as one package under the entry's name, checked online like pasted links. Follow up with check_links and enqueue_collector. An entry without a source of its own (an imported NZB) is refused with history.nothing_to_readd. A token without api:queue is answered the addresses shortened to scheme, host and file name."
     )]
     pub async fn readd_history_entry(
         &self,

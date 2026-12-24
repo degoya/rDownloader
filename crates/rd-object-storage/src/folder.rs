@@ -16,7 +16,7 @@ use std::path::Path as LocalPath;
 
 use anyhow::{Context, Result};
 use futures_util::StreamExt;
-use object_store::{GetOptions, ObjectStoreExt, path::Path};
+use object_store::{GetOptions, GetResult, ObjectStoreExt, path::Path};
 use rd_core::{Failure, FailureKind, ObjectStorageProfile, ObjectStorageProfileId, Timestamp};
 use rd_limits::ScopedLimiter;
 use tokio::io::AsyncWriteExt;
@@ -132,6 +132,42 @@ impl ObjectFolder {
         }
     }
 
+    /// What tells this folder from every other one, whichever profile opened it. No secret.
+    pub(crate) fn place(&self) -> String {
+        let part = |value: &Option<String>| value.clone().unwrap_or_default();
+        format!(
+            "{}:{}:{}/{}",
+            self.profile.provider.as_str(),
+            part(&self.profile.endpoint).trim_end_matches('/'),
+            part(&self.profile.account),
+            self.describe(),
+        )
+    }
+
+    /// The names of the folders directly in this one: what the keys below it have in common.
+    pub(crate) async fn folders(&self) -> Result<Vec<String>, Failure> {
+        let listing = self.level().await?;
+        Ok(listing
+            .common_prefixes
+            .iter()
+            .filter_map(|folder| folder.filename().map(str::to_owned))
+            .collect())
+    }
+
+    /// The objects and folders directly in the folder.
+    async fn level(&self) -> Result<object_store::ListResult, Failure> {
+        let scope = if self.prefix.is_empty() {
+            None
+        } else {
+            Some(Path::parse(&self.prefix).map_err(|_| error::address_invalid())?)
+        };
+        self.store
+            .objects
+            .list_with_delimiter(scope.as_ref())
+            .await
+            .map_err(|error| error::classify(&error, &self.bucket))
+    }
+
     fn key(&self, name: &str) -> Result<(String, Path), Failure> {
         if name.is_empty() || name.contains(['/', '\\']) || name == "." || name == ".." {
             return Err(permanent(
@@ -220,17 +256,7 @@ impl ObjectFolder {
 
     /// Every object directly in the folder, whoever wrote it. Deeper keys are not listed.
     pub async fn list(&self) -> Result<Vec<FolderObject>, Failure> {
-        let scope = if self.prefix.is_empty() {
-            None
-        } else {
-            Some(Path::parse(&self.prefix).map_err(|_| error::address_invalid())?)
-        };
-        let listing = self
-            .store
-            .objects
-            .list_with_delimiter(scope.as_ref())
-            .await
-            .map_err(|error| error::classify(&error, &self.bucket))?;
+        let listing = self.level().await?;
         Ok(listing
             .objects
             .into_iter()
@@ -245,8 +271,8 @@ impl ObjectFolder {
             .collect())
     }
 
-    /// Streams `name` into `local`, which must not exist yet; returns the bytes written. A
-    /// file left by a failed download is removed.
+    /// Streams `name` into `local`, which must not exist yet; returns the bytes written. When
+    /// the service or the disk fails, the file begun is removed again.
     ///
     /// # Errors
     ///
@@ -265,23 +291,37 @@ impl ObjectFolder {
             Ok(result) => result,
             Err(error) => return Ok(Err(error::classify(&error, &self.bucket))),
         };
-        let mut file = tokio::fs::File::create_new(local)
+        let file = tokio::fs::File::create_new(local)
             .await
             .with_context(|| format!("create {}", local.display()))?;
+        let received = self.receive(result, file).await;
+        // It is this call's own file: `create_new` refuses one that was there before.
+        if !matches!(received, Ok(Ok(_)))
+            && let Err(error) = tokio::fs::remove_file(local).await
+        {
+            tracing::warn!(path = %local.display(), %error, "an unfinished file was not removed");
+        }
+        received
+    }
+
+    /// Writes the object's bytes into `file`, which is closed when this returns.
+    async fn receive(
+        &self,
+        result: GetResult,
+        mut file: tokio::fs::File,
+    ) -> Result<Result<u64, Failure>> {
         let mut stream = result.into_stream();
         let mut written = 0_u64;
         while let Some(chunk) = stream.next().await {
             let chunk = match chunk {
                 Ok(chunk) => chunk,
-                Err(error) => {
-                    drop(file);
-                    let _ = tokio::fs::remove_file(local).await;
-                    return Ok(Err(error::classify(&error, &self.bucket)));
-                }
+                Err(error) => return Ok(Err(error::classify(&error, &self.bucket))),
             };
             file.write_all(&chunk).await?;
             written += chunk.len() as u64;
         }
+        // Reports the last write's error, which the sync drops.
+        file.flush().await?;
         file.sync_all().await?;
         Ok(Ok(written))
     }

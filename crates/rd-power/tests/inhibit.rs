@@ -246,3 +246,72 @@ async fn an_inhibition_that_arrives_after_the_queue_went_idle_is_released() {
     );
     assert!(!service.status(Timestamp::now()).await.inhibiting);
 }
+
+/// Hands out a real helper process that ends by itself, as `systemd-inhibit` does when logind
+/// refuses the lock (RD-1650-21).
+#[cfg(unix)]
+#[derive(Debug, Default)]
+struct RefusedHelper {
+    started: Arc<AtomicUsize>,
+}
+
+#[cfg(unix)]
+#[async_trait]
+impl PowerAdapter for RefusedHelper {
+    fn capabilities(&self) -> PowerCapabilities {
+        FakeAdapter::default().capabilities()
+    }
+
+    async fn state(&self) -> PowerState {
+        PowerState::default()
+    }
+
+    async fn standby(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn shutdown(&self) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn inhibit(&self, _display: bool) -> anyhow::Result<Inhibition> {
+        self.started.fetch_add(1, Ordering::SeqCst);
+        let mut command = tokio::process::Command::new("/bin/sh");
+        command.args(["-c", "exit 1"]);
+        Ok(Inhibition::by_helper(rd_files::ProcessTree::spawn(
+            &mut command,
+        )?))
+    }
+}
+
+/// The helper starts and then ends: the next looks notice it, the status says that the machine
+/// is not kept awake, and the platform is asked again only once the queue has been idle.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_helper_that_ended_is_reported_as_a_failure() {
+    let adapter = Arc::new(RefusedHelper::default());
+    let service = PowerService::new(Arc::clone(&adapter) as Arc<dyn PowerAdapter>);
+    service.apply(settings(true, false), TimeZone::UTC).await;
+
+    let noticed = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            service.set_inhibited(true).await;
+            let status = service.status(Timestamp::now()).await;
+            if !status.inhibiting {
+                return status;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the ended helper was never noticed");
+    assert!(noticed.inhibit_failed, "{noticed:?}");
+
+    service.set_inhibited(true).await;
+    assert_eq!(adapter.started.load(Ordering::SeqCst), 1, "asked once");
+
+    service.set_inhibited(false).await;
+    assert!(!service.status(Timestamp::now()).await.inhibit_failed);
+    service.set_inhibited(true).await;
+    assert_eq!(adapter.started.load(Ordering::SeqCst), 2, "asked again");
+}

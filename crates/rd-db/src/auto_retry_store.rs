@@ -1,6 +1,6 @@
 //! Limit waits and the automatic retry of failed downloads (RD-191-12): the two counters a
 //! download keeps for them beside `retry_count`, the failed rows the retry reads, and its two
-//! writes.
+//! writes. Here too is when the attempts are counted anew after real progress (RD-1650-18).
 //!
 //! Neither counter is part of [`DownloadFile`]: only the scheduler reads them, and only at the
 //! two moments that decide on them — a failure being recorded and the retry's pass.
@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context, Result};
 use rd_core::{DownloadFile, DownloadId, DownloadState, EventEnvelope, EventKind, Timestamp};
-use sqlx::{Connection, Row, SqlitePool};
+use sqlx::{Connection, Row, SqliteConnection, SqlitePool, sqlite::SqliteRow};
 
 use crate::{
     Database,
@@ -17,9 +17,56 @@ use crate::{
     writer::{self, Writer, insert_event},
 };
 
+/// Newly confirmed bytes after which the attempts of a download are counted anew (owner,
+/// 2026-12-24), or a twentieth of the file where that is less.
+const RETRY_PROGRESS_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Whether a download that has `committed` of `total` bytes confirmed on the disk has made real
+/// progress since its attempts were last counted from zero, at `mark` confirmed bytes.
+///
+/// The mark only ever rises, except by a reset by hand, and a restart from zero raises it to what
+/// was lost. So bytes loaded a second time never count, and a download starts its count anew only
+/// as often as its size allows.
+pub(crate) fn has_got_on(committed: u64, total: Option<u64>, mark: u64) -> bool {
+    let enough = total.map_or(RETRY_PROGRESS_BYTES, |total| {
+        RETRY_PROGRESS_BYTES.min(total.div_ceil(20)).max(1)
+    });
+    committed.saturating_sub(mark) >= enough
+}
+
+/// [`has_got_on`] for a row that carries the three figures.
+fn row_got_on(row: &SqliteRow) -> Result<bool> {
+    let total: Option<i64> = row.try_get("total_bytes")?;
+    Ok(has_got_on(
+        u64::try_from(row.try_get::<i64, _>("committed_bytes")?).context("invalid progress")?,
+        total
+            .map(u64::try_from)
+            .transpose()
+            .context("invalid size")?,
+        u64::try_from(row.try_get::<i64, _>("retry_mark")?).context("invalid retry mark")?,
+    ))
+}
+
+/// Whether the failure about to be recorded for `id` is counted as the first again.
+pub(crate) async fn attempts_start_anew(
+    connection: &mut SqliteConnection,
+    id: DownloadId,
+) -> Result<bool> {
+    let row =
+        sqlx::query("SELECT committed_bytes, total_bytes, retry_mark FROM downloads WHERE id = ?")
+            .bind(id.to_string())
+            .fetch_one(connection)
+            .await?;
+    row_got_on(&row)
+}
+
 /// The counters of one download that `DownloadFile` does not carry.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RetryCounters {
+    /// Failed attempts the next failure is counted after: `retry_count`, or none when the
+    /// download has made real progress since the count last started. Recording that failure
+    /// starts the count anew by the same rule.
+    pub attempts: u32,
     /// Consecutive waits for a limit the hoster imposed; they do not spend `retry_count`.
     pub limit_waits: u32,
     /// How often the automatic retry has put the download back into the queue.
@@ -35,12 +82,21 @@ pub struct AutoRetryCandidate {
 }
 
 async fn retry_counters(pool: &SqlitePool, id: DownloadId) -> Result<Option<RetryCounters>> {
-    let row = sqlx::query("SELECT limit_waits, auto_retry_rounds FROM downloads WHERE id = ?")
-        .bind(id.to_string())
-        .fetch_optional(pool)
-        .await?;
+    let row = sqlx::query(
+        "SELECT retry_count, limit_waits, auto_retry_rounds, committed_bytes, total_bytes, \
+         retry_mark FROM downloads WHERE id = ?",
+    )
+    .bind(id.to_string())
+    .fetch_optional(pool)
+    .await?;
     row.map(|row| {
+        let attempts = if row_got_on(&row)? {
+            0
+        } else {
+            u32::try_from(row.try_get::<i64, _>("retry_count")?).context("invalid retry count")?
+        };
         Ok(RetryCounters {
+            attempts,
             limit_waits: u32::try_from(row.try_get::<i64, _>("limit_waits")?)
                 .context("invalid limit wait count")?,
             auto_retry_rounds: u32::try_from(row.try_get::<i64, _>("auto_retry_rounds")?)
@@ -62,7 +118,8 @@ async fn failed_rounds(pool: &SqlitePool) -> Result<HashMap<String, u32>> {
 }
 
 impl Database {
-    /// The limit-wait and automatic-retry counters of one download, `None` if it is gone.
+    /// The attempts, limit waits and automatic retries counted for one download, `None` if it is
+    /// gone.
     pub async fn retry_counters(&self, id: DownloadId) -> Result<Option<RetryCounters>> {
         retry_counters(&self.readers, id).await
     }
@@ -174,7 +231,8 @@ impl Writer {
         // moment ago, and a resume or removal in between leaves nothing to do here.
         let written = sqlx::query(
             "UPDATE downloads SET state = 'queued', retry_count = 0, limit_waits = 0, \
-             next_retry_at = NULL, last_error_json = NULL, block_reason = NULL, \
+             retry_mark = MAX(retry_mark, committed_bytes), next_retry_at = NULL, \
+             last_error_json = NULL, block_reason = NULL, \
              auto_retry_rounds = auto_retry_rounds + ?, updated_at = ? \
              WHERE id = ? AND state = 'failed'",
         )

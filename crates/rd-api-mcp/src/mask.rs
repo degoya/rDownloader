@@ -15,7 +15,7 @@
 //! tool takes as its input come out exactly as they went in. A webhook address of a service that
 //! keeps its secret in the path loses that path too (`super::webhook_mask`, RD-1190-21).
 
-use rd_api_core::password_markers;
+use rd_api_core::withheld::Withheld;
 use rmcp::model::{CallToolResponse, CallToolResult, ContentBlock};
 use serde_json::Value;
 
@@ -47,49 +47,80 @@ pub(crate) fn caller() -> axum::Extension<rd_api_core::auth::Granted> {
     axum::Extension(super::granted_now().into())
 }
 
-/// How an answer tells a name that is stored with a `{{password}}` marker (RD-1640-03).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Names {
-    Whole,
-    WithoutPassword,
+/// What a tool's answer leaves out for a token that may not operate the queue: the archive
+/// password in a stored name (RD-1640-03) and the parts of a download address beyond scheme,
+/// host, port and file name (RD-1650-28). A tool follows the routes it reaches.
+pub(crate) fn withheld(tool: &str, granted: &[rd_core::Scope]) -> Withheld {
+    super::TOOL_POLICY
+        .iter()
+        .chain(super::TOOL_ALSO_REACHES)
+        .filter(|entry| entry.tool == tool)
+        .map(|entry| Withheld::on_route(entry.path, &entry.method, granted))
+        .fold(Withheld::NOTHING, |all, one| Withheld {
+            passwords: all.passwords || one.passwords,
+            addresses: all.addresses || one.addresses,
+        })
 }
 
-impl Names {
-    /// A tool that answers stored names tells a token that reads no archive password the name
-    /// without it: one that costs `api:read`, or one whose route is masked for the same token.
-    pub(crate) fn told(tool: &str, required: rd_core::Scope, granted: &[rd_core::Scope]) -> Self {
-        let answers_names = required == rd_core::Scope::Read
-            || super::TOOL_POLICY.iter().any(|entry| {
-                entry.tool == tool
-                    && password_markers::answers_stored_names(entry.path, &entry.method)
-            });
-        if answers_names && !rd_api_core::auth::reads_archive_passwords(granted) {
-            Self::WithoutPassword
-        } else {
-            Self::Whole
-        }
+/// [`withhold`] with the names in `answer` that are a piece of an address it does not carry beside
+/// them, looked up as `require_session` does for the route's answer.
+pub(crate) async fn told(
+    withheld: Withheld,
+    answer: Result<CallToolResponse, rmcp::ErrorData>,
+    state: &rd_api_core::AppState,
+) -> Result<CallToolResponse, rmcp::ErrorData> {
+    if withheld == Withheld::NOTHING {
+        return answer;
     }
+    let Ok(CallToolResponse::Complete(result)) = &answer else {
+        return withhold(withheld, &rd_core::AddressNames::default(), answer);
+    };
+    let mut documents: Vec<Value> = result
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Text(content) => serde_json::from_str(&content.text).ok(),
+            _ => None,
+        })
+        .collect();
+    documents.extend(result.structured_content.clone());
+    let names = withheld
+        .names(&Value::Array(documents), &state.database)
+        .await;
+    let names = names.map_err(|error| rmcp::ErrorData::internal_error(error.to_string(), None))?;
+    withhold(withheld, &names, answer)
+}
 
-    pub(crate) fn mask(
-        self,
-        mut answer: Result<CallToolResponse, rmcp::ErrorData>,
-    ) -> Result<CallToolResponse, rmcp::ErrorData> {
-        if self == Self::WithoutPassword
-            && let Ok(CallToolResponse::Complete(result)) = &mut answer
-        {
+/// `answer` without what `withheld` names; a refusal that quotes an address included.
+pub(crate) fn withhold(
+    withheld: Withheld,
+    names: &rd_core::AddressNames,
+    mut answer: Result<CallToolResponse, rmcp::ErrorData>,
+) -> Result<CallToolResponse, rmcp::ErrorData> {
+    match &mut answer {
+        Ok(CallToolResponse::Complete(result)) => {
             for block in &mut result.content {
                 if let ContentBlock::Text(content) = block
-                    && let Some(masked) = password_markers::mask_text(&content.text)
+                    && let Some(told) = withheld.rewrite_text(&content.text, names)
                 {
-                    content.text = masked;
+                    content.text = told;
                 }
             }
             if let Some(structured) = result.structured_content.as_mut() {
-                password_markers::mask_value(structured);
+                withheld.rewrite_value(structured, names);
             }
         }
-        answer
+        Ok(_) => {}
+        Err(error) => {
+            if let Some(told) = withheld.rewrite_text(&error.message, names) {
+                error.message = told.into();
+            }
+            if let Some(data) = error.data.as_mut() {
+                withheld.rewrite_value(data, names);
+            }
+        }
     }
+    answer
 }
 
 fn mask_result(result: &mut CallToolResult) {
@@ -176,7 +207,9 @@ fn mask_string(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Names, mask_response, mask_value};
+    use super::{mask_response, mask_value, withheld, withhold};
+    use rd_api_core::withheld::Withheld;
+    use rd_core::AddressNames;
     use rmcp::model::{CallToolResponse, CallToolResult, ContentBlock};
 
     const KEY: &str = "0123456789abcdef";
@@ -186,15 +219,41 @@ mod tests {
         use rd_core::Scope;
         for (tool, scope) in [
             ("list_downloads", Scope::Read),
+            ("get_torrent_details", Scope::Read),
             ("list_subscription_items", Scope::Config),
             ("readd_history_entry", Scope::Intake),
         ] {
-            let told = |granted: &[Scope]| Names::told(tool, scope, granted);
-            assert_eq!(told(&[scope]), Names::WithoutPassword, "{tool}");
-            assert_eq!(told(&[scope, Scope::Queue]), Names::Whole, "{tool}");
+            assert_eq!(withheld(tool, &[scope]), Withheld::BOTH, "{tool}");
+            let whole = withheld(tool, &[scope, Scope::Queue]);
+            assert_eq!(whole, Withheld::NOTHING, "{tool}");
         }
-        let settings = Names::told("get_settings", Scope::Config, &[Scope::Config]);
-        assert_eq!(settings, Names::Whole, "a template keeps its braces");
+        for tool in ["collect_links", "add_downloads", "list_remote_jobs"] {
+            let told = withheld(tool, &[Scope::Intake, Scope::Secrets]);
+            assert!(told.addresses, "{tool}");
+        }
+        let settings = withheld("get_settings", &[Scope::Config]);
+        assert_eq!(settings, Withheld::NOTHING, "a template keeps its braces");
+        assert!(!withheld("get_about", &[Scope::Read]).addresses);
+    }
+
+    #[test]
+    fn text_and_errors_tell_an_address_shortened() {
+        let address = format!("https://hoster.example/{KEY}/a.rar");
+        let text = format!("{{\"source\":\"{address}\"}}");
+        let answer = Ok(CallToolResult::success(vec![ContentBlock::text(text)]).into());
+        assert_eq!(
+            text_of(withhold(Withheld::BOTH, &AddressNames::default(), answer)),
+            r#"{"source":"https://hoster.example/a.rar"}"#
+        );
+        let error = rmcp::ErrorData::internal_error(
+            format!("failed on {address}"),
+            Some(serde_json::json!({ "url": address })),
+        );
+        let Err(error) = withhold(Withheld::BOTH, &AddressNames::default(), Err(error)) else {
+            panic!("still an error");
+        };
+        let rendered = serde_json::to_string(&error).expect("serialises");
+        assert!(!rendered.contains(KEY), "{rendered}");
     }
 
     fn text_of(answer: Result<CallToolResponse, rmcp::ErrorData>) -> String {

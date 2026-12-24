@@ -7,14 +7,19 @@ use std::{
         Mutex as StdMutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 
-use tokio::sync::{Mutex, oneshot};
+use tokio::{
+    sync::{Mutex, oneshot},
+    time::Instant,
+};
 
+use super::login::SignedIn;
 use crate::{
     NntpClient,
     connections::LineFiles,
-    nntp::{BodyError, NntpReader, NntpWriter},
+    nntp::{BodyError, NntpReader, NntpWriter, closed_by_peer},
 };
 
 /// One connection, shared by up to `PIPELINE_DEPTH` requests.
@@ -47,6 +52,10 @@ pub(super) struct Line {
     /// for the one behind it has already left when that one reads the body naming the
     /// first request's id, and the swap is only recognisable by remembering the id.
     sent: StdMutex<VecDeque<String>>,
+    /// When the last request left; what the time a line has rested is counted from.
+    left: StdMutex<Instant>,
+    /// Says that the login is right for as long as the line is open.
+    _signed_in: SignedIn,
 }
 
 /// Ids remembered per line: the depth twice over, so a swap is still recognised after the
@@ -81,6 +90,8 @@ pub(super) enum Outcome {
     ServerFault { status: String },
     /// The server answered with the body owed to another request on this line.
     Swapped { answered: String },
+    /// The server ended the connection before the first byte of an answer.
+    Closed(anyhow::Error),
     /// This request broke the line.
     Broken(anyhow::Error),
     /// An earlier request broke the line and took this one's answer with it.
@@ -88,7 +99,7 @@ pub(super) enum Outcome {
 }
 
 impl Line {
-    pub(super) fn new(client: NntpClient) -> Self {
+    pub(super) fn new(client: NntpClient, signed_in: SignedIn) -> Self {
         let (writer, reader) = client.into_halves();
         let (done, tail) = oneshot::channel();
         // Nothing has been sent yet, so the first request's turn comes at once.
@@ -101,6 +112,38 @@ impl Line {
             reserved: AtomicBool::new(false),
             files: LineFiles::default(),
             sent: StdMutex::new(VecDeque::new()),
+            left: StdMutex::new(Instant::now()),
+            _signed_in: signed_in,
+        }
+    }
+
+    /// Notes that a request leaves the line, before its place is given back.
+    pub(super) fn note_leaving(&self) {
+        *self
+            .left
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Instant::now();
+    }
+
+    /// Whether the line has carried a request before.
+    pub(super) fn is_used(&self) -> bool {
+        !self.sent().is_empty()
+    }
+
+    /// Whether a line without a request can take one: it rested for less than `limit`, and
+    /// the server has neither closed it nor said anything on it since (RD-1650-17).
+    pub(super) async fn is_fresh(&self, limit: Duration) -> bool {
+        let left = *self
+            .left
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if left.elapsed() >= limit {
+            return false;
+        }
+        match self.reader.try_lock() {
+            Ok(mut reader) => reader.is_quiet().await,
+            // Somebody is reading, so the line is not idle after all.
+            Err(_) => true,
         }
     }
 
@@ -127,7 +170,11 @@ impl Line {
             }
             if let Err(error) = writer.half.send_body(message_id).await {
                 self.broken.store(true, Ordering::Release);
-                return Outcome::Broken(error);
+                return if closed_by_peer(&error) {
+                    Outcome::Closed(error)
+                } else {
+                    Outcome::Broken(error)
+                };
             }
             self.remember(expected);
             let (done, tail) = oneshot::channel();
@@ -173,6 +220,7 @@ impl Line {
             // request behind this one is told to ask again elsewhere instead of reading
             // from a connection the server is closing.
             Err(BodyError::ServerFault(status)) => Outcome::ServerFault { status },
+            Err(BodyError::Closed(error)) => Outcome::Closed(error),
             Err(BodyError::Broken(error)) => Outcome::Broken(error),
         }
     }

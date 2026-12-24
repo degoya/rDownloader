@@ -1,6 +1,6 @@
 //! Text somebody else wrote, made unable to spell a vault marker (RD-120-65).
 //!
-//! The host expands `{{secret}}`, `{{secret:…}}`, `{{basic:…}}`, `{{username}}` and
+//! The host expands `{{secret}}`, `{{secret:…}}`, `{{basic}}`, `{{basic:…}}`, `{{username}}` and
 //! `{{client_id}}` wherever a plugin's request carries them: query values, header values, the
 //! body, and — for the granted secret, in either spelling — the address. It cannot tell a marker
 //! the plugin wrote from one that arrived inside a package name the plugin copied into the same

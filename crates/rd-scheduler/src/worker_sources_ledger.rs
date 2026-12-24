@@ -10,6 +10,8 @@ use rd_http::{CheckpointSink, SourceLedger};
 pub(super) struct DatabaseLedger {
     pub(super) database: Database,
     pub(super) download_id: rd_core::DownloadId,
+    /// What broken connections left, told apart from checkpoints.
+    pub(super) keeper: crate::part_progress::Keeper,
 }
 
 #[async_trait]
@@ -18,6 +20,10 @@ impl CheckpointSink for DatabaseLedger {
         self.database
             .checkpoint_chunk(chunk_id, committed_offset)
             .await
+    }
+
+    async fn keep(&self, chunk_id: rd_core::ChunkId, committed_offset: u64) -> Result<()> {
+        self.keeper.keep(chunk_id, committed_offset).await
     }
 }
 
@@ -82,6 +88,12 @@ impl SourceLedger for DatabaseLedger {
     }
 
     async fn chunk_rewound(&self, chunk_id: rd_core::ChunkId, committed: u64) -> Result<()> {
-        self.database.rewind_chunk(chunk_id, committed).await
+        self.database.rewind_chunk(chunk_id, committed).await?;
+        self.keeper.put_back(chunk_id, committed).await;
+        Ok(())
+    }
+
+    async fn chunk_only_kept(&self, chunk_id: rd_core::ChunkId, committed: u64) -> Result<bool> {
+        Ok(self.keeper.is_kept(chunk_id, committed).await)
     }
 }

@@ -9,6 +9,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::{AppState, error::ApiError};
 
+mod address;
 mod destinations;
 mod placeholders;
 
@@ -29,7 +30,11 @@ pub struct NotificationTargetRequest {
     #[serde(default)]
     pub config: serde_json::Value,
     /// Webhook signing secret, SMTP password or the full apprise target URL. Write-only:
-    /// it goes straight into the vault and is never returned.
+    /// it goes straight into the vault and is never returned. An edit that omits it keeps the
+    /// stored one for the same address only: another kind, plugin, mail server (host, port,
+    /// encryption) or server in a plugin's address is refused with
+    /// `credentials.address_changed` until the secret is sent again or cleared. A webhook's
+    /// signing secret is kept for another URL.
     #[serde(default)]
     #[schema(write_only)]
     pub secret: Option<String>,
@@ -97,11 +102,11 @@ pub async fn create_target(
     granted: Option<axum::Extension<crate::auth::Granted>>,
     Json(request): Json<NotificationTargetRequest>,
 ) -> Result<(StatusCode, Json<rd_notify::NotificationTarget>), ApiError> {
-    let target = save_target(&state, None, holds_admin(granted), request).await?;
+    let target = save_target(&state, None, crate::auth::holds_admin(granted), request).await?;
     Ok((StatusCode::CREATED, Json(target)))
 }
 
-#[utoipa::path(put, path = "/api/v1/notifications/targets/{id}", tag = "notifications", params(("id" = rd_core::NotificationTargetId, Path)), request_body = NotificationTargetRequest, responses((status = 200, body = rd_notify::NotificationTarget), (status = 404), (status = 409)))]
+#[utoipa::path(put, path = "/api/v1/notifications/targets/{id}", tag = "notifications", params(("id" = rd_core::NotificationTargetId, Path)), request_body = NotificationTargetRequest, responses((status = 200, body = rd_notify::NotificationTarget), (status = 400), (status = 404), (status = 409)))]
 pub async fn update_target(
     State(state): State<AppState>,
     granted: Option<axum::Extension<crate::auth::Granted>>,
@@ -109,12 +114,8 @@ pub async fn update_target(
     Json(request): Json<NotificationTargetRequest>,
 ) -> Result<Json<rd_notify::NotificationTarget>, ApiError> {
     Ok(Json(
-        save_target(&state, Some(id), holds_admin(granted), request).await?,
+        save_target(&state, Some(id), crate::auth::holds_admin(granted), request).await?,
     ))
-}
-
-fn holds_admin(granted: Option<axum::Extension<crate::auth::Granted>>) -> bool {
-    granted.is_some_and(|axum::Extension(granted)| granted.holds(rd_core::Scope::Admin))
 }
 
 #[utoipa::path(delete, path = "/api/v1/notifications/targets/{id}", tag = "notifications", params(("id" = rd_core::NotificationTargetId, Path)), responses((status = 200, body = crate::dto::MessageResponse), (status = 404)))]
@@ -277,14 +278,26 @@ pub async fn save_target(
         .with_param("scope", rd_core::Scope::Admin.as_str())
         .with_param("setting", "executable")
     })?;
-    let secret_ref = match request.secret.as_deref().map(str::trim) {
-        Some(value) if !value.is_empty() => Some(state.secrets.put_string(value.to_owned()).await?),
-        _ => None,
+    // Browser push has no secret, so a target that becomes one leaves its secret behind.
+    let takes_secret = request.kind != TargetKind::WebPush;
+    let clear_secret = request.clear_secret || !takes_secret;
+    let entered = request
+        .secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| takes_secret && !value.is_empty());
+    if let Some(stored) = &stored {
+        let answered = clear_secret || entered.is_some();
+        address::check(stored, request.kind, &endpoint, &request.config, answered)?;
+    }
+    let secret_ref = match entered {
+        Some(value) => Some(state.secrets.put_string(value.to_owned()).await?),
+        None => None,
     };
     let stale = stored.and_then(|target| target.secret_ref);
     // The seal binds the path to the reference the target keeps after this save, as the store
     // decides it; whatever the client sent under the seal's key is replaced.
-    let kept_ref = if request.clear_secret {
+    let kept_ref = if clear_secret {
         None
     } else {
         secret_ref.as_deref().or(stale.as_deref())
@@ -298,12 +311,12 @@ pub async fn save_target(
         endpoint,
         config,
         secret_ref: secret_ref.clone(),
-        clear_secret: request.clear_secret,
+        clear_secret,
     };
     let saved = store_target(state, id, target, secret_ref.as_deref()).await?;
     // A replaced or cleared secret leaves the old vault entry behind; drop it.
     if let Some(stale) = stale
-        && (secret_ref.is_some() || request.clear_secret)
+        && (secret_ref.is_some() || clear_secret)
         && let Err(error) = state.secrets.remove(&stale).await
     {
         tracing::warn!(%error, "stale target secret could not be removed");

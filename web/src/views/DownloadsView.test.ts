@@ -498,7 +498,7 @@ describe('DownloadsView package groups', () => {
     seedClosed(2, 1)
     const { container, getAllByLabelText, getByText } = mountView()
     await nextTick()
-    await fireEvent.click(getAllByLabelText(downloads.package.select_aria)[1]!)
+    await fireEvent.click(getAllByLabelText(downloads.package.select_aria, { exact: false })[1]!)
     await settle()
     await fireEvent.click(getByText(common.actions.reveal))
     await settle()

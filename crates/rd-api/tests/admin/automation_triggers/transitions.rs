@@ -145,10 +145,19 @@ async fn an_outcome_counts_after_its_package_was_restarted_or_removed() {
             "files": 1, "failed_files": 0
         }),
     ));
+    // Completed by its state, with archives that wait for the unpack program: a rule on
+    // "finished" would work with files that are not there (RD-1650-25).
+    harness.database.broadcast(EventEnvelope::new(
+        EventKind::PackageState,
+        json!({
+            "package_id": PackageId::new(), "state": "completed", "previous": "postprocessing",
+            "files": 1, "failed_files": 0, "extraction_result": "not_unpacked"
+        }),
+    ));
 
     read_past(&harness, &witness, 1).await;
     assert_eq!(run_count(&harness.router, &completed).await, 2);
-    assert_eq!(run_count(&harness.router, &failed).await, 1);
+    assert_eq!(run_count(&harness.router, &failed).await, 2);
     // Each run names the package its event named, removed or not.
     let (_, runs) = get_json(
         &harness.router,

@@ -44,27 +44,22 @@ pub(crate) async fn refresh_and_update(state: &AppState, actor: Actor) {
             return;
         }
     };
-    // Automatic and asking for nothing new: an update that widens the permissions is listed
-    // with them and installed on a click, never granted unseen. The ones that wait for that
-    // click are announced (RD-190-19), once per plugin and version however often this runs.
-    let (updates, waiting): (Vec<_>, Vec<_>) = updates
-        .into_iter()
-        .partition(rd_plugin_host::repository::Update::installs_itself);
-    for update in waiting {
-        rd_api_core::notify_notice::announce(
-            &state.database,
-            rd_api_core::notify_notice::Notice::plugin_update_available(
-                &update.offer.entry.id.to_string(),
-                &update.offer.entry.name,
-                &update.installed_version,
-                &update.offer.entry.version,
-            ),
-        )
-        .await;
-    }
+    // Automatic and claiming nothing new: an update that claims more is listed with it and
+    // installed on a click, never granted unseen. The ones that wait for that click are
+    // announced (RD-190-19), once per plugin and version however often this runs.
     for update in updates {
+        if update.waits() {
+            announce_waiting(
+                state,
+                &update.offer,
+                &update.installed_version,
+                &update.added_permissions,
+            )
+            .await;
+            continue;
+        }
         let offer = update.offer;
-        let outcome = match state
+        let downloaded = state
             .admin
             .plugin_repositories
             .download(
@@ -72,16 +67,32 @@ pub(crate) async fn refresh_and_update(state: &AppState, actor: Actor) {
                 &offer.entry.id.to_string(),
                 &offer.entry.version,
             )
-            .await
-        {
+            .await;
+        // The index names no links and no credentials, so the package is asked itself, verified
+        // and before anything of it is installed (RD-1650-29).
+        let compared = match downloaded {
+            Ok((offer, bytes)) => state
+                .admin
+                .plugin_repositories
+                .claims_beyond_installed(&offer.entry.id.to_string(), &bytes)
+                .await
+                .map(|added| (offer, bytes, added))
+                .map_err(ApiError::from),
+            Err(error) => Err(repository_error(error)),
+        };
+        let outcome = match compared {
+            Ok((offer, _, added)) if !added.is_empty() => {
+                announce_waiting(state, &offer, &update.installed_version, &added).await;
+                continue;
+            }
             // No key confirmation here: an automatic update installs only under a key that is
             // already trusted, and one that is not waits for somebody to confirm it by hand.
             // `download` has already held the entry's publisher to the package's signature, so
             // the key is the one the installed version is signed with, not the index's word.
-            Ok((offer, bytes)) => install_offer(state, &offer, bytes, actor.clone(), None)
+            Ok((offer, bytes, _)) => install_offer(state, &offer, bytes, actor.clone(), None)
                 .await
                 .map(|_| ()),
-            Err(error) => Err(repository_error(error)),
+            Err(error) => Err(error),
         };
         if let Err(error) = outcome {
             tracing::warn!(
@@ -103,6 +114,26 @@ pub(crate) async fn refresh_and_update(state: &AppState, actor: Actor) {
             .await;
         }
     }
+}
+
+/// Tells the rules that `offer` waits for a click, and what it claims beyond `installed`.
+async fn announce_waiting(
+    state: &AppState,
+    offer: &Offer,
+    installed: &str,
+    added: &rd_plugin_host::Claims,
+) {
+    rd_api_core::notify_notice::announce(
+        &state.database,
+        rd_api_core::notify_notice::Notice::plugin_update_available(
+            &offer.entry.id.to_string(),
+            &offer.entry.name,
+            installed,
+            &offer.entry.version,
+            added,
+        ),
+    )
+    .await;
 }
 
 /// Installs downloaded, digest-checked bytes and records where they came from.

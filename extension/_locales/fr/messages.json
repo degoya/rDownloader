@@ -42,7 +42,7 @@
     "message": "Jeton de capture"
   },
   "tokenHint": {
-    "message": "À créer sous Système → Extension de navigateur dans l’interface rDownloader. Il n’est affiché qu’une seule fois."
+    "message": "À créer sous Paramètres → Clients et API → Navigateur dans l’interface rDownloader. Il n’est affiché qu’une seule fois."
   },
   "save": {
     "message": "Enregistrer"

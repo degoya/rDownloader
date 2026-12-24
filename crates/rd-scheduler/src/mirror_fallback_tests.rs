@@ -11,10 +11,11 @@ use rd_core::{DownloadFile, DownloadState, Failure, FailureKind};
 
 use crate::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 
-const HOSTS: [&str; 3] = [
+const HOSTS: [&str; 4] = [
     "https://first.example/release.mkv",
     "https://second.example/release.mkv",
     "https://third.example/release.mkv",
+    "https://fourth.example/release.mkv",
 ];
 
 /// A scheduler over the temporary database in `directory`, started as a restart would.
@@ -49,6 +50,16 @@ async fn mirror_group(
     members: usize,
 ) -> (SchedulerHandle, rd_db::Database, Vec<DownloadFile>) {
     let (scheduler, database) = scheduler_over(directory).await;
+    let created = enqueue_mirrors(&scheduler, directory, members).await;
+    (scheduler, database, created)
+}
+
+/// The package of [`mirror_group`] in a scheduler that runs already.
+pub(crate) async fn enqueue_mirrors(
+    scheduler: &SchedulerHandle,
+    directory: &Path,
+    members: usize,
+) -> Vec<DownloadFile> {
     let spec = PackageSpec {
         name: "release".to_owned(),
         destination: directory.join("storage"),
@@ -83,10 +94,10 @@ async fn mirror_group(
         .enqueue_package(spec, files)
         .await
         .expect("enqueue");
-    (scheduler, database, created)
+    created
 }
 
-async fn state_of(database: &rd_db::Database, file: &DownloadFile) -> DownloadFile {
+pub(crate) async fn state_of(database: &rd_db::Database, file: &DownloadFile) -> DownloadFile {
     database
         .get_download(file.id)
         .await
@@ -106,7 +117,7 @@ fn not_a_file() -> Failure {
     )
 }
 
-fn disk_full() -> Failure {
+pub(crate) fn disk_full() -> Failure {
     Failure::coded(
         FailureKind::Transient {
             retry_after_seconds: None,

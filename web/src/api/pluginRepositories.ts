@@ -21,15 +21,17 @@ export type Refine<T, R> = Omit<T, keyof R> & R
 
 export type PluginRepository = Refine<Schemas['PluginRepositoryResponse'], { kind: 'official' | 'third_party' }>
 export type PluginRepositories = Refine<Schemas['PluginRepositoriesResponse'], { repositories: PluginRepository[] }>
-export type PluginPermissions = Schemas['PluginPermissionsResponse']
+/** What a package claims by its own manifest, one list per kind (RD-1650-29). */
+export type PluginClaims = Schemas['PluginClaimsResponse']
 
 type PluginCompatibility = 'compatible' | 'contract_unsupported' | 'app_too_old' | 'withdrawn'
 
 export type PluginOffer = Refine<Schemas['PluginOfferResponse'], { compatibility: PluginCompatibility }>
 
 /**
- * `adds_permissions`: asks for a permission the installed version lacks and waits for a click
- * whatever the policy; `added_permissions` lists them, empty when it does not (RD-160-09).
+ * `adds_permissions`: claims something the installed version does not and waits for a click
+ * whatever the policy; `added_permissions` lists it by kind, empty when it does not (RD-160-09).
+ * Until `package_compared`, only what the index states: no links, no credentials.
  */
 export type PluginUpdate = Refine<Schemas['PluginUpdateResponse'], { offer: PluginOffer, policy: Schemas['PluginUpdatePolicy'] }>
 
@@ -164,14 +166,16 @@ export function preview(source: PreviewSource): Promise<Answer<PluginPreview>> {
   })
 }
 
-export function install(source: PreviewSource, trustFingerprint?: string): Promise<Answer<unknown>> {
+/** `packageDigest`: the previewed package's; the service refuses a repository's package that is another one by now. */
+export function install(source: PreviewSource, trustFingerprint?: string, packageDigest?: string): Promise<Answer<unknown>> {
   if (source.kind === 'upload') {
     return call('POST', `/api/v1/plugins/install${query(trustFingerprint)}`, source.file)
   }
   return call('POST', repositoryPath(source.repositoryId, '/install'), {
     plugin_id: source.pluginId,
     version: source.version,
-    ...(trustFingerprint ? { trust_fingerprint: trustFingerprint } : {})
+    ...(trustFingerprint ? { trust_fingerprint: trustFingerprint } : {}),
+    ...(packageDigest ? { package_digest: packageDigest } : {})
   })
 }
 

@@ -68,19 +68,38 @@ pub(crate) async fn solve(
     tokio::time::sleep(timing.first_poll_delay).await;
     let deadline = tokio::time::Instant::now() + timing.max_poll;
     loop {
-        let result = post(
+        let polled = post(
             http,
             endpoint,
             "getTaskResult",
             &json!({ "clientKey": api_key, "taskId": task_id }),
         )
-        .await?;
-        check_error(&result)?;
-        if result.get("status").and_then(Value::as_str) == Some("ready") {
-            return answer_from(&result, challenge.answers_with_point())
-                .ok_or_else(|| solver_failure("solver returned a solution of the wrong shape"));
-        }
+        .await;
+        let missed = match polled {
+            Ok(result) => {
+                check_error(&result)?;
+                if result.get("status").and_then(Value::as_str) == Some("ready") {
+                    return answer_from(&result, challenge.answers_with_point()).ok_or_else(|| {
+                        solver_failure("solver returned a solution of the wrong shape")
+                    });
+                }
+                None
+            }
+            // The task is paid for: a poll lost on the way is asked again within the same time
+            // rather than given up for a second task (RD-1650-21).
+            Err(PostError {
+                failure,
+                passing: true,
+            }) => {
+                tracing::debug!(%failure, "a poll of the captcha solver failed and is repeated");
+                Some(failure)
+            }
+            Err(error) => return Err(error.failure),
+        };
         if tokio::time::Instant::now() >= deadline {
+            if let Some(failure) = missed {
+                return Err(failure);
+            }
             return Err(Failure::coded(
                 FailureKind::CaptchaFailed,
                 "captcha.solver_timeout",
@@ -207,8 +226,12 @@ fn check_error(response: &Value) -> Result<(), Failure> {
         .and_then(Value::as_str)
         .unwrap_or("unknown");
     // A rejected or exhausted key is a configuration problem the user must fix, not
-    // something to retry on every link of the queue.
-    let category = if code.contains("KEY") || code.contains("BALANCE") {
+    // something to retry on every link of the queue. The key of the *site* is neither: its
+    // codes say that this one captcha cannot be solved (RD-1650-21).
+    let site_key = ["SITEKEY", "SITE_KEY", "GOOGLEKEY"]
+        .iter()
+        .any(|name| code.contains(name));
+    let category = if (code.contains("KEY") && !site_key) || code.contains("BALANCE") {
         FailureKind::Permanent
     } else {
         FailureKind::CaptchaFailed
@@ -221,12 +244,35 @@ fn check_error(response: &Value) -> Result<(), Failure> {
     .with_param("reason", code))
 }
 
+/// A request the service did not answer with JSON.
+struct PostError {
+    failure: Failure,
+    /// Nothing the service said about the request: the connection, a gateway or a rate limit,
+    /// which the next request may not meet.
+    passing: bool,
+}
+
+impl PostError {
+    fn passing(reason: &str) -> Self {
+        Self {
+            failure: solver_failure(reason),
+            passing: true,
+        }
+    }
+}
+
+impl From<PostError> for Failure {
+    fn from(error: PostError) -> Self {
+        error.failure
+    }
+}
+
 async fn post(
     http: &reqwest::Client,
     endpoint: &str,
     path: &str,
     body: &Value,
-) -> Result<Value, Failure> {
+) -> Result<Value, PostError> {
     let url = format!("{}/{path}", endpoint.trim_end_matches('/'));
     let response = http
         .post(url)
@@ -235,12 +281,18 @@ async fn post(
         .await
         // The URL carries the solver API key in neither path nor query, but the error's
         // Display appends the full URL; strip it anyway to keep the habit.
-        .map_err(|error| solver_failure(&rd_core::error_with_causes(&error.without_url())))?;
-    if !response.status().is_success() {
-        return Err(solver_failure(&format!("HTTP {}", response.status())));
+        .map_err(|error| PostError::passing(&rd_core::error_with_causes(&error.without_url())))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(PostError {
+            failure: solver_failure(&format!("HTTP {status}")),
+            passing: status.is_server_error()
+                || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                || status == reqwest::StatusCode::REQUEST_TIMEOUT,
+        });
     }
     let body = read_bounded(response, MAX_RESPONSE_BYTES).await?;
-    serde_json::from_slice(&body).map_err(|error| solver_failure(&error.to_string()))
+    serde_json::from_slice(&body).map_err(|error| PostError::passing(&error.to_string()))
 }
 
 /// The response body, collected chunk by chunk and abandoned once it passes `max_bytes`: the
@@ -248,8 +300,11 @@ async fn post(
 async fn read_bounded(
     mut response: reqwest::Response,
     max_bytes: usize,
-) -> Result<Vec<u8>, Failure> {
-    let too_large = || solver_failure("response too large");
+) -> Result<Vec<u8>, PostError> {
+    let too_large = || PostError {
+        failure: solver_failure("response too large"),
+        passing: false,
+    };
     if response
         .content_length()
         .is_some_and(|length| length > max_bytes as u64)
@@ -260,7 +315,7 @@ async fn read_bounded(
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|error| solver_failure(&rd_core::error_with_causes(&error.without_url())))?
+        .map_err(|error| PostError::passing(&rd_core::error_with_causes(&error.without_url())))?
     {
         body.extend_from_slice(&chunk);
         if body.len() > max_bytes {

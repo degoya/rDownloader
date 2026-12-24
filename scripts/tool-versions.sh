@@ -2,7 +2,7 @@
 #
 # The development tools' pins, one source each (RD-1280-12): Rust in rust-toolchain.toml,
 # wasm-tools in scripts/lib/plugin-stamp.sh, Node's floor in web/package.json (RD-1300-05),
-# nextest, sqlx-cli, cargo-xwin, shellcheck and actionlint in scripts/lib/tool-versions.sh.
+# nextest, cargo-xwin, shellcheck and actionlint in scripts/lib/tool-versions.sh.
 # Scripts read those; a workflow step and a document cannot, so `--check` holds every copy to its
 # source, as `scripts/set-version.sh --check` does for the application's version. Before it, the
 # same version stood in up to four places with nothing comparing them.
@@ -42,14 +42,13 @@ declare -A pin=(
     [wasm-tools]="$(rd_wasm_tools_pin "$tree")"
     [node]="$(rd_node_floor "$tree")"
     [nextest]="$RD_NEXTEST_VERSION"
-    [sqlx-cli]="$RD_SQLX_CLI_VERSION"
     [cargo-xwin]="$RD_CARGO_XWIN_VERSION"
     [shellcheck]="$RD_SHELLCHECK_VERSION"
     [actionlint]="$RD_ACTIONLINT_VERSION"
 )
 # The Node CI and the Dockerfile install: the floor's major, whose latest release they take.
 pin[node-major]="${pin[node]%%.*}"
-order=(rust wasm-tools node nextest sqlx-cli cargo-xwin shellcheck actionlint)
+order=(rust wasm-tools node nextest cargo-xwin shellcheck actionlint)
 
 if [[ "$check" -eq 0 ]]; then
     for tool in "${order[@]}"; do printf '%-11s %s\n' "$tool" "${pin[$tool]}"; done
@@ -110,9 +109,6 @@ copies_of node-major required "^FROM node:([0-9]+)-" docker/Dockerfile
 copies_of nextest required "tool: nextest@$V" "${WORKFLOWS[@]}"
 copies_of nextest docs "^\\| cargo-nextest \\| $V" docs/development.md
 copies_of nextest any "cargo install cargo-nextest --version $V" "${DOCS[@]}"
-copies_of sqlx-cli required "tool: sqlx-cli@$V" "${WORKFLOWS[@]}"
-copies_of sqlx-cli docs "^\\| sqlx-cli \\| $V" docs/development.md
-copies_of sqlx-cli any "(cargo install sqlx-cli --version|\`sqlx-cli\`) $V" "${DOCS[@]}"
 copies_of cargo-xwin docs "^\\| cargo-xwin \\| $V" docs/development.md
 copies_of cargo-xwin any "(cargo install cargo-xwin --version|\`cargo-xwin\`) $V" "${DOCS[@]}"
 copies_of shellcheck docs "^\\| shellcheck \\| $V" docs/development.md

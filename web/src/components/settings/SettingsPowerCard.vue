@@ -7,6 +7,7 @@ import type { PowerStatus, Settings } from '@/api/types'
 import SectionHeader from '@/components/SectionHeader.vue'
 import WeekWindowRow from '@/components/WeekWindowRow.vue'
 import NumberWithUnit from '@/components/NumberWithUnit.vue'
+import { usePausedFiles } from '@/composables/usePausedFiles'
 import { WHOLE } from '@/utils/numberInput'
 import { EVERY_DAY, type WeekWindow } from '@/utils/weekWindows'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
@@ -14,6 +15,7 @@ import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
 const settings = defineModel<Settings>({ required: true })
 const { t } = useI18n()
 const status = ref<PowerStatus | null>(null)
+const paused = usePausedFiles()
 
 const actions = computed(() =>
   (['none', 'script', 'standby', 'shutdown'] as const).map(value => ({
@@ -93,6 +95,7 @@ onMounted(async () => {
       <UFormField data-settings-anchor="unattended.completion" :label="t('power.completion.label')" :description="t('power.completion.description')">
         <USelect v-model="settings.completion_action" :items="actions" value-key="value" class="w-full" />
       </UFormField>
+      <p v-if="paused && settings.completion_action !== 'none'" class="-mt-1 text-xs leading-5 text-warning" data-testid="completion-paused">{{ t('power.completion.paused', { count: paused }, paused) }}</p>
       <UFormField v-if="settings.completion_action === 'script'" :label="t('power.completion.script_label')" :description="t('power.completion.script_description')">
         <UInput v-model="settings.completion_script" class="w-full font-mono" placeholder="on-idle.sh" icon="i-lucide-scroll-text" />
       </UFormField>
@@ -139,6 +142,10 @@ onMounted(async () => {
     <p v-if="status?.inhibiting" class="mt-3 flex items-center gap-1.5 text-xs text-muted">
       <UIcon name="i-lucide-coffee" class="size-3.5 shrink-0" />
       <span>{{ t('power.context.inhibiting') }}</span>
+    </p>
+    <p v-else-if="status?.inhibit_failed" class="mt-3 flex items-center gap-1.5 text-xs text-warning">
+      <UIcon name="i-lucide-triangle-alert" class="size-3.5 shrink-0" />
+      <span>{{ t('power.context.inhibit_failed') }}</span>
     </p>
   </UCard>
 </template>

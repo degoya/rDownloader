@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use rd_db::Database;
-use rd_update::install::Phase;
+use rd_update::install::{Journal, Phase};
 
 use super::{PROGRAM, vault::Installation};
 
@@ -165,6 +165,44 @@ async fn a_start_after_a_stop_before_the_journal_said_it_was_done() {
     roll_back.start_ends_it().await;
 }
 
+/// The updater ended after the previous version ran again (RD-1650-26): the journal says that the
+/// database is back, so this start leaves what was written since alone.
+#[tokio::test]
+async fn a_start_after_the_previous_version_ran_keeps_what_it_wrote() {
+    const WRITTEN_SINCE: &str = "written_since";
+    let roll_back = RollBack::begun().await;
+    let installation = &roll_back.installation;
+    roll_back.moved("");
+    roll_back.moved("-wal");
+    std::fs::copy(roll_back.copy(), installation.database()).expect("copy");
+    let path = Journal::path(&installation.data());
+    let mut journal: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("journal")).expect("json");
+    journal["restored"] = true.into();
+    std::fs::write(&path, serde_json::to_vec(&journal).expect("json")).expect("journal");
+    let database = Database::open(installation.database())
+        .await
+        .expect("the previous version's database");
+    database
+        .set_setting(WRITTEN_SINCE.to_owned(), true.into())
+        .await
+        .expect("setting");
+    database.close().await.expect("close");
+
+    let output = installation.start_on_the_store();
+    roll_back.assert_nothing_lost(&output).await;
+    let database = Database::open(installation.database())
+        .await
+        .expect("the previous version's database");
+    let written = database.get_setting(WRITTEN_SINCE).await.expect("read");
+    database.close().await.expect("close");
+    assert_eq!(written, Some(true.into()), "{output}");
+    let journal = Journal::read(&installation.data())
+        .expect("journal")
+        .expect("written");
+    assert_eq!(journal.phase, Phase::RolledBack, "{output}");
+}
+
 /// The fault itself: the copy fails, and the starts after it. A copy that cannot be read fails
 /// where a full disk does.
 #[cfg(unix)]
@@ -199,7 +237,7 @@ async fn a_copy_that_fails_costs_neither_the_database_nor_the_credentials() {
         let _ = std::fs::remove_file(beside(installation, suffix));
     }
     std::fs::copy(&copy, installation.database()).expect("copy");
-    std::fs::remove_file(rd_update::install::Journal::path(&installation.data())).expect("journal");
+    std::fs::remove_file(Journal::path(&installation.data())).expect("journal");
     let output = installation.start_on_the_store();
     roll_back.assert_nothing_lost(&output).await;
 }

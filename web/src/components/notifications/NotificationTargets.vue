@@ -16,6 +16,7 @@ import { useFormFocus } from '@/composables/useFormFocus'
 import { pluginCodeText } from '@/i18n/plugins'
 import { PLAIN, orNull } from '@/utils/numberInput'
 import { withPluginVersion } from '@/utils/pluginVersion'
+import { sameNotificationAddress } from '@/utils/credentialAddress'
 import { editingRowClass } from '@/utils/editingRow'
 import FormFeedback from '@/components/FormFeedback.vue'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
@@ -200,7 +201,15 @@ function setConfig(key: string, value: unknown): void {
   config.value = { ...config.value, [key]: value }
 }
 
+/** The stored secret belongs to its address (RD-1650-08): another one asks for it, or leaves it behind. */
+const secretMoved = computed(() => {
+  const stored = targets.value.find(target => target.id === editingId.value)
+  return Boolean(stored?.has_secret) && !sameNotificationAddress(stored!, form)
+})
+const secretRequired = computed(() => secretMoved.value && !form.clear_secret)
+
 const secretDescription = computed(() => {
+  if (secretRequired.value) return t('common.forms.credential_address_changed')
   if (editingId.value !== null && editingId.value === secretMissingId.value) return t('notifications.target.secret_copy')
   return editingId.value ? t('notifications.target.secret_keep') : t(`notifications.target.secret_${form.kind}_description`)
 })
@@ -210,7 +219,7 @@ async function submit(): Promise<void> {
   if (form.kind === 'smtp') {
     setConfig('to', recipients.value.split(',').map(entry => entry.trim()).filter(Boolean))
   }
-  const saved = await list.submit({ ...form, secret: form.secret?.trim() || null })
+  const saved = await list.submit({ ...form, secret: form.secret?.trim() || null, clear_secret: secretMoved.value && form.clear_secret === true })
   if (saved) emit('changed')
 }
 
@@ -315,9 +324,10 @@ async function remove(target: NotificationTarget): Promise<void> {
             <UFormField :label="t(`notifications.target.endpoint_${form.kind}`)" :description="t(`notifications.target.endpoint_${form.kind}_description`)" required>
               <UInput v-model="form.endpoint" required class="w-full font-mono" icon="i-lucide-link" />
             </UFormField>
-            <UFormField :label="t(`notifications.target.secret_${form.kind}`)" :description="secretDescription">
-              <SecretField v-model="form.secret" purpose="foreign" class="w-full font-mono" />
+            <UFormField :label="t(`notifications.target.secret_${form.kind}`)" :description="secretDescription" :required="secretRequired">
+              <SecretField v-model="form.secret" purpose="foreign" class="w-full font-mono" :required="secretRequired" :disabled="secretMoved && form.clear_secret" />
             </UFormField>
+            <USwitch v-if="secretMoved" v-model="form.clear_secret" size="sm" :label="t('common.forms.credential_leave_out')" />
           </template>
 
           <UFormField

@@ -211,11 +211,21 @@ impl ManagedToolService {
             return Err(ToolError::NotManaged(name.to_owned()));
         }
         let entry = self.release(name, version)?;
-        if self.0.store.is_installed(name, &entry.version).await {
-            return Ok(entry.version);
+        if !self.0.store.is_installed(name, &entry.version).await {
+            self.fetch(name, &entry).await?;
         }
+        // Also for a version that was there already: a stop between putting it in place and
+        // this step leaves a tool installed and none active (RD-1650-21).
+        if self.active_tool(name).is_none() {
+            self.activate(name, &entry.version).await?;
+        }
+        Ok(entry.version)
+    }
+
+    /// Downloads `entry`, puts it in place and records it.
+    async fn fetch(&self, name: &str, entry: &ToolEntry) -> Result<(), ToolError> {
         let staging = self.0.store.stage(name).await?;
-        if let Err(error) = download::fetch_into(&self.0.client, &entry, staging.path()).await {
+        if let Err(error) = download::fetch_into(&self.0.client, entry, staging.path()).await {
             staging.discard().await;
             return Err(error);
         }
@@ -229,10 +239,7 @@ impl ManagedToolService {
                 sha256: entry.sha256.clone(),
             })
             .await?;
-        if self.active_tool(name).is_none() {
-            self.activate(name, &entry.version).await?;
-        }
-        Ok(entry.version)
+        Ok(())
     }
 
     /// Points the managed stage of the lookup at `version`.

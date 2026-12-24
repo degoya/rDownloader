@@ -27,10 +27,13 @@ pub struct CookieScope {
     url: Url,
     host: String,
     include_subdomains: bool,
+    /// A cookie that says nothing about its connection is for `https` alone.
+    https_only: bool,
 }
 
 impl CookieScope {
-    /// A scope as a profile declares it: `url`'s host, with or without its subdomains.
+    /// A scope as a profile declares it: `url`'s host, with or without its subdomains. A profile
+    /// names no scheme, so its header cookies go over both.
     pub fn new(url: &Url, include_subdomains: bool) -> Result<Self> {
         let host = url
             .host_str()
@@ -44,13 +47,20 @@ impl CookieScope {
             url: url.clone(),
             host,
             include_subdomains,
+            https_only: false,
         })
     }
 
     /// A provider's `cookie_scope`: its base domain and every subdomain, which is where a
     /// hoster keeps its API and download servers (`api-v2.ddownload.com`, `fs7.katfile.biz`).
+    ///
+    /// The scope names the scheme as well (RD-1650-12): a header cookie, which carries no flag
+    /// of its own, stays on `https` where the scope does. A Netscape row says it itself.
     pub fn provider(url: &Url) -> Result<Self> {
-        Self::new(url, true)
+        Ok(Self {
+            https_only: url.scheme() == "https",
+            ..Self::new(url, true)?
+        })
     }
 
     /// The scope's host, lowercased and without a trailing dot.
@@ -191,7 +201,7 @@ fn import_header(jar: &Jar, content: &str, scope: &CookieScope) -> Result<()> {
             bail!("invalid Cookie header value");
         }
         jar.add_cookie_str(
-            &scope.cookie(&format!("{name}={value}"), "/", false),
+            &scope.cookie(&format!("{name}={value}"), "/", scope.https_only),
             &scope.url,
         );
         imported += 1;

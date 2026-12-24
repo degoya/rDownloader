@@ -46,7 +46,7 @@ use run::Run;
 /// Most links one run may hand back, the same number the plugin host allows a crawler
 /// (`rd_plugin_host::extension::crawler::MAX_CRAWLED_LINKS`). A page that claims more is not
 /// a release page, and the two numbers stay equal on purpose: a rule and a crawler plugin
-/// feed the same queue.
+/// feed the same queue; `rd-plugin-ext` asserts it.
 pub const MAX_LINKS: usize = 1_000;
 
 /// What one run may spend. Every field has its own refusal, so a caller reading the code

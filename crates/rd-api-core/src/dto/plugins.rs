@@ -48,6 +48,9 @@ pub struct InstalledPluginResponse {
     /// Every grant the manifest asks for, as the plugin manager lists them.
     pub capabilities: Vec<String>,
     pub domains: Vec<String>,
+    /// What its type allows without the manifest asking, as in the install preview:
+    /// `package_files_read`, `package_files_rename`, `package_files_upload`.
+    pub kind_access: Vec<String>,
     pub max_concurrent_downloads: u32,
 }
 
@@ -71,6 +74,7 @@ impl From<rd_plugin_host::PluginManifest> for InstalledPluginResponse {
             support_url: manifest.metadata.support_url,
             license: manifest.metadata.license,
             provider_slug,
+            kind_access: rd_plugin_host::kind_access(&manifest.plugin_type),
             plugin_type: manifest.plugin_type.as_str().to_owned(),
             api_version: manifest.api_version,
             capabilities,

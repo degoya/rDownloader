@@ -74,7 +74,7 @@ const pendingKey = ref<{
 } | null>(null)
 
 const protocolItems = computed(() =>
-  (['ftp', 'ftps', 'ftps_implicit', 'sftp'] as const).map(value => ({
+  (['ftp', 'ftps', 'ftps_implicit', 'sftp', 'webdav'] as const).map(value => ({
     label: t(`remote.protocols.${value}`),
     value: value satisfies RemoteProtocol
   }))
@@ -85,7 +85,7 @@ const authModeItems = computed(() =>
 const portPlaceholder = computed(() =>
   t('remote.credentials.port_default', { port: DEFAULT_PORTS[form.protocol] })
 )
-const isFtp = computed(() => form.protocol !== 'sftp')
+const isFtp = computed(() => form.protocol.startsWith('ftp'))
 const usesPassword = computed(() => form.auth_mode === 'password')
 const usesKey = computed(() => form.auth_mode === 'private_key')
 const needsUsername = computed(() => form.auth_mode !== 'anonymous')
@@ -117,10 +117,10 @@ function credentialHint(keep: 'password_keep' | 'private_key_keep'): string {
 
 onMounted(() => void refresh())
 
-/** Keeps the mode valid when the protocol changes: FTP has no keys or agents. */
+/** Keeps the mode valid when the protocol changes: only SFTP has keys and agents. */
 function onProtocolChange(): void {
   if (!authModesFor(form.protocol).includes(form.auth_mode)) {
-    form.auth_mode = form.protocol === 'sftp' ? 'password' : 'anonymous'
+    form.auth_mode = isFtp.value ? 'anonymous' : 'password'
   }
 }
 
@@ -305,6 +305,7 @@ async function confirmForget(key: SshHostKey): Promise<void> {
             :subtitle="endpointLabel(credential)"
             :editing="editingId === credential.id"
             :busy="busyId === credential.id"
+            :testable="credential.protocol !== 'webdav'"
             :edit-label="t('remote.credentials.edit_title')"
             @test="runTest(credential)"
             @edit="startEdit(credential)"

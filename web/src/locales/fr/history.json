@@ -45,7 +45,8 @@
     "destination": "Destination",
     "added": "Ajouté",
     "sources": "Sources",
-    "more": "Charger plus"
+    "more": "Charger plus",
+    "not_unpacked": "Non décompressé"
   },
   "readd": {
     "button": "Ajouter à nouveau",

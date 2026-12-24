@@ -23,6 +23,7 @@ pub mod inspect;
 pub mod paths;
 pub mod plan;
 mod roll_back;
+mod user_files;
 
 /// Why a restore step failed: a stable code for the interface, and the detail.
 #[derive(Clone, Debug, thiserror::Error)]

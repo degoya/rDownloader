@@ -149,7 +149,11 @@ async fn package(
         return Ok(None);
     };
     let mut context = EventContext::default();
-    context.set(Field::State, text(event, "state").unwrap_or_default());
+    if crate::notify_service::transitions::not_unpacked(&event.payload) {
+        set_not_unpacked(&mut context);
+    } else {
+        context.set(Field::State, text(event, "state").unwrap_or_default());
+    }
     if let Some(package) = database.get_package(id).await? {
         context.set(Field::Name, package.name.clone());
         context.set(Field::Kind, format!("{:?}", package.kind).to_lowercase());
@@ -338,8 +342,18 @@ pub(crate) async fn package_context(
             context.set(Field::FailureCode, code);
         }
     }
+    if package.is_not_unpacked() {
+        set_not_unpacked(&mut context);
+    }
     add_category(database, &mut context, Some(package_id)).await?;
     Ok(context)
+}
+
+/// A package no unpack program was there for (RD-1650-25): the trigger is "package failed", and
+/// these two tell it apart from one that did.
+fn set_not_unpacked(context: &mut EventContext) {
+    context.set(Field::State, "not_unpacked");
+    context.set(Field::FailureCode, rd_core::NOT_UNPACKED_CODE);
 }
 
 /// Adds the category name of a package, when it has one.

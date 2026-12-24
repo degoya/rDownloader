@@ -17,7 +17,7 @@ use crate::{ExtractionConfig, ExtractionService};
 /// `unrar` in miniature. The first line of every volume says `n/total`, the rest is payload,
 /// appended to `payload.bin` by `x`; `t` only reads. A volume holding `CORRUPT` fails like a
 /// checksum error. Every start on an archive is logged with its arguments.
-fn stand_in(directory: &Path) -> (PathBuf, PathBuf) {
+pub(crate) fn stand_in(directory: &Path) -> (PathBuf, PathBuf) {
     let executable = directory.join("unrar");
     let log = directory.join("unrar.log");
     std::fs::write(

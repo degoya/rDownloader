@@ -46,6 +46,8 @@ export interface IntakeOutcome {
    * one element too far otherwise looks exactly like an empty page.
    */
   crawledDropped: number
+  /** Links left out because one address holds more than are taken from it (RD-1650-21). */
+  crawledLeftOut: number
   /**
    * How many releases a series page listed for a choice instead of links (RD-1170-03): the paste
    * found nothing else, and the pick board waits. Absent for every other paste.

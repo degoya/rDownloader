@@ -3,7 +3,8 @@
 //!
 //! Only a portable archive and the Windows installer install themselves (owner, 2026-09-30); every
 //! other kind is refused with `update.install_unsupported` and keeps showing its command. The
-//! request is checked and answered at once; the steps run behind it and the status follows them:
+//! request is checked, the free space for everything below and the way back included
+//! (`rd_update::install::room`), and answered at once; the steps run behind it and the status follows them:
 //!
 //! 1. **Download** the offered artifact into `<data>/update/download/`, held to the signed
 //!    manifest's size and SHA-256 (`UpdateService::fetch_artifact`) — or take the one a
@@ -85,8 +86,14 @@ pub(crate) async fn begin(
         )
         .with_param("count", active));
     }
-    install::preflight(&install_dir, artifact.size)
-        .map_err(|error| ApiError::conflict(error.code, error.detail))?;
+    install::room::before_update(&install::room::Update {
+        install_dir: &install_dir,
+        data_dir: &updates.data_dir(),
+        database: state.database.path(),
+        artifact_size: artifact.size,
+        schema_change,
+    })
+    .map_err(unfit)?;
 
     updates.set_progress("downloading", &target, None);
     crate::audit::record(
@@ -328,6 +335,18 @@ fn plan(
         previous_installer,
         data_dir: data,
     })
+}
+
+/// The refusal of an installation an update does not fit, with the numbers for its message.
+fn unfit(error: install::InstallError) -> ApiError {
+    let refusal = ApiError::conflict(error.code, error.detail);
+    match error.shortage {
+        Some(shortage) => refusal
+            .with_param("folder", shortage.folder.display())
+            .with_param("needed", shortage.needed)
+            .with_param("available", shortage.available),
+        None => refusal,
+    }
 }
 
 fn failed(code: &'static str, error: &anyhow::Error) -> ApiError {

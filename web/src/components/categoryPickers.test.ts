@@ -33,7 +33,7 @@ describe('category pickers', () => {
   it('offers the selection bar only the categories that are not hidden', () => {
     const { getByLabelText } = mountComponent(BulkActionBar, {
       messages: { downloads },
-      props: { count: 2, categories: CATEGORIES, transferActions: true },
+      props: { count: 2, selectedKeys: ['a', 'b'], categories: CATEGORIES, transferActions: true },
       stubs: { SearchableSelect }
     })
     expect(offered(getByLabelText(downloads.bulk.category_aria))).toEqual([downloads.bulk.default_category, 'Films', 'Series'])

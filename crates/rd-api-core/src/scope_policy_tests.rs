@@ -255,6 +255,7 @@ fn whole_configuration_transfer_costs_administration() {
     for (path, method) in [
         ("/api/v1/settings/export", Method::POST),
         ("/api/v1/settings/import", Method::POST),
+        ("/api/v1/settings/import/preview", Method::POST),
         ("/api/v1/settings/reset", Method::POST),
         ("/api/v1/routing/export", Method::GET),
         ("/api/v1/routing/import", Method::POST),

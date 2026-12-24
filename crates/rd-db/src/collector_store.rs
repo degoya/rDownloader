@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
 use rd_core::{
-    CandidateId, CollectorBatch, EventEnvelope, EventKind, IngressSource, LinkCandidate,
+    BatchId, CandidateId, CollectorBatch, EventEnvelope, EventKind, IngressSource, LinkCandidate,
 };
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 use url::Url;
@@ -117,6 +117,18 @@ pub(crate) async fn list_batches(pool: &SqlitePool) -> Result<Vec<CollectorBatch
         .into_iter()
         .map(TryInto::try_into)
         .collect()
+}
+
+/// One batch by its id.
+pub(crate) async fn get_batch(pool: &SqlitePool, id: BatchId) -> Result<Option<CollectorBatch>> {
+    sqlx::query_as::<_, BatchRow>(
+        "SELECT id, source, source_label, created_at FROM collector_batches WHERE id = ?",
+    )
+    .bind(id.to_string())
+    .fetch_optional(pool)
+    .await?
+    .map(TryInto::try_into)
+    .transpose()
 }
 
 /// One page of [`list_batches`] and how many batches there are, in one read transaction

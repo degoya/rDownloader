@@ -51,7 +51,8 @@ pub(crate) enum NzbCheckpoint {
         /// Parameters interpolated into the translated code.
         params: rd_core::MessageParams,
         /// A plugin step's own bookkeeping, stored verbatim so an interrupted step resumes.
-        /// `None` clears it, which is what finishing or failing a step should do.
+        /// `None` clears it, which is what finishing or failing a step should do. An unpack step
+        /// keeps in it which files are its archive's (RD-1650-06), and `None` leaves that alone.
         checkpoint: Option<Vec<u8>>,
     },
     /// Pre-registers the ordered pipeline of one owner as `queued` rows.
@@ -315,7 +316,8 @@ async fn upsert_step(
          params_json = excluded.params_json, updated_at = excluded.updated_at, \
          progress_percent = CASE WHEN excluded.state = 'running' THEN progress_percent ELSE NULL END, \
          started_at = CASE WHEN excluded.state = 'running' THEN COALESCE(started_at, excluded.started_at) ELSE started_at END, \
-         checkpoint = excluded.checkpoint",
+         checkpoint = CASE WHEN kind IN ('extract_zip', 'extract_seven_zip', 'extract_rar') \
+         THEN COALESCE(excluded.checkpoint, checkpoint) ELSE excluded.checkpoint END",
     )
     .bind(owner_id)
     .bind(enum_string(kind)?)

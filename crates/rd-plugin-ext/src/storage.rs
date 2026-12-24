@@ -4,10 +4,11 @@
 //! same arrangement the post-processing steps use, so its upload step stays testable without
 //! a runtime and the commit-before-delete rule stays in one place: here.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use anyhow::Result;
 use async_trait::async_trait;
+use rd_core::{Failure, MessageParams};
 use rd_extract::{StorageUpload, StorageUploader, UploadProgress, UploadReport};
 use rd_plugin_host::extension::{SourceState, StoragePlugin, Upload, UploadOutcome};
 
@@ -55,12 +56,16 @@ impl StorageUploader for StorageDestinations {
         // file boundary; what the person is waiting for is the package.
         let mut sizes = Vec::with_capacity(upload.files.len());
         for file in upload.files {
-            sizes.push(
-                tokio::fs::metadata(upload.directory.join(file))
-                    .await
-                    .map(|meta| meta.len())
-                    .unwrap_or_default(),
-            );
+            // A file that cannot be measured is not an empty one: the destination confirms a
+            // file by this number (RD-1650-10).
+            match size_of(upload.directory, file).await {
+                Ok(size) => sizes.push(size),
+                Err(error) => {
+                    return Ok(UploadReport::Failed {
+                        message: format!("{file}: {error}"),
+                    });
+                }
+            }
         }
         let package = sizes.iter().sum::<u64>();
         let mut sent = 0_u64;
@@ -104,32 +109,98 @@ impl StorageUploader for StorageDestinations {
                     };
                     match destination
                         .plugin
-                        .verify(upload.handle, &remote_id, upload.secret_ref)
+                        .verify(
+                            upload.handle,
+                            &remote_id,
+                            upload.username,
+                            upload.secret_ref,
+                        )
                         .await
                     {
-                        Ok(true) => uploaded.push(file.clone()),
+                        // What was confirmed is the size measured before the upload; a file
+                        // that has another one by now is not what the destination holds.
+                        Ok(true) => match size_of(upload.directory, file).await {
+                            Ok(now) if now == size => uploaded.push(file.clone()),
+                            _ => {
+                                return Ok(UploadReport::Failed {
+                                    message: format!("{file}: it changed during the upload"),
+                                });
+                            }
+                        },
                         Ok(false) => {
                             return Ok(UploadReport::Failed {
                                 message: format!("{file}: the destination does not hold it"),
                             });
                         }
                         Err(error) => {
-                            return Ok(UploadReport::Failed {
-                                message: format!("{file}: {error}"),
-                            });
+                            let message = error.to_string();
+                            let (code, params) = error
+                                .downcast::<Failure>()
+                                .map(|failure| (failure.code, failure.params))
+                                .unwrap_or_default();
+                            return Ok(refusal(
+                                destination.manifest.message_slug(),
+                                file,
+                                message,
+                                code,
+                                params,
+                            ));
                         }
                     }
                 }
                 UploadOutcome::Stopped { .. } => return Ok(UploadReport::Stopped),
-                UploadOutcome::Failed { message } => {
-                    return Ok(UploadReport::Failed {
-                        message: format!("{file}: {message}"),
-                    });
+                UploadOutcome::Failed {
+                    message,
+                    code,
+                    params,
+                } => {
+                    return Ok(refusal(
+                        destination.manifest.message_slug(),
+                        file,
+                        message,
+                        code,
+                        params,
+                    ));
                 }
             }
             sent += size;
         }
         Ok(UploadReport::Verified { files: uploaded })
+    }
+}
+
+/// The length of one file of the package.
+async fn size_of(directory: &Path, file: &str) -> std::io::Result<u64> {
+    Ok(tokio::fs::metadata(directory.join(file)).await?.len())
+}
+
+/// How a refusal of the plugin is reported.
+///
+/// A code of the plugin's own namespace goes on to the step, with the file it is about as a
+/// parameter. Any other code belongs to the host and says nothing about the upload; its text is
+/// the detail of the general failure, as every text was before (RD-1650-10).
+fn refusal(
+    slug: &str,
+    file: &str,
+    message: String,
+    code: Option<String>,
+    mut params: MessageParams,
+) -> UploadReport {
+    let message = format!("{file}: {message}");
+    let own = code.filter(|code| {
+        code.strip_prefix(slug)
+            .is_some_and(|rest| !slug.is_empty() && rest.starts_with('.'))
+    });
+    match own {
+        Some(code) => {
+            params.insert("file".to_owned(), file.to_owned());
+            UploadReport::Refused {
+                code,
+                params,
+                message,
+            }
+        }
+        None => UploadReport::Failed { message },
     }
 }
 
@@ -155,7 +226,36 @@ fn package_progress(
 mod tests {
     use std::sync::Mutex;
 
-    use super::{Arc, UploadProgress, package_progress};
+    use super::{Arc, MessageParams, UploadProgress, UploadReport, package_progress, refusal};
+
+    #[test]
+    fn only_a_code_of_the_plugins_own_reaches_the_step() {
+        let report = |code: &str| {
+            refusal(
+                "webdav_storage",
+                "a.bin",
+                "too large".to_owned(),
+                Some(code.to_owned()),
+                MessageParams::new(),
+            )
+        };
+        assert_eq!(
+            report("webdav_storage.file_too_large"),
+            UploadReport::Refused {
+                code: "webdav_storage.file_too_large".to_owned(),
+                params: MessageParams::from([("file".to_owned(), "a.bin".to_owned())]),
+                message: "a.bin: too large".to_owned(),
+            }
+        );
+        for foreign in ["plugin.http_error", "webdav_storage_two.failed"] {
+            assert_eq!(
+                report(foreign),
+                UploadReport::Failed {
+                    message: "a.bin: too large".to_owned()
+                }
+            );
+        }
+    }
 
     /// What the caller's progress closure was handed, in order.
     type Seen = Arc<Mutex<Vec<(u64, Option<u64>)>>>;

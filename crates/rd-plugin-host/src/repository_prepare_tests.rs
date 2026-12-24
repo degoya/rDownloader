@@ -73,6 +73,34 @@ async fn an_update_fetches_the_new_contracts_package_and_its_start_installs_it()
     assert_eq!(delivered[0].version, "1.2.4");
 }
 
+/// The start installs what is prepared without a click, so a package that claims more than the
+/// installed plugin is left to one (RD-1650-29).
+#[tokio::test]
+async fn a_package_that_takes_more_links_is_not_prepared() {
+    let (fixture, service) = refused_with_an_offer().await;
+    let manifest = fixture
+        .installer
+        .root()
+        .join("019d0000-0000-7000-8000-00000000abcd/1.2.3/manifest.toml");
+    let narrower = std::fs::read_to_string(&manifest)
+        .expect("manifest")
+        .replace(
+            "max_concurrent_downloads = 1\n",
+            "max_concurrent_downloads = 1\nmatch_domains = [\"files.example.test\"]\n",
+        );
+    std::fs::write(&manifest, narrower).expect("write");
+    let contracts = contracts();
+    let outcome = service
+        .prepare_update(UpdateTarget {
+            version: APP_VERSION,
+            contracts: &contracts,
+        })
+        .await
+        .expect("prepare");
+    assert!(outcome.prepared.is_empty());
+    assert_eq!(outcome.missing, ["Fixture"]);
+}
+
 /// Every update without a contract change: nothing is fetched, not even the index.
 #[tokio::test]
 async fn an_update_that_keeps_the_contract_fetches_nothing() {

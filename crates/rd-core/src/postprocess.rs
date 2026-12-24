@@ -174,12 +174,21 @@ pub fn par2_volume_belongs_to(index: &str, volume: &str) -> bool {
 /// Persisted outcome of the unpack stage, kept after the pipeline finished so the UI can
 /// show whether a package was extracted. `None` on the package means nothing was unpacked
 /// (no archives, or the level does not unpack).
+///
+/// `not_unpacked` is an archive no program is there for (RD-1650-25). The package state is
+/// `completed` then, and the package is still not finished ([`crate::DownloadPackage::is_not_unpacked`]):
+/// its archives and PAR2 files stay, and unpacking it again once the program is there finishes it.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtractionResult {
     Success,
     Failed,
+    NotUnpacked,
 }
+
+/// The code of an unpack no program is there for: the step's, and what a package that is not
+/// unpacked is listed with in the history.
+pub const NOT_UNPACKED_CODE: &str = "extract.no_tool";
 
 impl fmt::Display for ExtractionResult {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

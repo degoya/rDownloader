@@ -24,7 +24,7 @@ claims = []
 description = "Uploads finished packages to {{PLUGIN_NAME}}."
 author = "Your name"
 license = "MIT"
-min_app_version = "1.64.0"
+min_app_version = "1.65.0"
 
 [limits]
 memory_bytes = 33554432

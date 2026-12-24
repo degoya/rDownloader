@@ -16,6 +16,7 @@ mod doctor_site_rules;
 mod instance_lock;
 mod plugin_boot;
 mod plugin_cli;
+mod plugin_trust;
 mod remote;
 mod reset_password_cli;
 mod restart_cli;
@@ -24,7 +25,6 @@ mod serve_stop;
 mod site_rules_cli;
 mod startup;
 mod stop_cli;
-mod trusted_keys;
 mod updater_cli;
 mod vault_start;
 

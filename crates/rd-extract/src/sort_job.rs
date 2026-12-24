@@ -27,6 +27,7 @@ use rd_core::{
 use crate::{
     Inner,
     package_job::{Run, package_file_names},
+    shared_folder::offered,
     steps::{Outcome, StepEnd, checkpoint, checkpoint_coded, codes, truncate},
 };
 
@@ -46,8 +47,13 @@ enum Placed {
     Left,
 }
 
-/// Sorts the package and records the step.
-pub(crate) async fn run(run: &Run<'_>, templates: &SortTemplates) -> Result<StepEnd> {
+/// Sorts the package and records the step. `before` is what its folder held when the pipeline
+/// began: in a folder another package has too, that says what is this one's (RD-1650-04).
+pub(crate) async fn run(
+    run: &Run<'_>,
+    templates: &SortTemplates,
+    before: &[String],
+) -> Result<StepEnd> {
     let inner = run.inner;
     crate::steps::stage(inner, &run.owner, PostprocessStage::Sorting, None).await?;
     checkpoint(
@@ -74,8 +80,9 @@ pub(crate) async fn run(run: &Run<'_>, templates: &SortTemplates) -> Result<Step
         )
         .await;
     };
-    let files: Vec<String> = package_file_names(&run.directory)
-        .await
+    let there = package_file_names(&run.directory).await;
+    let files: Vec<String> = offered(inner, &run.owner, &run.directory, before, &there)
+        .await?
         .into_iter()
         .filter(|name| !is_sample(name))
         .collect();

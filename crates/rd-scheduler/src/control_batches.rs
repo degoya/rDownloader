@@ -2,7 +2,7 @@
 //! lock, the running files stopped together, the rest in one writer transaction.
 
 use anyhow::Result;
-use rd_core::DownloadId;
+use rd_core::{DownloadId, DownloadState};
 use rd_db::StoreError;
 
 use crate::{SchedulerHandle, StopReason};
@@ -111,6 +111,29 @@ impl SchedulerHandle {
             }
         }
         outcomes
+    }
+
+    /// Queues again, at once, every file that waits for its next attempt because of `code`: for
+    /// when its cause was put right (RD-1650-17). The attempts spent stay spent. Returns how many
+    /// it queued; one that started or was paused meanwhile is left as it is.
+    pub async fn retry_waiting_for(&self, code: &str) -> Result<usize> {
+        let waiting: Vec<DownloadId> = self
+            .database
+            .list_downloads()
+            .await?
+            .into_iter()
+            .filter(|file| {
+                file.state == DownloadState::RetryWait
+                    && file
+                        .last_error
+                        .as_ref()
+                        .and_then(|last| last.code.as_deref())
+                        == Some(code)
+            })
+            .map(|file| file.id)
+            .collect();
+        let queued = self.resume_many(&waiting).await;
+        Ok(queued.iter().filter(|answer| answer.is_ok()).count())
     }
 }
 

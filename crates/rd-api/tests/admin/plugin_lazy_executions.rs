@@ -3,10 +3,11 @@
 //! The notification destinations and the remote-job plugins are not built at the start but the
 //! first time their service asks for them, from a registry of their own -- which recorded
 //! nothing, so `GET /api/v1/plugins/{id}/executions` stayed empty for them however often they
-//! crashed. Each test installs a bundled plugin with fuel for one instruction, has the service
-//! that loads it on first use call it, and reads the row the trap left through that route. They
-//! drive real components and are named `on_real_components`, so the `no-components` profile
-//! leaves them out.
+//! crashed. Each test of that installs a bundled plugin with fuel for one instruction, has the
+//! service that loads it on first use call it, and reads the row the trap left through that
+//! route. One more has an automation send through such a destination (RD-1650-13). They drive
+//! real components and are named `on_real_components`, so the `no-components` profile leaves
+//! them out.
 
 use crate::common;
 
@@ -17,9 +18,9 @@ use serde_json::{Value, json};
 /// The development key the test harness trusts, as `intake/nzb_remote_job.rs` installs with.
 const DEV_PUBLIC_KEY: &str = "5C0fhOCoSaW9Ucdh1x3lUw05IX8YfNzJcgXkgnwjzeY=";
 
-/// A bundled plugin with its built component, unsigned, under the development key, and fuel
-/// for one instruction: whatever the component does first runs out of it.
-fn starved_package(directory: &str) -> Vec<u8> {
+/// A bundled plugin with its built component, unsigned, under the development key. `starved`
+/// leaves it fuel for one instruction: whatever the component does first runs out of it.
+fn package(directory: &str, starved: bool) -> Vec<u8> {
     let crate_root =
         std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR at run time");
     let root = std::path::Path::new(&crate_root)
@@ -32,7 +33,7 @@ fn starved_package(directory: &str) -> Vec<u8> {
                 "key_id = \"dev\"".to_owned()
             } else if line.starts_with("public_key = ") {
                 format!("public_key = \"{DEV_PUBLIC_KEY}\"")
-            } else if line.starts_with("fuel = ") {
+            } else if starved && line.starts_with("fuel = ") {
                 "fuel = 1".to_owned()
             } else {
                 line.to_owned()
@@ -41,7 +42,7 @@ fn starved_package(directory: &str) -> Vec<u8> {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
-        manifest.contains("\nfuel = 1"),
+        !starved || manifest.contains("\nfuel = 1"),
         "{directory} declares no fuel"
     );
     let mut locales: Vec<(String, Vec<u8>)> = std::fs::read_dir(root.join("locales"))
@@ -63,14 +64,19 @@ fn starved_package(directory: &str) -> Vec<u8> {
     .expect("package")
 }
 
-/// Installs the starved plugin and answers its id. Installed straight into the store, as an
-/// installation the service found at its start: nothing builds it until a service asks.
-async fn install_starved(harness: &common::Harness, directory: &str) -> String {
+/// Installs the starved plugin and answers its id.
+pub(crate) async fn install_starved(harness: &common::Harness, directory: &str) -> String {
+    install(harness, package(directory, true)).await
+}
+
+/// Installed straight into the store, as an installation the service found at its start: nothing
+/// builds the plugin until a service asks.
+async fn install(harness: &common::Harness, package: Vec<u8>) -> String {
     harness
         .state
         .admin
         .plugins
-        .install_bytes(starved_package(directory))
+        .install_bytes(package)
         .await
         .expect("install")
         .manifest
@@ -134,6 +140,61 @@ async fn a_notification_destination_loaded_on_first_use_records_its_fuel_trap_on
     assert_eq!(entry["operation"], "deliver", "{entry}");
     assert_eq!(entry["outcome"], "fuel", "{entry}");
     assert_eq!(entry["error_class"], "plugin.fuel_exhausted", "{entry}");
+}
+
+/// RD-1650-13: an automation's message goes the way a rule's does, so it reaches a destination
+/// that is a plugin: here ntfy on a server of one's own, on this machine.
+#[tokio::test]
+async fn an_automation_reaches_a_plugin_target_on_real_components() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::parked_harness(directory.path()).await;
+    let plugin_id = install(&harness, package("ntfy-notifier", false)).await;
+    let (_server, endpoint, calls) = crate::notifications::spawn_receiver().await;
+    let target = crate::notifications::create_target(
+        &harness.router,
+        json!({
+            "name": "Own ntfy",
+            "kind": "plugin",
+            "endpoint": endpoint,
+            "config": { "plugin_id": plugin_id },
+        }),
+    )
+    .await;
+    let (status, automation) = post_json(
+        &harness.router,
+        "/api/v1/automations",
+        json!({ "name": "Say so", "enabled": true, "trigger": "storage_threshold",
+                "actions": [{ "kind": "notify", "target_id": target["id"],
+                              "message": "The disk is full" }] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{automation}");
+
+    harness.database.broadcast(rd_core::EventEnvelope::new(
+        rd_core::EventKind::StorageCapacity,
+        json!({ "blocked": 1, "change": "blocked" }),
+    ));
+    let router = &harness.router;
+    let uri = &format!(
+        "/api/v1/automations/runs?automation_id={}",
+        automation["id"].as_str().expect("id")
+    );
+    common::eventually(
+        common::WAIT,
+        "the notify run did not complete",
+        || async move {
+            let (_, runs) = get_json(router, uri).await;
+            (runs[0]["state"] == "completed").then_some(())
+        },
+    )
+    .await;
+    let bodies: Vec<String> = calls
+        .lock()
+        .expect("calls")
+        .iter()
+        .map(|(_, _, body)| body.clone())
+        .collect();
+    assert_eq!(bodies, ["The disk is full"]);
 }
 
 #[tokio::test]

@@ -17,7 +17,9 @@
 #   scripts/doc-facts.sh --wiki ~/projects/rdownloader.wiki [--check]   # the user wiki as well
 #   scripts/doc-facts.sh --wiki-only ~/projects/rdownloader.wiki-1.27 [--check]
 #                                     # the wiki alone: facts read from this checkout, none of its
-#                                     # files written — the wiki pass of a release (RD-1270-16)
+#                                     # files written — the wiki pass of a release (RD-1270-16),
+#                                     # with --version X.Y.Z, the release it is written for: the
+#                                     # image tag on the Synology page (RD-1650-23)
 #
 set -euo pipefail
 

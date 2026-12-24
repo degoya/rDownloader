@@ -134,7 +134,7 @@
   },
   "retries": {
     "label": "Retries per file",
-    "description": "Attempts after transient errors before a download counts as failed (0–100): five within seconds, then the retries after minutes, then the long wait. Waiting out a hoster’s limit or IP block does not count."
+    "description": "Attempts after transient errors before a download counts as failed (0–100): five within seconds, then the retries after minutes, then the long wait. Waiting out a hoster’s limit or IP block does not count. After real progress, from 16 MiB or 5% of the file, the count starts anew."
   },
   "import_history": {
     "label": "Keep import history",
@@ -291,7 +291,7 @@
     },
     "upload_mode": {
       "label": "Upload mode",
-      "description": "Move deletes the local files after a successful upload.",
+      "description": "Move deletes the local files after a successful upload. A package that shares its folder with another one, that failed a check or a plugin step, or that could not be unpacked, is only copied.",
       "copy": "Copy (keep local files)",
       "move": "Move (delete local files)"
     },
@@ -719,7 +719,7 @@
       "label": "Upload limit",
       "description": "Global torrent upload limit; empty = unlimited."
     },
-    "restart_hint": "Port and upload limit apply after the next service restart; the seeding limits apply immediately.",
+    "restart_hint": "Changes apply as soon as you save. If the torrent engine has to be rebuilt for them, e.g. for a new port, running torrents pause briefly and then go on.",
     "peer_addresses": {
       "label": "Show full peer addresses",
       "description": "Off by default: a peer address is personal data of a third party, and the network prefix is enough to judge a swarm. Addresses are never written to a log or an event either way."
@@ -1390,7 +1390,7 @@
     "insecure": "Push needs a secure context: open rDownloader over https, or as localhost on this machine.",
     "unsupported": "This browser does not support web push.",
     "events_label": "Events",
-    "events_description": "Which events reach this device; none chosen means every event."
+    "events_description": "Which events reach this device; none chosen means every event the “Browser push” rule sends. These arrive only once they are ticked in that rule as well, under Settings → Notifications → Targets & rules: {events}."
   },
   "duplicates_history": {
     "label": "Look for duplicates in the history too",
@@ -1430,7 +1430,7 @@
     "description": "Minutes a download waits between its later retries; the files after it run in the meantime (1–1440)."
   },
   "clear_failed_delete_files": {
-    "label": "Delete failed packages with their files",
+    "label": "Delete failed packages + files",
     "description": "“Delete failed packages + files” removes every file of those packages from disk, finished ones included. Off: only what did not finish."
   },
   "package_reset_delete_extracted": {

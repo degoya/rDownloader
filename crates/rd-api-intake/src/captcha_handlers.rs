@@ -10,6 +10,7 @@
 //! a solver service answers one.
 
 use axum::extract::State;
+use rd_api_core::credential_address::{CredentialAddress, EditedCredential, require_credentials};
 use rd_api_core::extract::{Json, Path, Query};
 use rd_api_core::input_checks::{TextLimit, required_text};
 use rd_captcha::{
@@ -52,7 +53,9 @@ pub struct UpdateCaptchaConfigRequest {
     pub solver: Option<SolverKind>,
     #[serde(default)]
     pub endpoint: Option<String>,
-    /// New API key; stored in the secret store, never echoed back.
+    /// New API key; stored in the secret store, never echoed back. Omitted, the stored one is
+    /// kept, for the same server only: another scheme, host or port in `endpoint` is refused with
+    /// `credentials.address_changed` until the key is sent again or cleared.
     #[serde(default)]
     #[schema(write_only)]
     pub api_key: Option<String>,
@@ -89,7 +92,8 @@ pub struct ClickCaptchaRequest {
 pub struct TestCaptchaSolverRequest {
     #[serde(default)]
     pub endpoint: Option<String>,
-    /// Key to test instead of the stored one; never logged and never echoed back.
+    /// Key to test instead of the stored one; never logged and never echoed back. An `endpoint`
+    /// on another server than the stored one needs it (`credentials.address_changed`).
     #[serde(default)]
     #[schema(write_only)]
     pub api_key: Option<String>,
@@ -333,6 +337,11 @@ pub async fn update_captcha_config(
         allow_plain_http,
     )?;
     let previous_key_ref = current.api_key_ref.clone();
+    require_solver_key(
+        &current,
+        &endpoint,
+        request.api_key.is_some() || request.clear_api_key,
+    )?;
     let api_key_ref = match request.api_key {
         Some(value) => Some(state.secrets.put_string(validated_api_key(value)?).await?),
         None if request.clear_api_key => None,
@@ -373,10 +382,8 @@ pub async fn test_captcha_solver(
 ) -> Result<Json<CaptchaSolverTestResponse>, ApiError> {
     // A typed endpoint is checked here against the form's setting, or the stored one; the
     // broker checks the endpoint it ends up with against the same.
-    let allow_plain_http = match request.allow_plain_http {
-        Some(allowed) => allowed,
-        None => state.scheduler.captcha().settings().await.allow_plain_http,
-    };
+    let current = state.scheduler.captcha().settings().await;
+    let allow_plain_http = request.allow_plain_http.unwrap_or(current.allow_plain_http);
     let endpoint = match request.endpoint {
         Some(value) => Some(validated_endpoint(&value, allow_plain_http)?),
         None => None,
@@ -385,6 +392,9 @@ pub async fn test_captcha_solver(
         Some(value) => Some(validated_api_key(value)?),
         None => None,
     };
+    if let Some(endpoint) = &endpoint {
+        require_solver_key(&current, endpoint, api_key.is_some())?;
+    }
     let balance = state
         .scheduler
         .captcha()
@@ -392,6 +402,24 @@ pub async fn test_captcha_solver(
         .await
         .map_err(solver_unreachable)?;
     Ok(Json(CaptchaSolverTestResponse { balance }))
+}
+
+/// The stored key belongs to the solver it was entered for; another server asks for it again
+/// (RD-1650-08).
+fn require_solver_key(
+    current: &CaptchaSettings,
+    endpoint: &str,
+    answered: bool,
+) -> Result<(), ApiError> {
+    require_credentials(
+        CredentialAddress::from_web_address(&current.endpoint)
+            != CredentialAddress::from_web_address(endpoint),
+        &[EditedCredential {
+            field: "api_key",
+            stored: current.api_key_ref.is_some(),
+            answered,
+        }],
+    )
 }
 
 /// Translates a solver failure while keeping its stable code, so the UI can tell a rejected

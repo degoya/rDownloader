@@ -156,7 +156,7 @@ pub(crate) async fn check<H: PluginHost>(
             continue;
         };
         let files = match api_call::<H, api::GetFilesInfoResult>(host, "getfilesinfo", body).await {
-            Ok(result) => result.files,
+            Ok(result) => result.entries(),
             Err(_) => continue,
         };
         for (index, fuid) in chunk {
@@ -166,8 +166,8 @@ pub(crate) async fn check<H: PluginHost>(
     Ok(results)
 }
 
-/// One `check()` entry, matched by id or `requested_id`. An id
-/// absent from the response is offline.
+/// One `check()` entry, matched by id or `requested_id`. Only an entry that says so is offline;
+/// an id the answer does not mention is unknown (RD-1650-15).
 fn check_one(url: &str, fuid: &str, files: &[api::FileEntry]) -> LinkCheck {
     match files.iter().find(|entry| entry.matches_fuid(fuid)) {
         Some(entry) if entry.is_online() => LinkCheck::online(
@@ -175,7 +175,8 @@ fn check_one(url: &str, fuid: &str, files: &[api::FileEntry]) -> LinkCheck {
             entry.name.clone(),
             entry.size.and_then(|size| u64::try_from(size).ok()),
         ),
-        Some(_) | None => LinkCheck::offline(url),
+        Some(_) => LinkCheck::offline(url),
+        None => LinkCheck::unknown(url),
     }
 }
 

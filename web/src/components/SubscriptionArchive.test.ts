@@ -278,3 +278,39 @@ describe('SubscriptionArchive, a source with more entries than are read', () => 
     expect(screen.queryByTestId('subscription-source-cut')).toBeNull()
   })
 })
+
+/** RD-1650-30: the question says what the next check does with what was cleared. */
+describe('SubscriptionArchive, clearing the history', () => {
+  beforeEach(() => {
+    confirmed.mockReset()
+    confirmed.mockResolvedValue(false)
+    get.mockReset()
+    get.mockImplementation((path: string) => Promise.resolve({
+      data: path === '/api/v1/subscriptions/{id}/items/page'
+        ? { items: [hit('queued')], total: 1, counts: { pending: 0, queued: 1, dismissed: 0, skipped: 0 }, run_total: 0 }
+        : []
+    }))
+  })
+
+  async function question(mode: 'review' | 'auto_queue'): Promise<string> {
+    mountComponent(SubscriptionArchive, {
+      props: { subscription: { ...subscription, mode } }, messages: { subscriptions, common }
+    })
+    await screen.findByText(`${LONG}.queued`)
+    await fireEvent.click(screen.getByRole('button', { name: subscriptions.history.action }))
+    await waitFor(() => expect(confirmed).toHaveBeenCalledTimes(1))
+    return confirmed.mock.calls[0]?.[0]?.description ?? ''
+  }
+
+  it('says that an automatic subscription loads nothing of it again', async () => {
+    const text = await question('auto_queue')
+    expect(text).toContain('does not queue')
+    expect(text).not.toContain('may reappear')
+  })
+
+  it('says that one that is reviewed first may list it again as open', async () => {
+    const text = await question('review')
+    expect(text).toContain('may reappear')
+    expect(text).not.toContain('does not queue')
+  })
+})

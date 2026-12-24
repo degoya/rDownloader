@@ -50,7 +50,7 @@ impl NotificationService {
         set_budget(&mut values, self.budget_reading().await?);
         if burst.single()
             && let Some(id) = burst.package_id
-            && let Some(package) = self.inner.database.get_package(id).await?
+            && let Some(package) = self.package_told(id).await?
         {
             values.set(P::Package, package.name);
             if let Some(category) = package.category_id {
@@ -104,6 +104,12 @@ impl NotificationService {
                     return Ok(());
                 };
                 let folder = self.package_values(id, values).await?;
+                if super::transitions::not_unpacked(payload) {
+                    values.set(P::State, "not_unpacked");
+                    let missing = Text::new("package_not_unpacked.error");
+                    values.set(P::Error, missing.say(NotificationLanguage::En));
+                    return Ok(());
+                }
                 values.set(P::State, text("state").unwrap_or_default());
                 if kind == NotificationEvent::PackageCompleted {
                     values.set(P::Path, folder.unwrap_or_default());
@@ -114,7 +120,7 @@ impl NotificationService {
             }
             NotificationEvent::StreamRecorded | NotificationEvent::StopMarkReached => {
                 if let Some(id) = download_id {
-                    if let Some(file) = self.inner.database.get_download(id).await? {
+                    if let Some(file) = self.file_told(id).await? {
                         self.package_values(file.package_id, values).await?;
                         values.set(P::File, file.file_name.clone());
                         let bytes = file
@@ -134,6 +140,11 @@ impl NotificationService {
             }
             NotificationEvent::QueuePaused => {
                 values.set(P::Reason, text("reason").unwrap_or_default());
+            }
+            // On the bus only for a Usenet server (RD-1650-17); an account's comes as a notice.
+            NotificationEvent::AccountInvalid => {
+                values.set(P::Account, text("name").unwrap_or_default());
+                values.set(P::Error, "the server refused the login");
             }
             NotificationEvent::SubscriptionMatched => {
                 let subscription = match text("subscription_id")
@@ -158,7 +169,7 @@ impl NotificationService {
         values: &mut Values,
     ) -> anyhow::Result<Option<String>> {
         let database = &self.inner.database;
-        let Some(package) = database.get_package(id).await? else {
+        let Some(package) = self.package_told(id).await? else {
             return Ok(None);
         };
         values.set(P::Package, package.name.clone());

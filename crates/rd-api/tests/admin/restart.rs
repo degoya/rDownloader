@@ -29,7 +29,7 @@ use serde_json::json;
 const STATUS: &str = "/api/v1/system/restart";
 
 /// Installs as `kind`, in `environment`, with a relauncher that records its plans.
-fn installed_as(
+pub(crate) fn installed_as(
     harness: &common::Harness,
     directory: &std::path::Path,
     kind: rd_update::InstallKind,
@@ -61,7 +61,7 @@ fn systemd() -> Environment {
     }
 }
 
-fn by_hand() -> Environment {
+pub(crate) fn by_hand() -> Environment {
     Environment {
         systemd: false,
         relaunchable: true,
@@ -69,7 +69,7 @@ fn by_hand() -> Environment {
 }
 
 /// Switches the fixture plugin off: recorded, since the lifecycle does not show it.
-async fn switch_off(harness: &common::Harness) {
+pub(crate) async fn switch_off(harness: &common::Harness) {
     let (status, body) = patch_json(
         &harness.router,
         &format!("/api/v1/plugins/{PLUGIN}"),
@@ -359,7 +359,7 @@ async fn by_hand_the_relauncher_gets_the_plan_and_a_failed_one_is_taken_back() {
 }
 
 /// Saves the settings document with `changes` over the current one.
-async fn set(harness: &common::Harness, changes: serde_json::Value) {
+pub(crate) async fn set(harness: &common::Harness, changes: serde_json::Value) {
     let (_, mut settings) = get_json(&harness.router, "/api/v1/settings").await;
     settings["admin_login_disabled"] = json!(true);
     for (key, value) in changes.as_object().expect("object") {

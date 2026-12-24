@@ -88,7 +88,7 @@ rd_reuse_rust_scope() {
     rd_reuse_rust_base || return 0
     rd_reuse_rust_members
     rd_reuse_rust_rd_api
-    rd_reuse_rust_crash_sqlx
+    rd_reuse_rust_crash
     rd_reuse_rust_report
 }
 
@@ -175,9 +175,8 @@ rd_reuse_rust_rd_api() {
     rd_api_lib_skip_reason="$rd_api_skip_reason"
 }
 
-# The crash runs of the members selected, all of them when the list itself changed; the sqlx
-# offline data, when a selected member builds on sqlx.
-rd_reuse_rust_crash_sqlx() {
+# The crash runs of the members selected, all of them when the list itself changed.
+rd_reuse_rust_crash() {
     local name
     crash_packages=()
     failpoints=0
@@ -188,13 +187,6 @@ rd_reuse_rust_crash_sqlx() {
         [[ ${#crash_packages[@]} -eq 0 ]] || failpoints=1
     fi
     crash_skip_reason="no member it runs builds on the change since the --full green of tree ${crate_reuse_base:0:12}"
-
-    # The sqlx offline data, when a selected member builds on sqlx.
-    sqlx=0
-    for name in "${members[@]+"${members[@]}"}"; do
-        if grep -qE '^sqlx([. ]|$)' "${RD_CRATE_DIR[$name]}/Cargo.toml" 2> /dev/null; then sqlx=1; fi
-    done
-    sqlx_skip_reason="no member that builds on sqlx builds on the change since the --full green of tree ${crate_reuse_base:0:12}"
 }
 
 # What the run builds on and checks, and the skip line for the rest.

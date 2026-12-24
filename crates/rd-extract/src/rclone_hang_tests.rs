@@ -50,6 +50,7 @@ async fn run_fake_to(remote: &str, body: &str, stop: &CancellationToken, stall: 
         mode: UploadMode::Copy,
         package_name: "Release",
         directory: temp.path(),
+        only: None,
         executable: Some(&tool),
         vendor_directory: None,
         bwlimit: None,
@@ -139,11 +140,24 @@ async fn a_failed_file_call_quotes_the_target_without_its_parameters() {
     assert!(text.contains("nas,[redacted]:films/a.bin"), "{text}");
 }
 
+/// The upload lists the folder with a slash behind it, and rclone may quote it without.
+#[tokio::test]
+async fn a_failed_listing_quotes_the_target_without_its_parameters() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let body = format!("echo 'failed: {REMOTE_WITH_PARAMETERS}' >&2; exit 1");
+    let tool = fake_rclone(temp.path(), &body);
+    let remote = format!("{REMOTE_WITH_PARAMETERS}/");
+    let remote = crate::RcloneRemote::new(tool.into(), &remote, None);
+    let text = remote.folders().await.expect_err("fails").to_string();
+    assert!(!text.contains("INVENTED1"), "{text}");
+    assert!(text.contains("nas,[redacted]:films"), "{text}");
+}
+
 /// The queue's current item, the step's output and its row name the target without them.
 #[tokio::test]
 async fn the_queue_shows_the_target_without_its_parameters() {
     let temp = tempfile::tempdir().expect("tempdir");
-    let tool = fake_rclone(temp.path(), "exit 0");
+    let tool = fake_rclone(temp.path(), "echo '[]'");
     let service = service(temp.path()).await;
     let package = service
         .inner
@@ -166,6 +180,7 @@ async fn the_queue_shows_the_target_without_its_parameters() {
         mode: UploadMode::Copy,
         package_name: "Release",
         directory: temp.path(),
+        only: None,
         executable: Some(&tool),
         vendor_directory: None,
         bwlimit: None,
@@ -206,7 +221,8 @@ async fn the_upload_step_names_its_target_without_the_parameters() {
     let tool = fake_rclone(
         temp.path(),
         &format!(
-            "echo \"$*\" >> '{0}'\n[ \"$(wc -l < '{0}')\" -gt 1 ]",
+            "[ \"$1\" = lsjson ] && {{ echo '[]'; exit 0; }}\n\
+             echo \"$*\" >> '{0}'\n[ \"$(wc -l < '{0}')\" -gt 1 ]",
             calls.display()
         ),
     );

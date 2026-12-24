@@ -86,6 +86,30 @@ pub(super) async fn plan_transfer(
         transfer = scheduler.database.load_transfer(file.id).await?;
         committed = false;
     }
+    // What a broken connection left is worth no question: it starts over (RD-1650-18).
+    if committed
+        && (validators_changed(&transfer, probe_result) || !probe_result.accepts_ranges)
+        && crate::part_progress::start_over_kept(scheduler, file).await?
+    {
+        transfer = scheduler.database.load_transfer(file.id).await?;
+        committed = false;
+    }
+    // Nor is it continued where nothing says that the server still has the same file.
+    if committed
+        && !crate::part_progress::continuation_proven(
+            file.expected_checksum.is_some(),
+            &transfer,
+            probe_result.etag.as_deref(),
+            probe_result.last_modified.as_deref(),
+        )
+        && crate::part_progress::give_up_kept(scheduler, file).await?
+    {
+        transfer = scheduler.database.load_transfer(file.id).await?;
+        committed = transfer
+            .chunks
+            .iter()
+            .any(|chunk| chunk.committed > chunk.start);
+    }
     // Named causes, not a bare `Blocked`: these two must survive a storage release untouched.
     // Restarting a transfer whose ETag moved writes a different file's bytes over confirmed
     // ones, which is the whole reason it is stopped here.

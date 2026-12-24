@@ -300,11 +300,24 @@ pub struct DownloadPackage {
     pub download_window: Option<crate::DownloadWindow>,
 }
 
+impl DownloadPackage {
+    /// Whether the package ended without its unpack program (RD-1650-25). Its state is
+    /// `Completed` then, but nothing may treat it as done: its archives are all there is, and a
+    /// later run needs them.
+    #[must_use]
+    pub fn is_not_unpacked(&self) -> bool {
+        self.state == PackageState::Completed
+            && self.extraction_result == Some(crate::ExtractionResult::NotUnpacked)
+    }
+}
+
 /// One downloadable file within a package.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 pub struct DownloadFile {
     pub id: DownloadId,
     pub package_id: PackageId,
+    /// Where the file comes from. A caller without `api:queue` is told scheme, host and file
+    /// name.
     #[schema(value_type = String, format = "uri")]
     pub source: Url,
     pub file_name: String,

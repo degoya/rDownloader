@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.65.0
+## 1.66.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.65.0
+
+- For users of the API: a token without queue access now sees download addresses shortened. Whoever changes a server's address must send its password or key again. Check your scripts.
+- The full backup now holds your scripts and the archive password list. Version 1.64 and older cannot restore a backup made by 1.65; backups from older versions still work.
+- Packages sharing a folder no longer lose each other's files, and files of the same name from two archives are both kept. Archives are deleted only once the unpacked files are safely on the disk.
+- "Move" after an upload deletes only the package's own files. A second package of the same name gets its own folder at the destination, which must allow listing its folders for this.
+- WebDAV uploads sign in and take files up to 60 MB; use rclone for larger ones. The login for them can now be created in the settings.
+- If the unpack program is missing, a package is now shown as not unpacked instead of finished. Its archives stay, and you can unpack it later.
+- Downloads over unstable lines keep what has arrived, and the retry count starts again after real progress. A Usenet server that refuses the login is paused instead of asked over and over.
+- A plugin update that wants access to more waits for your click. Updates check the free space first and give large databases more time. Subscriptions no longer load cleared entries again.
 
 ## 1.64.0
 

@@ -123,7 +123,10 @@ async fn resolve_with_bad_credentials_reports_account_invalid() {
 
 #[tokio::test]
 async fn resolve_offline_file_reports_offline() {
-    let host = MockHost::new(file_info_response(r#"{"result":{"files":[]}}"#), true);
+    let host = MockHost::new(
+        file_info_response(r#"{"result":{"files":{"ABCDEFGHIJ":{"status":"offline"}}}}"#),
+        true,
+    );
     let resolver = NitroflareResolver::new(host as Arc<dyn ResolverHost>);
     let failure = resolver
         .resolve(account_request(FILE_URL))
@@ -256,7 +259,7 @@ async fn check_account_without_premium_key_reports_premium_key_missing() {
 async fn check_maps_online_offline_and_unparseable_batch() {
     let host = MockHost::new(
         file_info_response(
-            r#"{"result":{"files":{"ABCDEFGHIJ":{"status":"online","name":"a.rar","size":"10"}}}}"#,
+            r#"{"result":{"files":{"ABCDEFGHIJ":{"status":"online","name":"a.rar","size":"10"},"KLMNOPQRST":{"status":"offline"}}}}"#,
         ),
         true,
     );
@@ -283,8 +286,7 @@ async fn check_maps_online_offline_and_unparseable_batch() {
     assert_eq!(results[0].status, LinkStatus::Online);
     assert_eq!(results[0].file_name.as_deref(), Some("a.rar"));
     assert_eq!(results[0].size.map(|size| size.get()), Some(10));
-    // Its file id is absent from the getFileInfo response -> offline (a missing entry counts as
-    // unavailable, same as an explicit non-"online" status).
+    // Named in the answer as offline.
     assert_eq!(results[1].status, LinkStatus::Offline);
     // Unparseable URL never reaches the batch call.
     assert_eq!(results[2].status, LinkStatus::Unknown);
@@ -319,5 +321,7 @@ async fn check_degrades_batch_failure_to_unknown_instead_of_aborting() {
     assert_eq!(results[0].status, LinkStatus::Unknown);
 }
 
+#[path = "check_tests.rs"]
+mod check_tests;
 #[path = "free_tests.rs"]
 mod free_tests;

@@ -64,7 +64,9 @@
   },
   "errors": {
     "request_failed": "No se pudo procesar la solicitud.",
-    "batch_stopped": "{error} – detenido tras la parte {done} de {total}; las partes anteriores se aplicaron."
+    "batch_stopped": "{error} – detenido tras la parte {done} de {total}; las partes anteriores se aplicaron.",
+    "raw_detail": "Mensaje: «{detail}»",
+    "poll_failed": "La fuente o la herramienta que la lee ha comunicado un error."
   },
   "data": {
     "loading": "Cargando",
@@ -120,7 +122,7 @@
     "clear_completed": "Quitar paquetes completados (en Descargas)",
     "focus_indexer_search": "Búsqueda: abre la búsqueda en indexadores en el LinkGrabber, desde cualquier página",
     "add_links": "Añadir: enlaces en el LinkGrabber, una tarea directa en Descargas",
-    "enqueue_all": "Cargar todo (en el LinkGrabber)",
+    "enqueue_all": "Encolar todo (en el LinkGrabber)",
     "enqueue_paused": "Añadir todo en pausa (en el LinkGrabber)",
     "clear_linkgrabber": "Eliminar todos los enlaces (en el LinkGrabber)",
     "close_dialog": "Cerrar el diálogo",
@@ -132,7 +134,8 @@
     "queue_status": "{active} de {total} paquetes descargándose",
     "reorder_keys": "Las flechas arriba y abajo mueven la entrada sin ratón",
     "progress_of": "Progreso: {name}",
-    "usage_of": "Espacio usado: {name}"
+    "usage_of": "Espacio usado: {name}",
+    "row_action": "{action}: {name}"
   },
   "backup": {
     "export": "Exportar",
@@ -260,5 +263,9 @@
     "labelled": "{label}: {value}",
     "label": "{label}:",
     "quoted": "«{text}»"
+  },
+  "forms": {
+    "credential_address_changed": "La dirección cambió: el valor guardado solo vale para la dirección anterior. Introdúcelo de nuevo.",
+    "credential_leave_out": "Guardar sin las credenciales guardadas"
   }
 }

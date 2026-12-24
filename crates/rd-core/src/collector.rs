@@ -134,6 +134,7 @@ pub struct CollectorBatch {
 pub struct LinkCandidate {
     pub id: CandidateId,
     pub batch_id: BatchId,
+    /// The link. A caller without `api:queue` is told scheme, host and file name.
     #[schema(value_type = String, format = "uri")]
     pub url: Url,
     pub state: LinkCandidateState,

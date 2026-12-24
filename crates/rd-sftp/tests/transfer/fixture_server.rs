@@ -48,6 +48,8 @@ pub struct Behaviour {
     pub stall_after: Option<usize>,
     /// Reject every password, to exercise the auth failure path.
     pub reject_password: bool,
+    /// Never answer this step (`password`, `stat` or `open`) and tell when it was asked.
+    pub silent_on: Option<(&'static str, Arc<tokio::sync::Notify>)>,
     /// Answer this many READDIR requests with these names each, whatever the directory holds.
     pub long_listing: Option<(&'static [&'static str], usize)>,
 }
@@ -229,6 +231,7 @@ impl russh::server::Handler for SshSession {
     type Error = russh::Error;
 
     async fn auth_password(&mut self, _user: &str, _password: &str) -> Result<Auth, Self::Error> {
+        self.fixture.answers("password").await;
         if self
             .fixture
             .behaviour
@@ -360,6 +363,7 @@ impl russh_sftp::server::Handler for SftpHandler {
     }
 
     async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+        self.fixture.answers("stat").await;
         let path = normalize(&path);
         if let Some(file) = self.fixture.file(&path) {
             return Ok(Attrs {
@@ -387,6 +391,7 @@ impl russh_sftp::server::Handler for SftpHandler {
         _pflags: russh_sftp::protocol::OpenFlags,
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        self.fixture.answers("open").await;
         let path = normalize(&filename);
         if self.fixture.file(&path).is_none() {
             return Err(StatusCode::NoSuchFile);

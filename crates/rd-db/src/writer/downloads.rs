@@ -51,8 +51,12 @@ impl Writer {
             DownloadsCommand::DeleteDownload { id, reply } => {
                 send(reply, self.delete_download(id).await);
             }
-            DownloadsCommand::DeleteDownloads { ids, reply } => {
-                send(reply, self.delete_downloads(&ids).await);
+            DownloadsCommand::DeleteDownloads {
+                ids,
+                mirrors,
+                reply,
+            } => {
+                send(reply, self.delete_downloads(&ids, &mirrors).await);
             }
             DownloadsCommand::PauseDownloads { ids, reply } => {
                 send(reply, self.pause_downloads(&ids).await);

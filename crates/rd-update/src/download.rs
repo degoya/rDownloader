@@ -131,6 +131,10 @@ async fn stream_to(
             .map_err(|error| UpdateError::Other(error.into()))?;
         received(written);
     }
+    // Reports the last write's error, which the sync drops.
+    file.flush()
+        .await
+        .map_err(|error| UpdateError::Other(error.into()))?;
     file.sync_all()
         .await
         .map_err(|error| UpdateError::Other(error.into()))?;
@@ -257,6 +261,29 @@ mod tests {
             .await
             .expect_err("too long");
         assert_eq!(error.code(), "update.size_mismatch");
+        assert_eq!(
+            std::fs::read_dir(directory.path()).expect("list").count(),
+            0
+        );
+    }
+
+    /// RD-1650-03: the hash is taken from the bytes received, so only the write itself can say that
+    /// the file is short.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_download_the_disk_did_not_take_is_refused_and_removed() {
+        if rd_testkit::full_disk::in_own_process(
+            "download::tests::a_download_the_disk_did_not_take_is_refused_and_removed",
+        ) {
+            return;
+        }
+        let directory = tempfile::tempdir().expect("tempdir");
+        let fetcher = MemoryFetcher::new();
+        fetcher.serve(URL, body());
+        rd_testkit::full_disk::files_end_at(0);
+        download_verified(&fetcher, &artifact_for(&body()), directory.path())
+            .await
+            .expect_err("the body never reached the disk");
         assert_eq!(
             std::fs::read_dir(directory.path()).expect("list").count(),
             0

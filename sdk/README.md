@@ -282,7 +282,7 @@ development mode. Its artefact is `plugin` when signed and `plugin-unsigned` oth
 `.rdplug` files from your releases (or a `packages/` folder), builds and signs
 `rdownloader-plugin-index.json` over them with `rd-pack plugin index build`, and deploys both. Set
 `REPOSITORY_SIGNING_KEY` as a repository secret holding the PEM text of a key made with
-`rdownloader plugin keygen --role repository`, choose your `KEY_ID`, and set Settings → Pages →
+`rdownloader plugin keygen --role repository`, take the `KEY_ID` it prints or choose your own, and set Settings → Pages →
 Source to "GitHub Actions". It checks the `rd-pack` archive against `SHA256SUMS` and pins its
 actions to commits, like `ci/plugin.yml`. An index expires after 90 days and is then refused, so the workflow
 also re-signs once a month. Hosting, withdrawing a version and a lost key are in

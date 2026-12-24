@@ -20,15 +20,14 @@ function rows(count: number): Row[] {
 }
 
 /** A parent, so the exposed `focusRow` / `revealRow` are reachable the way a view reaches them. */
-function harness(count: number, pinnedKeys: string[] = []) {
+function harness(count: number) {
   const list = ref<{ focusRow: (key: string) => Promise<boolean>, revealRow: (key: string) => Promise<boolean> } | null>(null)
   const Harness = defineComponent({
     setup() {
       return () => h(VirtualRowList as never, {
         ref: list,
         rows: rows(count),
-        label: `Rows, ${count} of them`,
-        pinnedKeys
+        label: `Rows, ${count} of them`
       }, {
         row: ({ row }: { row: Row }) => h('div', {}, [
           h('button', { type: 'button', 'data-row-handle': '' }, 'handle'),
@@ -82,19 +81,6 @@ describe('VirtualRowList', () => {
     const renderedHeight = keysIn(container).length * 40
     expect(padTop).toBeGreaterThan(0)
     expect(padTop + padBottom + renderedHeight).toBe(500 * 40)
-  })
-
-  /** A row the caller pins stays in the document wherever the window happens to be. */
-  it('keeps a pinned row rendered even when it is far outside the window', async () => {
-    const { container } = harness(500, ['row-400'])
-    expect(keysIn(container)).toContain('row-400')
-
-    const viewport = container.firstElementChild as HTMLElement
-    viewport.scrollTop = 0
-    await fireEvent.scroll(viewport)
-    await nextTick()
-    expect(keysIn(container)).toContain('row-400')
-    expect(keysIn(container)).not.toContain('row-399')
   })
 
   /**

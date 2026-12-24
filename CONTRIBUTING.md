@@ -46,7 +46,7 @@ vulnerability reporting instead, as described in [SECURITY.md](SECURITY.md):
 
 [Building from source](https://github.com/degoya/rDownloader/wiki/building-from-source) in the handbook covers the prerequisites,
 building for every platform, the plugin components and the quality checks. `scripts/check.sh` runs the checks that matter for
-your change — formatting, Clippy, the Rust tests, the SQLx query cache, the web type check and
+your change — formatting, Clippy, the Rust tests, the web type check and
 tests — and prints what it skipped and why; [`scripts/README.md`](scripts/README.md) describes
 its options. Please say in your pull request which checks you ran.
 

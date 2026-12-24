@@ -136,7 +136,7 @@ impl AppStateBuilder {
         );
         let automations = automation_service::AutomationService::start(
             database.clone(),
-            secrets.clone(),
+            notifications.clone(),
             scheduler.clone(),
             extraction.clone(),
             automation_links::LinkIntake {

@@ -192,6 +192,19 @@ fn explicit_run_enables_clipboard_monitoring_by_default() {
 }
 
 #[test]
+fn clipboard_monitoring_can_be_switched_off_at_run() {
+    assert!(!run_args(&["rdownloader-capture", "run", "--clipboard=false"]).clipboard);
+    assert!(run_args(&["rdownloader-capture", "run", "--clipboard=true"]).clipboard);
+    // What an existing autostart registration carries, also in front of another switch.
+    let registered = run_args(&["rdownloader-capture", "run", "--clipboard", "--no-tray"]);
+    assert!(registered.clipboard && registered.no_tray);
+    assert!(
+        Cli::try_parse_from(["rdownloader-capture", "run", "--clipboard", "false"]).is_err(),
+        "a value needs the equals sign"
+    );
+}
+
+#[test]
 fn tray_is_the_default_and_no_tray_switches_it_off() {
     assert!(!run_args(&["rdownloader-capture", "run"]).no_tray);
     assert!(run_args(&["rdownloader-capture", "run", "--no-tray"]).no_tray);

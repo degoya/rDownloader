@@ -626,7 +626,7 @@ async fn upload(harness: &Harness, directory: &std::path::Path, files: &[String]
             &profile.id.to_string(),
             ObjectUpload {
                 owner: "package-1",
-                package_name: "Release: One?",
+                folder: "Release_ One_",
                 directory,
                 files,
                 destination: "",
@@ -807,7 +807,7 @@ async fn a_stopped_upload_is_stopped_not_failed() {
             &profile.id.to_string(),
             ObjectUpload {
                 owner: "package-1",
-                package_name: "p",
+                folder: "p",
                 directory: &directory,
                 files: &["big.bin".to_owned()],
                 destination: "media-bucket/in",
@@ -899,7 +899,7 @@ fn a_destination_names_its_bucket_unless_the_profile_is_bound() {
         None
     );
     assert_eq!(
-        crate::upload::object_key("in/", "My: Release?", "a\\b.bin"),
+        crate::upload::object_key("in/", "My_ Release_", "a\\b.bin"),
         "in/My_ Release_/a/b.bin"
     );
 }
@@ -923,7 +923,7 @@ async fn a_part_confirmed_but_not_recorded_before_a_crash_is_uploaded_again_and_
                 &profile.id.to_string(),
                 ObjectUpload {
                     owner: "package-1",
-                    package_name: "Release: One?",
+                    folder: "Release_ One_",
                     directory: &directory,
                     files: &files,
                     destination: "",

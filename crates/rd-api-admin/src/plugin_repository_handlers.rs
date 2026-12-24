@@ -9,7 +9,7 @@
 use axum::{body::Bytes, extract::State, http::StatusCode};
 use rd_api_core::extract::{Json, Path, Query};
 use rd_plugin_host::{
-    index::Permissions,
+    Claims,
     repository::{Offer, REFRESH_HOURS_RANGE, RepositoryError, is_official},
 };
 
@@ -318,7 +318,7 @@ pub async fn preview_repository_package(
     Ok(Json(preview(&state, bytes).await?.with_offer(&offer)))
 }
 
-/// Installs one offered package. A first install runs at once; an update from the next start
+/// Installs one offered package; with `package_digest`, only the one the preview showed. A first install runs at once; an update from the next start
 /// (RD-170-12).
 #[utoipa::path(
     post,
@@ -328,7 +328,7 @@ pub async fn preview_repository_package(
     request_body = RepositoryPackageRequest,
     responses(
         (status = 201, body = MessageResponse),
-        (status = 409, description = "Signed by a key the user has not confirmed yet", body = crate::error::ErrorBody),
+        (status = 409, description = "Signed by a key the user has not confirmed yet, or no longer the package `package_digest` names", body = crate::error::ErrorBody),
         (status = 502, body = crate::error::ErrorBody)
     )
 )]
@@ -344,6 +344,20 @@ pub async fn install_repository_package(
         .download(&id, &request.plugin_id, &request.version)
         .await
         .map_err(repository_error)?;
+    // The click confirms the package the preview showed, not whatever carries its version now
+    // (RD-1650-29).
+    if let Some(shown) = request.package_digest.as_deref()
+        && !shown.eq_ignore_ascii_case(&offer.entry.package_digest)
+    {
+        return Err(ApiError::conflict(
+            "plugin_repository.package_changed",
+            format!(
+                "The repository offers another package as version {} by now; review it again",
+                request.version
+            ),
+        )
+        .with_param("version", request.version));
+    }
     if let Some(confirmed) = request.trust_fingerprint.as_deref() {
         confirm_signing_key(&state, &Bytes::from(bytes.clone()), confirmed).await?;
     }
@@ -381,8 +395,8 @@ async fn preview(state: &AppState, bytes: Vec<u8>) -> Result<PluginPreviewRespon
         .into_iter()
         .filter(|manifest| manifest.id.to_string() == id)
         .map(|manifest| {
-            let permissions = Permissions::of(&manifest);
-            (manifest.version, permissions)
+            let claims = Claims::of(&manifest);
+            (manifest.version, claims)
         })
         .collect();
     Ok(PluginPreviewResponse::new(preview, installed))

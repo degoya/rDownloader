@@ -84,6 +84,12 @@ usePublishedSelection(selection.size)
 /** "3 packages · 4 links · 1 NZB import selected", counted as the queue counts (RD-1260-07). */
 const summarize = useSelectionSummary()
 const selectionSummary = computed(() => summarize(selection.parts.value))
+/** The export writes whole packages, without links already queued; its tooltip says so once one of the others is not ticked (RD-1650-14). */
+const exportHint = computed(() => {
+  const packages = new Set(selection.packageIds.value)
+  const partly = collector.candidates.some(link => link.state !== 'enqueued' && link.package_id && packages.has(link.package_id) && !selection.collectorIdSet.value.has(link.id))
+  return partly ? t('linkgrabber.bulk.export_whole_packages') : undefined
+})
 /** The navbar button and `f` open the indexer search (RD-1230-02). */
 const indexerSearch = ref<{ openSearch: () => Promise<void> } | null>(null)
 
@@ -309,19 +315,21 @@ function openNzbHistory(): void {
           <BulkActionBar
             v-if="selection.count.value"
             :count="selection.count.value"
+            :selected-keys="selection.activeKeys.value"
             :summary="selectionSummary"
             :categories="categories"
             :busy="bulkBusy"
             :package-actions-disabled="!selection.count.value"
             :level-disabled="!selection.collectorIds.value.length"
             :export-disabled="!selection.collectorIds.value.length"
+            :export-hint="exportHint"
             @category="(categoryId) => applyToSelection({ categoryId })"
             @priority="(priority) => applyToSelection({ priority })"
             @postprocess="(level) => setSelectionPostprocessLevel(level)"
             @enqueue="enqueueSelected()"
             @enqueue-paused="enqueueSelected(true)"
             @reveal="revealSelection"
-            @export="exportPackages({ collectorPackageIds: selection.collectorIds.value })"
+            @export="exportPackages({ collectorPackageIds: selection.packageIds.value })"
             @remove="removeSelected"
             @clear="selection.clear()"
           >

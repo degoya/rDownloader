@@ -18,7 +18,8 @@
 #
 # Before anything detaches it refuses, compiling nothing, a tree the chain would stop on later:
 # baselines behind the version, the release documents (scripts/release-docs.sh --check), a dirty
-# tree. Every finding is named with what fixes it (RD-1300-04).
+# tree, with --push a remote that is away or takes no push, a build folder nobody named or with too
+# little room (CARGO_TARGET_DIR, RD_RELEASE_MIN_FREE_GB). Every finding is named with what fixes it (RD-1300-04).
 #
 # Usage:
 #   scripts/release-start.sh 1.4.0            # start; prints where the log and the PID are
@@ -49,7 +50,7 @@ for argument in "$@"; do
         --chain) chain=1 ;;
         --push) push=(--push) ;;
         --local) local_flag=(--local) ;;
-        -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
         -*) echo "unknown argument: $argument" >&2; exit 2 ;;
         *) version="$argument" ;;
     esac
@@ -67,7 +68,34 @@ fi
 #   its guard red on main, because the test step reused the green before the bump;
 # - the release documents, by release-docs.sh --check, the docs-gate's own source: on 1.29.0 the
 #   gate stopped the chain after about 40 minutes because docs/roadmap.md did not name the version;
-# - a clean tree, which the pipeline's preflight wants as well.
+# - a clean tree, which the pipeline's preflight wants as well;
+# - with --push, every place the release is pushed to (release-push-targets.sh, RD-1650-02), which
+#   the pipeline asks again as its first step: before it comes the web build;
+# - the build folder is named and has room (RD-1650-02): 1.64.0's chain, started without
+#   CARGO_TARGET_DIR, built into the checkout's own target/ and filled the system disk.
+build_folder_ready() {
+    local folder="${CARGO_TARGET_DIR:-}" needed="${RD_RELEASE_MIN_FREE_GB:-60}" at free
+    if [[ -z "$folder" ]]; then
+        echo "CARGO_TARGET_DIR is not set; export the folder the release is to build in" >&2
+        return 1
+    fi
+    if [[ ! "$needed" =~ ^[0-9]{1,6}$ ]]; then
+        echo "RD_RELEASE_MIN_FREE_GB is '$needed', not a whole number of GiB" >&2
+        return 1
+    fi
+    # A folder that does not exist yet is made on the disk of its nearest parent that does.
+    at="$folder"
+    while [[ ! -d "$at" ]]; do at="$(dirname "$at")"; done
+    free="$(df -Pk "$at" | awk 'NR == 2 { print int($4 / 1048576) }')"
+    if [[ ! "$free" =~ ^[0-9]+$ ]]; then
+        echo "the free space of CARGO_TARGET_DIR ($folder) could not be read" >&2
+        return 1
+    fi
+    if (( free < 10#$needed )); then
+        echo "CARGO_TARGET_DIR ($folder) has $free GiB free, a release wants $needed: scripts/prune-target.sh, or name another folder" >&2
+        return 1
+    fi
+}
 if [[ "$chain" -eq 0 ]]; then
     refused=0
     if ! "$ROOT/scripts/migration-baselines.sh" --check "$version" >&2; then
@@ -80,6 +108,8 @@ if [[ "$chain" -eq 0 ]]; then
         git -C "$ROOT" status --short >&2
         refused=1
     fi
+    [[ ${#push[@]} -eq 0 ]] || "$ROOT/scripts/release-push-targets.sh" "$version" >&2 || refused=1
+    build_folder_ready || refused=1
     if [[ "$refused" -ne 0 ]]; then
         echo "release $version not started; fix the above, then run scripts/release-start.sh $version again" >&2
         exit 1

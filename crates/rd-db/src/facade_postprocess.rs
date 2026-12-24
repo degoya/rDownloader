@@ -67,9 +67,9 @@ impl Database {
         .await
     }
 
-    /// The same, carrying a plugin step's own resume state.
+    /// The same, carrying a plugin step's own resume state, or the files an unpack puts in place.
     ///
-    /// Separate rather than a seventh parameter on every existing call: only plugin steps
+    /// Separate rather than a seventh parameter on every existing call: only those steps
     /// have a checkpoint to keep, and the built-in stages should not have to say `None`.
     #[expect(clippy::too_many_arguments)]
     pub async fn checkpoint_postprocess_with(

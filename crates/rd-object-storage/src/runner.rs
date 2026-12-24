@@ -7,7 +7,7 @@ use object_store::{GetOptions, GetRange, path::Path};
 use rd_core::{DownloadFile, DownloadKind, DownloadPackage, ObjectAddress, ObjectStorageProvider};
 use rd_files::StorageRoot;
 use rd_scheduler::{ExternalRunner, RunLimits, RunOutcome};
-use rd_transfer_file::{Labels, Resume, Staging};
+use rd_transfer_file::{Labels, Resume, Staging, unless_stopped};
 use tokio_util::sync::CancellationToken;
 
 use crate::{ObjectStorageService, error, head};
@@ -76,11 +76,20 @@ impl ExternalRunner for ObjectStorageRunner {
             Ok(profile) => profile,
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
-        let store = match self.service.open(&profile, &address.bucket).await? {
+        // Up to the first byte every step waits for a name server or the service alone. A stop ends
+        // the wait, and the connection closes with the request that is dropped (RD-1650-18).
+        let opening = self.service.open(&profile, &address.bucket);
+        let Some(opened) = unless_stopped(&cancellation, opening).await else {
+            return Ok(RunOutcome::Stopped);
+        };
+        let store = match opened? {
             Ok(store) => store,
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
-        let meta = match head(&store, &location).await {
+        let Some(answer) = unless_stopped(&cancellation, head(&store, &location)).await else {
+            return Ok(RunOutcome::Stopped);
+        };
+        let meta = match answer {
             Ok(meta) => meta,
             Err(error) => {
                 return Ok(RunOutcome::Failed(error::classify(&error, &address.bucket)));
@@ -92,18 +101,16 @@ impl ExternalRunner for ObjectStorageRunner {
         // The ETag is the object's version: compared as a string, never read as a digest.
         // Multipart and KMS-encrypted objects carry one that is not the content's MD5, and a
         // compatible service owes nothing either way.
+        let modified = Some(crate::listing::instant(meta.last_modified).to_rfc3339());
         let resume = match staging
-            .plan_resume_validated(
-                validator(&meta),
-                Some(crate::listing::instant(meta.last_modified).to_rfc3339()),
-            )
+            .plan_resume_validated(validator(&meta), modified.clone())
             .await?
         {
             Resume::Refused => return Ok(RunOutcome::Failed(error::object_changed())),
             Resume::Complete => return Ok(staging.hand_over()),
             other => other,
         };
-        let offset = if matches!(resume, Resume::Continue) {
+        let mut offset = if matches!(resume, Resume::Continue) {
             staging.committed()
         } else {
             0
@@ -113,7 +120,7 @@ impl ExternalRunner for ObjectStorageRunner {
         // also reads exactly the generation the `HEAD` saw; S3 and Azure are not asked for
         // their version id, which needs a permission (`s3:GetObjectVersion`) a plain read
         // key does not have, and the ETag already changes with every write.
-        let options = GetOptions {
+        let options = |offset: u64| GetOptions {
             if_match: meta.e_tag.clone(),
             version: meta
                 .version
@@ -122,7 +129,33 @@ impl ExternalRunner for ObjectStorageRunner {
             range: (offset > 0).then_some(GetRange::Offset(offset)),
             ..GetOptions::default()
         };
-        let body = match store.objects.get_opts(&location, options).await {
+        let asking = store.objects.get_opts(&location, options(offset));
+        let Some(mut answer) = unless_stopped(&cancellation, asking).await else {
+            return Ok(RunOutcome::Stopped);
+        };
+        // A service that does not serve the rest is asked for the whole object where only what a
+        // broken connection left would be lost. That is given up once the object is on its way
+        // (RD-1650-18).
+        let not_continued = offset > 0
+            && match &answer {
+                Ok(body) => body.range.start != offset,
+                Err(error) => {
+                    error::classify(error, &address.bucket).code.as_deref()
+                        == Some(error::REQUEST_FAILED)
+                }
+            };
+        if not_continued && staging.only_kept() {
+            let asking = store.objects.get_opts(&location, options(0));
+            let Some(whole) = unless_stopped(&cancellation, asking).await else {
+                return Ok(RunOutcome::Stopped);
+            };
+            if whole.is_ok() {
+                staging.start_over(validator(&meta), modified).await?;
+                offset = 0;
+                answer = whole;
+            }
+        }
+        let body = match answer {
             Ok(body) => body,
             Err(error) => {
                 return Ok(RunOutcome::Failed(error::classify(&error, &address.bucket)));

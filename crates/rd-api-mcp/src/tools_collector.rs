@@ -19,6 +19,7 @@ use crate::{ApiError, dto::CollectorIntakeRequest};
 struct CollectLinksResult {
     batch_id: String,
     skipped_excluded: u32,
+    crawled_left_out: u32,
     packages: Vec<CollectorPackageItem>,
 }
 
@@ -73,7 +74,7 @@ fn is_settled(state: rd_core::LinkCandidateState) -> bool {
 #[tool_router(router = collector_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "Paste URLs or free text into the LinkGrabber. Links are grouped into packages and checked online automatically (a media playlist becomes one link per video, in a package named after the playlist); follow up with check_links, then enqueue_collector to start downloading, or pass enqueue (and start_paused) to have the links queued by themselves once checked: the answer comes at once, and only the links that come out online, or unknown because nobody could check them (state unsupported), are queued, each with its package, while offline, failed, duplicate and filter-hidden links, links nothing here downloads (collector.check_no_source) and media links without a format stay in the LinkGrabber for review. This is the right entry point for hoster/one-click links. Links an agent hands in keep to the address rule: one that points at this machine or into the local network is never checked or downloaded and carries collector.check_internal_address."
+        description = "Paste URLs or free text into the LinkGrabber. Links are grouped into packages and checked online automatically (a media playlist becomes one link per video, in a package named after the playlist, a shared folder one link per file, at most 1000 from one address or document: crawled_left_out says how many more it holds); follow up with check_links, then enqueue_collector to start downloading, or pass enqueue (and start_paused) to have the links queued by themselves once checked: the answer comes at once, and only the links that come out online, or unknown because nobody could check them (state unsupported), are queued, each with its package, while offline, failed, duplicate and filter-hidden links, links nothing here downloads (collector.check_no_source) and media links without a format stay in the LinkGrabber for review. This is the right entry point for hoster/one-click links. Links an agent hands in keep to the address rule: one that points at this machine or into the local network is never checked or downloaded and carries collector.check_internal_address. A token without api:queue is answered the addresses shortened to scheme, host and file name."
     )]
     pub async fn collect_links(
         &self,
@@ -95,6 +96,7 @@ impl RdMcpServer {
             Ok(CollectLinksResult {
                 batch_id: response.batch.id.to_string(),
                 skipped_excluded: response.skipped_excluded,
+                crawled_left_out: response.crawled_left_out,
                 packages: group_packages(response.packages, response.candidates),
             })
         }

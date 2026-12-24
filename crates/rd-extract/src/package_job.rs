@@ -8,7 +8,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use rd_core::{DownloadFile, PackageId, PackageState, PostprocessSettings, PostprocessStep};
+use rd_core::{
+    DownloadFile, ExtractionResult, PackageId, PackageState, PostprocessSettings, PostprocessStep,
+};
 use rd_postprocess::ArchiveSet;
 
 use crate::{
@@ -17,7 +19,10 @@ use crate::{
     package_settings::PackageSettings,
     par2_job,
     pipeline::PlannedStep,
+    rclone_job::Unfinished,
     steps::{StepEnd, find_step},
+    sync_job::Unsynced,
+    unpack_job::UnpackEnd,
 };
 
 #[path = "package_job_prepare.rs"]
@@ -44,12 +49,23 @@ pub(crate) struct Run<'a> {
     pub(crate) owner: String,
     pub(crate) files: Vec<PathBuf>,
     pub(crate) sets: Vec<ArchiveSet>,
+    /// The run a stop interrupted had unpacked archives, which can be gone since (RD-1650-31).
+    pub(crate) unpacked_before: bool,
     pub(crate) sfv_indexes: Vec<PathBuf>,
     pub(crate) plan: Vec<PlannedStep>,
     pub(crate) download_failed: bool,
     /// The sets unpacked while the package downloaded (RD-1100-07), until the unpack adopts
     /// them or they are discarded.
     pub(crate) direct: Vec<direct_unpack::Staged>,
+    /// Set once files of this run could not be synced (RD-1650-25).
+    pub(crate) unsynced: Unsynced,
+}
+
+impl Run<'_> {
+    /// Whether the package has archives, or had them before a stop.
+    pub(crate) fn has_archives(&self) -> bool {
+        !self.sets.is_empty() || self.unpacked_before
+    }
 }
 
 /// Runs the whole pipeline for a package and records the package state.
@@ -65,8 +81,9 @@ pub(crate) async fn run_package(
     let _hold = inner.hold.acquire();
     let steps = enqueue(&run).await?;
     // What the package holds before anything is unpacked or removed, so a plugin step can be
-    // told which files the pipeline took away (RD-190-06).
-    let before = if run.chosen.plugin_steps.is_empty() {
+    // told which files the pipeline took away (RD-190-06), and that step and the sort what of a
+    // shared folder is not the package's (RD-1650-04).
+    let before = if run.chosen.plugin_steps.is_empty() && run.chosen.sorting.is_none() {
         Vec::new()
     } else {
         package_file_names(&run.directory).await
@@ -77,19 +94,22 @@ pub(crate) async fn run_package(
     let Some(verification) = package_phases::verify(&run, &steps, &tools).await? else {
         return Ok(());
     };
-    let unpacked = unpack_and_clean(&run, &steps, &tools, verification).await?;
+    // `None`: a stop came while unpacked files were synced; the next start goes on from there.
+    let Some(unpacked) = unpack_and_clean(&run, &steps, &tools, verification).await? else {
+        return Ok(());
+    };
     let Some(handed_on) = hand_on(&run, &steps, &before, &unpacked).await? else {
         return Ok(());
     };
     let Unpacked {
         verification_gate,
-        unpack_ok,
+        extraction,
         ..
     } = unpacked;
     // A package with a file missing is never completed (RD-1190-13); only a manual run gets
     // this far with one.
     let final_state = if verification_gate
-        && unpack_ok
+        && extraction != ExtractionResult::Failed
         && handed_on.scan_clean
         && handed_on.plugin_steps_ok
         && handed_on.upload_ok
@@ -99,8 +119,8 @@ pub(crate) async fn run_package(
     } else {
         PackageState::Failed
     };
-    let final_state = sort(&run, &steps, final_state).await?;
-    record_outcome(&run, verification_gate, unpack_ok, final_state).await
+    let final_state = sort(&run, &steps, &before, final_state, unpacked.unpack_ok()).await?;
+    record_outcome(&run, verification_gate, extraction, final_state).await
 }
 
 /// What the verification and the unpack made of the package.
@@ -108,19 +128,30 @@ struct Unpacked {
     verified: bool,
     /// SABnzbd's `safe_postproc` (see `PackageSettings::safe_postproc`).
     verification_gate: bool,
-    unpack_ok: bool,
+    /// `Success` as well when there was nothing to unpack. A package that is not unpacked is
+    /// treated like a failed one by every step after this: nothing is deleted, moved or sorted
+    /// before the run that finishes it (RD-1650-25).
+    extraction: ExtractionResult,
     /// What the cleanup removed.
     cleaned: Vec<String>,
 }
 
+impl Unpacked {
+    /// `false` for a failed unpack and for one that waits for its program: whatever deletes or moves
+    /// the package's files asks this.
+    fn unpack_ok(&self) -> bool {
+        self.extraction == ExtractionResult::Success
+    }
+}
+
 /// The unpack, the recovery data's deletion, the cleanup, a recording's remux and a folder named
-/// like the package dissolved: the package as it will be kept.
+/// like the package dissolved: the package as it will be kept. `None` when it was stopped.
 async fn unpack_and_clean(
     run: &Run<'_>,
     steps: &[PostprocessStep],
     tools: &ArchiveTools,
     verification: Verification,
-) -> Result<Unpacked> {
+) -> Result<Option<Unpacked>> {
     let inner = run.inner;
     let level = run.chosen.level;
     let Verification {
@@ -133,28 +164,43 @@ async fn unpack_and_clean(
     // SABnzbd's `safe_postproc` (see `PackageSettings::safe_postproc`).
     let verification_gate = verified || !run.chosen.safe_postproc;
 
-    let mut unpack_ok = true;
-    if level.unpacks() && verification_gate && !run.sets.is_empty() {
+    let mut extraction = ExtractionResult::Success;
+    if level.unpacks() && verification_gate && run.has_archives() {
         // PAR2 wins (RD-1100-07): what was unpacked while the package downloaded is only used
         // when the verification passed without repairing anything. Otherwise the tool may have
         // read a volume the repair has since rewritten, and the set is unpacked again.
         let adopt_direct = verified && !repaired;
-        unpack_ok = package_phases::unpack(run, steps, tools, adopt_direct).await?;
+        match package_phases::unpack(run, steps, tools, adopt_direct).await? {
+            UnpackEnd::Done => {}
+            UnpackEnd::NotUnpacked => extraction = ExtractionResult::NotUnpacked,
+            UnpackEnd::Failed => extraction = ExtractionResult::Failed,
+            UnpackEnd::Stopped => return Ok(None),
+        }
     }
+    let unpack_ok = extraction == ExtractionResult::Success;
     // Whatever was not adopted is gone before anything walks the package.
     direct_unpack::discard(&run.direct).await;
     // Only once everything that could still need the recovery data has succeeded.
-    if run.chosen.delete_par2 && level.deletes() && par2_ok && sfv_ok && unpack_ok {
-        par2_job::delete_sets(inner, &run.owner, steps, &run.files).await?;
+    if run.chosen.delete_par2
+        && level.deletes()
+        && par2_ok
+        && sfv_ok
+        && unpack_ok
+        && par2_job::delete_sets(run, steps, repaired).await? == StepEnd::Stopped
+    {
+        return Ok(None);
     }
     let mut cleaned = Vec::new();
     if level.unpacks() && verification_gate && unpack_ok && run.chosen.rules.is_active() {
-        cleaned = package_phases::clean_up(run).await?;
+        let Some(removed) = package_phases::clean_up(run, repaired).await? else {
+            return Ok(None);
+        };
+        cleaned = removed;
     }
     // A livestream recording's segments are joined here rather than by the recorder: a
     // six-hour remux has to survive a restart, and a persisted step is what makes that a
     // resumed job instead of a lost one (RD-080-09).
-    package_phases::remux_recording(
+    let remuxed = package_phases::remux_recording(
         inner,
         &run.owner,
         &run.downloads,
@@ -162,6 +208,9 @@ async fn unpack_and_clean(
         &run.settings,
     )
     .await?;
+    if remuxed == StepEnd::Stopped {
+        return Ok(None);
+    }
     // Last, so what moves up is what will be kept, and only for a package that got this far: a
     // failed one keeps its layout for the retry (RD-1140-01).
     crate::unwrap_job::run(
@@ -169,12 +218,12 @@ async fn unpack_and_clean(
         run.chosen.unwrap_package_folder && verification_gate && unpack_ok,
     )
     .await?;
-    Ok(Unpacked {
+    Ok(Some(Unpacked {
         verified,
         verification_gate,
-        unpack_ok,
+        extraction,
         cleaned,
-    })
+    }))
 }
 
 /// How the steps that hand the package on ended.
@@ -195,7 +244,7 @@ async fn hand_on(
     unpacked: &Unpacked,
 ) -> Result<Option<HandedOn>> {
     let verification_gate = unpacked.verification_gate;
-    let unpack_ok = unpacked.unpack_ok;
+    let unpack_ok = unpacked.unpack_ok();
     // After cleanup, so what is scanned is what will be kept, and before anything hands the
     // package on — a plugin step, the user script, an upload (RD-190-14). It runs whatever the
     // unpack made of the package: an upload goes ahead after a failed unpack too, and clamd
@@ -216,7 +265,7 @@ async fn hand_on(
             StepEnd::Stopped => return Ok(None),
         }
     }
-    let upload_end = script_and_upload(run, steps, scan_clean, unpacked).await?;
+    let upload_end = script_and_upload(run, steps, scan_clean, plugin_steps_ok, unpacked).await?;
     // A stop is no verdict: the package stays in post-processing with the upload queued, and
     // the next start resumes it. Marking it completed here dropped its import history and left
     // the restart a queued row to run the whole pipeline for (audit 1.9.1, RA-IN-01).
@@ -236,6 +285,7 @@ async fn script_and_upload(
     run: &Run<'_>,
     steps: &[PostprocessStep],
     scan_clean: bool,
+    plugin_steps_ok: bool,
     unpacked: &Unpacked,
 ) -> Result<StepEnd> {
     // A script that ran to an end, whatever it answered, is not run a second time: what it
@@ -257,7 +307,7 @@ async fn script_and_upload(
     {
         let status = package_phases::script_status(
             unpacked.verified,
-            unpacked.unpack_ok,
+            unpacked.unpack_ok(),
             run.download_failed,
         );
         package_phases::script(run, name, status).await?;
@@ -278,16 +328,28 @@ async fn script_and_upload(
         .as_ref()
         .filter(|remote| scan_clean && !upload_done(remote.as_str()))
     {
-        upload_end = package_phases::upload(run, remote).await?;
+        let unfinished = if !unpacked.verified {
+            Some(Unfinished::Check)
+        } else if !unpacked.unpack_ok() {
+            Some(Unfinished::Unpack)
+        } else if !plugin_steps_ok {
+            Some(Unfinished::PluginStep)
+        } else {
+            None
+        };
+        upload_end = package_phases::upload(run, remote, unfinished).await?;
     }
     Ok(upload_end)
 }
 
-/// The sort, last and only for a package that succeeded; the package's final state after it.
+/// The sort, last and only for a package that succeeded and is unpacked; the package's final state
+/// after it.
 async fn sort(
     run: &Run<'_>,
     steps: &[PostprocessStep],
+    before: &[String],
     mut final_state: PackageState,
+    unpack_ok: bool,
 ) -> Result<PackageState> {
     // Last, and only for a package that succeeded (RD-1100-08): a failed one keeps its files
     // where a retry finds them. A sort that finished is not run again on a resumed pass — what it
@@ -300,9 +362,10 @@ async fn sort(
                 crate::sort_job::SOURCE,
             )
             .is_some_and(|step| step.state == rd_core::PostprocessState::Completed);
-        if final_state != PackageState::Completed {
+        if final_state != PackageState::Completed || !unpack_ok {
             crate::sort_job::skip(run.inner, &run.owner).await?;
-        } else if !sort_done && crate::sort_job::run(run, templates).await? != StepEnd::Done {
+        } else if !sort_done && crate::sort_job::run(run, templates, before).await? != StepEnd::Done
+        {
             final_state = PackageState::Failed;
         }
     }
@@ -339,27 +402,24 @@ async fn enqueue(run: &Run<'_>) -> Result<Vec<rd_core::PostprocessStep>> {
 async fn record_outcome(
     run: &Run<'_>,
     verification_gate: bool,
-    unpack_ok: bool,
+    extraction: ExtractionResult,
     final_state: PackageState,
 ) -> Result<()> {
     let inner = run.inner;
     // Written before the state so the refresh triggered by `package.state` sees it.
-    if run.chosen.level.unpacks() && verification_gate && !run.sets.is_empty() {
-        let outcome = if unpack_ok {
-            rd_core::ExtractionResult::Success
-        } else {
-            rd_core::ExtractionResult::Failed
-        };
+    if run.chosen.level.unpacks() && verification_gate && run.has_archives() {
         inner
             .database
-            .set_package_extraction(run.package_id, Some(outcome))
+            .set_package_extraction(run.package_id, Some(extraction))
             .await?;
     }
+    crate::steps::close_open(inner, &run.owner).await?;
     inner
         .database
         .set_package_state(run.package_id, final_state, None, None, None)
         .await?;
-    if final_state == PackageState::Completed {
+    // The later run of a package that is not unpacked is what completes it.
+    if final_state == PackageState::Completed && extraction != ExtractionResult::NotUnpacked {
         forget_import_history(inner, &run.package, &run.settings).await;
     }
     Ok(())

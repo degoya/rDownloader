@@ -29,17 +29,16 @@ struct StagedRemoval {
 }
 
 impl SchedulerHandle {
-    /// Removes an inactive queue entry and its incomplete staging file.
+    /// Removes an inactive queue entry and its incomplete staging file, and with a finished one
+    /// the mirrors that waited beside it (RD-1650-11).
     pub async fn remove(&self, id: DownloadId) -> Result<()> {
-        let current = self.removable(id).await?;
-        self.while_held(id, REMOVAL_REFUSAL, self.remove_idle(current))
-            .await
+        self.remove_many(&[id]).await.into_iter().collect()
     }
 
     /// [`Self::remove`] for many rows (RD-1120-17): the checks, the holds and the staging
-    /// files row by row as there, the rows themselves in one writer transaction instead of one
-    /// each. One answer per id, in order; a refused row leaves the others to go ahead, and a
-    /// second mention of an id finds its row gone.
+    /// files row by row, the rows themselves in one writer transaction instead of one each, the
+    /// mirrors that go with a finished one included. One answer per id, in order; a refused row
+    /// leaves the others to go ahead, and a second mention of an id finds its row gone.
     pub async fn remove_many(&self, ids: &[DownloadId]) -> Vec<Result<()>> {
         let mut outcomes = Vec::with_capacity(ids.len());
         let mut staged: Vec<(usize, StagedRemoval)> = Vec::new();
@@ -55,8 +54,8 @@ impl SchedulerHandle {
         if staged.is_empty() {
             return outcomes;
         }
-        let rows = staged.iter().map(|(_, entry)| entry.current.id).collect();
-        let answers = match self.database.delete_downloads(rows).await {
+        let rows: Vec<_> = staged.iter().map(|(_, entry)| &entry.current).collect();
+        let answers = match self.delete_with_mirrors(ids, &rows).await {
             Ok(answers) => answers,
             // The transaction failed as a whole: no row of the batch is gone.
             Err(error) => {
@@ -71,7 +70,10 @@ impl SchedulerHandle {
         for ((index, entry), answer) in staged.into_iter().zip(answers) {
             let id = entry.current.id;
             let answer = match answer {
-                Ok(()) => self.after_removal(entry, &mut directories_done).await,
+                Ok(()) => {
+                    self.pass_the_turn_on(&entry.current).await;
+                    self.after_removal(entry, &mut directories_done).await
+                }
                 Err(error) => Err(error),
             };
             if let Some(slot) = outcomes.get_mut(index) {
@@ -136,13 +138,6 @@ impl SchedulerHandle {
         Ok(current)
     }
 
-    /// The part of [`Self::remove`] that runs while the stop reason keeps the dispatcher off.
-    async fn remove_idle(&self, current: DownloadFile) -> Result<()> {
-        let staged = self.clear_staging(current).await?;
-        self.database.delete_download(staged.current.id).await?;
-        self.after_removal(staged, &mut Vec::new()).await
-    }
-
     /// Deletes the row's incomplete staging file and keeps what the removal needs afterwards.
     async fn clear_staging(&self, current: DownloadFile) -> Result<StagedRemoval> {
         let id = current.id;
@@ -174,24 +169,19 @@ impl SchedulerHandle {
         })
     }
 
-    /// What follows a deleted row: a waiting mirror takes the turn, and the package folder
-    /// goes once the package has. `directories_done` names the packages whose folder a batch
-    /// already looked at, so many files of one package look once.
+    /// What follows a deleted row: the package folder goes once the package has.
+    /// `directories_done` names the packages whose folder a batch already looked at, so many
+    /// files of one package look once.
     async fn after_removal(
         &self,
         staged: StagedRemoval,
         directories_done: &mut Vec<rd_core::PackageId>,
     ) -> Result<()> {
         let StagedRemoval {
-            current,
             package,
             usenet_import,
+            ..
         } = staged;
-        if current.mirror_group.is_some()
-            && let Err(error) = crate::failures::wake_mirror(self, &current).await
-        {
-            tracing::warn!(%error, download_id = %current.id, "no mirror could take over");
-        }
         // The package row disappears with its last file; only then may its directory go, and
         // only while it is empty — data the user kept there stays untouched.
         if let Some(package) = package
@@ -335,11 +325,33 @@ impl SchedulerHandle {
         if found.is_empty() {
             return Ok(Some(package));
         }
-        let neighbours = self.database.folder_files(&package.destination, id).await?;
+        let neighbours = self.files_beside(package, id).await?;
         if let Err(error) = discard_scratch_files(current, &found, &neighbours).await {
             tracing::warn!(download_id = %id, %error, "leftover scratch files were not discarded");
         }
         Ok(Some(package))
+    }
+
+    /// The files other downloads have in the package's folder, whichever way their packages name
+    /// it (RD-1650-04).
+    async fn files_beside(
+        &self,
+        package: &rd_core::DownloadPackage,
+        id: DownloadId,
+    ) -> Result<Vec<rd_db::FolderFile>> {
+        let mut files = self.database.folder_files(&package.destination, id).await?;
+        let mut asked = std::collections::HashSet::from([PathBuf::from(&package.destination)]);
+        let neighbours = self
+            .database
+            .folder_neighbours(package.id, Path::new(&package.destination))
+            .await?;
+        for neighbour in neighbours {
+            if asked.insert(neighbour.folder.clone()) {
+                let folder = neighbour.folder.to_string_lossy();
+                files.extend(self.database.folder_files(&folder, id).await?);
+            }
+        }
+        Ok(files)
     }
 }
 
@@ -371,7 +383,10 @@ pub(crate) async fn remove_part_file(destination: &str, id: DownloadId) -> Resul
     let staging = staging_of(&root, None)?;
     let part = staging.join(format!("{id}.part"));
     remove_file_if_present(&part).await?;
-    remove_file_if_present(&crate::part_progress::note_of(&part)).await
+    for note in crate::part_progress::notes_of(&part) {
+        remove_file_if_present(&note).await?;
+    }
+    Ok(())
 }
 
 async fn remove_usenet_part_file(

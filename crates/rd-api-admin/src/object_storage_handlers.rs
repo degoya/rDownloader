@@ -300,8 +300,7 @@ pub async fn test_object_storage_profile(
         .await?
         .ok_or_else(not_found)?;
     let failure = state.queue.object_storage.test_profile(&profile).await?;
-    let holds_admin =
-        granted.is_some_and(|axum::Extension(granted)| granted.holds(rd_core::Scope::Admin));
+    let holds_admin = crate::auth::holds_admin(granted);
     Ok(Json(test_answer(failure, holds_admin)))
 }
 

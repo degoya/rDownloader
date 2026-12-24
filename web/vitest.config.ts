@@ -31,6 +31,8 @@ export default defineConfig({
       '#build/ui-colors': new URL('./src/test/nuxtUi/uiColors.ts', import.meta.url).pathname,
       // The real select menu of `SearchableSelect.test.ts` and the search field inside it (RD-1180-02).
       '#build/ui/select-menu': new URL('./src/test/nuxtUi/selectMenuTheme.ts', import.meta.url).pathname,
+      // The real select of `src/views/listChanges.test.ts` (RD-1650-14) asks for the same slots.
+      '#build/ui/select': new URL('./src/test/nuxtUi/selectMenuTheme.ts', import.meta.url).pathname,
       '#build/ui/input': new URL('./src/test/nuxtUi/selectMenuTheme.ts', import.meta.url).pathname
     }
   },

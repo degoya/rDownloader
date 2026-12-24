@@ -6,7 +6,9 @@
 //! reference. A row is created, renamed, re-pointed, switched off and deleted from here; the
 //! credential itself is typed into the web UI, which is the one surface where it is entered
 //! deliberately and never travels through a model's context. Update tools merge onto the
-//! stored row, so an edit that does not mention the credential keeps it.
+//! stored row, so an edit that does not mention the credential keeps it -- for the address it was
+//! entered for: one that names another host, port, scheme or provider is refused with
+//! `credentials.address_changed` (RD-1650-08) and finished in the web UI.
 //!
 //! The one tool that is handed credentials is `preview_account_import` (RD-1590-01): the account
 //! file a person passes in holds passwords, encrypted, and the preview answers without any of
@@ -83,7 +85,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Change a provider account's metadata. The stored credential is kept untouched; only the fields you pass are changed."
+        description = "Change a provider account's metadata. Only the fields you pass are changed. The stored credential is kept while the provider stays the same: another provider for an account that has one is refused (credentials.address_changed, params.field secret or cookies); change that one in the web UI, where the credential is entered again."
     )]
     pub async fn update_account(
         &self,
@@ -283,7 +285,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List the configured NNTP servers with their priority, connection limits and traffic quota (limit, action, used bytes, whether it is used up), and busy_connections: the connections carrying an article request right now, shared by every running Usenet file (list_downloads has each file's share). Passwords are never included."
+        description = "List the configured NNTP servers with their priority, connection limits and traffic quota (limit, action, used bytes, whether it is used up), and busy_connections: the connections carrying an article request right now, shared by every running Usenet file (list_downloads has each file's share). A server that refuses its login is not asked for five minutes, then tried again on one connection; downloads no other server delivers wait with usenet.login_refused. Passwords are never included."
     )]
     pub async fn list_usenet_servers(&self) -> McpToolResult {
         respond(
@@ -330,7 +332,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Change one NNTP server. The stored password is kept; only the fields you pass are changed. A name another server has is refused with usenet.server_name_taken."
+        description = "Change one NNTP server; only the fields you pass are changed. The stored password is kept while host, port and tls stay the same: another of these for a server with a password is refused (credentials.address_changed); change that one in the web UI, where the password is entered again. A name another server has is refused with usenet.server_name_taken."
     )]
     pub async fn update_usenet_server(
         &self,

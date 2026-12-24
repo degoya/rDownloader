@@ -6,12 +6,14 @@ import type { Category, CollectorPackage, DownloadPriority, LinkCandidate } from
 import DragHandle from '@/components/DragHandle.vue'
 import SearchableSelect from '@/components/SearchableSelect.vue'
 import type { PackageHandOverTarget } from '@/composables/usePackageHandOver'
+import { useRowLabel } from '@/composables/useRowLabel'
 import { priorityItems, formatBytes } from '@/utils/format'
 import { pickableCategories } from '@/utils/pickableCategories'
 import { NO_SELECTION } from '@/utils/select'
 import { isEnqueueable, isUnknown } from '@/utils/candidateState'
 
 const { t } = useI18n()
+const rowLabel = useRowLabel()
 const PRIORITY_ITEMS = computed(() => priorityItems())
 
 /**
@@ -146,10 +148,11 @@ const priorityModel = computed({
       <header class="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5" :class="props.open ? 'border-b border-muted' : ''">
         <DragHandle
           :label="dragTitle"
+          :name="shownName"
           @dragstart="emit('dragstart', props.package.id)"
           @move="(delta: -1 | 1) => emit('move', props.package.id, delta)"
         />
-        <UCheckbox :model-value="allSelected ? true : someSelected ? 'indeterminate' : false" :disabled="!selectable.length" :aria-label="t('linkgrabber.package.select')" @update:model-value="(value: boolean | 'indeterminate') => emit('select', selectable, value === true)" />
+        <UCheckbox :model-value="allSelected ? true : someSelected ? 'indeterminate' : false" :disabled="!selectable.length" :aria-label="rowLabel(t('linkgrabber.package.select'), shownName)" @update:model-value="(value: boolean | 'indeterminate') => emit('select', selectable, value === true)" />
         <UButton :icon="props.open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" size="xs" color="neutral" variant="ghost" :aria-expanded="props.open" :aria-label="props.open ? t('linkgrabber.package.hide_links') : t('linkgrabber.package.show_links')" @click="emit('toggle', props.package.id)" />
         <div class="flex min-w-0 shrink grow basis-[200px] items-center gap-3">
           <UButton variant="link" color="neutral" class="min-w-50 flex-1 p-0 text-left text-sm font-semibold text-highlighted hover:text-highlighted hover:underline" :label="shownName" :title="nameTitle" data-testid="collector-package-name" @click="emit('rename', props.package.id)" />

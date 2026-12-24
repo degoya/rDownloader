@@ -6,7 +6,7 @@ use axum::{Extension, extract::State, http::HeaderMap};
 use rd_api_core::auth::Granted;
 pub(crate) use rd_api_core::auth::caller_reads_archive_passwords as reads_archive_passwords;
 use rd_api_core::extract::{Json, Path, Query};
-use rd_core::{CategoryId, DownloadPriority, DownloadState, PackageId};
+use rd_core::{CategoryId, DownloadPriority, PackageId};
 use rd_db::{CategoryAssignment, PackageChange};
 
 use crate::{
@@ -259,13 +259,10 @@ async fn queue_extraction(
     ids: Vec<PackageId>,
     trigger: rd_extract::ExtractionTrigger,
 ) -> Result<(axum::http::StatusCode, Json<MessageResponse>), ApiError> {
-    let downloads = state.database.list_downloads().await?;
+    let finished = state.database.packages_with_completed(&ids).await?;
     let mut queued = 0_usize;
     for id in ids {
-        let has_completed = downloads
-            .iter()
-            .any(|file| file.package_id == id && file.state == DownloadState::Completed);
-        if !has_completed {
+        if !finished.contains(&id) {
             continue;
         }
         state.queue.extraction.request(id, trigger).await?;

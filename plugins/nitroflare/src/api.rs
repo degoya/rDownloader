@@ -152,11 +152,20 @@ impl FileEntry {
             .as_deref()
             .is_some_and(|status| status.eq_ignore_ascii_case("online"))
     }
+
+    /// Whether the hoster says the file is gone. A status that is neither this nor online says
+    /// nothing about it (RD-1650-15).
+    pub(crate) fn is_offline(&self) -> bool {
+        self.status
+            .as_deref()
+            .is_some_and(|status| status.eq_ignore_ascii_case("offline"))
+    }
 }
 
 /// `result.files` is a map keyed by file id, except when every requested id was invalid — that
 /// case answers with an empty JSON array instead ("If all given fileIDs are
-/// invalid it will be an empty list!").
+/// invalid it will be an empty list!"). An entry that cannot be read is left out, so it costs
+/// its own link its answer and no other.
 fn deserialize_files<'de, D>(deserializer: D) -> Result<HashMap<String, FileEntry>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -164,12 +173,15 @@ where
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Files {
-        Map(HashMap<String, FileEntry>),
+        Map(HashMap<String, serde_json::Value>),
         // The value itself is never read; only the variant's shape (a JSON array) matters.
         EmptyList(#[allow(dead_code)] Vec<serde_json::Value>),
     }
     Ok(match Files::deserialize(deserializer)? {
-        Files::Map(map) => map,
+        Files::Map(map) => map
+            .into_iter()
+            .filter_map(|(id, entry)| Some((id, serde_json::from_value(entry).ok()?)))
+            .collect(),
         Files::EmptyList(_) => HashMap::new(),
     })
 }

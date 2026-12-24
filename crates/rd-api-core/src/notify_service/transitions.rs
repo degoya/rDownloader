@@ -13,12 +13,21 @@ fn text<'a>(payload: &'a serde_json::Value, key: &str) -> Option<&'a str> {
     payload.get(key).and_then(serde_json::Value::as_str)
 }
 
+/// Whether a `package.state` event announces a package no unpack program was there for
+/// (RD-1650-25): completed by its state, and not finished.
+pub(crate) fn not_unpacked(payload: &serde_json::Value) -> bool {
+    text(payload, "state") == Some("completed")
+        && text(payload, "extraction_result") == Some("not_unpacked")
+}
+
 /// The outcome a `package.state` event announces: a package that just became completed or
-/// failed. The same state written again -- a repeated write, a package renamed while it stays
+/// failed. One that is not unpacked is a failure: "finished" would send somebody, or a rule, to
+/// files that are not there. The same state written again -- a repeated write, a package renamed while it stays
 /// finished -- is no new outcome. The automations' package triggers ask the same (RD-1270-03).
 pub(crate) fn package_outcome(payload: &serde_json::Value) -> Option<NotificationEvent> {
     let state = text(payload, "state")?;
     let kind = match state {
+        "completed" if not_unpacked(payload) => NotificationEvent::PackageFailed,
         "completed" => NotificationEvent::PackageCompleted,
         "failed" => NotificationEvent::PackageFailed,
         _ => return None,
@@ -40,6 +49,26 @@ pub(super) fn package_failed_body(
         _ => Text::new("package_failed.body"),
     }
     .with("name", name)
+}
+
+/// The `account_invalid` notification for a `usenet.changed` event that reports a news server
+/// refusing its login (RD-1650-17); it arrives once for as long as the login stays refused.
+pub(super) fn usenet_login_refused(payload: &serde_json::Value) -> Option<Classified> {
+    if text(payload, "resource") != Some("usenet_login")
+        || payload
+            .get("login_refused")
+            .and_then(serde_json::Value::as_bool)
+            != Some(true)
+    {
+        return None;
+    }
+    let name = text(payload, "name")?;
+    Some((
+        NotificationEvent::AccountInvalid,
+        None,
+        Text::new("account_invalid.title").with("account", name),
+        Text::new("usenet_login.body").with("name", name),
+    ))
 }
 
 /// The text of a `captcha.changed` event that is news: the first captcha to wait while none

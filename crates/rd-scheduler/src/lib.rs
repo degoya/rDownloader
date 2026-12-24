@@ -53,7 +53,11 @@ mod host_wait;
 mod hostblock;
 pub mod hoster_catalogue;
 #[cfg(test)]
+mod kept_progress_tests;
+#[cfg(test)]
 mod mirror_fallback_tests;
+#[cfg(test)]
+mod mirror_removal_tests;
 pub mod mirrors;
 mod move_holds;
 mod move_turns;
@@ -81,6 +85,8 @@ mod resolve_log;
 mod resolve_now;
 mod retry;
 #[cfg(test)]
+mod retry_progress_tests;
+#[cfg(test)]
 mod run_guard_tests;
 mod runner;
 #[cfg(test)]
@@ -98,7 +104,6 @@ mod worker;
 pub use account_choice::AccountPick;
 pub use account_route::AccountWait;
 pub use account_traffic::{AccountTrafficHold, TRAFFIC_CHECK_INTERVAL_MINUTES};
-pub use host_holds::HostHold;
 pub use package_traffic::ACCOUNT_TRAFFIC_CODE;
 pub use places::{FolderTurn, LateName, LatePlace, SetFile};
 pub use profile_boundary::ProfileBoundary;
@@ -126,7 +131,7 @@ pub use bandwidth::{BandwidthService, BandwidthStatus};
 pub use block::BlockReason;
 pub use connections::{LiveConnections, ServerConnections};
 pub use content_index::ContentIndexCheck;
-pub use control::{NzbDropped, PackageNotFailed};
+pub use control::{NzbDropped, PackageNotFailed, PackageReset};
 pub use enqueue::{FileSpec, PackageSpec, ReplaySpec, SecretFragmentSpec};
 pub use holds::HoldSource;
 pub use queue_pause::{PauseReason, QueuePause, pausable};

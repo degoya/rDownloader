@@ -49,6 +49,60 @@ pub fn folder_collections(collection: &str, file_name: &str) -> Vec<String> {
         .collect()
 }
 
+/// The largest file this plugin takes: 60 MiB.
+///
+/// A file is held whole in the plugin's memory until it is sent, and that memory is the 64 MiB
+/// an invocation gets when its manifest names no other limit. What is left covers the stack
+/// (1 MiB), the slice being read (512 KiB) and the server's answers (1 MiB at most by the
+/// manifest). A larger file has to be refused here: the memory running out ends the invocation
+/// without a word the person could act on.
+pub const MAX_FILE_BYTES: u64 = 60 * 1024 * 1024;
+
+/// [`MAX_FILE_BYTES`] as the message names it.
+pub const MAX_FILE_MIB: u64 = MAX_FILE_BYTES / (1024 * 1024);
+
+/// What `put` hands to `verify` about one uploaded file.
+///
+/// `verify` is given one text and nothing else, so everything the check needs travels in it:
+/// the address, the size the file has to have there, and whether the destination has a login.
+/// They ride in the address's fragment, which no request ever sends. An address built here has
+/// no `#` of its own in the package or the file name: both are percent-encoded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Uploaded<'a> {
+    pub url: &'a str,
+    /// The size the server has to name; `None` for an identity this version did not write.
+    pub size: Option<u64>,
+    /// Whether a login is stored for the destination. Not which one.
+    pub login: bool,
+}
+
+impl Uploaded<'_> {
+    /// The remote identity of this file.
+    #[must_use]
+    pub fn to_remote_id(self) -> String {
+        let size = self.size.map(|size| size.to_string()).unwrap_or_default();
+        format!("{}#size={size}&login={}", self.url, u8::from(self.login))
+    }
+}
+
+/// Reads a remote identity back.
+#[must_use]
+pub fn uploaded(remote_id: &str) -> Uploaded<'_> {
+    let (url, details) = remote_id.rsplit_once('#').unwrap_or((remote_id, ""));
+    let value = |name: &str| {
+        details
+            .split('&')
+            .filter_map(|detail| detail.split_once('='))
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value)
+    };
+    Uploaded {
+        url,
+        size: value("size").and_then(|size| size.parse().ok()),
+        login: value("login") == Some("1"),
+    }
+}
+
 /// The `PROPFIND` body that asks only for a file's length.
 ///
 /// Depth 0 and one property: a listing of the whole collection would be a larger answer for
@@ -70,7 +124,31 @@ pub fn content_length(body: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{collection, content_length, file_url, folder_collections};
+    use super::{Uploaded, collection, content_length, file_url, folder_collections, uploaded};
+
+    #[test]
+    fn what_the_check_needs_survives_the_remote_identity() {
+        let collection = collection("https://cloud.example/dav", "Set #1");
+        let url = file_url(&collection, "a#size=9&login=1.bin");
+        for (size, login) in [(Some(0), false), (Some(14_471_447), true)] {
+            let file = Uploaded {
+                url: &url,
+                size,
+                login,
+            };
+            let remote_id = file.to_remote_id();
+            assert_eq!(uploaded(&remote_id), file);
+        }
+        // An address alone names no size, so nothing can be confirmed by it.
+        assert_eq!(
+            uploaded("https://cloud.example/dav/a.bin"),
+            Uploaded {
+                url: "https://cloud.example/dav/a.bin",
+                size: None,
+                login: false,
+            }
+        );
+    }
 
     #[test]
     fn a_package_gets_its_own_collection() {
@@ -124,5 +202,14 @@ mod tests {
             </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#;
         assert_eq!(content_length(body), Some(14_471_447));
         assert_eq!(content_length("<d:multistatus/>"), None);
+        // An empty file has a length, and a server that does not know one says so.
+        assert_eq!(
+            content_length("<d:getcontentlength>0</d:getcontentlength>"),
+            Some(0)
+        );
+        assert_eq!(
+            content_length("<d:prop><d:getcontentlength/></d:prop><d:status>404</d:status>"),
+            None
+        );
     }
 }

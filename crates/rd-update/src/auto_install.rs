@@ -83,6 +83,8 @@ pub enum Wait {
     Installing,
     /// The offered version failed or was taken back once; it waits for a person.
     FailedBefore,
+    /// Its start was refused less than an hour ago (RD-1650-21).
+    Refused,
     /// Something runs.
     Busy,
     /// Nothing runs, but not yet for [`QUIET_PERIOD`].
@@ -102,6 +104,7 @@ impl Wait {
             Self::NothingPending => "nothing_pending",
             Self::Installing => "installing",
             Self::FailedBefore => "failed_before",
+            Self::Refused => "refused",
             Self::Busy => "busy",
             Self::Settling => "settling",
             Self::OutsideWindow => "outside_window",

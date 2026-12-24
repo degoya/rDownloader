@@ -51,7 +51,14 @@ pub(crate) async fn verify_part(
     part_path: &Path,
 ) -> Result<Option<ExpectedChecksum>> {
     let computed = compute_configured_checksum(scheduler, file, part_path).await?;
-    verify_expected(file, computed.as_ref())?;
+    if let Err(mismatch) = verify_expected(file, computed.as_ref()) {
+        if let Err(error) =
+            crate::part_progress::give_up_continued(scheduler, file, part_path).await
+        {
+            tracing::warn!(download_id = %file.id, %error, "the partial file was not given up");
+        }
+        return Err(mismatch);
+    }
     Ok(computed)
 }
 

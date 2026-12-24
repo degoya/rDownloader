@@ -24,7 +24,9 @@ use support::{Arrived, Service, account, register_providers, service_over, wire}
 
 const PASSWORD: &str = "hunter2-linksnappy";
 const TORBOX_KEY: &str = "tb-key-0123456789";
-const DAV_SECRET: &str = "ZGF2OmRhdi1wYXNzd29yZA";
+const DAV_SECRET: &str = "dav-password";
+/// base64 of `dav:dav-password`, the one form the login leaves in.
+const DAV_PAIR: &str = "ZGF2OmRhdi1wYXNzd29yZA==";
 
 fn arrived(wire: &support::Wire) -> Vec<Arrived> {
     wire.arrived.lock().expect("arrived").clone()
@@ -190,7 +192,7 @@ async fn case_4_a_stored_file_keeps_its_name_and_bytes_and_not_the_password() {
     .expect("compile");
     let package = tempfile::tempdir().expect("package");
     let name = "{{secret}}.txt";
-    let content = b"release notes {{secret}} end\n".to_vec();
+    let content = b"release notes {{secret}} {{basic}} end\n".to_vec();
     std::fs::write(package.path().join(name), &content).expect("write");
 
     let outcome = plugin
@@ -224,9 +226,11 @@ async fn case_4_a_stored_file_keeps_its_name_and_bytes_and_not_the_password() {
     );
     assert_eq!(put.body, content);
     let text = wire_text(&requests, Some("authorization"));
-    assert!(!text.contains(DAV_SECRET), "the password left: {text}");
+    for credential in [DAV_SECRET, DAV_PAIR] {
+        assert!(!text.contains(credential), "the login left: {text}");
+    }
     assert_eq!(
         put.header("authorization"),
-        Some(format!("Basic {DAV_SECRET}").as_str())
+        Some(format!("Basic {DAV_PAIR}").as_str())
     );
 }

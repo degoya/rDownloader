@@ -17,9 +17,14 @@ use common::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+/// The other thing those answers leave out for the same callers.
+mod shortened_addresses;
+mod shortened_names;
+
 const PASSWORD: &str = "rd1640-answered-password";
 const INTAKE_BEARER: &str = "test-intake-bearer-token";
 const CONFIG_BEARER: &str = "test-config-bearer-token";
+const SECRETS_BEARER: &str = "test-secrets-bearer-token";
 /// Holds `api:config` and `api:queue`.
 const BOTH_BEARER: &str = "test-config-queue-bearer-token";
 
@@ -29,7 +34,8 @@ async fn harness(directory: &std::path::Path) -> Harness {
         .parked()
         .token(QUEUE_BEARER, "api:queue")
         .token(INTAKE_BEARER, "api:intake")
-        .token(CONFIG_BEARER, "api:config");
+        .token(CONFIG_BEARER, "api:config")
+        .token(SECRETS_BEARER, "api:secrets");
     common::harness(directory, options).await
 }
 

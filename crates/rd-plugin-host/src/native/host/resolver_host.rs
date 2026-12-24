@@ -18,12 +18,13 @@ use url::Url;
 
 use super::super::check_gate;
 use super::super::expand::{
-    allowed_header, cookie_scope, expand_request, expand_url, method_allowed,
+    allowed_header, cookie_scope, expand_granted_basic, expand_request, expand_url, method_allowed,
     reference_active_for_account, validate_request_domain,
 };
+use super::super::expanded::{self, Username};
 use super::{
     EXCHANGE_TIMEOUT, Limits, MAX_SINGLE_WAIT, NO_AUTH_PROFILE, NativeHost, address_policy,
-    check_reach, exchange, note_expanded_credentials, response_limit, send_timeout, token_expiry,
+    check_reach, exchange, granted_username, response_limit, send_timeout, token_expiry,
     upload_allowance,
 };
 
@@ -47,7 +48,18 @@ impl ResolverHost for NativeHost {
         self.pace_keyed_request(identity, &request).await?;
         let (username, username_optional) = self.request_username(identity, &request).await?;
         let client_id = self.request_client_id(identity, &request).await?;
-        note_expanded_credentials(secrets.values().chain(username.as_deref()));
+        let pair = expand_granted_basic(&mut request, &secrets, granted_username().as_deref())?;
+        let name = Username {
+            value: username.as_deref(),
+            optional: username_optional,
+        };
+        expanded::note(
+            &request,
+            &secrets,
+            name,
+            client_id.as_deref(),
+            pair.as_deref(),
+        );
         let carries_credential = expand_request(
             &mut request,
             &secrets,
@@ -155,6 +167,7 @@ impl ResolverHost for NativeHost {
     /// Waits out a hoster countdown. Dropping the resolve future (pause, cancel, shutdown)
     /// cancels the sleep, so a waiting download stops as promptly as a transferring one.
     async fn wait(&self, _client: &ClientIdentity, seconds: u32) -> Result<(), Failure> {
+        check_gate::admit_pause()?;
         let requested = Duration::from_secs(u64::from(seconds));
         if requested > MAX_SINGLE_WAIT {
             return Err(Failure::coded(
@@ -180,6 +193,7 @@ impl ResolverHost for NativeHost {
         challenge: CaptchaChallenge,
         time_limit: Duration,
     ) -> Result<CaptchaAnswer, Failure> {
+        check_gate::admit_pause()?;
         let Some(captcha) = &self.captcha else {
             return Err(Failure::coded(
                 FailureKind::NeedsCaptcha,

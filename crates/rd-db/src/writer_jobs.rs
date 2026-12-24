@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use anyhow::{Context, Result, bail};
 use rd_core::{DownloadFile, DownloadId, DownloadState, EventEnvelope, EventKind};
 use sqlx::Connection;
@@ -194,7 +196,16 @@ impl Writer {
     /// names every package that lost a file and is still there (`package_ids`, RD-1620-11) and
     /// every one that went (`removed_package_ids`, RD-1640-07): its files are more than the event
     /// names, and the package stands for them all.
-    pub(crate) async fn delete_downloads(&mut self, ids: &[DownloadId]) -> Result<Vec<Result<()>>> {
+    ///
+    /// `mirrors` pairs a finished row of the batch with a mirror that goes with it (RD-1650-11).
+    /// The state is asked here, where nothing can change it any more: a mirror somebody started
+    /// or paused stays, and so does every one whose finished row was refused. The second half
+    /// of the answer names the ones that went.
+    pub(crate) async fn delete_downloads(
+        &mut self,
+        ids: &[DownloadId],
+        mirrors: &[(DownloadId, DownloadId)],
+    ) -> Result<(Vec<Result<()>>, Vec<DownloadId>)> {
         let mut outcomes = Vec::with_capacity(ids.len());
         let mut removed = Vec::new();
         let mut packages = Vec::new();
@@ -224,6 +235,32 @@ impl Writer {
             }
             outcomes.push(Ok(()));
         }
+        let asked_and_gone: HashSet<_> = removed.iter().copied().collect();
+        let mut mirrors_gone = Vec::new();
+        for (_, mirror) in mirrors
+            .iter()
+            .filter(|(finished, _)| asked_and_gone.contains(finished))
+        {
+            let waits =
+                crate::models::get_download_from_connection(&mut transaction, *mirror).await?;
+            if !waits.is_some_and(|row| {
+                matches!(
+                    row.state,
+                    DownloadState::Skipped
+                        | DownloadState::Failed
+                        | DownloadState::Cancelled
+                        | DownloadState::Blocked
+                )
+            }) {
+                continue;
+            }
+            sqlx::query("DELETE FROM downloads WHERE id = ?")
+                .bind(mirror.to_string())
+                .execute(&mut *transaction)
+                .await?;
+            mirrors_gone.push(*mirror);
+        }
+        removed.extend(&mirrors_gone);
         let mut remaining = Vec::new();
         let mut gone = Vec::new();
         for package_id in packages {
@@ -261,7 +298,7 @@ impl Writer {
                 );
             }
         }
-        Ok(outcomes)
+        Ok((outcomes, mirrors_gone))
     }
 
     /// Removes a package that has no files, for a caller that has no download id to offer.
@@ -326,13 +363,20 @@ impl Writer {
         // that count again.
         let limit_wait = retry_at.is_some() && failure.category.is_limit();
         let mut transaction = self.connection.begin().await?;
+        // After real progress this failure is the first again, counted from where the file now
+        // stands (RD-1650-18); one write with the failure, so a stop cannot part the two.
+        let anew = crate::auto_retry_store::attempts_start_anew(&mut transaction, id).await?;
         sqlx::query(
-            "UPDATE downloads SET state = ?, retry_count = retry_count + ?, \
+            "UPDATE downloads SET state = ?, \
+             retry_count = CASE WHEN ? THEN 0 ELSE retry_count END + ?, \
+             retry_mark = CASE WHEN ? THEN committed_bytes ELSE retry_mark END, \
              limit_waits = CASE WHEN ? THEN limit_waits + 1 ELSE 0 END, next_retry_at = ?, \
              last_error_json = ?, updated_at = ? WHERE id = ?",
         )
         .bind(next.to_string())
+        .bind(anew)
         .bind(if limit_wait { 0_i64 } else { 1_i64 })
+        .bind(anew)
         .bind(limit_wait)
         .bind(retry_at)
         .bind(serde_json::to_string(&failure)?)

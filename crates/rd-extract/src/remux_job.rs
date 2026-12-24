@@ -18,7 +18,8 @@ use rd_tools::Keep;
 
 use crate::{
     Inner,
-    steps::{checkpoint, find_step, path_string},
+    steps::{StepEnd, checkpoint, checkpoint_coded, find_step, path_string},
+    sync_job::{self, Secured, Unsynced},
 };
 
 /// How long one remux may take before it is abandoned.
@@ -37,17 +38,18 @@ pub(crate) struct RemuxContext<'a> {
     pub ffmpeg: PathBuf,
 }
 
-/// Joins the segments; `false` when the remux failed and the segments were kept.
+/// Joins the segments; they are kept when the remux failed, or was stopped before the finished file
+/// was on the disk.
 pub(crate) async fn run(
     inner: &Inner,
     steps: &[PostprocessStep],
     context: &RemuxContext<'_>,
-) -> Result<bool> {
+) -> Result<StepEnd> {
     let Some(extension) = context.target.extension() else {
-        return Ok(true);
+        return Ok(StepEnd::Done);
     };
     if context.segments.is_empty() {
-        return Ok(true);
+        return Ok(StepEnd::Done);
     }
     let output = context
         .directory
@@ -56,7 +58,7 @@ pub(crate) async fn run(
     if find_step(steps, PostprocessKind::Remux, &source)
         .is_some_and(|step| step.state == PostprocessState::Completed)
     {
-        return Ok(true);
+        return Ok(StepEnd::Done);
     }
 
     crate::steps::stage(
@@ -105,6 +107,35 @@ pub(crate) async fn run(
 
     match result {
         Ok(()) => {
+            // The segments are removed only once the container exists and is non-empty:
+            // deleting a recording because a remux half-worked is unrecoverable.
+            let joined = tokio::fs::metadata(&output)
+                .await
+                .is_ok_and(|meta| meta.len() > 0);
+            if joined {
+                // ffmpeg wrote it, and it goes to the disk before they go (RD-1650-25).
+                let files = vec![output.clone()];
+                let unsynced = Unsynced::default();
+                match sync_job::secure(inner, &unsynced, context.directory, files, Vec::new())
+                    .await?
+                {
+                    Secured::Done => {}
+                    Secured::Stopped => return Ok(StepEnd::Stopped),
+                    Secured::Failed(detail) => {
+                        checkpoint_coded(
+                            inner,
+                            context.owner,
+                            PostprocessKind::Remux,
+                            &source,
+                            PostprocessState::Failed,
+                            None,
+                            sync_job::kept(detail),
+                        )
+                        .await?;
+                        return Ok(StepEnd::Failed);
+                    }
+                }
+            }
             checkpoint(
                 inner,
                 context.owner,
@@ -115,22 +146,17 @@ pub(crate) async fn run(
                 None,
             )
             .await?;
-            // The segments are removed only once the container exists and is non-empty:
-            // deleting a recording because a remux half-worked is unrecoverable.
-            if tokio::fs::metadata(&output)
-                .await
-                .is_ok_and(|meta| meta.len() > 0)
-            {
+            if joined {
                 for segment in &context.segments {
                     let _ = tokio::fs::remove_file(segment).await;
                 }
             }
-            Ok(true)
+            Ok(StepEnd::Done)
         }
         Err(error) => {
             let message = rd_core::redact_text(&error.to_string());
             tracing::warn!(%message, "remux failed; the recording's segments were kept");
-            crate::steps::checkpoint_coded(
+            checkpoint_coded(
                 inner,
                 context.owner,
                 PostprocessKind::Remux,
@@ -143,7 +169,7 @@ pub(crate) async fn run(
             // A failed remux leaves a partial container behind that nothing should mistake
             // for the recording.
             let _ = tokio::fs::remove_file(&output).await;
-            Ok(false)
+            Ok(StepEnd::Failed)
         }
     }
 }

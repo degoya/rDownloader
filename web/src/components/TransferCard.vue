@@ -16,6 +16,7 @@ import TransferSourceList from '@/components/TransferSourceList.vue'
 import { scopeLabel, useAuthProfileSelector } from '@/composables/useAuthProfiles'
 import { useErrorToast } from '@/composables/useErrorToast'
 import { isResolvingNow } from '@/composables/useReresolve'
+import { useRowLabel } from '@/composables/useRowLabel'
 import { useStagedResolvers } from '@/composables/useStagedResolvers'
 import { useTransferTorrent } from '@/composables/useTransferTorrent'
 import { useUpcoming } from '@/composables/useUpcoming'
@@ -49,6 +50,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const rowLabel = useRowLabel()
 const expanded = ref(false)
 /** HTTP download running without any provider account — a free/direct fetch of the source URL. */
 const { usable: authProfiles, fromSelection, assign } = useAuthProfileSelector()
@@ -267,10 +269,11 @@ const dragTitle = computed(() => `${t('downloads.transfer.drag_title')} — ${t(
         <DragHandle
           class="queue-cell-handle grid place-items-center"
           :label="dragTitle"
+          :name="props.download.file_name"
           @dragstart="emit('dragstart', props.download.id)"
           @move="(delta: -1 | 1) => emit('move', props.download.id, delta)"
         />
-        <UCheckbox class="queue-cell-select justify-self-center" :model-value="props.selected ?? false" :aria-label="t('downloads.transfer.select_aria')" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.download.id, value === true)" />
+        <UCheckbox class="queue-cell-select justify-self-center" :model-value="props.selected ?? false" :aria-label="rowLabel(t('downloads.transfer.select_aria'), props.download.file_name)" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.download.id, value === true)" />
         <UButton
           class="queue-cell-expand"
           :icon="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"

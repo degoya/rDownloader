@@ -6,8 +6,10 @@ use anyhow::Result;
 use rd_core::{PostprocessKind, PostprocessState};
 
 use crate::{
-    Inner,
+    package_job::Run,
+    shared_folder::SharedFolder,
     steps::{Outcome, checkpoint, checkpoint_coded, codes, truncate},
+    sync_job::{self, Secured},
 };
 
 /// Folder levels the cleanup walks, counted from where unpacked content starts.
@@ -73,7 +75,8 @@ impl CleanupRules {
 }
 
 /// The unwanted files below `directory`, at most `max_depth` folder levels down (the package
-/// folder is level 0; no symlinks, no escaping).
+/// folder is level 0; no symlinks, no escaping). The working folders of transfers and unpacks are
+/// left out.
 pub(crate) fn collect_targets(
     directory: &Path,
     rules: &CleanupRules,
@@ -97,6 +100,13 @@ pub(crate) fn collect_targets(
                 continue;
             }
             if metadata.is_dir() {
+                let working = entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(crate::upload_shared::is_working_name);
+                if working {
+                    continue;
+                }
                 if depth + 1 < max_depth {
                     pending.push((path, depth + 1));
                 }
@@ -114,15 +124,20 @@ pub(crate) fn collect_targets(
     targets
 }
 
-/// Removes the targets and records the step; returns the removed files relative to `directory`,
-/// `/` between folders.
+/// Removes the targets and records the step. In a folder another package has files in, only what
+/// this package downloaded or unpacked is a target (RD-1650-04). Returns the removed files
+/// relative to the package folder, `/` between folders.
+///
+/// The rules can name archives and PAR2 files. Those go only once what was unpacked, and in a
+/// package that was `repaired` every file, is synced (RD-1650-25); `None` when a stop came in
+/// between.
 pub(crate) async fn run(
-    inner: &Inner,
-    owner: &str,
-    directory: &Path,
-    rules: &CleanupRules,
+    run: &Run<'_>,
     max_depth: usize,
-) -> Result<Vec<String>> {
+    repaired: bool,
+) -> Result<Option<Vec<String>>> {
+    let (inner, owner) = (run.inner, run.owner.as_str());
+    let (directory, rules) = (run.directory.as_path(), &run.chosen.rules);
     crate::steps::stage(inner, owner, rd_core::PostprocessStage::Cleaning, None).await?;
     checkpoint(
         inner,
@@ -134,8 +149,36 @@ pub(crate) async fn run(
         None,
     )
     .await?;
-    let targets = collect_targets(directory, rules, max_depth);
+    let mut targets = collect_targets(directory, rules, max_depth);
+    if !targets.is_empty()
+        && let Some(shared) = SharedFolder::look(inner, owner, directory).await?
+    {
+        let mut own = Vec::new();
+        for path in targets {
+            if shared.is_own(&path).await {
+                own.push(path);
+            }
+        }
+        targets = own;
+    }
     let root = dunce::canonicalize(directory).ok();
+    let mut unsynced = None;
+    if targets.iter().any(|path| is_source(path)) {
+        // The targets are below the canonical root, the package's files below its folder.
+        let going: Vec<PathBuf> = targets
+            .iter()
+            .filter_map(|path| path.strip_prefix(root.as_ref()?).ok())
+            .map(|path| directory.join(path))
+            .collect();
+        match sync_job::secure_package(run, repaired, &going).await? {
+            Secured::Done => {}
+            Secured::Stopped => return Ok(None),
+            Secured::Failed(detail) => {
+                targets.retain(|path| !is_source(path));
+                unsynced = Some(detail);
+            }
+        }
+    }
     let mut gone = Vec::new();
     let mut errors = Vec::new();
     for path in &targets {
@@ -154,7 +197,9 @@ pub(crate) async fn run(
         ("count", removed.to_string()),
         ("folders", folders.to_string()),
     ];
-    let (state, outcome) = if errors.is_empty() {
+    let (state, outcome) = if let Some(detail) = unsynced.as_ref().filter(|_| errors.is_empty()) {
+        (PostprocessState::Failed, sync_job::kept(detail))
+    } else if errors.is_empty() {
         (
             PostprocessState::Completed,
             Outcome::new(
@@ -164,6 +209,7 @@ pub(crate) async fn run(
             ),
         )
     } else {
+        errors.extend(unsynced);
         let detail = errors.join("; ");
         (
             PostprocessState::Failed,
@@ -190,12 +236,23 @@ pub(crate) async fn run(
     .await?;
     // Named the way a plugin step is offered the package, for the step after this one
     // (RD-190-06). `collect_targets` walks from the canonical root, so every path is below it.
-    Ok(root.map_or_else(Vec::new, |root| {
+    Ok(Some(root.map_or_else(Vec::new, |root| {
         gone.into_iter()
             .filter_map(|path| path.strip_prefix(&root).ok())
             .map(crate::plugin_step::relative_name)
             .collect()
-    }))
+    })))
+}
+
+/// Whether other files of the package can have been made from this one: a part of an archive or a
+/// PAR2 file, by its name.
+fn is_source(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            rd_files::parse_archive_volume(name).is_some()
+                || name.to_ascii_lowercase().ends_with(".par2")
+        })
 }
 
 /// Removes the folders the cleanup left empty — a `Sample` folder whose only file was the

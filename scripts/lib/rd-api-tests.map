@@ -72,7 +72,7 @@
 ^crates/rd-api(-[a-z]+)?/src/(collector_enqueue|download_handlers/create|torrent_intake|postprocess_handlers)(\.rs$|/)   + package_names nzb_duplicate
 ^crates/rd-api(-[a-z]+)?/src/auto_remove_service(\.rs$|/)                                     auto_remove
 ^crates/rd-api(-[a-z]+)?/src/(automation_[a-z_]+|routes/automations)(\.rs$|/)                 automations automation_triggers area_backup automation_dry_run automation_schedule automation_version_reset queue_moments
-^crates/rd-api(-[a-z]+)?/src/backup_[a-z_]+(\.rs$|/)                                   full_backup backup_destinations backup_remote mcp service_lifecycle archive_password_backup
+^crates/rd-api(-[a-z]+)?/src/backup_[a-z_]+(\.rs$|/)                                   full_backup backup_destinations backup_remote mcp service_lifecycle archive_password_backup restore_user_files
 ^crates/rd-api(-[a-z]+)?/src/bandwidth_handlers(\.rs$|/)                                      bandwidth bandwidth_manual unique_names settings_patch
 ^crates/rd-api(-[a-z]+)?/src/bandwidth_manual_handlers(\.rs$|/)                               bandwidth_manual
 ^crates/rd-api(-[a-z]+)?/src/queue_pause_handlers(\.rs$|/)                                    queue_pause capture_queue stop_mark queue_moments
@@ -150,7 +150,7 @@
 ^crates/rd-api(-[a-z]+)?/src/queue_state(_tests)?\.rs$                                      queue_moments
 ^crates/rd-api(-[a-z]+)?/src/reconnect_[a-z_]+\.rs$                                       reconnect
 ^crates/rd-api(-[a-z]+)?/src/(replay_dto|replay_handlers)(\.rs$|/)                            replay_consent replay_restart
-^crates/rd-api(-[a-z]+)?/src/(restore_[a-z_]+|routes/restore)(\.rs$|/)                    full_restore backup_remote protected_roots mcp archive_password_backup restore_step_up
+^crates/rd-api(-[a-z]+)?/src/(restore_[a-z_]+|routes/restore)(\.rs$|/)                    full_restore backup_remote protected_roots mcp archive_password_backup restore_step_up restore_user_files
 ^crates/rd-api(-[a-z]+)?/src/routing_backup(\.rs$|/)                                          routing_backup category_import
 ^crates/rd-api(-[a-z]+)?/src/routes/security(\.rs$|/)                                         auth mfa passkeys sessions api_tokens reverse_proxy oidc token_limits
 # The host allowlist and the proxy contract it lives in (security review 2026-09-28, finding 3).
@@ -173,7 +173,7 @@
 ^crates/rd-api(-[a-z]+)?/src/tools_handlers(\.rs$|/)                                          managed_tools data_reset
 ^crates/rd-api(-[a-z]+)?/src/(update_handlers|update_service|update_install_service|update_auto_install|update_service/[a-z_]+)(\.rs$|/)   updates capture_server_update update_auto_install restart
 # A pending restart and the restart itself (RD-1240-32): its routes, the tray's, the scope rows.
-^crates/rd-api(-[a-z]+)?/src/(restart_service|restart_auto|restart_state|restart_handlers)(\.rs$|/)   restart capture_server_update scope_matrix
+^crates/rd-api(-[a-z]+)?/src/(restart_service|restart_auto|restart_state|restart_handlers)(\.rs$|/)   restart restart_refused capture_server_update scope_matrix
 ^crates/rd-api(-[a-z]+)?/src/capture_agents(\.rs$|/)                                         updates
 ^crates/rd-api(-[a-z]+)?/src/(torrent_[a-z_]+|routes/torrent)(\.rs$|/)                        torrent compat_qbittorrent compat_arr compat_arr_live container_json service_switches capture_file torrent_local_trackers torrent_resolve candidate_routes
 ^crates/rd-api(-[a-z]+)?/src/(usenet_handlers|routes/usenet)(\.rs$|/)                         nzb_paused nzb_remote_job container_json indexers compat_sabnzbd unique_names unreadable_secrets usenet_connections usenet_import
@@ -253,3 +253,13 @@
 
 # --- files outside crates/ the suites read (RD-191-09, scripts/lib/rust-test-inputs.map) --------
 ^testfile/                                                                                mcp container_json
+# RD-1650-09: a folder's and a tool's links go the way of an upload's.
+^crates/rd-api(-[a-z]+)?/src/hotfolder_service(\.rs$|/)                                       + containers dlc_link_counts
+^crates/rd-api(-[a-z]+)?/src/(container_handlers|container_upload|dlc_import)(\.rs$|/)        + mcp
+# RD-1650-11: which mirrors go with a finished file is decided in the scheduler.
+^crates/rd-scheduler/src/(control|control_removal[a-z_]*|mirrors|failures)(\.rs$|/)           + clear_list queue_list_reads
+# RD-1650-15, -16: automations reach plugin destinations; the queue's routes extract packages.
+^crates/rd-api(-[a-z]+)?/src/automation_[a-z_]+(\.rs$|/)                                      + plugin_lazy_executions
+^crates/rd-api(-[a-z]+)?/src/(download_handlers|routes/queue)(\.rs$|/)                        + package_extract
+# RD-1650-29: an update asking for more waits for a click.
+^crates/rd-api(-[a-z]+)?/src/(plugin_handlers|plugin_update_policy|plugin_live|plugin_repository_[a-z_]+|notify_notice)(\.rs$|/)   + plugin_update_claims

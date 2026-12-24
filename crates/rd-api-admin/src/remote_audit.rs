@@ -5,6 +5,7 @@
 //! host or port gets none of the stored credentials and has to carry them again: a token that
 //! can never read them must not point a login at a host of its own and receive them there.
 
+use rd_api_core::credential_address::CredentialAddress;
 use rd_core::{RemoteAuthMode, RemoteCredential, RemoteProtocol};
 
 use crate::{
@@ -20,7 +21,8 @@ pub(super) fn same_server(
     host: &str,
     port: u16,
 ) -> bool {
-    stored.protocol == protocol && stored.host == host && stored.port == port
+    CredentialAddress::server(stored.protocol.as_str(), &stored.host, Some(stored.port))
+        == CredentialAddress::server(protocol.as_str(), host, Some(port))
 }
 
 /// Whether a moved login would lose the credential its mode signs in with because the update

@@ -25,6 +25,7 @@ use crate::{
     hopeless::{Ending, Verdicts},
     parallel::{FileLoad, MAX_PARALLEL_FILES},
     placing::{Placing, forget_part, settle, take_back},
+    pool::login::Logins,
     worker::{FileOutcome, download_file_counted, part_path, recovered_file_path},
 };
 
@@ -74,6 +75,8 @@ pub struct UsenetRunner {
     traffic: UsenetTraffic,
     /// What the connections are doing right now, per server and per file (RD-1270-21).
     connections: UsenetConnections,
+    /// Which servers take their login, kept while pools are replaced (RD-1650-17).
+    logins: Logins,
     /// The queue this runner works for, which decides under which name a file is stored
     /// (RD-1620-24). Set at its start.
     queue: OnceLock<SchedulerHandle>,
@@ -92,6 +95,7 @@ impl UsenetRunner {
             verdicts: Verdicts::default(),
             traffic: UsenetTraffic::default(),
             connections: UsenetConnections::default(),
+            logins: Logins::default(),
             queue: OnceLock::new(),
         }
     }

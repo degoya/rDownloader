@@ -8,7 +8,11 @@ use rd_postprocess::{Par2Error, is_main_par2, par2_set, verify_set};
 
 use crate::{
     Inner,
-    steps::{Outcome, checkpoint, checkpoint_coded, codes, find_step, path_string, truncate},
+    package_job::Run,
+    steps::{
+        Outcome, StepEnd, checkpoint, checkpoint_coded, codes, find_step, path_string, truncate,
+    },
+    sync_job::{self, Secured},
 };
 
 /// Stable code for a set whose figures are outside what is read at all (RD-1620-06), with the
@@ -205,26 +209,48 @@ fn par2_message(error: &Par2Error, tried: usize) -> String {
     }
 }
 
+/// The files of every recovery set among `files`, which are what [`delete_sets`] removes.
+pub(crate) fn set_files(files: &[PathBuf]) -> impl Iterator<Item = PathBuf> {
+    files
+        .iter()
+        .filter(|path| is_main_par2(path))
+        .flat_map(move |index| par2_set(index, files))
+}
+
 /// Removes the PAR2 recovery set of every main index, once unpacking has succeeded.
 ///
 /// Deliberately not part of [`run`]. PAR2 verification happens before extraction, so deleting
 /// the recovery data there would leave a package whose unpack then failed — wrong password, a
 /// missing tool — with nothing left to repair from and no second attempt possible. Here the
 /// data has already done its job.
+///
+/// What was unpacked, and in a package that was `repaired` every file, is synced first; where that
+/// fails the sets stay (RD-1650-25). `Stopped` when a stop came in between.
 pub(crate) async fn delete_sets(
-    inner: &Inner,
-    owner: &str,
+    run: &Run<'_>,
     steps: &[PostprocessStep],
-    files: &[PathBuf],
-) -> Result<()> {
+    repaired: bool,
+) -> Result<StepEnd> {
+    let (inner, owner, files) = (run.inner, run.owner.as_str(), &run.files);
+    let mut left = Vec::new();
     for index in files.iter().filter(|path| is_main_par2(path)) {
         let source = path_string(index)?;
         if find_step(steps, PostprocessKind::DeletePar2, &source)
-            .is_some_and(|step| step.state == PostprocessState::Completed)
+            .is_none_or(|step| step.state != PostprocessState::Completed)
         {
-            continue;
+            left.push((index, source));
         }
-        crate::steps::stage(inner, owner, rd_core::PostprocessStage::DeletingPar2, None).await?;
+    }
+    if left.is_empty() {
+        return Ok(StepEnd::Done);
+    }
+    crate::steps::stage(inner, owner, rd_core::PostprocessStage::DeletingPar2, None).await?;
+    let going: Vec<PathBuf> = set_files(files).collect();
+    let secured = sync_job::secure_package(run, repaired, &going).await?;
+    if matches!(secured, Secured::Stopped) {
+        return Ok(StepEnd::Stopped);
+    }
+    for (index, source) in left {
         checkpoint(
             inner,
             owner,
@@ -235,45 +261,97 @@ pub(crate) async fn delete_sets(
             None,
         )
         .await?;
-        let set = rd_postprocess::par2_set(index, files);
-        let mut removed = 0_usize;
-        for path in &set {
-            match tokio::fs::remove_file(path).await {
-                Ok(()) => removed += 1,
-                // Already gone is the outcome we wanted, not a failure.
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => {
-                    checkpoint_coded(
-                        inner,
-                        owner,
-                        PostprocessKind::DeletePar2,
-                        &source,
-                        PostprocessState::Failed,
-                        None,
-                        Outcome::detailed(
-                            codes::DELETE_FAILED,
-                            format!("{}: {error}", path.display()),
-                        ),
-                    )
-                    .await?;
-                    return Ok(());
+        let (state, outcome) = match &secured {
+            Secured::Failed(detail) => (PostprocessState::Failed, sync_job::kept(detail)),
+            _ => match remove_set(index, files).await {
+                Ok(removed) => {
+                    // A stop here finds the set gone and its step open; the next start closes it
+                    // (recovery matrix).
+                    rd_core::failpoint!("postprocess.after_par2_deleted", || anyhow::anyhow!(
+                        "crash point"
+                    ));
+                    (PostprocessState::Completed, removed_outcome(removed))
                 }
-            }
-        }
+                Err(detail) => (
+                    PostprocessState::Failed,
+                    Outcome::detailed(codes::DELETE_FAILED, detail),
+                ),
+            },
+        };
+        let failed = state == PostprocessState::Failed;
         checkpoint_coded(
             inner,
             owner,
             PostprocessKind::DeletePar2,
             &source,
-            PostprocessState::Completed,
+            state,
             None,
-            Outcome::new(
-                codes::PAR2_REMOVED,
-                &[("count", removed.to_string())],
-                format!("removed={removed}"),
-            ),
+            outcome,
         )
         .await?;
+        if failed && matches!(secured, Secured::Done) {
+            return Ok(StepEnd::Failed);
+        }
+    }
+    Ok(StepEnd::Done)
+}
+
+/// Closes the steps of sets a stop came right after the deletion of: they were begun, and the main
+/// index, which goes last, is gone (RD-1650-31). `finished` are the package's downloads, there or
+/// not. A folder that cannot be reached says nothing about what is in it.
+pub(crate) async fn close_deleted(
+    inner: &Inner,
+    owner: &str,
+    directory: &Path,
+    finished: &[PathBuf],
+) -> Result<()> {
+    for step in inner.database.list_postprocess_steps(owner).await? {
+        let open = matches!(
+            step.state,
+            PostprocessState::Queued | PostprocessState::Running
+        );
+        if step.kind != PostprocessKind::DeletePar2 || !open || step.started_at.is_none() {
+            continue;
+        }
+        let set = par2_set(Path::new(&step.source_path), finished);
+        if sync_job::all_gone(directory, set.clone()).await? {
+            checkpoint_coded(
+                inner,
+                owner,
+                step.kind,
+                &step.source_path,
+                PostprocessState::Completed,
+                None,
+                removed_outcome(set.len()),
+            )
+            .await?;
+        }
     }
     Ok(())
+}
+
+fn removed_outcome(count: usize) -> Outcome<'static> {
+    let message = format!("removed={count}");
+    Outcome::new(
+        codes::PAR2_REMOVED,
+        &[("count", count.to_string())],
+        message,
+    )
+}
+
+/// Deletes the set of `index`; how many files went, or which one did not and why. The index goes
+/// last: while it is there, a stopped deletion is planned again.
+async fn remove_set(index: &Path, files: &[PathBuf]) -> std::result::Result<usize, String> {
+    let mut removed = 0;
+    let mut set = par2_set(index, files);
+    set.sort_by_key(|path| path == index);
+    for path in set {
+        match tokio::fs::remove_file(&path).await {
+            Ok(()) => removed += 1,
+            // Already gone is the outcome we wanted, not a failure.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        }
+    }
+    Ok(removed)
 }

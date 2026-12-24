@@ -24,6 +24,30 @@ pub(crate) const SIZE: usize = 1024 * 1024;
 /// How much of the served file [`half_loaded`] puts on the disk and on record.
 pub(crate) const HALF: u64 = SIZE as u64 / 2;
 
+/// What the server does wrong; nothing by default.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Flaws {
+    /// Every body ends at this offset of the file, and the connection with it.
+    pub(crate) breaks_at: Option<usize>,
+    pub(crate) etag: Option<&'static str>,
+    pub(crate) last_modified: Option<&'static str>,
+    /// Serves another content of the same length.
+    pub(crate) inverted: bool,
+    /// Serves no parts at all.
+    pub(crate) no_ranges: bool,
+    /// The answer to a range that begins inside the file.
+    pub(crate) inside: Inside,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) enum Inside {
+    #[default]
+    TheRange,
+    TheWholeFile,
+    APage,
+    Forbidden,
+}
+
 #[derive(Clone)]
 pub(crate) struct PatternServer {
     port: u16,
@@ -34,6 +58,7 @@ pub(crate) struct PatternServer {
     pub(crate) stall_at: Arc<AtomicU64>,
     /// Where the body of each `GET` began, in order.
     starts: Arc<Mutex<Vec<u64>>>,
+    pub(crate) flaws: Arc<Mutex<Flaws>>,
 }
 
 impl PatternServer {
@@ -50,6 +75,7 @@ impl PatternServer {
             gone: Arc::default(),
             stall_at: Arc::new(AtomicU64::new(u64::MAX)),
             starts: Arc::default(),
+            flaws: Arc::default(),
         };
         let serving = server.clone();
         tokio::spawn(async move {
@@ -98,6 +124,24 @@ impl PatternServer {
                 let end = end.parse().map_or(SIZE - 1, |end: usize| end.min(SIZE - 1));
                 (start.parse::<usize>().expect("range start"), end)
             });
+        let flaws = *rd_testkit::lock(&self.flaws);
+        let within = range.is_some_and(|(start, _)| start > 0);
+        let refusal = match flaws.inside {
+            Inside::APage if within => Some(("200 OK", "<html>please wait</html>")),
+            Inside::Forbidden if within => Some(("403 Forbidden", "")),
+            _ => None,
+        };
+        if let Some((status, page)) = refusal {
+            let answer = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{page}",
+                page.len()
+            );
+            let _ = stream.write_all(answer.as_bytes()).await;
+            return;
+        }
+        let whole = flaws.no_ranges || (within && flaws.inside == Inside::TheWholeFile);
+        let range = range.filter(|_| !whole);
         let (start, end) = range.unwrap_or((0, SIZE - 1));
         let status = if range.is_some() {
             format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{end}/{SIZE}\r\n")
@@ -105,20 +149,40 @@ impl PatternServer {
             "HTTP/1.1 200 OK\r\n".to_owned()
         };
         let header = format!(
-            "{status}Content-Length: {}\r\nAccept-Ranges: bytes\r\n\
+            "{status}Content-Length: {}\r\n{}{}{}\
              Content-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
-            end + 1 - start
+            end + 1 - start,
+            if flaws.no_ranges {
+                ""
+            } else {
+                "Accept-Ranges: bytes\r\n"
+            },
+            flaws
+                .etag
+                .map(|etag| format!("ETag: \"{etag}\"\r\n"))
+                .unwrap_or_default(),
+            flaws
+                .last_modified
+                .map(|date| format!("Last-Modified: {date}\r\n"))
+                .unwrap_or_default(),
         );
         if stream.write_all(header.as_bytes()).await.is_err() || head.starts_with("head ") {
             return;
         }
         rd_testkit::lock(&self.starts).push(start as u64);
-        for (index, piece) in self.payload[start..=end].chunks(16 * 1024).enumerate() {
+        let stop = flaws
+            .breaks_at
+            .map_or(end + 1, |at| at.clamp(start, end + 1));
+        for (index, piece) in self.payload[start..stop].chunks(16 * 1024).enumerate() {
             let position = (start + index * 16 * 1024) as u64;
             while position >= self.stall_at.load(Ordering::SeqCst) {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
-            if stream.write_all(piece).await.is_err() {
+            let mut piece = piece.to_vec();
+            if flaws.inverted {
+                piece.iter_mut().for_each(|byte| *byte = !*byte);
+            }
+            if stream.write_all(&piece).await.is_err() {
                 return;
             }
         }

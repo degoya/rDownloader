@@ -106,8 +106,8 @@ impl Writer {
                 Move::Resume if current == DownloadState::Failed => {
                     sqlx::query(
                         "UPDATE downloads SET state = 'queued', retry_count = 0, limit_waits = 0, \
-                         next_retry_at = NULL, last_error_json = NULL, block_reason = NULL, \
-                         updated_at = ? WHERE id = ?",
+                         retry_mark = MAX(retry_mark, committed_bytes), next_retry_at = NULL, \
+                         last_error_json = NULL, block_reason = NULL, updated_at = ? WHERE id = ?",
                     )
                     .bind(now)
                     .bind(id.to_string())

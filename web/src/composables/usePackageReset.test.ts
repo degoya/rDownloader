@@ -76,6 +76,15 @@ describe('usePackageReset', () => {
     expect(transfers.notice).toBe('Package reset: 2 files download again from the start')
   })
 
+  it('names the unpacked folders that stay because of other files in them', async () => {
+    vi.mocked(api.POST).mockResolvedValue({
+      data: { code: 'package.reset_folders_kept', message: 'reset', params: { count: '2', folders: 'Extras' } }
+    } as never)
+    const { reset, transfers } = mountReset()
+    await reset.resetPackage('p1')
+    expect(transfers.notice).toBe('Package reset: 2 files download again from the start. Kept because of other files in it: Extras')
+  })
+
   it('says the unpacked results stay while the setting keeps them', async () => {
     settings.value = { package_reset_delete_extracted: false }
     const { reset } = mountReset()

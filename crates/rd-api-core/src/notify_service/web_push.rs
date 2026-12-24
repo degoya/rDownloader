@@ -5,8 +5,8 @@ use super::*;
 
 impl NotificationService {
     /// Pushes `message` to the subscribed browsers and deletes the subscriptions a push service
-    /// answered 404 or 410 for. The test action (`every_browser`) reaches every browser, whatever
-    /// events it chose.
+    /// answered 404 or 410 for. The test action and an automation (`every_browser`) reach every
+    /// browser, whatever events it chose.
     pub(super) async fn deliver_web_push(&self, message: &Message, every_browser: bool) -> Attempt {
         let database = &self.inner.database;
         let subscriptions = match database.list_web_push_subscriptions().await {

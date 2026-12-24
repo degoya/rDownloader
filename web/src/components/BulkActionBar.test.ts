@@ -6,15 +6,16 @@ import downloads from '@/locales/en/downloads.json'
 import { axeViolations } from '@/test/axe'
 import { createTestI18n, mountComponent, uiStubs } from '@/test/mount'
 import { SHARED_BULK_ACTIONS } from '@/utils/listLayout'
+import { NO_SELECTION } from '@/utils/select'
 
 import BulkActionBar from './BulkActionBar.vue'
 
-const SearchableSelect = { props: ['modelValue', 'items'], template: '<select v-bind="$attrs"></select>' }
+const SearchableSelect = uiStubs.USelect
 
 function mount(props: Record<string, unknown> = {}) {
   return mountComponent(BulkActionBar, {
     messages: { downloads },
-    props: { count: 3, categories: [], summary: '2 packages · 3 files selected', transferActions: true, ...props },
+    props: { count: 3, selectedKeys: ['a', 'b', 'c'], categories: [], summary: '2 packages · 3 files selected', transferActions: true, ...props },
     stubs: { SearchableSelect }
   })
 }
@@ -61,7 +62,7 @@ describe('BulkActionBar', () => {
   it('shows a red action with a count as its icon and figure, the sentence as its name', () => {
     const danger = { template: '<button type="button" aria-label="Reset 2 files" title="Reset 2 files">2</button>' }
     const { getByRole } = render(BulkActionBar, {
-      props: { count: 3, categories: [], summary: '3 files in 1 package selected', transferActions: true },
+      props: { count: 3, selectedKeys: ['a', 'b', 'c'], categories: [], summary: '3 files in 1 package selected', transferActions: true },
       slots: { danger },
       global: { plugins: [createTestI18n({ downloads })], stubs: { ...uiStubs, SearchableSelect } }
     })
@@ -115,6 +116,55 @@ describe('BulkActionBar', () => {
     await fireEvent.click(getByRole('button', { name: common.actions.reveal }))
     await fireEvent.click(getByRole('button', { name: common.export.action }))
     expect(Object.keys(emitted())).toEqual(expect.arrayContaining(['enqueuePaused', 'reveal', 'export']))
+  })
+
+  describe('what the pulldowns show (RD-1650-14)', () => {
+    const categories = [{ id: 'cat-1', name: 'Films' }]
+    const fields = [
+      { label: downloads.bulk.category_aria, value: 'cat-1', empty: NO_SELECTION, event: 'category' },
+      { label: downloads.bulk.priority_aria, value: 'high', empty: '', event: 'priority' },
+      { label: downloads.bulk.level_aria, value: 'unpack', empty: '', event: 'postprocess' }
+    ]
+
+    async function chosen() {
+      const bar = mount({ categories, selectedKeys: ['a', 'b'] })
+      for (const { label, value } of fields) await fireEvent.update(bar.getByLabelText(label), value)
+      const shown = () => fields.map(({ label }) => (bar.getByLabelText(label) as HTMLSelectElement).value)
+      expect(shown()).toEqual(fields.map(field => field.value))
+      return { ...bar, shown }
+    }
+    const EMPTY = fields.map(field => field.empty)
+    const CHOSEN = fields.map(field => field.value)
+
+    it('is empty again once other rows are ticked, and changes none of them', async () => {
+      const { shown, rerender, emitted } = await chosen()
+      await rerender({ selectedKeys: ['c', 'd'] })
+      expect(shown()).toEqual(EMPTY)
+      for (const { event } of fields) expect(emitted()[event]).toHaveLength(1)
+    })
+
+    it.each([
+      ['added to', ['a', 'b', 'c']],
+      ['taken from', ['a']]
+    ])('is empty again once a row is %s the selection', async (_change, selectedKeys) => {
+      const { shown, rerender } = await chosen()
+      await rerender({ selectedKeys })
+      expect(shown()).toEqual(EMPTY)
+    })
+
+    it('stays when the list is read again and the same rows are ticked', async () => {
+      const { shown, rerender } = await chosen()
+      for (const selectedKeys of [['a', 'b'], ['b', 'a']]) {
+        await rerender({ selectedKeys })
+        expect(shown()).toEqual(CHOSEN)
+      }
+    })
+  })
+
+  it('says on the export button what a view exports beyond the ticks', () => {
+    const { getByTestId } = mount({ exportHint: 'Exports the whole packages' })
+    expect(getByTestId('bulk-export').getAttribute('title')).toBe('Exports the whole packages')
+    expect(getByTestId('bulk-export').getAttribute('aria-label')).toBe(common.export.action)
   })
 
   it('has no accessibility violations', async () => {

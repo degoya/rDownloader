@@ -8,6 +8,7 @@ import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import { useFetchState } from '@/composables/useFetchState'
 import NumberWithUnit from '@/components/NumberWithUnit.vue'
+import { sameServer } from '@/utils/credentialAddress'
 import { WHOLE, isNumber } from '@/utils/numberInput'
 
 const emit = defineEmits<{ error: [string] }>()
@@ -37,6 +38,8 @@ let loadRequest: Promise<boolean> | null = null
 /** The editable fields as last loaded or saved, so the page can tell a leave what it would lose (RD-180-16). */
 const editable = (): string => JSON.stringify([form.solver, form.endpoint, form.manual_enabled, form.manual_timeout_seconds, form.allow_plain_http])
 const saved = ref(editable())
+/** The endpoint as stored: the stored key belongs to its server (RD-1650-08). */
+const storedEndpoint = ref('')
 const dirty = computed(() => editable() !== saved.value || apiKey.value !== '' || clearApiKey.value)
 
 const solverItems = computed(() => [
@@ -44,8 +47,15 @@ const solverItems = computed(() => [
   { label: t('captcha.settings.solver.two_captcha'), value: 'two_captcha_compatible' satisfies SolverKind }
 ])
 const solverActive = computed(() => form.solver !== 'none')
-/** Testing needs a key: the typed one, or one already stored. */
-const canTest = computed(() => solverActive.value && (apiKey.value.trim().length > 0 || form.has_api_key))
+/** An empty endpoint keeps the stored one, so only a typed one can name another server. */
+const keyMoved = computed(() => form.has_api_key && !clearApiKey.value
+  && form.endpoint.trim() !== '' && !sameServer(storedEndpoint.value, form.endpoint))
+const keyDescription = computed(() => {
+  if (keyMoved.value) return t('common.forms.credential_address_changed')
+  return form.has_api_key ? t('captcha.settings.api_key.stored') : t('captcha.settings.api_key.description')
+})
+/** Testing needs a key: the typed one, or one already stored for the same server. */
+const canTest = computed(() => solverActive.value && (apiKey.value.trim().length > 0 || (form.has_api_key && !keyMoved.value)))
 
 onMounted(() => { loadRequest = load(fetchConfig).then(() => loadError.value === null) })
 
@@ -64,6 +74,7 @@ async function fetchConfig(): Promise<string | null> {
 function apply(config: CaptchaConfig): void {
   Object.assign(form, config)
   saved.value = editable()
+  storedEndpoint.value = config.endpoint
   apiKey.value = ''
   clearApiKey.value = false
   testResult.value = null
@@ -162,7 +173,8 @@ defineExpose({ save, dirty })
       <UFormField
         data-settings-anchor="captcha.api_key"
         :label="t('captcha.settings.api_key.label')"
-        :description="form.has_api_key ? t('captcha.settings.api_key.stored') : t('captcha.settings.api_key.description')"
+        :description="keyDescription"
+        :required="keyMoved"
       >
         <SecretField
           v-model="apiKey"

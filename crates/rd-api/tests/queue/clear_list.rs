@@ -322,3 +322,108 @@ async fn the_setting_keeps_the_finished_files_of_failed_packages() {
     assert_eq!(body["removed"], 1, "{body}");
     assert!(payload.exists(), "only what did not finish is deleted");
 }
+
+/// RD-1650-11: a waiting mirror taken off the list beside the finished file starts nothing, so
+/// the scripts and uploads of the package do not run again. The scheduler is live here, since
+/// its dispatcher is part of the way to a second run.
+#[tokio::test]
+async fn a_waiting_mirror_removed_beside_the_finished_file_repeats_no_post_processing() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::test_harness(directory.path()).await;
+    let mut events = harness.database.subscribe();
+    let mut packages = Vec::new();
+    for (name, members) in [("mirrored", 3), ("witness", 1)] {
+        let files = (0..members)
+            .map(|index| rd_scheduler::FileSpec {
+                mirror_group: Some(name.to_owned()),
+                skipped: index > 0,
+                ..crate::package_delete::file_spec(&format!("{name}.bin"))
+            })
+            .collect();
+        let spec = rd_scheduler::PackageSpec {
+            name: name.to_owned(),
+            destination: directory.path().join("storage"),
+            category_id: None,
+            priority: Some(rd_core::DownloadPriority::default()),
+            password: None,
+            start_paused: true,
+            postprocess_level: None,
+            script: None,
+            enrichment: Vec::new(),
+        };
+        let (package, files) = harness
+            .scheduler
+            .enqueue_package(spec, files)
+            .await
+            .expect("enqueue");
+        std::fs::create_dir_all(&package.destination).expect("folder");
+        let payload = std::path::Path::new(&package.destination).join(format!("{name}.bin"));
+        std::fs::write(payload, b"payload").expect("payload");
+        packages.push((package.id, files));
+    }
+    let [(mirrored, mirrors), (witness, single)] = packages.as_slice() else {
+        panic!("two packages");
+    };
+    let finish = [
+        DownloadState::Downloading,
+        DownloadState::Verifying,
+        DownloadState::Completed,
+    ];
+    let post_processed = |id: rd_core::PackageId| {
+        let harness = &harness;
+        common::eventually(
+            common::WAIT,
+            "the package was post-processed",
+            move || async move {
+                let package = harness.database.get_package(id).await.expect("read");
+                package
+                    .is_some_and(|package| package.state == rd_core::PackageState::Completed)
+                    .then_some(())
+            },
+        )
+    };
+    walk(&harness, mirrors[0].id, &finish).await;
+    post_processed(*mirrored).await;
+
+    let (status, body) = common::delete_json(
+        &harness.router,
+        &format!("/api/v1/downloads/{}", mirrors[1].id),
+    )
+    .await;
+    assert!(status.is_success(), "{status}: {body}");
+
+    // A mirror that was woken is stood down again by the dispatcher, and that asks for the
+    // pipeline. The witness finishes after it, and packages are taken in order.
+    common::eventually(common::WAIT, "the other mirror waits", || async {
+        let file = harness
+            .database
+            .get_download(mirrors[2].id)
+            .await
+            .expect("read")
+            .expect("the other mirror");
+        (file.state == DownloadState::Skipped).then_some(())
+    })
+    .await;
+    // The finished file takes the mirror that still waits with it.
+    let (status, body) = common::delete_json(
+        &harness.router,
+        &format!("/api/v1/downloads/{}", mirrors[0].id),
+    )
+    .await;
+    assert!(status.is_success(), "{status}: {body}");
+    let left = harness.database.list_downloads().await.expect("list");
+    assert_eq!(
+        left.iter().map(|file| file.id).collect::<Vec<_>>(),
+        [single[0].id]
+    );
+    walk(&harness, single[0].id, &finish).await;
+    post_processed(*witness).await;
+
+    let mut runs = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if event.kind == rd_core::EventKind::PackageState && event.payload["state"] == "completed" {
+            runs.push(event.payload["package_id"].clone());
+        }
+    }
+    assert_eq!(runs, [json!(mirrored), json!(witness)]);
+}

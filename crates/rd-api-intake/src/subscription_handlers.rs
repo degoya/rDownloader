@@ -6,6 +6,7 @@
 
 use axum::{Extension, extract::State, http::StatusCode};
 use rd_api_core::auth::{Granted, caller_reads_archive_passwords};
+use rd_api_core::credential_address::{CredentialAddress, EditedCredential, require_credentials};
 use rd_api_core::extract::{Json, Path, Query};
 use rd_api_core::input_checks::{TextLimit, required_text};
 use rd_core::{
@@ -168,6 +169,36 @@ pub async fn create_subscription(
     }
 }
 
+/// Whether an edit removes the stored key, or an error when it has to be entered again: the key
+/// belongs to the kind and the server it was entered for (RD-1650-08). A kind that takes no key
+/// has no field to enter it in, so there it goes with the old address.
+fn clears_key(
+    before: &Subscription,
+    next: &rd_db::NewSubscription,
+    request: &SubscriptionRequest,
+) -> Result<bool, ApiError> {
+    let moved = before.kind != next.kind
+        || CredentialAddress::from_url(&before.url) != CredentialAddress::from_url(&next.url);
+    let takes_key = matches!(
+        next.kind,
+        SubscriptionKind::Indexer | SubscriptionKind::GitRelease
+    );
+    let clear = request.clear_api_key || (moved && !takes_key);
+    let entered = request
+        .api_key
+        .as_deref()
+        .is_some_and(|key| !key.trim().is_empty());
+    require_credentials(
+        moved,
+        &[EditedCredential {
+            field: "api_key",
+            stored: before.secret_ref.is_some(),
+            answered: entered || clear,
+        }],
+    )?;
+    Ok(clear)
+}
+
 #[utoipa::path(
     put,
     path = "/api/v1/subscriptions/{id}",
@@ -176,6 +207,7 @@ pub async fn create_subscription(
     request_body = SubscriptionRequest,
     responses(
         (status = 200, body = Subscription),
+        (status = 400, body = crate::error::ErrorBody),
         (status = 403, body = crate::error::ErrorBody),
         (status = 404, body = crate::error::ErrorBody),
         (status = 422, body = crate::error::ErrorBody)
@@ -189,11 +221,8 @@ pub async fn update_subscription(
     Json(mut request): Json<SubscriptionRequest>,
 ) -> Result<Json<Subscription>, ApiError> {
     // The stored kind counts too: turning a script into a feed changes a script subscription.
-    let stored = state
-        .database
-        .subscription(id)
-        .await?
-        .map(|subscription| subscription.kind);
+    let before = state.database.subscription(id).await?;
+    let stored = before.as_ref().map(|subscription| subscription.kind);
     require_admin_for_script(
         granted.as_ref().map(|axum::Extension(granted)| granted),
         &[Some(request.kind), stored]
@@ -202,14 +231,23 @@ pub async fn update_subscription(
             .collect::<Vec<_>>(),
     )?;
     crate::indexer_handlers::take_over(&state, &mut request).await?;
-    ensure_script_exists(&state, &subscription_input(&request, None)?).await?;
+    let checked = subscription_input(&request, None)?;
+    ensure_script_exists(&state, &checked).await?;
+    let clear_key = match &before {
+        Some(before) => clears_key(before, &checked, &request)?,
+        None => false,
+    };
     let minted =
         crate::config_fields::store_optional(&state.secrets, request.api_key.clone()).await?;
     let input = subscription_input(&request, minted.clone())?;
-    match state.database.update_subscription(id, input).await {
+    match state
+        .database
+        .replace_subscription(id, input, clear_key)
+        .await
+    {
         Ok((updated, orphan)) => {
-            // Only the reference this edit replaced is dropped; an unchanged key survives a
-            // form that did not resend it.
+            // Only the reference this edit replaced or cleared is dropped; an unchanged key
+            // survives a form that did not resend it.
             crate::config_fields::cleanup_secrets(&state.secrets, [orphan]).await;
             let involved = updated.kind == SubscriptionKind::Script
                 || stored == Some(SubscriptionKind::Script);
@@ -307,7 +345,7 @@ pub async fn delete_subscription(
 ///
 /// `password` is there for a session and a token with `api:queue`; every other token reads in
 /// `has_password` whether one is set, and titles and addresses without the password of a
-/// `{{password}}` marker (RD-1640-03).
+/// `{{password}}` marker (RD-1640-03), an address as scheme, host and file name (RD-1650-28).
 #[utoipa::path(
     get,
     path = "/api/v1/subscriptions/{id}/items/page",

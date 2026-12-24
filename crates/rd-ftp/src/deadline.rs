@@ -10,7 +10,6 @@ use std::{future::Future, io, time::Duration};
 
 use rd_core::{MAX_REMOTE_ENTRIES, MAX_REMOTE_PATH};
 use suppaftp::{FtpError, FtpResult};
-use tokio_util::sync::CancellationToken;
 
 /// The longest a server gets for a reply nothing depends on: the one to `QUIT`, and the one to a
 /// transfer that was stopped. Enough for any living server, short enough for a pause.
@@ -35,18 +34,6 @@ pub(crate) async fn within<T>(
     tokio::time::timeout(limit, step)
         .await
         .unwrap_or_else(|_| Err(no_answer()))
-}
-
-/// What `step` answers, or `None` once the queue stopped the transfer.
-pub(crate) async fn unless_stopped<T>(
-    cancellation: &CancellationToken,
-    step: impl Future<Output = T>,
-) -> Option<T> {
-    tokio::select! {
-        biased;
-        () = cancellation.cancelled() => None,
-        result = step => Some(result),
-    }
 }
 
 /// The server did not answer in time, as the error every other broken connection has.

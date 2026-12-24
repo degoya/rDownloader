@@ -15,7 +15,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use rd_core::{DownloadFile, DownloadKind, DownloadState, TorrentJobState};
-use rd_files::{plain_name, relative_path};
+use rd_files::{ClaimedFiles, plain_name, relative_path};
 
 use super::removal::remove_file_if_present;
 use crate::SchedulerHandle;
@@ -97,9 +97,18 @@ impl Payload {
     /// and so does a folder under a file's name, unless the row is a gallery, whose folder the
     /// runner claimed for it alone. A torrent's subfolders go after its files, once empty.
     pub(crate) async fn remove(&self) -> Result<()> {
+        self.remove_but(&ClaimedFiles::default()).await
+    }
+
+    /// [`Self::remove`], and what is among `others` stays: with the rule "compare" two packages
+    /// can have one file.
+    pub(crate) async fn remove_but(&self, others: &ClaimedFiles) -> Result<()> {
         let mut first_error = None;
         for entry in &self.entries {
             let path = self.folder.join(entry);
+            if is_anothers(others, &path).await {
+                continue;
+            }
             if let Err(error) = self.remove_entry(&path).await
                 && first_error.is_none()
             {
@@ -180,9 +189,24 @@ fn torrent_entries(file: &DownloadFile, state: &TorrentJobState) -> Vec<PathBuf>
         .collect()
 }
 
+/// Whether `path` is another package's file (RD-1650-04); `true` as well when that cannot be told.
+pub(super) async fn is_anothers(others: &ClaimedFiles, path: &Path) -> bool {
+    match others.hold(path).await {
+        Ok(false) => false,
+        Ok(true) => {
+            tracing::info!(path = %path.display(), "a file another package has as well stays");
+            true
+        }
+        Err(error) => {
+            tracing::warn!(path = %path.display(), %error, "whose file this is cannot be told; it stays");
+            true
+        }
+    }
+}
+
 /// Whether the folder `path` lies in resolves below `folder` on disk too. A missing folder holds
 /// nothing to delete or move, which is a `false` as well.
-async fn resolves_inside(folder: &Path, path: &Path) -> bool {
+pub(super) async fn resolves_inside(folder: &Path, path: &Path) -> bool {
     let Some(parent) = path.parent() else {
         return false;
     };

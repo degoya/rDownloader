@@ -47,6 +47,17 @@ expect "no core count: 12 jobs" "12 4" "$(derive_clippy '')"
 run_status derive_clippy 32 CLIPPY_JOBS=0
 expect_status "CLIPPY_JOBS=0 stops the script" 2
 
+# The lanes of the script tests (RD-1650-02), printed as JOBS RD_SCRIPT_TEST_LANES.
+derive_lanes() {
+    env -u JOBS -u TEST_THREADS -u RD_VITEST_WORKERS -u RD_SCRIPT_TEST_LANES PATH="$SCRATCH/bin:$PATH" FAKE_CORES=32 "$@" \
+        bash -c 'set -eu; source "$1"; echo "$JOBS $RD_SCRIPT_TEST_LANES"' _ "$ROOT/scripts/lib/jobs.sh"
+}
+expect "the script tests: four at a time" "12 4" "$(derive_lanes)"
+expect "JOBS=2: they follow down" "2 2" "$(derive_lanes JOBS=2)"
+expect "RD_SCRIPT_TEST_LANES set wins" "12 6" "$(derive_lanes RD_SCRIPT_TEST_LANES=6)"
+run_status derive_lanes RD_SCRIPT_TEST_LANES=0
+expect_status "RD_SCRIPT_TEST_LANES=0 stops the script" 2
+
 expect "32 cores: 12 jobs, 8 test threads as before, 8 Vitest workers" "12 8 8" "$(derive 32)"
 expect "12 cores: Vitest takes the 4 the tests leave" "12 8 4" "$(derive 12)"
 expect "8 cores: the tests take them all, Vitest still 2" "8 8 2" "$(derive 8)"

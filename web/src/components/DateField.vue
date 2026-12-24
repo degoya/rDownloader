@@ -14,15 +14,10 @@ import { useI18n } from 'vue-i18n'
 
 import { dateFieldValue, dayOf, type DateLike } from '@/utils/timeFields'
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   /** The earliest day the field takes, `YYYY-MM-DD`. */
   min?: string
-  /** The latest day the field takes, `YYYY-MM-DD`. */
-  max?: string
-  disabled?: boolean
-}>(), {
-  disabled: false
-})
+}>()
 
 const day = defineModel<string>({ default: '' })
 
@@ -31,7 +26,6 @@ const open = ref(false)
 
 const value = computed(() => dateFieldValue(day.value))
 const minValue = computed(() => dateFieldValue(props.min))
-const maxValue = computed(() => dateFieldValue(props.max))
 
 function set(next: DateLike): void {
   day.value = dayOf(next)
@@ -47,8 +41,6 @@ function pick(next: DateLike): void {
   <UInputDate
     :model-value="value"
     :min-value="minValue"
-    :max-value="maxValue"
-    :disabled="props.disabled"
     :locale="locale"
     @update:model-value="set"
   >
@@ -61,14 +53,11 @@ function pick(next: DateLike): void {
           icon="i-lucide-calendar"
           class="px-0"
           :aria-label="t('common.date_field.open_calendar')"
-          :disabled="props.disabled"
         />
         <template #content>
           <UCalendar
             :model-value="value"
             :min-value="minValue"
-            :max-value="maxValue"
-            :disabled="props.disabled"
             :locale="locale"
             prevent-deselect
             class="p-2"

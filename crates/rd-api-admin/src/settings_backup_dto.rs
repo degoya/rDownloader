@@ -261,6 +261,33 @@ pub struct ImportSettingsRequest {
     pub password: Option<String>,
 }
 
+/// The bundle an import is about to take. It needs no passphrase: only the places its
+/// credentials belong to are read.
+#[derive(Deserialize, ToSchema)]
+pub struct PreviewSettingsImportRequest {
+    pub bundle: SettingsBundle,
+}
+
+/// What an import would take away.
+#[derive(Serialize, ToSchema)]
+pub struct SettingsImportPreviewResponse {
+    pub credentials_removed: RemovedCredentials,
+}
+
+/// How many entries of each kind lose a stored credential to an import, because the bundle
+/// brings no value for it (RD-1650-19).
+#[derive(Clone, Copy, Debug, Default, Serialize, ToSchema)]
+pub struct RemovedCredentials {
+    /// Accounts losing their password or key, their cookies or their sign-in.
+    pub accounts: usize,
+    pub proxy_profiles: usize,
+    pub usenet_servers: usize,
+    /// Authentication profiles losing their secret or their client certificate.
+    pub auth_profiles: usize,
+    pub indexers: usize,
+    pub subscriptions: usize,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct ImportSummaryResponse {
     pub settings: usize,
@@ -274,10 +301,15 @@ pub struct ImportSummaryResponse {
     pub accounts: usize,
     pub usenet_servers: usize,
     pub indexers: usize,
+    /// The stored credentials that are gone because the bundle brought no value for them.
+    pub credentials_removed: RemovedCredentials,
 }
 
 impl ImportSummaryResponse {
-    pub(crate) fn from_bundle(bundle: &SettingsBundle) -> Self {
+    pub(crate) fn from_bundle(
+        bundle: &SettingsBundle,
+        credentials_removed: RemovedCredentials,
+    ) -> Self {
         Self {
             settings: 1,
             storage_roots: bundle.storage_roots.len(),
@@ -290,6 +322,7 @@ impl ImportSummaryResponse {
             accounts: bundle.accounts.len(),
             usenet_servers: bundle.usenet_servers.len(),
             indexers: bundle.indexers.len(),
+            credentials_removed,
         }
     }
 }

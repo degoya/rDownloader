@@ -49,7 +49,13 @@ impl Worker {
                 return Err(stalled("the server stopped sending data"));
             };
             let Some(bytes) = next else { break };
-            let bytes = bytes.map_err(|error| self.network_failure(error))?;
+            let bytes = match bytes {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    self.keep(chunk.id, position).await?;
+                    return Err(self.network_failure(error));
+                }
+            };
             position = self
                 .write_bytes(chunk, position, &bytes, walker.as_mut())
                 .await?;
@@ -65,6 +71,7 @@ impl Worker {
         if let Some(end) = chunk.end
             && position != end
         {
+            self.keep(chunk.id, position).await?;
             return Err(HttpDownloadError::Failure(
                 Failure::coded(
                     FailureKind::Transient {
@@ -161,7 +168,41 @@ impl Worker {
         Ok(())
     }
 
+    /// Makes what arrived before a connection broke durable and records it, so the next attempt or
+    /// the next source goes on from there (RD-1650-18).
+    ///
+    /// Only for a server that serves parts of the file, and not for a `POST`, which is not asked
+    /// for the rest: nothing could be continued there, and the next attempt simply starts over.
+    async fn keep(&self, chunk_id: ChunkId, position: u64) -> Result<(), HttpDownloadError> {
+        if !self.require_range || self.method == rd_core::ReplayMethod::Post {
+            return Ok(());
+        }
+        self.sync().await?;
+        self.checkpoints.keep(chunk_id, position).await?;
+        Ok(())
+    }
+
     async fn flush(&self, chunk_id: ChunkId, position: u64) -> Result<(), HttpDownloadError> {
+        self.sync().await?;
+        self.checkpoints.commit(chunk_id, position).await?;
+        // Recorded. A restart must resume at exactly this offset, re-fetching nothing.
+        rd_core::failpoint!("http.after_db_checkpoint", || {
+            HttpDownloadError::Failure(
+                Failure::coded(
+                    FailureKind::Transient {
+                        retry_after_seconds: None,
+                    },
+                    "download.crash_point",
+                    "crash point: http.after_db_checkpoint",
+                )
+                .with_param("point", "http.after_db_checkpoint"),
+            )
+        });
+        Ok(())
+    }
+
+    /// Makes everything written so far durable.
+    async fn sync(&self) -> Result<(), HttpDownloadError> {
         self.part
             .sync_data()
             .await
@@ -178,20 +219,6 @@ impl Worker {
                     "crash point: http.after_part_sync",
                 )
                 .with_param("point", "http.after_part_sync"),
-            )
-        });
-        self.checkpoints.commit(chunk_id, position).await?;
-        // Recorded. A restart must resume at exactly this offset, re-fetching nothing.
-        rd_core::failpoint!("http.after_db_checkpoint", || {
-            HttpDownloadError::Failure(
-                Failure::coded(
-                    FailureKind::Transient {
-                        retry_after_seconds: None,
-                    },
-                    "download.crash_point",
-                    "crash point: http.after_db_checkpoint",
-                )
-                .with_param("point", "http.after_db_checkpoint"),
             )
         });
         Ok(())

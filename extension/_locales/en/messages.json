@@ -42,7 +42,7 @@
     "message": "Capture token"
   },
   "tokenHint": {
-    "message": "Create it under System → Browser extension in the rDownloader web interface. It is shown only once."
+    "message": "Create it under Settings → Clients & API → Browser in the rDownloader web interface. It is shown only once."
   },
   "save": {
     "message": "Save"

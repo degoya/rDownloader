@@ -8,7 +8,10 @@
 //! move` cannot offer that, which is why the rclone path still copies-then-trusts and this
 //! one does not.
 
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    sync::{Arc, OnceLock},
+};
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -53,6 +56,14 @@ pub enum UploadReport {
     /// Interrupted; whatever arrived stays, and the next attempt continues.
     Stopped,
     Failed {
+        message: String,
+    },
+    /// Failed for a reason the destination plugin names itself, with a code its own catalogue
+    /// translates (RD-1650-10), or because of the stored login (`upload_login`, a code of the
+    /// application); `message` is the English text for a code no catalogue knows.
+    Refused {
+        code: String,
+        params: rd_core::MessageParams,
         message: String,
     },
 }
@@ -137,7 +148,10 @@ pub(crate) async fn run(
             // The login for this address, if one is configured. The plugin gets the user name
             // and an opaque handle; the password stays in the vault and reaches the request
             // through the host.
-            let credential = inner.remote_login(remote.destination).await;
+            let credential = match inner.remote_login(remote.destination).await? {
+                crate::upload_login::Choice::Use(credential) => credential,
+                crate::upload_login::Choice::Refused(report) => return Ok(report),
+            };
             uploader
                 .upload(
                     remote.plugin_id,
@@ -166,6 +180,8 @@ pub(crate) async fn run(
             label: configured,
             shown: remote.destination,
             directory,
+            // The plugin names the package's folder itself.
+            output: &OnceLock::new(),
             mode,
             // Planned but not runnable: the destination was installed when the package was
             // planned and is gone now.

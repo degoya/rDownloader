@@ -83,11 +83,20 @@ impl<'a> Outcome<'a> {
 /// English text only, which the interface could not translate).
 pub(crate) mod codes {
     pub(crate) const UNPACK_COMPLETED: &str = "postprocess.unpack_completed";
+    /// Unpacked, with content stored under another name, because its own was the archive's, that
+    /// of another archive's file or of a folder (RD-1650-06): `{renamed}` entries, `{names}` the
+    /// first of them.
+    pub(crate) const UNPACK_COMPLETED_RENAMED: &str = "postprocess.unpack_completed_renamed";
     pub(crate) const ARCHIVES_REMOVED: &str = "postprocess.archives_removed";
     pub(crate) const PAR2_REPAIRED: &str = "postprocess.par2_repaired";
     pub(crate) const PAR2_FAILED: &str = "postprocess.par2_failed";
     pub(crate) const PAR2_REMOVED: &str = "postprocess.par2_removed";
     pub(crate) const DELETE_FAILED: &str = "postprocess.delete_failed";
+    /// The files made from an archive, a PAR2 set or a recording's segments could not be synced, so
+    /// what they were made from stays (RD-1650-25).
+    pub(crate) const SYNC_FAILED: &str = "postprocess.sync_failed";
+    /// A step the run ended without, one after a failed unpack for example (RD-1650-31).
+    pub(crate) const NOT_RUN: &str = "postprocess.not_run";
     pub(crate) const SFV_VERIFIED: &str = "postprocess.sfv_verified";
     pub(crate) const SFV_MISMATCH: &str = "postprocess.sfv_mismatch";
     pub(crate) const SFV_FAILED: &str = "postprocess.sfv_failed";
@@ -106,6 +115,16 @@ pub(crate) mod codes {
     pub(crate) const SCRIPT_FAILED: &str = "postprocess.script_failed";
     pub(crate) const PLUGIN_STEP_FAILED: &str = "postprocess.plugin_step_failed";
     pub(crate) const UPLOAD_STALLED: &str = "postprocess.upload_stalled";
+    /// "Move" only copied: another package may have files in the folder (RD-1650-05).
+    pub(crate) const UPLOAD_KEPT_SHARED: &str = "postprocess.upload_kept_shared";
+    /// "Move" only copied: a check of the package failed (RD-1650-05).
+    pub(crate) const UPLOAD_KEPT_CHECK_FAILED: &str = "postprocess.upload_kept_check_failed";
+    /// "Move" only copied: the package could not be unpacked (RD-1650-05).
+    pub(crate) const UPLOAD_KEPT_UNPACK_FAILED: &str = "postprocess.upload_kept_unpack_failed";
+    /// "Move" only copied: a plugin step failed, a checksum check for example (RD-1650-05).
+    pub(crate) const UPLOAD_KEPT_STEP_FAILED: &str = "postprocess.upload_kept_step_failed";
+    /// Nothing was sent: the destination could not list the folders it has (RD-1650-22).
+    pub(crate) const UPLOAD_FOLDER_UNKNOWN: &str = "postprocess.upload_folder_unknown";
     /// A set unpacked while its package downloaded, moved into place (RD-1100-07).
     pub(crate) const UNPACK_COMPLETED_DIRECT: &str = "postprocess.unpack_completed_direct";
     /// The RAR test was not needed: the direct unpack checked every file (RD-1100-07).
@@ -165,6 +184,33 @@ pub(crate) async fn checkpoint_outcome(
         Some(outcome) => checkpoint_coded(inner, owner, kind, source, state, output, outcome).await,
         None => checkpoint(inner, owner, kind, source, state, output, None).await,
     }
+}
+
+/// Closes the steps a run that came to its end has not reached. None of them waits for the next
+/// start; a run a person asks for takes them up again (RD-1650-31).
+pub(crate) async fn close_open(inner: &Inner, owner: &str) -> Result<()> {
+    for step in inner.database.list_postprocess_steps(owner).await? {
+        if matches!(
+            step.state,
+            PostprocessState::Queued | PostprocessState::Running
+        ) {
+            checkpoint_coded(
+                inner,
+                owner,
+                step.kind,
+                &step.source_path,
+                PostprocessState::Skipped,
+                None,
+                Outcome::new(
+                    codes::NOT_RUN,
+                    &[],
+                    "not run: post-processing ended without this step",
+                ),
+            )
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 /// What an extraction failure has to say: its stable code, the tool's own words as the

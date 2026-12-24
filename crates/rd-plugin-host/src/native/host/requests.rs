@@ -14,7 +14,7 @@ use url::Url;
 
 use super::super::expand::{
     account_missing, client_not_configured, cookie_scope, has_bare_username_marker,
-    has_client_id_marker, has_granted_secret_marker, has_username_marker,
+    has_client_id_marker, has_granted_basic_marker, has_granted_secret_marker, has_username_marker,
     reference_active_for_account, secret_domain_allowed, secret_target_not_allowed,
     username_domain_allowed,
 };
@@ -79,7 +79,8 @@ impl NativeHost {
         // There is no account behind it and no reference for the plugin to aim at, so what
         // could go wrong here is limited to what was handed over. A named reference beside it
         // is not filled with it: that one passes the account gate below, like any other.
-        if has_granted_secret_marker(request) {
+        // `{{basic}}` is that same secret with the user name stored beside it (RD-1650-10).
+        if has_granted_secret_marker(request) || has_granted_basic_marker(request) {
             let Some(granted) = request.granted_secret.as_deref() else {
                 return Err(secret_target_not_allowed());
             };

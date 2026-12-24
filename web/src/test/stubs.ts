@@ -456,3 +456,9 @@ export const listViewStubs = {
     template: '<label>{{ label }}<input type="checkbox" role="switch" v-bind="$attrs" :checked="modelValue" @change="$emit(\'update:modelValue\', $event.target.checked)" /></label>'
   }
 }
+
+/** `UFormField` with the sentence under its label, for a test that reads it. */
+export const describedField = {
+  props: ['label', 'description'],
+  template: '<div v-bind="$attrs"><label v-if="label">{{ label }}<slot /></label><slot v-else /><p>{{ description }}</p></div>'
+}

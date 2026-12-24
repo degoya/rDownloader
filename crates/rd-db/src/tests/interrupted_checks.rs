@@ -123,6 +123,53 @@ async fn a_duplicate_whose_check_was_cut_off_stays_a_duplicate() {
     assert!(!duplicate.goes_unasked());
 }
 
+/// RD-1650-15: a check that starts while another one runs is no reason to forget either.
+#[tokio::test]
+async fn a_second_check_during_the_first_keeps_the_duplicate() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = temp_database(directory.path()).await;
+    let first = paste(&database, &["https://hoster.example/file/1"]).await;
+    let second = paste(&database, &["https://hoster.example/file/1"]).await;
+    let both = vec![first[0].id, second[0].id];
+    database
+        .claim_candidates_for_check(both.clone())
+        .await
+        .expect("first claim");
+
+    let claimed = database
+        .claim_candidates_for_check(both)
+        .await
+        .expect("second claim");
+
+    // What each is restored to after the check: the original was never a duplicate.
+    assert_eq!(claimed[0].state, LinkCandidateState::Checking);
+    assert_eq!(claimed[1].state, LinkCandidateState::Duplicate);
+    for candidate in [&first[0], &second[0]] {
+        assert_eq!(
+            stored(&database, candidate).await.state,
+            LinkCandidateState::Checking,
+            "the first check is still running"
+        );
+    }
+    // The second one is through before the first.
+    let online = rd_core::LinkCheckResult {
+        url: second[0].url.clone(),
+        status: rd_core::LinkStatus::Online,
+        file_name: None,
+        size: None,
+        media: None,
+    };
+    let was_duplicate = claimed[1].state == LinkCandidateState::Duplicate;
+    database
+        .record_candidate_check(second[0].id, Some(online), None, was_duplicate, None)
+        .await
+        .expect("record");
+    assert_eq!(
+        stored(&database, &second[0]).await.state,
+        LinkCandidateState::Duplicate
+    );
+}
+
 /// The same fault on the other short-lived state: an enqueue claims unknown links too.
 #[tokio::test]
 async fn an_unknown_link_stays_unknown_when_its_enqueue_was_cut_off() {

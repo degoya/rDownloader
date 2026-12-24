@@ -11,6 +11,8 @@ use axum::http::StatusCode;
 use common::{delete_json, get_json, post_json, put_json, test_harness, test_router};
 use serde_json::{Value, json};
 
+/// Adding a cleared item by hand (RD-1650-30).
+mod cleared;
 /// The bulk decision about pending items: the state it takes, the items it names (RD-1250-13).
 mod pending;
 /// Queueing items again (RD-1150-04).

@@ -15,7 +15,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     ArchiveKind, ArchiveLimits, ArchiveSet, DirectRequest, ExternalRarTool, ExtractRequest,
-    ExtractionError, RarToolKind, extract_rar_direct, extract_with_passwords,
+    ExtractionError, MergeContext, RarToolKind, extract_rar_direct, extract_with_passwords,
+    plan_merge,
 };
 
 /// Leaves a link to `target.txt` beside the package folder.
@@ -87,7 +88,11 @@ impl Case {
             &[None],
         )
         .await
-        .map(|(report, _)| report.files)
+        .and_then(|extraction| {
+            let staging = extraction.staging.expect("a tree in staging");
+            plan_merge(&staging, &self.package, &MergeContext::default())?.carry_out()?;
+            Ok(extraction.report.files)
+        })
     }
 
     /// The direct unpack; the stand-in asks for no further volume.

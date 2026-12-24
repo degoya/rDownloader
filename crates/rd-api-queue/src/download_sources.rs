@@ -17,7 +17,8 @@ use crate::{ApiError, AppState};
 pub struct DownloadSourceView {
     /// Place in the order the sources are tried, from zero.
     pub position: u32,
-    /// The address, with credentials and signed query values replaced.
+    /// The address, with credentials and signed query values replaced. A caller without
+    /// `api:queue` is told scheme, host and file name.
     pub url: String,
     pub host: Option<String>,
     pub protocol: rd_core::SourceProtocol,

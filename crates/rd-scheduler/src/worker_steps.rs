@@ -29,7 +29,7 @@ use crate::{
 
 #[path = "worker_fetch.rs"]
 mod fetch;
-pub(super) use fetch::fetch;
+pub(super) use fetch::{Replan, fetch};
 
 /// A file with several sources (RD-150-03) is fetched from them, unless a resolver or a
 /// transform plugin claimed its address (`unclaimed` is false): then the address is a
@@ -144,7 +144,11 @@ async fn refresh_before_resume(
     mut address: Address,
     replay: Option<&ReplayContext>,
 ) -> Step<Address> {
-    if file.committed_bytes.get() > 0 && !address.from.is_resolved() {
+    if file.committed_bytes.get() > 0
+        && !address.from.is_resolved()
+        // Nor has what a broken connection left (RD-1650-18).
+        && !crate::part_progress::only_kept(scheduler, file).await?
+    {
         match crate::replay::before_resume(scheduler, file, &address.url, replay).await? {
             crate::replay::Refreshed::Fresh => {}
             crate::replay::Refreshed::Resolved { url, headers } => {

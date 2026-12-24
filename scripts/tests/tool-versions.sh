@@ -38,7 +38,7 @@ expect_output "it lists nextest" "nextest"
 fresh
 check
 expect_status "this tree's pins agree" 0
-expect_output "naming how many copies" "copies of 8 tool pins agree"
+expect_output "naming how many copies" "copies of 7 tool pins agree"
 
 fresh
 sed -i 's/tool: nextest@[0-9.]*/tool: nextest@0.0.1/' "$SCRATCH/tree/.github/actions/rust-tests-cache/action.yml"
@@ -55,10 +55,10 @@ expect_output "naming the component cache key" ".github/workflows/ci-components.
 expect_output "and the Dockerfile" "docker/Dockerfile"
 
 fresh
-sed -i 's/^RD_SQLX_CLI_VERSION=.*/RD_SQLX_CLI_VERSION="9.9.9"/' "$SCRATCH/tree/scripts/lib/tool-versions.sh"
+sed -i 's/^RD_NEXTEST_VERSION=.*/RD_NEXTEST_VERSION="9.9.9"/' "$SCRATCH/tree/scripts/lib/tool-versions.sh"
 check
 expect_status "a moved source in scripts/lib/tool-versions.sh fails" 1
-expect_output "naming the workflow that still has the old one" ".github/workflows/ci.yml"
+expect_output "naming the workflow that still has the old one" ".github/workflows/coverage.yml"
 
 fresh
 sed -i 's/"node": ">=[0-9.]*"/"node": ">=28.1.0"/' "$SCRATCH/tree/web/package.json"

@@ -54,7 +54,9 @@
     "server_update_help": "Permite «Install server update» en el menú de la bandeja del agente: instala la actualización ofrecida de rDownloader y el servicio se reinicia. Sin esta opción, la entrada abre la página de actualizaciones en el navegador. La misma opción permite «Restart server» en el menú de la bandeja, que reinicia rDownloader.",
     "copy_service": "Copiar dirección del servidor",
     "tray_hint": "O elige «Link capture agent» en el menú de la bandeja del agente y pega allí la dirección y el token.",
-    "loopback_hint": "Esta dirección solo funciona en este equipo. En otro equipo, usa en su lugar la dirección de red de este equipo, p. ej. http://192.168.x.y:{port}."
+    "loopback_hint": "Esta dirección solo funciona en este equipo. En otro equipo, usa en su lugar la dirección de red de este equipo, p. ej. http://192.168.x.y:{port}.",
+    "command_hint": "Para un terminal en Linux o macOS y para PowerShell en Windows, no para el símbolo del sistema (cmd). El token no aparece en la lista de procesos, pero la shell puede conservar la línea en su historial.",
+    "insecure_hint": "Esta dirección no está cifrada, por eso el agente la rechaza. Usa una dirección https; solo en una red de confianza, añade --allow-insecure-service al comando."
   },
   "agents": {
     "eyebrow": "Conexiones emparejadas",
@@ -99,12 +101,21 @@
       "success": "Ajustes restaurados",
       "success_description": "Se importó {count} entrada de configuración. | Se importaron {count} entradas de configuración.",
       "password": "Contraseña de administrador",
-      "password_hint": "Sustituir la configuración vuelve a pedir la contraseña."
+      "password_hint": "Sustituir la configuración vuelve a pedir la contraseña.",
+      "credentials_removed": "El archivo no trae credenciales para estas entradas; las guardadas aquí se eliminarán: {list}.",
+      "credential_kinds": {
+        "accounts": "{count} cuenta | {count} cuentas",
+        "proxy_profiles": "{count} perfil proxy | {count} perfiles proxy",
+        "usenet_servers": "{count} servidor Usenet | {count} servidores Usenet",
+        "auth_profiles": "{count} perfil de autenticación | {count} perfiles de autenticación",
+        "indexers": "{count} indexador | {count} indexadores",
+        "subscriptions": "{count} suscripción | {count} suscripciones"
+      }
     },
     "full": {
       "eyebrow": "Copia completa",
       "title": "Copia completa cifrada programada",
-      "description": "Guarda cifrados en tus destinos la base de datos, la cola, el LinkGrabber, las sesiones de torrent, la confianza de plugins y las credenciales, mientras las descargas siguen. Los archivos descargados no se incluyen.",
+      "description": "Guarda cifrados en tus destinos la base de datos, la cola, el LinkGrabber, las sesiones de torrent, la confianza de plugins, las credenciales, tus scripts y la lista de contraseñas de archivos, mientras las descargas siguen. Los archivos descargados no se incluyen.",
       "key": {
         "title": "Frase de contraseña",
         "missing": "Aún no hay frase de contraseña. Sin ella no se escribe ninguna copia completa.",
@@ -268,12 +279,15 @@
           "plugin_trust": "Confianza de plugins",
           "partial_transfers": "Transferencias sin terminar",
           "torrent_session": "Sesión de torrent",
-          "torrent_file": "Archivos torrent"
+          "torrent_file": "Archivos torrent",
+          "script": "Scripts propios",
+          "password_list": "Lista de contraseñas de archivos"
         },
         "path_kind": {
           "hotfolder": "Carpeta vigilada",
           "partial_transfer": "Transferencia sin terminar"
-        }
+        },
+        "scripts": "Esta copia trae {count} script. Los scripts son programas que rDownloader ejecuta: restaura solo una copia en la que confíes. | Esta copia trae {count} scripts. Los scripts son programas que rDownloader ejecuta: restaura solo una copia en la que confíes."
       },
       "mapping": {
         "title": "Raíces de almacenamiento",
@@ -407,7 +421,7 @@
       "wizard": {
         "label": "Configuración terminada",
         "done": "La configuración se completó.",
-        "missing": "La configuración nunca se terminó; vuelve a ejecutarla desde la barra lateral."
+        "missing": "La configuración nunca se terminó; vuelve a ejecutarla con «{button}» en esta página."
       }
     }
   },
@@ -465,7 +479,7 @@
   "mfa": {
     "eyebrow": "Segundo factor",
     "title": "Inicio de sesión en dos pasos",
-    "description": "Opcional. Tras la contraseña también se pide un código de una aplicación de autenticación. Los códigos de recuperación son la única otra vía de regreso: aquí no hay nadie ante quien identificarse.",
+    "description": "Opcional. Tras la contraseña también se pide un código de una aplicación de autenticación. Sin la aplicación, entras con un código de recuperación. Si tampoco los tienes, «rdownloader auth reset-password --disable-totp» en el equipo donde se ejecuta el servicio establece una contraseña nueva y elimina la aplicación y sus códigos de recuperación.",
     "enrol": {
       "start": "Configurar",
       "once": "Visible solo ahora. Nada de esto puede recuperarse una vez que salgas de la página.",
@@ -528,7 +542,7 @@
   "password": {
     "eyebrow": "Contraseña",
     "title": "Contraseña de administrador",
-    "description": "Sustituye la contraseña con la que inicias sesión. Necesitas la actual para ello. No existe recuperación sin la contraseña actual.",
+    "description": "Sustituye la contraseña con la que inicias sesión. Necesitas la actual para ello. Si la has olvidado, «rdownloader auth reset-password» establece una nueva en el equipo donde se ejecuta el servicio.",
     "current_label": "Contraseña actual",
     "new_label": "Contraseña nueva",
     "confirm_label": "Repite la contraseña nueva",

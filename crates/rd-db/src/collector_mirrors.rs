@@ -21,10 +21,14 @@
 //! the two meet is the rule that two links with the same address are never mirrors — which
 //! `rd_collector` applies on the address itself, not on the state.
 
+use std::collections::HashMap;
+
 use anyhow::Result;
 use rd_core::{CandidateId, CollectorPackageId, MirrorHint, MirrorPreference, MirrorSource};
 use rd_core::{EventEnvelope, EventKind};
-use sqlx::{Connection, FromRow, SqliteConnection};
+use sqlx::{Connection, FromRow, QueryBuilder, Sqlite, SqliteConnection};
+
+use crate::download_figures::id_list;
 
 /// Settings key holding the standing mirror preference (RD-110-19).
 ///
@@ -37,6 +41,7 @@ pub const MIRROR_PREFERENCE_KEY: &str = "collector.mirror_preference";
 /// One candidate, as far as mirror grouping is concerned.
 #[derive(FromRow)]
 struct MirrorRow {
+    package_id: String,
     id: String,
     url: String,
     file_name: Option<String>,
@@ -46,11 +51,31 @@ struct MirrorRow {
     mirror_declared: Option<String>,
     mirror_quality: Option<String>,
     mirror_language: Option<String>,
+    mirror_group: Option<String>,
+    mirror_source: Option<String>,
+    mirror_selected: i64,
 }
 
-const MIRROR_SELECT: &str = "SELECT id, url, file_name, file_name_declared, size, \
-     mirror_pinned, mirror_declared, mirror_quality, mirror_language FROM link_candidates \
-     WHERE package_id = ? ORDER BY position, created_at, id";
+/// The links of the named packages, package by package.
+const MIRROR_SELECT: &str = "SELECT package_id, id, url, file_name, file_name_declared, size, \
+     mirror_pinned, mirror_declared, mirror_quality, mirror_language, mirror_group, \
+     mirror_source, mirror_selected FROM link_candidates \
+     WHERE package_id IN (SELECT value FROM json_each(?)) \
+     ORDER BY package_id, position, created_at, id";
+
+/// Packages read at a time, and links written per statement (RD-1650-16).
+const BLOCK: usize = 500;
+
+/// What one link's mirror columns become, where that is not what they say already.
+struct MirrorWrite<'a> {
+    id: &'a str,
+    group: Option<String>,
+    source: Option<String>,
+    selected: i64,
+    pinned: i64,
+    quality: Option<String>,
+    language: Option<String>,
+}
 
 /// The standing preference, read on the connection the regroup already holds.
 ///
@@ -121,116 +146,168 @@ pub(crate) async fn all_packages(
     rows.iter().map(|value| crate::parse_id(value)).collect()
 }
 
-/// The pairs of this package's links a person stated are not mirrors of each other.
+/// The pairs of these packages' links a person stated are not mirrors of each other, by package.
 ///
-/// Both ends have to sit in the package being regrouped: a group lives inside one package, so
-/// a pair reaching outside it could not be grouped in the first place and reading it would
-/// only make the set bigger.
+/// Both ends have to sit in the same package: a group lives inside one package, so a pair
+/// reaching outside it could not be grouped in the first place and reading it would only make
+/// the set bigger. The joins are crossed, so SQLite walks from the links to their pairs.
 async fn read_separations(
     connection: &mut SqliteConnection,
-    package: CollectorPackageId,
-) -> Result<rd_collector::MirrorSeparations> {
-    let pairs: Vec<(String, String)> = sqlx::query_as(
-        "SELECT s.left_id, s.right_id FROM collector_mirror_separations s \
-         JOIN link_candidates l ON l.id = s.left_id \
-         JOIN link_candidates r ON r.id = s.right_id \
-         WHERE l.package_id = ? AND r.package_id = ?",
+    packages: &str,
+) -> Result<HashMap<String, Vec<(String, String)>>> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT l.package_id, s.left_id, s.right_id FROM link_candidates l \
+         CROSS JOIN collector_mirror_separations s ON s.left_id = l.id \
+         CROSS JOIN link_candidates r ON r.id = s.right_id AND r.package_id = l.package_id \
+         WHERE l.package_id IN (SELECT value FROM json_each(?))",
     )
-    .bind(package.to_string())
-    .bind(package.to_string())
+    .bind(packages)
     .fetch_all(&mut *connection)
     .await?;
-    Ok(rd_collector::MirrorSeparations::new(pairs))
+    let mut pairs: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    for (package, left, right) in rows {
+        pairs.entry(package).or_default().push((left, right));
+    }
+    Ok(pairs)
 }
 
 /// Recomputes the mirror groups of every named package.
 ///
 /// Per package rather than per batch: a group lives inside one package, so moving a link to
-/// another package has to be able to rebuild both sides without touching anything else.
+/// another package has to be able to rebuild both sides without touching anything else. Read and
+/// written in blocks, since every other write waits meanwhile, and a link whose columns say it
+/// already is left alone.
 pub(crate) async fn assign(
     connection: &mut SqliteConnection,
     packages: &[CollectorPackageId],
 ) -> Result<()> {
     let preference = read_preference(&mut *connection).await?;
-    for package in packages {
+    for block in packages.chunks(BLOCK) {
+        let ids = id_list(block)?;
         let rows: Vec<MirrorRow> = sqlx::query_as(MIRROR_SELECT)
-            .bind(package.to_string())
+            .bind(&ids)
             .fetch_all(&mut *connection)
             .await?;
-        if rows.is_empty() {
-            continue;
+        let mut separations = read_separations(&mut *connection, &ids).await?;
+        let mut writes = Vec::new();
+        for links in rows.chunk_by(|left, right| left.package_id == right.package_id) {
+            let separations = rd_collector::MirrorSeparations::new(
+                separations.remove(&links[0].package_id).unwrap_or_default(),
+            );
+            package_writes(links, &preference, &separations, &mut writes)?;
         }
-        let separations = read_separations(&mut *connection, *package).await?;
-        // The hints have to outlive the inputs that borrow them, so they are built first and
-        // in full — one entry per row, `None` where the source said nothing.
-        let hints: Vec<Option<MirrorHint>> = rows
-            .iter()
-            .map(|row| {
-                row.mirror_declared
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|group| !group.is_empty())
-                    .map(|group| MirrorHint {
-                        group: group.to_owned(),
-                        quality: row.mirror_quality.clone(),
-                        language: row.mirror_language.clone(),
-                    })
-            })
-            .collect();
-        let inputs: Vec<rd_collector::MirrorInput<'_>> = rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| rd_collector::MirrorInput {
-                id: &row.id,
-                url: &row.url,
-                file_name: row.file_name.as_deref(),
-                file_name_declared: row.file_name_declared != 0,
-                // A negative size is not a size. It cannot occur — intake stores what it
-                // converted from a `ByteCount` — but reading it as an unknown is the answer
-                // that overstates nothing.
-                size: row.size.and_then(|value| u64::try_from(value).ok()),
-                hint: hints[index].as_ref(),
-                pinned: row.mirror_pinned != 0,
-            })
-            .collect();
-        let groups = rd_collector::group_mirrors(&inputs, &preference, &separations);
-        for (row, group) in rows.iter().zip(groups) {
-            sqlx::query(
-                "UPDATE link_candidates SET mirror_group = ?, mirror_source = ?, \
-                 mirror_selected = ?, mirror_pinned = ?, mirror_quality = ?, \
-                 mirror_language = ? WHERE id = ?",
-            )
-            .bind(group.as_ref().map(|entry| entry.group.clone()))
-            .bind(
-                group
-                    .as_ref()
-                    .map(|entry| crate::enum_string(entry.source))
-                    .transpose()?,
-            )
-            .bind(i64::from(
-                group.as_ref().is_some_and(|entry| entry.selected),
-            ))
-            // A pin on a link that is no longer in a group is a decision about nothing, and
-            // leaving it would let it come back the next time the same name reappears.
-            .bind(i64::from(group.as_ref().is_some_and(|entry| entry.pinned)))
-            // The facets are written back so a reader of the row alone sees what the group
-            // says about this mirror, whether the source named it or the release name did.
-            .bind(
-                group
-                    .as_ref()
-                    .and_then(|entry| entry.quality.clone())
-                    .or_else(|| row.mirror_quality.clone()),
-            )
-            .bind(
-                group
-                    .as_ref()
-                    .and_then(|entry| entry.language.clone())
-                    .or_else(|| row.mirror_language.clone()),
-            )
-            .bind(&row.id)
+        store_writes(&mut *connection, &writes).await?;
+    }
+    Ok(())
+}
+
+/// Groups one package's links and collects what that changes.
+fn package_writes<'a>(
+    rows: &'a [MirrorRow],
+    preference: &MirrorPreference,
+    separations: &rd_collector::MirrorSeparations,
+    writes: &mut Vec<MirrorWrite<'a>>,
+) -> Result<()> {
+    // The hints have to outlive the inputs that borrow them, so they are built first and
+    // in full — one entry per row, `None` where the source said nothing.
+    let hints: Vec<Option<MirrorHint>> = rows
+        .iter()
+        .map(|row| {
+            row.mirror_declared
+                .as_deref()
+                .map(str::trim)
+                .filter(|group| !group.is_empty())
+                .map(|group| MirrorHint {
+                    group: group.to_owned(),
+                    quality: row.mirror_quality.clone(),
+                    language: row.mirror_language.clone(),
+                })
+        })
+        .collect();
+    let inputs: Vec<rd_collector::MirrorInput<'_>> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| rd_collector::MirrorInput {
+            id: &row.id,
+            url: &row.url,
+            file_name: row.file_name.as_deref(),
+            file_name_declared: row.file_name_declared != 0,
+            // A negative size is not a size. It cannot occur — intake stores what it
+            // converted from a `ByteCount` — but reading it as an unknown is the answer
+            // that overstates nothing.
+            size: row.size.and_then(|value| u64::try_from(value).ok()),
+            hint: hints[index].as_ref(),
+            pinned: row.mirror_pinned != 0,
+        })
+        .collect();
+    let groups = rd_collector::group_mirrors(&inputs, preference, separations);
+    for (row, group) in rows.iter().zip(groups) {
+        let source = group
+            .as_ref()
+            .map(|entry| crate::enum_string(entry.source))
+            .transpose()?;
+        let selected = i64::from(group.as_ref().is_some_and(|entry| entry.selected));
+        // A pin on a link that is no longer in a group is a decision about nothing, and
+        // leaving it would let it come back the next time the same name reappears.
+        let pinned = i64::from(group.as_ref().is_some_and(|entry| entry.pinned));
+        // The facets are written back so a reader of the row alone sees what the group
+        // says about this mirror, whether the source named it or the release name did.
+        let (group, quality, language) = match group {
+            Some(entry) => (Some(entry.group), entry.quality, entry.language),
+            None => (None, None, None),
+        };
+        let write = MirrorWrite {
+            id: &row.id,
+            group,
+            source,
+            selected,
+            pinned,
+            quality: quality.or_else(|| row.mirror_quality.clone()),
+            language: language.or_else(|| row.mirror_language.clone()),
+        };
+        if !write.is_stored(row) {
+            writes.push(write);
+        }
+    }
+    Ok(())
+}
+
+impl MirrorWrite<'_> {
+    fn is_stored(&self, row: &MirrorRow) -> bool {
+        self.group == row.mirror_group
+            && self.source == row.mirror_source
+            && self.selected == row.mirror_selected
+            && self.pinned == row.mirror_pinned
+            && self.quality == row.mirror_quality
+            && self.language == row.mirror_language
+    }
+}
+
+async fn store_writes(connection: &mut SqliteConnection, writes: &[MirrorWrite<'_>]) -> Result<()> {
+    for block in writes.chunks(BLOCK) {
+        let mut query = QueryBuilder::<Sqlite>::new(
+            "WITH mirror(id, member_of, source, selected, pinned, quality, language) AS (",
+        );
+        query.push_values(block, |mut row, write| {
+            row.push_bind(write.id)
+                .push_bind(write.group.as_deref())
+                .push_bind(write.source.as_deref())
+                .push_bind(write.selected)
+                .push_bind(write.pinned)
+                .push_bind(write.quality.as_deref())
+                .push_bind(write.language.as_deref());
+        });
+        query.push(
+            ") UPDATE link_candidates SET mirror_group = mirror.member_of, \
+             mirror_source = mirror.source, mirror_selected = mirror.selected, \
+             mirror_pinned = mirror.pinned, mirror_quality = mirror.quality, \
+             mirror_language = mirror.language FROM mirror WHERE link_candidates.id = mirror.id",
+        );
+        query
+            .build()
+            .persistent(false)
             .execute(&mut *connection)
             .await?;
-        }
     }
     Ok(())
 }

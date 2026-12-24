@@ -68,7 +68,8 @@
     "eyebrow": "Time windows",
     "create": "Create schedule",
     "form_new": "New schedule",
-    "form_edit": "Edit schedule"
+    "form_edit": "Edit schedule",
+    "once": "Records once, at {time}. Pick weekdays to make the schedule weekly."
   },
   "recording": {
     "split": "Split long recordings",

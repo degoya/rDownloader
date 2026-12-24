@@ -25,7 +25,6 @@ const props = defineProps<{
   plan: ResolvedTorrentPlan
   capabilities?: TorrentEngineCapabilities | null
   busy?: boolean
-  readonly?: boolean
 }>()
 const emit = defineEmits<{ change: [plan: TorrentPlanRequest] }>()
 
@@ -168,7 +167,7 @@ function currentPlan(): TorrentPlanRequest {
 /** Sets a node and everything below it, then reports the whole plan. */
 /** A checkbox click: one node, or with Shift a range of rows ending here (RD-170-13). */
 function toggle(node: TreeNode, value: boolean | 'indeterminate'): void {
-  if (props.readonly || props.busy) return
+  if (props.busy) return
   range.pick(node.key, value === true)
 }
 
@@ -185,7 +184,7 @@ function setNodes(keys: string[], value: boolean): void {
 
 /** A folder priority is inherited onto its files; only per-file entries are stored. */
 function setPriority(node: TreeNode, priority: TorrentFilePriority): void {
-  if (props.readonly || props.busy) return
+  if (props.busy) return
   const next = new Map(priorities.value)
   for (const index of indicesOf(node)) {
     if (priority === 'normal') next.delete(index)
@@ -218,7 +217,7 @@ const priorityItems = computed(() =>
 
 /** Saves the pattern field; the stored plan comes back naming what each pattern dropped. */
 function applyPatterns(): void {
-  if (props.readonly || props.busy) return
+  if (props.busy) return
   emit('change', currentPlan())
 }
 
@@ -264,7 +263,6 @@ function patternOf(node: TreeNode): string {
       <span class="numeric">{{ formatBytes(selectedBytes.toString()) }} / {{ formatBytes(props.plan.total_bytes) }}</span>
     </div>
     <UFormField
-      v-if="!props.readonly"
       :label="t('torrent.patterns.label')"
       :description="t('torrent.patterns.description')"
       size="xs"
@@ -302,7 +300,7 @@ function patternOf(node: TreeNode): string {
         <span v-else class="w-6 shrink-0" />
         <UCheckbox
           :model-value="stateOf(row.node)"
-          :disabled="props.readonly || props.busy"
+          :disabled="props.busy"
           :aria-label="t('torrent.tree.select_entry', { name: row.node.name })"
           @update:model-value="(value: boolean | 'indeterminate') => toggle(row.node, value)"
         />
@@ -312,7 +310,6 @@ function patternOf(node: TreeNode): string {
         />
         <span class="min-w-0 flex-1 truncate text-highlighted" :title="row.node.name">{{ row.node.name }}</span>
         <USelect
-          v-if="!props.readonly"
           :model-value="priorityOf(row.node)"
           :items="priorityItems"
           value-key="value"

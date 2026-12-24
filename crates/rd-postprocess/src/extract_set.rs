@@ -5,7 +5,7 @@ use rd_files::ArchiveKind;
 
 use crate::{
     ArchiveLimits, ArchiveSet, ExternalRarTool, ExtractionError, ExtractionReport, RarToolKind,
-    archive::{create_staging, create_staging_inside, merge_tree, promote},
+    archive::{create_staging, create_staging_inside, promote},
     multipart::MultiVolumeReader,
     rar::extract_rar_into,
     sevenz_format::extract_seven_zip,
@@ -19,18 +19,29 @@ pub struct ExtractRequest<'a> {
     pub destination: PathBuf,
     pub limits: ArchiveLimits,
     pub rar_tool: Option<ExternalRarTool>,
-    /// Move the extracted tree into an existing `destination`, replacing same-named entries.
+    /// Leave the extracted tree in a staging directory inside an existing `destination`, for
+    /// [`crate::plan_merge`] to move in.
     pub merge: bool,
     /// Receives progress samples while a backend extracts.
     pub progress: Option<crate::ProgressSender>,
 }
 
+/// A set that was extracted.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Extraction {
+    pub report: ExtractionReport,
+    /// The password that worked.
+    pub password: Option<String>,
+    /// Where the tree waits, with `merge`.
+    pub staging: Option<PathBuf>,
+}
+
 /// Tries every password candidate in order (each attempt uses a fresh staging directory)
-/// and promotes the first successful result. Returns the password that worked.
+/// and promotes the first successful result, or leaves it in staging with `merge`.
 pub async fn extract_with_passwords(
     request: ExtractRequest<'_>,
     candidates: &[Option<String>],
-) -> Result<(ExtractionReport, Option<String>), ExtractionError> {
+) -> Result<Extraction, ExtractionError> {
     if request.merge {
         if !request.destination.is_dir() {
             return Err(ExtractionError::Other(anyhow::anyhow!(
@@ -52,15 +63,19 @@ pub async fn extract_with_passwords(
         let attempt = extract_once(&request, &staging, candidate.as_deref()).await;
         match attempt {
             Ok(report) => {
-                if request.merge {
-                    // The long form for the moves as well: an extracted tree that only fits
-                    // under `\\?\` cannot be moved into place with a path that does not.
-                    merge_tree(&staging, &rd_files::long_path(&request.destination))?;
-                    let _ = tokio::fs::remove_dir_all(&staging).await;
+                let staging = if request.merge {
+                    Some(staging)
                 } else {
+                    // The long form for the move as well: an extracted tree that only fits
+                    // under `\\?\` cannot be moved into place with a path that does not.
                     promote(&staging, &rd_files::long_path(&request.destination))?;
-                }
-                return Ok((report, candidate.clone()));
+                    None
+                };
+                return Ok(Extraction {
+                    report,
+                    password: candidate.clone(),
+                    staging,
+                });
             }
             Err(error) => {
                 let _ = tokio::fs::remove_dir_all(&staging).await;

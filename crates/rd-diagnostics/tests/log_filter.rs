@@ -88,31 +88,39 @@ fn a_debug_window_opens_only_its_area() {
     );
 }
 
-/// The window's end shortened to a fraction of a second stands for the quarter of an hour:
-/// the timer is what closes it, not the next request.
+/// The window's end shortened to a second stands for the quarter of an hour: the timer is what
+/// closes it, not the next request. The timer shares this test's one thread, so it cannot close
+/// the window before the first wait below, and from then on lines are written until one no
+/// longer comes through.
 #[tokio::test]
 async fn a_debug_window_closes_by_itself_at_its_end() {
     let (controller, subscriber, mut stream) = subscriber(None);
     let _default = tracing::subscriber::set_default(subscriber);
+    let until = Timestamp::now() + SignedDuration::from_secs(1);
     controller
         .apply(
             ServiceLogLevel::Info,
-            Some(window(
-                LogDebugArea::Scheduler,
-                Timestamp::now() + SignedDuration::from_millis(200),
-            )),
+            Some(window(LogDebugArea::Scheduler, until)),
         )
         .expect("applied");
     tracing::debug!(target: "rd_scheduler::runner", "inside the window");
+    assert_eq!(messages(&mut stream), ["inside the window"]);
 
-    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
-    tracing::debug!(target: "rd_scheduler::runner", "after the window");
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            tracing::debug!(target: "rd_scheduler::runner", "still inside the window");
+            if messages(&mut stream).is_empty() {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("the timer closed the window");
+    // Not before its end; the two clocks may differ by a little.
+    assert!(Timestamp::now() >= until - SignedDuration::from_millis(100));
     tracing::info!(target: "rd_scheduler::runner", "info after the window");
-
-    assert_eq!(
-        messages(&mut stream),
-        ["inside the window", "info after the window"]
-    );
+    assert_eq!(messages(&mut stream), ["info after the window"]);
     assert_eq!(controller.state().debug, None);
     assert_eq!(controller.state().level, ServiceLogLevel::Info);
 }

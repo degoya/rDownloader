@@ -25,11 +25,14 @@ const CREDENTIAL = {
   passive: true, verify_tls: true
 }
 
+const WEBDAV = { ...CREDENTIAL, id: 'c2', name: 'Cloud box', protocol: 'webdav', port: 443, has_secret: true }
+
+const listed = vi.hoisted(() => ({ value: null as unknown[] | null }))
 const testResult = vi.hoisted(() => ({ value: {} as Record<string, unknown> }))
 const trusted = vi.hoisted(() => vi.fn(async () => ({ data: { id: 'k1' } })))
 
 vi.mock('@/api/client', () => apiClientMock({
-  GET: vi.fn(async (path: string) => ({ data: path.includes('ssh-hosts') ? [] : [CREDENTIAL] })),
+  GET: vi.fn(async (path: string) => ({ data: path.includes('ssh-hosts') ? [] : listed.value ?? [CREDENTIAL] })),
   POST: vi.fn(async (path: string) => (path.includes('/test')
     ? { data: testResult.value }
     : trusted())),
@@ -151,5 +154,25 @@ describe('SettingsRemoteCredentialsCard form (RD-150-11)', () => {
     expect(screen.getByText(common.editing)).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: common.actions.cancel_edit }))
     expect(screen.getByRole('heading', { name: en.credentials.form_new })).toBeTruthy()
+  })
+})
+
+/** RD-1650-10: an upload to a WebDAV server reads its login here, and the form did not offer the protocol. */
+describe('SettingsRemoteCredentialsCard WebDAV logins', () => {
+  it('opens a WebDAV login without FTP\'s passive mode, and offers no test for it', async () => {
+    listed.value = [WEBDAV]
+    try {
+      mount()
+      await screen.findByText('Cloud box')
+      expect(screen.queryByRole('button', { name: common.actions.test })).toBeNull()
+
+      await fireEvent.click(screen.getByRole('button', { name: en.credentials.edit_title }))
+      const protocol = document.querySelector('form [role="combobox"], form select') as HTMLElement
+      expect(protocol.textContent).toContain(en.protocols.webdav)
+      expect(screen.queryByText(en.credentials.passive)).toBeNull()
+      expect(screen.getByLabelText(new RegExp(en.credentials.username))).toBeTruthy()
+    } finally {
+      listed.value = null
+    }
   })
 })

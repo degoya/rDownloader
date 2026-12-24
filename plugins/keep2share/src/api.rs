@@ -218,7 +218,18 @@ pub(crate) struct AccountInfoResult {
 #[derive(Deserialize)]
 pub(crate) struct GetFilesInfoResult {
     #[serde(default)]
-    pub(crate) files: Vec<FileEntry>,
+    files: Vec<Value>,
+}
+
+impl GetFilesInfoResult {
+    /// The entries that can be read. One that cannot is left out, so it costs its own link its
+    /// answer and no other.
+    pub(crate) fn entries(self) -> Vec<FileEntry> {
+        self.files
+            .into_iter()
+            .filter_map(|entry| serde_json::from_value(entry).ok())
+            .collect()
+    }
 }
 
 /// One `/getfilesinfo` (or `/getfilestatus`) file entry.

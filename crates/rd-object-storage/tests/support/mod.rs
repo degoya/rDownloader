@@ -234,7 +234,7 @@ impl Harness {
                 &self.profile.id.to_string(),
                 ObjectUpload {
                     owner: "package-1",
-                    package_name: "release",
+                    folder: "release",
                     directory: &directory,
                     files: &files,
                     destination: "",

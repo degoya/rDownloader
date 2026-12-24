@@ -16,6 +16,8 @@ services:
     image: ghcr.io/degoya/rdownloader:latest
     container_name: rdownloader
     restart: unless-stopped
+    # A stop saves the queue first and takes up to a minute.
+    stop_grace_period: 70s
     ports:
       - "8710:8710"
     volumes:

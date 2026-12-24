@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { BundledCategory, BundledPlugin, BundledService, PluginOrigin } from '@/api/bundledPlugins'
-import { permissionLabels } from './pluginPermissions'
+import { claimGroups, type ClaimGroup } from './pluginPermissions'
 
 /**
  * The services by category, filtered and searched by name (RD-160-05).
@@ -80,11 +80,14 @@ function origin(service: BundledService): PluginOrigin | null {
 /** The first plugin of the service with an update waiting. */
 const updateOf = (service: BundledService): BundledPlugin | undefined => service.plugins.find(plugin => plugin.update)
 
-/** What a waiting update adds, for the mark's tooltip (RD-160-09). */
-function addedHint(plugin: BundledPlugin): string {
-  const added = plugin.update ? permissionLabels(t, plugin.update.added_permissions) : []
-  const hint = t('plugins.updates.adds_permissions_hint')
-  return added.length ? `${hint}\n${t('plugins.updates.added_permissions', { permissions: added.join(', ') })}` : hint
+/** What a waiting update adds, named on the tile kind by kind (RD-160-09, RD-1650-29). */
+const addedBy = (service: BundledService): ClaimGroup[] => claimGroups(t, updateOf(service)?.update?.added_permissions)
+
+/** The first entries of a kind and how many follow; the preview names them all. */
+const ADDED_SHOWN = 5
+function addedLine(group: ClaimGroup): string {
+  const more = group.entries.length - ADDED_SHOWN
+  return group.entries.slice(0, ADDED_SHOWN).join(', ') + (more > 0 ? ` +${more}` : '')
 }
 
 function toggle(service: BundledService, on: boolean | 'indeterminate'): void {
@@ -145,6 +148,15 @@ function toggle(service: BundledService, on: boolean | 'indeterminate'): void {
             <p v-if="updateOf(service)?.update" class="mt-1 font-mono text-xs text-muted" data-update-versions>
               {{ t('plugins.updates.version_change', { from: updateOf(service)?.update?.installed_version, to: updateOf(service)?.update?.offer.package.version }) }}
             </p>
+            <dl v-if="addedBy(service).length" class="mt-1 space-y-0.5 text-xs" data-update-added>
+              <div v-for="added in addedBy(service)" :key="added.kind" :data-claims="added.kind">
+                <dt class="inline text-muted">{{ t('plugins.updates.added_kind', { kind: added.label }) }}</dt>
+                {{ ' ' }}<dd class="inline break-words text-error">{{ addedLine(added) }}</dd>
+              </div>
+            </dl>
+            <p v-if="updateOf(service)?.update?.package_compared === false" class="mt-1 text-xs text-muted" data-compared-in-preview>
+              {{ t('plugins.updates.compared_in_preview') }}
+            </p>
           </div>
           <div class="flex shrink-0 flex-col items-end gap-2">
             <UBadge v-if="isInstalled(service)" color="success" variant="subtle" size="sm">
@@ -176,7 +188,7 @@ function toggle(service: BundledService, on: boolean | 'indeterminate'): void {
                 variant="subtle"
                 size="sm"
                 data-adds-permissions
-                :title="addedHint(updateOf(service) as BundledPlugin)"
+                :title="t('plugins.updates.adds_permissions_hint')"
               >
                 {{ t('plugins.updates.adds_permissions') }}
               </UBadge>

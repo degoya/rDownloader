@@ -204,9 +204,13 @@ impl NotificationService {
             .map(|(title, body)| (NotificationEvent::PowerPending, None, title, body))),
             rd_core::EventKind::BandwidthChanged => Ok(budget_exhausted(&event.payload)),
             rd_core::EventKind::UsenetChanged => match usenet_quota_reached(&event.payload) {
-                // One `usenet.changed` arm for both moments (RD-1100-05 quota, RD-1100-02 hopeless).
+                // One `usenet.changed` arm for its moments (RD-1100-05 quota, RD-1100-02 hopeless).
                 Some(quota) => Ok(Some(quota)),
-                None => self.usenet_job_hopeless(&event.payload).await,
+                // And a refused login (RD-1650-17).
+                None => match super::transitions::usenet_login_refused(&event.payload) {
+                    Some(refused) => Ok(Some(refused)),
+                    None => self.usenet_job_hopeless(&event.payload).await,
+                },
             },
             rd_core::EventKind::QueueStopMark => self.stop_mark_reached(&event.payload).await,
             rd_core::EventKind::QueueState => Ok(super::transitions::queue_notice(&event.payload)
@@ -237,7 +241,7 @@ impl NotificationService {
         else {
             return Ok(None);
         };
-        let package = self.inner.database.get_package(package_id).await?;
+        let package = self.package_told(package_id).await?;
         let category_id = package.as_ref().and_then(|package| package.category_id);
         let name: Words = package.map_or_else(
             || Text::new("package.unnamed").into(),
@@ -249,6 +253,14 @@ impl NotificationService {
                 category_id,
                 Text::new("package_completed.title").with("name", name.clone()),
                 Text::new("package_completed.body").with("name", name),
+            )));
+        }
+        if super::transitions::not_unpacked(payload) {
+            return Ok(Some((
+                kind,
+                category_id,
+                Text::new("package_not_unpacked.title").with("name", name.clone()),
+                Text::new("package_not_unpacked.body").with("name", name),
             )));
         }
         // A package the malware scan stopped says so (RD-190-14): "failed" alone would read
@@ -289,7 +301,7 @@ impl NotificationService {
             return Ok(None);
         };
         let database = &self.inner.database;
-        let Some(file) = database.get_download(id).await? else {
+        let Some(file) = self.file_told(id).await? else {
             return Ok(None);
         };
         if file.kind != rd_core::DownloadKind::Record {
@@ -354,21 +366,20 @@ impl NotificationService {
             return Ok(None);
         }
         let id = |key: &str| payload.get(key).and_then(|value| value.as_str());
-        let database = &self.inner.database;
         let (name, package) = if let Some(id) =
             id("download_id").and_then(|id| id.parse::<rd_core::DownloadId>().ok())
         {
-            match database.get_download(id).await? {
+            match self.file_told(id).await? {
                 Some(file) => (
                     Some(file.file_name),
-                    database.get_package(file.package_id).await?,
+                    self.package_told(file.package_id).await?,
                 ),
                 None => (None, None),
             }
         } else if let Some(id) =
             id("package_id").and_then(|id| id.parse::<rd_core::PackageId>().ok())
         {
-            let package = database.get_package(id).await?;
+            let package = self.package_told(id).await?;
             (
                 package.as_ref().map(|package| package.name.clone()),
                 package,
@@ -401,7 +412,7 @@ impl NotificationService {
             .and_then(|value| value.as_str())
             .and_then(|id| id.parse::<rd_core::PackageId>().ok())
         {
-            Some(id) => self.inner.database.get_package(id).await?,
+            Some(id) => self.package_told(id).await?,
             None => None,
         };
         let name: Words = package.as_ref().map_or_else(

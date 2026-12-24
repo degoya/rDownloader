@@ -11,7 +11,7 @@ import { apiClientMock, confirmMock, eventStreamMock } from '@/test/mocks'
 
 import common from '@/locales/en/common.json'
 import notifications from '@/locales/en/notifications.json'
-import { mountComponent } from '@/test/mount'
+import { describedField, mountComponent } from '@/test/mount'
 
 const get = vi.fn()
 const post = vi.fn()
@@ -349,5 +349,61 @@ describe('NotificationTargets browser push', () => {
 
     await waitFor(() => expect(put).toHaveBeenCalled())
     expect(put.mock.calls[0]?.[1]?.body).toMatchObject({ kind: 'web_push', endpoint: '' })
+  })
+})
+
+/** RD-1650-08: a stored secret belongs to its address, so the form asks for it when that changes. */
+describe('NotificationTargets moved address', () => {
+  const MAIL = {
+    id: 't1', name: 'Mail', kind: 'smtp', enabled: true, endpoint: 'mail-a.example',
+    config: { from: 'rd@example', to: ['me@example'] }, has_secret: true
+  }
+
+  beforeEach(() => {
+    get.mockReset()
+    get.mockResolvedValue({ data: [] })
+    put.mockReset()
+    put.mockResolvedValue({ data: MAIL })
+  })
+
+  async function editMail(): Promise<HTMLInputElement> {
+    mountComponent(NotificationTargets, {
+      messages: { notifications },
+      props: { modelValue: [MAIL], loading: false, loadError: null },
+      stubs: { UFormField: describedField }
+    })
+    const row = screen.getByText('Mail').closest('div.flex') as HTMLElement
+    await fireEvent.click(within(row).getByRole('button', { name: common.actions.edit }))
+    return await screen.findByLabelText(notifications.target.secret_smtp) as HTMLInputElement
+  }
+
+  it('asks for the password at another mail server, and not at the same one', async () => {
+    const password = await editMail()
+    expect(password.required).toBe(false)
+    const host = screen.getByLabelText(notifications.target.endpoint_smtp)
+
+    await fireEvent.update(host, 'Mail-A.example.')
+    await fireEvent.update(screen.getByLabelText(notifications.smtp.port), '587')
+    expect(password.required).toBe(false)
+
+    await fireEvent.update(host, 'mail-b.example')
+    expect(password.required).toBe(true)
+    expect(screen.getByText(common.forms.credential_address_changed)).toBeTruthy()
+
+    await fireEvent.update(host, 'mail-a.example')
+    await fireEvent.update(screen.getByLabelText(notifications.smtp.port), '2525')
+    expect(password.required).toBe(true)
+  })
+
+  it('may leave the stored password behind instead', async () => {
+    const password = await editMail()
+    expect(screen.queryByText(common.forms.credential_leave_out)).toBeNull()
+    await fireEvent.update(screen.getByLabelText(notifications.target.endpoint_smtp), 'relay.example')
+    await fireEvent.click(screen.getByRole('switch', { name: common.forms.credential_leave_out }))
+    expect(password.required).toBe(false)
+    await fireEvent.submit(password.closest('form') as HTMLFormElement)
+
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0]?.[1]?.body).toMatchObject({ secret: null, clear_secret: true })
   })
 })

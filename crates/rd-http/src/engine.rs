@@ -5,6 +5,8 @@
 //! checkpointing it (`write`), and how a failure is classified (`failure`).
 
 #[cfg(test)]
+mod broken_line_tests;
+#[cfg(test)]
 mod encoding_tests;
 mod failure;
 #[cfg(test)]
@@ -51,6 +53,12 @@ pub(crate) const CHECKPOINT_BYTES: u64 = 8 * 1024 * 1024;
 pub trait CheckpointSink: Send + Sync {
     async fn commit(&self, chunk_id: ChunkId, committed_offset: u64) -> anyhow::Result<()>;
 
+    /// Like [`Self::commit`], for what a broken connection left (RD-1650-18). A target that can
+    /// tell such progress from a checkpoint's starts over where it cannot be continued.
+    async fn keep(&self, chunk_id: ChunkId, committed_offset: u64) -> anyhow::Result<()> {
+        self.commit(chunk_id, committed_offset).await
+    }
+
     /// Records one finished provider-chunk MAC of a transformed stream (RD-110-33).
     ///
     /// Defaulted to nothing because an ordinary download has no transform and therefore no
@@ -62,6 +70,7 @@ pub trait CheckpointSink: Send + Sync {
 }
 
 /// Fully resolved HTTP transfer request.
+#[derive(Clone)]
 pub struct DownloadRequest {
     pub url: Url,
     pub part_path: PathBuf,
@@ -89,6 +98,7 @@ pub struct DownloadRequest {
 }
 
 /// A validated transform and the state a continuation may build on.
+#[derive(Clone)]
 pub struct TransformPlan {
     pub transform: Arc<StreamTransform>,
     pub checkpoint: TransformCheckpoint,

@@ -94,6 +94,25 @@ async fn a_reachable_repository_delivers_its_version_of_a_bundled_package() {
     assert!(!bytes.is_empty());
 }
 
+/// The entry names no links, so the package fetched is held to the bundled one as well
+/// (RD-1650-29).
+#[tokio::test]
+async fn a_repository_version_that_takes_more_links_leaves_the_install_to_the_bundle() {
+    let fixture = Fixture::new().await;
+    let newer = package("1.2.4");
+    fixture.serve_index(signed_index(
+        5,
+        &[("1.2.4", &newer)],
+        Revocations::default(),
+    ));
+    fixture.serve_package("1.2.4", newer);
+    let service = fixture.service();
+    service.ensure_index().await;
+    let mut narrower = bundled(&fixture, "1.2.3");
+    narrower.manifest.match_domains = vec!["files.example.test".to_owned()];
+    assert!(service.fetch_replacement(&narrower).await.is_none());
+}
+
 /// Without a network the install takes the bundle, and the next service of the same wizard run
 /// does not wait for the repository again.
 #[tokio::test]

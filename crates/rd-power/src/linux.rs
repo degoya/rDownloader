@@ -138,6 +138,6 @@ impl PowerAdapter for LinuxAdapter {
             .stderr(std::process::Stdio::null());
         // The tree takes the shell with the helper when it is dropped (RD-1560-05).
         let tree = rd_files::ProcessTree::spawn(&mut command)?;
-        Ok(Inhibition::holding(tree))
+        Ok(Inhibition::by_helper(tree))
     }
 }

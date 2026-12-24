@@ -307,6 +307,7 @@ async fn import(
                 skipped_disabled: 0,
                 crawled_found: 0,
                 crawled_dropped: 0,
+                crawled_left_out: 0,
             }),
             container: None,
         });

@@ -293,22 +293,28 @@ fn only_a_declared_host_has_a_secret_fragment() {
 /// covered only by a wildcard at least as wide; an exact entry covers exactly its host.
 #[test]
 fn a_wildcard_reach_needs_a_wildcard_slot_and_never_its_bare_suffix() {
-    assert!(pattern_covers("api.example.test", "api.example.test"));
-    assert!(pattern_covers(
+    assert!(host_pattern_covers("api.example.test", "api.example.test"));
+    assert!(host_pattern_covers(
         "*.nodes.example.test",
         "*.nodes.example.test"
     ));
-    assert!(pattern_covers("*.example.test", "*.nodes.example.test"));
-    assert!(pattern_covers("*.example.test", "a.example.test"));
+    assert!(host_pattern_covers(
+        "*.example.test",
+        "*.nodes.example.test"
+    ));
+    assert!(host_pattern_covers("*.example.test", "a.example.test"));
     // The hole the old apex test had: `*.nodes.example.test` reaches every node, and an
     // entry for the bare `nodes.example.test` answers for none of them.
-    assert!(!pattern_covers(
+    assert!(!host_pattern_covers(
         "nodes.example.test",
         "*.nodes.example.test"
     ));
-    assert!(!pattern_covers("*.nodes.example.test", "*.example.test"));
-    assert!(!pattern_covers("*.example.test", "example.test"));
-    assert!(!pattern_covers("*.example.test", "*"));
+    assert!(!host_pattern_covers(
+        "*.nodes.example.test",
+        "*.example.test"
+    ));
+    assert!(!host_pattern_covers("*.example.test", "example.test"));
+    assert!(!host_pattern_covers("*.example.test", "*"));
     // Sending follows the same reading: a sub-domain, never the bare suffix.
     assert!(slot_domain_matches(
         "*.nodes.example.test",

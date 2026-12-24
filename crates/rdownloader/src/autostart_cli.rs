@@ -19,3 +19,15 @@ pub(crate) fn run(args: IntegrationArgs) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    /// The unit the autostart writes starts the service again on the code the service ends with.
+    #[test]
+    fn the_unit_and_the_service_name_the_same_restart_code() {
+        assert_eq!(
+            rd_autostart::RESTART_EXIT_CODE,
+            rd_update::RESTART_EXIT_CODE
+        );
+    }
+}

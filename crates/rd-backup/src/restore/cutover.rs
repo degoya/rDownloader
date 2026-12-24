@@ -14,6 +14,9 @@
 //! 3. **First start.** The service opens the restored database. Once the start completed,
 //!    [`finish`] removes the marker, then `restore-previous/` and what is left of the staging.
 //!
+//! The user's own scripts and the archive password list go the same way when the backup has them,
+//! with exceptions of their own (`user_files`): what they replace is kept, not removed.
+//!
 //! **The previous installation stays startable until then.** A restored database that does not
 //! open is put back by [`roll_back`] in the same start; a start that ended without reaching
 //! [`finish`] leaves the marker at `switched`, and the next start rolls back rather than trying
@@ -31,6 +34,8 @@ use rd_files::durable::{exists, remove_any, sync_directory};
 use serde::{Deserialize, Serialize};
 
 pub use super::roll_back::roll_back;
+use super::user_files;
+pub use super::user_files::USER_FILES;
 
 /// Below the data directory: the throwaway unpacks of previews and test restores.
 pub(crate) const WORK_DIR: &str = "restore-work";
@@ -128,6 +133,7 @@ impl Layout {
             journals: ["-journal", "-wal", "-shm"].map(journal),
             database: item(&database, OsStr::new(STAGED_DATABASE)),
             folders: TORRENT_FOLDERS.map(|folder| item(OsStr::new(folder), OsStr::new(folder))),
+            user: USER_FILES.map(|name| item(OsStr::new(name), OsStr::new(name))),
         }
     }
 }
@@ -150,6 +156,8 @@ pub(super) struct Items {
     pub(super) journals: [Item; 3],
     pub(super) database: Item,
     pub(super) folders: [Item; 2],
+    /// The scripts folder and the password list, there only when the backup has them.
+    pub(super) user: [Item; 2],
 }
 
 /// Where a restore stands.
@@ -175,6 +183,9 @@ pub struct PendingRestore {
     /// References this restore put into the secret store; removed again if it never starts.
     #[serde(default)]
     pub minted_secrets: Vec<String>,
+    /// Which of [`USER_FILES`] the restore brings; [`stage`] fills it in.
+    #[serde(default)]
+    pub user_files: Vec<String>,
 }
 
 /// Why a restored state was put aside.
@@ -259,10 +270,12 @@ pub fn stage(layout: &Layout, prepared: &Path, pending: &PendingRestore) -> Resu
         fs::create_dir_all(prepared.join(folder))?;
     }
     clear_leftovers(layout)?;
+    let user_files = user_files::brought(prepared);
     rename(prepared, &layout.staged())?;
     sync_directory(layout.data());
     let marker = PendingRestore {
         phase: Phase::Staged,
+        user_files,
         ..pending.clone()
     };
     if let Err(error) = write_marker(layout, &marker) {
@@ -279,6 +292,7 @@ pub fn stage(layout: &Layout, prepared: &Path, pending: &PendingRestore) -> Resu
 /// `restore-failed/` without its record, which nothing shows.
 fn clear_leftovers(layout: &Layout) -> Result<()> {
     if exists(&layout.database) {
+        user_files::keep(layout)?;
         remove_any(&layout.previous())?;
     }
     let failed = layout.failed();
@@ -348,6 +362,9 @@ pub fn switch(layout: &Layout, pending: &PendingRestore) -> Result<()> {
             rename(&item.staged, &item.live)?;
         }
     }
+    for item in &items.user {
+        user_files::switch(item)?;
+    }
     sync_directory(layout.data());
     write_marker(
         layout,
@@ -404,11 +421,7 @@ pub fn apply_pending(layout: &Layout) -> Result<Cutover> {
         );
         // A staging without its marker was never complete; a previous state without one is
         // what a completed restore left when it stopped while cleaning up.
-        for folder in [layout.staged(), layout.previous()] {
-            if let Err(error) = remove_any(&folder) {
-                tracing::warn!(%error, "a leftover restore folder could not be removed");
-            }
-        }
+        remove_leftovers(layout);
         return Ok(Cutover::Nothing);
     };
     match pending.phase {
@@ -434,7 +447,8 @@ pub fn apply_pending(layout: &Layout) -> Result<Cutover> {
 }
 
 /// The first start with the restored state completed: the marker goes first, which commits
-/// the restore, then the previous state and the empty staging.
+/// the restore, then the previous state and the empty staging, except for the scripts and the
+/// password list the restore replaced: they are kept in the data directory.
 ///
 /// # Errors
 ///
@@ -443,10 +457,23 @@ pub fn apply_pending(layout: &Layout) -> Result<Cutover> {
 pub fn finish(layout: &Layout) -> Result<()> {
     remove_any(&layout.marker())?;
     sync_directory(layout.data());
+    rd_core::failpoint!("restore.before_user_files_kept", || anyhow::anyhow!(
+        "crash point"
+    ));
+    remove_leftovers(layout);
+    Ok(())
+}
+
+/// Removes the folders of a restore that is over, once the person's own files are out of them.
+/// Neither may stop a start: what stays is the next start's.
+fn remove_leftovers(layout: &Layout) {
+    if let Err(error) = user_files::keep(layout) {
+        tracing::warn!(%error, "scripts or a password list could not be put away; the folder stays");
+        return;
+    }
     for folder in [layout.previous(), layout.staged()] {
         if let Err(error) = remove_any(&folder) {
-            tracing::warn!(%error, "a finished restore's folder could not be removed");
+            tracing::warn!(%error, "a leftover restore folder could not be removed");
         }
     }
-    Ok(())
 }

@@ -38,6 +38,9 @@ use outcomes::{adopt_after, adopt_before, compare_before, skip};
 /// The stored word of the only algorithm the content index keys on.
 pub(crate) const INDEX_ALGORITHM: &str = "sha256";
 
+/// How long the folders of the files in use may take to say where they lead.
+const ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl SchedulerHandle {
     /// The policy a collision in this package follows now, and the level that set it.
     pub async fn effective_collision_policy(
@@ -60,7 +63,8 @@ impl SchedulerHandle {
     /// Whether `path` is, or lies inside, the payload of another download that is running,
     /// being post-processed or seeding. Such a file is never replaced and never linked over.
     /// Asked for every file "overwrite" is about to replace, so it reads those downloads only,
-    /// in one query, and not the lists (RD-1640-07).
+    /// in one query, and not the lists (RD-1640-07). Files are compared by where they lie
+    /// (RD-1650-04); where that cannot be told, the file counts as in use.
     pub async fn file_in_use(&self, path: &Path, except: Option<DownloadId>) -> Result<bool> {
         let running = self
             .active
@@ -70,13 +74,24 @@ impl SchedulerHandle {
             .keys()
             .copied()
             .collect::<Vec<_>>();
-        Ok(self
-            .database
-            .held_files(&running, except)
-            .await?
-            .into_iter()
-            .map(|(destination, file_name)| PathBuf::from(destination).join(file_name))
-            .any(|payload| path.starts_with(&payload)))
+        let held = rd_files::ClaimedFiles::new(
+            self.database
+                .held_files(&running, except)
+                .await?
+                .into_iter()
+                .map(|(destination, file_name)| PathBuf::from(destination).join(file_name)),
+        );
+        match tokio::time::timeout(ANSWERS_WITHIN, held.hold(path)).await {
+            Ok(Ok(in_use)) => Ok(in_use),
+            Ok(Err(error)) => {
+                tracing::warn!(path = %path.display(), %error, "a file counts as in use: it could not be compared");
+                Ok(true)
+            }
+            Err(_) => {
+                tracing::warn!(path = %path.display(), "a file counts as in use: a folder does not answer");
+                Ok(true)
+            }
+        }
     }
 }
 

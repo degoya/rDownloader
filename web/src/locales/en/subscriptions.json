@@ -21,7 +21,8 @@
   },
   "backlog": {
     "from_now": "Only new items from now on",
-    "review_all": "Collect everything for review"
+    "review_all": "Collect everything for review",
+    "since": "Only items published since {time}"
   },
   "reasons": {
     "title_not_included": "Title does not match the include list",
@@ -179,8 +180,10 @@
   "history": {
     "action": "Clear completed history",
     "title": "Clear completed history for “{name}”?",
-    "description": "Completed hits ({count}) and check records ({runs}) will be deleted permanently. Open hits remain. Deleted hits may reappear during a later check.",
-    "done": "Deleted – completed hits: {deleted_items}, check records: {deleted_runs}."
+    "description": "Completed hits ({count}) and check records ({runs}) will be deleted permanently. Open hits remain.",
+    "done": "Deleted – completed hits: {deleted_items}, check records: {deleted_runs}.",
+    "auto_queue": "This subscription queues automatically: it does not queue deleted hits again, even if the source still lists them. To load one after all, add its link in the LinkGrabber.",
+    "review": "Deleted hits may reappear as open during a later check; nothing is downloaded before you decide."
   },
   "notices": {
     "poll_started": "Check of “{name}” started. The result appears here once it has finished.",
@@ -195,5 +198,13 @@
     "duplicate_confirm": "Queue anyway",
     "done": "{count} entry queued again. | {count} entries queued again.",
     "partial": "{requeued} queued again, {refused} not: {reason}"
+  },
+  "api_filters": {
+    "note": "Filters set through the API are active and stay when you save – {filters}",
+    "languages": "Languages: {value}",
+    "min_duration": "Minimum duration: {value}",
+    "max_duration": "Maximum duration: {value}",
+    "published_after": "Published after: {value}",
+    "min_height": "Minimum resolution: {value}p"
   }
 }

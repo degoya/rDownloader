@@ -12,13 +12,15 @@ use rd_core::{ChunkId, Failure, FailureKind, PieceHashes};
 
 use crate::{CheckpointSink, ChunkSpec, DownloadOutcome, HttpDownloadError};
 
-use super::{SourceEndpoint, SourceLedger};
+use super::{SourceEndpoint, SourceLedger, SourceRun};
 
 /// Passes checkpoints on and remembers the last confirmed offset of every chunk, so a chunk
 /// whose source failed is handed on from exactly there.
 pub(super) struct Tracked {
     pub(super) ledger: Arc<dyn SourceLedger>,
     pub(super) confirmed: Mutex<HashMap<ChunkId, u64>>,
+    /// Whether a hash proves the bytes of several sources in one file.
+    pub(super) proven: bool,
 }
 
 impl Tracked {
@@ -42,6 +44,41 @@ impl CheckpointSink for Tracked {
         self.ledger.commit(chunk_id, committed_offset).await?;
         self.record(chunk_id, committed_offset);
         Ok(())
+    }
+
+    /// What a broken connection left goes to another source, or to a later attempt that finds no
+    /// validator: without a hash it is not recorded, and the chunk goes on from its last
+    /// checkpoint (RD-1650-18).
+    async fn keep(&self, chunk_id: ChunkId, committed_offset: u64) -> anyhow::Result<()> {
+        if !self.proven {
+            return Ok(());
+        }
+        self.ledger.keep(chunk_id, committed_offset).await?;
+        self.record(chunk_id, committed_offset);
+        Ok(())
+    }
+}
+
+/// Progress a broken connection left is given up where no source can continue it (RD-1650-18).
+impl SourceRun {
+    /// Puts `chunk`, confirmed up to `confirmed`, back to its start; `false` when it is there or
+    /// an ordinary checkpoint confirmed it.
+    pub(super) async fn begin_again(
+        &mut self,
+        chunk: &mut ChunkSpec,
+        confirmed: u64,
+    ) -> anyhow::Result<bool> {
+        if confirmed <= chunk.start || !self.ledger.chunk_only_kept(chunk.id, confirmed).await? {
+            return Ok(false);
+        }
+        tracing::info!(
+            confirmed,
+            "no source continues what a broken connection left; the chunk begins again"
+        );
+        self.ledger.chunk_rewound(chunk.id, chunk.start).await?;
+        self.tracked.record(chunk.id, chunk.start);
+        chunk.committed = chunk.start;
+        Ok(true)
     }
 }
 

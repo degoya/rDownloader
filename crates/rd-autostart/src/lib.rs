@@ -21,6 +21,10 @@ pub use launch::{
 };
 pub use stable_path::stable_executable_path;
 
+/// What the service ends with when systemd is to start it again: `rd_update::RESTART_EXIT_CODE`,
+/// written into the unit. The two are held equal by a test of the service, which knows both.
+pub const RESTART_EXIT_CODE: i32 = 75;
+
 /// One independently installable rDownloader background process.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Target {

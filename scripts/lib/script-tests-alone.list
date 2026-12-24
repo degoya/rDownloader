@@ -1,0 +1,15 @@
+# The tests of scripts/tests/ that check.sh runs alone, one after the other, once the others have
+# ended (rd_script_tests in script-checks.sh, RD-1650-02): `<file name>   <reason>`. A test
+# belongs here when a busy machine can turn it red: it judges who came first or how long something
+# took. Every other test has to bear company, which means a scratch directory of its own
+# (`mktemp -d`), a port the system chose, git configured through the environment, and nothing
+# written into the checkout, HOME or a fixed name under /tmp.
+#
+# scripts/tests/check-stages.sh holds each line to a test that exists and to a reason.
+build-slots.sh        takes and waits for locks, with one-second limits on the wait
+check-gate.sh         two stand-ins have to meet within 1.2 s to prove they ran at the same time
+check-web-beside.sh   the web half has to start within 2 s of the Rust half
+ci-published-repo.sh  measures that a check does not wait (under 15 s) and stops a service in 2 s
+lock-lanes.sh         takes the lanes' locks and orders its runs by sleeps of 0.2 to 0.5 s
+prune-target.sh       holds a target's lock and asks for it at once
+test-under-load.sh    keeps cores busy itself and counts the processes it left

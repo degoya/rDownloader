@@ -11,6 +11,8 @@
 mod about;
 mod conditional;
 mod created_location;
+#[cfg(test)]
+mod download_address_rule_tests;
 mod event_stream;
 mod handlers;
 #[cfg(test)]
@@ -52,8 +54,8 @@ pub use rd_api_core::{
     HotFolderService, IntakeState, LinkCheckService, QueueState, RUNTIME_FIELDS, RefusedSetting,
     RemoteJobChoiceOutcome, RemoteJobDiscardOutcome, RemoteJobRefused, RemoteJobService,
     RemoteJobSubmitOutcome, RemoteServices, RuntimeState, audit, background, diagnosed_settings,
-    dto::SettingsResponse, local_control, oidc_client, password_reset, policy_rows, required_scope,
-    runtime_settings, service_switches, startup_settings,
+    dto::SettingsResponse, local_control, notify_notice, oidc_client, password_reset, policy_rows,
+    required_scope, runtime_settings, service_switches, startup_settings,
 };
 pub use rd_api_intake::{site_rules_service, site_rules_service::catalogue as site_rule_catalogue};
 

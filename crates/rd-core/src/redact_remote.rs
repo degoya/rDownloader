@@ -4,6 +4,8 @@
 //! (`name,key=value:path`), and a parameter can be a login. The name and the path say where a
 //! file goes; the parameters are for rclone alone.
 
+use sha2::{Digest as _, Sha256};
+
 use crate::{REDACTION_PLACEHOLDER, redact_text};
 
 /// The upload target as a person may read it: the connection parameters replaced, an address in
@@ -35,6 +37,19 @@ pub fn redact_remote_in(text: &str, remote: &str) -> String {
     redact_text(&text.replace(remote, &redact_remote(remote)))
 }
 
+/// What an upload target is recorded under where two targets have to be told apart: the target as
+/// [`redact_remote`] shows it, and when that leaves something out, a hash of the whole behind it.
+/// A slash at the end says nothing.
+#[must_use]
+pub fn remote_place(remote: &str) -> String {
+    let remote = remote.trim().trim_end_matches('/');
+    let shown = redact_remote(remote);
+    if shown == remote {
+        return shown;
+    }
+    format!("{shown}#{}", hex::encode(Sha256::digest(remote)))
+}
+
 /// From the colon that ends the parameters on; empty when there is none. A colon inside a quoted
 /// value does not end them, and a doubled quote (rclone's escape) closes and opens again.
 fn remote_path(parameters: &str) -> &str {
@@ -52,7 +67,18 @@ fn remote_path(parameters: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::{redact_remote, redact_remote_in};
+    use super::{redact_remote, redact_remote_in, remote_place};
+
+    #[test]
+    fn two_targets_are_two_places_and_no_parameter_is_in_one() {
+        assert_eq!(remote_place("nas:films/"), "nas:films");
+        assert_eq!(remote_place("nas:"), "nas:");
+        let one = remote_place("nas,pass=INVENTED1:films");
+        assert!(one.starts_with("nas,[redacted]:films#"), "{one}");
+        assert!(!one.contains("INVENTED1"), "{one}");
+        assert_eq!(one, remote_place("nas,pass=INVENTED1:films/"));
+        assert_ne!(one, remote_place("nas,pass=INVENTED2:films"));
+    }
 
     #[test]
     fn a_plain_target_is_shown_as_it_is() {

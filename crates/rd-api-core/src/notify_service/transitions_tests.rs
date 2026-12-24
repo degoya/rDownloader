@@ -5,8 +5,8 @@ use rd_notify::{NotificationEvent, NotificationLanguage as L};
 use serde_json::json;
 
 use super::{
-    captcha_notice, package_failed_body, package_outcome, power_notice, queue_moment, queue_notice,
-    storage_blocked, storage_notice,
+    captcha_notice, not_unpacked, package_failed_body, package_outcome, power_notice, queue_moment,
+    queue_notice, storage_blocked, storage_notice, usenet_login_refused,
 };
 
 fn package(previous: Option<&str>, state: &str) -> serde_json::Value {
@@ -51,6 +51,31 @@ fn a_package_of_failed_files_is_one_failure_with_the_count() {
         package_failed_body(&unpack, "Holiday").say(L::En),
         "Holiday (failed)"
     );
+}
+
+/// A package whose archives wait for the unpack program is no "Package finished", and it is told
+/// once (RD-1650-25). The run that unpacks it announces the finish.
+#[test]
+fn a_package_that_is_not_unpacked_is_one_failure() {
+    let mut waiting = package(Some("postprocessing"), "completed");
+    waiting["extraction_result"] = json!("not_unpacked");
+    assert_eq!(
+        package_outcome(&waiting),
+        Some(NotificationEvent::PackageFailed)
+    );
+    assert!(not_unpacked(&waiting));
+    waiting["previous"] = json!("completed");
+    assert_eq!(package_outcome(&waiting), None);
+
+    let mut unpacked = package(Some("postprocessing"), "completed");
+    unpacked["extraction_result"] = json!("success");
+    assert_eq!(
+        package_outcome(&unpacked),
+        Some(NotificationEvent::PackageCompleted)
+    );
+    // An upload that failed as well is a failure of its own.
+    let failed = json!({ "state": "failed", "extraction_result": "not_unpacked" });
+    assert!(!not_unpacked(&failed));
 }
 
 fn captcha(change: &str, waiting: usize) -> serde_json::Value {
@@ -240,4 +265,21 @@ fn every_notice_is_said_in_every_language() {
             "The power action countdown was cancelled.",
         ]
     );
+}
+
+/// A refused Usenet login names the server and what happens meanwhile, in every language; any
+/// other change of a server says nothing (RD-1650-17).
+#[test]
+fn only_a_refused_usenet_login_is_an_account_that_needs_attention() {
+    let (event, category, title, body) = usenet_login_refused(&json!({
+        "resource": "usenet_login", "id": "s", "name": "Main", "login_refused": true
+    }))
+    .expect("a refused login notifies");
+    assert_eq!(event, NotificationEvent::AccountInvalid);
+    assert_eq!(category, None);
+    for language in [L::De, L::En, L::Es, L::Fr] {
+        assert!(title.say(language).contains("Main"));
+        assert!(body.say(language).contains("Main"));
+    }
+    assert!(usenet_login_refused(&json!({ "resource": "usenet_server", "id": "s" })).is_none());
 }

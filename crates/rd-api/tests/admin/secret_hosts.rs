@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 
 use crate::common;
 
+mod destinations;
+mod notification_targets;
+
 const PROXIES: &str = "/api/v1/proxy-profiles";
 const LOGINS: &str = "/api/v1/remote-credentials";
 const PASSWORD: &str = "proxy-secret-1200-06";

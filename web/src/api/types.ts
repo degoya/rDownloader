@@ -57,6 +57,7 @@ export type TransferStats = components['schemas']['TransferStatsResponse']
 export type TransferStatsBucket = components['schemas']['TransferStatsBucket']
 export type TransferStatsGroup = components['schemas']['TransferStatsGroup']
 export type SettingsBundle = components['schemas']['SettingsBundle']
+export type RemovedCredentials = components['schemas']['RemovedCredentials']
 export type BackupConfig = components['schemas']['BackupConfigResponse']
 export type BackupRun = components['schemas']['BackupRunResponse']
 export type BackupRunState = components['schemas']['BackupRunState']
@@ -64,7 +65,9 @@ export type BackupDestination = components['schemas']['BackupDestinationResponse
 export type BackupDestinationKind = 'local' | 'object_storage' | 'rclone'
 export type BackupVerification = components['schemas']['BackupVerificationResponse']
 export type BackupVerifyState = components['schemas']['BackupVerifyState']
-export type RestorePreview = components['schemas']['RestorePreviewResponse']
+/** `left_out` (RD-1650-19) is spelled out until `scripts/api-contract.sh` writes it into the schema, which then makes it required. */
+interface LeftOut { left_out?: { code: string, count: number }[] }
+export type RestorePreview = components['schemas']['RestorePreviewResponse'] & LeftOut
 export type RestoreReport = components['schemas']['RestoreReportResponse']
 export type RestoreProblem = components['schemas']['RestoreProblemResponse']
 export type RestoreSource = components['schemas']['RestoreSourceRequest']

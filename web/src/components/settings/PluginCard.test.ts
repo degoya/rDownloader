@@ -246,4 +246,14 @@ describe('PluginCard', () => {
     await fireEvent.click(within(footer()).getByRole('button', { name: pluginsCatalogue.actions.enable }))
     expect(view.emitted('setEnabled')).toEqual([[true]])
   })
+
+  it('names the package files a step or an upload reaches by its kind (RD-1650-29)', () => {
+    const { unmount } = mount({ plugin: plugin({ plugin_type: 'postprocess', capabilities: [], domains: [], kind_access: ['package_files_read', 'package_files_rename'] }) })
+    expect(screen.getByText(pluginsCatalogue.capability.package_files_read)).toBeTruthy()
+    expect(screen.getByText(pluginsCatalogue.capability.package_files_rename)).toBeTruthy()
+    expect(screen.queryByText(pluginsCatalogue.preview.no_permissions)).toBeNull()
+    unmount()
+    mount({ plugin: plugin({ capabilities: [], domains: [], kind_access: [] }) })
+    expect(screen.getByText(pluginsCatalogue.preview.no_permissions)).toBeTruthy()
+  })
 })

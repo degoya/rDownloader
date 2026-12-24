@@ -140,3 +140,18 @@ fn a_name_is_never_read_as_a_hole() {
     );
     assert_eq!(Text::new("no.such.sentence").say(L::De), "no.such.sentence");
 }
+
+#[test]
+fn an_address_in_an_error_is_said_shortened() {
+    let text = Text::new("package_completed.title").with(
+        "name",
+        Words::List(vec![
+            "GET https://user:rd1650@files.example.test/rd1650/a.rar?key=rd1650: 404".into(),
+            "magnet:?xt=urn:btih:rd1650&dn=B".into(),
+        ]),
+    );
+    assert_eq!(
+        text.say(L::En),
+        "Package finished: GET https://files.example.test/a.rar: 404, magnet:?dn=B"
+    );
+}

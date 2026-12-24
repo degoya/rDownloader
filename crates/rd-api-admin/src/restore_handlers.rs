@@ -19,9 +19,9 @@ use rd_core::AuditAction;
 
 use crate::audit::{AuditContext, AuditEvent};
 use crate::restore_dto::{
-    RestorePartGroupResponse, RestorePathResponse, RestorePreviewRequest, RestorePreviewResponse,
-    RestoreReportResponse, RestoreRequest, RestoreRootResponse, RestoreSourceRequest,
-    RestoreStagedResponse, RestoreStatusResponse,
+    RestoreLeftOutResponse, RestorePartGroupResponse, RestorePathResponse, RestorePreviewRequest,
+    RestorePreviewResponse, RestoreReportResponse, RestoreRequest, RestoreRootResponse,
+    RestoreSourceRequest, RestoreStagedResponse, RestoreStatusResponse,
 };
 use crate::restore_service::{self, Busy, Mode, api_error, layout, native};
 use crate::settings_backup_dto::SettingsBundle;
@@ -176,6 +176,14 @@ pub async fn preview(
             .is_some_and(|bundle| bundle.secrets.is_some()),
         plugin_trust_rows,
         partial_transfers: downloads.len(),
+        left_out: manifest
+            .left_out
+            .into_iter()
+            .map(|left| RestoreLeftOutResponse {
+                code: left.code,
+                count: left.count,
+            })
+            .collect(),
     })
 }
 
@@ -258,7 +266,9 @@ fn status_of(state: &AppState) -> Result<RestoreStatusResponse, ApiError> {
     })
 }
 
-/// Checks the archive like a test restore and stages it; the next start switches to it.
+/// Checks the archive like a test restore and stages it; the next start switches to it. The
+/// user's own scripts and the archive password list of the backup go into the data directory; what
+/// they replace there is kept beside them. A backup without them leaves the ones here alone.
 /// Requires a signed-in session and the password.
 #[utoipa::path(
     post,

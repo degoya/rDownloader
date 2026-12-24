@@ -135,6 +135,10 @@ fi
 # archive-jobs sits between docs-gate and commit-guard: the job files the release finished move
 # into the jobs archive once their status is written, and are staged with the rest.
 #
+# push-targets is first (RD-1650-02): scripts/release-push-targets.sh asks every remote whether it is there
+# and would take the push, in seconds and without pushing, before anything is built. A remote
+# changes without the tree, so a --resume asks again until the tag is made (step_stands).
+#
 # advisories sits right after preflight and advisories-again right before the local check and the
 # candidate (RD-1640-01): scripts/supply-chain.sh, the questions of GitHub's supply-chain job. The
 # databases change without the tree, so neither green counts for a later run: a --resume asks again
@@ -162,13 +166,14 @@ fi
 # scripts/web-dist-stale.sh calls stale (RD-1130-01).
 # ---------------------------------------------------------------------------------------------
 STEP_IDS=(
-    preflight advisories compat version-bump doc-facts docs-gate archive-jobs commit-guard commit
+    push-targets preflight advisories compat version-bump doc-facts docs-gate archive-jobs commit-guard commit
     merge-main advisories-again test clippy web sign-plugins public-ci build-linux build-windows verify-artifacts smoke
     evidence-gate tag prepare-public push
 )
 
 step_command() {
     case "$1" in
+        push-targets)     echo "step_push_targets" ;;
         preflight)        echo "step_preflight" ;;
         advisories|advisories-again) echo "step_advisories" ;;
         compat)           echo "step_compat" ;;
@@ -204,13 +209,13 @@ LOCAL_CHECK_STEPS=(test clippy web sign-plugins)
 # shellcheck disable=SC2034  # read by lib/release-evidence.sh and lib/release-steps-publish.sh
 RD_TREE_STEPS=(advisories-again "${LOCAL_CHECK_STEPS[@]}" public-ci build-linux build-windows verify-artifacts smoke)
 
-# Everything the evidence gate demands a clean record for: every step before it, the public CI and
-# the second look at the advisories only where there is a candidate.
+# Everything the evidence gate demands a clean record for: every step before it, the push targets,
+# the public CI and the second look at the advisories only where something is pushed.
 GATE_REQUIRES=(
     preflight advisories compat version-bump doc-facts docs-gate archive-jobs commit-guard commit
     merge-main test clippy web sign-plugins build-linux build-windows verify-artifacts smoke
 )
-[[ "$DO_PUSH" -eq 0 ]] || GATE_REQUIRES+=(advisories-again public-ci)
+[[ "$DO_PUSH" -eq 0 ]] || GATE_REQUIRES+=(push-targets advisories-again public-ci)
 # A pre-release is never merged into main, so its gate cannot ask for that step's record.
 if [[ "$PRERELEASE" -eq 1 ]]; then
     mapfile -t GATE_REQUIRES < <(printf '%s\n' "${GATE_REQUIRES[@]}" | grep -vx merge-main)
@@ -234,7 +239,7 @@ if [[ "$PLAN_ONLY" -eq 1 ]]; then
     echo "release $VERSION$([[ $PRERELEASE -eq 1 ]] && echo " (pre-release)") — $(( ${#STEP_IDS[@]} - 1 )) steps, push $([[ $DO_PUSH -ne 0 ]] && echo enabled || echo disabled)$([[ $DO_PUSH -eq 2 ]] && echo ", packages and smoke on GitHub (--local: here)")"
     lanes="$(rd_lanes)" || exit 2
     for id in "${STEP_IDS[@]}"; do
-        [[ "$id" =~ ^(push|public-ci|advisories-again)$ && "$DO_PUSH" -eq 0 ]] && { echo "  - $id (skipped: --push not given)"; continue; }
+        [[ "$id" =~ ^(push|push-targets|public-ci|advisories-again)$ && "$DO_PUSH" -eq 0 ]] && { echo "  - $id (skipped: --push not given)"; continue; }
         rd_release_on_github "$id" && { echo "  - $id (skipped: release-candidate.yml on GitHub, in public-ci)"; continue; }
         [[ "$id" == sign-plugins && "$DO_PUSH" -eq 2 ]] && { echo "  - $id (only --list-unbumped: release.yml signs)"; continue; }
         [[ "$id" == public-ci && "$DO_PUSH" -eq 2 ]] && { echo "  - $id (with release-candidate.yml, whose green the tag needs)"; continue; }
@@ -325,6 +330,11 @@ for id in "${STEP_IDS[@]}"; do
     if [[ "$id" == "public-ci" && "$DO_PUSH" -eq 0 ]]; then
         echo
         echo "==> [public-ci] not requested — the candidate is tagged without the public CI."
+        continue
+    fi
+    if [[ "$id" == "push-targets" && "$DO_PUSH" -eq 0 ]]; then
+        echo
+        echo "==> [push-targets] not requested — this run pushes nothing."
         continue
     fi
     if [[ "$id" == "advisories-again" && "$DO_PUSH" -eq 0 ]]; then

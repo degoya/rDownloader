@@ -132,6 +132,9 @@ pub struct RemoteJobProvidersQuery {
 }
 
 /// Every remote job this installation knows about, newest first.
+///
+/// Without `api:queue`, `content_key` is empty, because it is the info hash or a digest of the
+/// source, and a `source_name` that is only a piece of the address is the host's name.
 #[utoipa::path(get, path = "/api/v1/remote-jobs", tag = "configuration", responses((status = 200, body = Vec<rd_core::RemoteJob>)))]
 pub async fn list_remote_jobs(
     State(state): State<AppState>,

@@ -60,6 +60,16 @@ const IMPORTED = {
   indexers: 2
 }
 
+const KEPT = { accounts: 0, proxy_profiles: 0, usenet_servers: 0, auth_profiles: 0, indexers: 0, subscriptions: 0 }
+
+/** Answers the preview with the credentials the import would remove, and the import with `imported`. */
+function answerImport(imported: object = { data: IMPORTED }, removed: Partial<typeof KEPT> = {}): void {
+  vi.mocked(api.POST).mockImplementation((async (path: string) =>
+    path === '/api/v1/settings/import/preview'
+      ? { data: { credentials_removed: { ...KEPT, ...removed } } }
+      : imported) as never)
+}
+
 function renderCard() {
   return mountComponent(SettingsBackupRestore, {
     messages: { system, settings, common },
@@ -166,17 +176,53 @@ describe('SettingsBackupRestore, import', () => {
 
   it('replaces nothing when the confirmation is declined', async () => {
     confirmed.mockResolvedValue(false)
+    answerImport()
     renderCard()
     await choose(JSON.stringify(PLAIN))
     await screen.findByText(en.import.without_secrets)
     await fireEvent.update(field(en.import.password), 'admin password')
     await fireEvent.click(button(en.import.button))
     await waitFor(() => expect(confirmed).toHaveBeenCalled())
-    expect(api.POST).not.toHaveBeenCalled()
+    expect(postsTo('/api/v1/settings/import')).toEqual([])
+  })
+
+  it('names the stored credentials the import removes before it asks', async () => {
+    confirmed.mockResolvedValue(false)
+    answerImport(undefined, { accounts: 3, proxy_profiles: 1, indexers: 2 })
+    renderCard()
+    await choose(JSON.stringify(PLAIN))
+    await fireEvent.update(await screen.findByLabelText(en.import.password), 'admin password')
+    await fireEvent.click(button(en.import.button))
+    await waitFor(() => expect(confirmed).toHaveBeenCalled())
+    expect(postsTo('/api/v1/settings/import/preview')).toEqual([{ bundle: PLAIN }])
+    const { description } = (confirmed.mock.calls as unknown as [{ description: string }][])[0]![0]
+    expect(description).toContain(en.import.confirm_description)
+    expect(description).toContain('3 accounts, 1 proxy profile, 2 indexers')
+    expect(description).not.toContain('0 ')
+  })
+
+  it('says nothing about credentials when none go', async () => {
+    answerImport()
+    renderCard()
+    await choose(JSON.stringify(PLAIN))
+    await fireEvent.update(await screen.findByLabelText(en.import.password), 'admin password')
+    await fireEvent.click(button(en.import.button))
+    await waitFor(() => expect(confirmed).toHaveBeenCalledWith(expect.objectContaining({ description: en.import.confirm_description })))
+  })
+
+  it('asks nothing and imports nothing while what goes is unknown', async () => {
+    vi.mocked(api.POST).mockResolvedValue({ error: { code: 'internal' } } as never)
+    renderCard()
+    await choose(JSON.stringify(PLAIN))
+    await fireEvent.update(await screen.findByLabelText(en.import.password), 'admin password')
+    await fireEvent.click(button(en.import.button))
+    expect(await screen.findByText('The passphrase does not open this bundle')).toBeTruthy()
+    expect(confirmed).not.toHaveBeenCalled()
+    expect(postsTo('/api/v1/settings/import')).toEqual([])
   })
 
   it('restores after the confirmation, counts what came back and clears the choice', async () => {
-    vi.mocked(api.POST).mockResolvedValue({ data: IMPORTED } as never)
+    answerImport()
     const view = renderCard()
     await choose(JSON.stringify(ENCRYPTED), 'nas-settings.json')
     await fireEvent.update(await screen.findByLabelText(en.import.passphrase), 'correct horse')
@@ -196,7 +242,7 @@ describe('SettingsBackupRestore, import', () => {
   })
 
   it('sends no passphrase for a bundle without credentials', async () => {
-    vi.mocked(api.POST).mockResolvedValue({ data: IMPORTED } as never)
+    answerImport()
     renderCard()
     await choose(JSON.stringify(PLAIN))
     await screen.findByText(en.import.without_secrets)
@@ -207,7 +253,7 @@ describe('SettingsBackupRestore, import', () => {
   })
 
   it('asks for no password while the login is switched off', async () => {
-    vi.mocked(api.POST).mockResolvedValue({ data: IMPORTED } as never)
+    answerImport()
     renderCard()
     useSessionStore().loginDisabled = true
     await choose(JSON.stringify(PLAIN))
@@ -218,7 +264,7 @@ describe('SettingsBackupRestore, import', () => {
   })
 
   it('says why a restore failed and keeps the chosen bundle', async () => {
-    vi.mocked(api.POST).mockResolvedValue({ error: { code: 'settings.bundle_passphrase_invalid' } } as never)
+    answerImport({ error: { code: 'settings.bundle_passphrase_invalid' } })
     const view = renderCard()
     await choose(JSON.stringify(ENCRYPTED), 'nas-settings.json')
     await fireEvent.update(await screen.findByLabelText(en.import.passphrase), 'wrong horse')

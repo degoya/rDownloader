@@ -4,7 +4,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use rd_core::{
@@ -22,6 +22,8 @@ fn counters(seeders: u32) -> TrackerScrape {
     }
 }
 
+/// Four trackers answer only once all four were asked: fewer at a time never get an answer, and
+/// the deadline then ends the run without one; more at a time show in the peak.
 #[tokio::test]
 async fn trackers_are_asked_in_parallel_up_to_the_limit() {
     let in_flight = Arc::new(AtomicUsize::new(0));
@@ -29,16 +31,19 @@ async fn trackers_are_asked_in_parallel_up_to_the_limit() {
     let urls: Vec<String> = (0..20)
         .map(|n| format!("udp://tracker{n}.test:1"))
         .collect();
-    let started = Instant::now();
+    let four_asked = Arc::new(tokio::sync::Barrier::new(4));
     let results = scrape_all(
         urls,
         |url| {
             let in_flight = Arc::clone(&in_flight);
             let peak = Arc::clone(&peak);
+            let four_asked = Arc::clone(&four_asked);
             async move {
                 let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
                 peak.fetch_max(now, Ordering::SeqCst);
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                four_asked.wait().await;
+                // Still in flight while a fifth, were it asked, would count itself.
+                tokio::task::yield_now().await;
                 in_flight.fetch_sub(1, Ordering::SeqCst);
                 (url, Ok(counters(1)))
             }
@@ -49,29 +54,28 @@ async fn trackers_are_asked_in_parallel_up_to_the_limit() {
     .await;
     assert_eq!(results.len(), 20);
     assert_eq!(peak.load(Ordering::SeqCst), 4);
-    // One after the other would take a second; four at a time about a quarter of that.
-    assert!(started.elapsed() < Duration::from_millis(900));
 }
 
 #[tokio::test]
 async fn the_deadline_ends_the_run_and_keeps_what_answered() {
-    let started = Instant::now();
-    let results = scrape_all(
+    let run = scrape_all(
         vec![
             "udp://fast.test:1".to_owned(),
             "udp://silent.test:1".to_owned(),
         ],
         |url| async move {
             if url.contains("silent") {
-                tokio::time::sleep(Duration::from_secs(3600)).await;
+                std::future::pending::<()>().await;
             }
             (url, Ok(counters(2)))
         },
         8,
-        Duration::from_millis(200),
-    )
-    .await;
-    assert!(started.elapsed() < Duration::from_secs(5));
+        // Room for the first look at the trackers, which is all the fast one needs.
+        Duration::from_secs(2),
+    );
+    let results = tokio::time::timeout(Duration::from_secs(20), run)
+        .await
+        .expect("the deadline ended the run");
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].0, "udp://fast.test:1");
 }

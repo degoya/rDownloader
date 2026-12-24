@@ -190,7 +190,7 @@ pub(crate) fn hand_written_waits(source: &str) -> Vec<usize> {
     lines
 }
 
-fn is_test_file(relative: &str) -> bool {
+pub(crate) fn is_test_file(relative: &str) -> bool {
     relative.ends_with("_tests.rs")
         || relative.ends_with("/tests.rs")
         || relative.contains("/tests/")

@@ -43,6 +43,7 @@ url.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+rd-testkit = { path = "../rd-testkit", default-features = false }
 tempfile.workspace = true
 
 [lints]

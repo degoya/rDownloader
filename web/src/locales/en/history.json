@@ -45,7 +45,8 @@
     "destination": "Destination",
     "added": "Added",
     "sources": "Sources",
-    "more": "Load more"
+    "more": "Load more",
+    "not_unpacked": "Not unpacked"
   },
   "readd": {
     "button": "Add again",

@@ -140,7 +140,7 @@ pub struct Publisher {
 }
 
 /// The grants a package declares.
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Permissions {
     /// `Capabilities::granted`, in its stable order.
@@ -170,19 +170,15 @@ impl Permissions {
         }
     }
 
-    /// Whether these permissions ask for anything `other` does not: a capability, a domain or a
-    /// stream host. Order and duplicates do not count.
+    /// Whether these permissions ask for anything `other` does not: a capability, a port, a domain
+    /// or a stream host. What counts is the set, not its spelling: order, duplicates and an
+    /// address a wildcard of `other` already covers do not count, a wider wildcard does.
     #[must_use]
     pub fn widens(&self, other: &Self) -> bool {
-        fn beyond(wanted: &[String], held: &[String]) -> bool {
-            wanted.iter().any(|entry| !held.contains(entry))
-        }
-        beyond(&self.granted, &other.granted)
-            || beyond(&self.http_domains, &other.http_domains)
-            || beyond(&self.stream_hosts, &other.stream_hosts)
+        !self.beyond(other).is_empty()
     }
 
-    /// The same permissions, whatever order either lists them in.
+    /// The same permissions, however either spells them.
     #[must_use]
     pub(crate) fn same_as(&self, other: &Self) -> bool {
         !self.widens(other) && !other.widens(self)
@@ -193,19 +189,11 @@ impl Permissions {
     /// [`widens`](Self::widens) is false.
     #[must_use]
     pub fn beyond(&self, held: &Self) -> Self {
-        fn missing(wanted: &[String], held: &[String]) -> Vec<String> {
-            let mut missing: Vec<String> = Vec::new();
-            for entry in wanted {
-                if !held.contains(entry) && !missing.contains(entry) {
-                    missing.push(entry.clone());
-                }
-            }
-            missing
-        }
+        use crate::claims::{host_covered, missing, missing_grants};
         Self {
-            granted: missing(&self.granted, &held.granted),
-            http_domains: missing(&self.http_domains, &held.http_domains),
-            stream_hosts: missing(&self.stream_hosts, &held.stream_hosts),
+            granted: missing_grants(&self.granted, &held.granted),
+            http_domains: missing(&self.http_domains, &held.http_domains, host_covered),
+            stream_hosts: missing(&self.stream_hosts, &held.stream_hosts, host_covered),
         }
     }
 

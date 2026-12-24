@@ -49,14 +49,37 @@ impl<T: Send + Sync + std::fmt::Debug> Held for T {}
 #[derive(Debug)]
 pub struct Inhibition {
     /// Never read: the value is held, not talked to, and releasing is its `Drop`.
-    _held: Box<dyn Held>,
+    _held: Option<Box<dyn Held>>,
+    /// The helper that holds the inhibition, where a process does.
+    helper: Option<rd_files::ProcessTree>,
 }
 
 impl Inhibition {
     #[must_use]
     pub fn holding(held: impl Held + 'static) -> Self {
         Self {
-            _held: Box::new(held),
+            _held: Some(Box::new(held)),
+            helper: None,
+        }
+    }
+
+    /// An inhibition a helper process holds. The helper starts before the platform has answered
+    /// it, and ends when it is refused, so [`PowerService`](crate::PowerService) asks whether it
+    /// still runs (RD-1650-21).
+    #[must_use]
+    pub fn by_helper(helper: rd_files::ProcessTree) -> Self {
+        Self {
+            _held: None,
+            helper: Some(helper),
+        }
+    }
+
+    /// How the helper ended, when it has; `None` while the inhibition stands.
+    pub(crate) fn ended(&mut self) -> Option<String> {
+        match self.helper.as_mut()?.try_wait() {
+            Ok(None) => None,
+            Ok(Some(status)) => Some(status.to_string()),
+            Err(error) => Some(error.to_string()),
         }
     }
 }

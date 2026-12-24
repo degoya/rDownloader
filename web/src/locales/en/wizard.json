@@ -37,7 +37,9 @@
     "rule": "at least 10 characters",
     "submit": "Set password",
     "configured": "Password already configured",
-    "configured_hint": "The administrator password is set. Change it any time under Settings → Security."
+    "configured_hint": "The administrator password is set. Change it any time under Settings → Security.",
+    "timezone": "Time zone",
+    "timezone_hint": "Taken from your browser. The bandwidth schedule and quiet hours run in it; you can change it later under Bandwidth."
   },
   "pairing": {
     "intro": "Pairing is optional — you can always add links by hand. A paired client sends captured links, Click'n'Load and .nzb files to the LinkGrabber."

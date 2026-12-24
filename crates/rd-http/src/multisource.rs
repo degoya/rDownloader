@@ -104,6 +104,11 @@ pub trait SourceLedger: CheckpointSink {
     ) -> anyhow::Result<()>;
     /// Moves a chunk's confirmed offset back to the start of a refused piece.
     async fn chunk_rewound(&self, chunk_id: ChunkId, committed: u64) -> anyhow::Result<()>;
+    /// Whether the chunk's progress up to `committed` is only what a broken connection left, so
+    /// that it may begin again.
+    async fn chunk_only_kept(&self, _chunk: ChunkId, _committed: u64) -> anyhow::Result<bool> {
+        Ok(false)
+    }
 }
 
 impl DownloadEngine {
@@ -128,6 +133,7 @@ impl DownloadEngine {
             tracked: Arc::new(Tracked {
                 ledger: Arc::clone(&ledger),
                 confirmed: Mutex::new(HashMap::new()),
+                proven: hash_basis,
             }),
             ledger,
             part,
@@ -435,6 +441,14 @@ impl SourceRun {
             .confirmed(chunk.id)
             .unwrap_or(chunk.committed)
             .max(chunk.committed);
+        if error.refuses_continuation()
+            && confirmed == started_at
+            && self.begin_again(&mut chunk, started_at).await?
+        {
+            // The same source may serve it from its start.
+            self.pending.push_front(chunk);
+            return Ok(());
+        }
         let (code, retry_after) = failure_code(&error);
         tracing::info!(
             position,

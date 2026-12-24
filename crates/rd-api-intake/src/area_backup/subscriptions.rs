@@ -111,6 +111,7 @@ pub async fn import_subscriptions(
             git_release: entry.git_release,
             indexer_id: None,
             api_key: None,
+            clear_api_key: false,
         };
         let Ok(input) = crate::subscription_handlers::subscription_input(&request, None) else {
             summary.skipped += 1;

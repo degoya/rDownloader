@@ -231,6 +231,33 @@ async fn a_finished_job_removed_from_the_queue_stays_in_the_history_until_delete
     assert_eq!(slots[0]["status"], "Completed", "{history}");
     assert_eq!(slots[0]["name"], "Finished.Release", "{history}");
 
+    // One whose archives wait for the unpack program stays in the queue, so the client neither
+    // imports nor blocks it, and leaves no slot here once it is removed (RD-1650-25).
+    let waiting = add_nzb(&harness.router, "Waiting.Release").await;
+    let package = waiting.strip_prefix("rd_nzo_").expect("our job id");
+    let package: rd_core::PackageId = package.parse().expect("package id");
+    let database = &harness.database;
+    database
+        .set_package_extraction(package, Some(rd_core::ExtractionResult::NotUnpacked))
+        .await
+        .expect("result");
+    database
+        .set_package_state(package, rd_core::PackageState::Completed, None, None, None)
+        .await
+        .expect("completed");
+    let (_, queue) = sab(&harness.router, &with_key("mode=queue")).await;
+    assert_eq!(queue["queue"]["slots"][0]["nzo_id"], waiting, "{queue}");
+    for file in database
+        .downloads_for_package(package)
+        .await
+        .expect("files")
+    {
+        database.delete_download(file.id).await.expect("removed");
+    }
+    let (_, history) = sab(&harness.router, &with_key("mode=history")).await;
+    let slots = history["history"]["slots"].as_array().map(Vec::len);
+    assert_eq!(slots, Some(1), "{history}");
+
     let (_, deleted) = sab(
         &harness.router,
         &with_key(&format!("mode=history&name=delete&value={nzo_id}")),
@@ -248,7 +275,7 @@ async fn a_finished_job_removed_from_the_queue_stays_in_the_history_until_delete
         .list_download_history(&rd_db::HistoryQuery::default())
         .await
         .expect("native history");
-    assert_eq!(native.total, 1);
+    assert_eq!(native.total, 2);
 }
 
 #[tokio::test]

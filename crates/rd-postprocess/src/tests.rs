@@ -3,7 +3,7 @@ use std::{fs::File, io::Write, path::PathBuf};
 use zip::write::SimpleFileOptions;
 
 use crate::{
-    ArchiveKind, ArchiveLimits, ArchiveSet, ExtractRequest, ExtractionError,
+    ArchiveKind, ArchiveLimits, ArchiveSet, ExtractRequest, Extraction, ExtractionError,
     extract_with_passwords, group_archive_sets,
 };
 
@@ -31,7 +31,9 @@ async fn extracts_a_safe_zip_through_staging() {
     write_zip(&archive, SimpleFileOptions::default());
     let destination = temp.path().join("result");
     let set = single(archive, ArchiveKind::Zip);
-    let (report, password) = extract_with_passwords(
+    let Extraction {
+        report, password, ..
+    } = extract_with_passwords(
         ExtractRequest {
             set: &set,
             destination: destination.clone(),
@@ -108,7 +110,7 @@ async fn encrypted_zip_needs_the_right_password_from_the_candidate_list() {
     ));
     assert!(!temp.path().join("wrong").exists());
     let destination = temp.path().join("right");
-    let (_, password) = extract_with_passwords(
+    let Extraction { password, .. } = extract_with_passwords(
         ExtractRequest {
             set: &set,
             destination: destination.clone(),
@@ -201,7 +203,9 @@ async fn encrypted_seven_zip_and_split_volumes_extract() {
 
     let set = single(archive.clone(), ArchiveKind::SevenZip);
     let destination = temp.path().join("plain");
-    let (report, password) = extract_with_passwords(
+    let Extraction {
+        report, password, ..
+    } = extract_with_passwords(
         ExtractRequest {
             set: &set,
             destination: destination.clone(),

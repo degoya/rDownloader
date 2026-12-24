@@ -51,6 +51,10 @@ pub struct SetupStatus {
 pub struct SetupRequest {
     #[schema(write_only)]
     pub password: String,
+    /// The IANA time zone schedules and quiet hours run in, as the person's browser names it. Taken
+    /// on a new installation only; a zone the service does not know leaves the default.
+    #[serde(default)]
+    pub timezone: Option<String>,
 }
 
 /// Administrator login request.

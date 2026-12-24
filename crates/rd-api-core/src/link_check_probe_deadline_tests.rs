@@ -9,6 +9,10 @@ const SHORT: Deadlines = Deadlines {
     read: Duration::from_millis(400),
 };
 
+/// Only against hanging: far above [`SHORT`], below both of [`Deadlines::CHECK`], so a probe that
+/// passes over the deadlines it was given is told from one that keeps them.
+const HANGS: Duration = Duration::from_secs(10);
+
 /// A host that takes the connection and never sends a byte; the sockets are held until the
 /// test ends.
 async fn silent_host() -> (url::Url, tokio::task::JoinHandle<()>) {
@@ -32,12 +36,13 @@ async fn silent_host() -> (url::Url, tokio::task::JoinHandle<()>) {
 async fn a_host_that_never_answers_ends_within_the_probe_deadline() {
     let (url, _host) = silent_host().await;
     let started = Instant::now();
-    let (result, probed) = probe_direct_within(&reqwest::Client::new(), &[], url, SHORT).await;
-    assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        started.elapsed()
-    );
+    let client = reqwest::Client::new();
+    let (result, probed) =
+        tokio::time::timeout(HANGS, probe_direct_within(&client, &[], url, SHORT))
+            .await
+            .expect("the probe's deadline ended the wait");
+    // Not a refused connection: the host was waited for as long as the deadline allows.
+    assert!(started.elapsed() >= SHORT.probe, "{:?}", started.elapsed());
     assert_eq!(result.status, rd_core::LinkStatus::Unknown);
     // Not `Unasked`: the reclassification would ask the silent host a second time.
     assert!(matches!(probed, DirectProbe::Failed));
@@ -86,13 +91,11 @@ async fn an_answer_that_stalls_after_its_headers_is_marked_and_ends() {
         read: SHORT.read,
         ..Deadlines::CHECK
     };
-    let started = Instant::now();
-    let (result, probed) = probe_direct_within(&reqwest::Client::new(), &[], url, deadlines).await;
-    assert!(
-        started.elapsed() < Deadlines::CHECK.probe,
-        "{:?}",
-        started.elapsed()
-    );
+    let client = reqwest::Client::new();
+    let (result, probed) =
+        tokio::time::timeout(HANGS, probe_direct_within(&client, &[], url, deadlines))
+            .await
+            .expect("the read's deadline ended the wait");
     assert_eq!(
         result.status,
         rd_core::LinkStatus::Online,

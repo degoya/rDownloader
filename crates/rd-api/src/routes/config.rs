@@ -235,6 +235,10 @@ fn setup_and_backup_routes() -> Router<AppState> {
             post(settings_backup::import_settings).layer(upload_limit()),
         )
         .route(
+            "/api/v1/settings/import/preview",
+            post(settings_backup::preview_settings_import).layer(upload_limit()),
+        )
+        .route(
             "/api/v1/backups",
             get(backup_handlers::get_backup_config).put(backup_handlers::update_backup_config),
         )
@@ -281,6 +285,7 @@ fn setup_and_backup_routes() -> Router<AppState> {
     setup_handlers::complete_setup,
     settings_backup::export_settings,
     settings_backup::import_settings,
+    settings_backup::preview_settings_import,
     backup_handlers::get_backup_config,
     backup_handlers::update_backup_config,
     backup_handlers::set_backup_passphrase,

@@ -24,8 +24,9 @@
 //!   service's own addresses and the link-local block are not (security review 2026-09-28,
 //!   finding 9). A capture token would otherwise be a way to make the service request its own
 //!   API or a cloud metadata endpoint.
-//! - **The service's own way out.** The fetch goes through the global proxy and trusts the
-//!   custom CA, as the LinkGrabber's check does (RD-1320-06, RD-1240-22): a person behind a
+//! - **A download's way out.** The fetch goes through the global proxy and trusts the
+//!   custom CA, as the LinkGrabber's check does (RD-1320-06, RD-1240-22); without one it goes out
+//!   directly, whatever proxy the service's environment names (RD-1650-21). A person behind a
 //!   proxy does not show the site their own address, and a company proxy with its own CA works.
 //!   A proxy that cannot be used is an error, never a direct fetch. Through a proxy the guard
 //!   judges every hop's target before the request and again as the connection is made, and the
@@ -297,7 +298,7 @@ pub(crate) async fn fetch_once(
     network: &FetchNetwork,
 ) -> Result<Fetched, ApiError> {
     // No cookie store: a `Set-Cookie` in the answer is dropped with the client.
-    let mut builder = rd_http::client_builder(rd_http::ClientPurpose::Service)
+    let mut builder = rd_http::client_builder(rd_http::ClientPurpose::Direct)
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(TOTAL_TIMEOUT);
@@ -313,9 +314,8 @@ pub(crate) async fn fetch_once(
     // alone (`screen_hop`). A proxy on loopback or the local network is not refused: the
     // LinkGrabber's check does not refuse one either.
     builder = match (&network.proxy, guard) {
-        // The proxy alone: the service's own proxy variables do not apply beside it.
         (Some(proxy), _) => proxy
-            .route(builder.no_proxy(), guard, &network.custom_ca_pem)
+            .route(builder, guard, &network.custom_ca_pem)
             .map_err(|error| proxy_unusable(rd_core::redact_text(&format!("{error:#}"))))?,
         (None, Some(policy)) => {
             builder.dns_resolver(rd_http::GuardedResolver::system(policy.clone()))

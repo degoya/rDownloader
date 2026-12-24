@@ -13,11 +13,10 @@ import { computed, onMounted, onUnmounted, onUpdated, ref, watch, type Ref } fro
  * - **A pinned row is never removed.** Virtualization takes rows out of the DOM, and the row
  *   that is taken out while one of its buttons has focus takes the focus with it. Every drag
  *   handle in both lists is a focusable button that reorders with the arrow keys
- *   (`docs/accessibility.md`, WCAG 2.1.1 and 2.5.7), so the focused row — and any row the view
- *   pins deliberately, e.g. a jump target — is rendered wherever it sits. It is placed next to
- *   the window boundary and paid for out of the padding, so the total height stays right and
- *   the row itself stays off screen.
- * - **A short list is not windowed at all.** Below `threshold` rows the composable renders
+ *   (`docs/accessibility.md`, WCAG 2.1.1 and 2.5.7), so the focused row — and a jump target the
+ *   list pins — is rendered wherever it sits. It is placed next to the window boundary and paid
+ *   for out of the padding, so the total height stays right and the row itself stays off screen.
+ * - **A short list is not windowed at all.** Below `DEFAULT_THRESHOLD` rows the composable renders
  *   everything and the viewport keeps its natural height, so an ordinary queue looks and
  *   behaves exactly as it did before this existed.
  */
@@ -43,8 +42,6 @@ const DEFAULT_OVERSCAN = 6
 const FALLBACK_VIEWPORT = 800
 
 interface VirtualRowsOptions {
-  /** Row count from which windowing starts. */
-  threshold?: Ref<number>
   /** Rows kept above and below the visible range, so a scroll does not chase the renderer. */
   overscan?: number
   /** Keys that stay in the document wherever they sit — the focused row, a jump target. */
@@ -59,8 +56,7 @@ export function useVirtualRows<T extends VirtualRow>(rows: Ref<T[]>, options: Vi
   const measured = ref(new Map<string, number>())
   const overscan = options.overscan ?? DEFAULT_OVERSCAN
 
-  const threshold = computed(() => options.threshold?.value ?? DEFAULT_THRESHOLD)
-  const windowed = computed(() => rows.value.length > threshold.value)
+  const windowed = computed(() => rows.value.length > DEFAULT_THRESHOLD)
 
   function sizeOf(row: T): number {
     return measured.value.get(row.key) ?? row.size
@@ -152,6 +148,11 @@ export function useVirtualRows<T extends VirtualRow>(rows: Ref<T[]>, options: Vi
     return Math.max(0, totalHeight.value - after - heightOf(pinnedOutside.value.below))
   })
 
+  /**
+   * Where the list is scrolled to and how much of it is on screen. The height changes with the
+   * window, but also with the list: below the threshold the viewport is as high as its rows, and a
+   * list that grows past it becomes as high as its container (RD-1650-14).
+   */
   function readViewport(): void {
     const element = viewport.value
     if (!element) return
@@ -217,11 +218,16 @@ export function useVirtualRows<T extends VirtualRow>(rows: Ref<T[]>, options: Vi
     readViewport()
   }
 
+  let observer: ResizeObserver | null = null
   onMounted(() => {
     readViewport()
-    window.addEventListener('resize', readViewport)
+    // The element itself rather than the window, which says nothing when only the list or its
+    // container changed. jsdom has no observer; a test that needs one brings it.
+    if (!viewport.value || typeof ResizeObserver === 'undefined') return
+    observer = new ResizeObserver(readViewport)
+    observer.observe(viewport.value)
   })
-  onUnmounted(() => window.removeEventListener('resize', readViewport))
+  onUnmounted(() => observer?.disconnect())
   onUpdated(measure)
 
   // Rows that disappeared take their measurement with them, otherwise the map grows with every

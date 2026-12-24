@@ -59,7 +59,7 @@ use sqlx::{Connection, SqliteConnection, migrate::Migrator};
 /// until the next migration lands. Each row has its own test, a line of
 /// `every_release_baseline!` in `baselines.rs`; tests there hold the two equal and the newest row
 /// to the release this tree is.
-const BASELINES: &[(&str, i64)] = &[("1.63.0", 160), ("1.64.0", 160)];
+const BASELINES: &[(&str, i64)] = &[("1.64.0", 160), ("1.65.0", 164)];
 
 /// Migration numbers that were claimed and never shipped, and never will be.
 ///
@@ -68,8 +68,8 @@ const BASELINES: &[(&str, i64)] = &[("1.63.0", 160), ("1.64.0", 160)];
 /// therefore burnt: nothing may reuse them, and the count below is what stops this file from
 /// reading a gap as a missing migration. The one place they are named. `0140` and `0141` were
 /// handed to the 1.24 wave-4 jobs "if one is needed" (RD-1240-32 among them); none was, and
-/// RD-1240-35 had already taken `0142`.
-const RESERVED_GAPS: &[i64] = &[66, 68, 88, 140, 141];
+/// RD-1240-35 had already taken `0142`. `0162` was RD-1650-25's in the same way, which needed none.
+const RESERVED_GAPS: &[i64] = &[66, 68, 88, 140, 141, 162];
 
 /// Migration numbers a parallel branch holds and that arrive when it lands.
 ///

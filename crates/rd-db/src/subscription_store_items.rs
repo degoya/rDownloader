@@ -9,7 +9,9 @@ use rd_core::{
 };
 use sqlx::{Connection, SqliteConnection};
 
-use super::{NewSubscriptionItem, PollResult, changed_event, item_state_string, reason_string};
+use super::{
+    NewSubscriptionItem, PollResult, changed_event, cleared, item_state_string, reason_string,
+};
 use crate::{error::StoreError, writer::insert_event};
 
 /// How many polls of a subscription are kept: ten days of one every fifteen minutes, and more than
@@ -64,7 +66,8 @@ pub(crate) type ItemPasswords = Vec<(String, String)>;
 /// repeat: an interrupted poll, an overlapping one, or a feed that re-lists the same entry
 /// produces no second row and no second download. The returned list is exactly the rows
 /// this call created, so the caller queues only those. A key left by a compacted item
-/// (RD-1240-35) is archived as well: the entry is passed over, as a skipped row would be.
+/// (RD-1240-35) is archived as well: the entry is passed over, as a skipped row would be. An
+/// automatic subscription passes over what its cleared history held, too (RD-1650-30).
 pub(crate) async fn record_items(
     connection: &mut SqliteConnection,
     subscription_id: SubscriptionId,
@@ -75,6 +78,8 @@ pub(crate) async fn record_items(
     let mut passwords = ItemPasswords::new();
     let event = changed_event();
     let mut tx = connection.begin().await?;
+    let listed: Vec<String> = items.iter().map(|item| item.item_key.clone()).collect();
+    let automatic = cleared::applies(&mut tx, subscription_id).await?;
     for item in items {
         let compacted: i64 = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM subscription_item_keys \
@@ -84,7 +89,9 @@ pub(crate) async fn record_items(
         .bind(&item.item_key)
         .fetch_one(&mut *tx)
         .await?;
-        if compacted != 0 {
+        if compacted != 0
+            || (automatic && cleared::remembers(&mut tx, subscription_id, &item.item_key).await?)
+        {
             continue;
         }
         let id = SubscriptionItemId::new();
@@ -129,6 +136,7 @@ pub(crate) async fn record_items(
             passwords.push((row.clone(), password.clone()));
         }
         if result.as_deref() == Some(id.to_string().as_str()) {
+            cleared::forget(&mut tx, subscription_id, &item.item_key).await?;
             created.push(SubscriptionItem {
                 id,
                 subscription_id,
@@ -151,6 +159,7 @@ pub(crate) async fn record_items(
             });
         }
     }
+    cleared::count_listing(&mut tx, subscription_id, &listed, now).await?;
     insert_event(&mut tx, &event).await?;
     tx.commit().await?;
     Ok(((created, passwords), event))
@@ -204,7 +213,8 @@ pub(crate) async fn set_pending_items_state(
 }
 
 /// Deletes settled items, the keys of compacted ones and every poll run of one subscription,
-/// leaving pending review intact.
+/// leaving pending review intact. What an automatic subscription needs to recognise them stays
+/// in `subscription_cleared_items` (RD-1650-30).
 pub(crate) async fn clear_history(
     connection: &mut SqliteConnection,
     id: SubscriptionId,
@@ -218,6 +228,7 @@ pub(crate) async fn clear_history(
     }
     let event = changed_event();
     let mut tx = connection.begin().await?;
+    cleared::remember(&mut tx, id, Timestamp::now()).await?;
     let deleted_items = sqlx::query(
         "DELETE FROM subscription_items WHERE subscription_id = ? AND state != 'pending'",
     )
@@ -225,7 +236,7 @@ pub(crate) async fn clear_history(
     .execute(&mut *tx)
     .await?
     .rows_affected();
-    // Forgotten like the rows they stand for (RD-1240-35); not counted, nothing shows them.
+    // Gone like the rows they stand for (RD-1240-35); not counted, nothing shows them.
     sqlx::query("DELETE FROM subscription_item_keys WHERE subscription_id = ?")
         .bind(id.to_string())
         .execute(&mut *tx)

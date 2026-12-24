@@ -2,7 +2,7 @@
 # source for the deb, rpm and AUR packages (RD-180-05, RD-180-08, RD-1110-07). It needs a
 # graphical session; without a link it runs and waits on its link page (RD-1390-02):
 #   systemctl --user enable --now rdownloader-capture
-#   rdownloader-capture link   (opens the page; or configure --token-stdin, as Settings > Desktop shows)
+#   rdownloader-capture link   (opens the page; or configure --token-stdin, as Settings > Clients & API > Desktop shows)
 [Unit]
 Description=rDownloader Capture
 Documentation=https://rdownloader.net

@@ -15,6 +15,7 @@ mod hostkey;
 mod listing;
 mod mirror;
 mod runner;
+mod socket;
 
 use std::{sync::Arc, time::Duration};
 

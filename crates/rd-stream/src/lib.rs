@@ -21,9 +21,7 @@ use rd_scheduler::ExternalRunner;
 use tokio::sync::RwLock;
 
 pub use cookies::StreamCookies;
-pub use probe::{
-    StreamProbe, parse_probe_output, parse_replay_capability, probe_live, probe_stream,
-};
+pub use probe::{StreamProbe, parse_probe_output, parse_replay_capability, probe_stream};
 pub use runner::StreamRunner;
 pub use schedule::{Occurrence, is_watching, occurrences, validate as validate_schedule};
 pub use segments::{

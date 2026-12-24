@@ -10,7 +10,9 @@ use std::process::{Child, Command, Stdio};
 use anyhow::{Context, Result};
 use rd_files::NoConsoleWindow as _;
 
+use super::user_unit::{EXEC_PID_ENV, Started, UNIT_ENV, UserUnit};
 use super::{APPLY_COMMAND, Journal, remove_any, update_dir};
+use crate::restart::SYSTEMD_ENV;
 
 /// Inside `<data>/update`: the copy of the executable the updater runs from.
 pub(crate) const UPDATER_DIR: &str = "updater";
@@ -45,6 +47,17 @@ pub fn spawn_detached<S: AsRef<OsStr>>(
     stdout: &Path,
     stderr: &Path,
 ) -> Result<Child> {
+    start_detached(detached(program, args, cwd, stdout, stderr)?)
+}
+
+/// The command [`spawn_detached`] starts, for a caller that has an environment to add.
+pub(crate) fn detached<S: AsRef<OsStr>>(
+    program: &Path,
+    args: &[S],
+    cwd: &Path,
+    stdout: &Path,
+    stderr: &Path,
+) -> Result<Command> {
     let open = |path: &Path| {
         fs::OpenOptions::new()
             .create(true)
@@ -52,15 +65,22 @@ pub fn spawn_detached<S: AsRef<OsStr>>(
             .open(path)
             .with_context(|| format!("open {}", path.display()))
     };
-    // Best effort: a handle Windows will not change costs the caller's pipe, never the start.
-    let _ = rd_files::keep_standard_handles_from_children();
     let mut command = Command::new(program);
     command
         .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(open(stdout)?)
-        .stderr(open(stderr)?);
+        .stderr(open(stderr)?)
+        .no_console_window();
+    Ok(command)
+}
+
+/// Starts a [`detached`] command as [`spawn_detached`] says.
+pub(crate) fn start_detached(mut command: Command) -> Result<Child> {
+    let program = PathBuf::from(command.get_program());
+    // Best effort: a handle Windows will not change costs the caller's pipe, never the start.
+    let _ = rd_files::keep_standard_handles_from_children();
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;
@@ -151,10 +171,11 @@ fn launch_copy(journal: &Journal, file_name: &str) -> Result<()> {
 /// `cwd` with `args`, detached, its output appended to [`UPDATER_LOG`]: the updater's way
 /// ([`launch_updater`]), and the relauncher's of a restart (RD-1240-32,
 /// `crate::restart::launch_relauncher`), which must outlive the service it stops as well.
+/// Under a systemd user unit it is started beside that unit ([`UserUnit::launch_beside`]).
 ///
 /// # Errors
 ///
-/// When the copy or the start fails.
+/// When the copy or the start fails, or the unit would take the copy down with it.
 pub(crate) fn launch_copy_with(
     data: &Path,
     cwd: &Path,
@@ -170,24 +191,42 @@ pub(crate) fn launch_copy_with(
     fs::copy(&current, &copy)
         .with_context(|| format!("copy {} to {}", current.display(), copy.display()))?;
     let log = update.join(UPDATER_LOG);
-    spawn_detached(&copy, args, cwd, &log, &log)?;
+    match UserUnit::own() {
+        Some(unit) => unit.launch_beside(&copy, args, cwd, &log)?,
+        None => {
+            let mut command = detached(&copy, args, cwd, &log, &log)?;
+            command.env_remove(UNIT_ENV);
+            start_detached(command)?
+        }
+    };
     Ok(())
 }
 
 /// Starts `executable` as the service was started — its arguments, its folder — with its output
 /// appended to `logs/rdownloader.log` and `logs/rdownloader.err.log` there, as the launchers and
 /// the autostart write them, and its process id in `run/rdownloader.pid` where a launcher keeps
-/// one, so `stop-rdownloader` finds it.
+/// one, so `stop-rdownloader` finds it. A service that ran as a systemd user unit is started
+/// through that unit ([`UserUnit::handed`]), which knows all of this itself; as a child only when
+/// systemd does not start it, because its autostart was removed meanwhile.
 ///
 /// # Errors
 ///
 /// When the log folder cannot be created or the program cannot be started.
-pub fn start_service(journal: &Journal, executable: &Path) -> Result<Child> {
+pub fn start_service(journal: &Journal, executable: &Path) -> Result<Started> {
+    if let Some(unit) = UserUnit::handed() {
+        match unit.start() {
+            Ok(()) => return Ok(Started::Unit(unit)),
+            Err(error) => {
+                tracing::warn!(error = %format!("{error:#}"), "the service's unit did not start; the service starts without it");
+            }
+        }
+    }
     start_program(
         executable,
         &journal.plan.service_args,
         &journal.plan.service_cwd,
     )
+    .map(Started::Process)
 }
 
 /// [`start_service`] from the arguments and the folder alone: what the relauncher of a restart
@@ -199,13 +238,19 @@ pub fn start_service(journal: &Journal, executable: &Path) -> Result<Child> {
 pub fn start_program(executable: &Path, args: &[String], cwd: &Path) -> Result<Child> {
     let logs = cwd.join("logs");
     fs::create_dir_all(&logs).with_context(|| format!("create {}", logs.display()))?;
-    let child = spawn_detached(
+    let mut command = detached(
         executable,
         args,
         cwd,
         &logs.join("rdownloader.log"),
         &logs.join("rdownloader.err.log"),
     )?;
+    // Not a program systemd started, whatever started the one before: nothing starts it again
+    // on its exit code (`restart::decide_how`).
+    for name in [SYSTEMD_ENV, EXEC_PID_ENV, UNIT_ENV] {
+        command.env_remove(name);
+    }
+    let child = start_detached(command)?;
     let run = cwd.join("run");
     if run.is_dir()
         && let Err(error) = fs::write(run.join("rdownloader.pid"), format!("{}\n", child.id()))

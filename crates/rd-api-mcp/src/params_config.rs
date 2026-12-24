@@ -228,6 +228,7 @@ pub(crate) struct CreateCategoryParams {
     pub upload_enabled: Option<bool>,
     /// rclone target in `remote:path` form, or `object-storage:<profile id>/<bucket>/<prefix>`:
     /// the profile has to exist, and one bound to a bucket takes only that bucket.
+    /// Each package gets a folder of its own there; a taken name becomes `Name (2)`.
     pub upload_remote: Option<String>,
     /// Whether a single folder named like the package is dissolved into the package folder
     /// after post-processing (per archive folder too with `unpack_to_subfolder`).
@@ -261,6 +262,7 @@ pub(crate) struct UpdateCategoryParams {
     pub upload_enabled: Option<bool>,
     /// rclone target in `remote:path` form, or `object-storage:<profile id>/<bucket>/<prefix>`:
     /// the profile has to exist, and one bound to a bucket takes only that bucket.
+    /// Each package gets a folder of its own there; a taken name becomes `Name (2)`.
     pub upload_remote: Option<String>,
     /// Whether a single folder named like the package is dissolved into the package folder
     /// after post-processing (per archive folder too with `unpack_to_subfolder`).

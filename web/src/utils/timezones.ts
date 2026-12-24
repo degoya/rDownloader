@@ -16,13 +16,18 @@ const FALLBACK = [
   'Asia/Seoul', 'Australia/Sydney', 'Pacific/Auckland'
 ]
 
+/** The zone the browser is set to, `null` where it names none. */
+export function detectedTimezone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    return null
+  }
+}
+
 /** The zone the browser is set to, or UTC where that cannot be determined. */
 export function browserTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-  } catch {
-    return 'UTC'
-  }
+  return detectedTimezone() ?? 'UTC'
 }
 
 /**

@@ -228,15 +228,22 @@ async fn an_unpack_failure_carries_its_code_in_the_field_and_not_in_the_message(
         rar_conflict: Some("rar_tool=unrar, rar_executable=7z".to_owned()),
         rar_outdated: None,
         delete_volumes: false,
+        nested: false,
+        needed: Vec::new(),
         trigger: ExtractionTrigger::Manual,
         target: crate::unpack_job::UnpackTarget::Package,
+        unsynced: &crate::sync_job::Unsynced::default(),
     };
 
-    let ok = crate::unpack_job::run(&inner, &context, &[], &sets)
+    let end = crate::unpack_job::run(&inner, &context, &[], &sets)
         .await
         .expect("one unpack pass");
 
-    assert!(!ok, "neither set can be unpacked");
+    assert_eq!(
+        end,
+        crate::unpack_job::UnpackEnd::Failed,
+        "neither set can be unpacked"
+    );
     let steps = database
         .list_postprocess_steps(&owner)
         .await
@@ -350,15 +357,22 @@ async fn refused_rar_step(outdated: crate::settings::OutdatedTool) -> rd_core::P
         rar_conflict: None,
         rar_outdated: Some(outdated),
         delete_volumes: false,
+        nested: false,
+        needed: Vec::new(),
         trigger: ExtractionTrigger::Manual,
         target: crate::unpack_job::UnpackTarget::Package,
+        unsynced: &crate::sync_job::Unsynced::default(),
     };
 
-    let ok = crate::unpack_job::run(&inner, &context, &[], &sets)
+    let end = crate::unpack_job::run(&inner, &context, &[], &sets)
         .await
         .expect("one unpack pass");
 
-    assert!(!ok, "a refused tool is a failure, not a skipped step");
+    assert_eq!(
+        end,
+        crate::unpack_job::UnpackEnd::Failed,
+        "a refused tool is a failure, not a skipped step"
+    );
     let steps = database
         .list_postprocess_steps(&owner)
         .await

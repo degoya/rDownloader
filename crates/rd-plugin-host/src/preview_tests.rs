@@ -49,9 +49,12 @@ fn a_package_from_an_unknown_key_is_described_with_its_permissions() {
         key_fingerprint(&signing().verifying_key())
     );
     assert_eq!(publisher.author, "Fixture Author");
-    assert_eq!(preview.permissions.granted, vec!["net_http".to_owned()]);
     assert_eq!(
-        preview.permissions.http_domains,
+        preview.claims.permissions.granted,
+        vec!["net_http".to_owned()]
+    );
+    assert_eq!(
+        preview.claims.permissions.http_domains,
         vec!["example.test".to_owned()]
     );
     assert!(!preview.withdrawn);
@@ -69,7 +72,7 @@ fn a_trusted_key_is_previewed_too() {
         .expect("trust");
     let preview = preview_package(&signed_package(), &verifier).expect("preview");
     assert_eq!(preview.key, KeyStatus::Trusted);
-    assert!(!preview.permissions.granted.is_empty());
+    assert!(!preview.claims.permissions.granted.is_empty());
 }
 
 #[test]

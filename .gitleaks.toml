@@ -124,3 +124,10 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''(^|/)\.github/workflows/release(-channels)?\.yml$''']
 regexes = ['''47562DABFCFC3F17C78567CE395FA7C2B11721D1''']
+
+[[allowlists]]
+description = "An invented download token in the test of shortened addresses (RD-1650-28)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(^|/)crates/rd-core/src/short_address_tests\.rs$''']
+regexes = ['''rd1650secret''']

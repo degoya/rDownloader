@@ -7,6 +7,7 @@ mod account_label;
 pub mod artifact;
 mod bundled;
 mod bundled_services;
+mod claims;
 mod compile_cache;
 mod component;
 mod conformance;
@@ -25,6 +26,7 @@ mod manifest;
 mod native;
 mod own_endpoints;
 mod packager;
+mod placeholders;
 pub mod preview;
 mod registry;
 pub mod repository;
@@ -37,17 +39,21 @@ mod unsigned_notice;
 mod verifier;
 mod versions;
 
-pub use bundled::{BundledPolicy, BundledSyncReport, sync_bundled};
+pub use bundled::{BundledPolicy, BundledSyncReport, WidenedPlugin, sync_bundled};
 pub use bundled_services::{
     BundledPackage, BundledService, BundledText, ServiceCategory, group_services,
 };
+pub use claims::{Claims, kind_access};
 pub use compile_cache::prune::{CachePrune, prune_compile_cache};
 pub use component::ComponentResolver;
 pub use conformance::{ConformanceCheck, ConformanceReport, check_package};
 pub use diagnostics::{ExecutionLog, ExecutionOutcome, Invocation};
 pub use engine::configure_compile_cache;
 pub use install::{PluginInstaller, StartedVersions};
-pub use installed::{IncompatiblePlugin, RefusedInstall, UnloadableVersions, VersionSweep};
+pub use installed::{
+    IncompatiblePlugin, RefusedInstall, ShortNameHolder, ShortNameLoser, UnloadableVersions,
+    VersionSweep,
+};
 pub use locales::{
     MAX_LOCALE_BYTES, MAX_LOCALE_FILES, PluginLocale, PluginLocaleAccount, REQUIRED_LANGUAGES,
     locale_member_language, parse_locale, valid_language, validate_locales,
@@ -64,9 +70,8 @@ pub use manifest::{
 };
 pub use native::{
     CLIENT_ID_MARKER, ResolverService, client_not_configured, is_plugin_of_provider,
-    provider_cookie_scope, provider_download_authorization, provider_download_bearer,
-    provider_download_carries_credential, provider_download_query, provider_token_beside_the_flow,
-    provider_transfers_by_query,
+    provider_cookie_scope, provider_download_authorization, provider_download_carries_credential,
+    provider_download_query, provider_token_beside_the_flow, provider_transfers_by_query,
 };
 pub use own_endpoints::{CLICK_N_LOAD_PORT, OwnEndpoints, entered_address_policy};
 pub use packager::{

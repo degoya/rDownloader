@@ -40,7 +40,7 @@
   "discard": {
     "action": "Eliminar en el proveedor",
     "confirm_title": "¿Eliminar este trabajo en el proveedor?",
-    "confirm_description": "Esto elimina el trabajo dentro de tu cuenta del proveedor. Ocurre fuera de esta máquina y no se puede deshacer. La entrada permanece después en esta lista y deja constancia de que se eliminó.",
+    "confirm_description": "Esto elimina el trabajo «{job}» dentro de tu cuenta del proveedor «{account}». Ocurre fuera de esta máquina y no se puede deshacer. La entrada permanece después en esta lista y deja constancia de que se eliminó.",
     "confirm_label": "Eliminar en el proveedor",
     "done": "El trabajo se eliminó en el proveedor."
   },

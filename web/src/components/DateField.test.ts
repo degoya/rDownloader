@@ -1,7 +1,7 @@
 /**
  * The date field with its calendar (RD-1140-09): a day typed into the field and a day picked in
- * the calendar reach the model alike, as the `YYYY-MM-DD` the settings keep; the bounds and the
- * disabled state reach both, and both speak the interface's language.
+ * the calendar reach the model alike, as the `YYYY-MM-DD` the settings keep; the first day
+ * it takes reaches both, and both speak the interface's language.
  */
 import { fireEvent, screen } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
@@ -50,22 +50,13 @@ describe('DateField', () => {
     expect(emitted()['update:modelValue']).toEqual([['2027-01-20']])
   })
 
-  it('hands its bounds to the field and to the calendar', async () => {
-    renderField({ min: '2026-03-03', max: '2026-03-20' })
+  it('hands its first day to the field and to the calendar', async () => {
+    renderField({ min: '2026-03-03' })
     expect(field().getAttribute('min')).toBe('2026-03-03')
-    expect(field().getAttribute('max')).toBe('2026-03-20')
     await fireEvent.click(screen.getByRole('button', { name: CALENDAR }))
     const day = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
     expect(day('2026-03-02').disabled).toBe(true)
     expect(day('2026-03-03').disabled).toBe(false)
-    expect(day('2026-03-20').disabled).toBe(false)
-    expect(day('2026-03-21').disabled).toBe(true)
-  })
-
-  it('takes no day while disabled, typed or picked', () => {
-    renderField({ disabled: true })
-    expect(field().disabled).toBe(true)
-    expect((screen.getByRole('button', { name: CALENDAR }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('speaks the interface language, for the order of the segments, the week start and the month names', async () => {

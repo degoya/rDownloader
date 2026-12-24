@@ -11,13 +11,20 @@ impl Writer {
                 let result = crate::subscription_store::create(&mut self.connection, *input).await;
                 publish_config(reply, result, &self.events);
             }
-            SubscriptionsCommand::UpdateSubscription { id, input, reply } => {
-                let result = crate::subscription_store::update(&mut self.connection, id, *input)
-                    .await
-                    .map(|(value, orphan, event)| {
-                        let _ = self.events.send(event);
-                        (value, orphan)
-                    });
+            SubscriptionsCommand::UpdateSubscription {
+                id,
+                input,
+                clear_secret,
+                reply,
+            } => {
+                let connection = &mut self.connection;
+                let result =
+                    crate::subscription_store::update(connection, id, *input, clear_secret)
+                        .await
+                        .map(|(value, orphan, event)| {
+                            let _ = self.events.send(event);
+                            (value, orphan)
+                        });
                 send(reply, result);
             }
             SubscriptionsCommand::SetSubscriptionEnabled { id, enabled, reply } => {

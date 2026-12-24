@@ -227,14 +227,13 @@ impl SchedulerHandle {
         // but only out of a directory that belongs to this package alone. Two packages of one
         // name share their folder: the other one's files are not this move's (RD-1540-05).
         for from in &origins {
-            if owns_directory(from, &to, &self.config.downloads_directory)
-                && !self
-                    .shares_directory(package_id, &from.to_string_lossy())
-                    .await?
-            {
+            if !self.is_package_folder(from, &to).await? {
+                continue;
+            }
+            if self.has_folder_alone(package_id, from).await? {
                 failed |= !self.carry_over_remaining(package_id, from, &to).await;
             }
-            sweep_former_directory(from, &to, &self.config.downloads_directory, import_id).await;
+            sweep_former_directory(from, import_id).await;
         }
         // Settled now, what stayed behind would be in a folder no row names.
         if failed {
@@ -362,31 +361,11 @@ fn postprocess_ended(event: &rd_core::EventEnvelope) -> Option<PackageId> {
     text("package_id")?.parse().ok()
 }
 
-/// Whether `from` holds this package's data alone, so its whole content may be carried over.
-///
-/// The two exceptions are the ones the sweep below also spares: the service download directory,
-/// and the category directory itself (the shape of a row written before packages had their own
-/// folder). Both are shared with other packages, whose files must never be dragged along; so is
-/// a folder another package of the same name still names ([`SchedulerHandle::shares_directory`]).
-fn owns_directory(from: &Path, to: &Path, downloads_directory: &Path) -> bool {
-    from != downloads_directory && to.parent() != Some(from)
-}
-
 /// Removes what is left of a package's former directory once its data has moved on.
 ///
-/// Both removals only take an empty directory, so anything the user kept there survives. Two
-/// directories are deliberately spared: the service download directory, and the parent of the
-/// new destination — that is the shape a row written before packages had their own folder has,
-/// and it is the category directory itself, shared with every other package in it.
-async fn sweep_former_directory(
-    from: &Path,
-    to: &Path,
-    downloads_directory: &Path,
-    import_id: Option<NzbImportId>,
-) {
-    if from == downloads_directory || to.parent() == Some(from) {
-        return;
-    }
+/// Every removal only takes an empty directory, so anything the user kept there survives. The
+/// caller spares the folders that are nobody's own ([`SchedulerHandle::is_package_folder`]).
+async fn sweep_former_directory(from: &Path, import_id: Option<NzbImportId>) {
     crate::finish::remove_if_empty(&staging_directory(from, import_id)).await;
     if import_id.is_some() {
         crate::finish::remove_if_empty(&staging_directory(from, None)).await;

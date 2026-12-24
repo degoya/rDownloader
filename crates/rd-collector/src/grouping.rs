@@ -1,5 +1,7 @@
 //! Package grouping for LinkGrabber submissions.
 
+use std::collections::HashMap;
+
 use rd_files::parse_archive_volume;
 
 /// One link to group (index into the caller's list).
@@ -42,6 +44,39 @@ pub struct Group {
     pub named_by_source: bool,
 }
 
+/// The groups made so far and where a name finds the first of them, so a batch of many archives is
+/// not searched once per link (RD-1650-16).
+#[derive(Default)]
+struct Groups {
+    all: Vec<Group>,
+    by_name: HashMap<String, usize>,
+    /// The same with ASCII letters in lower case, as archives of one set are matched.
+    by_folded_name: HashMap<String, usize>,
+}
+
+impl Groups {
+    fn push(&mut self, group: Group) {
+        let place = self.all.len();
+        self.by_name.entry(group.name.clone()).or_insert(place);
+        self.by_folded_name
+            .entry(group.name.to_ascii_lowercase())
+            .or_insert(place);
+        self.all.push(group);
+    }
+
+    /// Adds a link to the group at `place`, or makes one of its own.
+    fn join(&mut self, place: Option<usize>, index: usize, name: String, named_by_source: bool) {
+        match place {
+            Some(place) => self.all[place].members.push(index),
+            None => self.push(Group {
+                name,
+                members: vec![index],
+                named_by_source,
+            }),
+        }
+    }
+}
+
 /// Groups links into packages: an explicit package name (e.g. from Click'n'Load) keeps the
 /// whole submission together; otherwise a standalone container takes a package of its own,
 /// multipart archives form one package per base name, and the remaining links share one
@@ -62,7 +97,7 @@ pub fn group_links(
             named_by_source: true,
         }];
     }
-    let mut groups: Vec<Group> = Vec::new();
+    let mut groups = Groups::default();
     let mut loose: Vec<&GroupInput<'_>> = Vec::new();
     for input in inputs {
         // A source that already knows where a link belongs is believed before anything is
@@ -73,15 +108,8 @@ pub fn group_links(
             .map(str::trim)
             .filter(|hint| !hint.is_empty())
         {
-            if let Some(group) = groups.iter_mut().find(|group| group.name == hint) {
-                group.members.push(input.index);
-            } else {
-                groups.push(Group {
-                    name: hint.to_owned(),
-                    members: vec![input.index],
-                    named_by_source: true,
-                });
-            }
+            let place = groups.by_name.get(hint).copied();
+            groups.join(place, input.index, hint.to_owned(), true);
             continue;
         }
         // An NZB or a torrent is one release. Grouped with the others it would inherit a
@@ -101,18 +129,9 @@ pub fn group_links(
             .map(|volume| volume.base);
         match base {
             Some(base) => {
-                if let Some(group) = groups
-                    .iter_mut()
-                    .find(|group| group.name.eq_ignore_ascii_case(&base))
-                {
-                    group.members.push(input.index);
-                } else {
-                    groups.push(Group {
-                        name: base,
-                        members: vec![input.index],
-                        named_by_source: false,
-                    });
-                }
+                let folded = base.to_ascii_lowercase();
+                let place = groups.by_folded_name.get(&folded).copied();
+                groups.join(place, input.index, base, false);
             }
             None => loose.push(input),
         }
@@ -134,7 +153,7 @@ pub fn group_links(
             named_by_source: false,
         });
     }
-    groups
+    groups.all
 }
 
 /// The release name behind a container's file name: `Show.S01E01.nzb` is the package
@@ -342,6 +361,38 @@ mod tests {
         assert_eq!(groups[0].members, [0, 1]);
         assert_eq!(groups[1].name, "Other.Show");
         assert_eq!(groups[1].members, [2, 3]);
+    }
+
+    /// Of several groups one name fits, the first gets the link: an archive in either case, a
+    /// hint only as it is spelled (RD-1650-16).
+    #[test]
+    fn a_link_joins_the_first_group_its_name_finds() {
+        let groups = group_links(
+            &[
+                container(0, "Movie.nzb", "h"),
+                crawled(1, "a.mkv", "MOVIE"),
+                input(2, Some("movie.part1.rar"), "h"),
+                crawled(3, "b.mkv", "movie"),
+                crawled(4, "c.mkv", "Movie"),
+                container(5, "Movie.nzb", "h"),
+                input(6, Some("Movie.part2.rar"), "h"),
+            ],
+            None,
+            "links",
+        );
+        let found: Vec<(&str, &[usize])> = groups
+            .iter()
+            .map(|group| (group.name.as_str(), group.members.as_slice()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("Movie", &[0, 2, 4, 6][..]),
+                ("MOVIE", &[1][..]),
+                ("movie", &[3][..]),
+                ("Movie", &[5][..]),
+            ]
+        );
     }
 
     #[test]

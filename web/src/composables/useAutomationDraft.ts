@@ -42,6 +42,16 @@ export type DraftAction = { kind: string } & Partial<{
   destination: 'link_grabber' | 'downloads'
 }>
 
+/**
+ * The targets an action can serve (RD-1650-13): a message goes to every kind, a webhook sends the
+ * event itself and neither a plugin destination nor browser push takes one. The server refuses the
+ * same ones (`automation.target_not_supported`).
+ */
+export function servableTargets(kind: string, targets: NotificationTarget[]): NotificationTarget[] {
+  if (kind !== 'webhook') return targets
+  return targets.filter(target => target.kind !== 'plugin' && target.kind !== 'web_push')
+}
+
 /** The non-empty lines of an `add_links` text area. */
 export function linksOf(text: string | undefined): string[] {
   return (text ?? '').split('\n').map(line => line.trim()).filter(line => line.length > 0)
@@ -178,7 +188,10 @@ export function useAutomationDraft(categories: Ref<Category[]>, targets: Ref<Not
     // Seeded with the first available id when there is one. When there is none the field stays
     // absent rather than empty, so the save button reports it instead of the JSON parser.
     if (kind === 'set_category' && categories.value[0]) action.category_id = categories.value[0].id
-    if ((kind === 'webhook' || kind === 'notify') && targets.value[0]) action.target_id = targets.value[0].id
+    if (kind === 'webhook' || kind === 'notify') {
+      const target = servableTargets(kind, targets.value)[0]
+      if (target) action.target_id = target.id
+    }
     if (kind === 'set_priority') action.priority = 'high'
     if (kind === 'notify') action.message = ''
     if (kind === 'add_links') Object.assign(action, { links_text: '', destination: 'link_grabber' })

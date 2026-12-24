@@ -7,8 +7,10 @@ mod capacity;
 mod capped_read;
 mod checksum;
 mod child_process;
+mod claimed_files;
 pub mod durable;
 mod in_place;
+mod kept;
 mod link;
 mod long_path;
 mod marked_names;
@@ -55,7 +57,9 @@ pub use child_process::{
     CREATE_NO_WINDOW, NoConsoleWindow, RCLONE_VARIABLES, TOOL_VARIABLES,
     keep_standard_handles_from_children, kept_variables, read_tail, restrict_environment,
 };
+pub use claimed_files::ClaimedFiles;
 pub use in_place::{Mounted, ensure_in_place, mounted, resolved_folder};
+pub use kept::{any_kept, discard_kept, kept_notes, kept_up_to, note_kept};
 pub use link::{
     LinkError, LinkSupport, LinkedDuplicate, link_duplicate, probe_link_support, same_file_system,
 };
@@ -66,9 +70,11 @@ pub use marked_names::{
 pub use moves::{move_directory, move_file};
 pub use names::{
     collision_free_path, collision_free_path_beside, extraction_subfolder, extraction_subfolders,
-    is_windows_reserved, package_directory, package_name_from_file_name, renamed_package_directory,
-    sanitize_file_name, sanitize_file_name_within,
+    folded_name, is_windows_reserved, numbered_file_names, numbered_folder_names,
+    package_directory, package_name_from_file_name, renamed_package_directory, sanitize_file_name,
+    sanitize_file_name_within,
 };
+pub use originals::SeenFile;
 pub use part_file::{PartFile, existing_bytes, part_holds, part_path};
 pub use persistence::{PathPersistence, PersistenceProbe};
 pub use plain_path::{plain_name, relative_path};
@@ -78,7 +84,7 @@ pub use private_dir::{
 };
 pub use process_tree::ProcessTree;
 pub use protected::{ProtectedDirectory, protected_collision};
-pub use same_place::{leads_to, same_folder};
+pub use same_place::{folders_overlap, leads_to, same_entry, same_folder};
 pub use shutdown_signal::wait_for_shutdown_signal;
 pub use sort_name::{
     SORT_COMPANION_EXTENSIONS, SORT_VIDEO_EXTENSIONS, SortMatch, recognize_release, sort_extension,

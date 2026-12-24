@@ -147,16 +147,6 @@ impl ToolProxy {
         )
     }
 
-    /// The proxy for a `reqwest` client of the service's own, built as `rd-http` builds a
-    /// download's (RD-1240-22): the endpoint, and the credentials as basic authentication.
-    pub fn http_proxy(&self) -> Result<reqwest::Proxy> {
-        let mut proxy = reqwest::Proxy::all(self.endpoint.as_str()).context("create proxy")?;
-        if let Some((username, password)) = &self.basic_auth {
-            proxy = proxy.basic_auth(username, password.expose_secret());
-        }
-        Ok(proxy)
-    }
-
     #[must_use]
     pub const fn kind(&self) -> ProxyKind {
         self.kind

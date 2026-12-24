@@ -10,7 +10,7 @@
  * The view starts an edit through `edit()` and learns which row is being edited through the
  * `editing` model, which it highlights in the list.
  */
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Category, IndexerCaps, Subscription } from '@/api/types'
@@ -18,6 +18,7 @@ import FormActions from '@/components/FormActions.vue'
 import SearchableSelect from '@/components/SearchableSelect.vue'
 import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
+import SubscriptionApiFilters from '@/components/SubscriptionApiFilters.vue'
 import SubscriptionGitRelease from '@/components/SubscriptionGitRelease.vue'
 import SubscriptionIndexerCategories from '@/components/SubscriptionIndexerCategories.vue'
 import SubscriptionIndexerSearch from '@/components/SubscriptionIndexerSearch.vue'
@@ -27,7 +28,8 @@ import { useRegexEditor } from '@/composables/useRegexEditor'
 import { translateServerMessage } from '@/i18n/server'
 import { usePostprocessStore } from '@/stores/postprocess'
 import { useSubscriptionsStore } from '@/stores/subscriptions'
-import { INHERIT_LEVEL, priorityItems } from '@/utils/format'
+import { sameServer } from '@/utils/credentialAddress'
+import { formatMoment, INHERIT_LEVEL, priorityItems } from '@/utils/format'
 import { NO_INDEXER, maxAgeDays, queryProblem } from '@/utils/indexerSearch'
 import { WHOLE } from '@/utils/numberInput'
 import { argumentsProblem, splitArguments } from '@/utils/scriptArguments'
@@ -140,6 +142,10 @@ const modeItems = computed(() => [
 
 const backlogItems = computed(() => [
   { value: 'from_now', label: t('subscriptions.backlog.from_now') },
+  // Set through the API only, so it is a choice where it is stored and nowhere else (RD-1650-30).
+  ...(stored.value?.backlog?.mode === 'since'
+    ? [{ value: 'since', label: t('subscriptions.backlog.since', { time: formatMoment(stored.value.backlog.since) }) }]
+    : []),
   { value: 'review_all', label: t('subscriptions.backlog.review_all') }
 ])
 
@@ -157,13 +163,40 @@ const searchInvalid = computed(() => form.kind === 'indexer' && (
 /** Taking a defined indexer over lets the address and the key fields stay empty. */
 const takesOver = computed(() => form.kind === 'indexer' && form.indexerId !== NO_INDEXER)
 
+/**
+ * The stored key belongs to its kind and server (RD-1650-08): another one asks for it again, or
+ * goes on without it. A defined indexer that is taken over brings its own.
+ */
+const stored = shallowRef<Subscription | null>(null)
+const leaveKeyOut = ref(false)
+const keyMoved = computed(() => {
+  const before = editing.value ? stored.value : null
+  return Boolean(before?.has_secret) && !takesOver.value
+    && (before!.kind !== form.kind || !sameServer(before!.url, form.url))
+})
+const keyRequired = computed(() => keyMoved.value && !leaveKeyOut.value)
+const keyDescription = computed(() => {
+  if (keyRequired.value) return t('common.forms.credential_address_changed')
+  return form.kind === 'git_release' ? t('subscriptions.form.git_token_hint') : t('subscriptions.form.api_key_hint')
+})
+const keyPlaceholder = computed(() => {
+  if (keyMoved.value) return ''
+  if (editing.value) return form.kind === 'git_release' ? t('subscriptions.form.git_token_keep') : t('subscriptions.form.api_key_keep')
+  return takesOver.value ? t('subscriptions.form.api_key_from_indexer') : ''
+})
+
 function body() {
-  return formBody(form, scriptArgumentList.value, takesOver.value)
+  // The list's row is newer than the one the edit started from: it may have been switched since.
+  const current = store.subscriptions.find(entry => entry.id === editing.value) ?? stored.value
+  const request = formBody(form, scriptArgumentList.value, takesOver.value, current)
+  return keyMoved.value && leaveKeyOut.value ? { ...request, api_key: null, clear_api_key: true } : request
 }
 
 function reset(): void {
   Object.assign(form, emptyForm())
   editing.value = null
+  stored.value = null
+  leaveKeyOut.value = false
   refusal.value = null
   baseline.settle()
 }
@@ -187,6 +220,8 @@ async function submit(): Promise<void> {
 
 function edit(subscription: Subscription): void {
   editing.value = subscription.id
+  stored.value = subscription
+  leaveKeyOut.value = false
   refusal.value = null
   fillForm(form, subscription)
   baseline.settle()
@@ -405,19 +440,24 @@ defineExpose({ edit, reset, dirty: baseline.dirty })
           <UButton color="neutral" variant="outline" icon="i-lucide-regex" :aria-label="t('subscriptions.form.regex_editor')" @click="editTitlePattern('titleExcludes')" />
         </UFieldGroup>
       </UFormField>
+      <SubscriptionApiFilters :filters="stored?.filters" />
       <UFormField
         v-if="takesSecret"
         :label="form.kind === 'git_release' ? t('subscriptions.form.git_token') : t('subscriptions.form.api_key')"
-        :description="form.kind === 'git_release' ? t('subscriptions.form.git_token_hint') : t('subscriptions.form.api_key_hint')"
+        :description="keyDescription"
+        :required="keyRequired"
       >
         <SecretField
           v-model="form.apiKey"
           class="w-full"
           purpose="foreign"
-          :placeholder="editing ? (form.kind === 'git_release' ? t('subscriptions.form.git_token_keep') : t('subscriptions.form.api_key_keep')) : takesOver ? t('subscriptions.form.api_key_from_indexer') : ''"
+          :required="keyRequired"
+          :disabled="keyMoved && leaveKeyOut"
+          :placeholder="keyPlaceholder"
           data-testid="subscription-api-key"
         />
       </UFormField>
+      <USwitch v-if="takesSecret && keyMoved" v-model="leaveKeyOut" size="sm" :label="t('common.forms.credential_leave_out')" />
 
       <SubscriptionIndexerCategories
         v-if="form.kind === 'indexer'"

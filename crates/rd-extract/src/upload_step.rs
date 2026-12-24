@@ -8,15 +8,16 @@
 //! pipeline again on every start. One runner, given the label the step was planned under, is
 //! what keeps the two from drifting again.
 
-use std::path::Path;
+use std::{path::Path, sync::OnceLock};
 
 use anyhow::Result;
 use rd_core::{PostprocessKind, PostprocessStage, PostprocessState};
 
 use crate::{
     rclone_job::UploadMode,
-    steps::{Outcome, StepEnd, checkpoint, checkpoint_coded, checkpoint_outcome},
+    steps::{Outcome, StepEnd, checkpoint, checkpoint_coded, checkpoint_outcome, truncate},
     storage_upload::{UploadProgress, UploadReport},
+    upload_shared::{kept_for, other_package},
 };
 
 /// The destination is configured but nothing to run it is loaded.
@@ -38,6 +39,8 @@ pub(crate) struct UploadStep<'a> {
     /// configured key with the plugin or profile id in front of it (audit 1.9.1, RA-IN-07).
     pub shown: &'a str,
     pub directory: &'a Path,
+    /// Where the package went, set by the upload that knows; the finished step keeps it.
+    pub output: &'a OnceLock<String>,
     pub mode: UploadMode,
     /// The English text for a destination nobody can serve right now.
     pub unavailable: &'a str,
@@ -48,7 +51,8 @@ pub(crate) struct UploadStep<'a> {
 /// `upload` is `None` when the destination kind is configured but not loaded (the plugin was
 /// removed, object storage is not wired); the step then fails with a stable code instead of an
 /// upload that silently did not happen. Otherwise it is handed the progress reporter and does
-/// the transfer; local files go only for what the destination confirmed (commit before delete).
+/// the transfer; local files go only for what the destination confirmed (commit before delete),
+/// and only while no other package may have files in the folder (RD-1650-05).
 pub(crate) async fn run<F, Fut>(
     inner: &crate::Inner,
     step: UploadStep<'_>,
@@ -90,14 +94,26 @@ where
     .await?;
     let (progress, written) =
         crate::storage_upload::reporter(inner, step.owner, step.label, step.shown);
+    let mut other = match step.mode {
+        UploadMode::Move => other_package(inner, step.owner, step.directory).await?,
+        UploadMode::Copy | UploadMode::CopyInstead(_) => None,
+    };
     let report = upload(progress).await;
     // The upload owned the only other handle on the sender, so it is closed by now and this
     // waits for the last number to be written rather than for anything to happen.
     let _ = written.await;
+    let refusal;
     let (state, outcome, end) = match report {
         Ok(UploadReport::Verified { files: uploaded }) => {
             let count = uploaded.len();
-            let outcome = if step.mode == UploadMode::Move {
+            if step.mode == UploadMode::Move && other.is_none() {
+                other = other_package(inner, step.owner, step.directory).await?;
+            }
+            let outcome = if let Some(other) = &other {
+                kept_for(other)
+            } else if let Some(kept) = step.mode.kept() {
+                kept
+            } else if step.mode == UploadMode::Move {
                 // Only here, and only for the files the destination confirmed it holds: a
                 // server that answered 201 and stored nothing would otherwise take the only
                 // copy with it.
@@ -128,19 +144,42 @@ where
             Some(Outcome::detailed(UPLOAD_FAILED, message)),
             StepEnd::Failed,
         ),
+        // The plugin's own words for it: the interface translates the code from the plugin's
+        // catalogue, as it does a step's warning.
+        Ok(UploadReport::Refused {
+            code,
+            params,
+            message,
+        }) => {
+            refusal = code;
+            (
+                PostprocessState::Failed,
+                Some(Outcome {
+                    code: &refusal,
+                    params,
+                    message: Some(truncate(message)),
+                }),
+                StepEnd::Failed,
+            )
+        }
         Err(error) => (
             PostprocessState::Failed,
             Some(Outcome::detailed(UPLOAD_FAILED, format!("{error:#}"))),
             StepEnd::Failed,
         ),
     };
+    let output = step
+        .output
+        .get()
+        .filter(|_| state == PostprocessState::Completed)
+        .cloned();
     checkpoint_outcome(
         inner,
         step.owner,
         PostprocessKind::Upload,
         step.label,
         state,
-        None,
+        output,
         outcome,
     )
     .await?;

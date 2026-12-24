@@ -48,6 +48,7 @@ async fn a_switch_stopped_between_its_renames_is_finished_by_the_next_start() {
         backup_created_at: rd_core::Timestamp::now(),
         app_version: "1.6.0-windows".to_owned(),
         minted_secrets: Vec::new(),
+        user_files: Vec::new(),
     };
     cutover::stage(&layout, &work, &pending).expect("stage");
 

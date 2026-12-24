@@ -4,14 +4,14 @@
     "add_links": "Añadir enlaces",
     "import_files": "Importar",
     "check_links": "Comprobar enlaces",
-    "enqueue_all": "Cargar todo",
+    "enqueue_all": "Encolar todo",
     "enqueue_paused": "Añadir en pausa",
     "enqueue_paused_hint": "Añadir todos los enlaces al descargador sin iniciarlos",
     "clear_all": "Eliminar todo",
     "regroup": "Reagrupar",
     "move_to_new_package": "A un paquete nuevo",
-    "enqueue": "Cargar",
-    "enqueue_link": "Cargar este enlace",
+    "enqueue": "Encolar",
+    "enqueue_link": "Encolar este enlace",
     "delete_link": "Eliminar enlace",
     "delete_package": "Eliminar paquete",
     "delete_nzb": "Eliminar importación NZB",
@@ -52,7 +52,8 @@
     "enqueued": "Añadidos – enlaces: {links}, importaciones NZB: {nzbs}",
     "free_download": "{count} enlace se descargará sin cuenta (gratis/directo) | {count} enlaces se descargarán sin cuenta (gratis/directo)",
     "enqueue_failed": "{count} paquete no se pudo poner en cola | {count} paquetes no se pudieron poner en cola",
-    "removing": "{done} de {total} eliminados …"
+    "removing": "{done} de {total} eliminados …",
+    "export_whole_packages": "Exporta los paquetes completos, también los enlaces no marcados"
   },
   "package": {
     "select": "Seleccionar paquete",
@@ -113,7 +114,8 @@
     "skipped_excluded": "Ningún enlace omitido por la lista de bloqueo | {count} enlace omitido por la lista de bloqueo | {count} enlaces omitidos por la lista de bloqueo",
     "skipped_disabled": "Ningún enlace omitido por un servicio desactivado | {count} enlace omitido: su servicio está desactivado | {count} enlaces omitidos: su servicio está desactivado",
     "crawled_dropped": "Ningún enlace descartado | {count} de {found} enlaces encontrados no era un archivo y se descartó | {count} de {found} enlaces encontrados no eran archivos y se descartaron",
-    "listed": "{count} release espera tu elección | {count} releases esperan tu elección"
+    "listed": "{count} release espera tu elección | {count} releases esperan tu elección",
+    "crawled_left_out": "No falta ningún enlace | Falta {count} enlace: de una dirección o un documento se toman como máximo {max} | Faltan {count} enlaces: de una dirección o un documento se toman como máximo {max}"
   },
   "nzb": {
     "segments": "sin segmentos | {count} segmento | {count} segmentos",
@@ -193,7 +195,7 @@
     "torrent_imported": "Torrent importado",
     "torrent_imported_description": "«{name}» ya está listo como paquete en el LinkGrabber.",
     "torrent_duplicate": "El torrent ya está en el LinkGrabber",
-    "torrent_duplicate_description": "«{name}» se marcó como duplicado y puede volver a cargarse de forma intencionada.",
+    "torrent_duplicate_description": "«{name}» se marcó como duplicado y se puede volver a encolar de forma intencionada.",
     "torrent_failed": "La importación torrent ha fallado",
     "batch": "Importación de archivos finalizada",
     "batch_description": "Importados: {created}, duplicados: {duplicates}, errores: {errors}.",
@@ -205,10 +207,10 @@
   "confirm": {
     "duplicates_title": "Contiene duplicados",
     "duplicates_paused": "Algunos enlaces ya se han añadido. ¿Añadir de todos modos todos los paquetes en pausa?",
-    "duplicates_enqueue": "Algunos enlaces ya se han añadido. ¿Cargar de todos modos todos los paquetes?",
-    "duplicate_title": "Volver a cargar el duplicado",
-    "duplicate_description": "Este enlace ya se ha añadido. ¿Cargarlo de nuevo?",
-    "duplicate_confirm": "Cargar de nuevo",
+    "duplicates_enqueue": "Algunos enlaces ya se han añadido. ¿Encolar todos los paquetes de todos modos?",
+    "duplicate_title": "Volver a encolar el duplicado",
+    "duplicate_description": "Este enlace ya se ha añadido. ¿Encolarlo de nuevo?",
+    "duplicate_confirm": "Encolar de nuevo",
     "remove_selected_title": "Eliminar enlaces seleccionados",
     "remove_selected_description": "¿Quitar ninguna entrada del LinkGrabber? | ¿Quitar {count} entrada del LinkGrabber? | ¿Quitar {count} entradas del LinkGrabber?",
     "move_title": "Mover a un paquete nuevo",

@@ -34,6 +34,11 @@ pub(crate) use produce::*;
 
 /// How often the loop looks at the schedule. Cron has minutes; half of one is close enough.
 const TICK: Duration = Duration::from_secs(30);
+/// Stable code of a run that ended by an error of the service itself: its rows could not be
+/// made, or it panicked.
+const RUN_FAILED: &str = "backup.run_failed";
+/// The longest pause between two attempts to write a run's end.
+const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 
 /// Starts the loop, which starts no run once the stop began (RD-1560-08).
 pub fn start(state: AppState) {
@@ -144,6 +149,9 @@ pub async fn tick(state: &AppState, now: Timestamp) -> Option<String> {
 
 /// Records a run and starts it in the background; returns its row.
 ///
+/// The run is a task of its own from before its row is made (RD-1650-19): a caller that goes
+/// away meanwhile, a closed browser say, takes neither the run nor the end of its row with it.
+///
 /// # Errors
 ///
 /// `backup.already_running` when another run has not finished.
@@ -153,8 +161,71 @@ pub(crate) async fn start_run(
     audit: AuditContext,
 ) -> Result<rd_db::BackupRun, ApiError> {
     let config = state.database.backup_config().await?;
+    let (started, answer) = tokio::sync::oneshot::channel();
+    tokio::spawn(run_to_its_end(
+        state.clone(),
+        config,
+        origin,
+        audit,
+        started,
+    ));
+    answer
+        .await
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("the backup ended before it started").into()))
+}
+
+/// Makes the run's rows, answers `started` with them, and sees the run to its end. Once the row
+/// is there every way out of here ends it; a process that stops leaves that to the next start
+/// ([`recover`]).
+async fn run_to_its_end(
+    state: AppState,
+    config: BackupConfig,
+    origin: BackupOrigin,
+    audit: AuditContext,
+    started: tokio::sync::oneshot::Sender<Result<rd_db::BackupRun, ApiError>>,
+) {
     let run_id = uuid::Uuid::now_v7().to_string();
     let started_at = Timestamp::now();
+    match begin(&state, &config, &run_id, origin, started_at).await {
+        Ok(Some(run)) => {
+            // Nobody may be waiting any more; the run goes on all the same.
+            let _ = started.send(Ok(run));
+            execute(state, config, run_id, origin, started_at, audit).await;
+        }
+        Ok(None) => {
+            let _ = started.send(Err(ApiError::conflict(
+                "backup.already_running",
+                "A backup is already running",
+            )));
+        }
+        Err(error) => {
+            let detail = format!("{error:#}");
+            for destination in config.destinations.iter().filter(|record| record.enabled) {
+                finish_failed(&state, &run_id, &destination.id, RUN_FAILED, detail.clone()).await;
+            }
+            let outcome = BackupRunOutcome::Failed {
+                code: RUN_FAILED.to_owned(),
+                detail,
+            };
+            // Answered after the first attempt, so whoever asked can start another right away,
+            // and not after the last, which may be long in coming.
+            let ended = end_run(&state, &run_id, &outcome).await;
+            let _ = started.send(Err(error.into()));
+            if !ended {
+                end_run_when_possible(&state, &run_id, &outcome).await;
+            }
+        }
+    }
+}
+
+/// The run's row and one for each destination; `None` when another run is still going.
+async fn begin(
+    state: &AppState,
+    config: &BackupConfig,
+    run_id: &str,
+    origin: BackupOrigin,
+    started_at: Timestamp,
+) -> anyhow::Result<Option<rd_db::BackupRun>> {
     let destinations: Vec<_> = config
         .destinations
         .iter()
@@ -169,7 +240,7 @@ pub(crate) async fn start_run(
     let begun = state
         .database
         .begin_backup_run(NewBackupRun {
-            id: run_id.clone(),
+            id: run_id.to_owned(),
             origin,
             started_at,
             destination_id: (destinations.len() == 1).then(|| destinations[0].id.clone()),
@@ -177,15 +248,12 @@ pub(crate) async fn start_run(
         })
         .await?;
     if !begun {
-        return Err(ApiError::conflict(
-            "backup.already_running",
-            "A backup is already running",
-        ));
+        return Ok(None);
     }
     state
         .database
         .begin_backup_run_destinations(
-            run_id.clone(),
+            run_id.to_owned(),
             destinations
                 .iter()
                 .map(|record| {
@@ -198,20 +266,39 @@ pub(crate) async fn start_run(
                 .collect(),
         )
         .await?;
-    let run = state
+    state
         .database
-        .backup_run(&run_id)
+        .backup_run(run_id)
         .await?
-        .ok_or_else(|| anyhow::anyhow!("the backup run just recorded is gone"))?;
-    tokio::spawn(execute(
-        state.clone(),
-        config,
-        run_id,
-        origin,
-        started_at,
-        audit,
-    ));
-    Ok(run)
+        .map(Some)
+        .ok_or_else(|| anyhow::anyhow!("the backup run just recorded is gone"))
+}
+
+/// Writes how a run ended; `false`, and a line in the log, when the database did not take it.
+async fn end_run(state: &AppState, run_id: &str, outcome: &BackupRunOutcome) -> bool {
+    match state
+        .database
+        .finish_backup_run(run_id.to_owned(), outcome.clone())
+        .await
+    {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(%error, "the end of a backup run could not be recorded; trying again");
+            false
+        }
+    }
+}
+
+/// [`end_run`] until the database takes it: a row left `running` keeps every later backup out.
+/// A stop ends the attempts, and the next start marks the row as interrupted.
+async fn end_run_when_possible(state: &AppState, run_id: &str, outcome: &BackupRunOutcome) {
+    let mut delay = Duration::from_secs(1);
+    while rd_api_core::background::pause(&state.runtime.shutdown, delay).await {
+        if end_run(state, run_id, outcome).await {
+            return;
+        }
+        delay = (delay * 2).min(LONGEST_PAUSE);
+    }
 }
 
 /// The run itself, then its row, the staging folder, the log and the audit record.
@@ -229,7 +316,7 @@ async fn execute(
         .filter(|record| record.enabled)
         .map(|record| record.id.clone())
         .collect();
-    let result = produce(&state, config, &run_id, started_at).await;
+    let result = produce_watched(&state, config, &run_id, started_at).await;
     if let Err(error) =
         rd_backup::sweep_staging(&rd_backup::staging_root(&data_directory(&state))).await
     {
@@ -269,7 +356,17 @@ async fn execute(
                 .detail("size_bytes", written.size_bytes)
                 .detail("destinations", written.delivered);
             let (error_code, error_detail) = if written.failed.is_empty() {
-                (None, None)
+                // Written everywhere, but not with everything: the row says what is missing.
+                let missing = written.left_out.first().map(|first| first.code.clone());
+                let detail = missing.as_ref().map(|_| {
+                    written
+                        .left_out
+                        .iter()
+                        .map(|left| format!("{}: {}", left.code, left.count))
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                });
+                (missing, detail)
             } else {
                 event = event.detail("failed_destinations", written.failed.len());
                 (
@@ -301,12 +398,8 @@ async fn execute(
             )
         }
     };
-    if let Err(error) = state
-        .database
-        .finish_backup_run(run_id.clone(), outcome)
-        .await
-    {
-        tracing::warn!(%error, "the end of a backup run could not be recorded");
+    if !end_run(&state, &run_id, &outcome).await {
+        end_run_when_possible(&state, &run_id, &outcome).await;
     }
     if let Some(notice) = notice {
         rd_api_core::notify_notice::announce(&state.database, notice).await;
@@ -319,6 +412,19 @@ async fn execute(
             .detail("origin", origin.as_str()),
     )
     .await;
+}
+
+/// [`produce`] as a task of its own, so a panic in it is a failure of the run like any other.
+async fn produce_watched(
+    state: &AppState,
+    config: BackupConfig,
+    run_id: &str,
+    started_at: Timestamp,
+) -> Result<Written, BackupError> {
+    let (state, run_id) = (state.clone(), run_id.to_owned());
+    tokio::spawn(async move { produce(&state, config, &run_id, started_at).await })
+        .await
+        .unwrap_or_else(|error| Err(BackupError::new(RUN_FAILED, error.to_string())))
 }
 
 /// Ends one destination's row of a run that delivered nothing to it.

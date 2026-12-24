@@ -5,12 +5,11 @@ use async_trait::async_trait;
 use rd_core::{DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind, RemoteTarget};
 use rd_files::StorageRoot;
 use rd_scheduler::{ExternalRunner, RunLimits, RunOutcome};
-use rd_transfer_file::{Labels, Resume, Staging};
+use rd_transfer_file::{Labels, Resume, Staging, TransferEnd, unless_stopped};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     FtpService,
-    deadline::unless_stopped,
     error::{self, classify},
 };
 
@@ -178,7 +177,7 @@ impl FtpRunner {
         };
 
         let staging = Staging::open(self.service.database(), file, part_path, size, LABELS).await?;
-        match staging.plan_resume(modified).await? {
+        match staging.plan_resume(modified.clone()).await? {
             // Size and timestamp are all FTP gives us to recognise the file again.
             Resume::Refused => {
                 return Ok(RunOutcome::Failed(rd_transfer_file::file_changed(
@@ -188,25 +187,51 @@ impl FtpRunner {
             Resume::Complete => return Ok(staging.hand_over()),
             Resume::Continue => {
                 if let Err(error) = step!(connection.resume_from(staging.committed() as usize)) {
-                    return Ok(RunOutcome::Failed(match &error {
-                        // A refused REST is not a transient server problem; it means this
-                        // transfer can never be continued and needs a deliberate restart.
-                        suppaftp::FtpError::UnexpectedResponse(_) => error::resume_unsupported(),
-                        other => classify(other),
-                    }));
+                    let refused = matches!(error, suppaftp::FtpError::UnexpectedResponse(_));
+                    // What a broken connection left starts over (RD-1650-18); a refused REST
+                    // otherwise is not a transient server problem: it means this transfer can
+                    // never be continued and needs a deliberate restart.
+                    if !(refused && staging.start_over(None, modified.clone()).await?) {
+                        return Ok(RunOutcome::Failed(if refused {
+                            error::resume_unsupported()
+                        } else {
+                            classify(&error)
+                        }));
+                    }
                 }
             }
             Resume::Fresh => {}
         }
 
-        let mut sink = staging.open_part().await?;
-        let end = match connection
-            .retrieve(path, &staging, &mut sink, bandwidth, &cancellation)
-            .await?
-        {
-            Ok(end) => end,
-            Err(error) => return Ok(RunOutcome::Failed(classify(&error))),
-        };
-        staging.finish(sink, end).await
+        loop {
+            let mut sink = staging.open_part().await?;
+            let end = connection
+                .retrieve(path, &staging, &mut sink, bandwidth, &cancellation)
+                .await?;
+            let not_continued = match &end {
+                // The server said yes to REST and sent the file from its first byte.
+                Ok(TransferEnd::Complete) => staging.received(&mut sink).await? > size,
+                // It said no only now.
+                Err(suppaftp::FtpError::UnexpectedResponse(_)) => {
+                    staging.received(&mut sink).await? == staging.committed()
+                }
+                _ => false,
+            };
+            if not_continued && staging.only_kept() {
+                drop(sink);
+                staging.start_over(None, modified.clone()).await?;
+                continue;
+            }
+            return match end {
+                Ok(end) => staging.finish(sink, end).await,
+                Err(error) => {
+                    // The server reported the failure after the data connection had closed. What
+                    // came through it is kept for the next attempt (RD-1650-18).
+                    let received = staging.received(&mut sink).await?;
+                    staging.keep(&mut sink, received).await?;
+                    Ok(RunOutcome::Failed(classify(&error)))
+                }
+            };
+        }
     }
 }

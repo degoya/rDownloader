@@ -1,5 +1,5 @@
 //! Archive extraction into the package folder, or a folder per archive, plus optional deletion
-//! of the volumes.
+//! of the volumes (`unpack_volumes.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -16,20 +16,21 @@ use crate::{
         Outcome, checkpoint, checkpoint_coded, codes, drain_progress, extraction_outcome,
         find_step, path_string,
     },
+    sync_job::{self, Secured, Unsynced},
 };
 
+#[path = "unpack_place.rs"]
+mod place;
 #[path = "unpack_record.rs"]
 mod record;
 #[path = "unpack_target.rs"]
 mod target;
+#[path = "unpack_volumes.rs"]
+mod volumes;
 
 pub(crate) use target::UnpackTarget;
-
-/// No external RAR/7z tool is configured, so the question could not even be asked.
-///
-/// Not an [`rd_postprocess::ExtractionError`]: nothing failed to extract, and the step is
-/// recorded as skipped. It is a step code all the same, translated like the rest.
-const NO_TOOL: &str = "extract.no_tool";
+use volumes::Leaving;
+pub(crate) use volumes::finish_deletions;
 
 /// The tool that was found is older than its security floor (security review 2026-09-28,
 /// finding 5), with `{tool}`, `{found}` and `{minimum}`.
@@ -51,39 +52,71 @@ pub(crate) struct UnpackContext<'a> {
     /// Why there is no tool, when the one found is below its security floor.
     pub rar_outdated: Option<crate::settings::OutdatedTool>,
     pub delete_volumes: bool,
+    /// The sets came out of the package's archives.
+    pub nested: bool,
+    /// The files content must not replace: the volumes of every set of the package, unpacked
+    /// already or not, its PAR2 files, and what other packages have in the folder.
+    pub needed: Vec<PathBuf>,
     pub trigger: ExtractionTrigger,
     pub target: UnpackTarget,
     /// Sets unpacked while the package downloaded, to be moved into place rather than unpacked
     /// again; empty when they are not to be used (RD-1100-07).
     pub direct: &'a [crate::direct_unpack::Staged],
+    /// Where a sync that failed is noted (RD-1650-25).
+    pub unsynced: &'a Unsynced,
 }
 
-/// Extracts every set; returns `false` when any set failed.
+/// Whether an earlier run unpacked archives of the package and left records to go on from; the
+/// archives can be gone since (RD-1650-31).
+pub(crate) fn unpacked_before(steps: &[PostprocessStep]) -> bool {
+    steps.iter().any(place::goes_on)
+}
+
+/// How the unpack of a package's sets ended, from the best to the worst: of several, the largest is
+/// the package's.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum UnpackEnd {
+    Done,
+    /// No program is there for a set; its archives stay for a later run (RD-1650-25).
+    NotUnpacked,
+    Failed,
+    /// As [`crate::steps::StepEnd::Stopped`].
+    Stopped,
+}
+
+/// Whether `set` is unpacked by an external program.
+pub(crate) fn needs_tool(set: &ArchiveSet) -> bool {
+    set.kind == rd_files::ArchiveKind::Rar
+        || (set.kind == rd_files::ArchiveKind::Zip && set.is_multipart())
+}
+
+/// Extracts every set; `Stopped` as soon as a stop kept one from being finished.
 pub(crate) async fn run(
     inner: &Inner,
     context: &UnpackContext<'_>,
     steps: &[PostprocessStep],
     sets: &[ArchiveSet],
-) -> Result<bool> {
-    let mut ok = true;
+) -> Result<UnpackEnd> {
+    let mut end = UnpackEnd::Done;
     let destinations = context.target.destinations(context.directory, sets);
     for (set, destination) in sets.iter().zip(destinations) {
-        if !unpack_set(inner, context, steps, set, destination).await? {
-            ok = false;
+        end = end.max(unpack_set(inner, context, steps, set, destination).await?);
+        if end == UnpackEnd::Stopped {
+            break;
         }
     }
-    Ok(ok)
+    Ok(end)
 }
 
 /// One set: skipped when done, refused without a tool, otherwise unpacked (or adopted) into
-/// `destination`; `false` when it failed.
+/// `destination`, and its volumes deleted where they are to go.
 async fn unpack_set(
     inner: &Inner,
     context: &UnpackContext<'_>,
     steps: &[PostprocessStep],
     set: &ArchiveSet,
     destination: PathBuf,
-) -> Result<bool> {
+) -> Result<UnpackEnd> {
     let source = path_string(set.first())?;
     let kind = archive_kind(set);
     let existing = find_step(steps, kind, &source);
@@ -92,23 +125,20 @@ async fn unpack_set(
     if existing.is_some_and(|step| step.state == PostprocessState::Completed)
         && context.trigger == ExtractionTrigger::Auto
     {
-        return Ok(true);
+        return Ok(UnpackEnd::Done);
     }
-    let needs_tool = set.kind == rd_files::ArchiveKind::Rar
-        || (set.kind == rd_files::ArchiveKind::Zip && set.is_multipart());
-    if needs_tool && context.rar_tool.is_none() {
+    if needs_tool(set) && context.rar_tool.is_none() {
         return refuse_without_tool(inner, context, kind, &source).await;
     }
-    // What the folder held before, so the package records only what the set adds (RD-1390-07).
-    let before = record::before(&destination).await;
     // A folder of its own has to exist before the merge can move anything into it. An
     // existing one is kept: a rerun after a crash finishes what the first run began.
-    if context.target != UnpackTarget::Package
+    if context.target.makes_folders()
         && let Err(error) = tokio::fs::create_dir_all(rd_files::long_path(&destination)).await
     {
-        return folder_failed(inner, context, kind, &source, &destination, error).await;
+        folder_failed(inner, context, kind, &source, &destination, error).await?;
+        return Ok(UnpackEnd::Failed);
     }
-    remove_stale_staging(&destination, context.direct).await;
+    remove_stale_staging(inner, context, &destination).await?;
     crate::steps::stage(
         inner,
         context.owner,
@@ -132,36 +162,64 @@ async fn unpack_set(
     )
     .await?;
     let target = destination.clone();
+    // Looked at before anything is unpacked: only these files are deleted afterwards, whatever
+    // has their names by then (RD-1650-06).
+    let seen = if context.delete_volumes {
+        Some(volumes::seen(set).await)
+    } else {
+        None
+    };
     let extracted = extract_or_adopt(inner, context, set, destination, kind, &source).await?;
-    if extracted.1.is_ok() {
+    if let Ok(unpacked) = &extracted.1 {
         record::store(
             inner,
             context.owner,
-            &record::created(&target, &before).await,
+            context.directory,
+            &target,
+            context.target.makes_folders(),
+            &unpacked.placed,
         )
         .await;
     }
     transition_volumes(inner, &volume_ids, DownloadState::Completed).await;
-    record_result(
-        inner,
-        context,
-        set,
-        kind,
-        &source,
-        destination_text,
-        extracted,
-    )
-    .await
+    // Before the set is recorded as unpacked: a stop in here leaves its step running and the
+    // volumes in place, and the next start unpacks it again. What is to become of the volumes is
+    // recorded before that as well, because no start looks at the set after it (RD-1650-31).
+    let mut leaving = None;
+    if let (Ok(unpacked), Some(seen)) = (&extracted.1, seen) {
+        let (files, folders) = unpacked.content(&target);
+        match sync_job::secure(inner, context.unsynced, context.directory, files, folders).await? {
+            Secured::Stopped => return Ok(UnpackEnd::Stopped),
+            Secured::Failed(detail) => {
+                volumes::keep(inner, context.owner, &source, detail).await?;
+            }
+            Secured::Done => leaving = Leaving::record(inner, context, set, seen).await?,
+        }
+    }
+    if !record_result(inner, context, kind, &source, destination_text, extracted).await? {
+        return Ok(UnpackEnd::Failed);
+    }
+    if let Some(leaving) = leaving {
+        // A stop here leaves the archives of a set that is recorded as unpacked; the next start
+        // deletes them (recovery matrix).
+        rd_core::failpoint!("postprocess.before_archives_deleted", || anyhow::anyhow!(
+            "crash point"
+        ));
+        leaving
+            .delete(inner, context.owner, context.directory)
+            .await?;
+    }
+    Ok(UnpackEnd::Done)
 }
 
-/// Records a set that needs an external tool when there is none; `false` when that is a
-/// failure rather than a skip.
+/// Records a set that needs an external tool when there is none: not unpacked when none was found,
+/// failed when the one found is refused.
 async fn refuse_without_tool(
     inner: &Inner,
     context: &UnpackContext<'_>,
     kind: PostprocessKind,
     source: &str,
-) -> Result<bool> {
+) -> Result<UnpackEnd> {
     // A missing tool is a question that could not be asked; a contradiction between
     // `rar_tool` and `rar_executable` is a misconfiguration, and saying so is the whole
     // point of detecting it (RD-107-11). An outdated tool is refused, not missing.
@@ -176,18 +234,22 @@ async fn refuse_without_tool(
         (None, None) => (
             PostprocessState::Skipped,
             Outcome {
-                code: NO_TOOL,
+                code: rd_core::NOT_UNPACKED_CODE,
                 params: rd_core::MessageParams::new(),
-                message: Some("no external RAR/7z tool is configured".to_owned()),
+                message: Some("no unpack program (unrar or 7-Zip) was found".to_owned()),
             },
         ),
     };
-    let ok = state != PostprocessState::Failed;
+    let end = if state == PostprocessState::Failed {
+        UnpackEnd::Failed
+    } else {
+        UnpackEnd::NotUnpacked
+    };
     checkpoint_coded(inner, context.owner, kind, source, state, None, outcome).await?;
-    Ok(ok)
+    Ok(end)
 }
 
-/// Records a set whose own folder could not be created; always `false`.
+/// Records a set whose own folder could not be created.
 async fn folder_failed(
     inner: &Inner,
     context: &UnpackContext<'_>,
@@ -195,7 +257,7 @@ async fn folder_failed(
     source: &str,
     destination: &Path,
     error: std::io::Error,
-) -> Result<bool> {
+) -> Result<()> {
     let error = rd_postprocess::ExtractionError::Other(anyhow::Error::new(error).context(format!(
         "create extraction folder {}",
         destination.display()
@@ -209,8 +271,7 @@ async fn folder_failed(
         Some(path_string(destination)?),
         extraction_outcome(&error),
     )
-    .await?;
-    Ok(false)
+    .await
 }
 
 /// The downloads that are volumes of `set`.
@@ -241,10 +302,7 @@ async fn transition_volumes(inner: &Inner, ids: &[rd_core::DownloadId], state: D
 /// What extracting `set` came to: the code a success is recorded with, and the result.
 type Extracted = (
     &'static str,
-    std::result::Result<
-        (rd_postprocess::ExtractionReport, Option<String>),
-        rd_postprocess::ExtractionError,
-    >,
+    std::result::Result<place::Unpacked, rd_postprocess::ExtractionError>,
 );
 
 /// Moves the set's direct unpack into place, or extracts it when there is none (or its move
@@ -266,8 +324,14 @@ async fn extract_or_adopt(
         rd_core::PostprocessStage::Extracting,
         progress_rx,
     ));
+    let target = place::Target {
+        set,
+        destination: &destination,
+        kind,
+        source,
+    };
     let adopted = match context.direct.iter().find(|staged| staged.is_for(set)) {
-        Some(staged) => crate::direct_unpack::adopt(staged, &destination).await?,
+        Some(staged) => place::adopt(inner, context, &target, staged).await?,
         None => None,
     };
     let completed_code = if adopted.is_some() {
@@ -276,16 +340,16 @@ async fn extract_or_adopt(
         codes::UNPACK_COMPLETED
     };
     let result = match adopted {
-        Some(report) => {
+        Some(unpacked) => {
             // Nothing to report progress on; the drain ends with its last sender.
             drop(progress_tx);
-            Ok((report, None))
+            Ok(unpacked)
         }
         None => {
-            extract_with_passwords(
+            let extracted = extract_with_passwords(
                 ExtractRequest {
                     set,
-                    destination,
+                    destination: destination.clone(),
                     limits: context.limits,
                     rar_tool: context.rar_tool.clone(),
                     merge: true,
@@ -293,26 +357,36 @@ async fn extract_or_adopt(
                 },
                 context.candidates,
             )
-            .await
+            .await;
+            match extracted {
+                Ok(extraction) => place::move_in(
+                    inner,
+                    context,
+                    &target,
+                    extraction.staging.as_deref(),
+                    extraction.report,
+                )
+                .await?
+                .map_err(rd_postprocess::ExtractionError::Other),
+                Err(error) => Err(error),
+            }
         }
     };
     let _ = drain.await;
     Ok((completed_code, result))
 }
 
-/// Records how the set's extraction ended and deletes its volumes after a success when the
-/// package asks for it; `false` when it failed.
+/// Records how the set's extraction ended; `false` when it failed.
 async fn record_result(
     inner: &Inner,
     context: &UnpackContext<'_>,
-    set: &ArchiveSet,
     kind: PostprocessKind,
     source: &str,
     destination_text: String,
     (completed_code, result): Extracted,
 ) -> Result<bool> {
     match result {
-        Ok((report, _)) => {
+        Ok(unpacked) => {
             // A stop here leaves the set unpacked and its step `Running`: the next start
             // unpacks it again into the same place (RD-180-12, recovery matrix).
             rd_core::failpoint!("postprocess.before_unpack_recorded", || anyhow::anyhow!(
@@ -325,19 +399,9 @@ async fn record_result(
                 source,
                 PostprocessState::Completed,
                 Some(destination_text),
-                Outcome::new(
-                    completed_code,
-                    &[
-                        ("count", report.files.to_string()),
-                        ("bytes", report.uncompressed_bytes.to_string()),
-                    ],
-                    format!("files={} bytes={}", report.files, report.uncompressed_bytes),
-                ),
+                place::completed_outcome(completed_code, &unpacked),
             )
             .await?;
-            if context.delete_volumes {
-                delete_volumes(inner, context.owner, set).await?;
-            }
             Ok(true)
         }
         Err(error) => {
@@ -362,30 +426,17 @@ async fn record_result(
 /// so a `.rd-x` directory that is there before an extraction starts belongs to a run that was
 /// killed half way. Its partial output is not package content, and left alone it would stay in
 /// the folder for good. The one exception is a set unpacked while the package downloaded and not
-/// adopted yet (`direct`, RD-1100-07): its staging directory is the finished set.
-async fn remove_stale_staging(destination: &Path, direct: &[crate::direct_unpack::Staged]) {
-    let Ok(mut entries) = tokio::fs::read_dir(rd_files::long_path(destination)).await else {
-        return;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let name = entry.file_name();
-        let staging = name
-            .to_string_lossy()
-            .starts_with(rd_postprocess::STAGING_PREFIX)
-            && !direct
-                .iter()
-                .any(|staged| staged.staging.file_name() == Some(name.as_os_str()));
-        if staging
-            && entry.file_type().await.is_ok_and(|kind| kind.is_dir())
-            && let Err(error) = tokio::fs::remove_dir_all(entry.path()).await
-        {
-            tracing::warn!(
-                path = %entry.path().display(),
-                %error,
-                "a staging directory an interrupted extraction left could not be removed"
-            );
-        }
-    }
+/// adopted yet (`direct`, RD-1100-07): its staging directory is the finished set. Another package
+/// that has the folder and unpacks while it downloads keeps its own as well (RD-1650-04).
+async fn remove_stale_staging(
+    inner: &Inner,
+    context: &UnpackContext<'_>,
+    destination: &Path,
+) -> Result<()> {
+    let package = crate::shared_folder::package_id(context.owner)?;
+    let prefix = rd_postprocess::STAGING_PREFIX;
+    crate::direct_unpack::remove_stale(inner, package, destination, prefix, context.direct).await;
+    Ok(())
 }
 
 /// The step outcome for a tool refused for its version: the code with the tool, the version it
@@ -422,59 +473,4 @@ fn outdated_outcome(outdated: &crate::settings::OutdatedTool) -> Outcome<'static
             outdated.tool, outdated.found, outdated.minimum
         )),
     }
-}
-
-async fn delete_volumes(inner: &Inner, owner: &str, set: &ArchiveSet) -> Result<()> {
-    let source = path_string(set.first())?;
-    crate::steps::stage(
-        inner,
-        owner,
-        rd_core::PostprocessStage::DeletingArchives,
-        None,
-    )
-    .await?;
-    checkpoint(
-        inner,
-        owner,
-        PostprocessKind::DeleteArchives,
-        &source,
-        PostprocessState::Running,
-        None,
-        None,
-    )
-    .await?;
-    for volume in &set.volumes {
-        if let Err(error) = tokio::fs::remove_file(volume).await
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            checkpoint_coded(
-                inner,
-                owner,
-                PostprocessKind::DeleteArchives,
-                &source,
-                PostprocessState::Failed,
-                None,
-                Outcome::detailed(
-                    codes::DELETE_FAILED,
-                    format!("{}: {error}", volume.display()),
-                ),
-            )
-            .await?;
-            return Ok(());
-        }
-    }
-    checkpoint_coded(
-        inner,
-        owner,
-        PostprocessKind::DeleteArchives,
-        &source,
-        PostprocessState::Completed,
-        None,
-        Outcome::new(
-            codes::ARCHIVES_REMOVED,
-            &[("count", set.volumes.len().to_string())],
-            format!("removed={}", set.volumes.len()),
-        ),
-    )
-    .await
 }

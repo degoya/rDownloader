@@ -1,5 +1,7 @@
 //! The checks of an unpacked copy, shared by the test restore and the restore.
 
+use rd_backup::manifest::PASSWORD_LIST_PART;
+
 use super::*;
 
 /// The checks after the credentials, each on the migrated copy; the updates they collect are
@@ -7,11 +9,13 @@ use super::*;
 pub(super) async fn finish_checks(
     state: &AppState,
     copy: &Path,
-    torrent_members: &[String],
+    manifest: &rd_backup::Manifest,
     updates: &mut Vec<CopyUpdate>,
     findings: &mut Findings,
 ) -> Result<(), ApiError> {
-    restore_checks::torrent_sources(state, copy, torrent_members, updates, findings).await?;
+    let torrent_members = torrent_members(manifest);
+    restore_checks::torrent_sources(state, copy, &torrent_members, updates, findings).await?;
+    user_files::settle(&layout(state), copy, manifest, updates, findings).await?;
     restore_copy::apply_updates(copy, updates)
         .await
         .map_err(|error| {
@@ -122,9 +126,8 @@ pub(crate) async fn check(
         &mut findings,
     )
     .await;
-    let torrent_members = torrent_members(&manifest);
     let result = match outcome {
-        Ok(()) => finish_checks(state, &copy, &torrent_members, &mut updates, &mut findings).await,
+        Ok(()) => finish_checks(state, &copy, &manifest, &mut updates, &mut findings).await,
         Err(error) => Err(error),
     };
     let result = match result {
@@ -155,6 +158,8 @@ pub(crate) async fn check(
             categories: counts.categories,
             accounts: counts.accounts,
             hotfolders: counts.hotfolders,
+            scripts: manifest.scripts(),
+            password_list: manifest.part(PASSWORD_LIST_PART).is_some(),
         },
         roots,
         moved_paths: path_plan.moved + session.moved,

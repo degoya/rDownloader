@@ -21,7 +21,8 @@
   },
   "backlog": {
     "from_now": "Seulement les nouveautés à partir de maintenant",
-    "review_all": "Tout collecter pour vérification"
+    "review_all": "Tout collecter pour vérification",
+    "since": "Seulement les éléments publiés depuis {time}"
   },
   "reasons": {
     "title_not_included": "Le titre ne correspond pas à la liste d’inclusion",
@@ -179,8 +180,10 @@
   "history": {
     "action": "Effacer l’historique terminé",
     "title": "Effacer l’historique terminé de « {name} » ?",
-    "description": "Les résultats terminés ({count}) et les journaux de vérification ({runs}) seront définitivement supprimés. Les résultats ouverts restent conservés. Les résultats supprimés peuvent réapparaître lors d’une vérification ultérieure.",
-    "done": "Supprimés – résultats terminés : {deleted_items}, journaux de vérification : {deleted_runs}."
+    "description": "Les résultats terminés ({count}) et les journaux de vérification ({runs}) seront définitivement supprimés. Les résultats ouverts restent conservés.",
+    "done": "Supprimés – résultats terminés : {deleted_items}, journaux de vérification : {deleted_runs}.",
+    "auto_queue": "Cet abonnement met en file automatiquement : il ne remet pas en file les résultats supprimés, même si la source les liste encore. Pour en télécharger un malgré tout, ajoutez son lien dans le LinkGrabber.",
+    "review": "Les résultats supprimés peuvent réapparaître comme ouverts lors d’une vérification ultérieure ; rien n’est téléchargé avant votre décision."
   },
   "notices": {
     "poll_started": "Vérification de « {name} » lancée. Le résultat apparaîtra ici dès qu’elle sera terminée.",
@@ -195,5 +198,13 @@
     "duplicate_confirm": "Mettre en file quand même",
     "done": "{count} entrée remise en file. | {count} entrées remises en file.",
     "partial": "{requeued} remises en file, {refused} non : {reason}"
+  },
+  "api_filters": {
+    "note": "Des filtres définis par l’API sont actifs et restent conservés à l’enregistrement – {filters}",
+    "languages": "Langues : {value}",
+    "min_duration": "Durée minimale : {value}",
+    "max_duration": "Durée maximale : {value}",
+    "published_after": "Publié après : {value}",
+    "min_height": "Résolution minimale : {value}p"
   }
 }

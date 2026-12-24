@@ -6,14 +6,14 @@
   },
   "install": {
     "label": "Paquete .rdplug",
-    "hint": "Máximo 65 MiB; los datos binarios no se guardan como carga temporal.",
+    "hint": "Máximo 65 MiB; los datos binarios no se guardan como subida temporal.",
     "submit": "Verificar e instalar",
     "drop": "Suelta aquí un paquete .rdplug o elige uno"
   },
   "installed": {
     "eyebrow": "Versiones instaladas",
     "title": "Inventario local",
-    "empty": "Todavía no hay plugins instalados. Los enlaces de hosters necesitan un plugin resolver: instala un servicio del paquete incluido en la pestaña «Añadir» o de un repositorio.",
+    "empty": "Todavía no hay plugins instalados. Los enlaces de hosters necesitan un plugin resolver: instala un servicio en la pestaña «Catálogo».",
     "filter_label": "Filtrar por grupo de plugins"
   },
   "card": {
@@ -72,7 +72,16 @@
     "captcha": "Resolución de CAPTCHA",
     "secret": "Credencial: {reference}",
     "net_stream": "Conexiones directas (puertos {ports})",
-    "key_derivation": "Derivación de claves"
+    "key_derivation": "Derivación de claves",
+    "account": "Cuenta de {provider}",
+    "secret_host": "Credencial {reference} enviada a {host}",
+    "cookies_host": "Cookies de la cuenta enviadas a {host}",
+    "link_key": "Claves de los enlaces de {host}",
+    "any_link": "Todos los enlaces",
+    "package_files_read": "Leer los archivos del paquete",
+    "package_files_rename": "Cambiar el nombre de los archivos del paquete",
+    "package_files_upload": "Subir los archivos del paquete",
+    "generic_links": "Cualquier dirección que ningún otro plugin acepte"
   },
   "incompatible": {
     "eyebrow": "Paquetes rechazados",
@@ -154,7 +163,7 @@
     "auto_update_hint": "Si no, la actualización se muestra y se instala al hacer clic. En ambos casos se activa tras un reinicio.",
     "release_notes": "Notas de la versión ({count})",
     "release_notes_from": "de {repository}",
-    "auto_update_global_hint": "Ahora se aplica a todos los plugins: «Instalar automáticamente las actualizaciones de todos los plugins» está activado en Actualizaciones. Si lo desactivas allí, vuelve a valer la elección de este plugin.",
+    "auto_update_global_hint": "Ahora se aplica a todos los plugins: «Instalar automáticamente las actualizaciones de todos los plugins» está activado en la pestaña «Catálogo». Si lo desactivas allí, vuelve a valer la elección de este plugin.",
     "release_notes_more": "Más",
     "release_notes_less": "Menos"
   },
@@ -180,10 +189,15 @@
     "digest": "Resumen del paquete",
     "withdrawn": "Este paquete exacto fue retirado y no se puede instalar.",
     "incompatible": "Esta versión no puede ejecutarlo: {reason}",
-    "restart": "Un plugin se activa tras el siguiente reinicio.",
+    "restart": "Esta versión se activa tras el siguiente reinicio.",
     "install": "Instalar",
     "added_permissions": "Nuevo respecto a v{version}",
-    "no_added_permissions": "No pide nada que v{version} no tenga ya."
+    "no_added_permissions": "No pide nada que v{version} no tenga ya.",
+    "runs_at_once": "En la primera instalación, este plugin funciona al momento, sin reinicio.",
+    "kind_access": "Por su tipo",
+    "links": "Enlaces",
+    "download_domains": "Descargas desde",
+    "credentials": "Credenciales"
   },
   "updates": {
     "version_change": "v{from} → v{to}",
@@ -191,13 +205,14 @@
     "automatic_hint": "Se instala en la siguiente comprobación; activa tras un reinicio.",
     "review": "Revisar actualización",
     "review_package": "Revisar",
-    "adds_permissions": "Permisos nuevos",
+    "adds_permissions": "Pide más",
     "adds_permissions_hint": "Pide más que la versión instalada, así que solo se instala tras tu revisión, aunque las actualizaciones sean automáticas.",
-    "added_permissions": "Nuevo: {permissions}",
     "automatic_all": "Instalar automáticamente las actualizaciones de todos los plugins",
-    "automatic_all_hint": "Se aplica a todos los plugins instalados, también a los que instales más tarde, sea cual sea su ajuste. Una actualización que pide permisos nuevos sigue esperando tu clic, y cada actualización se activa solo tras un reinicio.",
+    "automatic_all_hint": "Se aplica a todos los plugins instalados, también a los que instales más tarde, sea cual sea su ajuste. Una actualización que pide permisos, enlaces, direcciones o credenciales nuevos sigue esperando tu clic, y cada actualización se activa solo tras un reinicio.",
     "automatic_all_on": "Las actualizaciones de todos los plugins se instalan ahora automáticamente.",
-    "automatic_all_off": "Cada plugin vuelve a actualizarse según su propio ajuste."
+    "automatic_all_off": "Cada plugin vuelve a actualizarse según su propio ajuste.",
+    "added_kind": "Nuevo · {kind}:",
+    "compared_in_preview": "Los enlaces y las credenciales se comparan en la vista previa."
   },
   "repositories": {
     "eyebrow": "Fuentes",

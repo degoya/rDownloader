@@ -25,6 +25,7 @@
 #   skip "what" "why"      # listed at the end under "skipped, and why"
 #   attempt cmd args...    # runs cmd in the current stage; a failure is recorded, not fatal
 #   rd_stages_parallel "name=cmd"...  # stages side by side, each with its own log
+#   rd_stages_lanes 4 "name=cmd"...   # the same, at most four at a time
 #   rd_stages_report       # the time per stage and the skipped list
 #   rd_stages_exit_if_failed
 #
@@ -89,46 +90,69 @@ attempt() {
 # the outputs do not mix; once all ended, each log is printed in turn and each stage counted like
 # one `attempt` ran — its time, and on a failure its entry in the list. parallel_status holds the
 # exit statuses in argument order.
+rd_stages_parallel() { rd_stages_lanes "$#" "$@"; }
+
+# The same with at most $1 stages at a time (RD-1650-02). Each lane takes the next stage nobody has
+# taken: the shell creates the stage's claim with O_EXCL (`set -C`), which one lane alone can. Not
+# `mkdir`: the one of uutils 0.10, Ubuntu's coreutils, now and then succeeds for two at once. A
+# lane starts nothing more once the run that started it is gone.
 # shellcheck disable=SC2034  # parallel_status is the caller's to read
 parallel_status=()
 # shellcheck disable=SC2034
-rd_stages_parallel() {
-    local entry index status seconds first=$(( ${#stage_names[@]} + 1 ))
+rd_stages_lanes() {
+    local lanes="$1" entry index lane claims status seconds sum=0 began=$SECONDS
+    local first
     local -a names=() commands=() logs=() pids=()
+    shift
     close_stage
+    first=$(( ${#stage_names[@]} + 1 ))
+    parallel_status=()
+    [[ $# -gt 0 ]] || return 0
     for entry in "$@"; do names+=("${entry%%=*}"); commands+=("${entry#*=}"); done
     for index in "${!names[@]}"; do
         logs[index]="$CHECK_LOGS/$RUN_KIND-$(printf '%02d' $((first + index))).log"
-        echo
-        echo "==> ${names[index]} (side by side; output in ${logs[index]} until all ended)"
-        (
-            started=$SECONDS
-            status=0
-            "${commands[index]}" > "${logs[index]}" 2>&1 < /dev/null || status=$?
-            echo "$status $((SECONDS - started))" > "${logs[index]}.end"
-        ) &
-        pids[index]=$!
+        rm -f "${logs[index]}.end"
     done
-    parallel_status=()
+    claims="$(mktemp -d)"
+    for ((lane = 0; lane < lanes && lane < ${#names[@]}; lane++)); do
+        (
+            for index in "${!names[@]}"; do
+                kill -0 "$$" 2> /dev/null || break
+                (set -C; : > "$claims/$index") 2> /dev/null || continue
+                printf '\n==> %s (side by side; output in %s until all ended)\n' "${names[index]}" "${logs[index]}"
+                started=$SECONDS
+                status=0
+                # A subshell of its own: a function's `exit` must not end the lane.
+                ("${commands[index]}") > "${logs[index]}" 2>&1 < /dev/null || status=$?
+                echo "$status $((SECONDS - started))" > "${logs[index]}.end"
+            done
+        ) &
+        pids+=("$!")
+    done
+    for lane in "${pids[@]}"; do wait "$lane" || true; done
+    rm -rf "$claims"
     for index in "${!names[@]}"; do
-        wait "${pids[index]}" || true
-        read -r status seconds < "${logs[index]}.end" 2> /dev/null || { status=1; seconds=0; }
+        # Without its end the stage did not run to it: red.
+        read -r status seconds 2> /dev/null < "${logs[index]}.end" || { status=1; seconds=0; }
         rm -f "${logs[index]}.end"
         parallel_status[index]="$status"
         stage_names+=("${names[index]}")
         stage_seconds+=("$seconds")
+        sum=$((sum + seconds))
         echo
         echo "==> ${names[index]}: exit $status after ${seconds}s, its log:"
-        cat "${logs[index]}"
+        cat "${logs[index]}" 2> /dev/null || echo "    (none: it was never started)"
         [[ "$status" -ne 0 ]] || continue
         failed_stages+=("${names[index]}")
         failed_halves+=("${stage_half:-preflight}")
         {
             echo "${names[index]} — exit $status, log ${logs[index]}"
-            rd_stage_failure_lines "${logs[index]}" | sed 's/^/    /'
+            rd_stage_failure_lines "${logs[index]}" 2> /dev/null | sed 's/^/    /'
         } >> "${stage_failures:-$CHECK_LOGS/failures}"
         echo "!! ${names[index]} failed (exit $status); the run goes on and lists it at the end" >&2
     done
+    echo
+    echo "==> ${#names[@]} stages in ${#pids[@]} lane(s): $((SECONDS - began))s; their own times add up to ${sum}s"
 }
 
 rd_stages_report() {

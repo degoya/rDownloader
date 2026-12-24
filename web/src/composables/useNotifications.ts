@@ -2,10 +2,12 @@ import { ref, type Ref } from 'vue'
 
 import { api } from '@/api/client'
 import type { NotificationEvent } from '@/api/types'
-import { useWebPush } from '@/composables/useWebPush'
+import { listNotificationRules, listNotificationTargets } from '@/api/webPush'
+import { readPushEvents } from '@/composables/useWebPush'
 import { i18n } from '@/i18n'
 
 import { type HeldNotification, type Notifier, type NotifyOptions, createNotifier } from './desktopNotifier'
+import { pushDelivers } from './pushDelivery'
 
 export type { NotifyOptions } from './desktopNotifier'
 
@@ -68,33 +70,48 @@ async function show(title: string, body: string | undefined, tag: string | undef
   }
 }
 
-let pushRead: Promise<void> | null = null
-
-/** Whether push reaches this browser with `event`: the switch is on here and the event chosen. */
+/**
+ * Whether push brings `event` to this browser. Read for every message rather than kept: a rule
+ * switched off or a subscription the service dropped would otherwise silence the tab as well.
+ */
 async function pushCarries(event: NotificationEvent): Promise<boolean> {
-  const push = useWebPush()
-  pushRead ??= push.refresh().catch(() => undefined)
-  await pushRead
-  return push.state.value === 'on' && (push.events.value.length === 0 || push.events.value.includes(event))
+  try {
+    const device = await readPushEvents()
+    if (!device) return false
+    const [targets, rules, quiet] = await Promise.all([listNotificationTargets(), listNotificationRules(), readQuiet()])
+    return pushDelivers(event, {
+      device,
+      targets: targets.ok ? targets.data : null,
+      rules: rules.ok ? rules.data : null,
+      quiet: quiet.known ? quiet.until !== null : null
+    })
+  } catch {
+    // unreadable: the tab shows it
+    return false
+  }
 }
 
-let quietRead: { until: number | null, at: number } | null = null
+interface QuietState { until: number | null, known: boolean }
+let quietRead: QuietState & { at: number } | null = null
 
-/** When quiet hours let notifications out again, from the power status; `null` while they do. */
-async function quietUntil(): Promise<number | null> {
-  if (quietRead && Date.now() - quietRead.at < QUIET_READ_MS) return quietRead.until
-  let until: number | null = null
+async function readQuiet(): Promise<QuietState> {
+  if (quietRead && Date.now() - quietRead.at < QUIET_READ_MS) return quietRead
+  let state: QuietState = { until: null, known: false }
   try {
     const response = await api.GET('/api/v1/power/status')
-    const value = (response.data as unknown as { notifications_quiet_until?: string | null } | undefined)
-      ?.notifications_quiet_until
-    const parsed = value ? Date.parse(value) : Number.NaN
-    until = Number.isNaN(parsed) ? null : parsed
+    const data = response.data as unknown as { notifications_quiet_until?: string | null } | undefined
+    const parsed = data?.notifications_quiet_until ? Date.parse(data.notifications_quiet_until) : Number.NaN
+    state = { until: Number.isNaN(parsed) ? null : parsed, known: data !== undefined }
   } catch {
     // unreadable: notify now rather than hold it without knowing until when
   }
-  quietRead = { until, at: Date.now() }
-  return until
+  quietRead = { ...state, at: Date.now() }
+  return state
+}
+
+/** When quiet hours let notifications out again, from the power status; `null` while they do. */
+async function quietUntil(): Promise<number | null> {
+  return (await readQuiet()).until
 }
 
 function lead(onLeader: () => void): void {

@@ -67,7 +67,8 @@
       "downloads": "Descargas"
     },
     "link_count": "{count} enlace | {count} enlaces",
-    "pause_queue": "Pausar cola"
+    "pause_queue": "Pausar cola",
+    "no_webhook_targets": "Ninguno de tus destinos de notificación acepta un webhook. Usa «Notificar» o crea un destino de tipo webhook, correo o Apprise en Ajustes → Notificaciones."
   },
   "dry_run": {
     "heading": "Ejecución de prueba",

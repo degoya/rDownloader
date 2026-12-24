@@ -16,9 +16,9 @@ use suppaftp::tokio::{ImplAsyncFtpStream, TokioTlsStream};
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
-use rd_transfer_file::{Staging, TransferEnd};
+use rd_transfer_file::{Staging, TransferEnd, unless_stopped};
 
-use crate::deadline::{GOODBYE, unanswered, unless_stopped, within};
+use crate::deadline::{GOODBYE, unanswered, within};
 
 /// Streams `path` into the staging file.
 ///

@@ -121,6 +121,11 @@ rd_refs_push_by() {
     esac
 }
 
+# The first step of a chain that pushes (RD-1650-02): every target is there and would take the push.
+step_push_targets() {
+    RELEASE_BRANCH="$RELEASE_BRANCH" MAIN_BRANCH="$MAIN_BRANCH" scripts/release-push-targets.sh "$VERSION"
+}
+
 # The one step that publishes. As `chain` it pushes each ref the remote does not have yet, in
 # order, and stops pushing at the first refusal, because the later ones rely on it. Then every ref
 # is compared, whoever pushed it: all at the prepared ids is a pass, anything else halts with the

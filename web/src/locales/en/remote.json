@@ -1,6 +1,6 @@
 {
   "title": "FTP, SFTP and WebDAV",
-  "description": "Stored logins for FTP, FTPS and SFTP servers, and the SSH host keys you have confirmed. WebDAV shares authenticate through the authentication profiles under Network.",
+  "description": "Stored logins for FTP, FTPS and SFTP servers and for uploads to WebDAV, and the SSH host keys you have confirmed. Downloads from WebDAV use a profile under Accounts → Site logins instead.",
   "credentials": {
     "title": "Remote logins",
     "empty": "No remote logins yet. Add one, or paste an ftp:// link with its credentials and it will be stored here.",
@@ -76,7 +76,8 @@
     "truncated_entries": "Only the first {limit} entries are shown. Narrow the link to a subfolder to see the rest.",
     "truncated_depth": "Subfolders deeper than {limit} levels were not read.",
     "select_none": "Select none",
-    "toggle_folder": "Expand or collapse folder {name}"
+    "toggle_folder": "Expand or collapse folder {name}",
+    "select_entry": "Select {name}"
   },
   "settings": {
     "title": "Transfer limits",

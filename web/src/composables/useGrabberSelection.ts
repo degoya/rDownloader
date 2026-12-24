@@ -133,9 +133,13 @@ export function useGrabberSelection(entries: Ref<GrabberEntry[]>, orderedKeys?: 
   /** Raw candidate ids for `CollectorPackageGroup`, which selects by link id. */
   const collectorIdSet = computed(() => new Set(collectorIds.value))
   const count = computed(() => activeKeys.value.length)
+  /** The packages the ticked links are in, each once and in the order of the list. */
+  const packageIds = computed(() => entries.value
+    .filter(entry => entry.kind === 'collector' && entry.candidates.some(candidate => collectorIdSet.value.has(candidate.id)))
+    .map(entry => entry.id))
   /** Packages, links and NZB imports apart; a package counts once one of its links is ticked (RD-1260-07). */
   const parts = computed<SelectionParts>(() => ({
-    packages: entries.value.filter(entry => entry.kind === 'collector' && entry.candidates.some(candidate => collectorIdSet.value.has(candidate.id))).length,
+    packages: packageIds.value.length,
     items: collectorIds.value.length,
     unit: 'link',
     imports: nzbIds.value.length
@@ -176,5 +180,5 @@ export function useGrabberSelection(entries: Ref<GrabberEntry[]>, orderedKeys?: 
     return selectedKeys.value.has(grabberKey('nzb', id))
   }
 
-  return { selectedKeys, collectorIds, collectorIdSet, nzbIds, count, parts, size, state, anchor, noteModifier: range.noteModifier, setCollector, pick, pickCollector, pickNzb, pickPackage, selectAll, clear, toggleAll, isNzbSelected }
+  return { selectedKeys, activeKeys, collectorIds, collectorIdSet, nzbIds, packageIds, count, parts, size, state, anchor, noteModifier: range.noteModifier, setCollector, pick, pickCollector, pickNzb, pickPackage, selectAll, clear, toggleAll, isNzbSelected }
 }

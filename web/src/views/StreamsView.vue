@@ -7,6 +7,7 @@ import { api, responseError } from '@/api/client'
 import type { StreamChannel, StreamChannelRequest } from '@/api/types'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
+import PollErrorText from '@/components/PollErrorText.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import TimezoneSelect from '@/components/TimezoneSelect.vue'
 import { useEditableList } from '@/composables/useEditableList'
@@ -100,6 +101,8 @@ const list = useEditableList<StreamChannel, StreamChannelRequest>({
 const { editingId, pending, error } = list
 
 function recordingPolicy() {
+  // Set through the API only; the form has no box for them and gives them back (RD-1650-30).
+  const sidecars = channels.value.find(channel => channel.id === editingId.value)?.recording?.sidecars
   const split =
     form.splitMode === 'duration'
       ? { mode: 'duration', value: form.splitValue }
@@ -112,8 +115,8 @@ function recordingPolicy() {
     sidecars: {
       metadata: form.sidecarMetadata,
       thumbnail: form.sidecarThumbnail,
-      subtitles: false,
-      chat: false
+      subtitles: sidecars?.subtitles ?? false,
+      chat: sidecars?.chat ?? false
     },
     reconnect_delay_seconds: form.reconnectDelay
   }
@@ -193,7 +196,7 @@ function edit(channel: StreamChannel): void {
 async function toggle(channel: StreamChannel, enabled: boolean): Promise<void> {
   const response = await api.PUT('/api/v1/streams/channels/{id}', {
     params: { path: { id: channel.id } },
-    body: { url: channel.url, name: channel.name, quality: channel.quality ?? null, category_id: channel.category_id ?? null, enabled }
+    body: { url: channel.url, name: channel.name, quality: channel.quality ?? null, category_id: channel.category_id ?? null, enabled, ...(channel.recording ? { recording: channel.recording } : {}) }
   })
   if (!response.data) return void (error.value = responseError(response))
   channels.value = channels.value.map(item => item.id === response.data.id ? response.data : item)
@@ -206,7 +209,7 @@ async function remove(channel: StreamChannel): Promise<void> {
 // ---- Schedules (RD-080-08) ----
 
 const {
-  schedule, scheduleForm, scheduleError, duplicatingScheduleId, channelItems, weekdayItems, scheduleDays,
+  schedule, scheduleForm, scheduleError, onceAt, duplicatingScheduleId, channelItems, weekdayItems, scheduleDays,
   removeSchedule, resetSchedule, submitSchedule, duplicateSchedule, editSchedule, channelName, runsFor
 } = useStreamSchedules()
 </script>
@@ -297,7 +300,7 @@ const {
                   <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
                     <span v-if="channel.last_live_at">{{ t('streams.last_live', { time: formatMoment(channel.last_live_at) }) }}</span>
                     <span v-else>{{ t('streams.never_live') }}</span>
-                    <span v-if="channel.last_error" class="text-warning" :title="channel.last_error">{{ t('streams.probe_error') }}</span>
+                    <span v-if="channel.last_error" class="min-w-0 text-warning">{{ t('streams.probe_error') }} <PollErrorText :error="channel.last_error" /></span>
                   </div>
                 </div>
                 <UEmpty v-if="!channels.length && !loading" :description="t('streams.empty')" />
@@ -336,7 +339,8 @@ const {
                   <UInput v-model="schedule.name" required class="w-full" data-testid="schedule-name" />
                 </UFormField>
                 <UCheckboxGroup v-model="scheduleDays" :items="weekdayItems" :legend="t('streams.schedules.days')" orientation="horizontal" size="sm" />
-                <UFormField :label="t('streams.schedules.start')" required>
+                <p v-if="onceAt" class="text-xs text-muted" data-testid="schedule-once">{{ t('streams.schedules.once', { time: formatMoment(onceAt) }) }}</p>
+                <UFormField v-else :label="t('streams.schedules.start')" required>
                   <UInputTime :model-value="timeFieldValue(schedule.startTime)" required class="w-full" @update:model-value="schedule.startTime = clockOf($event)" />
                 </UFormField>
                 <UFormField :label="t('streams.schedules.timezone')" :description="t('streams.schedules.timezone_hint')">
@@ -389,7 +393,7 @@ const {
                       </UBadge>
                       <span>{{ formatMoment(run.starts_at) }}</span>
                       <span v-if="run.replay_used">{{ t('streams.schedules.replay_used') }}</span>
-                      <span v-if="run.error" class="text-error">{{ run.error }}</span>
+                      <PollErrorText v-if="run.error" class="text-error" :error="run.error" />
                     </li>
                   </ul>
                 </div>

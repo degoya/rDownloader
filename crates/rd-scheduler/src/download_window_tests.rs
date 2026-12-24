@@ -288,6 +288,11 @@ async fn a_window_pauses_a_resumable_transfer_and_its_end_resumes_only_that() {
         active.tokens.remove(&running);
         active.reasons.remove(&running);
     }
+    // What the completion action asks: the window's file, and not the one paused by hand.
+    assert_eq!(
+        scheduler.window_paused_files().await.expect("held"),
+        vec![running]
+    );
     // Still closed: nothing moves, the record stays.
     scheduler
         .supervise_download_windows()

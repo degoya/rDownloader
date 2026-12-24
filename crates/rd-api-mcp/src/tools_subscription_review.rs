@@ -43,7 +43,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List one subscription's hits (id from list_subscriptions), one page at a time: title, address, size, when found, state, and in has_password whether an archive password is set. A token without api:queue reads a title or address without the password of a {{password}} marker. `state` filters: pending (default: waiting for review), queued, dismissed, skipped or all. With until (the newest_discovered_at of an earlier read) later pages leave out every hit found since, so offsets do not shift. Item ids are what review_subscription_item takes."
+        description = "List one subscription's hits (id from list_subscriptions), one page at a time: title, address, size, when found, state, and in has_password whether an archive password is set. A token without api:queue reads a title or address without the password of a {{password}} marker. `state` filters: pending (default: waiting for review), queued, dismissed, skipped or all. With until (the newest_discovered_at of an earlier read) later pages leave out every hit found since, so offsets do not shift. Item ids are what review_subscription_item takes. A token without api:queue reads an address shortened to scheme, host and file name."
     )]
     pub async fn list_subscription_items(
         &self,
@@ -209,7 +209,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Clear one subscription's history (id from list_subscriptions): the settled hits and the poll runs. Hits still waiting for review are kept. Destructive."
+        description = "Clear one subscription's history (id from list_subscriptions): the settled hits and the poll runs. Hits still waiting for review are kept. A subscription in mode auto_queue does not queue a cleared hit again, whether it was downloaded, dismissed or skipped, even while its source still lists it; to load one after all, add its link with collect_links. In mode review a cleared hit may come back at a later poll, waiting for review. Destructive."
     )]
     pub async fn clear_subscription_history(
         &self,

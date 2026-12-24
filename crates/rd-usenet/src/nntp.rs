@@ -1,12 +1,12 @@
-use std::{pin::Pin, sync::Arc, time::Duration};
+use std::{io, pin::Pin, sync::Arc, task::Poll, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use rustls::pki_types::ServerName;
 use secrecy::{ExposeSecret, SecretString};
 use tokio::{
     io::{
-        AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf,
-        WriteHalf,
+        AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt,
+        BufReader, ReadHalf, WriteHalf,
     },
     time::Instant,
 };
@@ -165,6 +165,8 @@ pub(crate) enum BodyError {
     /// Any other status: the server could not answer this request. The article's fate is
     /// unknown and the connection is given up, because a `400` closes it anyway.
     ServerFault(String),
+    /// The connection ended before the first byte of the answer.
+    Closed(anyhow::Error),
     /// The connection is no longer in step and has to be dropped.
     Broken(anyhow::Error),
 }
@@ -175,7 +177,7 @@ impl std::fmt::Display for BodyError {
             Self::Unavailable(status) | Self::ServerFault(status) => {
                 write!(formatter, "NNTP server returned {status:?}")
             }
-            Self::Broken(error) => write!(formatter, "{error:#}"),
+            Self::Closed(error) | Self::Broken(error) => write!(formatter, "{error:#}"),
         }
     }
 }
@@ -188,7 +190,7 @@ impl From<BodyError> for anyhow::Error {
             BodyError::Unavailable(status) | BodyError::ServerFault(status) => {
                 anyhow::anyhow!("NNTP server returned {status:?}")
             }
-            BodyError::Broken(error) => error,
+            BodyError::Closed(error) | BodyError::Broken(error) => error,
         }
     }
 }
@@ -253,9 +255,9 @@ impl NntpClient {
                 let response = client
                     .command(&format!("AUTHINFO PASS {}", password.expose_secret()), true)
                     .await?;
-                expect_status(&response, &[281])?;
+                expect_login(&response)?;
             } else {
-                expect_status(&response, &[281])?;
+                expect_login(&response)?;
             }
         }
         Ok(client)
@@ -315,9 +317,27 @@ impl NntpWriter {
 }
 
 impl NntpReader {
+    /// Whether nothing is waiting to be read, for a connection that owes no answer: anything
+    /// that is - the end of the stream, an error, a farewell - means the server is done with
+    /// it. Looks once and does not wait.
+    pub(crate) async fn is_quiet(&mut self) -> bool {
+        // Outside tokio's budget, which would report a closed connection as a quiet one.
+        tokio::task::unconstrained(std::future::poll_fn(|context| {
+            let waiting = Pin::new(&mut self.stream).poll_fill_buf(context);
+            Poll::Ready(waiting.is_pending())
+        }))
+        .await
+    }
+
     /// Reads the answer to the oldest unanswered `BODY`: a dot-unstuffed article body.
     pub(crate) async fn read_body(&mut self) -> Result<Body, BodyError> {
-        let response = self.read_status().await.map_err(BodyError::Broken)?;
+        let response = self.read_status().await.map_err(|error| {
+            if closed_by_peer(&error) {
+                BodyError::Closed(error)
+            } else {
+                BodyError::Broken(error)
+            }
+        })?;
         match status_code(&response) {
             Ok(222) => {}
             Ok(code) if ARTICLE_ABSENT.contains(&code) => {
@@ -394,10 +414,38 @@ impl NntpReader {
             bail!("NNTP status line exceeds limit");
         }
         if line.is_empty() {
-            bail!("NNTP connection closed");
+            // Typed for `closed_by_peer`.
+            return Err(
+                io::Error::new(io::ErrorKind::UnexpectedEof, "NNTP connection closed").into(),
+            );
         }
         Ok(line)
     }
+}
+
+/// Whether `error` says that the other side has ended the connection, as opposed to a server
+/// that stays silent or answers something unreadable.
+pub(crate) fn closed_by_peer(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<io::Error>().is_some_and(|error| {
+        matches!(
+            error.kind(),
+            io::ErrorKind::UnexpectedEof
+                | io::ErrorKind::ConnectionReset
+                | io::ErrorKind::ConnectionAborted
+                | io::ErrorKind::BrokenPipe
+        )
+    })
+}
+
+/// The last answer to `AUTHINFO`: signed in, or an error that says it was the login.
+fn expect_login(line: &str) -> Result<()> {
+    let code = status_code(line)?;
+    if code != 281 {
+        return Err(crate::error::NntpStatusError::new(code, line)
+            .at_login()
+            .into());
+    }
+    Ok(())
 }
 
 fn expect_status(line: &str, expected: &[u16]) -> Result<()> {

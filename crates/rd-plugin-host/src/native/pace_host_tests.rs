@@ -10,6 +10,7 @@ use rd_plugin_api::{ClientIdentity, HostHttpRequest, HostRequestValue};
 use tokio::sync::RwLock;
 
 use super::NativeHost;
+use crate::native::pace::PACER;
 
 async fn ddownload_account(dir: &std::path::Path) -> (NativeHost, ClientIdentity) {
     crate::native::register_bundled_providers_for_tests();
@@ -74,6 +75,9 @@ fn request(url: &str, key: bool) -> HostHttpRequest {
     }
 }
 
+/// Both bounds hold on a machine of any speed: the fourth request goes out a second after the
+/// first at the earliest, and the book is one interval ahead of it at the most - one reservation
+/// a request, a third of a second each.
 #[tokio::test]
 async fn four_keyed_requests_take_a_second_and_pages_without_the_key_do_not_wait() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -88,14 +92,21 @@ async fn four_keyed_requests_take_a_second_and_pages_without_the_key_do_not_wait
     }
     let keyed = start.elapsed();
     assert!(keyed >= Duration::from_millis(990), "{keyed:?}");
-    assert!(keyed < Duration::from_millis(1600), "{keyed:?}");
+    // Asked as of `start`, the book answers with the moment of a fifth request: one interval
+    // after the fourth, which has gone out by now.
+    let account = identity.account_id.expect("an account").to_string();
+    let fifth = PACER.reserve(&account, "ddownload_api_key", 3, start);
+    let interval = Duration::from_secs(1) / 3;
+    assert!(fifth >= interval * 4, "{fifth:?}");
+    assert!(fifth <= keyed + interval, "{fifth:?} after {keyed:?}");
 
     let page = request("https://ddownload.com/abc123xyz", false);
-    let start = Instant::now();
     for _ in 0..10 {
-        host.pace_keyed_request(&identity, &page)
-            .await
-            .expect("not paced");
+        // Done at the first poll: it waits for nothing, however short.
+        tokio::select! {
+            biased;
+            paced = host.pace_keyed_request(&identity, &page) => paced.expect("not paced"),
+            () = std::future::ready(()) => panic!("a page without the key waited"),
+        }
     }
-    assert!(start.elapsed() < Duration::from_millis(200));
 }

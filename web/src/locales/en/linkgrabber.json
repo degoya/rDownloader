@@ -52,7 +52,8 @@
     "enqueued": "Enqueued – links: {links}, NZB imports: {nzbs}",
     "free_download": "{count} link will download without an account (free/direct) | {count} links will download without an account (free/direct)",
     "enqueue_failed": "{count} package could not be enqueued | {count} packages could not be enqueued",
-    "removing": "{done} of {total} deleted …"
+    "removing": "{done} of {total} deleted …",
+    "export_whole_packages": "Exports the whole packages, including links that are not ticked"
   },
   "package": {
     "select": "Select package",
@@ -113,7 +114,8 @@
     "skipped_excluded": "No links skipped by the blocklist | {count} link skipped by the blocklist | {count} links skipped by the blocklist",
     "skipped_disabled": "No links skipped by a switched-off service | {count} link skipped: its service is switched off | {count} links skipped: their service is switched off",
     "crawled_dropped": "No links dropped | {count} of {found} found links was not a file and was dropped | {count} of {found} found links were not files and were dropped",
-    "listed": "{count} release waits for your choice | {count} releases wait for your choice"
+    "listed": "{count} release waits for your choice | {count} releases wait for your choice",
+    "crawled_left_out": "No links are missing | {count} link is missing: at most {max} are taken from one address or document | {count} links are missing: at most {max} are taken from one address or document"
   },
   "nzb": {
     "segments": "no segments | {count} segment | {count} segments",

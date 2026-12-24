@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/vue'
+import { cleanup, fireEvent, screen } from '@testing-library/vue'
 import { describe, expect, it } from 'vitest'
 
 import en from '@/locales/en/automation.json'
@@ -19,8 +19,12 @@ const select = {
 const TARGETS = [
   { id: 'target-1', name: 'Ops hook', kind: 'webhook', enabled: true, endpoint: 'https://ops.example/hook', config: {}, has_secret: false }
 ]
+const OWN_WAY = [
+  { id: 'target-2', name: 'Phones', kind: 'web_push', enabled: true, endpoint: '', config: {}, has_secret: false },
+  { id: 'target-3', name: 'My topic', kind: 'plugin', enabled: true, endpoint: 'downloads', config: {}, has_secret: false }
+]
 
-function mount(action: DraftAction) {
+function mount(action: DraftAction, targets = TARGETS) {
   const changes: DraftAction[] = []
   mountComponent(AutomationActionCard, {
     messages: { automation: en },
@@ -29,7 +33,7 @@ function mount(action: DraftAction) {
       kindOptions: [{ value: action.kind, label: action.kind }],
       scriptItems: [],
       categories: [],
-      targets: TARGETS,
+      targets,
       'onUpdate:modelValue': (value: DraftAction) => changes.push(value)
     },
     stubs: { USelectMenu: select, USelect: select }
@@ -43,6 +47,21 @@ describe('AutomationActionCard (RD-1240-10)', () => {
     expect(screen.getByText('Ops hook')).toBeTruthy()
     await fireEvent.update(screen.getByLabelText(en.action.message), 'Night queue started')
     expect(changes.at(-1)).toEqual({ kind: 'notify', target_id: 'target-1', message: 'Night queue started' })
+  })
+
+  it('offers a webhook only the targets that take one, a message every target (RD-1650-13)', () => {
+    const names = () => Array.from((screen.getByLabelText(en.action.target) as HTMLSelectElement).options).map(option => option.textContent?.trim())
+    mount({ kind: 'webhook', target_id: 'target-1' }, [...OWN_WAY, ...TARGETS])
+    expect(names()).toEqual(['Ops hook'])
+    cleanup()
+    mount({ kind: 'notify', target_id: 'target-1', message: '' }, [...OWN_WAY, ...TARGETS])
+    expect(names()).toEqual(['Phones', 'My topic', 'Ops hook'])
+  })
+
+  it('says when no target there is takes a webhook (RD-1650-13)', () => {
+    mount({ kind: 'webhook' }, OWN_WAY)
+    expect(screen.getByText(en.action.no_webhook_targets)).toBeTruthy()
+    expect(screen.queryByText(en.action.no_targets)).toBeNull()
   })
 
   it('edits links as text and their destination', async () => {

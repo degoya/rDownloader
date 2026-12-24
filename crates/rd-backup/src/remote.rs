@@ -21,6 +21,10 @@ use crate::destination::{
     check_archive_name, is_archive_name,
 };
 
+mod rclone;
+
+pub use rclone::RcloneDestination;
+
 /// What opening a destination needs from the service.
 #[derive(Clone)]
 pub struct DestinationContext {
@@ -185,7 +189,7 @@ impl DestinationConfig {
                     rate,
                 )
                 .map_err(|failure| from_rclone(failure, ""))?;
-                Ok(Box::new(RcloneDestination { remote }))
+                Ok(Box::new(RcloneDestination::new(remote)))
             }
         }
     }
@@ -333,103 +337,6 @@ impl BackupDestination for ObjectStorageDestination {
             Ok(false) => Err(DestinationError::NotFound(name.to_owned())),
             Err(failure) => Err(from_failure(&failure)),
         }
-    }
-}
-
-/// An rclone remote folder.
-pub struct RcloneDestination {
-    remote: RcloneRemote,
-}
-
-impl RcloneDestination {
-    /// A destination on an rclone remote already located, for tests with a stand-in binary.
-    #[must_use]
-    pub const fn new(remote: RcloneRemote) -> Self {
-        Self { remote }
-    }
-}
-
-#[async_trait]
-impl BackupDestination for RcloneDestination {
-    fn kind(&self) -> &'static str {
-        RCLONE_KIND
-    }
-
-    fn describe(&self) -> String {
-        rd_core::redact_remote(self.remote.remote())
-    }
-
-    async fn store(&self, archive: &Path, name: &str) -> Result<StoredBackup, DestinationError> {
-        check_archive_name(name)?;
-        if self.list().await?.iter().any(|listed| listed.name == name) {
-            return Err(DestinationError::NameTaken(name.to_owned()));
-        }
-        // Up under a temporary name that is no archive name, then renamed: a remote that
-        // writes in place (a local or SFTP backend) never shows a half archive under the
-        // final name, and `list` never shows the temporary one.
-        let temporary = format!("{name}.partial");
-        if let Err(failure) = self.remote.upload(archive, &temporary).await {
-            let _ = self.remote.delete(&temporary).await;
-            return Err(from_rclone(failure, name));
-        }
-        self.remote
-            .rename(&temporary, name)
-            .await
-            .map_err(|failure| from_rclone(failure, name))?;
-        // The commit's check: the remote has to report the local size.
-        let expected = tokio::fs::metadata(archive)
-            .await
-            .map_err(|error| DestinationError::Failed(error.to_string()))?
-            .len();
-        let listed = self.list().await?;
-        match listed.iter().find(|listed| listed.name == name) {
-            Some(found) if found.size == expected => Ok(StoredBackup {
-                location: rd_core::redact_remote(&self.remote.path_of(name)),
-            }),
-            Some(found) => Err(DestinationError::Failed(format!(
-                "the remote holds {} bytes of a {expected}-byte archive",
-                found.size
-            ))),
-            None => Err(DestinationError::Failed(
-                "the archive is not at the remote after the upload".to_owned(),
-            )),
-        }
-    }
-
-    async fn list(&self) -> Result<Vec<ListedArchive>, DestinationError> {
-        let entries = self
-            .remote
-            .list()
-            .await
-            .map_err(|failure| from_rclone(failure, ""))?;
-        Ok(entries
-            .into_iter()
-            .filter(|entry| is_archive_name(&entry.name))
-            .map(|entry| ListedArchive {
-                name: entry.name,
-                size: entry.size,
-            })
-            .collect())
-    }
-
-    async fn fetch(&self, name: &str, into: &Path) -> Result<u64, DestinationError> {
-        check_archive_name(name)?;
-        self.remote
-            .download(name, into)
-            .await
-            .map_err(|failure| from_rclone(failure, name))?;
-        tokio::fs::metadata(into)
-            .await
-            .map(|metadata| metadata.len())
-            .map_err(|error| DestinationError::Failed(error.to_string()))
-    }
-
-    async fn remove(&self, name: &str) -> Result<(), DestinationError> {
-        check_archive_name(name)?;
-        self.remote
-            .delete(name)
-            .await
-            .map_err(|failure| from_rclone(failure, name))
     }
 }
 

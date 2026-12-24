@@ -12,6 +12,8 @@ mod payload;
 mod relocate;
 #[path = "control_removal.rs"]
 mod removal;
+#[path = "control_removal_mirrors.rs"]
+mod removal_mirrors;
 #[path = "control_reset_package.rs"]
 mod reset_package;
 #[path = "control_scratch.rs"]
@@ -22,7 +24,7 @@ pub(crate) use payload::stored_name;
 pub(crate) use relocate::gate::MoveGate;
 pub(crate) use relocate::staging_directory;
 pub(crate) use removal::remove_part_file;
-pub use reset_package::PackageNotFailed;
+pub use reset_package::{PackageNotFailed, PackageReset};
 
 /// Why a removal, reset or discard is refused when a package move holds the file for longer.
 const MOVING_REFUSAL: &str = "the download's files are being moved to another folder right now";
@@ -288,8 +290,9 @@ impl SchedulerHandle {
             active.reasons.insert(id, StopReason::Cancelled);
             active.tokens.get(&id).cloned()
         };
-        if let Some(token) = token {
+        let had_the_turn = if let Some(token) = token {
             token.cancel();
+            true
         } else {
             let written = async {
                 let current = self
@@ -307,15 +310,17 @@ impl SchedulerHandle {
                 self.database
                     .transition_download(id, DownloadState::Cancelled)
                     .await?;
-                anyhow::Ok(())
+                anyhow::Ok(crate::mirrors::leaves_a_turn(&current))
             }
             .await;
             self.release_stop_guard(id).await;
-            written?;
-        }
+            written?
+        };
         // Cancelling the member that held the group's turn is as final as running out of
         // retries; without this its mirrors wait for a link that is never coming back.
-        self.promote_mirror_of(id).await;
+        if had_the_turn {
+            self.promote_mirror_of(id).await;
+        }
         Ok(())
     }
 

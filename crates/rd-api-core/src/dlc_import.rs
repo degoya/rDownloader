@@ -144,10 +144,14 @@ async fn bounded_body(response: reqwest::Response) -> Result<String, ApiError> {
 }
 
 /// Turns a decrypted container into one LinkGrabber batch per package it holds.
+///
+/// Its links are proposals of a document like those of an `.rdlinks` file, so every caller
+/// states the same `reach` it gives [`import_links`] (RD-1650-09).
 pub async fn import_document(
     intake: &DlcIntake<'_>,
     document: DlcDocument,
     options: DlcImportOptions,
+    reach: Option<bool>,
 ) -> Result<DlcImportOutcome, ApiError> {
     let total: usize = document
         .packages
@@ -192,7 +196,7 @@ pub async fn import_document(
             }
         })
         .collect();
-    let outcome = import_packages(intake, packages, &options, None).await?;
+    let outcome = import_packages(intake, packages, &options, reach).await?;
     if outcome.packages.is_empty() {
         return Err(all_links_excluded());
     }

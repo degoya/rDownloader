@@ -28,6 +28,9 @@
 #                 at most TEST_THREADS, at least 2 — on this machine 8 of 32. Beside nextest,
 #                 Vitest's 31 vmThreads workers with jsdom ran seven tests past their 20 s limit
 #                 (integration/1.27-w1, 2026-10-12); alone, 8 workers took as long as 31 (19 s).
+#   RD_SCRIPT_TEST_LANES  how many tests of scripts/tests/ check.sh runs at a time (RD-1650-02).
+#                 Default 4, never more than JOBS: they are bash, git and python, a core each and
+#                 little memory. 1 runs them one after the other.
 #
 # Deliberately capped and not taken from nproc. This machine reports 32 cores, and letting
 # cargo use them exhausted memory and took WSL down more than once; the release profile uses
@@ -51,6 +54,10 @@ if [[ -z "${JOBS:-}" ]]; then
 fi
 : "${JOBS:=$rd_jobs_default}"
 : "${CLIPPY_JOBS:=4}"
+if [[ -z "${RD_SCRIPT_TEST_LANES:-}" ]]; then
+    RD_SCRIPT_TEST_LANES=4
+    [[ "$JOBS" =~ ^[1-9][0-9]*$ && "$JOBS" -lt 4 ]] && RD_SCRIPT_TEST_LANES="$JOBS"
+fi
 if [[ "$JOBS" =~ ^[1-9][0-9]*$ && "$CLIPPY_JOBS" =~ ^[1-9][0-9]*$ && "$CLIPPY_JOBS" -gt "$JOBS" ]]; then
     CLIPPY_JOBS="$JOBS"
 fi
@@ -78,7 +85,7 @@ fi
 unset rd_jobs_cores rd_jobs_default rd_jobs_tests_default
 
 # A typo here would reach cargo as `-j` and fail late, or as 0 and mean something else.
-for rd_jobs_name in JOBS CLIPPY_JOBS TEST_THREADS RD_VITEST_WORKERS; do
+for rd_jobs_name in JOBS CLIPPY_JOBS TEST_THREADS RD_VITEST_WORKERS RD_SCRIPT_TEST_LANES; do
     if [[ ! "${!rd_jobs_name}" =~ ^[1-9][0-9]*$ ]]; then
         echo "$rd_jobs_name must be a positive whole number, not '${!rd_jobs_name}'" >&2
         exit 2

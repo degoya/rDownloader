@@ -12,6 +12,7 @@ import type { NzbHandOverTarget } from '@/composables/useNzbHandOver'
 import { usePackageCounts } from '@/composables/usePackageCounts'
 import { usePackageDownloadWindow } from '@/composables/usePackageDownloadWindow'
 import { usePackageStartAfter } from '@/composables/usePackageStartAfter'
+import { useRowLabel } from '@/composables/useRowLabel'
 import { useStopMark } from '@/composables/useStopMark'
 import { formatByteProgress, formatDuration, formatMoment, formatPercent, formatRate, hasExtractable, postprocessStageLabel, priorityItems } from '@/utils/format'
 import { pickableCategories } from '@/utils/pickableCategories'
@@ -21,6 +22,7 @@ import { type PackageConnections, packageConnectionsTitle } from '@/utils/usenet
 
 const PRIORITY_ITEMS = computed(() => priorityItems())
 const { t } = useI18n()
+const rowLabel = useRowLabel()
 
 /**
  * The header row of one package.
@@ -143,7 +145,9 @@ const connectionsTitle = computed(() => busyConnections.value ? packageConnectio
 const postprocessing = computed(() => props.package.state === 'postprocessing')
 const postprocessFailed = computed(() => props.package.state === 'failed')
 /** Persisted unpack outcome of the last pipeline run; survives completion. */
-const extraction = computed(() => props.package.extraction_result ?? null)
+const extraction = computed<string | null>(() => props.package.extraction_result ?? null)
+/** Everything arrived and no unpack program was there: a warning in place of "finished". */
+const notUnpacked = computed(() => props.package.state === 'completed' && extraction.value === 'not_unpacked')
 /** While the pipeline runs the header bar follows the stage progress instead of the download aggregate. */
 const progress = computed(() => postprocessing.value ? props.package.postprocess?.percent ?? 0 : downloadProgress.value)
 const stageBadge = computed(() => {
@@ -204,8 +208,9 @@ const downloadsDone = computed(() =>
   counted.value.length > 0 && counted.value.every(item => item.state === 'completed'))
 const showPassword = computed(() =>
   props.package.has_password && !(downloadsDone.value && extraction.value === 'success'))
-const failedLabel = computed(() =>
-  extraction.value === 'failed' ? t('downloads.package.extract_failed') : t('downloads.package.postprocess_failed'))
+const failedLabel = computed(() => notUnpacked.value
+  ? t('downloads.package.not_unpacked')
+  : extraction.value === 'failed' ? t('downloads.package.extract_failed') : t('downloads.package.postprocess_failed'))
 /**
  * Everything but the package's own start/stop control, which is the one action that is worth a
  * row's width: it acts on every file at once and it is the one somebody reaches for while the
@@ -339,10 +344,11 @@ function controlPackage(): void {
         <DragHandle
           class="queue-cell-handle grid place-items-center"
           :label="dragTitle"
+          :name="props.package.name"
           @dragstart="emit('dragstart', props.package.id)"
           @move="(delta: -1 | 1) => emit('move', props.package.id, delta)"
         />
-        <UCheckbox class="queue-cell-select justify-self-center" :model-value="props.selection === 'all' ? true : props.selection === 'some' ? 'indeterminate' : false" :aria-label="t('downloads.package.select_aria')" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.package.id, value === true)" />
+        <UCheckbox class="queue-cell-select justify-self-center" :model-value="props.selection === 'all' ? true : props.selection === 'some' ? 'indeterminate' : false" :aria-label="rowLabel(t('downloads.package.select_aria'), props.package.name)" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.package.id, value === true)" />
         <UButton class="queue-cell-expand" :icon="props.open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" size="xs" color="neutral" variant="ghost" :aria-expanded="props.open" :aria-label="props.open ? t('downloads.package.hide_files') : t('downloads.package.show_files')" @click="emit('toggle', props.package.id)" />
         <div class="queue-cell-name flex min-w-0 items-center gap-2 overflow-hidden">
           <h3 class="min-w-0 truncate text-sm font-semibold text-highlighted" :title="props.package.name">{{ props.package.name }}</h3>
@@ -367,16 +373,16 @@ function controlPackage(): void {
           <UBadge v-if="postprocessing" color="primary" variant="subtle" size="sm" class="numeric shrink-0" :title="props.package.postprocess?.current ?? undefined">{{ stageBadge || t('downloads.postprocess.queue.pending') }}</UBadge>
           <!-- A failure is where the reader wants the reason, so the badge opens the steps that
                carry it — the same panel as the menu's entry (RD-191-11). -->
-          <UTooltip v-else-if="postprocessFailed" :text="failedLabel">
+          <UTooltip v-else-if="postprocessFailed || notUnpacked" :text="notUnpacked ? t('downloads.package.not_unpacked_title') : failedLabel">
             <UButton
-              color="error"
+              :color="notUnpacked ? 'warning' : 'error'"
               variant="subtle"
               size="xs"
               icon="i-lucide-triangle-alert"
               class="shrink-0"
               :aria-label="failedLabel"
               :aria-expanded="showSteps"
-              data-testid="postprocess-failed"
+              :data-testid="notUnpacked ? 'not-unpacked' : 'postprocess-failed'"
               @click="toggleSteps"
             />
           </UTooltip>

@@ -22,6 +22,13 @@ type Reading = 'progress' | 'queue'
 const DELAY_MS = 400
 /** In a hidden tab at most one read per this span: nobody looks, only the tab's title moves. */
 export const HIDDEN_SPACING_MS = 5_000
+/**
+ * The pause between two reads of the whole queue grows with the list, 2 s at 5000 files: answering,
+ * parsing and drawing one costs in proportion to its rows, and a queue of small files changes a
+ * state several times a second (RD-1650-16).
+ */
+const SPACING_MS_PER_ROW = 0.4
+const LONGEST_SPACING_MS = 5_000
 
 const AT_WORK: readonly string[] = ACTIVE_STATES
 
@@ -64,6 +71,8 @@ interface QueueFollowerContext {
   refreshProgress: () => Promise<boolean>
   /** True while a read is on its way. */
   reading: () => boolean
+  /** When the last read of the whole queue ended, whoever asked for it. */
+  queueReadAt: () => number
   /** The last read of the queue failed, so what is shown may be anything. */
   failed: () => boolean
   /** Whether a hidden tab still needs this reading (the tab title, desktop notifications). */
@@ -80,9 +89,14 @@ interface QueueFollowerContext {
  * what changes a row otherwise: a state, a package, a hole in the stream, a figure that does not
  * fit the list, a progress event about a row the figures do not cover. A hidden tab reads nothing
  * it does not need and catches up when it is looked at again.
+ *
+ * Only the reads that events ask for keep the distance a long list has. A person's own action
+ * calls `refresh` itself, and what an event asked for meanwhile stays owed until it is read.
  */
 export function createQueueFollower(context: QueueFollowerContext) {
   let wanted: Reading | null = null
+  /** Figures asked for since they were last read; the queue may be owed at the same time. */
+  let figures = false
   let lastRead = 0
 
   /** The rows `/downloads/rates` covers, by their id and, for Usenet, their file's. */
@@ -98,18 +112,31 @@ export function createQueueFollower(context: QueueFollowerContext) {
 
   const hidden = () => document.visibilityState === 'hidden'
 
-  /** The reading due now: what is wanted, or in a hidden tab the part of it that is needed. */
+  /** Whether the queue was read so recently that a list of this length waits. */
+  function tooSoon(): boolean {
+    const spacing = Math.min(context.downloads.value.length * SPACING_MS_PER_ROW, LONGEST_SPACING_MS)
+    return !context.failed() && Date.now() - context.queueReadAt() < spacing
+  }
+
+  /**
+   * The reading due now: what is wanted, or the part of it that is needed in a hidden tab or may
+   * go ahead while the queue waits for its distance.
+   */
   function due(): Reading | null {
     if (wanted === null) return null
-    if (!hidden()) return wanted
+    if (!hidden()) {
+      if (wanted === 'queue' && tooSoon()) return figures ? 'progress' : null
+      return wanted
+    }
     if (wanted === 'queue' && context.neededHidden('queue')) return 'queue'
     return context.neededHidden('progress') ? 'progress' : null
   }
 
   async function read(): Promise<void> {
     const reading = due()
-    if (reading === null) return
+    if (reading === null) return waitForQueue()
     lastRead = Date.now()
+    figures = false
     if (reading === 'queue') {
       wanted = null
       await context.refresh()
@@ -120,6 +147,12 @@ export function createQueueFollower(context: QueueFollowerContext) {
     const stale = await context.refreshProgress()
     // Already owed (a hidden tab): asking again would only read the figures over and over.
     if (stale && wanted !== 'queue') want('queue')
+    waitForQueue()
+  }
+
+  /** Looks again later for a queue that is owed and had to wait: the last state always arrives. */
+  function waitForQueue(): void {
+    if (wanted === 'queue' && !hidden()) events.schedule()
   }
 
   const events = debouncedEventRefresh([], read, {
@@ -162,7 +195,9 @@ export function createQueueFollower(context: QueueFollowerContext) {
   function want(reading: Reading): void {
     // What is shown after a failed read may be anything, so any event asks for all of it.
     if (wanted !== 'queue') wanted = context.failed() ? 'queue' : reading
+    if (reading === 'progress') figures = true
     if (due() !== null) events.schedule()
+    else waitForQueue()
   }
 
   function visibilityChanged(): void {
@@ -180,6 +215,7 @@ export function createQueueFollower(context: QueueFollowerContext) {
       events.disconnect()
       document.removeEventListener('visibilitychange', visibilityChanged)
       wanted = null
+      figures = false
     },
     /** Whether the moving figures are kept current right now; false only in a hidden tab. */
     followsProgress: () => !hidden() || context.neededHidden('progress')

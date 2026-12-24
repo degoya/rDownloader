@@ -12,7 +12,9 @@ use rd_core::PackageId;
 #[derive(Clone)]
 pub(crate) struct ActionContext {
     pub database: rd_db::Database,
-    pub secrets: rd_secrets::SecretStore,
+    /// The hub a rule's notification goes out through; a webhook or notify action takes the same
+    /// way (RD-1650-13), so it reaches the targets a rule reaches.
+    pub notifications: crate::notify_service::NotificationService,
     pub scheduler: rd_scheduler::SchedulerHandle,
     pub extraction: rd_extract::ExtractionService,
     /// The LinkGrabber's intake, for `add_links`; absent only in a test that dispatches
@@ -44,7 +46,7 @@ pub(crate) async fn execute(
                 trigger,
                 delivery_key,
             };
-            webhook(context, *target_id, &about, None).await
+            send(context, *target_id, &about, None).await
         }
         Action::SetPriority { priority } => set_priority(context, package_id, *priority).await,
         Action::PauseQueue => pause_queue(context).await,
@@ -56,7 +58,7 @@ pub(crate) async fn execute(
                 trigger,
                 delivery_key,
             };
-            webhook(context, *target_id, &about, Some(message.as_str())).await
+            send(context, *target_id, &about, Some(message.as_str())).await
         }
         Action::AddLinks { links, destination } => {
             crate::automation_links::add_links(context, links, *destination).await
@@ -238,7 +240,19 @@ struct About<'a> {
     delivery_key: &'a str,
 }
 
-async fn webhook(
+/// Whether a webhook action can use a target of this kind: one that takes the event as it is.
+/// A plugin destination and the browsers take a message, which is what a notify action has. The
+/// same question when an automation is saved (`automation_input::validated`) and when it runs.
+pub(crate) const fn takes_webhook(kind: rd_notify::TargetKind) -> bool {
+    match kind {
+        rd_notify::TargetKind::Webhook
+        | rd_notify::TargetKind::Smtp
+        | rd_notify::TargetKind::Apprise => true,
+        rd_notify::TargetKind::Plugin | rd_notify::TargetKind::WebPush => false,
+    }
+}
+
+async fn send(
     context: &ActionContext,
     target_id: rd_core::NotificationTargetId,
     about: &About<'_>,
@@ -256,51 +270,56 @@ async fn webhook(
         anyhow::bail!("notification target no longer exists");
     };
     anyhow::ensure!(target.enabled, "notification target is disabled");
-    // Only the secret this target owns is resolved. An action names a target, never a
-    // vault reference, so there is no spelling of an action that reaches another target's
-    // credential.
-    let secret = match &target.secret_ref {
-        // One the vault holds but cannot open fails the run with its code rather than sending
-        // without it (RD-1240-36).
-        Some(reference) => match context.secrets.get(reference).await {
-            Ok(secret) => Some(secret),
-            Err(error) if rd_secrets::is_unreadable(&error) => return Err(error),
-            Err(_) => None,
-        },
+    // Refused when the automation was saved; the target may have changed its kind since.
+    anyhow::ensure!(
+        text.is_some() || takes_webhook(target.kind),
+        "notification target {} takes no webhook; use a notify action",
+        target.name
+    );
+    let package = match package_id {
+        Some(package_id) => context.database.get_package(package_id).await?,
         None => None,
     };
-    let name = match package_id {
-        Some(package_id) => context
-            .database
-            .get_package(package_id)
-            .await?
-            .map(|package| package.name),
+    let name = match &package {
+        Some(package) => Some(told_name(&context.database, package).await?),
         None => None,
     };
+    // A media server scans the finished package's folder, as after a rule's `package_completed`.
+    let folder = package
+        .as_ref()
+        .filter(|_| about.trigger == rd_automation::Trigger::PackageCompleted)
+        .map(|package| package.destination.as_str())
+        .filter(|folder| !folder.trim().is_empty());
     let language = crate::notify_service::notification_language(&context.database).await;
     let message = automation_message(about, text, name.as_deref(), language);
-    // The same fallback the notification hub uses: a target whose stored config does not
-    // parse still delivers with defaults rather than failing every automation that names it.
-    let config: rd_notify::TargetConfig =
-        serde_json::from_value(target.config.clone()).unwrap_or_default();
-    let vendor = crate::notify_service::vendor_directory(&context.database).await;
-    let attempt = rd_notify::send(
-        &crate::notify_service::webhook_reach(&target),
-        &target,
-        &config,
-        &message,
-        secret.as_ref(),
-        vendor.as_deref(),
-    )
-    .await;
+    // Only the secret this target owns is resolved, by the hub: an action names a target, never
+    // a vault reference, so no spelling of an action reaches another target's credential.
+    let attempt = context
+        .notifications
+        .send_now(&target, &message, folder, true)
+        .await;
     anyhow::ensure!(
         attempt.ok,
         "{}",
         attempt
             .excerpt
-            .unwrap_or_else(|| "webhook was not delivered".to_owned())
+            .unwrap_or_else(|| "the message was not delivered".to_owned())
     );
     Ok(())
+}
+
+/// The package's name as a destination is told it: the host when it is only a piece of the
+/// address the package came from (RD-1650-28).
+async fn told_name(
+    database: &rd_db::Database,
+    package: &rd_core::DownloadPackage,
+) -> anyhow::Result<String> {
+    let key = package.id.to_string();
+    let names = database.address_names(std::slice::from_ref(&key)).await?;
+    Ok(names
+        .host_for(&key, &package.name)
+        .unwrap_or(&package.name)
+        .to_owned())
 }
 
 /// The message a webhook or notify action sends (RD-1240-28): labelled as an automation's,
@@ -313,6 +332,10 @@ fn automation_message(
     language: rd_notify::NotificationLanguage,
 ) -> rd_notify::Message {
     let slug = trigger_slug(about.trigger);
+    // The author's own text goes out as it was written; an address a package is named after is
+    // said shortened like in every other notification (RD-1650-28).
+    let short = name.and_then(|name| rd_core::shorten_addresses(name, None));
+    let name = short.as_deref().or(name);
     let mut payload = serde_json::json!({
         "event": rd_notify::NotificationEvent::Automation,
         "trigger": slug,

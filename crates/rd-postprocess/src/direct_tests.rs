@@ -80,8 +80,8 @@ mod with_a_stand_in {
     use tokio::sync::mpsc;
 
     use crate::{
-        ArchiveLimits, DirectRequest, ExternalRarTool, RarToolKind, adopt_direct,
-        extract_rar_direct,
+        ArchiveLimits, DirectRequest, ExternalRarTool, MergeContext, RarToolKind,
+        extract_rar_direct, plan_merge,
     };
 
     /// `unrar x -vp` in miniature: the first line of every volume says `n/total`, the rest is
@@ -185,7 +185,24 @@ echo "All OK"
         );
         // Nothing is in the package before it is adopted.
         assert!(!package.join("payload.bin").exists());
-        adopt_direct(&staged.staging, &package).expect("adopt");
+        // A file of the set's own name in it does not replace that volume (RD-1650-06).
+        std::fs::write(staged.staging.join("Film.part1.rar"), b"content").expect("content");
+        let context = MergeContext {
+            needed: vec![first.clone()],
+            ..MergeContext::default()
+        };
+        let placed = plan_merge(&staged.staging, &package, &context)
+            .and_then(crate::MergePlan::carry_out)
+            .expect("adopt");
+        assert_eq!(placed.renamed.len(), 1, "{placed:?}");
+        assert_eq!(
+            std::fs::read(package.join("Film.part1 (1).rar")).ok(),
+            Some(b"content".to_vec())
+        );
+        assert_eq!(
+            std::fs::read_to_string(&first).ok().as_deref(),
+            Some("1/3\none\n")
+        );
         assert_eq!(
             std::fs::read_to_string(package.join("payload.bin")).expect("payload"),
             "one\ntwo\nthree\n"

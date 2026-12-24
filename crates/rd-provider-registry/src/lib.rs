@@ -20,7 +20,7 @@ use std::sync::{PoisonError, RwLock};
 
 use url::Url;
 
-pub use host_pattern::{WildcardApex, host_key, host_pattern_matches};
+pub use host_pattern::{WildcardApex, host_key, host_pattern_covers, host_pattern_matches};
 pub use spec::{
     CredentialKind, CredentialMode, DynamicProvider, ProviderKind, ProviderSource, ProviderSpec,
     RegisterError, SecretFilledBy, SecretSlot, TransferAuth,
@@ -243,7 +243,7 @@ pub fn secret_reach_allowed(reference: &str, reach: &str) -> bool {
         spec.secret_slot(reference).is_some_and(|slot| {
             slot.domains
                 .iter()
-                .any(|domain| pattern_covers(domain, reach))
+                .any(|domain| host_pattern_covers(domain, reach))
         })
     })
 }
@@ -252,16 +252,6 @@ pub fn secret_reach_allowed(reference: &str, reach: &str) -> bool {
 /// entry -- never the bare suffix, which is the reading the sandbox applies to `net_http`.
 fn slot_domain_matches(pattern: &str, host: &str) -> bool {
     host_pattern_matches(pattern, host, WildcardApex::Excluded)
-}
-
-/// Whether the slot entry `slot` covers every host the reach pattern `reach` covers.
-fn pattern_covers(slot: &str, reach: &str) -> bool {
-    match (slot.strip_prefix("*."), reach.strip_prefix("*.")) {
-        (_, None) => reach != "*" && slot_domain_matches(slot, reach),
-        // `*.x` covers `*.x` and `*.a.x`: the reach's suffix is the slot's or below it.
-        (Some(_), Some(reach)) => host_pattern_matches(slot, reach, WildcardApex::Included),
-        (None, Some(_)) => false,
-    }
 }
 
 /// Whether `host` is allowed as a resolver HTTP target, unioned over every provider's

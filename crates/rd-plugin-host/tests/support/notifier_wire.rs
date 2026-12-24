@@ -79,6 +79,30 @@ pub struct Recorded {
     pub body: &'static str,
 }
 
+impl Recorded {
+    /// The answer as it goes over the wire.
+    pub fn response(&self) -> String {
+        let content_type = if self.content_type.is_empty() {
+            String::new()
+        } else {
+            format!("content-type: {}\r\n", self.content_type)
+        };
+        response(
+            &format!("{} {}\r\n{content_type}", self.status, self.reason),
+            self.body,
+        )
+    }
+}
+
+/// One whole HTTP/1.1 response: `head` is the status line after the version and any headers,
+/// each line ended.
+pub fn response(head: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {head}content-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
 pub struct Wire {
     pub proxy: SocketAddr,
     pub ca_pem: String,
@@ -129,7 +153,21 @@ pub async fn wire() -> Wire {
 
 /// [`wire`], answering a request whose path is one of `recorded` with that answer instead.
 pub async fn wire_playing(recorded: Vec<(&'static str, Recorded)>) -> Wire {
-    let recorded = Arc::new(recorded);
+    wire_answering(move |request| {
+        recorded
+            .iter()
+            .find(|(path, _)| *path == request.path())
+            .map(|(_, answer)| answer.response())
+    })
+    .await
+}
+
+/// [`wire`], answering a request with the whole response `respond` returns for it, for a
+/// service that keeps state of its own; `None` leaves the request to the usual answers.
+pub async fn wire_answering(
+    respond: impl Fn(&Arrived) -> Option<String> + Send + Sync + 'static,
+) -> Wire {
+    let respond = Arc::new(respond);
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let mut ca_params = rcgen::CertificateParams::new(Vec::new()).expect("ca params");
     ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
@@ -182,7 +220,7 @@ pub async fn wire_playing(recorded: Vec<(&'static str, Recorded)>) -> Wire {
         while let Ok((mut stream, _)) = listener.accept().await {
             let acceptor = acceptor.clone();
             let log = Arc::clone(&log);
-            let recorded = Arc::clone(&recorded);
+            let respond = Arc::clone(&respond);
             tokio::spawn(async move {
                 let Some((connect, _)) = read_message(&mut stream).await else {
                     return;
@@ -220,33 +258,18 @@ pub async fn wire_playing(recorded: Vec<(&'static str, Recorded)>) -> Wire {
                 let redirect = target
                     .strip_prefix(REDIRECT_TO)
                     .map(|rest| format!("https://{rest}"));
-                let path = target.split('?').next().unwrap_or_default();
-                let played = recorded
-                    .iter()
-                    .find(|(recorded_path, _)| *recorded_path == path)
-                    .map(|(_, answer)| *answer);
-                log.lock().expect("arrived").push(Arrived {
+                let request = Arrived {
                     tunnel,
                     method,
                     target,
                     headers,
                     body,
-                });
+                };
+                let played = respond(&request);
+                log.lock().expect("arrived").push(request);
                 let answer = "{\"ok\":true}";
-                let response = if let Some(answer) = played {
-                    let content_type = if answer.content_type.is_empty() {
-                        String::new()
-                    } else {
-                        format!("content-type: {}\r\n", answer.content_type)
-                    };
-                    format!(
-                        "HTTP/1.1 {} {}\r\n{content_type}content-length: {}\r\n\
-                         connection: close\r\n\r\n{}",
-                        answer.status,
-                        answer.reason,
-                        answer.body.len(),
-                        answer.body
-                    )
+                let response = if let Some(played) = played {
+                    played
                 } else if let Some(location) = redirect {
                     format!(
                         "HTTP/1.1 307 Temporary Redirect\r\nlocation: {location}\r\n\

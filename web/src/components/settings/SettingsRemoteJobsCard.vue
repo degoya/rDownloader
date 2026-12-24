@@ -94,6 +94,11 @@ function jobTitle(job: RemoteJob): string {
   return job.source_name || job.content_key
 }
 
+/** What deleting at the provider reaches: the job and its account, by name. */
+function discardText(job: RemoteJob): string {
+  return t('remote_jobs.discard.confirm_description', { job: jobTitle(job), account: accountLabel(job) })
+}
+
 type JobKind = 'torrent' | 'nzb' | 'magnet' | 'link' | 'container'
 
 /** The kind as a word. A container is told apart by its name; one that came without a name stays a file. */
@@ -208,14 +213,14 @@ async function sendChoice(job: RemoteJob): Promise<void> {
 /**
  * Deleting at the provider, and the only place this application asks for it.
  *
- * The dialog names what it reaches — the account at the provider — and says that the entry
- * stays behind afterwards as the record. The server asks the same question again in the shape
+ * The dialog names what it reaches — the job and its account at the provider — and says that
+ * the entry stays behind afterwards as the record. The server asks the same question again in the shape
  * of `confirmed: true`, so a client that skipped this dialog still deletes nothing.
  */
 async function discard(job: RemoteJob): Promise<void> {
   const confirmed = await confirm({
     title: t('remote_jobs.discard.confirm_title'),
-    description: t('remote_jobs.discard.confirm_description'),
+    description: discardText(job),
     confirmLabel: t('remote_jobs.discard.confirm_label'),
     confirmIcon: 'i-lucide-trash-2',
     destructive: true
@@ -366,7 +371,7 @@ onUnmounted(() => releaseEvents?.())
             variant="ghost"
             icon="i-lucide-cloud-off"
             :label="t('remote_jobs.discard.action')"
-            :title="t('remote_jobs.discard.confirm_description')"
+            :title="discardText(job)"
             :loading="busyId === job.id"
             @click="discard(job)"
           />

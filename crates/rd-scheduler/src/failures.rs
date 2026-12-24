@@ -27,21 +27,17 @@ pub(crate) async fn record_error(
     if scheduler.fail_over(file, &failure).await? {
         return Ok(());
     }
-    // Only a limit reads its waits: every other failure is bounded by the attempts the row
-    // already carries (RD-191-12).
-    let limit_waits = if failure.category.is_limit() {
-        scheduler
-            .database
-            .retry_counters(file.id)
-            .await?
-            .unwrap_or_default()
-            .limit_waits
-    } else {
-        0
-    };
+    // Read now, not from `file`: this attempt may have got far enough for the count to start
+    // anew (RD-1650-18).
+    let counted = scheduler
+        .database
+        .retry_counters(file.id)
+        .await?
+        .unwrap_or_default();
+    let limit_waits = counted.limit_waits;
     let retry_at = retry::retry_at(
         &failure,
-        file.retry_count,
+        counted.attempts,
         limit_waits,
         scheduler.retry_schedule(),
     );
@@ -167,7 +163,8 @@ async fn hand_over(
 ///
 /// Deliberately not restricted to that window. Any way a group ends up with members standing
 /// by and nobody running is the same defect with the same fix, and a start-up sweep costs one
-/// query.
+/// query. A finished file that is removed leaves no such group: its mirrors go with it
+/// (RD-1650-11).
 pub(crate) async fn recover_stalled_mirror_groups(scheduler: &SchedulerHandle) -> Result<()> {
     let downloads = scheduler.database.list_downloads().await?;
     let mut groups: std::collections::BTreeMap<(rd_core::PackageId, &str), Vec<&DownloadFile>> =
@@ -215,15 +212,27 @@ pub(crate) async fn recover_stalled_mirror_groups(scheduler: &SchedulerHandle) -
 /// nothing to classify and nothing to hand over, only a turn that has to move on. Only one
 /// mirror is promoted — the group still downloads a single copy, it has just changed which
 /// link that is.
+///
+/// None is while another member has the turn or the file is there, `file`'s own copy included:
+/// a cancel can come too late for a download that finished (RD-1650-11). Whether `file` had a
+/// turn to pass on is the caller's to ask, [`crate::mirrors::leaves_a_turn`]: a row being
+/// cancelled no longer says what it was.
 pub(crate) async fn wake_mirror(scheduler: &SchedulerHandle, file: &DownloadFile) -> Result<()> {
-    if file.mirror_group.is_none() {
+    if file.mirror_group.is_none() || crate::mirrors::has_finished(file.state) {
         return Ok(());
     }
     let downloads = scheduler
         .database
         .downloads_for_package(file.package_id)
         .await?;
-    let waiting: Vec<&DownloadFile> = crate::mirrors::siblings(file, &downloads)
+    let siblings = crate::mirrors::siblings(file, &downloads);
+    if siblings.iter().any(|sibling| {
+        crate::mirrors::has_taken_the_turn(sibling.state)
+            || crate::mirrors::is_contending(sibling.state)
+    }) {
+        return Ok(());
+    }
+    let waiting: Vec<&DownloadFile> = siblings
         .into_iter()
         .filter(|sibling| sibling.state == rd_core::DownloadState::Skipped)
         .collect();

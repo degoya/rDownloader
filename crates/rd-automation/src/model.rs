@@ -144,7 +144,8 @@ impl Trigger {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum Action {
-    /// POST a signed JSON payload to a configured notification target.
+    /// POST a signed JSON payload to a configured notification target; a mail or Apprise target
+    /// gets the event as text. A plugin or browser push target takes a notify action only.
     Webhook {
         target_id: rd_core::NotificationTargetId,
     },
@@ -170,7 +171,7 @@ pub enum Action {
     /// (RD-1240-10).
     ExtractPackage,
     /// Send a message of the author's own through a configured notification target
-    /// (RD-1240-10). The target decides the channel; the message is the body.
+    /// (RD-1240-10). The target decides the channel, any kind of it; the message is the body.
     Notify {
         target_id: rd_core::NotificationTargetId,
         message: String,

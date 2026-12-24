@@ -10,7 +10,7 @@ import { timezoneOptions } from '@/utils/timezones'
  * produced a schedule that silently ran in the wrong zone.
  */
 const model = defineModel<string>({ required: true })
-const props = defineProps<{ disabled?: boolean, ariaLabel?: string }>()
+const props = defineProps<{ ariaLabel?: string }>()
 
 const items = computed(() => timezoneOptions(model.value))
 </script>
@@ -19,7 +19,6 @@ const items = computed(() => timezoneOptions(model.value))
   <USelectMenu
     v-model="model"
     :items="items"
-    :disabled="props.disabled"
     :aria-label="props.ariaLabel"
     icon="i-lucide-globe"
     class="w-full font-mono"

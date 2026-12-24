@@ -101,5 +101,16 @@ describe('CapturePairingCard', () => {
     const { container } = renderCard()
     await pair(container)
     expect(await screen.findByTestId('pairing-loopback-hint')).toBeTruthy()
+    // Loopback is where the agent accepts http.
+    expect(screen.queryByTestId('pairing-insecure-hint')).toBeNull()
+  })
+
+  // RD-1650-24: an argument stands in the process list; the agent reads the token from stdin.
+  it('suggests a command that hands the token over on stdin and names its shells', async () => {
+    const { container } = renderCard()
+    await pair(container)
+    const field = await screen.findByRole('textbox', { name: system.pairing.copy_command }) as HTMLInputElement
+    expect(field.value).toBe(`echo 'secret' | rdownloader-capture configure --service "${window.location.origin}" --token-stdin`)
+    expect(screen.getByTestId('pairing-command-hint').textContent).toBe(system.pairing.command_hint)
   })
 })

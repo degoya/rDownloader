@@ -28,6 +28,23 @@ pub const UNSAFE_PATH: &str = "ftp.unsafe_path";
 /// No stored login matches the server the link points at.
 pub const NO_CREDENTIAL: &str = "ftp.no_credential";
 
+/// What [`encryption_refused`] puts in place of the server's refusal of `AUTH TLS`.
+const NO_TLS: &str = "the server does not offer TLS";
+
+/// Names the refusal of the encryption as one: the codes a server without TLS answers `AUTH TLS`
+/// with (500, 502, 504, 530) mean a path or a login everywhere else (RD-1650-21). A reply of the
+/// `4xx` range stays what it is, a fault of the moment.
+pub(crate) fn encryption_refused(error: FtpError) -> FtpError {
+    match error {
+        FtpError::UnexpectedResponse(response)
+            if !(400..500).contains(&(response.status as u32)) =>
+        {
+            FtpError::SecureError(NO_TLS.to_owned())
+        }
+        other => other,
+    }
+}
+
 /// Turns a library error into a coded queue failure.
 ///
 /// Status codes in the `4xx` range are transient by definition of RFC 959 ("try again"),
@@ -51,6 +68,11 @@ pub(crate) fn classify(error: &FtpError) -> Failure {
             "The FTP server could not be reached",
         )
         .with_param("reason", io.kind().to_string()),
+        FtpError::SecureError(reason) if reason == NO_TLS => Failure::coded(
+            FailureKind::Permanent,
+            TLS_REQUIRED,
+            "The stored login asks for encryption, but the FTP server does not offer it",
+        ),
         FtpError::SecureError(_) => Failure::coded(
             FailureKind::Permanent,
             TLS_HANDSHAKE_FAILED,
@@ -158,7 +180,9 @@ mod tests {
     use rd_core::FailureKind;
     use suppaftp::{FtpError, Status, types::Response};
 
-    use super::{AUTH_FAILED, CONNECT_FAILED, PATH_NOT_FOUND, classify};
+    use super::{
+        AUTH_FAILED, CONNECT_FAILED, PATH_NOT_FOUND, TLS_REQUIRED, classify, encryption_refused,
+    };
 
     fn response(status: Status, body: &str) -> FtpError {
         FtpError::UnexpectedResponse(Response::new(status, body.as_bytes().to_vec()))
@@ -177,6 +201,26 @@ mod tests {
         let failure = classify(&response(Status::NotAvailable, "421 Too many users"));
         assert_eq!(failure.code.as_deref(), Some(CONNECT_FAILED));
         assert!(failure.category.is_retryable());
+    }
+
+    /// RD-1650-21: whatever a server without TLS answers `AUTH TLS` with, it is not a wrong
+    /// login or a missing path; one that is busy is still asked again.
+    #[test]
+    fn a_refused_encryption_is_neither_a_login_nor_a_path() {
+        for (status, body) in [
+            (Status::BadCommand, "500 What?"),
+            (Status::NotImplemented, "502 No such command"),
+            (Status::NotLoggedIn, "530 Please login with USER and PASS"),
+        ] {
+            let failure = classify(&encryption_refused(response(status, body)));
+            assert_eq!(failure.code.as_deref(), Some(TLS_REQUIRED), "{body}");
+            assert!(!failure.category.is_retryable(), "{body}");
+        }
+        let busy = classify(&encryption_refused(response(
+            Status::NotAvailable,
+            "421 Too many users",
+        )));
+        assert!(busy.category.is_retryable());
     }
 
     #[test]

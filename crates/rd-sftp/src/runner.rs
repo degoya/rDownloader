@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use rd_core::{DownloadFile, DownloadKind, DownloadPackage, Failure, FailureKind, RemoteTarget};
 use rd_files::StorageRoot;
 use rd_scheduler::{ExternalRunner, RunLimits, RunOutcome};
-use rd_transfer_file::{Labels, Resume, Staging};
+use rd_transfer_file::{Labels, Resume, Staging, unless_stopped};
 use russh_sftp::client::SftpSession;
 use tokio::io::AsyncSeekExt;
 use tokio_util::sync::CancellationToken;
@@ -78,15 +78,17 @@ impl ExternalRunner for SftpRunner {
         let root = StorageRoot::download_destination(&package.destination).await?;
         let part_path = rd_files::part_path(&root, file.id).await?;
 
-        let connection = match self
-            .service
-            .connect(
-                file.remote_credential_id,
-                &target,
-                limits.address_policy.as_ref(),
-            )
-            .await?
-        {
+        // Up to the first byte every step waits for the server alone. A stop ends the wait, and
+        // the connection closes as it is dropped (RD-1650-18).
+        let connecting = self.service.connect(
+            file.remote_credential_id,
+            &target,
+            limits.address_policy.as_ref(),
+        );
+        let Some(connected) = unless_stopped(&cancellation, connecting).await else {
+            return Ok(RunOutcome::Stopped);
+        };
+        let connection = match connected? {
             Ok(connection) => connection,
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
@@ -123,7 +125,11 @@ impl SftpRunner {
             bandwidth,
         } = transfer;
         let path = &target.path;
-        let metadata = match sftp.metadata(path.clone()).await {
+        let asking = sftp.metadata(path.clone());
+        let Some(answer) = unless_stopped(&cancellation, asking).await else {
+            return Ok(RunOutcome::Stopped);
+        };
+        let metadata = match answer {
             Ok(metadata) => metadata,
             Err(error) => return Ok(RunOutcome::Failed(error::classify_sftp(&error))),
         };
@@ -155,7 +161,10 @@ impl SftpRunner {
             other => other,
         };
 
-        let mut remote = match sftp.open(path.clone()).await {
+        let Some(opened) = unless_stopped(&cancellation, sftp.open(path.clone())).await else {
+            return Ok(RunOutcome::Stopped);
+        };
+        let mut remote = match opened {
             Ok(remote) => remote,
             Err(error) => return Ok(RunOutcome::Failed(error::classify_sftp(&error))),
         };

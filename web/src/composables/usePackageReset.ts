@@ -11,7 +11,7 @@ import { useTransfersStore } from '@/stores/transfers'
  * downloads again from the start, as if it had just come from the LinkGrabber.
  *
  * The server decides what goes — only what the package demonstrably made, never a stranger's file
- * in the same folder — and refuses with a stable code before deleting anything. Here the
+ * in the same folder or in an unpacked one, which then stays and is named (RD-1650-04) — and refuses with a stable code before deleting anything. Here the
  * confirmation names the package and its number of files first, and says whether the unpacked
  * results go too, which the setting `package_reset_delete_extracted` decides.
  */
@@ -47,7 +47,10 @@ export function usePackageReset() {
         return
       }
       const reset = Number(response.data.params?.count ?? count)
-      transfers.notice = t('downloads.package_reset.done', { count: reset }, reset)
+      const folders = response.data.params?.folders
+      transfers.notice = folders
+        ? t('downloads.package_reset.done_folders_kept', { count: reset, folders }, reset)
+        : t('downloads.package_reset.done', { count: reset }, reset)
     } finally {
       busy.value = false
     }

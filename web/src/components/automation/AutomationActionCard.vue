@@ -9,7 +9,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { Category, NotificationTarget } from '@/api/types'
 import SearchableSelect from '@/components/SearchableSelect.vue'
-import { type DraftAction, MAX_NOTIFY_MESSAGE } from '@/composables/useAutomationDraft'
+import { type DraftAction, MAX_NOTIFY_MESSAGE, servableTargets } from '@/composables/useAutomationDraft'
 
 const props = defineProps<{
   kindOptions: { value: string, label: string }[]
@@ -29,6 +29,7 @@ const destinationOptions = computed(() =>
 )
 /** The actions that point at a notification target. */
 const needsTarget = computed(() => action.value.kind === 'webhook' || action.value.kind === 'notify')
+const usableTargets = computed(() => servableTargets(action.value.kind, props.targets))
 
 function patch(change: Partial<DraftAction>): void {
   action.value = { ...action.value, ...change }
@@ -78,7 +79,7 @@ function patch(change: Partial<DraftAction>): void {
     <USelectMenu
       v-if="needsTarget"
       :model-value="action.target_id"
-      :items="props.targets"
+      :items="usableTargets"
       value-key="id"
       label-key="name"
       :filter-fields="['name', 'endpoint']"
@@ -87,8 +88,8 @@ function patch(change: Partial<DraftAction>): void {
       class="w-56"
       @update:model-value="(id: string) => patch({ target_id: id })"
     />
-    <p v-if="needsTarget && !props.targets.length" class="self-center text-xs text-error">
-      {{ t('automation.action.no_targets') }}
+    <p v-if="needsTarget && !usableTargets.length" class="self-center text-xs text-error">
+      {{ props.targets.length ? t('automation.action.no_webhook_targets') : t('automation.action.no_targets') }}
     </p>
     <UButton
       icon="i-lucide-x"

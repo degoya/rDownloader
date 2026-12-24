@@ -46,6 +46,8 @@ pub(crate) fn queue_status(package: &DownloadPackage) -> &'static str {
             // "still busy" to a client that only waits for the slot to leave the queue.
             _ => "Running",
         },
+        // In the queue only when it is not unpacked: see `is_history`.
+        PackageState::Completed if package.is_not_unpacked() => "Extracting",
         PackageState::Completed => "Completed",
         PackageState::Failed => "Failed",
     }
@@ -57,12 +59,16 @@ pub(crate) fn queue_status(package: &DownloadPackage) -> &'static str {
 /// reached an end state is a history slot. A client that imports finished downloads polls
 /// only the history, so a failed package has to appear there instead of lingering in the
 /// queue where it would be waited on forever.
+///
+/// A package that is not unpacked is no history slot (RD-1650-25). As completed the client would
+/// import archives, as failed it would block the release and fetch another; it waits until the
+/// unpack program is there and the package was unpacked.
 #[must_use]
 pub(crate) fn is_history(package: &DownloadPackage) -> bool {
     matches!(
         package.state,
         PackageState::Completed | PackageState::Failed
-    )
+    ) && !package.is_not_unpacked()
 }
 
 /// Whether a package is one this adapter reports and acts on: a Usenet one.
@@ -163,6 +169,21 @@ mod tests {
         let encoded = super::nzo_id(&package);
         assert!(encoded.starts_with("rd_nzo_"));
         assert_eq!(package_id(&encoded), Some(id));
+    }
+
+    /// Neither imported nor blocked: the client waits for the run that unpacks it (RD-1650-25).
+    #[test]
+    fn a_package_that_is_not_unpacked_is_a_busy_queue_slot() {
+        use rd_core::{ExtractionResult, PackageState};
+        let mut package = package_for(rd_core::PackageId::new());
+        package.state = PackageState::Completed;
+        package.extraction_result = Some(ExtractionResult::NotUnpacked);
+        assert!(!super::is_history(&package));
+        assert_eq!(super::queue_status(&package), "Extracting");
+
+        package.extraction_result = Some(ExtractionResult::Success);
+        assert!(super::is_history(&package));
+        assert_eq!(super::queue_status(&package), "Completed");
     }
 
     #[test]

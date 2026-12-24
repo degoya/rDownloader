@@ -124,6 +124,17 @@ impl Writer {
                         .await;
                 send(reply, result);
             }
+            PackagesCommand::ClaimUploadFolder {
+                id,
+                place,
+                folder,
+                reply,
+            } => {
+                let result =
+                    crate::upload_folders_store::claim(&mut self.connection, id, &place, &folder)
+                        .await;
+                send(reply, result);
+            }
             PackagesCommand::RecordPackageOutputs { id, paths, reply } => {
                 let result = crate::package_outputs_store::record(
                     &mut self.connection,

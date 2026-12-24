@@ -92,9 +92,11 @@ pub async fn export_download_history(
     ExportFormat(format): ExportFormat,
     HistoryFilter(filter): HistoryFilter,
 ) -> Result<Response, ApiError> {
+    let whole = reads_archive_passwords(granted);
     let query = rd_db::HistoryQuery {
         search: filter.q,
-        search_marked: reads_archive_passwords(granted),
+        search_marked: whole,
+        search_whole_addresses: whole,
         outcome: filter.outcome,
         kind: filter.kind,
         finished_from: filter.from,
@@ -103,7 +105,19 @@ pub async fn export_download_history(
         offset: 0,
         limit: Some(MAX_HISTORY_EXPORT),
     };
-    let result = state.database.list_download_history(&query).await?;
+    let mut result = state.database.list_download_history(&query).await?;
+    if !whole {
+        // The table is no document, so a name that is a piece of an address goes here.
+        for entry in &mut result.entries {
+            let names = rd_core::AddressNames::of(entry.sources.iter().map(String::as_str));
+            if let Some(path) = names.path_for("", &entry.destination) {
+                entry.destination = path;
+            }
+            if let Some(host) = names.host_for("", &entry.name) {
+                entry.name = host.to_owned();
+            }
+        }
+    }
     let (body, content_type, extension) = match format {
         HistoryExportFormat::Csv => (
             history_csv(&result.entries),

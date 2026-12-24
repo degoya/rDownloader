@@ -161,7 +161,11 @@ onMounted(() => {
     <ul v-if="store.entries.length" class="divide-y divide-muted border border-muted bg-default" data-testid="history-list">
       <li v-for="entry in store.entries" :key="entry.id" class="px-3 py-2" :data-testid="`history-entry-${entry.id}`">
         <div class="flex flex-wrap items-start gap-x-3 gap-y-1">
-          <UBadge :color="entry.outcome === 'completed' ? 'success' : 'error'" variant="subtle" size="sm">
+          <!-- A completed package with a code is one whose archives waited for an unpack program. -->
+          <UBadge v-if="entry.outcome === 'completed' && entry.error_code" color="warning" variant="subtle" size="sm">
+            {{ t('history.list.not_unpacked') }}
+          </UBadge>
+          <UBadge v-else :color="entry.outcome === 'completed' ? 'success' : 'error'" variant="subtle" size="sm">
             {{ t(`history.outcomes.${entry.outcome}`) }}
           </UBadge>
           <!-- At least 12rem: on a phone the meta wraps under the name instead of squeezing it to
@@ -230,7 +234,7 @@ onMounted(() => {
               </dl>
             </template>
           </UCollapsible>
-          <p v-if="entry.outcome === 'failed' && entry.error_code" class="order-1 basis-full break-words text-xs text-error">
+          <p v-if="entry.error_code" :class="['order-1 basis-full break-words text-xs', entry.outcome === 'failed' ? 'text-error' : 'text-warning']">
             {{ failureText(entry) }}
           </p>
         </div>

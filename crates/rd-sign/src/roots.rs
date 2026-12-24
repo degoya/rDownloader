@@ -74,9 +74,9 @@ pub const REPOSITORY_KEY_ID: &str = "rdownloader-repository-v1";
 
 /// Every root this build ships.
 ///
-/// The plugin entry is the key that was previously the lone constant in
-/// `crates/rdownloader/src/trusted_keys.rs`; it keeps its id and value, because every
-/// `.rdplug` already in the field is signed under it.
+/// The plugin entry is the release key; it keeps its id and value, because every `.rdplug`
+/// already in the field is signed under it. Generate a pair with `rdownloader plugin keygen`
+/// and keep the private half outside the repository; only public keys are compiled in.
 ///
 /// The tool-manifest entry is the root the managed external tools verify against (RD-102-02);
 /// the manifest compiled into `rd-tools` is signed under it, and so is any manifest served

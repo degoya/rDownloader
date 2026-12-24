@@ -314,8 +314,8 @@ pub struct PackageClearSkip {
     pub package_id: rd_core::PackageId,
     /// The package name, so the reader can find it without looking up the id.
     pub name: String,
-    /// `package.members_active`, `package.members_seeding`, `package.postprocess_running`
-    /// or `package.members_unfinished`.
+    /// `package.members_active`, `package.members_seeding`, `package.postprocess_running`,
+    /// `package.members_unfinished`, `package.postprocess_failed` or `package.not_unpacked`.
     pub code: String,
 }
 

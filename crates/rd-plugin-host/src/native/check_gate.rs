@@ -6,6 +6,10 @@
 //! not answer in time or could not be connected for, and none after [`RUN_DEADLINE`].
 //! The plugin gets a coded failure for a request that is refused, which it answers as it does any
 //! failed one; the links left over are unknown.
+//!
+//! A countdown and a captcha are refused with the same failure (RD-1650-12): a check nobody is
+//! waiting for neither holds the run nor asks a person or a paid service, and a call that needed
+//! one of them has not seen the file's page, so it says no link is gone.
 
 use std::{
     sync::{
@@ -33,6 +37,8 @@ tokio::task_local! {
 pub(super) struct CheckGate {
     left: AtomicU32,
     closed: AtomicBool,
+    /// Whether the running call was refused a countdown or a captcha.
+    paused: AtomicBool,
     ends_at: Instant,
 }
 
@@ -45,6 +51,7 @@ impl CheckGate {
         Arc::new(Self {
             left: AtomicU32::new(requests),
             closed: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
             ends_at: Instant::now() + time,
         })
     }
@@ -61,6 +68,12 @@ impl CheckGate {
         self.closed.store(true, Ordering::SeqCst);
     }
 
+    /// Whether the call that just ended was refused a countdown or a captcha; the next one starts
+    /// anew.
+    pub(super) fn take_paused(&self) -> bool {
+        self.paused.swap(false, Ordering::SeqCst)
+    }
+
     fn take(&self) -> Result<(), Failure> {
         let one_less = |left: u32| left.checked_sub(1);
         if self.is_open()
@@ -71,14 +84,20 @@ impl CheckGate {
         {
             return Ok(());
         }
-        Err(Failure::coded(
-            FailureKind::Transient {
-                retry_after_seconds: None,
-            },
-            "plugin.check_limit_reached",
+        Err(refused(
             "The link check asked this hoster as often as it may in one run",
         ))
     }
+}
+
+fn refused(message: &str) -> Failure {
+    Failure::coded(
+        FailureKind::Transient {
+            retry_after_seconds: None,
+        },
+        "plugin.check_limit_reached",
+        message,
+    )
 }
 
 /// Runs one plugin call with every request it makes counted against `gate`.
@@ -90,6 +109,18 @@ pub(super) async fn within<F: std::future::Future>(gate: Arc<CheckGate>, call: F
 /// A request outside a check without an account always passes.
 pub(super) fn admit() -> Result<(), Failure> {
     CHECK_GATE.try_with(|gate| gate.take()).unwrap_or(Ok(()))
+}
+
+/// Refuses a countdown or a captcha of a check without an account. Every other one passes.
+pub(super) fn admit_pause() -> Result<(), Failure> {
+    CHECK_GATE
+        .try_with(|gate| {
+            gate.paused.store(true, Ordering::SeqCst);
+            Err(refused(
+                "A link check without an account neither waits nor solves a captcha",
+            ))
+        })
+        .unwrap_or(Ok(()))
 }
 
 /// Ends the run after an answer that asks for less.

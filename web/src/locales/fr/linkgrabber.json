@@ -4,14 +4,14 @@
     "add_links": "Ajouter des liens",
     "import_files": "Importer",
     "check_links": "Vérifier les liens",
-    "enqueue_all": "Tout charger",
+    "enqueue_all": "Tout mettre en file",
     "enqueue_paused": "Ajouter en pause",
     "enqueue_paused_hint": "Ajouter tous les liens au téléchargeur sans les démarrer",
     "clear_all": "Tout supprimer",
     "regroup": "Regrouper",
     "move_to_new_package": "Vers un nouveau paquet",
-    "enqueue": "Charger",
-    "enqueue_link": "Charger ce lien",
+    "enqueue": "Mettre en file",
+    "enqueue_link": "Mettre ce lien en file",
     "delete_link": "Supprimer le lien",
     "delete_package": "Supprimer le paquet",
     "delete_nzb": "Supprimer l’import NZB",
@@ -52,7 +52,8 @@
     "enqueued": "Ajoutés – liens : {links}, imports NZB : {nzbs}",
     "free_download": "{count} lien sera téléchargé sans compte (gratuit/direct) | {count} liens seront téléchargés sans compte (gratuit/direct)",
     "enqueue_failed": "{count} paquet n’a pas pu être mis en file | {count} paquets n’ont pas pu être mis en file",
-    "removing": "{done} sur {total} supprimés …"
+    "removing": "{done} sur {total} supprimés …",
+    "export_whole_packages": "Exporte les paquets entiers, y compris les liens non cochés"
   },
   "package": {
     "select": "Sélectionner le paquet",
@@ -113,7 +114,8 @@
     "skipped_excluded": "Aucun lien ignoré par la liste de blocage | {count} lien ignoré par la liste de blocage | {count} liens ignorés par la liste de blocage",
     "skipped_disabled": "Aucun lien ignoré par un service désactivé | {count} lien ignoré : son service est désactivé | {count} liens ignorés : leur service est désactivé",
     "crawled_dropped": "Aucun lien écarté | {count} des {found} liens trouvés n’était pas un fichier et a été écarté | {count} des {found} liens trouvés n’étaient pas des fichiers et ont été écartés",
-    "listed": "{count} release attend votre choix | {count} releases attendent votre choix"
+    "listed": "{count} release attend votre choix | {count} releases attendent votre choix",
+    "crawled_left_out": "Aucun lien ne manque | {count} lien manque : une adresse ou un document en apporte {max} au maximum | {count} liens manquent : une adresse ou un document en apporte {max} au maximum"
   },
   "nzb": {
     "segments": "aucun segment | {count} segment | {count} segments",
@@ -193,7 +195,7 @@
     "torrent_imported": "Torrent importé",
     "torrent_imported_description": "« {name} » est prêt comme paquet dans le LinkGrabber.",
     "torrent_duplicate": "Torrent déjà dans le LinkGrabber",
-    "torrent_duplicate_description": "« {name} » a été marqué comme doublon et peut être chargé à nouveau volontairement.",
+    "torrent_duplicate_description": "« {name} » a été marqué comme doublon et peut être remis en file volontairement.",
     "torrent_failed": "Échec de l’import torrent",
     "batch": "Import de fichiers terminé",
     "batch_description": "Importés : {created}, doublons : {duplicates}, erreurs : {errors}.",
@@ -205,10 +207,10 @@
   "confirm": {
     "duplicates_title": "Doublons présents",
     "duplicates_paused": "Certains liens ont déjà été ajoutés. Ajouter quand même tous les paquets en pause ?",
-    "duplicates_enqueue": "Certains liens ont déjà été ajoutés. Charger quand même tous les paquets ?",
-    "duplicate_title": "Recharger le doublon",
-    "duplicate_description": "Ce lien a déjà été ajouté. Le charger à nouveau ?",
-    "duplicate_confirm": "Recharger",
+    "duplicates_enqueue": "Certains liens ont déjà été ajoutés. Mettre quand même tous les paquets en file ?",
+    "duplicate_title": "Remettre le doublon en file",
+    "duplicate_description": "Ce lien a déjà été ajouté. Le remettre en file ?",
+    "duplicate_confirm": "Remettre en file",
     "remove_selected_title": "Supprimer les liens sélectionnés",
     "remove_selected_description": "Retirer aucune entrée du LinkGrabber ? | Retirer {count} entrée du LinkGrabber ? | Retirer {count} entrées du LinkGrabber ?",
     "move_title": "Déplacer vers un nouveau paquet",

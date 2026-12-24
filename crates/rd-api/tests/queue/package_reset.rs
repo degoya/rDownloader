@@ -138,6 +138,34 @@ async fn a_failed_package_is_reset_whole_and_a_strangers_file_stays() {
     assert_eq!(row.name, "Corrupt");
 }
 
+/// RD-1650-04: a folder of the unpack with a file nothing proves to be the archive's stays, and
+/// the answer names it.
+#[tokio::test]
+async fn a_folder_that_is_kept_is_named() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::parked_harness(directory.path()).await;
+    let (package, folder) = failed_package(&harness).await;
+    std::fs::create_dir(folder.join("Extras")).expect("folder");
+    std::fs::write(folder.join("Extras").join("mine.txt"), b"mine").expect("a person's file");
+    harness
+        .database
+        .record_package_outputs(
+            package,
+            vec![folder.join("Extras").to_string_lossy().into_owned()],
+        )
+        .await
+        .expect("outputs");
+
+    let (status, body) = reset(&harness, package).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["code"], "package.reset_folders_kept", "{body}");
+    assert_eq!(body["params"]["count"], "1", "{body}");
+    assert_eq!(body["params"]["folders"], "Extras", "{body}");
+    assert!(folder.join("Extras").join("mine.txt").exists());
+    assert!(!folder.join("film.mkv").exists());
+}
+
 /// With `package_reset_delete_extracted` off the unpacked results stay; the download goes.
 #[tokio::test]
 async fn the_setting_keeps_the_unpacked_results() {

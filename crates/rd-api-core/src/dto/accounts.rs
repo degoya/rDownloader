@@ -74,8 +74,12 @@ pub struct UpdateAccountRequest {
     /// those providers, rejected for every other one.
     #[serde(default)]
     pub credential_mode: Option<rd_provider_registry::CredentialMode>,
+    /// Omitted, the stored one is kept, for the same provider only: another `provider` is
+    /// refused with `credentials.address_changed` until every stored credential is sent again
+    /// or cleared.
     #[schema(write_only)]
     pub secret: Option<String>,
+    /// Kept and asked for like `secret`.
     #[schema(write_only)]
     pub cookies: Option<String>,
     pub clear_secret: bool,
@@ -126,6 +130,9 @@ pub struct UpdateUsenetServerRequest {
     pub port: u16,
     pub tls: bool,
     pub username: Option<String>,
+    /// Omitted, the stored one is kept, for the same `host`, `port` and `tls` only: another of
+    /// these is refused with `credentials.address_changed` until the password is sent again or
+    /// cleared.
     #[schema(write_only)]
     pub password: Option<String>,
     pub clear_password: bool,

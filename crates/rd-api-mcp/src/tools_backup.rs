@@ -52,7 +52,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List the last full backup runs, newest first: scheduled or manual, running/succeeded/failed/interrupted, the archive's name, size and SHA-256 and its parts, how each destination fared (attempts, location, archives retention removed), or the stable error code of a failed run."
+        description = "List the last full backup runs, newest first: scheduled or manual, running/succeeded/failed/interrupted, the archive's name, size and SHA-256 and its parts, how each destination fared (attempts, location, archives retention removed), or the stable error code of a failed run. A succeeded run carries one too when it did not reach every destination (backup.destinations_partial) or had to leave something out (backup.scripts_folder_left_out, backup.scripts_left_out, backup.password_list_left_out)."
     )]
     pub async fn list_backup_runs(&self) -> McpToolResult {
         respond(
@@ -86,7 +86,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Start a full backup now. It runs in the background and answers at once with the run's row; follow it with list_backup_runs. Downloads keep running while it is written. backup.already_running when one is still going."
+        description = "Start a full backup now: database, settings with credentials, torrent sessions, plugin trust, the user's own scripts and the archive password list, always encrypted. It runs in the background and answers at once with the run's row; follow it with list_backup_runs. Downloads keep running while it is written. backup.already_running when one is still going."
     )]
     pub async fn run_backup(&self) -> McpToolResult {
         respond(

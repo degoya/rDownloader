@@ -101,7 +101,7 @@ async fn fail(scheduler: &SchedulerHandle, file: &DownloadFile) {
         .expect("failure");
 }
 
-async fn complete(scheduler: &SchedulerHandle, file: &DownloadFile) {
+pub(super) async fn complete(scheduler: &SchedulerHandle, file: &DownloadFile) {
     for step in [DownloadState::Downloading, DownloadState::Verifying] {
         scheduler
             .database
@@ -119,7 +119,9 @@ async fn complete(scheduler: &SchedulerHandle, file: &DownloadFile) {
 /// A failed package as a corrupt set leaves it: the first volume failed with its `.part`
 /// behind, the second finished, the unpack put a file and a folder beside them and failed.
 /// `theirs.txt` was in the folder before and belongs to nobody in the queue.
-async fn failed_package(directory: &Path) -> (SchedulerHandle, Vec<DownloadFile>, PathBuf) {
+pub(super) async fn failed_package(
+    directory: &Path,
+) -> (SchedulerHandle, Vec<DownloadFile>, PathBuf) {
     let scheduler = scheduler_over(directory).await;
     let (files, folder) = package_of(
         &scheduler,
@@ -159,7 +161,13 @@ async fn failed_package(directory: &Path) -> (SchedulerHandle, Vec<DownloadFile>
             package,
             vec![
                 folder.join("film.mkv").to_string_lossy().into_owned(),
-                folder.join("Extras").to_string_lossy().into_owned(),
+                // A folder is recorded with a separator at its end.
+                format!("{}/", folder.join("Extras").to_string_lossy()),
+                folder
+                    .join("Extras")
+                    .join("extra.txt")
+                    .to_string_lossy()
+                    .into_owned(),
             ],
         )
         .await
@@ -187,7 +195,7 @@ async fn reset_package_deletes_what_the_package_made_and_keeps_a_strangers_file(
         .await
         .expect("reset");
 
-    assert_eq!(reset, 2);
+    assert_eq!((reset.files, reset.kept_folders.len()), (2, 0));
     assert!(
         !folder.join("set.part2.rar").exists(),
         "the finished volume"
@@ -429,7 +437,7 @@ async fn a_crash_between_the_data_and_the_rows_leaves_a_reset_that_can_be_asked_
             .expect("plan")
             .unpack_outputs
             .len(),
-        2,
+        3,
         "the record of the unpacked entries survives"
     );
 
@@ -438,7 +446,8 @@ async fn a_crash_between_the_data_and_the_rows_leaves_a_reset_that_can_be_asked_
         restarted
             .reset_package(package, true)
             .await
-            .expect("the reset asked again"),
+            .expect("the reset asked again")
+            .files,
         2
     );
     let rows = database.downloads_for_package(package).await.expect("rows");

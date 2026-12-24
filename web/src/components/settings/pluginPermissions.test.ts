@@ -15,6 +15,12 @@ import fr from '@/locales/fr/plugins.json'
 
 import { capabilityLabel } from './pluginPermissions'
 
+/** What a claim beside the grants is written as; mirrors `Claims` in `crates/rd-plugin-host/src/claims.rs`. */
+const CLAIMED = [
+  'account:mega', 'secret:mega_session:g.api.mega.co.nz', 'cookies:mega.nz', 'link_key:mega.nz',
+  'package_files_read', 'package_files_rename', 'package_files_upload'
+]
+
 const GRANTED = ['net_http', 'cookies', 'captcha', 'net_stream:21,990', 'secrets:mega_session', 'key_derivation']
 
 /** A `t` over one catalogue that answers a missing key with the key, as vue-i18n does. */
@@ -30,10 +36,11 @@ function translator(catalogue: Record<string, unknown>) {
 describe('capabilityLabel', () => {
   it.each([['de', de], ['en', en], ['es', es], ['fr', fr]])('names every grant in %s', (_, catalogue) => {
     const t = translator(catalogue)
-    for (const grant of GRANTED) {
+    for (const grant of [...GRANTED, ...CLAIMED]) {
       expect(capabilityLabel(t, grant), grant).not.toMatch(/^plugins\./)
     }
     expect(capabilityLabel(t, 'secrets:mega_session')).toContain('mega_session')
     expect(capabilityLabel(t, 'net_stream:21,990')).toContain('21,990')
+    expect(capabilityLabel(t, 'secret:mega_session:g.api.mega.co.nz')).toContain('g.api.mega.co.nz')
   })
 })

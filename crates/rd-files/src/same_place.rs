@@ -6,6 +6,9 @@
 //! by where they lead ([`same_folder`]), and a file is not removed for a name that leads to it
 //! ([`leads_to`]).
 //!
+//! Whoever deletes in a folder asks [`folders_overlap`] about every other folder that must not lose
+//! anything (RD-1650-05).
+//!
 //! A path that is not there leads nowhere and is the same as no other: nothing lies there that
 //! could be lost. Every other error is handed on, and the caller leaves its files alone.
 
@@ -46,6 +49,21 @@ pub async fn same_folder(one: &Path, other: &Path) -> Result<bool> {
     blocking(move || Ok(shared(&one, &other)? == Shared::All)).await
 }
 
+/// Whether what lies in one of the two folders can lie in the other as well: they are one folder
+/// ([`same_folder`]), one is somewhere inside the other, or one is a pool that shows the other.
+///
+/// Asked for many folders at once, so an empty file is created only where nothing else can tell: on
+/// another drive, which may be this one mounted a second time, or for names that are alike. A folder
+/// inside a drive that is mounted twice is recognised by the name of the outer folder.
+///
+/// # Errors
+///
+/// As [`same_folder`].
+pub async fn folders_overlap(one: &Path, other: &Path) -> Result<bool> {
+    let (one, other) = (one.to_path_buf(), other.to_path_buf());
+    blocking(move || overlap(&one, &other)).await
+}
+
 /// Whether the name `path` is the file `file` itself or a link that leads to it, so that `path`
 /// has nothing any more once `file` is removed. Another name of the same bytes, a hard link, does
 /// not lead to it.
@@ -62,6 +80,26 @@ pub async fn leads_to(path: &Path, file: &Path) -> Result<bool> {
 pub(crate) async fn is_name_of(path: &Path, file: &Path) -> Result<bool> {
     let (path, file) = (path.to_path_buf(), file.to_path_buf());
     blocking(move || one_name(&path, &file)).await
+}
+
+/// Whether the two paths are one entry of one folder: another way to the folder, or the same name
+/// in other case where the file system does not look at the case. A link is not the file it leads
+/// to. For a caller that is in a blocking task already.
+///
+/// # Errors
+///
+/// As [`same_folder`].
+pub fn same_entry(one: &Path, other: &Path) -> Result<bool> {
+    one_name(one, other)
+}
+
+/// [`same_entry`] for many entries that only have a name in common. Their folders are asked as
+/// [`folders_overlap`] asks, so no empty file is created where the paths tell already.
+pub(crate) fn one_entry(one: &Path, other: &Path) -> Result<bool> {
+    if one == other {
+        return Ok(true);
+    }
+    Ok(overlap(folder_of(one), folder_of(other))? && one_name(one, other)?)
 }
 
 /// [`leads_to`] for a caller that is in a blocking task already.
@@ -150,6 +188,37 @@ fn shared(one: &Path, other: &Path) -> Result<Shared> {
     judge(shows_in(&one, &other), shows_in(&other, &one))
 }
 
+fn overlap(one: &Path, other: &Path) -> Result<bool> {
+    let (Some(one), Some(other)) = (resolved(one)?, resolved(other)?) else {
+        return Ok(false);
+    };
+    if one.starts_with(&other) || other.starts_with(&one) || same_numbers(&one, &other)? {
+        return Ok(true);
+    }
+    let elsewhere = !one_drive(&one, &other)?;
+    if (elsewhere || alike(&one, &other)) && shared(&one, &other)? != Shared::Nothing {
+        return Ok(true);
+    }
+    for (outer, inner) in [(&one, &other), (&other, &one)] {
+        for around in inner.ancestors().skip(1) {
+            if same_numbers(outer, around)?
+                || (elsewhere && alike(outer, around) && shared(outer, around)? != Shared::Nothing)
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the last names of two folders are one name, whatever its case.
+fn alike(one: &Path, other: &Path) -> bool {
+    match (one.file_name(), other.file_name()) {
+        (Some(one), Some(other)) => differ_by_case_at_most(one, other),
+        _ => false,
+    }
+}
+
 /// What the two probes say together. One that could not be made leaves the word to the other; a
 /// folder nothing can be created in is one nothing can be removed from.
 fn judge(there: Result<bool>, back: Result<bool>) -> Result<Shared> {
@@ -197,6 +266,19 @@ fn same_numbers(one: &Path, other: &Path) -> Result<bool> {
     use std::os::unix::fs::MetadataExt as _;
     let (one, other) = (fs::metadata(one)?, fs::metadata(other)?);
     Ok(one.dev() == other.dev() && one.ino() == other.ino())
+}
+
+/// Whether two resolved paths are on one mounted drive, where their numbers tell them apart.
+#[cfg(unix)]
+fn one_drive(one: &Path, other: &Path) -> Result<bool> {
+    use std::os::unix::fs::MetadataExt as _;
+    Ok(fs::metadata(one)?.dev() == fs::metadata(other)?.dev())
+}
+
+/// A resolved path begins with its drive or share, and there a folder has one path.
+#[cfg(not(unix))]
+fn one_drive(one: &Path, other: &Path) -> Result<bool> {
+    Ok(one.components().next() == other.components().next())
 }
 
 /// The standard library has no such numbers here; the resolved path or the probe answers.

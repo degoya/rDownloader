@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.64.0"
+    "version": "1.65.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -472,7 +472,14 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "`credentials.address_changed`: the address changed and the stored credential was not sent again; `params.field` names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -3787,6 +3794,7 @@
         "tags": [
           "auth"
         ],
+        "summary": "Sets the administrator password of an installation that has none, and on a new installation the\ntime zone.",
         "operationId": "setup",
         "requestBody": {
           "content": {
@@ -5516,7 +5524,7 @@
         "tags": [
           "system"
         ],
-        "summary": "Checks the archive like a test restore and stages it; the next start switches to it.\nRequires a signed-in session and the password.",
+        "summary": "Checks the archive like a test restore and stages it; the next start switches to it. The\nuser's own scripts and the archive password list of the backup go into the data directory; what\nthey replace there is kept beside them. A backup without them leaves the ones here alone.\nRequires a signed-in session and the password.",
         "operationId": "start_restore",
         "requestBody": {
           "content": {
@@ -15115,6 +15123,7 @@
           "downloads"
         ],
         "summary": "Every download in queue order; `limit`/`offset` cut a page out of that order (API-15), and\nthe database cuts it: only the page is read, not the table (RD-1120-17).",
+        "description": "`source` is the whole address for a session and a token with `api:queue`; every other token\nreads scheme, host and file name, here and wherever else an answer names an address.",
         "operationId": "list_downloads",
         "parameters": [
           {
@@ -15313,6 +15322,8 @@
         "tags": [
           "downloads"
         ],
+        "summary": "Applies one action to many files, named by id or by a filter.",
+        "description": "`remove` takes a finished file's unneeded mirrors off the list with it, as the removal of one\nfile does; `affected` counts only the files that were named.",
         "operationId": "bulk_downloads",
         "requestBody": {
           "content": {
@@ -15755,6 +15766,8 @@
         "tags": [
           "downloads"
         ],
+        "summary": "Removes one file from the download list.",
+        "description": "A finished file stays on disk. The mirrors that waited beside it are of no use any more and\nleave the list in the same step: those that wait, failed, were cancelled or were given up. One\nthat runs, is queued or was paused stays.",
         "operationId": "delete_download",
         "parameters": [
           {
@@ -17899,7 +17912,7 @@
           "system"
         ],
         "summary": "Live events as Server-Sent Events",
-        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain, and the `removed_package_ids` of those that went with all their files |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
+        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them. A download address in a payload is whole for a session and a token with `api:queue`, and scheme, host and file name for every other.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain, and the `removed_package_ids` of those that went with all their files |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`, `extraction_result`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
         "operationId": "events",
         "parameters": [
           {
@@ -18017,7 +18030,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Part of the name or of a source address, case-insensitive. One that holds a\n`{{password}}` marker is searched only for who reads archive passwords.",
+            "description": "Part of the name or of a source address, case-insensitive. One that holds a\n`{{password}}` marker is searched only for who reads archive passwords. Without\n`api:queue` the search reads the shortened addresses the entries are answered with.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18219,7 +18232,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Part of the name or of a source address, case-insensitive. One that holds a\n`{{password}}` marker is searched only for who reads archive passwords.",
+            "description": "Part of the name or of a source address, case-insensitive. One that holds a\n`{{password}}` marker is searched only for who reads archive passwords. Without\n`api:queue` the search reads the shortened addresses the entries are answered with.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18331,7 +18344,7 @@
           "history"
         ],
         "summary": "Puts a history entry's sources back into the LinkGrabber as one package under its name.",
-        "description": "The sources are the masked ones the history kept: a link whose token was masked arrives\nwithout it and is checked like any other. An entry with no source of its own — an imported\nNZB — is refused with `history.nothing_to_readd`. A token without `api:queue` is answered\nwithout archive passwords, as the history itself answers it (RD-1640-03).",
+        "description": "The sources are the masked ones the history kept: a link whose token was masked arrives\nwithout it and is checked like any other. An entry with no source of its own — an imported\nNZB — is refused with `history.nothing_to_readd`. A token without `api:queue` is answered\nwithout archive passwords and with shortened addresses, as the history itself answers it\n(RD-1640-03, RD-1650-28).",
         "operationId": "readd_history_entry",
         "parameters": [
           {
@@ -21439,7 +21452,14 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -25970,7 +25990,7 @@
         "tags": [
           "plugins"
         ],
-        "summary": "Installs one offered package. A first install runs at once; an update from the next start\n(RD-170-12).",
+        "summary": "Installs one offered package; with `package_digest`, only the one the preview showed. A first install runs at once; an update from the next start\n(RD-170-12).",
         "operationId": "install_repository_package",
         "parameters": [
           {
@@ -26014,7 +26034,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "Signed by a key the user has not confirmed yet",
+            "description": "Signed by a key the user has not confirmed yet, or no longer the package `package_digest` names",
             "content": {
               "application/json": {
                 "schema": {
@@ -26625,7 +26645,7 @@
           "plugins"
         ],
         "summary": "Switches one installed plugin off or back on.",
-        "description": "The plugin stays installed and keeps being listed — otherwise it could not be switched back\non — but it is no longer loaded, compiled or executed. Like an update, this takes full effect\non the next start, because resolvers and extension hosts are built when their subsystem\nstarts.",
+        "description": "The plugin stays installed and keeps being listed — otherwise it could not be switched back\non — but it is no longer loaded, compiled or executed. Like an update, this takes full effect\non the next start, because resolvers and extension hosts are built when their subsystem\nstarts.\n\nA plugin whose short name (its provider slug) another switched-on plugin has is not switched\non: 409 `plugin.short_name_taken`, with `slug` and the other plugin's `name`. Switch that one\noff first.",
         "operationId": "set_plugin_enabled",
         "parameters": [
           {
@@ -26667,6 +26687,16 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Another switched-on plugin has its short name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -29440,6 +29470,7 @@
           "configuration"
         ],
         "summary": "Every remote job this installation knows about, newest first.",
+        "description": "Without `api:queue`, `content_key` is empty, because it is the info hash or a digest of the\nsource, and a `source_name` that is only a piece of the address is the host's name.",
         "operationId": "list_remote_jobs",
         "responses": {
           "200": {
@@ -30636,7 +30667,7 @@
           "system"
         ],
         "summary": "Replaces all configuration tables atomically after validation. Secret-store writes made before\nthe database swap are removed on failure. A process crash after the swap but before settings\npersistence can temporarily leave new tables with old settings; the next settings save heals it.",
-        "description": "Requires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,\nthe hot folders and the settings the sign-in reads.",
+        "description": "A stored credential the bundle brings no value for is gone afterwards; `credentials_removed`\nsays how many of each kind, and `POST /api/v1/settings/import/preview` says it before.\n\nRequires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,\nthe hot folders and the settings the sign-in reads.",
         "operationId": "import_settings",
         "requestBody": {
           "content": {
@@ -30688,6 +30719,79 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:admin"
+            ]
+          },
+          {
+            "session": [
+              "api:admin"
+            ]
+          }
+        ],
+        "x-required-scope": "api:admin"
+      }
+    },
+    "/api/v1/settings/import/preview": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Says which stored credentials an import of this bundle would remove",
+        "description": "Counted per kind, as accounts, proxies and so on that lose at least one: a password, a\ncookie, a key or a sign-in the bundle brings no value for. A bundle exported without\ncredentials removes all of them. Nothing is changed, no value is decrypted, and no\npassphrase is asked for.",
+        "operationId": "preview_settings_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSettingsImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -34260,7 +34364,14 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -34613,6 +34724,7 @@
           "subscriptions"
         ],
         "summary": "Removes settled items and poll history while preserving everything still awaiting review.",
+        "description": "A subscription in mode `auto_queue` does not queue a cleared item again while its source goes\non listing it: a hash of the item's key stays, nothing else, until the source has left the\nitem out on 90 different days or the subscription is deleted. A subscription in mode `review`\nmay list a cleared item again as waiting for review.",
         "operationId": "clear_subscription_history",
         "parameters": [
           {
@@ -34679,7 +34791,7 @@
           "subscriptions"
         ],
         "summary": "Lists one state-filtered page of a subscription's items.",
-        "description": "`password` is there for a session and a token with `api:queue`; every other token reads in\n`has_password` whether one is set, and titles and addresses without the password of a\n`{{password}}` marker (RD-1640-03).",
+        "description": "`password` is there for a session and a token with `api:queue`; every other token reads in\n`has_password` whether one is set, and titles and addresses without the password of a\n`{{password}}` marker (RD-1640-03), an address as scheme, host and file name (RD-1650-28).",
         "operationId": "list_subscription_item_page",
         "parameters": [
           {
@@ -36090,7 +36202,7 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "Nothing to install, not an installation that installs itself, downloads running, or the program folder is not fit",
+            "description": "Nothing to install, not an installation that installs itself, downloads running, the program folder is not writable, or a disk has not enough free space for the new version, the copies of the database and the way back (update.not_enough_space, with folder, needed and available in bytes)",
             "content": {
               "application/json": {
                 "schema": {
@@ -36890,7 +37002,14 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "`credentials.address_changed`: the address changed and the stored credential was not sent again; `params.field` names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -37721,7 +37840,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "POST a signed JSON payload to a configured notification target.",
+            "description": "POST a signed JSON payload to a configured notification target; a mail or Apprise target\ngets the event as text. A plugin or browser push target takes a notify action only.",
             "required": [
               "target_id",
               "kind"
@@ -37872,7 +37991,7 @@
           },
           {
             "type": "object",
-            "description": "Send a message of the author's own through a configured notification target\n(RD-1240-10). The target decides the channel; the message is the body.",
+            "description": "Send a message of the author's own through a configured notification target\n(RD-1240-10). The target decides the channel, any kind of it; the message is the body.",
             "required": [
               "target_id",
               "message",
@@ -39506,7 +39625,7 @@
               "string",
               "null"
             ],
-            "description": "Stable code of a failed or interrupted run, or `backup.destinations_partial` when a\nrun reached some destinations and not others."
+            "description": "Stable code of a failed or interrupted run. On a succeeded one `backup.destinations_partial`\nwhen it reached some destinations and not others, or what the archive had to leave out:\n`backup.scripts_folder_left_out`, `backup.scripts_left_out` or\n`backup.password_list_left_out`."
           },
           "error_detail": {
             "type": [
@@ -44355,7 +44474,8 @@
           "skipped_excluded",
           "skipped_disabled",
           "crawled_found",
-          "crawled_dropped"
+          "crawled_dropped",
+          "crawled_left_out"
         ],
         "properties": {
           "batch": {
@@ -44377,6 +44497,12 @@
             "type": "integer",
             "format": "int32",
             "description": "Addresses the folder crawlers and site rules handed back for this intake, before any\nof them was judged. Zero when no crawler ran.",
+            "minimum": 0
+          },
+          "crawled_left_out": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Links left out because an address, or a document an intake plugin read, holds more than\n1000, the most taken from one (RD-1650-21). Not counted in `crawled_found`.",
             "minimum": 0
           },
           "packages": {
@@ -45895,7 +46021,7 @@
       },
       "CreateRemoteCredentialRequest": {
         "type": "object",
-        "description": "A new stored login for an FTP, FTPS or SFTP server.\n\nCredential fields are write-only: they are handed to the secret store on arrival and\nno endpoint ever returns them or their `vault://` reference.",
+        "description": "A new stored login for an FTP, FTPS or SFTP server, or for uploads to a WebDAV server.\n\nCredential fields are write-only: they are handed to the secret store on arrival and\nno endpoint ever returns them or their `vault://` reference.",
         "required": [
           "name",
           "protocol",
@@ -46757,7 +46883,8 @@
           },
           "source": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "Where the file comes from. A caller without `api:queue` is told scheme, host and file\nname."
           },
           "state": {
             "$ref": "#/components/schemas/DownloadState"
@@ -47244,7 +47371,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The address, with credentials and signed query values replaced."
+            "description": "The address, with credentials and signed query values replaced. A caller without\n`api:queue` is told scheme, host and file name."
           }
         }
       },
@@ -47981,10 +48108,11 @@
       },
       "ExtractionResult": {
         "type": "string",
-        "description": "Persisted outcome of the unpack stage, kept after the pipeline finished so the UI can\nshow whether a package was extracted. `None` on the package means nothing was unpacked\n(no archives, or the level does not unpack).",
+        "description": "Persisted outcome of the unpack stage, kept after the pipeline finished so the UI can\nshow whether a package was extracted. `None` on the package means nothing was unpacked\n(no archives, or the level does not unpack).\n\n`not_unpacked` is an archive no program is there for (RD-1650-25). The package state is\n`completed` then, and the package is still not finished ([`crate::DownloadPackage::is_not_unpacked`]):\nits archives and PAR2 files stay, and unpacking it again once the program is there finishes it.",
         "enum": [
           "success",
-          "failed"
+          "failed",
+          "not_unpacked"
         ]
       },
       "Failure": {
@@ -48451,7 +48579,7 @@
               "string",
               "null"
             ],
-            "description": "The stable code of the failure, for `failed`."
+            "description": "The stable code of the failure, for `failed`. With `completed` it is `extract.no_tool`: the\npackage is not unpacked, its archives wait for an unpack program."
           },
           "error_params": {
             "$ref": "#/components/schemas/BTreeMap",
@@ -48489,7 +48617,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The addresses the files came from, with every credential masked\n([`history_source`]). Empty for a package whose files had no address of their own (an\nimported NZB); such an entry cannot be added again."
+            "description": "The addresses the files came from, with every credential masked\n([`history_source`]). Empty for a package whose files had no address of their own (an\nimported NZB); such an entry cannot be added again. A caller without `api:queue` is told\nscheme, host and file name."
           },
           "total_bytes": {
             "$ref": "#/components/schemas/ByteCount"
@@ -48753,7 +48881,8 @@
           "proxy_profiles",
           "accounts",
           "usenet_servers",
-          "indexers"
+          "indexers",
+          "credentials_removed"
         ],
         "properties": {
           "accounts": {
@@ -48767,6 +48896,10 @@
           "category_rules": {
             "type": "integer",
             "minimum": 0
+          },
+          "credentials_removed": {
+            "$ref": "#/components/schemas/RemovedCredentials",
+            "description": "The stored credentials that are gone because the bundle brought no value for them."
           },
           "hotfolders": {
             "type": "integer",
@@ -49133,7 +49266,7 @@
               "string",
               "null"
             ],
-            "description": "The API key; write-only, stored in the vault. Required when creating; omitted on an edit\nit keeps the stored key.",
+            "description": "The API key; write-only, stored in the vault. Required when creating; omitted on an edit\nit keeps the stored key, for the same server only: another scheme, host or port in `url`\nis refused with `credentials.address_changed` until the key is sent again.",
             "writeOnly": true
           },
           "categories": {
@@ -49546,6 +49679,7 @@
           "api_version",
           "capabilities",
           "domains",
+          "kind_access",
           "max_concurrent_downloads"
         ],
         "properties": {
@@ -49590,6 +49724,13 @@
           },
           "id": {
             "$ref": "#/components/schemas/PluginId"
+          },
+          "kind_access": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What its type allows without the manifest asking, as in the install preview:\n`package_files_read`, `package_files_rename`, `package_files_upload`."
           },
           "license": {
             "type": [
@@ -50071,7 +50212,8 @@
           },
           "url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "The link. A caller without `api:queue` is told scheme, host and file name."
           }
         }
       },
@@ -52880,7 +53022,7 @@
               "string",
               "null"
             ],
-            "description": "Webhook signing secret, SMTP password or the full apprise target URL. Write-only:\nit goes straight into the vault and is never returned.",
+            "description": "Webhook signing secret, SMTP password or the full apprise target URL. Write-only:\nit goes straight into the vault and is never returned. An edit that omits it keeps the\nstored one for the same address only: another kind, plugin, mail server (host, port,\nencryption) or server in a plugin's address is refused with\n`credentials.address_changed` until the secret is sent again or cleared. A webhook's\nsigning secret is kept for another URL.",
             "writeOnly": true
           }
         }
@@ -53723,7 +53865,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "`package.members_active`, `package.members_seeding`, `package.postprocess_running`\nor `package.members_unfinished`."
+            "description": "`package.members_active`, `package.members_seeding`, `package.postprocess_running`,\n`package.members_unfinished`, `package.postprocess_failed` or `package.not_unpacked`."
           },
           "name": {
             "type": "string",
@@ -54536,8 +54678,72 @@
             "description": "The installed version the package is compared with."
           },
           "permissions": {
-            "$ref": "#/components/schemas/PluginPermissionsResponse",
-            "description": "Empty lists when the package asks for nothing new."
+            "$ref": "#/components/schemas/PluginClaimsResponse",
+            "description": "Empty lists when the package claims nothing new."
+          }
+        }
+      },
+      "PluginClaimsResponse": {
+        "type": "object",
+        "description": "Everything a package claims by its own manifest, one list per kind (RD-1650-29). An update,\nthe install preview and the notice name new entries in this form.",
+        "required": [
+          "granted",
+          "http_domains",
+          "stream_hosts",
+          "download_domains",
+          "links",
+          "credentials",
+          "kind_access"
+        ],
+        "properties": {
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The credentials it works with: `account:<provider>`, `secret:<reference>:<host>` and\n`cookies:<host>` for where they are sent, `link_key:<host>` for keys in links."
+          },
+          "download_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hosts its downloads may come from, beyond `http_domains`."
+          },
+          "granted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Capability names, `secrets:<reference>` and `net_stream:<ports>` included."
+          },
+          "http_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Web addresses the plugin may talk to; `*.` covers what lies below."
+          },
+          "kind_access": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What its type allows without the manifest asking: `package_files_read`,\n`package_files_rename`, `package_files_upload`."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The links it takes: a host pattern (`*` for every link), `<scheme>://`, a container\nformat as `.<format>`, or `generic` for any address no other plugin takes."
+          },
+          "stream_hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hosts it may open a direct connection to."
           }
         }
       },
@@ -54908,7 +55114,7 @@
       },
       "PluginPermissionsResponse": {
         "type": "object",
-        "description": "What a package asks for.",
+        "description": "What a package asks for, as the index states it.",
         "required": [
           "granted",
           "http_domains",
@@ -55019,7 +55225,7 @@
             "type": "string"
           },
           "permissions": {
-            "$ref": "#/components/schemas/PluginPermissionsResponse"
+            "$ref": "#/components/schemas/PluginClaimsResponse"
           },
           "plugin_id": {
             "type": "string"
@@ -55298,22 +55504,27 @@
           "installed_version",
           "policy",
           "adds_permissions",
-          "added_permissions"
+          "added_permissions",
+          "package_compared"
         ],
         "properties": {
           "added_permissions": {
-            "$ref": "#/components/schemas/PluginPermissionsResponse",
-            "description": "Those permissions, one list each; empty when `adds_permissions` is false (RD-160-09)."
+            "$ref": "#/components/schemas/PluginClaimsResponse",
+            "description": "What that is, one list per kind; empty when `adds_permissions` is false (RD-160-09)."
           },
           "adds_permissions": {
             "type": "boolean",
-            "description": "Asks for a permission the installed version does not have; never installed\nautomatically, whatever the policy."
+            "description": "Claims something the installed version does not; never installed automatically, whatever\nthe policy."
           },
           "installed_version": {
             "type": "string"
           },
           "offer": {
             "$ref": "#/components/schemas/PluginOfferResponse"
+          },
+          "package_compared": {
+            "type": "boolean",
+            "description": "Whether the package itself was compared. While it was not, as for an update that is not\nautomatic, `added_permissions` holds only what the index states and no links or\ncredentials; the preview always compares the package."
           },
           "policy": {
             "type": "string",
@@ -55705,7 +55916,8 @@
           "action",
           "approval_missing",
           "quiet",
-          "inhibiting"
+          "inhibiting",
+          "inhibit_failed"
         ],
         "properties": {
           "action": {
@@ -55717,6 +55929,10 @@
           },
           "capabilities": {
             "$ref": "#/components/schemas/PowerCapabilities"
+          },
+          "inhibit_failed": {
+            "type": "boolean",
+            "description": "Whether the machine should be kept awake now and is not: the platform refused, or the\nhelper that held it ended (RD-1650-21). Asked again once the queue has been idle."
           },
           "inhibiting": {
             "type": "boolean",
@@ -56004,6 +56220,18 @@
           },
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "PreviewSettingsImportRequest": {
+        "type": "object",
+        "description": "The bundle an import is about to take. It needs no passphrase: only the places its\ncredentials belong to are read.",
+        "required": [
+          "bundle"
+        ],
+        "properties": {
+          "bundle": {
+            "$ref": "#/components/schemas/SettingsBundle"
           }
         }
       },
@@ -57395,6 +57623,46 @@
           "webdav"
         ]
       },
+      "RemovedCredentials": {
+        "type": "object",
+        "description": "How many entries of each kind lose a stored credential to an import, because the bundle\nbrings no value for it (RD-1650-19).",
+        "required": [
+          "accounts",
+          "proxy_profiles",
+          "usenet_servers",
+          "auth_profiles",
+          "indexers",
+          "subscriptions"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "description": "Accounts losing their password or key, their cookies or their sign-in.",
+            "minimum": 0
+          },
+          "auth_profiles": {
+            "type": "integer",
+            "description": "Authentication profiles losing their secret or their client certificate.",
+            "minimum": 0
+          },
+          "indexers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "proxy_profiles": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "subscriptions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usenet_servers": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "RemuxTarget": {
         "type": "string",
         "description": "What the finished recording is converted to.",
@@ -57644,6 +57912,13 @@
           "version"
         ],
         "properties": {
+          "package_digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Install only: the `package_digest` of the preview the person confirmed. A package that is\nanother one by now is refused with `plugin_repository.package_changed`."
+          },
           "plugin_id": {
             "type": "string"
           },
@@ -58125,7 +58400,7 @@
       },
       "RestoreCountsResponse": {
         "type": "object",
-        "description": "How much the database copy holds.",
+        "description": "How much the backup brings: the database copy's rows, and the files beside it.",
         "required": [
           "packages",
           "downloads",
@@ -58134,7 +58409,9 @@
           "storage_roots",
           "categories",
           "accounts",
-          "hotfolders"
+          "hotfolders",
+          "scripts",
+          "password_list"
         ],
         "properties": {
           "accounts": {
@@ -58162,6 +58439,15 @@
             "format": "int64",
             "minimum": 0
           },
+          "password_list": {
+            "type": "boolean",
+            "description": "Whether the archive password list comes back."
+          },
+          "scripts": {
+            "type": "integer",
+            "description": "The user's own scripts: programs this installation runs after the restore.",
+            "minimum": 0
+          },
           "storage_roots": {
             "type": "integer",
             "format": "int64",
@@ -58173,6 +58459,25 @@
             "minimum": 0
           },
           "unfinished": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "RestoreLeftOutResponse": {
+        "type": "object",
+        "description": "Something the backup could not hold when it was made.",
+        "required": [
+          "code",
+          "count"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A stable code, translated like an error code."
+          },
+          "count": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -58211,7 +58516,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session` or\n`torrent_file`."
+            "description": "`settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session`,\n`torrent_file`, `script` (one of the user's own scripts) or `password_list` (the archive\npassword list)."
           },
           "size": {
             "type": "integer",
@@ -58280,7 +58585,8 @@
           "hotfolders",
           "credentials_included",
           "plugin_trust_rows",
-          "partial_transfers"
+          "partial_transfers",
+          "left_out"
         ],
         "properties": {
           "accounts": {
@@ -58327,6 +58633,13 @@
           "hotfolders": {
             "type": "integer",
             "minimum": 0
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreLeftOutResponse"
+            },
+            "description": "What the backup had to leave out of the scripts folder or the password list."
           },
           "partial_transfers": {
             "type": "integer",
@@ -59741,6 +60054,18 @@
           }
         }
       },
+      "SettingsImportPreviewResponse": {
+        "type": "object",
+        "description": "What an import would take away.",
+        "required": [
+          "credentials_removed"
+        ],
+        "properties": {
+          "credentials_removed": {
+            "$ref": "#/components/schemas/RemovedCredentials"
+          }
+        }
+      },
       "SettingsResponse": {
         "type": "object",
         "description": "Mutable local service settings exposed in version one.",
@@ -61039,6 +61364,13 @@
           "password": {
             "type": "string",
             "writeOnly": true
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The IANA time zone schedules and quiet hours run in, as the person's browser names it. Taken\non a new installation only; a zone the service does not know leaves the default."
           }
         }
       },
@@ -63176,7 +63508,7 @@
               "string",
               "null"
             ],
-            "description": "Indexer API key (RD-080-11), or a git-release subscription's read-only token\n(RD-190-13); write-only, and stored in the vault. Omitting it on an edit keeps the\nexisting key rather than clearing it.",
+            "description": "Indexer API key (RD-080-11), or a git-release subscription's read-only token\n(RD-190-13); write-only, and stored in the vault. Omitting it on an edit keeps the\nexisting key, for the same server only: another kind, or another scheme, host or port in\n`url`, is refused with `credentials.address_changed` until the key is sent again or\ncleared. A kind that takes no key drops it.",
             "writeOnly": true
           },
           "autoplay": {
@@ -63206,6 +63538,10 @@
               "$ref": "#/components/schemas/CategoryMapping"
             },
             "description": "Indexer categories routed to categories of ours (RD-080-11)."
+          },
+          "clear_api_key": {
+            "type": "boolean",
+            "description": "Removes the stored key; without it an omitted `api_key` keeps the key."
           },
           "enabled": {
             "type": "boolean"
@@ -63636,7 +63972,7 @@
               "string",
               "null"
             ],
-            "description": "Key to test instead of the stored one; never logged and never echoed back.",
+            "description": "Key to test instead of the stored one; never logged and never echoed back. An `endpoint`\non another server than the stored one needs it (`credentials.address_changed`).",
             "writeOnly": true
           },
           "endpoint": {
@@ -65278,7 +65614,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The announce URL with userinfo, passkey parameters and passkey path segments\nreplaced. The full URL never leaves the service."
+            "description": "The announce URL with userinfo, passkey parameters and passkey path segments\nreplaced. The full URL never leaves the service, and a caller without `api:queue` is\ntold scheme and host."
           }
         }
       },
@@ -65483,6 +65819,7 @@
               "string",
               "null"
             ],
+            "description": "Kept and asked for like `secret`.",
             "writeOnly": true
           },
           "credential_mode": {
@@ -65520,6 +65857,7 @@
               "string",
               "null"
             ],
+            "description": "Omitted, the stored one is kept, for the same provider only: another `provider` is\nrefused with `credentials.address_changed` until every stored credential is sent again\nor cleared.",
             "writeOnly": true
           },
           "username": {
@@ -65547,6 +65885,7 @@
               "string",
               "null"
             ],
+            "description": "Kept and asked for like `secret`.",
             "writeOnly": true
           },
           "clear_certificate": {
@@ -65579,6 +65918,7 @@
               "string",
               "null"
             ],
+            "description": "Omitted, the stored one is kept, for the same host only: another host in `scope`, or\n`include_subdomains` switched on, is refused with `credentials.address_changed` until the\ncredential is sent again.",
             "writeOnly": true
           },
           "username": {
@@ -65632,7 +65972,7 @@
               "string",
               "null"
             ],
-            "description": "New API key; stored in the secret store, never echoed back.",
+            "description": "New API key; stored in the secret store, never echoed back. Omitted, the stored one is\nkept, for the same server only: another scheme, host or port in `endpoint` is refused with\n`credentials.address_changed` until the key is sent again or cleared.",
             "writeOnly": true
           },
           "clear_api_key": {
@@ -66190,6 +66530,7 @@
               "string",
               "null"
             ],
+            "description": "Omitted, the stored one is kept, for the same `host`, `port` and `tls` only: another of\nthese is refused with `credentials.address_changed` until the password is sent again or\ncleared.",
             "writeOnly": true
           },
           "port": {

@@ -76,11 +76,17 @@ export const useSessionStore = defineStore('session', () => {
     if (!response.data.wizard_completed) wizardActive.value = true
   }
 
-  async function submitPassword(password: string, code?: string): Promise<boolean> {
+  /**
+   * Signs in; on an installation without a password it sets this one first. `timezone` goes with
+   * that first password alone (RD-1650-19).
+   */
+  async function submitPassword(password: string, code?: string, timezone?: string): Promise<boolean> {
     pending.value = true
     error.value = null
     if (setupRequired.value) {
-      const response = await api.POST('/api/v1/auth/setup', { body: { password } })
+      const response = await api.POST('/api/v1/auth/setup', {
+        body: timezone ? { password, timezone } : { password }
+      })
       if (!response.data) {
         pending.value = false
         error.value = responseError(response)

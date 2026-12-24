@@ -207,6 +207,53 @@ async fn a_multi_episode_file_and_an_obfuscated_film_are_named_right() {
     assert!(folder.join("Inception (2010).nfo").is_file());
 }
 
+/// The clean-up runs before the sort and leaves it the NFO, in either spelling; what else is on
+/// the list goes (owner, 2026-12-24).
+#[tokio::test]
+async fn the_clean_up_leaves_an_nfo_to_the_sort() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (database, category_id, library) = prepared(temp.path()).await;
+    // A folder each: a file two packages name belongs to neither's sort.
+    for (group, list) in [
+        ("SPARKS", vec!["nfo", "sfv"]),
+        ("AMIABLE", vec!["NFO", "sfv"]),
+        ("GECKOS", vec!["nfo", "sfv", "nzb"]),
+    ] {
+        database
+            .update_category_postprocess(
+                category_id,
+                rd_db::CategoryPostprocess {
+                    cleanup_extensions: Some(list.into_iter().map(str::to_owned).collect()),
+                    sorting: Some(SortTemplates {
+                        series: None,
+                        dated: None,
+                        movie: Some(MOVIE.to_owned()),
+                    }),
+                    ..rd_db::CategoryPostprocess::default()
+                },
+            )
+            .await
+            .expect("clean-up list");
+        let (package_id, directory) = sorted_package(
+            &database,
+            &library,
+            category_id,
+            &format!("Inception.2010.1080p.BluRay.x264-{group}"),
+            &["a8f3c2e1.mkv"],
+            &["info.nfo", "check.sfv"],
+        )
+        .await;
+
+        run_extraction(&database, temp.path(), package_id).await;
+
+        let folder = library.join("Inception (2010)");
+        assert!(folder.join("Inception (2010).mkv").is_file());
+        assert!(folder.join("Inception (2010).nfo").is_file());
+        assert!(!directory.exists(), "the SFV index was left behind");
+        std::fs::remove_dir_all(&folder).expect("clear the library");
+    }
+}
+
 #[tokio::test]
 async fn an_unrecognised_file_stays_where_it_was() {
     let temp = tempfile::tempdir().expect("tempdir");

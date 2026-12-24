@@ -67,38 +67,78 @@ fn unit_name(target: Target) -> &'static str {
     }
 }
 
+/// The unit's text. `install` alone writes it: a unit that is there keeps its text until the
+/// autostart is switched on again.
+///
+/// The service ends with [`RESTART_EXIT_CODE`](crate::RESTART_EXIT_CODE) when it restarts itself
+/// to apply a plugin, and only that starts it again: a crash, an ordinary end and
+/// `systemctl --user stop` leave it off. The limit gives up on a program that ends so at every
+/// start; systemd's own (five starts in ten seconds) is never reached five seconds apart.
+/// No `KillMode=`: what the service started ends with it, and the updater leaves the unit
+/// (`rd_update::install::user_unit`).
 fn render_unit(registration: &Registration) -> Result<String> {
     let after = match registration.target {
         Target::Server => "network-online.target",
         Target::Capture => "graphical-session.target network-online.target",
     };
+    let (limit, restart) = match registration.target {
+        Target::Server => (
+            "StartLimitIntervalSec=300\nStartLimitBurst=10\n",
+            format!(
+                "RestartForceExitStatus={}\nRestartSec=5\n",
+                crate::RESTART_EXIT_CODE
+            ),
+        ),
+        Target::Capture => ("", String::new()),
+    };
     Ok(format!(
-        "[Unit]\nDescription={}\nAfter={after}\nWants=network-online.target\n\n[Service]\nType=simple\nWorkingDirectory={}\nExecStart={} {}\nRestart=no\nStandardOutput={}\nStandardError={}\n\n[Install]\nWantedBy={}\n",
+        "[Unit]\nDescription={}\nAfter={after}\nWants=network-online.target\n{limit}\n[Service]\nType=simple\nWorkingDirectory={}\nExecStart={} {}\nRestart=no\n{restart}StandardOutput=append:{}\nStandardError=append:{}\n\n[Install]\nWantedBy={}\n",
         registration.target.display_name(),
-        systemd_quote(&registration.working_directory)?,
-        systemd_quote(&registration.executable)?,
+        plain_path(&registration.working_directory)?,
+        program(&registration.executable)?,
         registration.target.argument(),
-        systemd_value(&format!("append:{}", registration.stdout_path().display()))?,
-        systemd_value(&format!("append:{}", registration.stderr_path().display()))?,
+        plain_path(&registration.stdout_path())?,
+        plain_path(&registration.stderr_path())?,
         registration.target.wanted_by(),
     ))
 }
 
-fn systemd_quote(path: &Path) -> Result<String> {
-    systemd_value(path.to_str().context("autostart path is not Unicode")?)
-}
-
-fn systemd_value(value: &str) -> Result<String> {
-    if value.contains(['\n', '\r', '\0']) {
+/// A path as `WorkingDirectory=` and `StandardOutput=append:` read it: to the end of the line,
+/// quotes and backslashes as they are, only `%` doubled.
+fn plain_path(path: &Path) -> Result<String> {
+    let value = text(path)?;
+    // White space at the end is cut off, and a backslash there takes the next line along.
+    if value.ends_with(|last: char| last.is_whitespace() || last == '\\') {
         bail!("autostart path cannot be represented in a systemd unit");
     }
-    Ok(format!(
+    Ok(value.replace('%', "%%"))
+}
+
+/// The program as `ExecStart=` starts it. systemd refuses a program whose own path holds a quote
+/// or a backslash; such a path is an argument of a shell that becomes the program, so the
+/// service keeps the process systemd started. The colon keeps `$` as it is.
+fn program(path: &Path) -> Result<String> {
+    let value = text(path)?;
+    let quoted = format!(
         "\"{}\"",
         value
             .replace('\\', "\\\\")
             .replace('"', "\\\"")
             .replace('%', "%%")
-    ))
+    );
+    Ok(if value.contains(['"', '\'', '\\']) {
+        format!(r#":/bin/sh -c "exec \"$0\" \"$@\"" {quoted}"#)
+    } else {
+        quoted
+    })
+}
+
+fn text(path: &Path) -> Result<&str> {
+    let value = path.to_str().context("autostart path is not Unicode")?;
+    if value.contains(char::is_control) {
+        bail!("autostart path cannot be represented in a systemd unit");
+    }
+    Ok(value)
 }
 
 fn ensure_systemctl() -> Result<()> {
@@ -129,25 +169,5 @@ fn systemctl(arguments: &[&str], operation: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-
-    use super::{Registration, Target, render_unit};
-
-    #[test]
-    fn unit_quotes_spaces_apostrophes_and_percent() {
-        let root = PathBuf::from("/tmp/Portable 100%/O'Reilly");
-        let registration = Registration {
-            target: Target::Capture,
-            executable: root.join("rdownloader-capture"),
-            working_directory: root.clone(),
-            log_directory: root.join("logs"),
-        };
-        let unit = render_unit(&registration).expect("valid unit");
-        assert!(unit.contains("Portable 100%%/O'Reilly"));
-        assert!(unit.contains("WantedBy=graphical-session.target"));
-        assert!(
-            unit.contains("ExecStart=\"/tmp/Portable 100%%/O'Reilly/rdownloader-capture\" run")
-        );
-    }
-}
+#[path = "platform_linux_tests.rs"]
+mod tests;

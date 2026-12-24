@@ -11,11 +11,9 @@ use rd_core::{PostprocessSettings, PostprocessStep};
 use rd_postprocess::{load_password_file, password_candidates};
 
 use crate::{
-    ExtractionTrigger, Inner, cleanup_job, malware_scan, object_upload,
-    package_job::{Run, package_file_names},
-    par2_job, par2_refill, plugin_step, rar_test_job, rclone_job, script_job, settings, sfv_job,
-    steps::StepEnd,
-    storage_upload,
+    ExtractionTrigger, Inner, cleanup_job, malware_scan, object_upload, package_job::Run, par2_job,
+    par2_refill, plugin_step, rar_test_job, rclone_job, script_job, settings, sfv_job,
+    steps::StepEnd, storage_upload, upload_shared::files_to_upload,
 };
 
 #[path = "package_phases_unpack.rs"]
@@ -184,19 +182,12 @@ fn direct_covers(
             .all(|set| direct.iter().any(|staged| staged.is_for(set)))
 }
 
-/// Removes what the cleanup rules name and returns what it removed.
-pub(crate) async fn clean_up(run: &Run<'_>) -> Result<Vec<String>> {
+/// Removes what the cleanup rules name and returns what it removed; `None` when a stop came first.
+pub(crate) async fn clean_up(run: &Run<'_>, repaired: bool) -> Result<Option<Vec<String>>> {
     // A folder per archive is a level of its own; the content below it is cleaned as deep
     // as it would be in the package folder (RD-190-06).
-    let depth = cleanup_job::depth(run.chosen.unpack_to_subfolder && !run.sets.is_empty());
-    cleanup_job::run(
-        run.inner,
-        &run.owner,
-        &run.directory,
-        &run.chosen.rules,
-        depth,
-    )
-    .await
+    let depth = cleanup_job::depth(run.chosen.unpack_to_subfolder && run.has_archives());
+    cleanup_job::run(run, depth, repaired).await
 }
 
 /// Joins a finished recording's segments, when its policy asked for a container.
@@ -209,12 +200,12 @@ pub(crate) async fn remux_recording(
     downloads: &[rd_core::DownloadFile],
     directory: &std::path::Path,
     settings: &PostprocessSettings,
-) -> Result<()> {
+) -> Result<StepEnd> {
     let Some((file, state)) = downloads
         .iter()
         .find_map(|file| file.recording.as_ref().map(|state| (file, state)))
     else {
-        return Ok(());
+        return Ok(StepEnd::Done);
     };
     let target = inner
         .database
@@ -229,11 +220,11 @@ pub(crate) async fn remux_recording(
         })
         .unwrap_or_default();
     if target.extension().is_none() {
-        return Ok(());
+        return Ok(StepEnd::Done);
     }
     let Some((ffmpeg, _ffmpeg_lease)) = crate::settings::ffmpeg_tool(settings) else {
         tracing::warn!("a recording asked to be remuxed but ffmpeg was not found");
-        return Ok(());
+        return Ok(StepEnd::Done);
     };
     let stem = std::path::Path::new(&file.file_name)
         .file_stem()
@@ -255,8 +246,7 @@ pub(crate) async fn remux_recording(
         stem,
         ffmpeg,
     };
-    crate::remux_job::run(inner, &steps, &context).await?;
-    Ok(())
+    crate::remux_job::run(inner, &steps, &context).await
 }
 
 /// The malware scan; `false` on a finding, which also skips every step after it.
@@ -336,8 +326,13 @@ pub(crate) async fn script(run: &Run<'_>, name: &str, status: u8) -> Result<()> 
     Ok(())
 }
 
-/// Uploads the package to `remote` and says how the upload step ended.
-pub(crate) async fn upload(run: &Run<'_>, remote: &str) -> Result<StepEnd> {
+/// Uploads the package to `remote` and says how the upload step ended. With `unfinished`, "move"
+/// only copies.
+pub(crate) async fn upload(
+    run: &Run<'_>,
+    remote: &str,
+    unfinished: Option<rclone_job::Unfinished>,
+) -> Result<StepEnd> {
     let inner = run.inner;
     let owner = &run.owner;
     let package = &run.package;
@@ -347,14 +342,14 @@ pub(crate) async fn upload(run: &Run<'_>, remote: &str) -> Result<StepEnd> {
     let mode = if package.kind == rd_core::DownloadKind::Torrent {
         rclone_job::UploadMode::Copy
     } else {
-        rclone_job::UploadMode::from_setting(&settings.upload_mode)
+        rclone_job::UploadMode::from_setting(&settings.upload_mode).unless(unfinished)
     };
     // `object-storage:<profile>/<bucket>/<prefix>` goes to object storage,
     // `plugin:<id>/<destination>` to an installed destination, anything else to rclone. The two paths differ in one way that matters: the plugin one asks the
     // destination to confirm what it holds before anything local is deleted, which
-    // `rclone move` cannot offer.
+    // `rclone move` cannot offer. What none of them takes is in `upload_shared`.
     if let Some(target) = object_upload::parse_object_remote(remote) {
-        let names = package_file_names(directory).await;
+        let names = files_to_upload(directory).await;
         object_upload::run(
             inner,
             owner,
@@ -367,7 +362,7 @@ pub(crate) async fn upload(run: &Run<'_>, remote: &str) -> Result<StepEnd> {
         )
         .await
     } else if let Some(plugin) = storage_upload::parse_plugin_remote(remote) {
-        let names = package_file_names(directory).await;
+        let names = files_to_upload(directory).await;
         storage_upload::run(inner, owner, remote, plugin, directory, &names, mode).await
     } else {
         let context = rclone_job::UploadContext {
@@ -375,6 +370,7 @@ pub(crate) async fn upload(run: &Run<'_>, remote: &str) -> Result<StepEnd> {
             mode,
             package_name: &package.name,
             directory,
+            only: None,
             executable: settings.rclone_executable.as_deref(),
             vendor_directory: settings.vendor_directory.as_deref(),
             bwlimit: inner

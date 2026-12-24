@@ -8,7 +8,8 @@
 //!    authority on a restore — the start drops every session torrent no queue row claims
 //!    (`rd_torrent`'s `drop_orphans`), so a torrent added in between cannot survive alone;
 //! 3. the plugin trust and the unfinished transfers, read out of the *copy*, not the live
-//!    database, so they describe the same instant as the copy;
+//!    database, so they describe the same instant as the copy; the user's own scripts and the
+//!    archive password list (`crate::user_files`), whatever of them a backup can hold;
 //! 4. the manifest over all of it, and the sealed archive ([`seal_backup`]);
 //! 5. the archive handed to its destinations — every one of them gets a copy (RD-160-02,
 //!    `crate::deliver`); [`create_backup`] is the one-destination form of both steps.
@@ -29,6 +30,7 @@ use crate::manifest::{
     DATABASE_PART, Manifest, ManifestPart, PARTIAL_TRANSFERS_PART, PLUGIN_TRUST_PART, PartKind,
     SETTINGS_PART, TORRENT_FILES_PREFIX, TORRENT_SESSION_PREFIX, is_safe_member_name,
 };
+use crate::user_files::{self, UserFiles};
 
 /// The folder below the data directory runs stage in.
 pub const STAGING_DIR: &str = "backup-staging";
@@ -41,6 +43,8 @@ pub struct BackupSources {
     pub torrent_session: Option<PathBuf>,
     /// The folder uploaded `.torrent` files are stored in.
     pub torrent_files: Option<PathBuf>,
+    /// The user's own scripts and the archive password list.
+    pub user_files: UserFiles,
     /// The version of rDownloader writing the archive.
     pub app_version: String,
     /// This installation's id, part of every archive name so retention can tell its own
@@ -202,6 +206,14 @@ pub async fn seal_backup(
             .await
             .map_err(BackupError::at("backup.collect_failed"))?,
     );
+    let user_files = {
+        let (from, staging) = (sources.user_files.clone(), staging.clone());
+        tokio::task::spawn_blocking(move || user_files::collect(&from, &staging))
+            .await
+            .map_err(|error| BackupError::at("backup.collect_failed")(error.into()))?
+            .map_err(BackupError::at("backup.collect_failed"))?
+    };
+    parts.extend(user_files.parts);
 
     let manifest_parts = {
         let staging = staging.clone();
@@ -210,7 +222,8 @@ pub async fn seal_backup(
             .map_err(|error| BackupError::at("backup.collect_failed")(error.into()))?
             .map_err(BackupError::at("backup.collect_failed"))?
     };
-    let manifest = Manifest::new(started_at, sources.app_version, manifest_parts);
+    let mut manifest = Manifest::new(started_at, sources.app_version, manifest_parts);
+    manifest.left_out = user_files.left_out;
 
     let name = archive_name(&sources.instance_id, started_at);
     let sealed = staging_root.join(format!("{run_id}.{}", crate::ARCHIVE_EXTENSION));

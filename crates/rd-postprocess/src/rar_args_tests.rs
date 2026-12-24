@@ -470,7 +470,9 @@ async fn a_real_unrar_extracts_into_a_folder_with_a_space() {
         merge: false,
         progress: None,
     };
-    let (report, password) = crate::extract_with_passwords(request, &[None])
+    let crate::Extraction {
+        report, password, ..
+    } = crate::extract_with_passwords(request, &[None])
         .await
         .expect("extraction");
     eprintln!("extracted with {}", unrar.path.display());

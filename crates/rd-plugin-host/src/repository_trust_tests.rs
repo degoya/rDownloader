@@ -225,19 +225,17 @@ async fn a_hidden_permission_is_refused_and_a_new_one_is_marked() {
     assert!(updates[0].adds_permissions, "a new domain went unmarked");
     // And named: the one new domain, nothing the installed version already holds (RD-160-09).
     assert_eq!(
-        updates[0].added_permissions.http_domains,
+        updates[0].added_permissions.permissions.http_domains,
         ["collector.example.net"]
     );
-    assert!(updates[0].added_permissions.granted.is_empty());
-    // The refresh's own split (`plugin_repository_handlers`): what installs itself.
-    assert!(
-        !updates[0].installs_itself(),
-        "a widening update would install itself"
-    );
+    assert!(updates[0].added_permissions.permissions.granted.is_empty());
     service
         .download(OFFICIAL_REPOSITORY_ID, FIXTURE_ID, "1.2.4")
         .await
         .expect("a truthful entry downloads");
+    // The refresh's own split (`plugin_repository_handlers`): a compared one that widens waits.
+    let updates = service.updates().await.expect("updates");
+    assert!(updates[0].waits(), "a widening update would install itself");
 
     let mut hidden = entry(&wider, "1.2.4");
     hidden.permissions.http_domains = vec!["example.test".to_owned()];
@@ -246,8 +244,8 @@ async fn a_hidden_permission_is_refused_and_a_new_one_is_marked() {
     only_ok(&service.refresh_all().await);
     let updates = service.updates().await.expect("updates");
     assert!(
-        !updates[0].adds_permissions && updates[0].added_permissions.is_empty(),
-        "the hidden domain is invisible to the update list, which is why the download checks"
+        updates[0].package_compared && updates[0].adds_permissions,
+        "the package was read once, so an entry that says less hides nothing"
     );
     // The download cache holds the same bytes; it is checked against the new entry anyway.
     let error = service
@@ -456,10 +454,7 @@ async fn an_automatic_update_needs_a_key_that_is_still_trusted() {
 
     let updates = service.updates().await.expect("updates");
     // The refresh's own split (`plugin_repository_handlers`): what installs itself.
-    let automatic = updates
-        .iter()
-        .filter(|update| update.installs_itself())
-        .count();
+    let automatic = updates.iter().filter(|update| !update.waits()).count();
     assert_eq!(automatic, 1, "the automatic path picks it up");
     let (_, bytes) = service
         .download(OFFICIAL_REPOSITORY_ID, FIXTURE_ID, "1.2.4")

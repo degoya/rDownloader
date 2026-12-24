@@ -341,6 +341,20 @@ impl Database {
         .await
     }
 
+    /// Tells whoever listens that the server refused its login (RD-1650-17), by its name and never
+    /// by the login. Broadcast only: the lock that goes with it ends with the process.
+    pub fn announce_refused_usenet_login(&self, id: rd_core::UsenetServerId, name: &str) {
+        self.broadcast(rd_core::EventEnvelope::new(
+            rd_core::EventKind::UsenetChanged,
+            serde_json::json!({
+                "resource": "usenet_login",
+                "id": id,
+                "name": name,
+                "login_refused": true,
+            }),
+        ));
+    }
+
     /// Deletes one NNTP endpoint and returns its opaque password reference for cleanup.
     pub async fn delete_usenet_server(
         &self,

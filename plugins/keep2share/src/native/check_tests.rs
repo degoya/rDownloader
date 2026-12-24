@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rd_plugin_api::test_support::account_client;
+use rd_plugin_api::test_support::{account_client, json_response};
 use rd_plugin_api::{CheckRequest, ClientIdentity, HostHttpRequest, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, LinkStatus};
 use url::Url;
@@ -17,7 +17,7 @@ async fn check_maps_online_offline_and_unparseable_batch() {
     // `/getfilesinfo` needs no account — no login, no secret gate.
     let host = MockHost::with_responses(
         vec![getfilesinfo_response(&format!(
-            r#"{{"status":"success","code":200,"files":[{{"id":"{FILE_ID}","name":"a.rar","size":10,"is_available":true}}]}}"#
+            r#"{{"status":"success","code":200,"files":[{{"id":"{FILE_ID}","name":"a.rar","size":10,"is_available":true}},{{"id":"{OFFLINE_ID}","is_available":false}}]}}"#
         ))],
         false,
     );
@@ -44,7 +44,7 @@ async fn check_maps_online_offline_and_unparseable_batch() {
     assert_eq!(results[0].status, LinkStatus::Online);
     assert_eq!(results[0].file_name.as_deref(), Some("a.rar"));
     assert_eq!(results[0].size.map(|size| size.get()), Some(10));
-    // Absent from the batch response -> offline.
+    // Named in the answer as not available.
     assert_eq!(results[1].status, LinkStatus::Offline);
     // Not a `/file/`-shaped link -> never enters the batch at all.
     assert_eq!(results[2].status, LinkStatus::Unknown);
@@ -163,7 +163,76 @@ async fn check_needs_no_account_or_secret() {
         .await
         .expect("no account/secret required");
     assert_eq!(results.len(), 1);
-    assert_eq!(results[0].status, LinkStatus::Offline);
+    assert_eq!(results[0].status, LinkStatus::Unknown);
+}
+
+/// Checks two links against one answer and returns their states.
+async fn states_after(status: u16, body: &str) -> Vec<LinkStatus> {
+    let host = MockHost::new(
+        json_response(status, "https://k2s.cc/api/v2/getfilesinfo", body),
+        false,
+    );
+    let resolver = Keep2ShareResolver::new(host as Arc<dyn ResolverHost>);
+    resolver
+        .check(CheckRequest {
+            urls: [FILE_ID, OFFLINE_ID]
+                .iter()
+                .map(|id| format!("https://k2s.cc/file/{id}").parse().expect("URL"))
+                .collect(),
+            client: account_client(),
+        })
+        .await
+        .expect("an unclear answer fails no check")
+        .into_iter()
+        .map(|result| result.status)
+        .collect()
+}
+
+/// RD-1650-15: an answer that says nothing about a file is no word that it is gone.
+#[tokio::test]
+async fn an_unclear_answer_is_unknown_and_never_offline() {
+    for (status, body) in [
+        (200, r#"{"status":"success","code":200,"files":[]}"#),
+        (200, r#"{"status":"success","code":200}"#),
+        (200, "{}"),
+        (200, "<html><title>Login</title></html>"),
+        (
+            200,
+            r#"{"status":"error","code":406,"errorCode":71,"message":"Flood"}"#,
+        ),
+        (
+            406,
+            r#"{"status":"error","code":406,"errorCode":20,"message":"File not found"}"#,
+        ),
+        (404, "<html>not found</html>"),
+        (429, "slow down"),
+        (503, ""),
+    ] {
+        assert_eq!(
+            states_after(status, body).await,
+            [LinkStatus::Unknown; 2],
+            "{status} {body}"
+        );
+    }
+}
+
+/// One link the answer leaves out or garbles costs the others nothing.
+#[tokio::test]
+async fn an_unclear_entry_is_unknown_for_its_own_link_only() {
+    for other in [
+        String::new(),
+        format!(r#",{{"id":"{OFFLINE_ID}","is_available":"maybe"}}"#),
+        ",null".to_owned(),
+    ] {
+        let body = format!(
+            r#"{{"status":"success","code":200,"files":[{{"id":"{FILE_ID}","isDeleted":true}}{other}]}}"#
+        );
+        assert_eq!(
+            states_after(200, &body).await,
+            [LinkStatus::Offline, LinkStatus::Unknown],
+            "{body}"
+        );
+    }
 }
 
 #[tokio::test]

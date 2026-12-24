@@ -15,6 +15,7 @@ import { downloadedBefore, queuedCount } from '@/composables/useQueuedSources'
 import { useAccountProviders } from '@/composables/useAccountProviders'
 import { useCandidateDetails } from '@/composables/useCandidateDetails'
 import { useCandidateMessages } from '@/composables/useCandidateMessages'
+import { useRowLabel } from '@/composables/useRowLabel'
 import { noneAvailable, type MirrorGroup } from '@/utils/mirrorGroups'
 import { displayName, hosterOf } from '@/utils/collectorSort'
 import { formatBytes, formatDuration, formatMoment } from '@/utils/format'
@@ -22,6 +23,7 @@ import { isEnqueueable, isUnknown } from '@/utils/candidateState'
 import { sourcePageUrl } from '@/utils/sourcePage'
 
 const { t } = useI18n()
+const rowLabel = useRowLabel()
 const props = defineProps<{
   candidate: LinkCandidate,
   selected: boolean,
@@ -261,12 +263,13 @@ const mirrorToggleLabel = computed(() => props.mirrorOpen
           v-if="!props.mirrorMember"
           class="queue-cell-handle grid place-items-center"
           :label="dragTitle"
+          :name="rowName"
           @dragstart="emit('dragstart', props.candidate.id)"
           @move="(delta: -1 | 1) => emit('move', props.candidate.id, delta)"
         />
         <div v-else class="queue-cell-handle" />
         <div v-if="props.mirrorMember" class="queue-cell-select" />
-        <UCheckbox v-else-if="selectable" class="queue-cell-select justify-self-center" :model-value="props.selected" :aria-label="t('linkgrabber.candidate.select')" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.candidate.id, value === true)" />
+        <UCheckbox v-else-if="selectable" class="queue-cell-select justify-self-center" :model-value="props.selected" :aria-label="rowLabel(t('linkgrabber.candidate.select'), rowName)" @update:model-value="(value: boolean | 'indeterminate') => emit('select', props.candidate.id, value === true)" />
         <UIcon v-else name="i-lucide-link-2" class="queue-cell-select size-4 justify-self-center text-muted" />
         <UButton
           v-if="props.mirrorGroup"

@@ -179,7 +179,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Remove finished packages from the download list in one sweep: scope completed (every file succeeded), failed (holds a failed or blocked file and has nothing left to do; deletes every file of those packages from disk, finished ones included, while the setting clear_failed_delete_files is on, the default, else only what did not finish) or all (nothing is working any more). A package with a running, waiting or seeding member is never touched; the answer lists what was removed and what was skipped, with a code for why. Clearing the entire list with running work is not offered here: delete_packages with force removes chosen packages that are still working."
+        description = "Remove finished packages from the download list in one sweep: scope completed (every file succeeded), failed (holds a failed or blocked file and has nothing left to do; deletes every file of those packages from disk, finished ones included, while the setting clear_failed_delete_files is on, the default, else only what did not finish) or all (nothing is working any more). A package with a running, waiting or seeding member is never touched; the answer lists what was removed and what was skipped, with a code for why (package.not_unpacked: its archives wait for an unpack program; only the scope all takes it). Clearing the entire list with running work is not offered here: delete_packages with force removes chosen packages that are still working."
     )]
     pub async fn clear_finished_packages(
         &self,
@@ -222,7 +222,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Unpack download packages now (ids from list_packages). force=true post-processes a package whose verification failed, once, anyway — the one-off answer to a broken PAR2 set beside intact archives; each package is then queued on its own."
+        description = "Unpack download packages now (ids from list_packages). force=true post-processes a package whose verification failed, once, anyway — the one-off answer to a broken PAR2 set beside intact archives; each package is then queued on its own. This is also how a package whose extraction_result is not_unpacked is finished once the unpack program is there."
     )]
     pub async fn extract_packages(
         &self,
@@ -253,7 +253,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Reset one failed download package completely (id from list_packages; a package with a failed or blocked file, or whose post-processing failed). Deletes everything the package put on disk - partial and finished files, its Usenet files' assembled output and, while the setting package_reset_delete_extracted is on (the default), what its unpack created - then its emptied folder, and queues every file again from zero with errors, attempts and the unpack result cleared, as if it had just come from the LinkGrabber. Name, folder, category, priority, password, auth profile, mirrors and NZB stay. A file somebody else keeps in the same folder is never touched. Refused before anything is deleted with package.reset_running while a file runs or seeds (pause it first), package.postprocess_running while it is post-processed, package.reset_not_failed when nothing failed and download.nzb_dropped when a Usenet file lost its NZB."
+        description = "Reset one failed download package completely (id from list_packages; a package with a failed or blocked file, or whose post-processing failed). Deletes everything the package put on disk - partial and finished files, its Usenet files' assembled output and, while the setting package_reset_delete_extracted is on (the default), the files its unpack put there - then the folders this emptied, and queues every file again from zero with errors, attempts and the unpack result cleared, as if it had just come from the LinkGrabber. Name, folder, category, priority, password, auth profile, mirrors and NZB stay. A file of another package or a person in the same folder or in an unpacked one is never touched; when an unpacked folder stays because of that, the answer is package.reset_folders_kept with the folders. Refused before anything is deleted with package.reset_running while a file runs or seeds (pause it first), package.postprocess_running while it is post-processed, package.reset_not_failed when nothing failed and download.nzb_dropped when a Usenet file lost its NZB."
     )]
     pub async fn reset_package(&self, Parameters(params): Parameters<IdParams>) -> McpToolResult {
         let result = async {
@@ -267,7 +267,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Read the post-processing steps of one download package (id from list_packages): repair, unpack, scripts and uploads, with their state and output."
+        description = "Read the post-processing steps of one download package (id from list_packages): repair, unpack, scripts and uploads, with their state and output (for an upload, the folder the package went into)."
     )]
     pub async fn get_package_postprocess(
         &self,

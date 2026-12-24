@@ -1,6 +1,6 @@
 {
   "title": "FTP, SFTP und WebDAV",
-  "description": "Gespeicherte Zugänge für FTP-, FTPS- und SFTP-Server sowie die von dir bestätigten SSH-Hostschlüssel. WebDAV-Freigaben authentifizieren sich über die Authentifizierungsprofile unter Netzwerk.",
+  "description": "Gespeicherte Zugänge für FTP-, FTPS- und SFTP-Server und für Uploads zu WebDAV sowie die von dir bestätigten SSH-Hostschlüssel. Downloads von WebDAV nutzen dagegen ein Profil unter Konten → Seiten-Anmeldungen.",
   "credentials": {
     "title": "Server-Zugänge",
     "empty": "Noch keine Zugänge. Lege einen an, oder füge einen ftp://-Link mit Zugangsdaten ein – er wird dann hier gespeichert.",
@@ -76,7 +76,8 @@
     "truncated_entries": "Es werden nur die ersten {limit} Einträge angezeigt. Grenze den Link auf einen Unterordner ein, um den Rest zu sehen.",
     "truncated_depth": "Unterordner tiefer als {limit} Ebenen wurden nicht gelesen.",
     "select_none": "Auswahl aufheben",
-    "toggle_folder": "Ordner {name} auf- oder zuklappen"
+    "toggle_folder": "Ordner {name} auf- oder zuklappen",
+    "select_entry": "{name} auswählen"
   },
   "settings": {
     "title": "Übertragungsgrenzen",

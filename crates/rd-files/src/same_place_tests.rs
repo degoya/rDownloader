@@ -2,7 +2,7 @@
 
 use std::io::{Error, ErrorKind};
 
-use super::{Shared, differ_by_case_at_most, judge, leads_to, same_folder};
+use super::{Shared, differ_by_case_at_most, folders_overlap, judge, leads_to, same_folder};
 
 fn refused() -> std::io::Result<bool> {
     Err(Error::from(ErrorKind::PermissionDenied))
@@ -21,6 +21,63 @@ async fn two_folders_are_two_and_no_probe_stays_in_them() {
     assert!(same_folder(&one, &around).await.expect("a way around"));
     for folder in [&one, &other] {
         assert_eq!(std::fs::read_dir(folder).expect("list").count(), 0);
+    }
+}
+
+/// RD-1650-05: what is deleted in one of the two can be missing in the other.
+#[tokio::test]
+async fn folders_overlap_when_they_are_one_or_one_is_inside_the_other() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let folder = |name: &str| directory.path().join(name);
+    std::fs::create_dir_all(folder("Release/Extras/Deep")).expect("folders");
+    std::fs::create_dir_all(folder("Release 2")).expect("folder");
+    std::fs::create_dir_all(folder("Other/Release")).expect("folder");
+    let release = folder("Release");
+    for (other, expected) in [
+        ("Release", true),
+        ("Release 2/../Release", true),
+        ("Release/Extras/Deep", true),
+        (".", true),
+        // The beginning of a name is not a folder around it, and one name can be there twice.
+        ("Release 2", false),
+        ("Other/Release", false),
+        ("Missing", false),
+        ("Release/Missing", false),
+    ] {
+        let other = folder(other);
+        for (one, other) in [(&release, &other), (&other, &release)] {
+            assert_eq!(
+                folders_overlap(one, other).await.expect("an answer"),
+                expected,
+                "{} and {}",
+                one.display(),
+                other.display()
+            );
+        }
+    }
+    for name in ["Release 2", "Other/Release"] {
+        let left = std::fs::read_dir(folder(name)).expect("list").count();
+        assert_eq!(left, 0, "a probe stayed in {name}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_to_a_folder_or_into_it_overlaps() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let release = directory.path().join("Release");
+    std::fs::create_dir_all(release.join("Extras")).expect("folders");
+    for (name, target) in [("way", release.clone()), ("inside", release.join("Extras"))] {
+        let link = directory.path().join(name);
+        std::os::unix::fs::symlink(target, &link).expect("link");
+        assert!(
+            folders_overlap(&release, &link).await.expect("asked"),
+            "{name}"
+        );
+        assert!(
+            folders_overlap(&link, &release).await.expect("asked"),
+            "{name}"
+        );
     }
 }
 

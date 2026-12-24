@@ -1,6 +1,6 @@
 use super::*;
 use crate::install::fixture::{Fixture, NEW, OLD};
-use crate::install::{UpdaterLock, portable};
+use crate::install::{UpdaterLock, portable, steps};
 
 #[test]
 fn a_start_without_a_journal_just_starts() {
@@ -246,4 +246,85 @@ fn only_a_proven_update_lets_its_backups_thin_out() {
         )
         .expect("end");
     assert!(!update_proven(&rolled_back.data, OLD));
+}
+
+/// A way back whose files and database are in place and recorded as such, as the updater leaves
+/// it right before it starts the previous version (RD-1650-26).
+fn restored(fixture: &mut Fixture) {
+    begun(fixture);
+    portable::roll_back(&fixture.journal).expect("the program files");
+    assert!(steps::restore_database(&fixture.journal.plan).expect("the database"));
+    let path = Journal::path(&fixture.data);
+    let mut journal: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("journal")).expect("json");
+    journal["restored"] = true.into();
+    std::fs::write(&path, serde_json::to_vec(&journal).expect("json")).expect("journal");
+}
+
+/// The new version was started and given up; nothing is taken back yet.
+fn begun(fixture: &mut Fixture) {
+    portable::stage(&mut fixture.journal).expect("stage");
+    portable::switch(&mut fixture.journal).expect("switch");
+    fixture.journal.new_started = true;
+    fixture.journal.reason = Some("update.health_timeout".to_owned());
+    fixture
+        .journal
+        .advance(Phase::RollingBack)
+        .expect("rolling back");
+}
+
+#[test]
+fn what_the_previous_version_wrote_since_the_way_back_stays() {
+    let mut fixture = Fixture::tar();
+    restored(&mut fixture);
+    // The updater started the previous version and ended before it could say so.
+    let database = fixture.data.join("rdownloader.sqlite3");
+    let wal = fixture.data.join("rdownloader.sqlite3-wal");
+    std::fs::write(&database, "written since").expect("database");
+    std::fs::write(&wal, "its journal").expect("journal file");
+
+    let outcome = recover_at_start(&fixture.data, &fixture.executable(), OLD).expect("start");
+    assert_eq!(outcome, Recovery::Continue);
+    assert_eq!(
+        std::fs::read_to_string(&database).expect("database"),
+        "written since"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&wal).expect("journal file"),
+        "its journal"
+    );
+    fixture.assert_old();
+    let journal = fixture.stored();
+    assert_eq!(journal.phase, Phase::RolledBack);
+    assert_eq!(journal.reason.as_deref(), Some("update.health_timeout"));
+}
+
+#[test]
+fn the_previous_version_that_answers_ends_a_way_back_whose_updater_is_gone() {
+    let mut fixture = Fixture::tar();
+    restored(&mut fixture);
+    {
+        let _lock = UpdaterLock::acquire(&fixture.data)
+            .expect("lock")
+            .expect("free");
+        assert!(!confirm_started(&fixture.data, OLD).expect("the updater decides"));
+    }
+    assert!(confirm_started(&fixture.data, OLD).expect("confirm"));
+    let journal = fixture.stored();
+    assert_eq!(journal.phase, Phase::RolledBack);
+    assert_eq!(journal.reason.as_deref(), Some("update.health_timeout"));
+}
+
+/// The updater ended after it gave the new version up and before it stopped it: the version that
+/// answers after all keeps running, and no later start puts the older database over its own.
+#[test]
+fn a_new_version_that_answers_after_its_updater_gave_up_and_ended_is_proven() {
+    let mut fixture = Fixture::tar();
+    begun(&mut fixture);
+    assert!(!confirm_started(&fixture.data, OLD).expect("not this version's to prove"));
+    assert!(confirm_started(&fixture.data, NEW).expect("confirm"));
+    let journal = fixture.stored();
+    assert_eq!(journal.phase, Phase::Verified);
+    assert_eq!(journal.reason, None);
+    fixture.assert_new();
 }

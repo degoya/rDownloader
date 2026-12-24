@@ -30,7 +30,7 @@ use crate::ApiError;
 #[tool_router(router = operations_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "Read the power state: which completion action (standby, shutdown, ...) is set and whether it lacks the local approval it needs, whether one is counting down right now and when it fires, whether quiet hours are in force and until when, until when they hold notifications back (to go out as one summary per destination), and whether the machine is being kept awake."
+        description = "Read the power state: which completion action (standby, shutdown, ...) is set and whether it lacks the local approval it needs, whether one is counting down right now and when it fires, whether quiet hours are in force and until when, until when they hold notifications back (to go out as one summary per destination), whether the machine is being kept awake, and whether it should be and is not (inhibit_failed: the system refused, or ended the lock)."
     )]
     pub async fn get_power_status(&self) -> McpToolResult {
         let Json(status) = crate::power_handlers::power_status(State(self.state.clone())).await;
@@ -109,7 +109,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List plugin updates and what the enabled plugin repositories offer: per update the installed and the offered version, its publisher key, the permissions it asks for, its release notes and whether it is set to install automatically (its own policy, or the switch for all plugins, get_plugin_update_settings). Installing stays in the interface, where the person sees the preview and confirms it."
+        description = "List plugin updates and what the enabled plugin repositories offer: per update the installed and the offered version, its publisher key, the permissions it asks for, what it claims beyond the installed version, its release notes and whether it is set to install automatically (its own policy, or the switch for all plugins, get_plugin_update_settings). `adds_permissions` true: it claims more and waits for the person's click, automatic or not. `added_permissions` names what is new per kind: granted, http_domains and stream_hosts (addresses it talks to), download_domains, links (host patterns, `<scheme>://`, `.<container>`, `generic` = any address no other plugin takes), credentials (`account:<provider>`, `secret:<reference>:<host>` and `cookies:<host>` = where they are sent, `link_key:<host>`), kind_access (package files its type may read, rename, upload). `package_compared` false: only the index was compared so far, which names no links or credentials. Installing stays in the interface, where the person sees the preview and confirms it."
     )]
     pub async fn list_plugin_updates(&self) -> McpToolResult {
         respond(

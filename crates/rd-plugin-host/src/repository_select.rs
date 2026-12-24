@@ -13,7 +13,7 @@ use std::{
 
 use super::{Offer, PackageCompatibility, PluginRepositoryService, parse_https};
 use crate::{
-    BundledPackage,
+    BundledPackage, Claims,
     index::{IndexPackage, Permissions},
     key_fingerprint,
 };
@@ -189,7 +189,21 @@ impl PluginRepositoryService {
             .download(&offer.repository_id, &id, &offer.entry.version)
             .await
         {
-            Ok(found) => Some(found),
+            // Installed on a click without a preview, so what only the manifest says is held to
+            // the bundled package as well.
+            Ok((offer, bytes)) => match Claims::of_package(&bytes) {
+                Ok(claims) if claims.beyond(&Claims::of(&package.manifest)).is_empty() => {
+                    Some((offer, bytes))
+                }
+                _ => {
+                    tracing::info!(
+                        plugin = %offer.entry.name,
+                        version = %offer.entry.version,
+                        "the repository's version claims more than the bundled one; installing the bundled one"
+                    );
+                    None
+                }
+            },
             Err(error) => {
                 tracing::warn!(
                     plugin = %offer.entry.name,

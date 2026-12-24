@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.28
+
+A link is shown as offline only when the hoster says that the file is gone. An error, a login page or an answer that leaves the file out shows it as unknown, and the other links of the check keep their result.
+
 ## 0.7.27
 
 Maintenance release: internal changes only, no change in behaviour.

@@ -1,6 +1,7 @@
 //! What FTP, SFTP and object storage share before a byte moves (audit 1.9.1, TR-11, TR-14): the
-//! live parallelism and timeout of the remote settings, the stored login for a target, and the
-//! bounded walk that turns a remote directory into a reviewable listing.
+//! live parallelism and timeout of the remote settings, the wait for a server that a stop ends, the
+//! stored login for a target, and the bounded walk that turns a remote directory into a reviewable
+//! listing.
 //!
 //! The FTP and SFTP walkers were 86 lines in 100 the same, and both carried the same mistake —
 //! "breadth first" over a `Vec` taken from the back, which is depth first, so the entry cap
@@ -23,6 +24,7 @@ use rd_core::{
 };
 use rd_db::Database;
 use tokio::sync::RwLock;
+use tokio_util::sync::CancellationToken;
 
 /// The remote-transfer settings as the API handlers and the runners share them.
 pub type SharedRemoteSettings = Arc<RwLock<RemoteSettings>>;
@@ -91,6 +93,19 @@ impl LiveRemoteSettings {
 
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// What `step` answers, or `None` once the queue stopped the transfer. The step is dropped then,
+/// and with it whatever it was waiting on.
+pub async fn unless_stopped<T>(
+    cancellation: &CancellationToken,
+    step: impl Future<Output = T>,
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        () = cancellation.cancelled() => None,
+        result = step => Some(result),
+    }
 }
 
 /// The stored login for a target: the one pinned on the job, or the best match.

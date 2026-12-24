@@ -4,6 +4,7 @@
 //! rows. SQLite's `LIKE` ignores case for ASCII letters only; an umlaut is matched as typed.
 
 use anyhow::Result;
+use futures_util::TryStreamExt;
 use rd_core::{DownloadId, DownloadState, PackageId, PackageState};
 
 use crate::{Database, escape_like, helpers::unless_marked, models::PACKAGE_ORDER, parse_id};
@@ -34,7 +35,8 @@ pub struct QueueSearchDownload {
 impl Database {
     /// The packages and the files whose name contains `term`, at most `limit` of each, in queue
     /// order. A blank term finds nothing. A name with a `{{password}}` marker is found only when
-    /// `marked` names are searched too, for a caller who reads archive passwords (RD-1640-03).
+    /// `marked` names are searched too, for a caller who reads archive passwords (RD-1640-03); the
+    /// same callers find a name that is a piece of the file's address (RD-1650-28).
     pub async fn search_queue(&self, term: &str, limit: u32, marked: bool) -> Result<QueueSearch> {
         let term = term.trim();
         if term.is_empty() || limit == 0 {
@@ -43,50 +45,77 @@ impl Database {
         let pattern = format!("%{}%", escape_like(term));
         let clean_package = unless_marked("packages.name", marked);
         let clean_file = unless_marked("downloads.file_name", marked);
-        let packages: Vec<(String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT packages.id, packages.name, packages.state FROM packages \
-                 WHERE packages.name LIKE ? ESCAPE '\\'{clean_package} {PACKAGE_ORDER}, packages.id ASC LIMIT ?"
-        )))
+        // Who reads names whole is served by the `LIMIT`; for everybody else a name that is a
+        // piece of its address is passed over (RD-1650-28), so the rows are read until enough
+        // are found.
+        let bound = if marked { i64::from(limit) } else { -1 };
+        let wanted = usize::try_from(limit)?;
+        let mut found = QueueSearch::default();
+
+        let sql = format!(
+            "SELECT packages.id, packages.name, packages.state, \
+             (SELECT json_group_array(source_url) FROM downloads \
+              WHERE package_id = packages.id AND source_url NOT LIKE 'nzb:%') FROM packages \
+             WHERE packages.name LIKE ? ESCAPE '\\'{clean_package} {PACKAGE_ORDER}, packages.id ASC LIMIT ?"
+        );
+        let mut rows =
+            sqlx::query_as::<_, (String, String, String, String)>(sqlx::AssertSqlSafe(sql))
+                .bind(&pattern)
+                .bind(bound)
+                .fetch(&self.readers);
+        while found.packages.len() < wanted
+            && let Some((id, name, state, sources)) = rows.try_next().await?
+        {
+            let sources: Vec<String> = serde_json::from_str(&sources)?;
+            if !marked && is_piece(&name, sources.iter().map(String::as_str)) {
+                continue;
+            }
+            found.packages.push(QueueSearchPackage {
+                id: parse_id(&id)?,
+                name,
+                state: state.parse()?,
+            });
+        }
+        drop(rows);
+
+        let sql = format!(
+            "SELECT downloads.id, downloads.package_id, packages.name, downloads.file_name, \
+             downloads.state, downloads.source_url \
+             FROM downloads JOIN packages ON packages.id = downloads.package_id \
+             WHERE downloads.file_name LIKE ? ESCAPE '\\'{clean_file} {PACKAGE_ORDER}, \
+             downloads.position ASC, downloads.created_at ASC, downloads.id ASC LIMIT ?"
+        );
+        let mut rows = sqlx::query_as::<_, (String, String, String, String, String, String)>(
+            sqlx::AssertSqlSafe(sql),
+        )
         .bind(&pattern)
-        .bind(i64::from(limit))
-        .fetch_all(&self.readers)
-        .await?;
-        let downloads: Vec<(String, String, String, String, String)> =
-            sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT downloads.id, downloads.package_id, packages.name, downloads.file_name, \
-                 downloads.state FROM downloads JOIN packages ON packages.id = downloads.package_id \
-                 WHERE downloads.file_name LIKE ? ESCAPE '\\'{clean_file} {PACKAGE_ORDER}, \
-                 downloads.position ASC, downloads.created_at ASC, downloads.id ASC LIMIT ?"
-            )))
-            .bind(&pattern)
-            .bind(i64::from(limit))
-            .fetch_all(&self.readers)
-            .await?;
-        Ok(QueueSearch {
-            packages: packages
-                .into_iter()
-                .map(|(id, name, state)| {
-                    Ok(QueueSearchPackage {
-                        id: parse_id(&id)?,
-                        name,
-                        state: state.parse()?,
-                    })
-                })
-                .collect::<Result<_>>()?,
-            downloads: downloads
-                .into_iter()
-                .map(|(id, package_id, package_name, file_name, state)| {
-                    Ok(QueueSearchDownload {
-                        id: parse_id(&id)?,
-                        package_id: parse_id(&package_id)?,
-                        package_name,
-                        file_name,
-                        state: state.parse()?,
-                    })
-                })
-                .collect::<Result<_>>()?,
-        })
+        .bind(bound)
+        .fetch(&self.readers);
+        while found.downloads.len() < wanted
+            && let Some((id, package_id, package_name, file_name, state, source)) =
+                rows.try_next().await?
+        {
+            if !marked && is_piece(&file_name, [source.as_str()]) {
+                continue;
+            }
+            found.downloads.push(QueueSearchDownload {
+                id: parse_id(&id)?,
+                package_id: parse_id(&package_id)?,
+                package_name,
+                file_name,
+                state: state.parse()?,
+            });
+        }
+        drop(rows);
+        Ok(found)
     }
+}
+
+/// Whether `name` is only a piece of one of these addresses.
+fn is_piece<'a>(name: &str, sources: impl IntoIterator<Item = &'a str>) -> bool {
+    rd_core::AddressNames::of(sources)
+        .host_for("", name)
+        .is_some()
 }
 
 #[cfg(test)]

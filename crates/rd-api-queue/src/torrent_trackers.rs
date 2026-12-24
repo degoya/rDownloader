@@ -20,7 +20,8 @@ pub struct TrackerView {
     /// Stable id derived from the URL; safe to expose and used to address the entry.
     pub id: String,
     /// The announce URL with userinfo, passkey parameters and passkey path segments
-    /// replaced. The full URL never leaves the service.
+    /// replaced. The full URL never leaves the service, and a caller without `api:queue` is
+    /// told scheme and host.
     pub url: String,
     pub tier: u16,
     pub origin: TrackerOrigin,

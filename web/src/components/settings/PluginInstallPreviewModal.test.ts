@@ -41,6 +41,11 @@ const SOURCE: PreviewSource = {
   version: '1.2.4'
 }
 
+/** A package that claims nothing. */
+const NO_CLAIMS = {
+  granted: [], http_domains: [], stream_hosts: [], download_domains: [], links: [], credentials: [], kind_access: []
+}
+
 function shown(overrides: Partial<PluginPreview> = {}): PluginPreview {
   return {
     plugin_id: SOURCE.kind === 'repository' ? SOURCE.pluginId : '',
@@ -55,13 +60,13 @@ function shown(overrides: Partial<PluginPreview> = {}): PluginPreview {
     package_digest: 'cd'.repeat(32),
     size: 4096,
     publisher: { key_id: 'rdownloader-release-v1', fingerprint: FINGERPRINT, author: 'rDownloader' },
-    permissions: { granted: ['net_http', 'captcha'], http_domains: ['ddownload.com'], stream_hosts: [] },
+    permissions: { ...NO_CLAIMS, granted: ['net_http', 'captcha'], http_domains: ['ddownload.com'] },
     key_status: 'trusted',
     withdrawn: false,
     incompatible: null,
     installable: true,
     installed_versions: ['1.2.3'],
-    added_permissions: { installed_version: '1.2.3', permissions: { granted: [], http_domains: [], stream_hosts: [] } },
+    added_permissions: { installed_version: '1.2.3', permissions: NO_CLAIMS },
     source: { repository_id: 'official', repository_name: 'rDownloader', official: true },
     release_notes: '<b>Fixes</b> the countdown.\nNo new permissions.',
     ...overrides
@@ -132,7 +137,7 @@ describe('PluginInstallPreviewModal', () => {
       data: shown({
         added_permissions: {
           installed_version: '1.2.3',
-          permissions: { granted: ['captcha'], http_domains: ['api.ddownload.com'], stream_hosts: [] }
+          permissions: { ...NO_CLAIMS, granted: ['captcha'], http_domains: ['api.ddownload.com'] }
         }
       })
     })
@@ -162,12 +167,64 @@ describe('PluginInstallPreviewModal', () => {
     expect(document.querySelector('[data-preview-added-permissions]')).toBeNull()
   })
 
+  it('names what an update claims newly, one row per kind (RD-1650-29)', async () => {
+    preview.mockResolvedValue({
+      ok: true,
+      data: shown({
+        added_permissions: {
+          installed_version: '1.2.3',
+          permissions: {
+            ...NO_CLAIMS,
+            links: ['*.short.test', 'ftp://', '*', 'generic'],
+            download_domains: ['cdn.ddownload.com'],
+            credentials: ['account:ddownload', 'secret:ddownload_key:api.ddownload.com', 'cookies:ddownload.com', 'link_key:short.test']
+          }
+        }
+      })
+    })
+    mount()
+    await screen.findByText('DDownload')
+    const row = (kind: string) => document.querySelector(`[data-preview-added-permissions] [data-claims="${kind}"]`)?.textContent ?? ''
+    expect(row('links')).toContain('*.short.test')
+    expect(row('links')).toContain(pluginsCatalogue.capability.any_link)
+    expect(row('links')).toContain(pluginsCatalogue.capability.generic_links)
+    expect(row('links')).not.toMatch(/\bgeneric\b/)
+    expect(row('download_domains')).toContain('cdn.ddownload.com')
+    expect(row('credentials')).toContain('ddownload_key')
+    expect(row('credentials')).toContain('api.ddownload.com')
+    expect(row('credentials')).not.toContain('secret:')
+    expect(document.querySelector('[data-preview-added-permissions] [data-claims="granted"]')).toBeNull()
+  })
+
+  it('names the package files a plugin reaches by its kind instead of "no permissions" (RD-1650-29)', async () => {
+    preview.mockResolvedValue({
+      ok: true,
+      data: shown({
+        plugin_type: 'postprocess',
+        permissions: { ...NO_CLAIMS, kind_access: ['package_files_read', 'package_files_rename'] },
+        installed_versions: [],
+        added_permissions: null
+      })
+    })
+    const first = mount()
+    await screen.findByText('DDownload')
+    expect(screen.getByText(pluginsCatalogue.capability.package_files_read)).toBeTruthy()
+    expect(screen.getByText(pluginsCatalogue.capability.package_files_rename)).toBeTruthy()
+    expect(screen.queryByText(pluginsCatalogue.preview.no_permissions)).toBeNull()
+    first.unmount()
+
+    preview.mockResolvedValue({ ok: true, data: shown({ permissions: NO_CLAIMS, installed_versions: [], added_permissions: null }) })
+    mount()
+    expect(await screen.findByText(pluginsCatalogue.preview.no_permissions)).toBeTruthy()
+  })
+
   it('installs a trusted package without confirming a key', async () => {
     preview.mockResolvedValue({ ok: true, data: shown() })
     const { emitted } = mount()
     await fireEvent.click(await screen.findByRole('button', { name: pluginsCatalogue.preview.install }))
     await waitFor(() => expect(install).toHaveBeenCalledTimes(1))
-    expect(install).toHaveBeenCalledWith(SOURCE, undefined)
+    // The digest shown is what the click confirms (RD-1650-29).
+    expect(install).toHaveBeenCalledWith(SOURCE, undefined, 'cd'.repeat(32))
     await waitFor(() => expect(emitted().installed).toEqual([['plugin.installed_restart_required']]))
     expect(loadPluginMessages).toHaveBeenCalled()
   })
@@ -180,7 +237,7 @@ describe('PluginInstallPreviewModal', () => {
     expect(publisherToggle().getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText(GROUPED)).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: pluginsCatalogue.trust.confirm }))
-    await waitFor(() => expect(install).toHaveBeenCalledWith(SOURCE, FINGERPRINT))
+    await waitFor(() => expect(install).toHaveBeenCalledWith(SOURCE, FINGERPRINT, 'cd'.repeat(32)))
   })
 
   it('shows the digest by its two ends and unfolds the whole of it', async () => {
@@ -223,6 +280,20 @@ describe('PluginInstallPreviewModal', () => {
     expect(buttons.slice(-2)).toEqual([common.actions.cancel, pluginsCatalogue.preview.install])
     await fireEvent.click(screen.getByRole('button', { name: common.actions.cancel }))
     expect(emitted().close).toHaveLength(1)
+  })
+
+  // RD-1650-24: `plugin_live.rs` lets these join the running service; an update always waits.
+  it.each([
+    ['resolver', [], 'runs_at_once'],
+    ['auth', [], 'runs_at_once'],
+    ['oauth', [], 'runs_at_once'],
+    ['notifier', [], 'restart'],
+    ['resolver', ['1.2.3'], 'restart']
+  ] as const)('says for a %s with %j installed when it runs', async (plugin_type, installed, key) => {
+    preview.mockResolvedValue({ ok: true, data: shown({ plugin_type, installed_versions: [...installed], added_permissions: null }) })
+    mount()
+    await screen.findByText('DDownload')
+    expect(screen.getByText(pluginsCatalogue.preview[key])).toBeTruthy()
   })
 
   it('offers no install for a withdrawn package', async () => {

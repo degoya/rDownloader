@@ -8,6 +8,7 @@ mod cache;
 mod disk;
 mod refused;
 mod reported;
+mod short_names;
 mod sweep;
 
 pub(crate) use cache::ContentsCache;
@@ -17,6 +18,7 @@ use disk::{
 };
 pub use refused::RefusedInstall;
 pub(crate) use reported::ReportedRefusals;
+pub use short_names::{ShortNameHolder, ShortNameLoser};
 pub use sweep::{UnloadableVersions, VersionSweep};
 
 /// An installed package this build refuses, kept listable so it can be recognised and removed.

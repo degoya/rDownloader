@@ -130,11 +130,7 @@ impl SchedulerHandle {
         if file.committed_bytes.get() > 0 {
             return Ok(());
         }
-        let packages = self.database.list_packages().await?;
-        let Some(package) = packages
-            .iter()
-            .find(|package| package.id == file.package_id)
-        else {
+        let Some(package) = self.database.get_package(file.package_id).await? else {
             return Ok(());
         };
         if package.destination.is_empty() {
@@ -161,8 +157,13 @@ impl SchedulerHandle {
         };
         let destination = target.to_string_lossy().into_owned();
         if destination != package.destination {
+            // The one whole-table read left here: rd-db has no lookup by destination, and it is
+            // only needed for a package that is about to be renamed.
             let taken = tokio::fs::try_exists(&target).await.unwrap_or(true)
-                || packages
+                || self
+                    .database
+                    .list_packages()
+                    .await?
                     .iter()
                     .any(|other| other.id != package.id && other.destination == destination);
             if taken {

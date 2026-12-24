@@ -5,6 +5,336 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.65.0] - 2026-12-24
+
+### Before you update
+
+- **A full backup made by 1.65 cannot be opened by 1.64 or earlier (RD-1650-19).** Backups from older versions
+  still open in 1.65. Keep your last backup from before the update as long as you may want to go back.
+- **A token without `api:queue` sees download addresses shortened (RD-1650-28).** A script that needs the whole
+  address needs a token with `api:queue`.
+- **Whoever changes a server's address sends its password or key again (RD-1650-08).** Without it the API
+  refuses the change.
+- **WebDAV uploads take files up to 60 MiB (RD-1650-10).** A larger file is refused before any of it is sent.
+  For larger files, set the server up in rclone and upload through that.
+- **A package without its unpack program is "not unpacked", no longer finished (RD-1650-25).** Automations and
+  notifications get `package_failed` instead of `package_completed` for it.
+
+### Added
+
+- **The full backup holds your scripts and the archive password list; the first setup takes the browser's
+  time zone (RD-1650-19).** Both are read from where the settings say, sealed like the rest and restored into
+  the data folder, scripts with their executable bit; settings that named another place are emptied. What is
+  there already is kept as `scripts-before-restore-<time>` and `passwords-before-restore-<time>.txt`; a backup
+  without them leaves the ones here alone. The preview names the number of scripts, and history and preview
+  name what was left out: links, a scripts folder past 2,000 files or 256 MiB, a list past 16 MiB. The archive
+  format is version 2: older backups open as before, version 1.64 and earlier cannot read a new one, and a
+  newer format is refused by name (`backup.restore_format_newer`). `POST /api/v1/auth/setup` takes an optional
+  `timezone`, used on a new installation only and only when the service knows it.
+
+### Changed
+
+- **The checks do no empty work, and a release asks its push targets first (RD-1650-02).** The SQLx
+  offline step is gone from `check.sh` and CI, `sqlx-cli` is no longer needed, and a repo lint
+  refuses the `sqlx::query!` macros it was for: no source used one. The script tests run four at a
+  time (`RD_SCRIPT_TEST_LANES`); those that take locks or judge time run alone after them, listed
+  with their reason in `scripts/lib/script-tests-alone.list`. With `--push` the release chain first
+  asks every remote whether it answers and would take the push, without pushing. `release-start.sh`
+  refuses to start without `CARGO_TARGET_DIR` or with less than 60 GiB free there
+  (`RD_RELEASE_MIN_FREE_GB`), and a step whose exit status a full disk swallowed counts as failed.
+
+- **Long lists are read less (RD-1650-16).** Grouping a batch again works its packages out before the
+  database's writer is taken, reads each once and writes in blocks, with the same packages as before; a
+  change that arrives in between counts. The queue page leaves time between two whole reads in
+  proportion to the list: two seconds at 5,000 files, five at most; your own actions, the first read
+  and the moving figures wait for nothing. The link check, subscriptions, package renaming and
+  *Extract* ask for the batch or package they are about instead of all of them.
+
+- **Unused code is gone (RD-1650-27).** The Usenet assembly from before the shared pool, seven public
+  items without a caller and component properties no view set are removed; the REST handlers share one
+  check for the administration scope. New tests hold the real path to what the old one's tests held: a
+  damaged article comes from the next news server, and the error names every server's reason. Nothing
+  behaves differently.
+
+- **Six test suites no longer measure the clock against a tight bound (RD-1650-20).** They count, or wait for
+  the end they check; a time limit is only there against hanging.
+
+- **A release checks two more facts in the handbook (RD-1650-23).** `scripts/doc-facts.sh` holds the image tag
+  of the Synology page to the version (`--version X.Y.Z` for the handbook pass before the version is raised), and
+  `scripts/wit-reference.sh` the `api_version` of the plugin reference's examples to the one the program
+  supports.
+
+- **An update checks its room, waits for a large database and keeps what the previous version writes
+  (RD-1650-26).** Before the first step the free space is compared, per file system, with what the new
+  version, the copies of the database and the way back need; `409 update.not_enough_space` carries `folder`,
+  `needed` and `available`. The updater waits on while the new version reports progress, up to 20
+  minutes, and gives up a start that is silent for 90 seconds; versions from 1.65 on report, and
+  updates that start from 1.65 on listen. Once a taken-back update is `restored`, no later start puts
+  the older database copy over what the previous version has written since.
+
+- **API change: a token without `api:queue` reads download addresses shortened (RD-1650-28).** It is told
+  scheme, host, port and file name; login, path, parameters and fragment are left out, and a magnet link
+  keeps its display name. This holds for every answer that names a download address: the queue, mirrors,
+  trackers, the history and its export, a subscription's items, remote jobs, what an intake or a capture
+  token is answered, `GET /api/v1/events` and the MCP tools. `GET /api/v1/history?q=` matches the form the
+  token reads. A package or file name that is only a piece of the address, such as a hoster's id, is told
+  as the host's name, and a search by name does not find it; `info_hash` is `null` and a remote job's
+  `content_key` empty. Notifications and webhooks carry the short form. If your script needs the whole address,
+  give its token `api:queue`. A signed-in session and tokens with `api:queue` or `api:*` read it unchanged,
+  and so do the SABnzbd, qBittorrent and aria2 interfaces.
+
+- **A plugin update that claims more waits for your click (RD-1650-29).** An automatic update is compared
+  by its own manifest after the download: new links, web addresses, connections, download hosts,
+  credentials or package-file access keep it waiting, also after a restart; the same or less installs
+  as before, and a wildcard counts by what it covers. The catalogue, the preview, the notice and the MCP
+  tool name what is new, kind by kind. `added_permissions` and the preview's `permissions` gain
+  `links`, `download_domains`, `credentials` and `kind_access`, updates gain `package_compared`, and
+  an install takes an optional `package_digest`, the package the preview showed. Bundled plugins do not
+  wait; the start announces what they claim newly. The preview and the installed plugin's card
+  (`kind_access` in `GET /api/v1/plugins`) also name the package files a post-processing step or an
+  upload reaches by its type.
+
+- **WebDAV uploads take files up to 60 MiB (RD-1650-10).** A larger file is refused before anything of it is
+  sent, the local file stays, and the message says what to do: set the server up as an rclone remote and
+  choose that as the upload destination. Until now such an upload ended without a reason a person could act
+  on. Sending larger files is RD-1650-32, after 1.65.
+
+- **API change: a changed address needs its credential in the same request (RD-1650-08).** A `PUT` that
+  leaves a stored credential out keeps it while the address stays the same. If your client changes the
+  address, send the credential along, or the field that removes it; otherwise the answer is `400`
+  `credentials.address_changed` with the field in `params.field`. This holds for accounts (`provider`:
+  `secret`, `cookies`), Usenet servers (`host`, `port`, `tls`: `password`), subscriptions (`kind` and the
+  server in `url`: `api_key`, or the new `clear_api_key`), indexers (server in `url`: `api_key`), the
+  captcha solver and its test (server in `endpoint`: `api_key`), auth profiles (host in `scope`,
+  `include_subdomains` switched on: `secret`, `certificate_pem`) and notification targets (`kind`,
+  `config.plugin_id`, the mail server with `config.port` and `config.tls`, the server in a plugin's
+  address: `secret`). Letter case, a trailing dot and a default port written out change nothing. The MCP
+  tools `update_account`, `update_usenet_server`, `update_subscription` and `update_notification_target`
+  answer the same, and the forms ask for the credential at that place. Proxies, remote logins and object
+  storage profiles already work this way and keep their codes.
+
+- **A package without its unpack program is "not unpacked", no longer finished (RD-1650-25).** When neither
+  `unrar` nor 7-Zip is found, or the configured program is gone, `extraction_result` is the new value
+  `not_unpacked` beside the state `completed`. The package's archives and PAR2 files stay, nothing is cleaned
+  up or sorted, and an upload with *move* copies. Unpack the package again once the program is there and it
+  is finished. The list and the history say so; `package_failed` (notification and automation) fires instead of
+  `package_completed`; auto-remove and *clear finished* leave the package (`package.not_unpacked`), and
+  *clear failed* does not take it. SABnzbd and qBittorrent clients see it as still busy, so they neither
+  import nor block it. The `package.state` event carries `extraction_result`.
+
+- **Plugin versions.** The versions this release raises: `mediafire` 0.1.26; `keep2share` 0.7.28;
+  `nitroflare` 0.7.29; `webdav-storage` 0.9.24.
+
+### Fixed
+
+- **A write that fails at the very end of a file is an error (RD-1650-03).** On a full disk the last
+  bytes of a file could be missing without anybody saying so. A Usenet file whose last article was not
+  written is not finished and fetches that article again; FTP, SFTP and object storage downloads, a
+  backup fetched from object storage and an application update report the disk's error. A secret that
+  could not be stored leaves the old value in place, and a new master key that did not reach the disk
+  leaves no damaged `master.key` behind. A repository test holds every tokio file to it.
+
+- **Packages that share a folder keep each other's files (RD-1650-04).** This holds however their rows name
+  the folder: directly, through a link or a second mount, in other case, or with one folder inside the other.
+  - In a shared folder the clean-up and the sort take only what the package downloaded or unpacked, plugin
+    steps are offered nothing else, unpacked content gets the next free name beside another package's file,
+    and a folder named like the package is not dissolved. `.rdownloader*` and `.rd-x*` are never cleaned up.
+  - Recursive unpacking opens only archives that came out of the package's own, no longer every archive in
+    the folder.
+  - "Reset the package completely" deletes the unpacked files one by one, then the folders the unpack
+    created if they are empty. A file put there later stays, and the answer names the folder
+    (`package.reset_folders_kept`, with `folders`). A record of an earlier version that names only a folder
+    deletes no file in it. As before, a file that was there and was only replaced by the unpack stays.
+  - Category moves, the rule "overwrite" and the removal of unfinished files compare folders by where they
+    lead.
+
+- **"Move" after an upload deletes only the package's own files (RD-1650-05).** With rclone, object storage
+  and the upload plugins alike, `.rdownloader*`, `.rd-x*` and `.part` files are neither uploaded nor
+  deleted. When another package, in whatever state, has the same folder, one inside it or one around it,
+  by where the paths lead, the package is copied instead, and the step says so with the other package's
+  name (`postprocess.upload_kept_shared`). This is asked before the upload and again right before anything
+  is deleted. With rclone, "move" is now `rclone copy` followed by `rclone move` of the listed files.
+
+- **A login for WebDAV uploads can be created in the interface (RD-1650-10).** Settings → FTP, SFTP, WebDAV & S3
+  did not offer WebDAV as a protocol, so such a login could only be stored over the REST API.
+- **WebDAV uploads sign in with user name and password and confirm the exact size (RD-1650-10).** The
+  host builds the HTTP Basic login from the stored remote login through a new marker, `{{basic}}`, that
+  is filled in the `Authorization` header alone and at the destination's own host; without a stored
+  login no request carries one. A file is confirmed only when the server names exactly its size, empty
+  files included; otherwise the local file stays, under "move" too. The upload step shows the plugin's own message in the interface's
+  language. `webdav-storage` 0.9.24.
+
+- **The service under its own autostart on Linux starts, restarts and updates itself (RD-1650-07).** systemd
+  refused the user unit that `rdownloader autostart install` and `rdownloader-capture autostart install`
+  wrote, because its folder was in quotes. The unit now loads, also with spaces, quotes, `%` and
+  backslashes in the path. It starts the service again after "Restart now" (exit code 75 only, at most
+  ten starts in five minutes); a crash or `systemctl --user stop` leaves it off. An update runs outside
+  the service's unit and starts the new version, or the old one again, through that unit. Where systemd
+  allows neither, the update is refused before anything stops. An existing unit stays as it is: run
+  `rdownloader autostart install` again to have it rewritten.
+
+- **Links from containers follow the same rule as all others (RD-1650-09).** The links of a `.dlc`,
+  `.ccf`, `.rsdf`, `.crawljob` or `.txt` are held to the address rule by where the file comes from, as
+  those of an `.rdlinks` file are. A container you upload yourself or drop into a watched folder may
+  name addresses in your home network; one that comes through a token, the browser extension, the
+  capture agent or MCP keeps to the public internet. A link to the machine rDownloader runs on is
+  marked in the LinkGrabber and not requested.
+
+- **A finished file takes its waiting mirrors with it (RD-1650-11).** With the finished file of a mirror
+  group or one of its waiting mirrors taken off the list, another mirror was queued: the file was
+  downloaded again, or the post-processing ran once more with its script and upload. Now the mirrors that
+  wait, failed, were cancelled or were given up leave the list with the finished file, in one step and
+  one event, whichever way it is removed; the dialog names how many. A running, queued or paused mirror stays.
+  An unfinished link still gives its turn to the next mirror, and to one only when several rows go together.
+
+- **What a plugin gets back and what goes along with a request (RD-1650-12).** An address in an answer, a
+  redirect or a failure names a credential by its placeholder, and the plugin log masks its
+  percent-encoded spelling. A redirect adds no `Referer`; one a plugin or a rule sets stays. Account
+  cookies entered as a header go over `https` alone. The link check without an account neither waits nor
+  solves a captcha, and such a link is unknown. A plugin whose short name another switched-on plugin has
+  is not switched on (409 `plugin.short_name_taken`); a start with such a pair runs the one installed
+  first and switches the other off. An upload through a plugin uses only a stored login that is switched on and
+  meant for the destination's protocol, and otherwise names it (`postprocess.upload_login_disabled`,
+  `postprocess.upload_login_protocol`).
+
+- **LinkGrabber: exporting ticked links, long lists, the selection bar (RD-1650-14).** *Export* in the
+  selection bar writes the packages of the ticked links instead of ending in "package not found"; its
+  tooltip says so when some of their links are not ticked. In both lists, one that grows past sixty
+  rows, or whose area changes its height, fills what is visible without a scroll. Category, priority
+  and post-processing in the selection bar are empty again whenever the selection changes.
+
+- **An automation's message reaches plugin destinations and browser push (RD-1650-13).** The action
+  *Notify* goes out the way a notification rule's message does, so it takes every kind of target;
+  browser push reaches every browser that turned it on. *Call a webhook* takes a webhook, e-mail or
+  Apprise target: the editor offers only those, and saving another, over REST or MCP too, answers `400`
+  with `automation.target_not_supported`. An import skips such an automation.
+
+- **An unclear answer of a hoster is "unknown", not "offline" (RD-1650-15).** Keep2Share, Nitroflare and
+  MediaFire report a link as offline only when the hoster says that the file is gone. An error, a login
+  page, an answer that cannot be read or one that leaves the file out makes the link unknown, and only
+  the links it concerns; a Nitroflare download is tried again after such an answer. When MediaFire
+  refuses a batch as a whole, up to 25 of its links are asked about one by one. A check that starts
+  while another one runs keeps the mark of a duplicate.
+
+- **A backup and a settings import leave nothing half done (RD-1650-19).** An rclone backup that is at
+  the remote but could not be confirmed there is recognised by the next attempt (name, size and, where
+  the remote gives one, checksum) and counts as saved; any other file of that name stays an error and
+  stays as it is. A backup run that fails while it starts, panics or loses its caller ends its row
+  (`backup.run_failed`), so the next one runs without a restart. A settings import says before the
+  confirmation which stored credentials it removes, by kind and number: new
+  `POST /api/v1/settings/import/preview`, and `credentials_removed` in the import's answer. After an
+  import no package, link, subscription (its category map included), hotfolder, stream channel or rule
+  names a category that is gone.
+
+- **The container documents and one message say what happens (RD-1650-23).** `TZ` is the clock of scheduled
+  automations and subscriptions, not of bandwidth windows and quiet hours; the `docker run` examples mount
+  `/downloads` and restart by themselves; `docker/compose.yml` no longer sets `RUST_LOG`, which locked the log
+  level in the interface; names of the local network work without an entry. When a restart cannot be started,
+  the message says that rDownloader keeps running (`restart.relaunch_failed`).
+
+- **Eleven small faults of the services (RD-1650-21).** The power status says when the system refused or
+  ended the lock that keeps the machine awake (`inhibit_failed`). A paid captcha task is asked for its
+  answer again after a network error, and a code about the site's key fails that captcha alone. An
+  automatic update refused at its start is recorded once per version and reason and tried again after an
+  hour, and so is an automatic restart. Installing a managed tool again activates it when none is active. FTPS at a server without TLS is
+  `ftp.tls_required`, not a missing path. The stop scripts wait 70 seconds and say so, and
+  `docker/compose.yml` and the NAS templates set the same time (`stop_grace_period`), and so does the macOS login
+  item once `rdownloader autostart install` writes it again (`ExitTimeOut`). A file the service
+  fetches for the browser extension takes its proxy from the settings alone, as a download does. A folder,
+  or a document an intake plugin reads, brings up to 1000 links instead of 500, and past that the
+  LinkGrabber, the API and MCP name how many are missing (`crawled_left_out`), for captures too. Files a download window or the bandwidth schedule paused hold the action
+  after the last download back. `rdownloader plugin install` applies the keys confirmed and withdrawn on
+  this installation, and `plugin keygen` prints an id of the new key's own.
+
+- **Unpacked files are on the disk before their archives are deleted (RD-1650-25).** Every file that came
+  out of an archive, whichever program wrote it, and the folders holding it are synced before the archive's
+  parts go, inner archives included; likewise before PAR2 files go, before the clean-up takes archives, and
+  before the parts of a joined recording go. If that fails, the originals stay and the step says so
+  (`postprocess.sync_failed`). Where nothing is deleted, nothing is synced; "unpack while downloading"
+  syncs only at the end. A stop takes effect between two files. The step now lasts until the drive has the
+  files: 40 to 65 s more for 2 GiB on a busy SATA SSD, about 20 s more for 5000 small files.
+
+- **Post-processing that was stopped around the deletion of archives is finished by the next start
+  (RD-1650-31).** Archives still to be deleted go once their files are synced, unless the setting, an
+  archive or an unpacked file has changed meanwhile; inner archives are unpacked although the outer one is
+  gone; and neither a finished nor a failed package is started again by a later start. Steps a run did not
+  reach are shown as skipped (`postprocess.not_run`).
+
+- **Saving a form keeps what it does not show (RD-1650-30).** Editing a subscription no longer switches it on
+  and keeps the filters set through REST or MCP (languages, shortest and longest duration, published after,
+  minimum resolution), a first check from a date, title and file patterns with a comma and an interval of part
+  of a minute; the form names those filters with their values. A livestream channel keeps its subtitle and
+  chat files, its switch in the list keeps the whole recording policy, and a schedule stays switched off and
+  one-off.
+
+- **An automatic subscription does not load a cleared hit again (RD-1650-30).** After *Clear completed
+  history* a subscription in *Queue automatically* queued everything its source still listed once more. It
+  now keeps a hash of each cleared hit's key, nothing else (migration 0164), and passes such a hit over,
+  whether it was loaded, dismissed or skipped. The hash goes with the subscription, or once the source has
+  listed other entries but not this one on 90 different days; an empty or failed check does not count. A
+  reviewed subscription may offer a cleared hit again, a link added by hand loads as always, and the question
+  before clearing says which of the two holds.
+
+- **Usenet connections that rested are replaced before they are used (RD-1650-17).** A connection idle for
+  60 seconds, or one the news server has closed, no longer costs an article one of its three attempts, so a
+  small file after a pause does not fail on it. The server's connection limit holds meanwhile.
+  A server that refuses the login is not asked for five minutes, instead of being tried again by every
+  connection for every article; the other servers deliver meanwhile, and one connection tries it afterwards.
+  The notification for an account that no longer signs in names the server, without the login. A download
+  no other server delivers waits with `usenet.login_refused` instead of a generic message; changing the
+  server ends the lock and queues such downloads at once.
+
+- **A broken connection costs nothing that had arrived (RD-1650-18).** An HTTP, FTP, SFTP or object
+  storage download that ended with an error lost up to 8 MiB, so a line that kept breaking early never
+  got further. What arrived is now synced and recorded before the error goes on. The next attempt
+  continues there when the server confirms the file (`ETag`, `Last-Modified`, or the date an FTP, SFTP or
+  object storage server gives) or the file has a checksum, which is checked at the end; the next mirror
+  only with a checksum. Otherwise, or when the server does not resume, the download starts over from zero
+  instead of stopping; only progress from a regular checkpoint still waits for you. When the checksum
+  fails after such a continuation, the partial file is given up, so the next attempt begins again. Pause and cancel no
+  longer wait for an SFTP server or an object storage service that is silent while connecting, signing
+  in or before its first answer, and the connection is closed. A file fetched from object storage that
+  could not be written is removed, so the next fetch to the same place works.
+  The retry count of a download starts anew once 16 MiB or 5 % of the file, whichever is less, were newly
+  confirmed on the disk (migration `0163`). Bytes loaded again after a restart from zero or a failed
+  checksum do not count, so a source that always breaks at the same place still ends.
+
+- **A later package of the same name no longer overwrites the first one at the upload destination
+  (RD-1650-22).** With rclone and object storage each package gets a folder of its own: when the name is
+  taken, whoever took it and whatever its case, the package goes into `Name (2)`, and the step names the
+  folder. The choice is recorded before the first byte is sent (migration `0161`), so a repeated or
+  interrupted upload goes on in the same folder, also after a restart or a new package name. A folder without
+  a record counts as somebody else's, one an earlier version uploaded included. **The destination has to
+  allow listing its folders**: when it does not, nothing is sent and the step says so
+  (`postprocess.upload_folder_unknown`). Upload plugins are unchanged; the WebDAV one names the folder after
+  the package's id.
+
+- **"Move" keeps the local files of a package that failed a check or a plugin step or could not be unpacked
+  (RD-1650-05).** It is uploaded as before, and the step says why the files stay
+  (`postprocess.upload_kept_check_failed`, `postprocess.upload_kept_step_failed`,
+  `postprocess.upload_kept_unpack_failed`). Two of the bundled plugin steps compare checksums.
+
+- **An archive that holds a file of its own name keeps it (RD-1650-06).** The content replaced the
+  archive, or one of its parts, and the level "delete" then removed it. It now gets the next free name
+  (`a (1).zip`), inner archives and split parts included, and the unpack step says how many and names
+  the first (`postprocess.unpack_completed_renamed`). The same holds for files of one name from two
+  archives of a package, where the later one replaced the earlier; the same file from both is stored
+  once. Nor does content replace a volume of another archive or a PAR2 file. Unpacking again adds no
+  copies. The deletion removes only the files that were unpacked. A folder is no longer replaced by a
+  file of its name, nor a file by a folder. An archive found inside an archive is unpacked into the folder
+  it lies in, no longer into the package folder; with a folder per archive nothing changes.
+
+- **Texts and controls say what the program does (RD-1650-24).** The dialogs for clearing failed
+  packages and for resetting a finished file follow the setting and the collision rule in force. Row
+  checkboxes and drag handles carry the row's name. Failed checks of subscriptions, channels and
+  recordings read in the chosen language, the raw text beside them. The pairing card's command hands the
+  token over on standard input, and `rdownloader-capture run --clipboard=false` works. The plugin preview
+  asks for a restart only where one is needed, the remote job dialog names job and account, and the
+  action after the last download counts the paused files. A tab leaves its notification to push only
+  where the service is sure to push that event to this browser. Menu paths, the way back in without the
+  password, the five events push needs ticked in its rule, and Spanish and French words for *Enqueue* are
+  corrected. Where a category sorts, the clean-up leaves `.nfo` files, so the sort takes them along.
+
 ## [1.64.0] - 2026-12-23
 
 ### Added

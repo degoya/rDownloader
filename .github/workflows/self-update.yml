@@ -35,6 +35,7 @@ on:
       - scripts/lib/soak_fixture.py
       - crates/rd-update/**
       - crates/rdownloader/src/updater_cli.rs
+      - crates/rdownloader/src/updater_cli/**
       - crates/rdownloader/src/stop_cli.rs
       - crates/rd-api-core/src/local_control.rs
       # The stop the updater waits for: the listener's drain, the event streams, the deadline.

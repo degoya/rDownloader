@@ -70,10 +70,11 @@ impl Granted {
     }
 }
 
-/// [`Granted::reads_archive_passwords`] for a caller that holds the bare scopes.
+/// [`Granted::reads_archive_passwords`] for a caller that holds the bare scopes. The same scope
+/// reads a download address whole (RD-1650-28).
 #[must_use]
 pub fn reads_archive_passwords(scopes: &[rd_core::Scope]) -> bool {
-    scopes.contains(&rd_core::Scope::Queue)
+    crate::withheld::Withheld::reads_whole(scopes)
 }
 
 /// [`Granted::reads_archive_passwords`] for a handler; a request that reached one without the
@@ -81,6 +82,13 @@ pub fn reads_archive_passwords(scopes: &[rd_core::Scope]) -> bool {
 #[must_use]
 pub fn caller_reads_archive_passwords(granted: Option<axum::Extension<Granted>>) -> bool {
     granted.is_some_and(|axum::Extension(granted)| granted.reads_archive_passwords())
+}
+
+/// Whether a request's own grant holds the administration scope, for the handlers that ask more of a
+/// caller than the route does. A request without a grant holds nothing.
+#[must_use]
+pub fn holds_admin(granted: Option<axum::Extension<Granted>>) -> bool {
+    granted.is_some_and(|axum::Extension(granted)| granted.holds(rd_core::Scope::Admin))
 }
 
 const SESSION_COOKIE: &str = "rd_session";

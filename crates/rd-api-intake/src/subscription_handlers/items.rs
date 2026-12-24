@@ -92,6 +92,11 @@ pub async fn set_pending_subscription_items_state(
 }
 
 /// Removes settled items and poll history while preserving everything still awaiting review.
+///
+/// A subscription in mode `auto_queue` does not queue a cleared item again while its source goes
+/// on listing it: a hash of the item's key stays, nothing else, until the source has left the
+/// item out on 90 different days or the subscription is deleted. A subscription in mode `review`
+/// may list a cleared item again as waiting for review.
 #[utoipa::path(
     delete,
     path = "/api/v1/subscriptions/{id}/history",

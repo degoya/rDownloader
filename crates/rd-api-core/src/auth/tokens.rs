@@ -3,7 +3,8 @@
 use axum::extract::FromRequestParts;
 use rd_core::AuditChannel;
 
-use super::*;
+use super::{middleware::RequestFacts, *};
+use crate::withheld::Withheld;
 
 /// What opening a session produced: the `Set-Cookie` value that hands it to the browser, and
 /// the id to audit under.
@@ -322,6 +323,7 @@ pub async fn require_capture(
     next: Next,
 ) -> Result<Response, ApiError> {
     // Owned before anything is awaited; see `RequestFacts`.
+    let facts = RequestFacts::of(&request);
     let digest = bearer_token(request.headers()).map(digest_of);
     // The identity, not only the scopes: a handler that audits what the agent changed names the
     // token that did it (audit 2026-10-08, API-02), as `require_api_token` hands it on.
@@ -355,13 +357,15 @@ pub async fn require_capture(
             "A valid capture token is required",
         ));
     };
-    request
-        .extensions_mut()
-        .insert(Granted(rd_core::granted_scopes(
-            scopes.iter().map(String::as_str),
-        )));
+    let granted = rd_core::granted_scopes(scopes.iter().map(String::as_str));
+    // As `require_session` does (RD-1650-28): who only hands links in is told them shortened.
+    let withheld = facts.as_ref().map_or(Withheld::NOTHING, |facts| {
+        Withheld::on_route(&facts.path, &facts.method, &granted)
+    });
+    request.extensions_mut().insert(Granted(granted));
     request.extensions_mut().insert(actor);
-    Ok(next.run(request).await)
+    let response = next.run(request).await;
+    Ok(withheld.rewrite_response(response, &state.database).await)
 }
 
 /// The tray's rights beyond intake: a capture token that was paired with `scope` on top of

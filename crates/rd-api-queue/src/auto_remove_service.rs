@@ -157,6 +157,9 @@ fn due_packages(
     packages
         .iter()
         .filter(|package| package.state == PackageState::Completed)
+        // Not a failure to keep or not: its archives wait for the unpack program, and the list is
+        // where somebody sees it and unpacks them (RD-1650-25).
+        .filter(|package| !package.is_not_unpacked())
         .filter(|package| {
             package
                 .completed_at
@@ -247,6 +250,28 @@ pub(crate) mod tests {
             enrichment: Vec::new(),
             created_at: now,
             updated_at: now,
+        }
+    }
+
+    /// Whatever "keep failed" says: its archives wait for the unpack program (RD-1650-25).
+    #[test]
+    fn a_package_that_is_not_unpacked_is_never_due() {
+        let now = Timestamp::now();
+        let mut waiting = package(
+            PackageState::Completed,
+            Some(now - SignedDuration::from_hours(48)),
+        );
+        waiting.extraction_result = Some(rd_core::ExtractionResult::NotUnpacked);
+        let downloads = vec![file(waiting.id, DownloadState::Completed)];
+        for keep_failed in [true, false] {
+            let due = due_packages(
+                std::slice::from_ref(&waiting),
+                &downloads,
+                &HashSet::new(),
+                &settings(1, keep_failed),
+                now,
+            );
+            assert!(due.is_empty(), "keep_failed={keep_failed}");
         }
     }
 

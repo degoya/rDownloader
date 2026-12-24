@@ -37,9 +37,13 @@ fn plist_name(target: Target) -> String {
     format!("{}.plist", target.launchd_label())
 }
 
+/// How many seconds launchd waits after `SIGTERM` before it kills the program. The service takes up
+/// to 60 for a clean stop, the stop scripts wait 70, and without the key the system decides.
+const EXIT_TIMEOUT_SECONDS: u32 = 70;
+
 fn render_plist(registration: &Registration) -> Result<String> {
     Ok(format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>{}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>{}</string>\n    <string>{}</string>\n  </array>\n  <key>WorkingDirectory</key>\n  <string>{}</string>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>StandardOutPath</key>\n  <string>{}</string>\n  <key>StandardErrorPath</key>\n  <string>{}</string>\n</dict>\n</plist>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>{}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>{}</string>\n    <string>{}</string>\n  </array>\n  <key>WorkingDirectory</key>\n  <string>{}</string>\n  <key>RunAtLoad</key>\n  <true/>\n  <key>ExitTimeOut</key>\n  <integer>{EXIT_TIMEOUT_SECONDS}</integer>\n  <key>StandardOutPath</key>\n  <string>{}</string>\n  <key>StandardErrorPath</key>\n  <string>{}</string>\n</dict>\n</plist>\n",
         registration.target.launchd_label(),
         plist_path(&registration.executable)?,
         registration.target.argument(),
@@ -84,5 +88,6 @@ mod tests {
         let plist = render_plist(&registration).expect("valid plist");
         assert!(plist.contains("Portable 100% &amp; O&apos;Reilly"));
         assert!(plist.contains("org.rdownloader.service"));
+        assert!(plist.contains("<key>ExitTimeOut</key>\n  <integer>70</integer>"));
     }
 }

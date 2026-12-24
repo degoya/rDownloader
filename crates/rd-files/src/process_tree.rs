@@ -96,6 +96,15 @@ impl ProcessTree {
         self.child.wait().await
     }
 
+    /// How the program itself ended, or `None` while it runs; does not wait.
+    ///
+    /// # Errors
+    ///
+    /// When asking the system fails.
+    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        self.child.try_wait()
+    }
+
     /// Ends the whole tree, then the program, and waits for the program.
     ///
     /// # Errors

@@ -3,7 +3,10 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SecretField from '@/components/SecretField.vue'
+import TimezoneSelect from '@/components/TimezoneSelect.vue'
+import { defaultSettings } from '@/settingsDefaults'
 import { useSessionStore } from '@/stores/session'
+import { detectedTimezone } from '@/utils/timezones'
 
 const emit = defineEmits<{ done: [] }>()
 const { t } = useI18n()
@@ -11,13 +14,15 @@ const session = useSessionStore()
 
 const password = ref('')
 const confirmation = ref('')
+// Where the person sits is the best guess at the zone their schedules mean (RD-1650-19).
+const timezone = ref(detectedTimezone() ?? defaultSettings().bandwidth_timezone)
 
 const mismatch = computed(() => confirmation.value.length > 0 && confirmation.value !== password.value)
 const canSubmit = computed(() => password.value.length >= 10 && confirmation.value === password.value)
 
 async function submit(): Promise<void> {
   if (!canSubmit.value) return
-  if (await session.submitPassword(password.value)) emit('done')
+  if (await session.submitPassword(password.value, undefined, timezone.value)) emit('done')
 }
 </script>
 
@@ -40,6 +45,7 @@ async function submit(): Promise<void> {
         size="lg"
         autofocus
         class="w-full"
+        data-testid="wizard-password"
       />
     </UFormField>
     <UFormField :label="t('auth.confirm_password')" :error="mismatch ? t('auth.mismatch') : undefined" required>
@@ -49,7 +55,11 @@ async function submit(): Promise<void> {
         icon="i-lucide-shield-check"
         size="lg"
         class="w-full"
+        data-testid="wizard-password-confirm"
       />
+    </UFormField>
+    <UFormField :label="t('wizard.password.timezone')" :description="t('wizard.password.timezone_hint')">
+      <TimezoneSelect v-model="timezone" :aria-label="t('wizard.password.timezone')" data-testid="wizard-timezone" />
     </UFormField>
     <UAlert v-if="session.error" color="error" role="alert" icon="i-lucide-circle-alert" :description="session.error" />
     <UButton

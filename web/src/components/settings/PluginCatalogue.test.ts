@@ -32,7 +32,9 @@ vi.mock('@/i18n/server', () => ({
 
 const { default: PluginCatalogue } = await import('./PluginCatalogue.vue')
 
-const NONE = { granted: [], http_domains: [], stream_hosts: [] }
+const NONE = {
+  granted: [], http_domains: [], stream_hosts: [], download_domains: [], links: [], credentials: [], kind_access: []
+}
 
 function update(name: string, from: string, to: string, overrides: Partial<PluginUpdate> = {}): PluginUpdate {
   return {
@@ -60,6 +62,7 @@ function update(name: string, from: string, to: string, overrides: Partial<Plugi
     policy: 'manual',
     adds_permissions: false,
     added_permissions: NONE,
+    package_compared: true,
     ...overrides
   }
 }
@@ -163,19 +166,35 @@ describe('PluginCatalogue', () => {
     expect(installBundled).not.toHaveBeenCalled()
   })
 
-  it('marks an update that asks for new permissions', async () => {
+  it('marks an update that asks for new permissions and names them on the tile (RD-1650-29)', async () => {
     const wider = service('wider', 'Wider', 'installed', {
       origin: 'repository',
       installed_version: '1.0.0',
       update: update('Wider', '1.0.0', '1.1.0', {
         adds_permissions: true,
-        added_permissions: { granted: [], http_domains: ['api.wider.test'], stream_hosts: [] }
+        added_permissions: { ...NONE, http_domains: ['api.wider.test'], links: ['short.wider.test'] }
       })
     })
     serve([wider])
     mount()
     const badge = await screen.findByText(plugins.updates.adds_permissions)
-    expect(badge.closest('[data-adds-permissions]')?.getAttribute('title')).toContain('api.wider.test')
+    expect(badge).toBeTruthy()
+    const row = (kind: string) => document.querySelector(`[data-update-added] [data-claims="${kind}"]`)?.textContent ?? ''
+    expect(row('http_domains')).toContain('api.wider.test')
+    expect(row('links')).toContain('short.wider.test')
+    expect(row('links')).not.toContain('api.wider.test')
+  })
+
+  it('says that the preview compares the rest while the package was not compared (RD-1650-29)', async () => {
+    const waiting = (name: string, compared: boolean) => service(name, name, 'installed', {
+      origin: 'repository',
+      installed_version: '1.0.0',
+      update: update(name, '1.0.0', '1.1.0', { package_compared: compared })
+    })
+    serve([waiting('indexed', false), waiting('compared', true)])
+    mount()
+    expect((await screen.findByTestId('bundled-service-indexed')).querySelector('[data-compared-in-preview]')?.textContent).toContain(plugins.updates.compared_in_preview)
+    expect(screen.getByTestId('bundled-service-compared').querySelector('[data-compared-in-preview]')).toBeNull()
   })
 
   it('installs what only a repository offers through the preview', async () => {

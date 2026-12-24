@@ -32,8 +32,12 @@ pub struct UpdateAuthProfileRequest {
     pub include_subdomains: bool,
     pub method: rd_core::AuthMethod,
     pub username: Option<String>,
+    /// Omitted, the stored one is kept, for the same host only: another host in `scope`, or
+    /// `include_subdomains` switched on, is refused with `credentials.address_changed` until the
+    /// credential is sent again.
     #[schema(write_only)]
     pub secret: Option<String>,
+    /// Kept and asked for like `secret`.
     #[schema(write_only)]
     pub certificate_pem: Option<String>,
     pub clear_certificate: bool,
@@ -66,7 +70,7 @@ pub struct AuthProfileTestResponse {
     pub url: String,
 }
 
-/// A new stored login for an FTP, FTPS or SFTP server.
+/// A new stored login for an FTP, FTPS or SFTP server, or for uploads to a WebDAV server.
 ///
 /// Credential fields are write-only: they are handed to the secret store on arrival and
 /// no endpoint ever returns them or their `vault://` reference.

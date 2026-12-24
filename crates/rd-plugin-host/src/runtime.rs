@@ -34,6 +34,8 @@ pub struct PluginStoreState {
     host: Option<Arc<dyn ResolverHost>>,
     identity: ClientIdentity,
     redactions: Vec<String>,
+    /// What the answers of this invocation name by a placeholder (RD-1650-12).
+    pub(crate) placeholders: crate::placeholders::Placeholders,
     /// Wall-clock instant at which the guest's execution budget runs out. Hoster countdowns
     /// push it forward so a legitimate wait cannot be mistaken for a hung plugin.
     execution_deadline: Instant,
@@ -65,6 +67,9 @@ pub struct PluginStoreState {
     /// per invocation instead. Exactly one, so "which secret" is never a question the plugin
     /// gets to answer.
     pub(crate) granted_secret: Option<String>,
+    /// The user name stored beside [`Self::granted_secret`], for a storage destination whose
+    /// login is a pair (RD-1650-10). Set by the host with the secret, never by the plugin.
+    pub(crate) granted_username: Option<String>,
     /// The name the source of the remote job being submitted was added under, answered by
     /// `job-context.source-name`. Set only for a `submit` call; `None` everywhere else.
     pub(crate) job_source_name: Option<String>,
@@ -145,6 +150,11 @@ impl PluginStoreState {
         self.granted_secret.as_deref()
     }
 
+    /// The user name stored beside that secret, the other half of `{{basic}}`.
+    pub(crate) fn granted_username(&self) -> Option<&str> {
+        self.granted_username.as_deref()
+    }
+
     pub(crate) fn request_authority(&self) -> rd_plugin_api::RequestAuthority {
         self.request_authority
     }
@@ -167,8 +177,8 @@ impl PluginStoreState {
         }
     }
 
-    /// Masks every remembered secret in a plugin's log line, then cuts it to
-    /// [`MAX_LOG_CHARS`].
+    /// Masks every remembered secret in a plugin's log line, percent-encoded spellings
+    /// included, then cuts it to [`MAX_LOG_CHARS`].
     ///
     /// The cut is made in the line's *original* positions (RA-HOST-03): the secrets are found
     /// in the line as the plugin wrote it, a secret that starts before the cut is masked whole,
@@ -182,7 +192,7 @@ impl PluginStoreState {
         let longest = self
             .redactions
             .iter()
-            .map(|secret| secret.chars().count())
+            .map(|secret| secret.len() * crate::placeholders::LONGEST_SPELLING)
             .max()
             .unwrap_or(0);
         let byte_at = |chars: usize| {
@@ -193,6 +203,7 @@ impl PluginStoreState {
         };
         let cut = byte_at(MAX_LOG_CHARS);
         let scanned = &message[..byte_at(MAX_LOG_CHARS.saturating_add(longest))];
+        let layers = crate::placeholders::Layers::of(scanned);
         let mut masked = self
             .redactions
             .iter()
@@ -200,6 +211,7 @@ impl PluginStoreState {
                 scanned
                     .match_indices(secret.as_str())
                     .map(|(start, found)| (start, start + found.len()))
+                    .chain(layers.encoded(secret))
             })
             .collect::<Vec<_>>();
         masked.sort_unstable();
@@ -317,7 +329,9 @@ impl SandboxEngine {
             host,
             identity,
             redactions: Vec::new(),
+            placeholders: crate::placeholders::Placeholders::default(),
             granted_secret: None,
+            granted_username: None,
             job_source_name: None,
             destination_settings: Vec::new(),
             request_authority: rd_plugin_api::RequestAuthority::Provider,

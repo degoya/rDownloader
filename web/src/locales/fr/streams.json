@@ -68,7 +68,8 @@
     "eyebrow": "Créneaux",
     "create": "Créer la programmation",
     "form_new": "Nouvelle programmation",
-    "form_edit": "Modifier la programmation"
+    "form_edit": "Modifier la programmation",
+    "once": "Enregistre une seule fois, le {time}. Choisissez des jours de la semaine pour rendre la planification hebdomadaire."
   },
   "recording": {
     "split": "Découper les longs enregistrements",

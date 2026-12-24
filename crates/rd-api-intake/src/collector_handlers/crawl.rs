@@ -46,6 +46,7 @@ pub(super) async fn expand_crawled_links(
     let mut listed: Option<(String, rd_plugin_ext::PickSummary)> = None;
     let mut found_total: usize = 0;
     let mut dropped: usize = 0;
+    let mut left_out: usize = 0;
     let mut crawled_any = false;
     // One budget for the whole pass, not one per address: this runs inside the intake
     // request, and the per-address timeout alone would let a folder of five hundred stalled
@@ -62,9 +63,12 @@ pub(super) async fn expand_crawled_links(
             expanded.push(link);
             continue;
         }
-        match state.intake.crawlers.expand(&link.url, &accounts).await {
+        let outcome = state.intake.crawlers.expand(&link.url, &accounts).await;
+        left_out += outcome.left_out();
+        match outcome {
             rd_plugin_ext::CrawlOutcome::NotClaimed => expanded.push(link),
-            rd_plugin_ext::CrawlOutcome::Links(found) => {
+            rd_plugin_ext::CrawlOutcome::Links(found)
+            | rd_plugin_ext::CrawlOutcome::LinksCut { links: found, .. } => {
                 crawled_any = true;
                 found_total += found.len();
                 // Before the links are kept: the credential a protected share needs, so the
@@ -137,6 +141,7 @@ pub(super) async fn expand_crawled_links(
         links: expanded,
         found: u32::try_from(found_total).unwrap_or(u32::MAX),
         dropped: u32::try_from(dropped).unwrap_or(u32::MAX),
+        left_out: u32::try_from(left_out).unwrap_or(u32::MAX),
     };
     // A list waiting for a choice is not a failure, but there is no batch to answer with
     // either: the answer names the list instead (RD-1170-03).
@@ -175,6 +180,7 @@ pub(super) async fn expand_crawled_links(
             links = crawled.links.len(),
             found = crawled.found,
             dropped = crawled.dropped,
+            left_out = crawled.left_out,
             "a folder address was expanded"
         );
     }
@@ -205,6 +211,8 @@ pub(super) struct Crawled {
     pub(super) found: u32,
     /// How many of those were refused. `found - dropped` reached the list.
     pub(super) dropped: u32,
+    /// Links never looked at, because their folder holds more than one address may bring.
+    pub(super) left_out: u32,
 }
 
 impl Crawled {
@@ -214,6 +222,7 @@ impl Crawled {
             links,
             found: 0,
             dropped: 0,
+            left_out: 0,
         }
     }
 }

@@ -143,14 +143,18 @@ impl PowerSupervisor {
         self.apply_quiet_hold().await;
         self.apply_network_hold().await;
 
+        // Read on both sides of the queue: a file is recorded before it is paused and forgotten
+        // after it went on, so one of the two names every file the window holds paused.
+        let mut held = self.inner.scheduler.window_paused_files().await?;
         let downloads = self.inner.database.download_figures().await?;
+        held.extend(self.inner.scheduler.window_paused_files().await?);
         let unpacking = !self.inner.extraction.pending().await.is_empty();
         power
             .set_inhibited(unpacking || is_working(&downloads))
             .await;
 
         let now = rd_core::Timestamp::now();
-        let busy = unpacking || is_busy(&downloads);
+        let busy = unpacking || is_busy(&downloads, &held);
         let (before_cycle, before_completed) = power.cycles().await;
         let due = power.observe(busy, now).await;
         let (cycle, completed) = power.cycles().await;
@@ -332,14 +336,17 @@ impl std::fmt::Debug for QuietHold {
     }
 }
 
-/// Work is in flight while any download is queued or running.
+/// Work is in flight while any download is queued or running, or paused by a schedule.
 ///
 /// Used for the completion cycle, which must not fire between a download and its unpacking, so
-/// a file merely waiting its turn still counts.
-fn is_busy(downloads: &[rd_core::DownloadFigures]) -> bool {
-    downloads
-        .iter()
-        .any(|file| file.state.is_queued_or_working())
+/// a file merely waiting its turn still counts. So does one of `held`, the files a download
+/// window or the bandwidth schedule paused: it goes on by itself (RD-1650-21). A file paused by
+/// hand does not.
+fn is_busy(downloads: &[rd_core::DownloadFigures], held: &[rd_core::DownloadId]) -> bool {
+    downloads.iter().any(|file| {
+        file.state.is_queued_or_working()
+            || (file.state == rd_core::DownloadState::Paused && held.contains(&file.id))
+    })
 }
 
 /// Whether something is actually being worked on right now.

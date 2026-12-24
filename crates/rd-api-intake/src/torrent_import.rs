@@ -87,6 +87,7 @@ pub async fn import_torrent(
             // A torrent is handed over as a file or a magnet; no crawler is asked.
             crawled_found: 0,
             crawled_dropped: 0,
+            crawled_left_out: 0,
         }),
     ))
 }

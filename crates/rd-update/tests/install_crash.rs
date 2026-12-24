@@ -6,7 +6,8 @@
 //! changed, and the next update goes on from there. `update.after_database_set_aside`
 //! (RD-1640-13): the way back stops with no database in its place; the next start puts the copy
 //! there and keeps the one that was moved. `update.before_database_copy_synced`: the copy is not
-//! written to its end, as on a full disk.
+//! written to its end, as on a full disk. `update.after_restore_recorded` (RD-1650-26): the way
+//! back is recorded and the previous version runs; the next start keeps what it wrote.
 #![cfg(feature = "failpoints")]
 
 use std::fs;
@@ -291,4 +292,51 @@ fn a_roll_back_whose_copy_cannot_be_written_leaves_the_database_in_its_place() {
     );
     assert!(steps::restore_database(&installation.journal.plan).expect("again"));
     assert_eq!(database(&installation.data), "database before the update");
+}
+
+#[test]
+fn a_recorded_way_back_keeps_what_the_previous_version_wrote_before_the_next_start() {
+    let mut installation = installation();
+    portable::switch(&mut installation.journal).expect("switch");
+    installation.journal.new_started = true;
+    installation.journal.reason = Some("update.health_timeout".to_owned());
+    installation
+        .journal
+        .advance(Phase::RollingBack)
+        .expect("rolling back");
+    portable::roll_back(&installation.journal).expect("the program files");
+    let guard = FailpointGuard::once("update.after_restore_recorded");
+    assert!(steps::finish_way_back(&mut installation.journal).is_err());
+    assert!(
+        guard.fired(),
+        "update.after_restore_recorded was never reached"
+    );
+    drop(guard);
+    assert_eq!(database(&installation.data), "database before the update");
+    assert_eq!(installation.phase(), Phase::RollingBack);
+
+    // The previous version ran on it, and its updater was gone before it could say so.
+    let wal = installation.data.join("rdownloader.sqlite3-wal");
+    fs::write(
+        installation.data.join("rdownloader.sqlite3"),
+        "written since",
+    )
+    .expect("database");
+    fs::write(&wal, "its journal").expect("journal file");
+    for _ in 0..2 {
+        let outcome =
+            recover_at_start(&installation.data, &installation.executable(), OLD).expect("start");
+        assert_eq!(outcome, Recovery::Continue);
+        assert_eq!(database(&installation.data), "written since");
+        assert_eq!(
+            fs::read_to_string(&wal).expect("journal file"),
+            "its journal"
+        );
+        installation.assert_version(true);
+        assert_eq!(installation.phase(), Phase::RolledBack);
+    }
+    let journal = Journal::read(&installation.data)
+        .expect("journal")
+        .expect("written");
+    assert_eq!(journal.reason.as_deref(), Some("update.health_timeout"));
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends VirtualRow">
 import { computed, nextTick, ref } from 'vue'
 
-import { DEFAULT_THRESHOLD, useVirtualRows, type VirtualRow } from '@/composables/useVirtualRows'
+import { useVirtualRows, type VirtualRow } from '@/composables/useVirtualRows'
 
 /**
  * The one long-list building block, used by the queue and by the LinkGrabber (RD-106-12).
@@ -18,38 +18,27 @@ import { DEFAULT_THRESHOLD, useVirtualRows, type VirtualRow } from '@/composable
  * - **`focusRow()` reaches a row that is not rendered**, which is what a jump to an entry and a
  *   keyboard move past the edge of the viewport both need.
  */
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   rows: T[]
   /** Accessible name of the list; say what it holds and how much. */
   label: string
-  /** Row count from which windowing starts; below it the list renders whole and does not scroll. */
-  threshold?: number
-  /** Rows the view wants kept in the document besides the focused one. */
-  pinnedKeys?: string[]
-  /** Height of the scroll viewport once windowing is on. */
-  maxHeight?: string
-}>(), {
-  threshold: DEFAULT_THRESHOLD,
-  pinnedKeys: () => [],
-  maxHeight: '70vh'
-})
+}>()
 
 const rows = computed(() => props.rows)
-const threshold = computed(() => props.threshold)
 
 const focusedKey = ref<string | null>(null)
 /** A row being scrolled to, pinned until the focus has actually landed on it. */
 const wantedKey = ref<string | null>(null)
 
 const pinned = computed(() => {
-  const keys = [...props.pinnedKeys]
+  const keys: string[] = []
   if (focusedKey.value) keys.push(focusedKey.value)
   if (wantedKey.value) keys.push(wantedKey.value)
   return keys
 })
 
 const { viewport, windowed, rendered, padTop, padBottom, onScroll, indexOfKey, scrollToKey } =
-  useVirtualRows(rows, { threshold, pinned })
+  useVirtualRows(rows, { pinned })
 
 function rowKeyOf(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null
@@ -110,7 +99,7 @@ defineExpose({ focusRow, revealRow, scrollToKey, windowed })
   <div
     ref="viewport"
     :class="windowed ? 'min-h-0 overflow-y-auto [scrollbar-gutter:stable]' : ''"
-    :style="windowed ? { maxHeight: props.maxHeight } : undefined"
+    :style="windowed ? { maxHeight: '70vh' } : undefined"
     @scroll="onScroll"
     @focusin="onFocusIn"
     @focusout="onFocusOut"

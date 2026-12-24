@@ -78,10 +78,13 @@ pub(crate) enum DownloadsCommand {
         id: DownloadId,
         reply: Reply<()>,
     },
-    /// Removes many inactive rows in one transaction (RD-1120-17); one answer per id, in order.
+    /// Removes many inactive rows in one transaction (RD-1120-17); one answer per id, in order,
+    /// and the mirrors that went with their finished row (RD-1650-11).
     DeleteDownloads {
         ids: Vec<DownloadId>,
-        reply: Reply<Vec<anyhow::Result<()>>>,
+        /// Finished row and the mirror that goes with it.
+        mirrors: Vec<(DownloadId, DownloadId)>,
+        reply: Reply<(Vec<anyhow::Result<()>>, Vec<DownloadId>)>,
     },
     /// Pauses many waiting rows in one transaction (RD-1250-08); one answer per id, in order,
     /// `true` for a row that moved.

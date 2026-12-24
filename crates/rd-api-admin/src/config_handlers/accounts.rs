@@ -1,5 +1,7 @@
 //! Provider accounts: list, create, change, test and delete.
 
+use rd_api_core::credential_address::{CredentialAddress, EditedCredential, require_credentials};
+
 use super::*;
 
 #[utoipa::path(get, path = "/api/v1/accounts", tag = "configuration", responses((status = 200, body = [rd_core::Account])))]
@@ -51,7 +53,7 @@ pub(crate) fn check_account_order(
     Ok(())
 }
 
-#[utoipa::path(put, path = "/api/v1/accounts/{id}", tag = "configuration", params(("id" = rd_core::AccountId, Path)), request_body = UpdateAccountRequest, responses((status = 200, body = rd_core::Account), (status = 404)))]
+#[utoipa::path(put, path = "/api/v1/accounts/{id}", tag = "configuration", params(("id" = rd_core::AccountId, Path)), request_body = UpdateAccountRequest, responses((status = 200, body = rd_core::Account), (status = 400, description = "`credentials.address_changed`: the address changed and the stored credential was not sent again; `params.field` names it"), (status = 404)))]
 pub async fn update_account(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<rd_core::AccountId>,
@@ -66,12 +68,34 @@ pub async fn update_account(
     // somebody would want to do with it. The provider is therefore validated when it is still
     // known, and when the request changes it; an unchanged unknown one is left alone. Creating
     // an account for an unknown provider stays refused.
-    let keeps_its_provider = state
+    let stored = state
         .database
         .list_accounts()
         .await?
         .into_iter()
-        .any(|account| account.id == id && account.provider == request.provider);
+        .find(|account| account.id == id);
+    let keeps_its_provider = stored
+        .as_ref()
+        .is_some_and(|account| account.provider == request.provider);
+    if let Some(stored) = &stored {
+        // The provider is where the credentials are sent: another one asks for them again.
+        require_credentials(
+            CredentialAddress::named(&stored.provider)
+                != CredentialAddress::named(&request.provider),
+            &[
+                EditedCredential {
+                    field: "secret",
+                    stored: stored.has_secret,
+                    answered: request.secret.is_some() || request.clear_secret,
+                },
+                EditedCredential {
+                    field: "cookies",
+                    stored: stored.has_cookies,
+                    answered: request.cookies.is_some() || request.clear_cookies,
+                },
+            ],
+        )?;
+    }
     if rd_provider_registry::by_slug(&request.provider).is_some() || !keeps_its_provider {
         validate_provider(
             &request.provider,

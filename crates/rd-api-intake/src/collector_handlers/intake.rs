@@ -66,7 +66,7 @@ async fn intake(
     // Structured links carry per-link metadata; free text keeps the legacy paste path.
     let mut links = structured_links(state, request.links).await?;
     links.extend(crawled.into_iter().map(CapturedLink::crawled));
-    let source_sets = add_text_links(state, text, text_links, &mut links).await;
+    let (source_sets, unparsed) = add_text_links(state, text, text_links, &mut links).await;
     if links.is_empty() {
         return Err(ApiError::bad_request(
             "collector.no_links_found",
@@ -146,6 +146,15 @@ async fn intake(
             crate::container_enqueue::Take::OnlineLinks { start_paused },
         );
     }
+    let left_out = crawled.left_out.saturating_add(unparsed);
+    // A paste in the LinkGrabber hears it from its own answer. Whatever else came in answers a
+    // program, so the interface hears it here; live only, like a listed page (`crawl`).
+    if left_out > 0 && request.source != rd_core::IngressSource::Manual {
+        state.database.broadcast(rd_core::EventEnvelope::new(
+            rd_core::EventKind::CollectorChanged,
+            serde_json::json!({ "links_left_out": left_out }),
+        ));
+    }
     Ok(CollectorIntakeResponse {
         batch,
         packages,
@@ -154,6 +163,7 @@ async fn intake(
         skipped_disabled,
         crawled_found: crawled.found,
         crawled_dropped: crawled.dropped,
+        crawled_left_out: left_out,
     })
 }
 
@@ -240,13 +250,14 @@ async fn structured_links(
 }
 
 /// Adds the links found in free text, then the ones installed intake parsers propose from it,
-/// and returns every source set a parser stated for a file it proposed.
+/// and returns every source set a parser stated for a file it proposed, and how many links of a
+/// document too large for its parser are missing.
 async fn add_text_links(
     state: &AppState,
     text: &str,
     found: Vec<url::Url>,
     links: &mut Vec<CapturedLink>,
-) -> Vec<(url::Url, rd_core::SourceSet)> {
+) -> (Vec<(url::Url, rd_core::SourceSet)>, u32) {
     links.extend(found.into_iter().map(CapturedLink::plain));
     // Installed parsers see the same text and may propose links the native scanner does not
     // recognise. They propose only: everything below — the blocklist, the review, the
@@ -254,16 +265,25 @@ async fn add_text_links(
     // Every source a parser states for a file it proposed (RD-150-03). Kept aside until the
     // candidates exist, then attached to the one proposed under the same address.
     let mut source_sets = Vec::new();
+    let mut left_out = 0;
     if !state.intake.intake_parsers.is_empty() && !text.trim().is_empty() {
-        for candidate in state.intake.intake_parsers.parse(text).await {
+        let proposed = state.intake.intake_parsers.parse(text).await;
+        for candidate in proposed.candidates {
             if links.iter().any(|link| link.url == candidate.url) {
                 continue;
             }
             links.push(CapturedLink::proposed(candidate.url, candidate.file_name));
         }
+        // The native scanner may have found one of them in the text all the same.
+        let missing = proposed
+            .left_out
+            .iter()
+            .filter(|url| !links.iter().any(|link| link.url == **url))
+            .count();
+        left_out = u32::try_from(missing).unwrap_or(u32::MAX);
         source_sets = state.intake.intake_parsers.source_sets(text).await;
     }
-    source_sets
+    (source_sets, left_out)
 }
 
 /// Drops every link whose host is on the domain blocklist, and refuses an intake it empties.

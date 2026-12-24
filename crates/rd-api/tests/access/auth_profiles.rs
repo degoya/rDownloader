@@ -431,14 +431,14 @@ async fn a_cookie_profile_is_checked_against_its_scope_when_it_is_changed() {
     assert_eq!(response["code"], "authprofile.cookie_outside_scope");
     assert_eq!(response["params"]["host"], "www.example.com");
 
-    // Kept cookies meet the new scope too: moving the profile to another host refuses them,
-    // renaming it does not.
+    // Kept cookies belong to the host they were entered for: another host asks for them again
+    // (RD-1650-08), a rename or another path does not.
     let mut kept = cookie_profile("Portal", "other.org", "unused");
     kept["secret"] = serde_json::Value::Null;
     let (status, response) = put(kept.clone()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{response}");
-    assert_eq!(response["code"], "authprofile.cookie_outside_scope");
-    assert_eq!(response["params"]["host"], "other.org");
+    assert_eq!(response["code"], "credentials.address_changed");
+    assert_eq!(response["params"]["field"], "secret");
     kept["scope"] = "www.example.com/members".into();
     kept["name"] = "Renamed".into();
     let (status, response) = put(kept).await;

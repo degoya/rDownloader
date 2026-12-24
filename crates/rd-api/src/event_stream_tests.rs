@@ -4,7 +4,7 @@ use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 
 use super::{
     capture_frame, expired_payload, lagged_payload, received, redacted_captcha_signal,
-    resume_point, with_quiet_until, with_toast_owner,
+    resume_point, shorten_intake, with_quiet_until, with_toast_owner,
 };
 
 /// One surface per intake (RD-1260-04): the tab learns whether an agent shows the toast,
@@ -102,6 +102,17 @@ fn the_capture_filter_is_one_function_for_live_and_replayed_events() {
     let withheld = EventEnvelope::new(EventKind::AccountChanged, serde_json::json!({}));
     assert!(capture_frame(carried).is_some());
     assert!(capture_frame(withheld).is_none());
+}
+
+/// No capture token operates the queue, so its stream quotes no whole address (RD-1650-28).
+#[test]
+fn the_capture_stream_quotes_a_shortened_address() {
+    let mut event = EventEnvelope::new(
+        EventKind::CollectorIntake,
+        serde_json::json!({ "label": "https://files.example.test/one/a.rar?key=two" }),
+    );
+    shorten_intake(&mut event);
+    assert_eq!(event.payload["label"], "https://files.example.test/a.rar");
 }
 
 #[test]

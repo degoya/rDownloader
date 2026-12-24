@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * What a package is before it is installed (RD-140-01): name, version, publisher, the key's
- * standing, every permission it asks for, and the release notes a repository published. For an
- * update, the permissions the installed version does not have yet come first (RD-160-09).
+ * standing, everything it claims kind by kind, and the release notes a repository published. For an
+ * update, what the installed version does not claim yet comes first (RD-160-09, RD-1650-29), and
+ * installing confirms exactly the package shown, by its digest.
  *
  * Opened for an uploaded file and for a repository's offer alike, and for a package from an
  * already trusted key too — installing used to be the first thing that looked at a package, so
@@ -29,7 +30,8 @@ import {
 import { currentLocale } from '@/i18n'
 import { loadPluginMessages, resetPluginMessages } from '@/i18n/plugins'
 import { serverMessageFrom, translateServerMessage } from '@/i18n/server'
-import { capabilityLabel as labelOf, permissionLabels } from './pluginPermissions'
+import PluginClaimRows from './PluginClaimRows.vue'
+import { claimGroups } from './pluginPermissions'
 
 const props = defineProps<{
   /** The package to preview; `null` keeps the dialog closed. */
@@ -56,6 +58,10 @@ const open = computed({
 
 /** The index's notes, without a maintenance sentence alone (RD-1280-17). */
 const releaseNotes = computed(() => userNotes(preview.value?.release_notes))
+/** A first install of these joins the running service (`plugin_live.rs`); the rest waits for a start. */
+const runsAtOnce = computed(() => preview.value !== null
+  && !preview.value.installed_versions.length
+  && ['resolver', 'auth', 'oauth'].includes(preview.value.plugin_type))
 /** A key nobody confirmed yet is confirmed by installing; the button says so. */
 const needsTrust = computed(() => preview.value?.key_status === 'untrusted')
 const keyIcon = computed(() => preview.value?.key_status === 'trusted' ? 'i-lucide-shield-check' : 'i-lucide-shield-alert')
@@ -97,7 +103,7 @@ async function install(): Promise<void> {
   installing.value = true
   error.value = null
   const fingerprint = needsTrust.value ? shown.publisher?.fingerprint : undefined
-  const answer = await installPackage(source, fingerprint)
+  const answer = await installPackage(source, fingerprint, shown.package_digest)
   installing.value = false
   if (!answer.ok) {
     error.value = translateServerMessage(answer.message)
@@ -109,9 +115,8 @@ async function install(): Promise<void> {
   emit('installed', translateServerMessage(serverMessageFrom(answer.data)))
 }
 
-function capabilityLabel(capability: string): string {
-  return labelOf(t, capability)
-}
+/** Everything the package claims, kind by kind, what its type allows included (RD-1650-29). */
+const claims = computed(() => claimGroups(t, preview.value?.permissions))
 
 /** Where the package comes from: a repository by name, or an upload. */
 const sourceLabel = computed(() => preview.value?.source
@@ -139,7 +144,7 @@ const shortDigest = computed(() => {
 const added = computed(() => {
   const change = preview.value?.added_permissions
   if (!change) return null
-  return { version: change.installed_version, labels: permissionLabels(t, change.permissions) }
+  return { version: change.installed_version, groups: claimGroups(t, change.permissions) }
 })
 </script>
 
@@ -205,32 +210,20 @@ const added = computed(() => {
           </div>
           <UAlert v-if="needsTrust" color="warning" :description="t('plugins.trust.warning')" />
 
-          <dl class="grid items-start gap-x-3 gap-y-1 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-y-2" data-preview-permissions>
-            <dt class="pt-1 text-2xs uppercase tracking-wide text-muted">{{ t('plugins.preview.permissions') }}</dt>
-            <dd v-if="preview.permissions.granted.length" class="flex flex-wrap gap-1">
-              <UBadge v-for="capability in preview.permissions.granted" :key="capability" color="warning" variant="outline">{{ capabilityLabel(capability) }}</UBadge>
-            </dd>
-            <dd v-else class="text-sm text-toned">{{ t('plugins.preview.no_permissions') }}</dd>
-            <template v-if="preview.permissions.http_domains.length">
-              <dt class="pt-1.5 text-xs text-muted sm:pt-0.5">{{ t('plugins.preview.domains') }}</dt>
-              <dd class="flex flex-wrap gap-1">
-                <UBadge v-for="domain in preview.permissions.http_domains" :key="domain" color="neutral" variant="outline">{{ domain }}</UBadge>
-              </dd>
-            </template>
-            <template v-if="preview.permissions.stream_hosts.length">
-              <dt class="pt-1.5 text-xs text-muted sm:pt-0.5">{{ t('plugins.preview.stream_hosts') }}</dt>
-              <dd class="flex flex-wrap gap-1">
-                <UBadge v-for="host in preview.permissions.stream_hosts" :key="host" color="neutral" variant="outline">{{ host }}</UBadge>
-              </dd>
-            </template>
-          </dl>
+          <div v-if="added" class="space-y-2 rounded-md border border-default p-3" data-preview-added-permissions>
+            <p class="text-2xs uppercase tracking-wide text-muted">{{ t('plugins.preview.added_permissions', { version: added.version }) }}</p>
+            <dl v-if="added.groups.length" class="grid items-start gap-x-3 gap-y-1 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-y-2">
+              <PluginClaimRows :groups="added.groups" added />
+            </dl>
+            <p v-else class="text-sm text-toned">{{ t('plugins.preview.no_added_permissions', { version: added.version }) }}</p>
+          </div>
 
-          <dl v-if="added" class="grid items-start gap-x-3 gap-y-1 sm:grid-cols-[8.5rem_minmax(0,1fr)]" data-preview-added-permissions>
-            <dt class="pt-1 text-2xs uppercase tracking-wide text-muted">{{ t('plugins.preview.added_permissions', { version: added.version }) }}</dt>
-            <dd v-if="added.labels.length" class="flex flex-wrap gap-1">
-              <UBadge v-for="label in added.labels" :key="label" color="error" variant="subtle" icon="i-lucide-shield-alert">{{ label }}</UBadge>
-            </dd>
-            <dd v-else class="text-sm text-toned">{{ t('plugins.preview.no_added_permissions', { version: added.version }) }}</dd>
+          <dl class="grid items-start gap-x-3 gap-y-1 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-y-2" data-preview-permissions>
+            <PluginClaimRows v-if="claims.length" :groups="claims" />
+            <template v-else>
+              <dt class="pt-0.5 text-xs text-muted">{{ t('plugins.preview.permissions') }}</dt>
+              <dd class="text-sm text-toned">{{ t('plugins.preview.no_permissions') }}</dd>
+            </template>
           </dl>
 
           <!-- Plain text from the index, shown as text: never markup, whoever wrote it. -->
@@ -257,7 +250,7 @@ const added = computed(() => {
     <template #footer>
       <template v-if="source">
         <p class="text-xs text-muted">
-          <template v-if="preview">{{ t('plugins.preview.restart') }}</template>
+          <template v-if="preview">{{ t(runsAtOnce ? 'plugins.preview.runs_at_once' : 'plugins.preview.restart') }}</template>
         </p>
         <div class="flex shrink-0 items-center justify-end gap-2">
           <UButton color="neutral" variant="outline" :label="t('common.actions.cancel')" @click="open = false" />

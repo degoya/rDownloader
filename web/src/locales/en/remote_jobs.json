@@ -40,7 +40,7 @@
   "discard": {
     "action": "Delete at the provider",
     "confirm_title": "Delete this job at the provider?",
-    "confirm_description": "This deletes the job inside your provider account. It happens outside this machine and cannot be undone. The entry stays in this list afterwards and records that it was deleted.",
+    "confirm_description": "This deletes the job “{job}” inside your provider account “{account}”. It happens outside this machine and cannot be undone. The entry stays in this list afterwards and records that it was deleted.",
     "confirm_label": "Delete at the provider",
     "done": "The job was deleted at the provider."
   },

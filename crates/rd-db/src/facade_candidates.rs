@@ -17,6 +17,14 @@ impl Database {
         collector_store::list_batches(&self.readers).await
     }
 
+    /// One LinkGrabber batch, or `None`.
+    pub async fn collector_batch(
+        &self,
+        id: rd_core::BatchId,
+    ) -> Result<Option<rd_core::CollectorBatch>> {
+        collector_store::get_batch(&self.readers, id).await
+    }
+
     /// One page of [`Self::list_collector_batches`], cut by SQLite, and how many batches there
     /// are (RD-191-05): `offset` rows skipped, then at most `limit` (`None`: the rest).
     pub async fn collector_batches_page(

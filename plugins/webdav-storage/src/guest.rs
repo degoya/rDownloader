@@ -13,7 +13,10 @@ use rdownloader::plugin::{
     types::{Failure, FailureKind},
 };
 
-use crate::target;
+use crate::{
+    messages,
+    target::{self, Uploaded},
+};
 
 struct Component;
 
@@ -22,6 +25,28 @@ const CHUNK: u32 = 512 * 1024;
 
 impl Guest for Component {
     fn put(job: UploadJob) -> UploadEnd {
+        // Before the first request and the first read: a file the memory below cannot hold
+        // would end this call without an answer.
+        if job.size > target::MAX_FILE_BYTES {
+            return UploadEnd::Failed(coded(
+                messages::FILE_TOO_LARGE,
+                format!(
+                    "larger than the {} MiB this destination can send",
+                    target::MAX_FILE_MIB
+                ),
+                &[("max_mib", target::MAX_FILE_MIB)],
+            ));
+        }
+        if job.credential_ref.is_some() && job.username.as_deref().unwrap_or_default().is_empty() {
+            return UploadEnd::Failed(Failure {
+                category: FailureKind::AuthRequired,
+                ..coded(
+                    messages::USERNAME_MISSING,
+                    "the stored login for this server has no user name".to_owned(),
+                    &[],
+                )
+            });
+        }
         // The collection is created before the first byte: `PUT` to a path whose parent does
         // not exist is a 409 on every server, and creating it once is cheaper than finding
         // out per file.
@@ -53,7 +78,13 @@ impl Guest for Component {
             source::progress(body.len() as u64, Some(job.size));
         }
 
-        let response = match http::http_request("PUT", &url, &[], &headers(&job), &body) {
+        let response = match http::http_request(
+            "PUT",
+            &url,
+            &[],
+            &headers(job.credential_ref.is_some()),
+            &body,
+        ) {
             Ok(response) => response,
             Err(failure) => return UploadEnd::Failed(failure),
         };
@@ -64,32 +95,36 @@ impl Guest for Component {
             ));
         }
         // The address is the remote identity: `verify` is a separate call that may run much
-        // later, so it has to be something that still means the same thing then.
-        UploadEnd::Complete(Some(url))
+        // later, so it has to be something that still means the same thing then. The size is
+        // the one the host measured, not what was read: a file that shrank in between must not
+        // confirm itself.
+        let file = Uploaded {
+            url: &url,
+            size: Some(job.size),
+            login: job.credential_ref.is_some(),
+        };
+        UploadEnd::Complete(Some(file.to_remote_id()))
     }
 
     fn verify(handle: String, remote_id: String) -> Result<bool, Failure> {
         // Answering `false` rather than failing when the object is not there: a missing file
         // is a fact about the destination, and the host keeps the local copy either way.
         let _ = handle;
+        let file = target::uploaded(&remote_id);
+        let mut headers = headers(file.login);
+        headers.push(RequestHeader {
+            name: "Depth".to_owned(),
+            value_template: "0".to_owned(),
+        });
+        headers.push(RequestHeader {
+            name: "Content-Type".to_owned(),
+            value_template: "application/xml; charset=utf-8".to_owned(),
+        });
         let response = http::http_request(
             "PROPFIND",
-            &remote_id,
+            file.url,
             &[],
-            &[
-                RequestHeader {
-                    name: "Depth".to_owned(),
-                    value_template: "0".to_owned(),
-                },
-                RequestHeader {
-                    name: "Content-Type".to_owned(),
-                    value_template: "application/xml; charset=utf-8".to_owned(),
-                },
-                RequestHeader {
-                    name: "Authorization".to_owned(),
-                    value_template: "Basic {{secret}}".to_owned(),
-                },
-            ],
+            &headers,
             target::PROPFIND_BODY.as_bytes(),
         )?;
         if response.status == 404 {
@@ -102,15 +137,33 @@ impl Guest for Component {
             ));
         }
         let body = String::from_utf8_lossy(&response.body);
-        // A length of zero for a file that has bytes means the server accepted the request
-        // and stored nothing, which is the case this whole call exists to catch.
-        Ok(target::content_length(&body).is_some_and(|length| length > 0))
+        // Exactly the size that was sent, an empty file's zero included. Anything else, no
+        // length at all among it, leaves the upload unconfirmed and the local file in place.
+        match (file.size, target::content_length(&body)) {
+            (Some(expected), Some(held)) if held == expected => Ok(true),
+            (Some(expected), Some(held)) => Err(coded(
+                messages::SIZE_MISMATCH,
+                format!("the server holds {held} of {expected} bytes"),
+                &[("held", held), ("expected", expected)],
+            )),
+            _ => Err(coded(
+                messages::SIZE_UNKNOWN,
+                "the server does not say how large the uploaded file is".to_owned(),
+                &[],
+            )),
+        }
     }
 }
 
 /// `MKCOL` for the package's collection. An existing one answers 405, which is success here.
 fn ensure_collection(job: &UploadJob, collection: &str) -> Result<(), Failure> {
-    let response = http::http_request("MKCOL", collection, &[], &headers(job), &[])?;
+    let response = http::http_request(
+        "MKCOL",
+        collection,
+        &[],
+        &headers(job.credential_ref.is_some()),
+        &[],
+    )?;
     if (200..300).contains(&response.status) || response.status == 405 {
         return Ok(());
     }
@@ -125,17 +178,17 @@ fn ensure_collection(job: &UploadJob, collection: &str) -> Result<(), Failure> {
 
 /// The credential header, when this destination has a stored login.
 ///
-/// The host substitutes `{{secret}}` with the one secret this invocation was granted; the
-/// plugin never holds it. Without a credential the header is left off entirely rather than
+/// The host substitutes `{{basic}}` with the stored user name and password as one HTTP Basic
+/// pair; the plugin never holds the password. Without a credential the header is left off entirely rather than
 /// sent empty, so a public collection still works and a missing password fails as a 401 the
 /// person can read.
-fn headers(job: &UploadJob) -> Vec<RequestHeader> {
-    if job.credential_ref.is_none() {
+fn headers(login: bool) -> Vec<RequestHeader> {
+    if !login {
         return Vec::new();
     }
     vec![RequestHeader {
         name: "Authorization".to_owned(),
-        value_template: "Basic {{secret}}".to_owned(),
+        value_template: "Basic {{basic}}".to_owned(),
     }]
 }
 
@@ -150,9 +203,24 @@ fn refuse(message: String, status: u16) -> Failure {
         } else {
             FailureKind::Permanent
         },
+        ..coded(
+            messages::UPLOAD_REJECTED,
+            message,
+            &[("status", u64::from(status))],
+        )
+    }
+}
+
+/// A failure repeating the upload would not change, with the numbers its translation names.
+fn coded(code: &str, message: String, numbers: &[(&str, u64)]) -> Failure {
+    Failure {
+        category: FailureKind::Permanent,
         message,
-        code: Some("webdav_storage.upload_rejected".to_owned()),
-        params: Vec::new(),
+        code: Some(code.to_owned()),
+        params: numbers
+            .iter()
+            .map(|(name, number)| ((*name).to_owned(), number.to_string()))
+            .collect(),
     }
 }
 

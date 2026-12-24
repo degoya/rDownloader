@@ -83,10 +83,15 @@ pub struct SubscriptionRequest {
     pub indexer_id: Option<rd_core::IndexerId>,
     /// Indexer API key (RD-080-11), or a git-release subscription's read-only token
     /// (RD-190-13); write-only, and stored in the vault. Omitting it on an edit keeps the
-    /// existing key rather than clearing it.
+    /// existing key, for the same server only: another kind, or another scheme, host or port in
+    /// `url`, is refused with `credentials.address_changed` until the key is sent again or
+    /// cleared. A kind that takes no key drops it.
     #[serde(default)]
     #[schema(write_only)]
     pub api_key: Option<String>,
+    /// Removes the stored key; without it an omitted `api_key` keeps the key.
+    #[serde(default)]
+    pub clear_api_key: bool,
 }
 
 const fn default_true() -> bool {

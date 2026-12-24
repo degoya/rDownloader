@@ -55,6 +55,26 @@ fn a_package_whose_post_processing_failed_stays_on_clear_finished() {
     assert_eq!(failed.targets, vec![package.id]);
 }
 
+/// Its archives wait for the unpack program: "remove the finished ones" says so and leaves it,
+/// and "remove the failed ones", which deletes the files, does not take it (RD-1650-25).
+#[test]
+fn a_package_that_is_not_unpacked_stays_on_clear_finished_and_clear_failed() {
+    let mut package = package(PackageState::Completed, None);
+    package.extraction_result = Some(rd_core::ExtractionResult::NotUnpacked);
+    let downloads = vec![file(package.id, DownloadState::Completed)];
+    let packages = vec![package.clone()];
+
+    let finished = plan(&packages, &downloads, PackageClearScope::Completed);
+    assert!(finished.targets.is_empty());
+    assert_eq!(reasons(&finished), vec!["package.not_unpacked"]);
+
+    let failed = plan(&packages, &downloads, PackageClearScope::Failed);
+    assert!(failed.targets.is_empty());
+
+    let all = plan(&packages, &downloads, PackageClearScope::All);
+    assert_eq!(all.targets, vec![package.id]);
+}
+
 #[test]
 fn a_package_whose_members_all_succeeded_is_removed_whole() {
     let package = package(PackageState::Completed, None);

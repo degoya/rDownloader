@@ -64,8 +64,16 @@ impl ResolverService {
                     },
                 };
                 match check_gate::within(Arc::clone(&gate), resolver.check(request)).await {
-                    Ok(checked) => answers = checked,
+                    Ok(checked) => {
+                        answers = checked;
+                        // Without the countdown or the captcha it asked for, the plugin did not
+                        // see the page that says a file is gone.
+                        if gate.take_paused() {
+                            answers.retain(|answer| answer.status != LinkStatus::Offline);
+                        }
+                    }
                     Err(failure) => {
+                        gate.take_paused();
                         if failure.category.is_limit() {
                             gate.close();
                         }

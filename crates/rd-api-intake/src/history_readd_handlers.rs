@@ -18,7 +18,8 @@ use crate::{
 /// The sources are the masked ones the history kept: a link whose token was masked arrives
 /// without it and is checked like any other. An entry with no source of its own — an imported
 /// NZB — is refused with `history.nothing_to_readd`. A token without `api:queue` is answered
-/// without archive passwords, as the history itself answers it (RD-1640-03).
+/// without archive passwords and with shortened addresses, as the history itself answers it
+/// (RD-1640-03, RD-1650-28).
 #[utoipa::path(
     post,
     path = "/api/v1/history/{id}/readd",

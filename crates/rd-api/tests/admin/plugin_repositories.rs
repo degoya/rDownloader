@@ -246,3 +246,72 @@ async fn without_a_loaded_index_there_are_no_updates_and_nothing_to_download() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     assert_eq!(body["code"], "plugin_repository.not_offered");
 }
+
+/// A post-processing step and an upload destination reach the package's files by their kind; the
+/// preview says so although neither manifest asks for it.
+#[tokio::test]
+async fn the_preview_names_what_a_plugin_may_do_by_its_kind() {
+    let key = rd_plugin_host::generate_signing_key();
+    for (kind, grants, access) in [
+        (
+            "postprocess",
+            "",
+            serde_json::json!(["package_files_read", "package_files_rename"]),
+        ),
+        (
+            "storage",
+            "[capabilities.net_http]\ndomains = [\"*\"]\n",
+            serde_json::json!([
+                "package_files_read",
+                "package_files_rename",
+                "package_files_upload"
+            ]),
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let harness = common::test_harness(directory.path()).await;
+        let manifest = format!(
+            r#"manifest_version = 3
+plugin_type = "{kind}"
+api_version = "0.12.0"
+id = "019d0000-0000-7000-8000-0000165029a0"
+name = "By its kind"
+version = "1.0.0"
+key_id = "kind-fixture-v1"
+public_key = "{public_key}"
+
+{grants}
+[metadata]
+description = "Works on the package's files"
+author = "Fixture Author"
+
+[extension]
+slug = "bykind"
+claims = []
+"#,
+            public_key = key.public_base64,
+        );
+        let package = rd_plugin_host::package_plugin(
+            manifest.as_bytes(),
+            EMPTY_COMPONENT,
+            &[],
+            Some(&key.signing_key),
+        )
+        .expect("package");
+        let (status, preview) =
+            post_bytes(&harness.router, "/api/v1/plugins/preview", package.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{preview}");
+        assert_eq!(preview["permissions"]["kind_access"], access, "{preview}");
+
+        // The installed plugin's card says the same.
+        let plugins = &harness.state.admin.plugins;
+        plugins
+            .verifier()
+            .trust_key_base64("kind-fixture-v1".to_owned(), &key.public_base64)
+            .expect("trust the author");
+        plugins.install_bytes(package).await.expect("install");
+        let (status, listed) = get_json(&harness.router, "/api/v1/plugins").await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        assert_eq!(listed["installed"][0]["kind_access"], access, "{listed}");
+    }
+}

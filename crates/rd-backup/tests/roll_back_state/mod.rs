@@ -79,6 +79,7 @@ pub fn mark(layout: &Layout, phase: Phase) {
         backup_created_at: rd_core::Timestamp::now(),
         app_version: "1.6.0".to_owned(),
         minted_secrets: Vec::new(),
+        user_files: Vec::new(),
     };
     write(
         &layout.marker(),

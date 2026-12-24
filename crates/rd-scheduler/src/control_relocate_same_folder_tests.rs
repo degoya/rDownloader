@@ -309,6 +309,32 @@ async fn a_hard_linked_partial_file_keeps_its_content_and_its_note() {
     assert!(!part.exists(), "the old name stayed");
 }
 
+/// A move that was stopped after the notes arrived and before their partial file did.
+#[tokio::test]
+async fn a_note_that_arrived_before_its_partial_file_stays() {
+    use crate::pattern_server::{half_loaded, package};
+
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler(directory.path()).await;
+    let url = "http://127.0.0.1:9/release.bin".parse().expect("url");
+    let (files, old) = package(&scheduler, directory.path(), &[url]).await;
+    let part = half_loaded(&database, &files[0], &old, &[7; 64]).await;
+    let new = directory.path().join("films");
+    let staging = new.join(".rdownloader");
+    std::fs::create_dir_all(&staging).expect("staging");
+    let moved = staging.join(part.file_name().expect("name"));
+    for ending in ["kept", "plan"] {
+        std::fs::write(moved.with_extension(ending), ending).expect("note");
+    }
+
+    move_to(&scheduler, &database, &files[0], &new).await;
+    assert!(moved.exists());
+    for ending in ["kept", "plan"] {
+        let note = std::fs::read_to_string(moved.with_extension(ending));
+        assert_eq!(note.expect("the note"), ending);
+    }
+}
+
 /// Windows finds a folder in whatever case it is asked for.
 #[cfg(windows)]
 #[tokio::test]

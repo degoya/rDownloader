@@ -34,7 +34,8 @@ use axum::{
     },
 };
 use futures_util::{Stream, StreamExt, stream};
-use rd_core::{EventEnvelope, EventId, EventKind};
+use rd_api_core::withheld::Withheld;
+use rd_core::{AddressNames, EventEnvelope, EventId, EventKind};
 use rd_db::Replay;
 use tokio_stream::wrappers::{BroadcastStream, errors::BroadcastStreamRecvError};
 
@@ -101,14 +102,16 @@ pub(crate) async fn events(
         granted.scopes().to_vec(),
     );
     let agents = state.admin.capture_agents.clone();
-    let whole = granted.reads_archive_passwords();
+    let whole = Withheld::reads_whole(granted.scopes());
     let frame = move |mut event: EventEnvelope| {
         if !granted.may_observe(&event.kind) {
             return None;
         }
-        // A quoted name is told without the archive password in it (RD-1640-03).
+        // A quoted name is told without the archive password in it (RD-1640-03), an address
+        // shortened (RD-1650-28). An event names a row by its id, never by its name; one that
+        // ever quotes a name beside its address is seen here.
         if !whole {
-            rd_api_core::password_markers::mask_value(&mut event.payload);
+            Withheld::BOTH.rewrite_value(&mut event.payload, &AddressNames::default());
         }
         full_frame(&with_toast_owner(event, agents.any_connected()))
     };
@@ -312,10 +315,18 @@ fn with_quiet_until(mut event: EventEnvelope, until: Option<rd_core::Timestamp>)
     event
 }
 
+/// An intake as every capture token is told it: none of them operates the queue.
+fn shorten_intake(event: &mut EventEnvelope) {
+    Withheld::BOTH.rewrite_value(&mut event.payload, &AddressNames::default());
+}
+
 /// The frame the capture stream sends for an event, or `None` for a kind it does not carry.
-fn capture_frame(event: EventEnvelope) -> Option<Event> {
+fn capture_frame(mut event: EventEnvelope) -> Option<Event> {
     let data = match event.kind {
-        EventKind::CollectorIntake => serde_json::to_string(&event).ok()?,
+        EventKind::CollectorIntake => {
+            shorten_intake(&mut event);
+            serde_json::to_string(&event).ok()?
+        }
         EventKind::CaptchaChanged => {
             serde_json::to_string(&redacted_captcha_signal(&event)).ok()?
         }

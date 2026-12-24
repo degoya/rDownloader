@@ -14,7 +14,7 @@
 #
 # `wasm-tools` is optional. Without it the byte scan runs instead, loudly, so a machine that
 # lacks the tool still catches the obvious case rather than silently checking nothing — the
-# same bargain scripts/check.sh makes for nextest and sqlx.
+# same bargain scripts/check.sh makes for nextest.
 #
 # Usage:
 #   scripts/check-plugin-imports.sh <component.wasm> [<component.wasm> ...]

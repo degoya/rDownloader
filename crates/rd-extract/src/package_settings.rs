@@ -57,7 +57,12 @@ impl PackageSettings {
             .clone()
             .or(category.and_then(|category| category.script.clone()))
             .filter(|name| !name.trim().is_empty());
-        let rules = cleanup_job::CleanupRules {
+        // No precedence: sorting is the category's alone, there is no global template.
+        let sorting = category
+            .and_then(|category| category.sorting.clone())
+            .and_then(rd_core::SortTemplates::normalized)
+            .filter(|_| package.kind != rd_core::DownloadKind::Torrent);
+        let mut rules = cleanup_job::CleanupRules {
             // A torrent is shared with all its files: one that goes is missing for the peers and
             // for the next check of the payload (RD-1640-11).
             removes: package.kind != rd_core::DownloadKind::Torrent,
@@ -69,6 +74,12 @@ impl PackageSettings {
             ignore_samples: settings.ignore_samples,
             sample_max_bytes: settings.sample_max_bytes.get(),
         };
+        // The sort comes after the clean-up and takes an NFO along with its video.
+        if sorting.is_some() {
+            rules
+                .extensions
+                .retain(|extension| !extension.eq_ignore_ascii_case("nfo"));
+        }
         // Same precedence as level, script and cleanup: category override, else the global setting.
         let sfv_verify = category
             .and_then(|category| category.sfv_verify)
@@ -132,11 +143,6 @@ impl PackageSettings {
             .and_then(|category| category.recursive_unpack)
             .unwrap_or(settings.recursive_unpack)
             && package.kind != rd_core::DownloadKind::Torrent;
-        // No precedence: sorting is the category's alone, there is no global template.
-        let sorting = category
-            .and_then(|category| category.sorting.clone())
-            .and_then(rd_core::SortTemplates::normalized)
-            .filter(|_| package.kind != rd_core::DownloadKind::Torrent);
         Self {
             level,
             script,

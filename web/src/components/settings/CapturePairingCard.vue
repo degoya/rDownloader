@@ -56,8 +56,13 @@ const serverOrigin = serviceUrl()
 // needs this computer's network address, which the browser cannot know (RD-1390-05).
 const loopbackOrigin = isLoopbackHost(window.location.hostname)
 const originPort = window.location.port || (window.location.protocol === 'https:' ? '443' : '80')
+// The agent sends its token over https or to its own machine only (`ensure_transport_is_safe`).
+const insecureOrigin = !loopbackOrigin && !serverOrigin.startsWith('https:')
+// The token goes in on stdin: as an argument it would stand in the process list (RD-1650-24).
+// `echo` with single quotes is built into sh, bash, zsh and PowerShell alike; cmd would pass the
+// quotes on, so the hint below leaves it out.
 const captureCommand = computed(() => bearer.value
-  ? `rdownloader-capture configure --service "${serverOrigin}" --token "${bearer.value}"`
+  ? `echo '${bearer.value}' | rdownloader-capture configure --service "${serverOrigin}" --token-stdin`
   : '')
 
 async function pair(): Promise<void> {
@@ -166,6 +171,8 @@ async function revokeAgent(agent: CaptureToken): Promise<void> {
             <p v-if="loopbackOrigin" class="mt-1 text-xs leading-5 text-warning" data-testid="pairing-loopback-hint">{{ t('system.pairing.loopback_hint', { port: originPort }) }}</p>
             <p class="mt-2 mb-3 text-xs leading-5 text-muted">{{ t('system.pairing.tray_hint') }}</p>
             <CopyField :value="captureCommand" :label="t('system.pairing.copy_command')" @copied="commandCopied" />
+            <p class="mt-1 text-xs leading-5 text-muted" data-testid="pairing-command-hint">{{ t('system.pairing.command_hint') }}</p>
+            <p v-if="insecureOrigin" class="mt-1 text-xs leading-5 text-warning" data-testid="pairing-insecure-hint">{{ t('system.pairing.insecure_hint') }}</p>
             <p class="mt-2 font-mono text-2xs leading-5 text-muted">{{ t('system.pairing.afterwards') }}<br>rdownloader-capture autostart install<br>rdownloader-capture association install</p>
             <USeparator class="my-3" :ui="{ border: 'border-warning/30' }" />
           </template>

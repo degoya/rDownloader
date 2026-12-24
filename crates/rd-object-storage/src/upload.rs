@@ -18,19 +18,21 @@ use std::path::Path as LocalPath;
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use object_store::{PutOptions, PutPayload, multipart::PartId, path::Path};
+use object_store::{PutOptions, multipart::PartId, path::Path};
 use rd_core::{ObjectStorageProfile, ObjectStorageProfileId, Timestamp};
 use rd_db::{ObjectUpload as UploadRecord, ObjectUploadPart};
 use rd_extract::{ObjectUpload, ObjectUploader, UploadReport};
 use rd_limits::ScopedLimiter;
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::sync::CancellationToken;
 
 use crate::{ObjectStorageService, connect::Store, head};
 use forgotten::Sent;
+use read::{modified_at, read_part};
 
 #[path = "upload_forgotten.rs"]
 mod forgotten;
+#[path = "upload_read.rs"]
+mod read;
 #[path = "upload_sweep.rs"]
 mod sweep;
 
@@ -41,10 +43,6 @@ pub use sweep::STALE_UPLOAD_AGE;
 const MIN_PART_SIZE: u64 = 16 * 1024 * 1024;
 /// S3's and Google's ceiling on parts per upload; Azure's is 50 000 blocks.
 const MAX_PARTS: u64 = 10_000;
-/// The slice a part's bytes are acquired from the upload limit in: small enough that a profile
-/// switch or a stop reaches a waiting part within a moment, large enough to cost nothing when
-/// the upload is unlimited.
-const PACE_SLICE: usize = 256 * 1024;
 
 /// The part size for a file: at least [`MIN_PART_SIZE`], and large enough to stay within
 /// [`MAX_PARTS`], rounded up to whole mebibytes.
@@ -54,15 +52,15 @@ pub(crate) fn part_size(size: u64) -> u64 {
     needed.max(MIN_PART_SIZE)
 }
 
-/// Where one file goes: `<prefix>/<package>/<file>`, the layout the rclone path uses.
-pub(crate) fn object_key(prefix: &str, package_name: &str, file: &str) -> String {
+/// Where one file goes: `<prefix>/<package's folder>/<file>`, the layout the rclone path uses.
+pub(crate) fn object_key(prefix: &str, folder: &str, file: &str) -> String {
     let mut key = String::new();
     let prefix = prefix.trim_matches('/');
     if !prefix.is_empty() {
         key.push_str(prefix);
         key.push('/');
     }
-    key.push_str(&rd_files::sanitize_file_name(package_name));
+    key.push_str(folder);
     key.push('/');
     key.push_str(&file.replace('\\', "/"));
     key
@@ -87,6 +85,29 @@ pub(crate) fn split_destination<'a>(
 
 #[async_trait]
 impl ObjectUploader for ObjectStorageService {
+    async fn place(
+        &self,
+        profile_id: &str,
+        destination: &str,
+    ) -> Result<std::result::Result<String, UploadReport>> {
+        Ok(self
+            .open_folder(profile_id, destination)
+            .await?
+            .map(|folder| folder.place())
+            .map_err(|failure| failed(&failure.message)))
+    }
+
+    async fn folders(
+        &self,
+        profile_id: &str,
+        destination: &str,
+    ) -> Result<std::result::Result<Vec<String>, String>> {
+        Ok(match self.open_folder(profile_id, destination).await? {
+            Ok(folder) => folder.folders().await.map_err(|failure| failure.message),
+            Err(failure) => Err(failure.message),
+        })
+    }
+
     async fn upload(&self, profile_id: &str, upload: ObjectUpload<'_>) -> Result<UploadReport> {
         let Ok(id) = profile_id.parse::<ObjectStorageProfileId>() else {
             return Ok(failed("the upload target names no object storage profile"));
@@ -123,7 +144,7 @@ impl ObjectUploader for ObjectStorageService {
         let mut done = 0_u64;
         let mut uploaded = Vec::with_capacity(upload.files.len());
         for (file, size) in upload.files.iter().zip(sizes) {
-            let key = object_key(prefix, upload.package_name, file);
+            let key = object_key(prefix, upload.folder, file);
             let job = FileUpload {
                 service: self,
                 store: &store,
@@ -442,43 +463,6 @@ fn part_ids(parts: Vec<Option<String>>) -> std::result::Result<Vec<PartId>, usiz
         .enumerate()
         .map(|(index, id)| id.map(|content_id| PartId { content_id }).ok_or(index))
         .collect()
-}
-
-/// Reads one part, paced by the upload limit; `None` when the upload was stopped while it
-/// waited.
-///
-/// `object_store` sends a payload as fast as the connection allows, so the pace is kept by
-/// holding the part back until the limiter has released its bytes, slice by slice. The rate
-/// therefore holds on average over the upload rather than within one part, a profile switch
-/// takes effect at the next slice, and a stop does not wait out a whole part's quota.
-async fn read_part(
-    source: &mut tokio::fs::File,
-    offset: u64,
-    length: u64,
-    bandwidth: &ScopedLimiter,
-    stop: &CancellationToken,
-) -> Result<Option<PutPayload>> {
-    source.seek(std::io::SeekFrom::Start(offset)).await?;
-    let mut buffer = vec![0_u8; usize::try_from(length)?];
-    for slice in buffer.chunks_mut(PACE_SLICE) {
-        source
-            .read_exact(slice)
-            .await
-            .context("read a part of the file to upload")?;
-        // The quota first: a stop ends a wait, it does not cut short a part that needs none.
-        tokio::select! {
-            biased;
-            acquired = bandwidth.acquire(slice.len()) => acquired?,
-            () = stop.cancelled() => return Ok(None),
-        }
-    }
-    Ok(Some(PutPayload::from(buffer)))
-}
-
-async fn modified_at(path: &LocalPath) -> Option<String> {
-    let modified = tokio::fs::metadata(path).await.ok()?.modified().ok()?;
-    let modified = jiff::Timestamp::try_from(modified).ok()?;
-    Some(Timestamp::from_jiff(modified).to_rfc3339())
 }
 
 #[cfg(test)]

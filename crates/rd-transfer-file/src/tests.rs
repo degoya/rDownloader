@@ -8,6 +8,8 @@ use tokio::io::AsyncWriteExt;
 
 use super::{Labels, Resume, Staging, TransferEnd};
 
+/// What a broken connection leaves behind (RD-1650-18).
+mod broken_line;
 /// Where a run continues: the row's checkpoint, never past it (RD-1560-18).
 mod resume;
 
@@ -178,6 +180,27 @@ async fn a_recorded_timestamp_the_server_no_longer_reports_refuses_the_resume() 
             .expect("plan"),
         Resume::Continue
     ));
+}
+
+/// RD-1650-03: the length on disk says nothing about a last write that failed over bytes that were
+/// there already. The handle may only read, so that write fails without a full disk.
+#[tokio::test]
+async fn a_last_write_that_failed_is_an_error_not_a_finished_file() {
+    let fixture = Fixture::start().await;
+    let staging = fixture.staging(1000).await;
+    tokio::fs::write(&fixture.part_path, [0u8; 1000])
+        .await
+        .expect("part file");
+    let mut sink = tokio::fs::File::open(&fixture.part_path)
+        .await
+        .expect("open part");
+    sink.write_all(&[7u8; 100])
+        .await
+        .expect("tokio reports the error of a write with the next call");
+    staging
+        .finish(sink, TransferEnd::Complete)
+        .await
+        .expect_err("the last write failed");
 }
 
 #[tokio::test]

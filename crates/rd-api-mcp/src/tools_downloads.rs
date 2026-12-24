@@ -39,7 +39,7 @@ struct AddDownloadsResult {
 #[tool_router(router = downloads_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "Add direct HTTP(S) or magnet downloads to the queue. With start_paused they are created paused -- the scheduler never starts them -- and wait for control_downloads resume. For hoster/one-click links (rapidgator, keep2share, ...) use collect_links + enqueue_collector instead, so accounts and link checks apply. An address an agent hands in never reaches this machine or the local network: a literal loopback, private or link-local address fails with mirror.internal_address, and a name that resolves there fails the same way when the transfer starts. Send an idempotency_key to be able to repeat the call after a lost answer: for an hour the same key with the same arguments answers the downloads it created instead of creating them again, and with other arguments it fails with request.idempotency_key_reused."
+        description = "Add direct HTTP(S) or magnet downloads to the queue. With start_paused they are created paused -- the scheduler never starts them -- and wait for control_downloads resume. For hoster/one-click links (rapidgator, keep2share, ...) use collect_links + enqueue_collector instead, so accounts and link checks apply. An address an agent hands in never reaches this machine or the local network: a literal loopback, private or link-local address fails with mirror.internal_address, and a name that resolves there fails the same way when the transfer starts. Send an idempotency_key to be able to repeat the call after a lost answer: for an hour the same key with the same arguments answers the downloads it created instead of creating them again, and with other arguments it fails with request.idempotency_key_reused. A token without api:queue is answered the addresses shortened to scheme, host and file name."
     )]
     pub async fn add_downloads(
         &self,
@@ -108,7 +108,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search; one with a {{password}} marker only for a token with api:queue. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A hoster link takes its account at each start, not when it was added: the hoster's own account first, then the multihoster accounts in the account list's order; an account that hit its limit for that hoster (codes ending .limit_reached, .host_unavailable, .temporarily_unavailable, .host_unsupported) is skipped for that hoster until its wait ends, and a file that hit it moves to the next account at once without spending a retry; an account named by hand in add_download keeps it. A queued row with waiting_for_accounts {host, until} is held back because every account that covers its hoster is at its limit; it starts when the first is free again. A paused row with paused_for_reconnect true was stopped by a running reconnect, which resumes it by itself; pause it to keep it stopped. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each."
+        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search; one with a {{password}} marker only for a token with api:queue. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A hoster link takes its account at each start, not when it was added: the hoster's own account first, then the multihoster accounts in the account list's order; an account that hit its limit for that hoster (codes ending .limit_reached, .host_unavailable, .temporarily_unavailable, .host_unsupported) is skipped for that hoster until its wait ends, and a file that hit it moves to the next account at once without spending a retry; an account named by hand in add_download keeps it. A queued row with waiting_for_accounts {host, until} is held back because every account that covers its hoster is at its limit; it starts when the first is free again. A paused row with paused_for_reconnect true was stopped by a running reconnect, which resumes it by itself; pause it to keep it stopped. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each. A token without api:queue reads an address shortened to scheme, host and file name."
     )]
     pub async fn list_downloads(
         &self,
@@ -175,6 +175,16 @@ impl RdMcpServer {
                 }
                 None => self.state.database.list_downloads().await?,
             };
+            // A name that is a piece of an address is told as the host and found by nobody else
+            // than who reads it (RD-1650-28).
+            let mut pieces = rd_core::AddressNames::default();
+            if !marked && needle.is_some() {
+                for file in &rows {
+                    let (id, package) = (file.id.to_string(), file.package_id.to_string());
+                    pieces.learn(&id, file.source.as_str());
+                    pieces.learn(&package, file.source.as_str());
+                }
+            }
             if let Some(filter) = params.state {
                 rows.retain(|file| filter.matches(file.state));
             }
@@ -185,11 +195,20 @@ impl RdMcpServer {
                     .list_packages()
                     .await?
                     .into_iter()
-                    .filter(|package| finds(&package.name, &needle))
+                    .filter(|package| {
+                        finds(&package.name, &needle)
+                            && pieces
+                                .host_for(&package.id.to_string(), &package.name)
+                                .is_none()
+                    })
                     .map(|package| package.id)
                     .collect();
                 rows.retain(|file| {
-                    packages.contains(&file.package_id) || finds(&file.file_name, &needle)
+                    packages.contains(&file.package_id)
+                        || (finds(&file.file_name, &needle)
+                            && pieces
+                                .host_for(&file.id.to_string(), &file.file_name)
+                                .is_none())
                 });
             }
             Ok(paginate(rows, params.limit, params.offset, project))
@@ -199,7 +218,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Full detail of one download file, including source URL and checksums. last_error carries a failure's stable code and params - e.g. usenet.job_hopeless with missing_blocks and available_blocks for a Usenet download given up as beyond repair (switched by fail_hopeless_jobs in the settings)."
+        description = "Full detail of one download file, including source URL and checksums. last_error carries a failure's stable code and params - e.g. usenet.job_hopeless with missing_blocks and available_blocks for a Usenet download given up as beyond repair (switched by fail_hopeless_jobs in the settings). A token without api:queue reads an address shortened to scheme, host and file name."
     )]
     pub async fn get_download(
         &self,
@@ -213,7 +232,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "The mirrors of one download that came from a Metalink file, in the order they are tried: address (redacted), priority, location, whether each is ready, backing off or isolated after wrong bytes, and how many bytes each delivered. Empty for a download with a single address."
+        description = "The mirrors of one download that came from a Metalink file, in the order they are tried: address (redacted), priority, location, whether each is ready, backing off or isolated after wrong bytes, and how many bytes each delivered. Empty for a download with a single address. A token without api:queue reads an address shortened to scheme, host and file name."
     )]
     pub async fn get_download_sources(
         &self,
@@ -234,7 +253,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Pause, resume, cancel, remove or reset downloads, by id (bulk, 1-500 ids) or by state: with states instead of ids it acts on every download in those state groups, optionally only of package_id -- e.g. action reset, states [failed, blocked] starts every stuck file over, action pause with states [queued, active] pauses the whole queue in one step. pause, resume and remove take many files in one database write. remove deletes the list entry; active files are cancelled first."
+        description = "Pause, resume, cancel, remove or reset downloads, by id (bulk, 1-500 ids) or by state: with states instead of ids it acts on every download in those state groups, optionally only of package_id -- e.g. action reset, states [failed, blocked] starts every stuck file over, action pause with states [queued, active] pauses the whole queue in one step. pause, resume and remove take many files in one database write. remove deletes the list entry; active files are cancelled first, and a finished file takes the mirrors nobody needs any more with it (those of its group that wait, failed, were cancelled or were given up), which affected does not count."
     )]
     pub async fn control_downloads(
         &self,
@@ -267,7 +286,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List download packages (folders grouping files), paginated. Each carries its priority and priority_chosen: true when somebody chose the priority, false when it is inherited from the category's default priority (normal without one) and follows the package into another category."
+        description = "List download packages (folders grouping files), paginated. Each carries its priority and priority_chosen: true when somebody chose the priority, false when it is inherited from the category's default priority (normal without one) and follows the package into another category. extraction_result is success, failed, not_unpacked or null when there was nothing to unpack; not_unpacked beside the state completed means no unpack program (unrar or 7-Zip) was found: the package is not finished, its archives are kept, and extract_packages finishes it once the program is there."
     )]
     pub async fn list_packages(
         &self,

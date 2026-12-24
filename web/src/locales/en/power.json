@@ -19,14 +19,15 @@
   },
   "completion": {
     "label": "When the queue is empty",
-    "description": "Runs once per completed cycle of work, after post-processing has finished too.",
+    "description": "Runs once per completed cycle of work, after post-processing has finished too. Files paused by hand do not count as open work and do not hold it up.",
     "script_label": "Script",
     "script_description": "A file in the post-processing scripts directory; the same sandbox and timeout apply.",
     "countdown_label": "Countdown",
     "countdown_description": "Time to cancel before the action runs (10–3600 s).",
     "approval_label": "Allow power actions on this machine",
     "approval_description": "Standby and shutdown only run once this is switched on here.",
-    "approval_missing": "Without this approval the action is configured but never runs."
+    "approval_missing": "Without this approval the action is configured but never runs.",
+    "paused": "{count} file is paused right now; paused by hand, it would stay unfinished. | {count} files are paused right now; those paused by hand would stay unfinished."
   },
   "context": {
     "battery_label": "Pause on battery",
@@ -36,14 +37,16 @@
     "prevent_standby_description": "While a download or unpacking is actually running. A queue that is only waiting does not hold the machine open.",
     "prevent_display_label": "Keep the display awake too",
     "prevent_display_description": "For a machine somebody watches. A download itself needs no lit screen.",
-    "inhibiting": "The machine is being kept awake."
+    "inhibiting": "The machine is being kept awake.",
+    "inhibit_failed": "The machine cannot be kept awake: the system refused or ended it."
   },
   "pending": {
     "standby": "The machine goes to standby",
     "shutdown": "The machine shuts down",
     "none": "Completion action pending",
     "script": "The completion script runs",
-    "countdown": "In {seconds} s — cancel to keep the machine on."
+    "countdown": "In {seconds} s — cancel to keep the machine on.",
+    "paused": "{count} paused file stays unfinished. | {count} paused files stay unfinished."
   },
   "paused": {
     "battery": "The queue is paused: the machine is running on battery.",

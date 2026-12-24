@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// The reach of the links in a dropped container, whatever its format: proposals of a document
+/// the person dropped themselves, so they may reach the person's own network and never this
+/// machine — `LinkOrigin::Proposed` of an intake by their own hand.
+const OWN_DOCUMENT_REACH: Option<bool> = Some(true);
+
 pub(super) struct DatabaseSink {
     pub(super) database: rd_db::Database,
     pub(super) scheduler: rd_scheduler::SchedulerHandle,
@@ -226,6 +231,7 @@ impl DatabaseSink {
                 category_id: intake.category_id,
                 priority: None,
             },
+            OWN_DOCUMENT_REACH,
         )
         .await
         .map_err(|error| anyhow::anyhow!(error.message().to_owned()))?;
@@ -235,10 +241,9 @@ impl DatabaseSink {
     /// Imports an `.rdlinks` file into the LinkGrabber (RD-1210-01).
     ///
     /// Only a readable one: a folder has nobody to ask for a passphrase, so a sealed file is
-    /// refused and moved to `failed/` like any other drop that cannot be read. The links are
-    /// proposals of a document the person dropped themselves, so they may reach the person's own
-    /// network and never this machine — `LinkOrigin::Proposed` of an intake by their own hand.
-    /// The NZBs it carries land as a dropped NZB does, in the folder's mode (RD-1220-02).
+    /// refused and moved to `failed/` like any other drop that cannot be read. The links keep to
+    /// [`OWN_DOCUMENT_REACH`], as those of every container here do. The NZBs it carries
+    /// land as a dropped NZB does, in the folder's mode (RD-1220-02).
     async fn submit_links(&self, intake: HotFolderIntake) -> Result<()> {
         let document = crate::links_file::read_links(&intake.content, None)
             .await
@@ -266,7 +271,7 @@ impl DatabaseSink {
                 category_id: intake.category_id,
                 priority: None,
             },
-            Some(true),
+            OWN_DOCUMENT_REACH,
             if intake.mode == rd_core::ImportMode::Enqueue {
                 crate::links_nzb::NzbLanding::Enqueue(&self.scheduler)
             } else {

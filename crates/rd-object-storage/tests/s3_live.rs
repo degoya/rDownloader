@@ -112,7 +112,7 @@ async fn a_live_service_takes_a_multipart_upload_and_serves_it_back_resumably() 
             &harness.profile.id.to_string(),
             ObjectUpload {
                 owner: "live-package",
-                package_name: "release",
+                folder: "release",
                 directory: &directory,
                 files: &files,
                 destination: &destination,

@@ -58,7 +58,7 @@ pub async fn check_for_updates(
     request_body = UpdateInstallRequest,
     responses(
         (status = 202, body = UpdateInstallStatus),
-        (status = 409, body = crate::error::ErrorBody, description = "Nothing to install, not an installation that installs itself, downloads running, or the program folder is not fit")
+        (status = 409, body = crate::error::ErrorBody, description = "Nothing to install, not an installation that installs itself, downloads running, the program folder is not writable, or a disk has not enough free space for the new version, the copies of the database and the way back (update.not_enough_space, with folder, needed and available in bytes)")
     )
 )]
 pub async fn install_update(

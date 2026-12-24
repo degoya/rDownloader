@@ -768,7 +768,7 @@ describe('SubscriptionsView, checking now', () => {
     }))
 
     await waitFor(() => expect(
-      screen.getByText('Check of “My Indexer” failed: poll timed out')
+      screen.getByText('Check of “My Indexer” failed: The source or the tool behind it reported an error. Message: “poll timed out”')
     ).toBeTruthy())
   })
 })

@@ -1,5 +1,5 @@
 import { storeToRefs } from 'pinia'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { components } from '@/api/schema'
@@ -74,6 +74,12 @@ export function useStreamSchedules() {
   const focusScheduleForm = useFormFocus(scheduleForm)
   /** The failure of the last schedule save, shown above the schedule form rather than the page. */
   const scheduleError = ref<string | null>(null)
+  /** The schedule being edited: what the form does not show goes back from here (RD-1650-30). */
+  const editedSchedule = shallowRef<StreamSchedule | null>(null)
+  /** The moment of a one-off made through the API, until a ticked weekday makes it weekly. */
+  const onceAt = computed(() =>
+    editedSchedule.value?.kind === 'once' && !schedule.days.length ? editedSchedule.value.start : null
+  )
   const duplicatingScheduleId = ref<string | null>(null)
 
   const channelItems = computed(() =>
@@ -102,17 +108,19 @@ export function useStreamSchedules() {
 
   function resetSchedule(): void {
     scheduleError.value = null
+    editedSchedule.value = null
     Object.assign(schedule, emptySchedule())
   }
 
   async function submitSchedule(): Promise<void> {
+    const when: components['schemas']['ScheduleKind'] = onceAt.value
+      ? { kind: 'once', start: onceAt.value }
+      : { kind: 'weekly', days: schedule.days, start_minute: startMinute(schedule.startTime) }
     const body: StreamScheduleRequest = {
       channel_id: schedule.channelId,
       name: schedule.name.trim(),
-      enabled: true,
-      kind: 'weekly',
-      days: schedule.days,
-      start_minute: startMinute(schedule.startTime),
+      enabled: editedSchedule.value?.enabled ?? true,
+      ...when,
       timezone: schedule.timezone,
       window_minutes: schedule.windowMinutes,
       lead_minutes: schedule.leadMinutes,
@@ -152,10 +160,12 @@ export function useStreamSchedules() {
 
   function editSchedule(entry: StreamSchedule): void {
     scheduleError.value = null
+    editedSchedule.value = entry
     schedule.id = entry.id
     schedule.channelId = entry.channel_id
     schedule.name = entry.name
-    // The form edits weekly schedules; a one-off made through the API opens with no days.
+    // The form edits weekly schedules; a one-off made through the API opens with no days and stays
+    // one-off until a day is ticked.
     schedule.days = entry.kind === 'weekly' ? [...entry.days] : []
     schedule.startTime = timeOf(entry.kind === 'weekly' ? entry.start_minute : 0)
     schedule.timezone = entry.timezone
@@ -179,6 +189,7 @@ export function useStreamSchedules() {
     schedule,
     scheduleForm,
     scheduleError,
+    onceAt,
     duplicatingScheduleId,
     channelItems,
     weekdayItems,

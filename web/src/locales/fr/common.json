@@ -64,7 +64,9 @@
   },
   "errors": {
     "request_failed": "La requête n’a pas pu être traitée.",
-    "batch_stopped": "{error} – arrêté après la partie {done} sur {total} ; les parties précédentes ont été appliquées."
+    "batch_stopped": "{error} – arrêté après la partie {done} sur {total} ; les parties précédentes ont été appliquées.",
+    "raw_detail": "Message : « {detail} »",
+    "poll_failed": "La source ou l’outil qui la lit a signalé une erreur."
   },
   "data": {
     "loading": "Chargement",
@@ -120,7 +122,7 @@
     "clear_completed": "Retirer les paquets terminés (dans les téléchargements)",
     "focus_indexer_search": "Recherche : ouvre la recherche dans les indexeurs dans le LinkGrabber, depuis n’importe quelle page",
     "add_links": "Ajouter : des liens dans le LinkGrabber, une tâche directe dans Téléchargements",
-    "enqueue_all": "Tout charger (dans le LinkGrabber)",
+    "enqueue_all": "Tout mettre en file (dans le LinkGrabber)",
     "enqueue_paused": "Tout ajouter en pause (dans le LinkGrabber)",
     "clear_linkgrabber": "Supprimer tous les liens (dans le LinkGrabber)",
     "close_dialog": "Fermer la boîte de dialogue",
@@ -132,7 +134,8 @@
     "queue_status": "{active} paquets sur {total} en cours de téléchargement",
     "reorder_keys": "Les flèches haut et bas déplacent l’entrée sans souris",
     "progress_of": "Progression : {name}",
-    "usage_of": "Espace utilisé : {name}"
+    "usage_of": "Espace utilisé : {name}",
+    "row_action": "{action} : {name}"
   },
   "backup": {
     "export": "Exporter",
@@ -260,5 +263,9 @@
     "labelled": "{label} : {value}",
     "label": "{label} :",
     "quoted": "« {text} »"
+  },
+  "forms": {
+    "credential_address_changed": "L’adresse a changé : la valeur enregistrée ne vaut que pour l’adresse précédente. Saisissez-la à nouveau.",
+    "credential_leave_out": "Enregistrer sans les identifiants enregistrés"
   }
 }

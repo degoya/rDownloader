@@ -43,6 +43,8 @@ lane_record() {
     local id="$1" part="$LOG.$1.part" status=1 started="?" ended="?" tree=none bytes
     read -r status started ended tree 2> /dev/null < "$part.status" \
         || echo "!! [$id] left no exit status; counted as failed" >&2
+    # An empty status file, which a full disk leaves, reads as an empty status: no pass either.
+    [[ "$status" =~ ^[0-9]+$ ]] || status=1
     bytes="$(stat -c %s "$part" 2> /dev/null || echo 0)"
     {
         printf '\n===== STEP %s (%s) =====\n' "$id" "$started"

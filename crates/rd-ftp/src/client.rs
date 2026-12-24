@@ -124,7 +124,7 @@ impl Connection {
                 };
                 match plain.into_secure(connector, &credential.host).await {
                     Ok(stream) => Stream::Secure(Box::new(stream)),
-                    Err(error) => return Ok(Err(error)),
+                    Err(error) => return Ok(Err(crate::error::encryption_refused(error))),
                 }
             }
             RemoteProtocol::FtpsImplicit => {

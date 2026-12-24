@@ -7,7 +7,7 @@ import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { NotificationEvent } from '@/api/types'
-import { NOTIFICATION_EVENTS } from '@/components/notifications/notificationEvents'
+import { NOTIFICATION_EVENTS, OPT_IN_EVENTS } from '@/components/notifications/notificationEvents'
 import { useWebPush } from '@/composables/useWebPush'
 import { translateServerMessage } from '@/i18n/server'
 
@@ -31,6 +31,9 @@ const eventItems = computed(() => NOTIFICATION_EVENTS.map(event => ({
   value: event,
   label: t(`notifications.event.${event}`)
 })))
+
+/** What the rule leaves out until it is ticked there, named where the events are chosen. */
+const optInEvents = computed(() => OPT_IN_EVENTS.map(event => t(`notifications.event.${event}`)).join(', '))
 
 function toggle(value: boolean): void {
   void (value ? push.enable() : push.disable())
@@ -60,7 +63,7 @@ onMounted(() => void push.refresh())
         @update:model-value="toggle"
       />
     </UFormField>
-    <UFormField v-if="state === 'on'" :label="t('settings.web_push.events_label')" :description="t('settings.web_push.events_description')">
+    <UFormField v-if="state === 'on'" :label="t('settings.web_push.events_label')" :description="t('settings.web_push.events_description', { events: optInEvents })">
       <USelectMenu
         :model-value="events"
         :items="eventItems"

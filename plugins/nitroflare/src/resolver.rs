@@ -143,8 +143,9 @@ fn check_result(
             entry.name.clone(),
             entry.size.clone().and_then(api::FlexibleU64::into_u64),
         ),
-        // A missing entry and a present-but-not-online status both mean unavailable.
-        _ => LinkCheck::offline(url),
+        Some(entry) if entry.is_offline() => LinkCheck::offline(url),
+        // Left out, or a status that is neither: nothing was said about the file.
+        _ => LinkCheck::unknown(url),
     }
 }
 
@@ -185,15 +186,16 @@ async fn file_info_batch<H: PluginHost>(
         .unwrap_or_default())
 }
 
-/// Availability and metadata for one file. A missing entry and a non-`"online"` status both
-/// report `nitroflare.file_offline`.
+/// Availability and metadata for one file: `nitroflare.file_offline` when the hoster says so, and
+/// `nitroflare.invalid_response`, which is tried again, when it says nothing about the file.
 async fn file_info_one<H: PluginHost>(host: &H, file_id: &str) -> Result<api::FileEntry, Failure> {
     let mut files = file_info_batch(host, &[file_id]).await?;
-    let entry = files
-        .remove(file_id)
-        .ok_or_else(|| coded(FailureKind::Offline, messages::FILE_OFFLINE))?;
-    if !entry.is_online() {
+    let entry = files.remove(file_id).ok_or_else(invalid_response)?;
+    if entry.is_offline() {
         return Err(coded(FailureKind::Offline, messages::FILE_OFFLINE));
+    }
+    if !entry.is_online() {
+        return Err(invalid_response());
     }
     Ok(entry)
 }

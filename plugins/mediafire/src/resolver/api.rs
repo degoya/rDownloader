@@ -47,13 +47,37 @@ pub(crate) async fn file_info<H: PluginHost>(host: &H, key: &str) -> Result<File
         .ok_or_else(|| coded(FailureKind::Permanent, messages::INVALID_RESPONSE))
 }
 
-/// What the API knows about up to [`CHECK_BATCH`] files; keys it skipped are absent.
+/// What one call says about several keys.
+pub(crate) struct FileInfos {
+    pub(crate) files: Vec<FileInfo>,
+    /// The keys the API named as skipped: it knows no such file.
+    pub(crate) skipped: Vec<String>,
+}
+
+/// What the API knows about up to [`CHECK_BATCH`] files.
 pub(crate) async fn file_infos<H: PluginHost>(
     host: &H,
     keys: &[&str],
-) -> Result<Vec<FileInfo>, Failure> {
+) -> Result<FileInfos, Failure> {
     let response = call(host, "file/get_info", &[("quick_key", keys.join(","))]).await?;
-    Ok(api::file_infos(&response))
+    Ok(FileInfos {
+        files: api::file_infos(&response),
+        skipped: skipped(&response),
+    })
+}
+
+/// The `skipped` of an answer: one key as text as measured, several as a list or parted by commas.
+fn skipped(response: &Value) -> Vec<String> {
+    let texts: Vec<&str> = match response.get("skipped") {
+        Some(Value::String(text)) => vec![text],
+        Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+    texts
+        .iter()
+        .flat_map(|text| text.split(','))
+        .map(|key| key.trim().to_owned())
+        .collect()
 }
 
 /// Whether `key` names a folder: the API reports an unknown *file* key as "missing", so a

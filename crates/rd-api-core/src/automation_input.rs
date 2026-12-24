@@ -29,8 +29,13 @@ pub struct AutomationRequest {
 ///
 /// Validation happens here rather than in the store so an invalid definition is refused with
 /// the stable code the web client translates, and never reaches a state where the engine has
-/// to decide at trigger time what an unevaluatable rule means.
-pub fn validated(request: AutomationRequest) -> Result<rd_db::NewAutomation, ApiError> {
+/// to decide at trigger time what an unevaluatable rule means. `targets` are the stored
+/// notification targets: a webhook action on one that takes no webhook is refused too
+/// (RD-1650-13). A target that is not among them is left to the run, which names it as gone.
+pub fn validated(
+    request: AutomationRequest,
+    targets: &[rd_notify::NotificationTarget],
+) -> Result<rd_db::NewAutomation, ApiError> {
     let refused = |error: rd_automation::DefinitionError| {
         ApiError::bad_request(error.code(), error.to_string())
     };
@@ -44,6 +49,22 @@ pub fn validated(request: AutomationRequest) -> Result<rd_db::NewAutomation, Api
         &jiff::tz::TimeZone::system(),
     )
     .map_err(refused)?;
+    for action in &request.actions {
+        let Action::Webhook { target_id } = action else {
+            continue;
+        };
+        if let Some(target) = targets.iter().find(|target| {
+            target.id == *target_id && !crate::automation_actions::takes_webhook(target.kind)
+        }) {
+            return Err(ApiError::bad_request(
+                "automation.target_not_supported",
+                format!(
+                    "The notification target \"{}\" takes no webhook; use a notify action",
+                    target.name
+                ),
+            ));
+        }
+    }
     // A schedule left over from a trigger the editor switched away from means nothing; the
     // stored version carries one only where it is read.
     let schedule = request

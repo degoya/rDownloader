@@ -91,6 +91,29 @@ impl DirectUnpacks {
         finished
     }
 
+    /// Whether a package other than `package_id` has an unpack in `directory`, running or waiting
+    /// for the pipeline; `true` as well when the folders cannot be compared.
+    async fn another_works_in(&self, package_id: PackageId, directory: &Path) -> bool {
+        let folders: Vec<PathBuf> = self
+            .0
+            .lock()
+            .await
+            .iter()
+            .filter(|(package, _)| **package != package_id)
+            .flat_map(|(_, entries)| entries)
+            .filter_map(|(first, _)| first.parent().map(Path::to_path_buf))
+            .collect();
+        for folder in folders {
+            if rd_files::same_folder(&folder, directory)
+                .await
+                .unwrap_or(true)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Registers `first_volume`'s unpack, unless one for it already is.
     async fn claim(
         &self,
@@ -109,24 +132,51 @@ impl DirectUnpacks {
 
 /// Removes every direct unpack staging directory in `directory` that is not one of `keep`:
 /// what a stop, a restart or a manual run left behind.
-pub(crate) async fn sweep(directory: &Path, keep: &[Staged]) {
+pub(crate) async fn sweep(inner: &Inner, package_id: PackageId, directory: &Path, keep: &[Staged]) {
+    remove_stale(inner, package_id, directory, DIRECT_STAGING_PREFIX, keep).await;
+}
+
+/// Removes the staging directories in `directory` whose name begins with `prefix`, but those of
+/// `keep`. While another package has a direct unpack in that folder, none of a direct unpack goes:
+/// its directory cannot be told from one that was left behind (RD-1650-04). The next pass without
+/// one removes what is stale.
+pub(crate) async fn remove_stale(
+    inner: &Inner,
+    package_id: PackageId,
+    directory: &Path,
+    prefix: &str,
+    keep: &[Staged],
+) {
     let Ok(mut entries) = tokio::fs::read_dir(rd_files::long_path(directory)).await else {
         return;
     };
+    let mut stale = Vec::new();
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name();
-        let stale = name.to_string_lossy().starts_with(DIRECT_STAGING_PREFIX)
-            && !keep
-                .iter()
-                .any(|staged| staged.staging.file_name() == Some(name.as_os_str()));
-        if stale
+        let kept = keep
+            .iter()
+            .any(|staged| staged.staging.file_name() == Some(name.as_os_str()));
+        if !kept
+            && name.to_string_lossy().starts_with(prefix)
             && entry.file_type().await.is_ok_and(|kind| kind.is_dir())
-            && let Err(error) = tokio::fs::remove_dir_all(entry.path()).await
         {
+            stale.push(entry.path());
+        }
+    }
+    let direct = |path: &PathBuf| {
+        path.file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(DIRECT_STAGING_PREFIX))
+    };
+    // Asked after the listing: an unpack is registered before its directory is created.
+    if stale.iter().any(direct) && inner.direct.another_works_in(package_id, directory).await {
+        stale.retain(|path| !direct(path));
+    }
+    for path in stale {
+        if let Err(error) = tokio::fs::remove_dir_all(&path).await {
             tracing::warn!(
-                path = %entry.path().display(),
+                path = %path.display(),
                 %error,
-                "a direct unpack's staging directory could not be removed"
+                "a staging directory an interrupted unpack left could not be removed"
             );
         }
     }
@@ -145,29 +195,6 @@ pub(crate) async fn discard(staged: &[Staged]) {
             );
         }
     }
-}
-
-/// Moves a direct unpack into `destination`: `Some` with its report once it is there, `None`
-/// when the move failed and the set has to be unpacked the normal way. That way overwrites
-/// whatever the failed move already put there, as a rerun after a crash does.
-pub(crate) async fn adopt(staged: &Staged, destination: &Path) -> Result<Option<ExtractionReport>> {
-    // A stop here leaves the whole tree in staging and nothing at the destination; the next
-    // start removes the staging and unpacks the set the normal way (recovery matrix).
-    rd_core::failpoint!(
-        "postprocess.before_direct_unpack_adopted",
-        || anyhow::anyhow!("crash point")
-    );
-    let staging = staged.staging.clone();
-    let target = destination.to_owned();
-    let moved =
-        tokio::task::spawn_blocking(move || rd_postprocess::adopt_direct(&staging, &target)).await;
-    let error = match moved {
-        Ok(Ok(())) => return Ok(Some(staged.report)),
-        Ok(Err(error)) => error,
-        Err(error) => anyhow::Error::new(error),
-    };
-    tracing::warn!(%error, "a direct unpack could not be moved into place; unpacking again");
-    Ok(None)
 }
 
 /// Starts a direct unpack when `download_id` completed the first volume of a multi-volume RAR
@@ -384,12 +411,23 @@ async fn sweep_left_folder(inner: &Inner, package_id: PackageId, directory: &Pat
     if !matches!(moved_away(inner, package_id, directory).await, Ok(true)) {
         return;
     }
-    let shared = inner.database.list_packages().await.map(|packages| {
-        packages
-            .iter()
-            .any(|package| Path::new(&package.destination) == directory)
-    });
-    if matches!(shared, Ok(false)) {
-        sweep(directory, &[]).await;
+    if matches!(others_folder(inner, package_id, directory).await, Ok(false)) {
+        sweep(inner, package_id, directory, &[]).await;
     }
 }
+
+/// Whether another package has `directory`, or this one still does by another path.
+async fn others_folder(inner: &Inner, package_id: PackageId, directory: &Path) -> Result<bool> {
+    let database = &inner.database;
+    if let Some(package) = database.get_package(package_id).await?
+        && rd_files::folders_overlap(Path::new(&package.destination), directory).await?
+    {
+        return Ok(true);
+    }
+    let neighbours = database.folder_neighbours(package_id, directory).await?;
+    Ok(!neighbours.is_empty())
+}
+
+#[cfg(test)]
+#[path = "direct_unpack_shared_tests.rs"]
+mod shared_tests;

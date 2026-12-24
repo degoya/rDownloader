@@ -4,7 +4,7 @@
 # built in a temp directory: a two-world contract with a record, a variant, an enum and doc
 # comments, a wiki page with the markers, and one template per world. It wants the reference to
 # carry every item and its docs, the write to land between the markers and nothing else, --check
-# to name a stale page, a construct the reader does not know to be a refusal, a job id to stay out
+# to name a stale page, the examples to name the contract the program supports, a construct the reader does not know to be a refusal, a job id to stay out
 # of the page or be a refusal; and the template
 # check to name a world without a template, a template without a world, and a drifted contract.
 #
@@ -82,6 +82,16 @@ cat > "$WIKI/plugins/plugin-reference.md" <<'EOF'
 
 Hand-written text before.
 
+```toml
+api_version = "0.1.0"                          # the contract you built against
+```
+
+```json
+    "api_version": "0.2.0", "min_app_version": "1.4.0",
+```
+
+The application supports one: today that is `0.3.0` alone. A plugin built against `0.1.0` is refused.
+
 <!-- BEGIN wit-reference -->
 stale
 <!-- END wit-reference -->
@@ -129,14 +139,26 @@ expect_true "job ids and ADRs in parentheses stay out of the wiki, also on a lin
 
 run --check --wiki "$WIKI"
 expect_true "a stale page is exit 1 and names the command" '[[ $status -eq 1 ]] && said "run scripts/wit-reference.sh --wiki"'
+expect_true "and names each place whose contract the program does not support" 'said "the Compatibility section names api_version 0.3.0, the program supports 0.10.0" && said "the manifest example names api_version 0.1.0, the program supports 0.10.0" && said "the repository index example names api_version 0.2.0, the program supports 0.10.0"'
 expect_true "check writes nothing" 'cmp -s "$SCRATCH/page.orig" "$WIKI/plugins/plugin-reference.md"'
 run --wiki "$WIKI"
 expect_true "the write replaces the part between the markers and nothing else" '[[ $status -eq 0 ]] && ! has "$WIKI/plugins/plugin-reference.md" "stale" && has "$WIKI/plugins/plugin-reference.md" "Hand-written text before." && has "$WIKI/plugins/plugin-reference.md" "Hand-written text after." && has "$WIKI/plugins/plugin-reference.md" "### Contract reference: \`rdownloader:plugin@0.9.0\`"'
+expect_true "the examples name the contract the program supports, the text around them stays" 'has "$WIKI/plugins/plugin-reference.md" "api_version = \"0.10.0\"                          # the contract you built against" && has "$WIKI/plugins/plugin-reference.md" "    \"api_version\": \"0.10.0\", \"min_app_version\": \"1.4.0\"," && has "$WIKI/plugins/plugin-reference.md" "today that is \`0.10.0\` alone" && has "$WIKI/plugins/plugin-reference.md" "built against \`0.1.0\` is refused"'
 run --check --wiki "$WIKI"
 expect_true "check after the write exits 0" '[[ $status -eq 0 ]] && said "is current"'
 cp "$WIKI/plugins/plugin-reference.md" "$SCRATCH/page.written"
 run --wiki "$WIKI"
 expect_true "a second write changes nothing" 'cmp -s "$SCRATCH/page.written" "$WIKI/plugins/plugin-reference.md"'
+
+# RD-1650-23: a contract the program moved to makes the examples stale, the generated part not.
+sed -i 's/"0\.10\.0"/"0.9.0", "0.10.0", "0.11.0"/' "$TREE/crates/rd-plugin-host/src/manifest.rs"
+run --check --wiki "$WIKI"
+expect_true "the newest supported contract is the one wanted" '[[ $status -eq 1 ]] && said "names api_version 0.10.0, the program supports 0.11.0" && ! said "differs from"'
+sed -i 's/"0\.9\.0", "0\.10\.0", "0\.11\.0"/"0.10.0"/' "$TREE/crates/rd-plugin-host/src/manifest.rs"
+sed -i 's/^api_version = /contract = /' "$WIKI/plugins/plugin-reference.md"
+run --check --wiki "$WIKI"
+expect_true "a page without the example is a refusal" '[[ $status -eq 2 ]] && said "no \`api_version\` in the manifest example"'
+sed -i 's/^contract = /api_version = /' "$WIKI/plugins/plugin-reference.md"
 
 sed -i 's/^\/\/\/ Always granted (RD-090-12)\./\/\/\/ Always granted, see RD-090-12./' "$WIT"
 run --print

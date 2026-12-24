@@ -67,7 +67,8 @@
       "downloads": "Downloads"
     },
     "link_count": "{count} Link | {count} Links",
-    "pause_queue": "Warteschlange pausieren"
+    "pause_queue": "Warteschlange pausieren",
+    "no_webhook_targets": "Keines deiner Benachrichtigungsziele nimmt einen Webhook an. Nimm „Benachrichtigen“ oder lege ein Ziel vom Typ Webhook, E-Mail oder Apprise unter Einstellungen → Benachrichtigungen an."
   },
   "dry_run": {
     "heading": "Testlauf",

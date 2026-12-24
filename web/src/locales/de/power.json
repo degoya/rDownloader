@@ -19,14 +19,15 @@
   },
   "completion": {
     "label": "Wenn die Warteschlange leer ist",
-    "description": "Läuft einmal je abgeschlossenem Arbeitszyklus, nachdem auch das Post-Processing fertig ist.",
+    "description": "Läuft einmal je abgeschlossenem Arbeitsgang, nachdem auch die Nachbearbeitung fertig ist. Von Hand pausierte Dateien zählen nicht als offen und halten die Aktion nicht auf.",
     "script_label": "Skript",
     "script_description": "Eine Datei im Post-Processing-Skriptverzeichnis; dieselbe Sandbox und dasselbe Timeout gelten.",
     "countdown_label": "Countdown",
     "countdown_description": "Zeit zum Abbrechen, bevor die Aktion läuft (10–3600 s).",
     "approval_label": "Power-Aktionen auf diesem Rechner erlauben",
     "approval_description": "Standby und Herunterfahren laufen erst, wenn das hier eingeschaltet ist.",
-    "approval_missing": "Ohne diese Freigabe ist die Aktion konfiguriert, läuft aber nie."
+    "approval_missing": "Ohne diese Freigabe ist die Aktion konfiguriert, läuft aber nie.",
+    "paused": "{count} Datei ist gerade pausiert; von Hand pausiert bliebe sie unfertig. | {count} Dateien sind gerade pausiert; die von Hand pausierten blieben unfertig."
   },
   "context": {
     "battery_label": "Bei Akkubetrieb anhalten",
@@ -36,14 +37,16 @@
     "prevent_standby_description": "Solange ein Download oder das Entpacken wirklich läuft. Eine Warteschlange, die nur wartet, hält den Rechner nicht offen.",
     "prevent_display_label": "Bildschirm ebenfalls wach halten",
     "prevent_display_description": "Für einen Rechner, dem jemand zusieht. Ein Download selbst braucht keinen erleuchteten Bildschirm.",
-    "inhibiting": "Der Rechner wird wach gehalten."
+    "inhibiting": "Der Rechner wird wach gehalten.",
+    "inhibit_failed": "Der Rechner kann nicht wach gehalten werden: Das System hat es abgelehnt oder beendet."
   },
   "pending": {
     "standby": "Der Rechner geht in Standby",
     "shutdown": "Der Rechner fährt herunter",
     "none": "Abschlussaktion steht an",
     "script": "Das Abschlussskript läuft",
-    "countdown": "In {seconds} s — abbrechen, um den Rechner anzulassen."
+    "countdown": "In {seconds} s — abbrechen, um den Rechner anzulassen.",
+    "paused": "{count} pausierte Datei bleibt unfertig. | {count} pausierte Dateien bleiben unfertig."
   },
   "paused": {
     "battery": "Die Warteschlange ist angehalten: der Rechner läuft im Akkubetrieb.",

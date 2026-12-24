@@ -6,7 +6,7 @@
 # dated section, RELEASE-NOTES.md without a finished section, docs/roadmap.md not naming the
 # version (the 1.29.0 docs gate stopped the chain after about 40 minutes on it), a dirty tree. One
 # tree per missing precondition, each refusal naming what fixes it; a complete tree starts the chain
-# as before. The documents are checked by the real release-docs.sh and release-notes.sh; the
+# as before. A build folder nobody named, or one without room, is refused too (RD-1650-02). The documents are checked by the real release-docs.sh and release-notes.sh; the
 # pipeline, check.sh, release-branches.sh, migration-baselines.sh and pnpm are stand-ins, so no real
 # chain can ever start from here.
 #
@@ -37,8 +37,23 @@ cat > "$BASE/scripts/migration-baselines.sh" << 'EOF'
 [[ -z "${FAKE_BASELINES_BEHIND:-}" ]] || { echo "the baselines are not at $2 yet"; exit 1; }
 echo "the baselines are at $2"
 EOF
+cat > "$BASE/scripts/release-push-targets.sh" << 'EOF'
+#!/usr/bin/env bash
+echo "asked for $1"
+[[ -z "${FAKE_TARGET_AWAY:-}" ]] || { echo "GitHub wiki NOT REACHABLE"; exit 1; }
+EOF
 printf '#!/usr/bin/env bash\necho "pnpm $*"\n' > "$SCRATCH/bin/pnpm"
-chmod +x "$BASE"/scripts/*.sh "$SCRATCH/bin/pnpm"
+# 100 GiB free unless FAKE_FREE_GB says otherwise; what was asked about goes to df.asked.
+cat > "$SCRATCH/bin/df" << EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "$SCRATCH/df.asked"
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/fake 1 1 \$(( \${FAKE_FREE_GB:-100} * 1048576 )) 1% /"
+EOF
+chmod +x "$BASE"/scripts/*.sh "$SCRATCH"/bin/*
+mkdir "$SCRATCH/build"
+export CARGO_TARGET_DIR="$SCRATCH/build"
+unset RD_RELEASE_MIN_FREE_GB
 cat > "$BASE/CHANGELOG.md" << 'EOF'
 # Changelog
 
@@ -83,6 +98,31 @@ done
 expect "and runs to its end" "0" "$(cat "$run/exit" 2> /dev/null)"
 expect_true "through the web build and the pipeline, which runs the --full itself (RD-1620-21)" \
     'grep -qx "pnpm --dir web run build" "$run/chain.log" && ! grep -q "^check.sh" "$run/chain.log" && [[ -e "$run/pipeline-started" ]]'
+
+case_tree targets
+FAKE_TARGET_AWAY=1 start 9.9.9 --push
+expect_status "a push target away: refused before the web build (RD-1650-02)" 1
+expect_output "naming it" "GitHub wiki NOT REACHABLE"
+nothing_detached "targets"
+FAKE_BASELINES_BEHIND=1 FAKE_TARGET_AWAY=1 start 9.9.9
+expect_true "without --push nobody is asked" '! grep -q "asked for" <<< "$output"'
+
+case_tree folder
+CARGO_TARGET_DIR="" start 9.9.9
+expect_status "no build folder named: refused" 1
+expect_output "saying what to set" "CARGO_TARGET_DIR is not set; export the folder the release is to build in"
+nothing_detached "folder"
+FAKE_FREE_GB=59 start 9.9.9
+expect_status "too little room: refused" 1
+expect_output "with both numbers" "has 59 GiB free, a release wants 60"
+nothing_detached "room"
+RD_RELEASE_MIN_FREE_GB=lots start 9.9.9
+expect_status "a limit that is no number: refused" 1
+nothing_detached "limit"
+FAKE_FREE_GB=59 CARGO_TARGET_DIR="$SCRATCH/build/not/yet" start 9.9.9
+expect "a folder not made yet: its nearest parent's disk is asked" "-Pk $SCRATCH/build" "$(cat "$SCRATCH/df.asked")"
+FAKE_FREE_GB=59 RD_RELEASE_MIN_FREE_GB=59 start 9.9.9
+expect_status "room enough for the limit set: the chain starts" 0
 
 case_tree baselines
 FAKE_BASELINES_BEHIND=1 start 9.9.9

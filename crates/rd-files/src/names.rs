@@ -67,6 +67,13 @@ fn sanitize_to_limit(input: &str, limit: usize) -> String {
     truncate_utf16(&sanitized, limit)
 }
 
+/// A file or folder name as two names are compared that may be one on another system: composed as
+/// [`sanitize_file_name`] writes it, and without regard to case.
+#[must_use]
+pub fn folded_name(name: &str) -> String {
+    name.nfc().collect::<String>().to_lowercase()
+}
+
 /// Extensions stripped when a file name becomes a package (folder) name. Only known
 /// extensions are listed so release names such as `Show.2023` keep their suffix.
 const PACKAGE_NAME_EXTENSIONS: &[&str] = &[
@@ -148,24 +155,42 @@ pub fn collision_free_path_beside(
         return direct;
     }
 
-    let path = Path::new(&sanitized);
+    let numbered = numbered_file_names(&sanitized).map(|name| (directory.join(&name), name));
+    let mut last = direct;
+    for (path, name) in numbered {
+        if !is_taken(&path) && !promised(&name) {
+            return path;
+        }
+        last = path;
+    }
+    last
+}
+
+/// The names a file takes when its own is taken, in the order they are tried: `Film (1).mkv`,
+/// `Film (2).mkv`, … and at last one nothing else has.
+pub fn numbered_file_names(file_name: &str) -> impl Iterator<Item = String> + use<> {
+    let path = Path::new(file_name);
     let stem = path
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("download");
-    let extension = path.extension().and_then(|value| value.to_str());
-    for index in 1..=10_000_u32 {
-        let candidate = match extension {
-            Some(extension) => format!("{stem} ({index}).{extension}"),
-            None => format!("{stem} ({index})"),
-        };
-        let path = directory.join(&candidate);
-        if !is_taken(&path) && !promised(&candidate) {
-            return path;
-        }
-    }
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map_or_else(String::new, |extension| format!(".{extension}"));
+    numbered(stem.to_owned(), extension)
+}
 
-    directory.join(format!("{}-{}", stem, uuid::Uuid::now_v7()))
+/// [`numbered_file_names`] for a folder, whose name has no extension: `Season 1.5 (1)`.
+pub fn numbered_folder_names(name: &str) -> impl Iterator<Item = String> + use<> {
+    numbered(name.to_owned(), String::new())
+}
+
+fn numbered(stem: String, extension: String) -> impl Iterator<Item = String> + use<> {
+    let last = format!("{stem}-{}", uuid::Uuid::now_v7());
+    (1..=10_000_u32)
+        .map(move |index| format!("{stem} ({index}){extension}"))
+        .chain(std::iter::once(last))
 }
 
 /// Whether anything sits at `path`, the link itself rather than its target.

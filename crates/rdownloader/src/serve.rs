@@ -11,7 +11,8 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     ServeArgs, Telemetry, load_stored_settings, plugin_boot,
     serve_stop::{ControlFile, end_after_stop_deadline, remove_control_file, shutdown_on_signal},
-    startup, updater_cli,
+    startup,
+    updater_cli::{self, start_report},
 };
 
 /// How long the stop waits for the log sink to store the last lines, once everything else
@@ -31,6 +32,7 @@ pub(crate) async fn run(args: ServeArgs, telemetry: Telemetry) -> Result<Option<
     if updater_cli::recover(&args.paths.database)? {
         return Ok(None);
     }
+    start_report::begin(&args.paths.database);
     let startup::Store {
         data_directory,
         database,
@@ -59,6 +61,7 @@ async fn run_on_store(
     secrets: rd_secrets::SecretStore,
     restore: rd_backup::restore::cutover::Cutover,
 ) -> Result<Option<i32>> {
+    start_report::step();
     let (stored, runtime) = load_stored_settings(&database, &args.paths.database).await?;
     // Bound before anything runs (RD-1560-07): a port another program holds ends the start
     // here, before the queue starts a transfer or the control file says the service runs.
@@ -74,6 +77,7 @@ async fn run_on_store(
         .as_deref()
         .and_then(|external| reqwest::Url::parse(external).ok());
     let plugins = plugin_boot::open_plugins(args, &database, &stored, &data_directory).await?;
+    start_report::step();
     let mut native = startup::native_runners(
         &database,
         &secrets,
@@ -84,6 +88,7 @@ async fn run_on_store(
         args.plugin_allow_local_targets,
     )
     .await?;
+    start_report::step();
     // The runners go to the scheduler; the rest of `native` feeds the flusher and the state.
     let runners = std::mem::take(&mut native.runners);
     let scheduler = start_scheduler(
@@ -113,6 +118,7 @@ async fn run_on_store(
         plugins,
     )
     .await;
+    start_report::step();
     // Now, not once the post-processing is stopped in its turn: a long unpack may still be
     // running when the process ends, and that is no failed attempt of its package (RD-1620-06).
     extraction.withdraw_attempt_on(shutdown.clone());

@@ -40,7 +40,7 @@
   "discard": {
     "action": "Beim Anbieter löschen",
     "confirm_title": "Diesen Auftrag beim Anbieter löschen?",
-    "confirm_description": "Das löscht den Auftrag in deinem Anbieterkonto. Es geschieht außerhalb dieses Rechners und lässt sich nicht rückgängig machen. Der Eintrag bleibt danach in dieser Liste und hält fest, dass gelöscht wurde.",
+    "confirm_description": "Das löscht den Auftrag „{job}“ in deinem Anbieterkonto „{account}“. Es geschieht außerhalb dieses Rechners und lässt sich nicht rückgängig machen. Der Eintrag bleibt danach in dieser Liste und hält fest, dass gelöscht wurde.",
     "confirm_label": "Beim Anbieter löschen",
     "done": "Der Auftrag wurde beim Anbieter gelöscht."
   },

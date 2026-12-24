@@ -13,9 +13,10 @@ impl ExtractionService {
     /// Re-queues packages whose pipeline was interrupted, and looks in the background for the
     /// ones a stop kept from being asked for at all.
     ///
-    /// A queued step is the usual sign, and a package still recorded as `Postprocessing` is the
-    /// other one: nothing is running at startup, so that state can only have been left behind by
-    /// an interrupted run. Without it, a package killed between re-queueing its PAR2 volumes and
+    /// A package still recorded as `Postprocessing` is one: nothing is running at startup, so that
+    /// state can only have been left behind by an interrupted run. A queued step is the other sign,
+    /// of a package that is neither finished nor failed: those two were not interrupted, and a
+    /// failed one waits for a person (RD-1650-31). Without the state, a package killed between re-queueing its PAR2 volumes and
     /// recording the wait (RD-107-04) would keep downloading them and then have nobody left to
     /// ask for the repair.
     ///
@@ -30,10 +31,11 @@ impl ExtractionService {
                 .database
                 .list_postprocess_steps(&package.id.to_string())
                 .await?;
+            let queued = steps
+                .iter()
+                .any(|step| step.state == PostprocessState::Queued);
             if package.state == PackageState::Postprocessing
-                || steps
-                    .iter()
-                    .any(|step| step.state == PostprocessState::Queued)
+                || (queued && !has_begun(package.state))
             {
                 self.request(package.id, ExtractionTrigger::Auto).await?;
             }

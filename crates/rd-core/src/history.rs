@@ -39,10 +39,12 @@ pub struct HistoryEntry {
     pub file_count: u32,
     /// The addresses the files came from, with every credential masked
     /// ([`history_source`]). Empty for a package whose files had no address of their own (an
-    /// imported NZB); such an entry cannot be added again.
+    /// imported NZB); such an entry cannot be added again. A caller without `api:queue` is told
+    /// scheme, host and file name.
     pub sources: Vec<String>,
     pub outcome: HistoryOutcome,
-    /// The stable code of the failure, for `failed`.
+    /// The stable code of the failure, for `failed`. With `completed` it is `extract.no_tool`: the
+    /// package is not unpacked, its archives wait for an unpack program.
     pub error_code: Option<String>,
     /// The parameters that code is translated with, already redacted.
     #[serde(default, skip_serializing_if = "MessageParams::is_empty")]

@@ -28,7 +28,8 @@ export interface SubscriptionFormFields {
    */
   priority: string
   intervalMinutes: number
-  backlog: 'from_now' | 'review_all'
+  /** `since` only while the stored subscription has a date; it is set through the API. */
+  backlog: 'from_now' | 'since' | 'review_all'
   titleContains: string
   titleExcludes: string
   apiKey: string
@@ -90,39 +91,54 @@ function patterns(value: string): string[] {
 
 /**
  * The request the form sends. `scriptArguments` is the split parameter line (`null` while a quote
- * is open); `takesOver` whether a defined indexer is taken over when saving.
+ * is open); `takesOver` whether a defined indexer is taken over when saving. `stored` is the
+ * subscription being edited: what the form does not show, or shows shortened, goes back as it is
+ * there (RD-1650-30). A new one is switched on and has no such values.
  */
 export function formBody(
   form: SubscriptionFormFields,
   scriptArguments: string[] | null,
-  takesOver: boolean
+  takesOver: boolean,
+  stored: Subscription | null = null
 ): SubscriptionRequest {
+  const shown = stored ? shownFields(stored) : null
+  const filters = stored?.filters
+  // A list with a comma inside an entry, or an interval of part of a minute, does not survive its
+  // field; untouched, the stored value is sent.
+  const untouched = (field: 'titleContains' | 'titleExcludes' | 'intervalMinutes') => shown?.[field] === form[field]
+  const release = gitReleaseOptions(form.gitRelease)
+  if (shown?.gitRelease.patterns === form.gitRelease.patterns) {
+    release.asset_patterns = stored?.git_release?.asset_patterns ?? []
+  }
   return {
     name: form.name.trim(),
     url: form.kind === 'script' ? form.script : form.url.trim(),
     kind: form.kind,
-    enabled: true,
+    enabled: stored?.enabled ?? true,
     mode: form.mode,
     category_id: form.categoryId === NONE ? null : form.categoryId,
     priority: form.priority === INHERIT_LEVEL ? null : form.priority as DownloadPriority,
     // Stored in seconds; entered in minutes, because nobody thinks in seconds per day.
-    interval_seconds: Math.round(form.intervalMinutes * 60),
+    interval_seconds: stored && untouched('intervalMinutes') ? stored.interval_seconds : Math.round(form.intervalMinutes * 60),
     filters: {
-      title_contains: patterns(form.titleContains),
-      title_excludes: patterns(form.titleExcludes),
-      languages: [],
-      min_duration_seconds: null,
-      max_duration_seconds: null,
-      published_after: null,
-      min_height: null
+      title_contains: untouched('titleContains') ? filters?.title_contains ?? [] : patterns(form.titleContains),
+      title_excludes: untouched('titleExcludes') ? filters?.title_excludes ?? [] : patterns(form.titleExcludes),
+      languages: filters?.languages ?? [],
+      min_duration_seconds: filters?.min_duration_seconds ?? null,
+      max_duration_seconds: filters?.max_duration_seconds ?? null,
+      published_after: filters?.published_after ?? null,
+      min_height: filters?.min_height ?? null
     },
-    backlog: form.backlog === 'review_all' ? { mode: 'review_all' } : { mode: 'from_now' },
+    backlog: form.backlog === 'since' && stored?.backlog?.mode === 'since'
+      ? stored.backlog
+      : form.backlog === 'review_all' ? { mode: 'review_all' } : { mode: 'from_now' },
     category_map: form.categoryMap,
     source_categories: form.sourceCategories,
     every_release: form.everyRelease,
     view: form.view,
-    // Meaningless for the list, so it is not kept switched on behind a view that ignores it.
-    autoplay: form.view === 'cards' && form.autoplay,
+    // Meaningless for the list, so it is not kept switched on behind a view that ignores it --
+    // unless it was stored that way, where the form does not show it.
+    autoplay: form.autoplay && (form.view === 'cards' || (shown?.view === 'list' && shown.autoplay)),
     // Kept behind the list, unlike autoplay: it changes nothing there, and switching back to
     // cards finds the shape somebody chose.
     card_ratio: form.cardRatio,
@@ -142,11 +158,18 @@ export function formBody(
       : {},
     indexer_id: takesOver ? form.indexerId : null,
     // Only a git-release subscription takes release options; every other kind is refused them.
-    git_release: form.kind === 'git_release' ? gitReleaseOptions(form.gitRelease) : {},
+    git_release: form.kind === 'git_release' ? release : {},
     // Omitted rather than cleared when left blank, so an edit that does not retype the key
     // keeps the stored one.
     api_key: form.apiKey.trim() || null
   } as SubscriptionRequest
+}
+
+/** The form as it opens on `subscription`. */
+function shownFields(subscription: Subscription): SubscriptionFormFields {
+  const form = emptyForm()
+  fillForm(form, subscription)
+  return form
 }
 
 /** Writes a saved subscription into the form's fields for an edit. */
@@ -162,7 +185,7 @@ export function fillForm(form: SubscriptionFormFields, subscription: Subscriptio
   form.categoryId = subscription.category_id ?? NONE
   form.priority = subscription.priority ?? INHERIT_LEVEL
   form.intervalMinutes = Math.round(subscription.interval_seconds / 60)
-  form.backlog = subscription.backlog?.mode === 'review_all' ? 'review_all' : 'from_now'
+  form.backlog = subscription.backlog?.mode ?? 'from_now'
   form.titleContains = (subscription.filters?.title_contains ?? []).join(', ')
   form.titleExcludes = (subscription.filters?.title_excludes ?? []).join(', ')
   // Never prefilled: the key is not readable, and a blank field means "keep it".

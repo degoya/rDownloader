@@ -198,6 +198,50 @@ pub(crate) const fn has_taken_the_turn(state: DownloadState) -> bool {
     state.holds_the_file() || matches!(state, DownloadState::Completed)
 }
 
+/// Whether the file was fetched: its group has what it wanted (RD-1650-11).
+#[must_use]
+pub(crate) const fn has_finished(state: DownloadState) -> bool {
+    matches!(state, DownloadState::Completed | DownloadState::Extracting)
+}
+
+/// Whether a row that is removed or cancelled leaves a turn for the next mirror (RD-1650-11).
+///
+/// `file` is the row as it was before. A finished one used its turn, a waiting mirror never had
+/// it, and one that was cancelled or handed over has passed it on already.
+#[must_use]
+pub(crate) fn leaves_a_turn(file: &DownloadFile) -> bool {
+    match file.state {
+        DownloadState::Skipped | DownloadState::Cancelled => false,
+        state => !has_finished(state) && !handed_over(file),
+    }
+}
+
+/// Whether the link was given up and another one took over. A refused login leaves such a row
+/// `Blocked`, every other cause `Failed`.
+fn handed_over(file: &DownloadFile) -> bool {
+    matches!(file.state, DownloadState::Failed | DownloadState::Blocked)
+        && file
+            .last_error
+            .as_ref()
+            .and_then(|failure| failure.code.as_deref())
+            == Some(HANDOVER_CODE)
+}
+
+/// Whether a mirror is taken off the list with the finished file of its group (the owner's
+/// decision of 2026-12-23, RD-1650-11): it waits, failed, was cancelled or was given up, and
+/// nothing but a second copy could come of it.
+///
+/// One that runs, is queued or was paused stays, and so does one blocked for a reason of its
+/// own, such as a question that waits for a person's answer. The delete dialog counts by the
+/// same rule (`web/src/utils/leavingMirrors.ts`).
+#[must_use]
+pub(crate) fn goes_with_the_finished_file(file: &DownloadFile) -> bool {
+    matches!(
+        file.state,
+        DownloadState::Skipped | DownloadState::Failed | DownloadState::Cancelled
+    ) || handed_over(file)
+}
+
 /// Whether the file is in the running for the group's turn without having taken it.
 #[must_use]
 pub(crate) const fn is_contending(state: DownloadState) -> bool {

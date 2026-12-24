@@ -9,6 +9,7 @@
 //! - [`url`], [`hex`]: a literal of the test's own, parsed or decoded.
 //! - [`crate_sources`]: the text of the calling crate's sources, which the crash cases search
 //!   for the crash points they cover.
+//! - `full_disk` (Linux): a test whose files stop taking bytes at a moment it chooses.
 //!
 //! A dev-dependency only. `rd-db`'s own unit tests cannot use it — their `Database` is a
 //! different crate instance from the one this crate links — and share
@@ -27,6 +28,8 @@ use tokio::task::JoinHandle;
 mod database;
 #[cfg(feature = "db")]
 pub use database::{DATABASE_FILE, temp_database};
+#[cfg(target_os = "linux")]
+pub mod full_disk;
 
 /// A router served on `127.0.0.1` by [`serve`]; aborted when this handle drops.
 #[derive(Debug)]

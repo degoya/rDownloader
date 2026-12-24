@@ -63,7 +63,9 @@ const { t } = useI18n()
  */
 const hasDiagnostics = computed(() => (props.plugin.execution_count ?? 0) > 0)
 
-const hasPermissions = computed(() => props.plugin.capabilities.length > 0 || props.plugin.domains.length > 0)
+/** What it was granted and what its type allows, in the preview's words (RD-1650-29). */
+const capabilities = computed(() => [...props.plugin.capabilities, ...(props.plugin.kind_access ?? [])])
+const hasPermissions = computed(() => capabilities.value.length > 0 || props.plugin.domains.length > 0)
 
 /** The versions of a plugin a version choice may name: installed and not withdrawn. */
 const choosableVersions = computed(() =>
@@ -133,8 +135,8 @@ const hiddenHosts = computed(() => props.plugin.domains.length - HOSTS_SHOWN)
     <div class="grid gap-x-5 gap-y-1 sm:grid-cols-[6.5rem_minmax(0,1fr)]" data-plugin-permissions>
       <p class="pt-1 text-2xs uppercase tracking-wide text-muted">{{ t('plugins.card.capabilities') }}</p>
       <div v-if="hasPermissions" class="space-y-1.5">
-        <div v-if="plugin.capabilities.length" class="flex flex-wrap gap-1">
-          <UBadge v-for="capability in plugin.capabilities" :key="capability" color="warning" variant="outline">{{ capabilityLabel(capability) }}</UBadge>
+        <div v-if="capabilities.length" class="flex flex-wrap gap-1">
+          <UBadge v-for="capability in capabilities" :key="capability" color="warning" variant="outline">{{ capabilityLabel(capability) }}</UBadge>
         </div>
         <div v-if="plugin.domains.length" class="flex flex-wrap items-center gap-1" data-plugin-hosts>
           <UBadge v-for="domain in shownHosts" :key="domain" color="neutral" variant="outline">{{ domain }}</UBadge>

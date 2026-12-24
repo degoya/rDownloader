@@ -37,7 +37,9 @@
     "rule": "al menos 10 caracteres",
     "submit": "Establecer contraseña",
     "configured": "Contraseña ya configurada",
-    "configured_hint": "La contraseña de administrador está establecida. Puedes cambiarla en cualquier momento en Ajustes → Seguridad."
+    "configured_hint": "La contraseña de administrador está establecida. Puedes cambiarla en cualquier momento en Ajustes → Seguridad.",
+    "timezone": "Zona horaria",
+    "timezone_hint": "Tomada de tu navegador. El horario de ancho de banda y las horas de silencio la usan; puedes cambiarla más tarde en Ancho de banda."
   },
   "pairing": {
     "intro": "La vinculación es opcional: siempre puedes añadir enlaces a mano. Un cliente vinculado envía los enlaces capturados, Click'n'Load y archivos .nzb al LinkGrabber."

@@ -136,7 +136,7 @@ step_version_bump() {
 # The full Rust suite, through check.sh because it owns the one thing a naive `cargo test
 # --workspace` gets fatally wrong here: rd-api's integration binaries each link the whole
 # dependency graph, and building all 55 of them at once OOM-killed WSL even at JOBS=2. check.sh
-# runs them four binaries at a time (six since RD-150-10). This also covers fmt, the failpoint crash matrix and sqlx offline.
+# runs them four binaries at a time (six since RD-150-10). This also covers fmt and the failpoint crash matrix.
 # --full, because a branch-level run leaves out what a release must not (RD-120-58), and because
 # tag-release.sh and package-windows.sh refuse a tree without a --full green of both halves.
 #

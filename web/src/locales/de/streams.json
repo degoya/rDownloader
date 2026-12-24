@@ -68,7 +68,8 @@
     "eyebrow": "Zeitfenster",
     "create": "Zeitplan anlegen",
     "form_new": "Neuer Zeitplan",
-    "form_edit": "Zeitplan bearbeiten"
+    "form_edit": "Zeitplan bearbeiten",
+    "once": "Nimmt einmalig auf, am {time}. Wähle Wochentage, damit der Zeitplan wöchentlich läuft."
   },
   "recording": {
     "split": "Lange Aufnahmen aufteilen",

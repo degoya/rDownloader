@@ -49,6 +49,9 @@ pub struct PowerStatus {
     pub paused_reason: Option<&'static str>,
     /// Whether the machine is currently being kept awake.
     pub inhibiting: bool,
+    /// Whether the machine should be kept awake now and is not: the platform refused, or the
+    /// helper that held it ended (RD-1650-21). Asked again once the queue has been idle.
+    pub inhibit_failed: bool,
 }
 
 #[derive(Debug)]
@@ -375,6 +378,7 @@ impl PowerService {
                 None
             },
             inhibiting: state.inhibition.is_some(),
+            inhibit_failed: state.inhibit_failed,
         }
     }
 
@@ -394,6 +398,15 @@ impl PowerService {
             let mut state = self.state.write().await;
             let wanted = working && state.settings.prevent_standby;
             let display = state.settings.prevent_display_standby;
+            if let Some(status) = state
+                .inhibition
+                .as_mut()
+                .and_then(crate::adapter::Inhibition::ended)
+            {
+                tracing::warn!(%status, "the helper that keeps the machine awake ended");
+                state.inhibition = None;
+                state.inhibit_failed = true;
+            }
             if !wanted {
                 // Dropping the guard is what releases it. The bumped generation also
                 // disowns an acquisition still in flight, so a helper that finishes

@@ -121,15 +121,17 @@ impl Writer {
             state,
             rd_core::PackageState::Completed | rd_core::PackageState::Failed
         ) {
-            let (files, failed): (i64, i64) = sqlx::query_as(
-                "SELECT COUNT(*), COALESCE(SUM(state = 'failed'), 0) FROM downloads \
-                 WHERE package_id = ?",
+            let (files, failed, extraction): (i64, i64, Option<String>) = sqlx::query_as(
+                "SELECT COUNT(*), COALESCE(SUM(state = 'failed'), 0), \
+                 (SELECT extraction_result FROM packages WHERE id = ?1) FROM downloads \
+                 WHERE package_id = ?1",
             )
             .bind(package_id.to_string())
             .fetch_one(&mut *transaction)
             .await?;
             payload["files"] = serde_json::json!(files);
             payload["failed_files"] = serde_json::json!(failed);
+            payload["extraction_result"] = serde_json::json!(extraction);
         }
         let event = EventEnvelope::new(EventKind::PackageState, payload);
         // Stamped on the way into `Completed` and cleared on the way out, so a package that is

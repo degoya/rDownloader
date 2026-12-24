@@ -21,7 +21,8 @@
   },
   "backlog": {
     "from_now": "Solo elementos nuevos a partir de ahora",
-    "review_all": "Recopilar todo para revisar"
+    "review_all": "Recopilar todo para revisar",
+    "since": "Solo elementos publicados desde {time}"
   },
   "reasons": {
     "title_not_included": "El título no coincide con la lista de inclusión",
@@ -179,8 +180,10 @@
   "history": {
     "action": "Borrar historial completado",
     "title": "¿Borrar el historial completado de «{name}»?",
-    "description": "Se eliminarán permanentemente los resultados completados ({count}) y los registros de comprobación ({runs}). Los resultados abiertos se conservan. Los resultados eliminados pueden reaparecer en una comprobación posterior.",
-    "done": "Eliminados – resultados completados: {deleted_items}, registros de comprobación: {deleted_runs}."
+    "description": "Se eliminarán permanentemente los resultados completados ({count}) y los registros de comprobación ({runs}). Los resultados abiertos se conservan.",
+    "done": "Eliminados – resultados completados: {deleted_items}, registros de comprobación: {deleted_runs}.",
+    "auto_queue": "Esta suscripción pone en cola automáticamente: no vuelve a poner en cola los resultados eliminados, aunque la fuente aún los muestre. Si quieres descargar alguno, añade su enlace en el LinkGrabber.",
+    "review": "Los resultados eliminados pueden reaparecer como abiertos en una comprobación posterior; no se descarga nada antes de que decidas."
   },
   "notices": {
     "poll_started": "Comprobación de «{name}» iniciada. El resultado aparecerá aquí en cuanto termine.",
@@ -195,5 +198,13 @@
     "duplicate_confirm": "Poner en cola de todos modos",
     "done": "{count} entrada vuelta a poner en cola. | {count} entradas vueltas a poner en cola.",
     "partial": "{requeued} vueltas a poner en cola, {refused} no: {reason}"
+  },
+  "api_filters": {
+    "note": "Los filtros definidos mediante la API están activos y se conservan al guardar – {filters}",
+    "languages": "Idiomas: {value}",
+    "min_duration": "Duración mínima: {value}",
+    "max_duration": "Duración máxima: {value}",
+    "published_after": "Publicado después de: {value}",
+    "min_height": "Resolución mínima: {value}p"
   }
 }

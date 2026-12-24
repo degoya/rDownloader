@@ -27,7 +27,7 @@ use url::Url;
 use crate::{
     SchedulerHandle,
     account_choice::{AccountPick, host_orders, ordered_candidates, pick},
-    host_holds::{HostHold, HostHolds},
+    host_holds::HostHolds,
     hoster_catalogue,
 };
 
@@ -172,12 +172,6 @@ impl SchedulerHandle {
             "the account may not serve this hoster for now; its links go to the next account"
         );
         Some(until)
-    }
-
-    /// The pairs of an account and a hoster held now, the soonest to end first.
-    #[must_use]
-    pub fn host_holds(&self) -> Vec<HostHold> {
-        self.routing.holds.list(Timestamp::now())
     }
 
     /// The queued files the last dispatch pass held back because every account that covers

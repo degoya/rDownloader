@@ -165,6 +165,36 @@ async fn a_folder_that_is_already_there_stops_the_rename() {
     );
 }
 
+/// The folder of a package that has written nothing yet is not on the disk; it is taken all the
+/// same.
+#[tokio::test]
+async fn a_folder_another_package_is_going_to_use_stops_the_rename() {
+    let temporary = tempfile::tempdir().expect("temporary directory");
+    let (scheduler, database, file, _) = paused_package(temporary.path(), "1fichier.com").await;
+    let taken = temporary.path().join("storage").join(RELEASE);
+    database
+        .create_package(rd_db::NewPackage {
+            id: rd_core::PackageId::new(),
+            name: "Somebody else's".to_owned(),
+            destination: taken.to_string_lossy().into_owned(),
+            category_id: None,
+            priority: None,
+            postprocess_level: None,
+            script: None,
+            enrichment: Vec::new(),
+        })
+        .await
+        .expect("package");
+
+    scheduler
+        .adopt_resolved_package_name(&file, RESOLVED)
+        .await
+        .expect("adopt");
+
+    assert_eq!(package_of(&database, &file).await.name, "1fichier.com");
+    assert!(!taken.exists());
+}
+
 #[tokio::test]
 async fn a_folder_an_earlier_attempt_left_behind_is_carried_over() {
     let temporary = tempfile::tempdir().expect("temporary directory");

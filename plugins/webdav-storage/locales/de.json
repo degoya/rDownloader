@@ -2,6 +2,10 @@
   "name": "WebDAV",
   "description": "Lädt fertige Pakete auf einen WebDAV-Server und prüft jede Datei, bevor lokal etwas gelöscht wird.",
   "codes": {
-    "webdav_storage.upload_rejected": "Der WebDAV-Server hat den Upload abgelehnt."
+    "webdav_storage.upload_rejected": "Der WebDAV-Server hat {file} abgelehnt (HTTP {status}).",
+    "webdav_storage.file_too_large": "{file} ist zu groß für den WebDAV-Upload: Er nimmt Dateien bis {max_mib} MiB. Gesendet wurde nichts von der Datei. Richte den Server für größere Dateien als rclone-Remote ein und wähle dieses als Ziel.",
+    "webdav_storage.size_mismatch": "Der WebDAV-Server hat {file} nicht vollständig: {held} von {expected} Bytes. Die lokale Datei bleibt.",
+    "webdav_storage.size_unknown": "Der WebDAV-Server nennt keine Größe für {file}. Der Upload gilt nicht als bestätigt, die lokale Datei bleibt.",
+    "webdav_storage.username_missing": "Für diesen WebDAV-Server ist ein Passwort ohne Benutzernamen gespeichert. Trag den Benutzernamen bei der Anmeldung nach."
   }
 }

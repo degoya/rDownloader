@@ -67,8 +67,9 @@ async fn removing_many_failed_files_reads_the_lists_once() {
     assert!(stranger.exists(), "a file no row names stays");
     let left = harness.database.list_downloads().await.expect("list");
     assert!(left.is_empty(), "{} rows are left", left.len());
-    // Once for the choice, once under the removal's own check.
-    assert_eq!([packages, downloads], [2, 2], "not once a file");
+    // Once for the choice, once under the removal's own check; the packages once more for the one
+    // file that left a fragment, whose folder another package may share (RD-1650-04).
+    assert_eq!([packages, downloads], [3, 2], "not once a file");
     assert_eq!(lists, 0, "no file reads the others of its package");
 }
 

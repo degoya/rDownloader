@@ -6,6 +6,7 @@ mod archive;
 mod direct;
 mod error;
 mod extract_set;
+mod merge;
 mod multipart;
 mod par2;
 mod par2_limits;
@@ -24,6 +25,8 @@ mod boundary_tests;
 #[cfg(test)]
 mod direct_tests;
 #[cfg(test)]
+mod merge_tests;
+#[cfg(test)]
 mod par2_limits_tests;
 #[cfg(test)]
 mod rar_args_tests;
@@ -40,11 +43,11 @@ mod tool_tree_tests;
 
 pub use archive::{ArchiveLimits, ExtractionReport, STAGING_PREFIX};
 pub use direct::{
-    DIRECT_STAGING_PREFIX, DirectRequest, DirectStaging, VolumeAsk, adopt_direct,
-    extract_rar_direct,
+    DIRECT_STAGING_PREFIX, DirectRequest, DirectStaging, VolumeAsk, extract_rar_direct,
 };
 pub use error::ExtractionError;
-pub use extract_set::{ExtractRequest, extract_with_passwords};
+pub use extract_set::{ExtractRequest, Extraction, extract_with_passwords};
+pub use merge::{MergeContext, MergePlan, Placed, RenamedEntry, plan_merge};
 pub use multipart::{ArchiveSet, MultiVolumeReader, group_archive_sets};
 pub use par2::{
     Par2Error, Par2Report, has_par2_magic, is_main_par2, is_par2_index, is_par2_volume, par2_set,

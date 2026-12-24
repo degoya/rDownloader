@@ -56,15 +56,22 @@ impl SourceAdapter for ListedFeed {
     }
 }
 
-struct Fixture {
-    service: SubscriptionService,
-    database: rd_db::Database,
+pub(super) struct Fixture {
+    pub(super) service: SubscriptionService,
+    pub(super) database: rd_db::Database,
     feed: Arc<ListedFeed>,
-    id: rd_core::SubscriptionId,
+    pub(super) id: rd_core::SubscriptionId,
     _directory: tempfile::TempDir,
 }
 
 async fn fixture(backlog: rd_core::BacklogPolicy) -> Fixture {
+    fixture_in(rd_core::SubscriptionMode::Review, backlog).await
+}
+
+pub(super) async fn fixture_in(
+    mode: rd_core::SubscriptionMode,
+    backlog: rd_core::BacklogPolicy,
+) -> Fixture {
     let directory = tempfile::tempdir().expect("tempdir");
     let feed = Arc::new(ListedFeed::default());
     let adapters: Vec<Arc<dyn SourceAdapter>> = vec![feed.clone()];
@@ -76,7 +83,7 @@ async fn fixture(backlog: rd_core::BacklogPolicy) -> Fixture {
             url: "https://feed.test/rss".parse().expect("url"),
             kind: SubscriptionKind::Feed,
             enabled: true,
-            mode: rd_core::SubscriptionMode::Review,
+            mode,
             category_id: None,
             priority: None,
             interval_seconds: 3_600,
@@ -107,7 +114,7 @@ async fn fixture(backlog: rd_core::BacklogPolicy) -> Fixture {
 
 impl Fixture {
     /// Polls a feed that lists `numbers` and answers what the run accepted and skipped.
-    async fn poll(&self, numbers: impl Iterator<Item = usize>) -> (u32, u32) {
+    pub(super) async fn poll(&self, numbers: impl Iterator<Item = usize>) -> (u32, u32) {
         *self.feed.numbers.lock().expect("numbers") = numbers.collect();
         self.service.poll_now(self.id).await.expect("poll");
         let stored = self.stored().await;
@@ -132,7 +139,7 @@ impl Fixture {
             .expect("exists")
     }
 
-    async fn pending(&self) -> u64 {
+    pub(super) async fn pending(&self) -> u64 {
         self.database
             .subscription_item_page(self.id, Some(SubscriptionItemState::Pending), 1, 0)
             .await

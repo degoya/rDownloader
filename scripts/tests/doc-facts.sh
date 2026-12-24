@@ -2,7 +2,7 @@
 #
 # scripts/lib/doc-facts.py (RD-140-24) against a small tree built in a temp directory: a workspace
 # version, two plugins with a manifest and a library without one, the WIT package line, a
-# two-tool MCP policy table, every repository anchor and a four-page wiki. It moves each source in
+# two-tool MCP policy table, every repository anchor and a five-page wiki. It moves each source in
 # turn — the version, the plugin count, the contract, the MCP tool count — and wants --check to name the stale places and the write to fix exactly
 # those; a reworded sentence has to be a refusal, not a pass. --wiki-only writes the wiki alone.
 #
@@ -27,7 +27,7 @@ has() { grep -qF -- "$2" "$1"; }
 
 mkdir -p "$TREE/docs" "$TREE/sdk" "$TREE/crates/rd-plugin-api/wit" "$TREE/crates/rd-api-mcp/src" \
     "$TREE/plugins/a" "$TREE/plugins/b" "$TREE/plugins/common" "$TREE/plugins/example-a" \
-    "$WIKI/plugins" "$WIKI/integrations" "$WIKI/reference"
+    "$WIKI/plugins" "$WIKI/integrations" "$WIKI/reference" "$WIKI/operating"
 printf '[workspace]\nmembers = []\n\n[workspace.package]\nedition = "2024"\nversion = "1.3.1"\n\n[workspace.dependencies]\nx = { version = "9.9.9" }\n' \
     > "$TREE/Cargo.toml"
 printf 'package rdownloader:plugin@0.9.0;\n' > "$TREE/crates/rd-plugin-api/wit/rdownloader.wit"
@@ -73,6 +73,9 @@ printf '| Bundled plugins | 2 signed WebAssembly components |\n' > "$WIKI/home.m
 printf 'The contract is the WIT package `rdownloader:plugin@0.9.0`.\n' > "$WIKI/plugins/overview.md"
 printf '# MCP server\n\nIt exposes **2 tools**.\n' > "$WIKI/integrations/mcp-server.md"
 printf 'Through the built-in MCP server, 2\ntools — everything the interface can do.\n' > "$WIKI/reference/faq.md"
+SYNOLOGY="$WIKI/operating/synology.md"
+printf '# Synology NAS\n\n```yaml\n    image: ghcr.io/degoya/rdownloader:v1.3.1\n```\n\nThe tag is a release version (`vX.Y.Z`); `:latest` follows the newest.\n' \
+    > "$SYNOLOGY"
 cp -R "$TREE" "$SCRATCH/pristine"
 
 run --check --wiki "$WIKI"
@@ -83,6 +86,9 @@ run --check
 expect_true "a moved version is named with its place" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "docs/feature-list.md:3: version is 1.3.1, the source says 1.4.0" && has "$SCRATCH/out" "docs/feature-list.md:10: version is 1.3.1, the source says 1.4.0"'
 expect "and the run ends with the count and what to run, not in a traceback (RD-1640-09)" \
     "2 stale value(s) — run scripts/doc-facts.sh" "$(tail -1 "$SCRATCH/out")"
+# RD-1650-23: the image tag of the Synology page is the version of the release.
+run --check --wiki "$WIKI"
+expect_true "a Synology page that names another version stops the release" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "$SYNOLOGY:4: version is 1.3.1, the source says 1.4.0"'
 expect_true "check writes nothing" 'diff -rq "$SCRATCH/pristine/docs" "$TREE/docs" > /dev/null'
 run --date 2026-10-02
 expect_true "the write sets version and date together" '[[ $status -eq 0 ]] && has "$TREE/docs/feature-list.md" "> As of October 2, 2026 · Source version 1.4.0. This document" && has "$TREE/docs/feature-list.md" "| Current project version | 1.4.0 |"'
@@ -94,6 +100,8 @@ expect_true "a dependency version is not the workspace version" '! has "$SCRATCH
 sed -i 's/^version = "1.4.0"/version = "1.5.0-beta.1"/' "$TREE/Cargo.toml"
 run --date 2026-10-05
 expect_true "a beta is written with its suffix" '[[ $status -eq 0 ]] && has "$TREE/docs/feature-list.md" "> As of October 5, 2026 · Source version 1.5.0-beta.1. This document"'
+run --check --wiki "$WIKI"
+expect_true "a beta leaves the Synology page on the last stable release" '[[ $status -eq 0 ]] && has "$SYNOLOGY" ":v1.3.1"'
 run --check
 expect_true "and the anchor still matches it" '[[ $status -eq 0 ]] && has "$SCRATCH/out" "doc facts current: version 1.5.0-beta.1"'
 sed -i 's/^version = "1.5.0-beta.1"/version = "1.5.0"/' "$TREE/Cargo.toml"
@@ -101,6 +109,22 @@ run --check
 expect_true "the stable release after the beta is a moved version" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "version is 1.5.0-beta.1, the source says 1.5.0"'
 run --date 2026-10-12
 expect_true "and is written over it" '[[ $status -eq 0 ]] && has "$TREE/docs/feature-list.md" "> As of October 12, 2026 · Source version 1.5.0. This document"'
+
+run --check --wiki-only "$WIKI" --version 1.6.0
+expect_true "the wiki pass names the release it is written for" '[[ $status -eq 1 ]] && has "$SCRATCH/out" "$SYNOLOGY:4: version is 1.3.1, the source says 1.6.0"'
+run --wiki-only "$WIKI" --version 1.6.0
+expect_true "and writes that version, before the workspace carries it" '[[ $status -eq 0 ]] && has "$SYNOLOGY" "image: ghcr.io/degoya/rdownloader:v1.6.0" && has "$SYNOLOGY" "release version (\`vX.Y.Z\`)"'
+run --wiki "$WIKI"
+expect_true "the write takes the workspace's version otherwise" '[[ $status -eq 0 ]] && has "$SYNOLOGY" ":v1.5.0"'
+for arguments in "--version 1.6.0" "--wiki $WIKI --version 1.6.0" "--wiki-only $WIKI --version 1.6" "--wiki-only $WIKI --version"; do
+    # shellcheck disable=SC2086  # several arguments on purpose
+    run $arguments
+    expect_true "refused: $arguments" '[[ $status -eq 2 ]]'
+done
+sed -i 's/rdownloader:v1.5.0/rdownloader:latest/' "$SYNOLOGY"
+run --check --wiki "$WIKI"
+expect_true "a Synology page without a version is a refusal" '[[ $status -eq 2 ]] && has "$SCRATCH/out" "$SYNOLOGY: no match for the anchor"'
+sed -i 's/rdownloader:latest/rdownloader:v1.5.0/' "$SYNOLOGY"
 
 mkdir -p "$TREE/plugins/c" && touch "$TREE/plugins/c/manifest.toml"
 run --check --wiki "$WIKI"

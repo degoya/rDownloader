@@ -2,8 +2,9 @@
 //!
 //! Each client used to start from `reqwest::Client::builder()` on its own, and the user agent,
 //! the connect deadline and whether the environment's proxy variables apply drifted between
-//! them. [`client_builder`] sets those three; a caller adds what is its own: the total and read
-//! deadlines, the redirect policy, a guarded resolver, a custom CA, a profile's proxy.
+//! them. [`client_builder`] sets those three, and that a redirect adds no `Referer`; a caller adds
+//! what is its own: the total and read deadlines, the redirect policy, a guarded resolver, a
+//! custom CA, a profile's proxy.
 
 use std::time::Duration;
 
@@ -26,6 +27,9 @@ pub enum ClientPurpose {
 /// A client builder with the service's user agent, [`CLIENT_CONNECT_TIMEOUT`] and the proxy
 /// rule of `purpose`.
 ///
+/// A redirect adds no `Referer` (RD-1650-12): the address that redirected may hold a ticket or a
+/// key, which is its server's and nobody else's. One a caller sets itself goes along.
+///
 /// On a machine whose platform store holds no CA certificate the builder trusts only the roots
 /// a caller adds — a custom CA — and none without one (RD-1490-13): `build()` would otherwise
 /// fail there, and the callers that fall back to `Client::default()` panicked at the start.
@@ -33,7 +37,8 @@ pub fn client_builder(purpose: ClientPurpose) -> reqwest::ClientBuilder {
     let builder = with_platform_trust(
         reqwest::Client::builder()
             .user_agent(rd_core::user_agent!())
-            .connect_timeout(CLIENT_CONNECT_TIMEOUT),
+            .connect_timeout(CLIENT_CONNECT_TIMEOUT)
+            .referer(false),
         crate::platform_trust_problem().is_none(),
     );
     match purpose {

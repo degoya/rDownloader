@@ -1,7 +1,6 @@
 /target/
 /.cache/
 /.env
-/.sqlx-tmp/
 /web/dist/
 *.tsbuildinfo
 node_modules/

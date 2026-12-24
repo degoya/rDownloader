@@ -7,12 +7,10 @@ import type { Download, DownloadBulkAction, DownloadBulkFilter, DownloadPackage,
 import { useNotifications } from '@/composables/useNotifications'
 import { serverMessageFrom } from '@/i18n/server'
 import { batchError, combinedMessage, inBatches } from '@/utils/bulkBatches'
+import { leavingMirrors } from '@/utils/leavingMirrors'
 import { titleStatus } from '@/utils/titleStatus'
 import type { UsenetServerLoad } from '@/utils/usenetConnections'
-import {
-  appendTransferRateHistory,
-  type TransferRateHistoryPoint
-} from '@/utils/transferRates'
+import { appendTransferRateHistory, type TransferRateHistoryPoint } from '@/utils/transferRates'
 
 import { useClearList } from './transfersClear'
 import { applyPostprocessProgress, applyTorrentStats, createQueueAnnouncer } from './transfersEvents'
@@ -80,6 +78,7 @@ export const useTransfersStore = defineStore('transfers', () => {
   let refreshTicket = 0
   /** True while a read is awaiting the network; event bursts wait rather than pile up. */
   let refreshing = false
+  let queueReadAt = 0
   /**
    * How many files were at work when the figures were last read on their own; `null` while the
    * list says it. A hidden tab reads no list, and its title counts them (RD-106-07).
@@ -162,6 +161,7 @@ export const useTransfersStore = defineStore('transfers', () => {
       // every later event behind the event debounce, and the queue froze until a reload.
       if (ticket === refreshTicket) {
         refreshing = false
+        queueReadAt = Date.now()
         pending.value = false
         settled.value = true
       }
@@ -265,7 +265,8 @@ export const useTransfersStore = defineStore('transfers', () => {
       error.value = payloadError(response.error)
       return false
     }
-    downloads.value = downloads.value.filter(download => download.id !== id)
+    const gone = new Set([id, ...leavingMirrors([id], downloads.value)])
+    downloads.value = downloads.value.filter(download => !gone.has(download.id))
     error.value = null
     return true
   }
@@ -377,6 +378,7 @@ export const useTransfersStore = defineStore('transfers', () => {
     refresh,
     refreshProgress,
     reading: () => refreshing,
+    queueReadAt: () => queueReadAt,
     failed: () => loadError !== null,
     // The tab's title shows rate and count, and a notification is meant for the tab nobody looks
     // at; without either, a hidden tab reads nothing.
@@ -429,9 +431,6 @@ export const useTransfersStore = defineStore('transfers', () => {
    * whatever the answer was, so `loading` turns false, `error` is non-null, and `DataState`
    * renders the failure — which it prefers over the empty state. A retry then keeps that error
    * on screen instead of flashing the skeleton at the reader a second time.
-   *
-   * `pending` itself is untouched and stays exported: it is the per-refresh flag, and that
-   * is a different question from the one this answers.
    */
   const loading = computed(() => !settled.value)
 

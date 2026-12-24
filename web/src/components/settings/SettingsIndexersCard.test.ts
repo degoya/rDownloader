@@ -6,8 +6,9 @@ import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClientMock, confirmMock } from '@/test/mocks'
 
+import common from '@/locales/en/common.json'
 import usenet from '@/locales/en/usenet.json'
-import { mountComponent } from '@/test/mount'
+import { describedField, mountComponent } from '@/test/mount'
 
 const get = vi.fn()
 const post = vi.fn()
@@ -153,5 +154,26 @@ describe('SettingsIndexersCard', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/subscriptions/caps', {
       body: { url: 'https://api.example.test/api', api_key: 'secret-key' }
     }))
+  })
+})
+
+/** RD-1650-08: the stored key belongs to its server. */
+describe('SettingsIndexersCard moved address', () => {
+  it('asks for the key again at another server, and not for another path', async () => {
+    get.mockReset()
+    get.mockResolvedValue({ data: [STORED] })
+    mountComponent(SettingsIndexersCard, { messages: { usenet }, stubs: { UFormField: describedField } })
+    await screen.findAllByTestId('indexer-row')
+    await fireEvent.click(screen.getByRole('button', { name: usenet.indexers.edit }))
+    const key = screen.getByTestId('indexer-api-key') as HTMLInputElement
+    const url = screen.getByTestId('indexer-url')
+
+    await fireEvent.update(url, 'https://API.example.test:443/api/v2')
+    expect(key.required).toBe(false)
+    for (const moved of ['https://other.example.test/api', 'https://api.example.test:8443/api', 'http://api.example.test/api']) {
+      await fireEvent.update(url, moved)
+      expect(key.required, moved).toBe(true)
+      expect(screen.getByText(common.forms.credential_address_changed)).toBeTruthy()
+    }
   })
 })

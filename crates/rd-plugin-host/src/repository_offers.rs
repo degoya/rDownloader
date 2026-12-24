@@ -8,8 +8,9 @@ use serde::Serialize;
 
 use super::{PluginRepositoryService, RepositoryError, UpdatePolicy, find_entry};
 use crate::{
-    APP_VERSION, PluginManifest, PluginVerifier, SUPPORTED_API_VERSIONS, format_package_digest,
-    index::{IndexPackage, Permissions},
+    APP_VERSION, Claims, PluginManifest, PluginVerifier, SUPPORTED_API_VERSIONS,
+    format_package_digest,
+    index::IndexPackage,
     key_fingerprint,
     preview::{archive_digest, preview_package},
 };
@@ -46,21 +47,25 @@ pub struct Update {
     pub offer: Offer,
     pub installed_version: String,
     pub policy: UpdatePolicy,
-    /// Whether the update asks for a capability, domain or stream host the installed version
-    /// does not have. Such an update is never installed automatically: a new permission is
-    /// shown before it is granted, so it waits for a click whatever the policy says.
+    /// Whether the update claims anything the installed version does not. Such an update is
+    /// never installed automatically: what is new is shown before it is granted, so it waits
+    /// for a click whatever the policy says.
     pub adds_permissions: bool,
-    /// Which capabilities, domains and stream hosts those are (RD-160-09); empty exactly when
+    /// What that is, kind by kind (RD-160-09, RD-1650-29); empty exactly when
     /// `adds_permissions` is false.
-    pub added_permissions: Permissions,
+    pub added_permissions: Claims,
+    /// Whether the package itself was compared. Until it was downloaded once, only what the
+    /// index says is: permissions and type, no links and no credentials.
+    pub package_compared: bool,
 }
 
 impl Update {
-    /// Whether the refresh installs this on its own: policy *automatic*, and no permission the
-    /// installed version lacks. Everything else waits for a click.
+    /// Whether this waits for a click with all there is to say about it known: policy *manual*,
+    /// or a package that was compared and claims more. The refresh downloads any other update and
+    /// compares it before it installs it, so what waits is announced with everything it claims.
     #[must_use]
-    pub fn installs_itself(&self) -> bool {
-        self.policy == UpdatePolicy::Automatic && !self.adds_permissions
+    pub fn waits(&self) -> bool {
+        self.policy == UpdatePolicy::Manual || (self.package_compared && self.adds_permissions)
     }
 }
 
@@ -77,7 +82,7 @@ pub(super) struct Newest {
     pub(super) name: String,
     pub(super) api_version: String,
     pub(super) fingerprint: Option<String>,
-    pub(super) permissions: Permissions,
+    pub(super) claims: Claims,
 }
 
 /// The newest installed version of each plugin id. "Newest" rather than "active": an update is
@@ -103,7 +108,7 @@ pub(super) fn newest_installed(installed: &[PluginManifest]) -> HashMap<String, 
                     name: manifest.name.clone(),
                     api_version: manifest.api_version.clone(),
                     fingerprint,
-                    permissions: Permissions::of(manifest),
+                    claims: Claims::of(manifest),
                 },
             );
         }
@@ -157,7 +162,8 @@ impl PluginRepositoryService {
     /// id, and it is offered like any other package — with its own preview — never as an update.
     pub async fn updates(&self) -> anyhow::Result<Vec<Update>> {
         let installed = newest_installed(&self.installer().list_update_bases().await?);
-        let mut best: HashMap<String, (semver::Version, Offer, Permissions)> = HashMap::new();
+        let known = self.known_claims().await;
+        let mut best: HashMap<String, (semver::Version, Offer)> = HashMap::new();
         for offer in self.offers().await? {
             if offer.compatibility != PackageCompatibility::Compatible {
                 continue;
@@ -176,23 +182,27 @@ impl PluginRepositoryService {
                 continue;
             }
             // Repositories are listed official first, so on a tie the official offer stays.
-            if best.get(&id).is_none_or(|(known, _, _)| version > *known) {
-                let added = offer.entry.permissions.beyond(&current.permissions);
-                best.insert(id, (version, offer, added));
+            if best.get(&id).is_none_or(|(known, _)| version > *known) {
+                best.insert(id, (version, offer));
             }
         }
         let mut updates = Vec::with_capacity(best.len());
-        for (id, (_, offer, added_permissions)) in best {
-            let installed_version = installed
-                .get(&id)
-                .map(|newest| newest.text.clone())
-                .unwrap_or_default();
+        for (id, (_, offer)) in best {
+            let Some(current) = installed.get(&id) else {
+                continue;
+            };
+            let compared = known.get(&offer.entry.package_digest);
+            let added_permissions = match compared {
+                Some(claims) => claims.beyond(&current.claims),
+                None => Claims::of_entry(&offer.entry).beyond(&current.claims),
+            };
             updates.push(Update {
                 policy: self.policy(&id).await,
-                installed_version,
+                installed_version: current.text.clone(),
                 offer,
                 adds_permissions: !added_permissions.is_empty(),
                 added_permissions,
+                package_compared: compared.is_some(),
             });
         }
         updates.sort_by(|left, right| left.offer.entry.name.cmp(&right.offer.entry.name));
@@ -245,18 +255,22 @@ impl PluginRepositoryService {
                 bytes
             }
         };
-        described_by(&bytes, entry, self.installer().verifier())
+        let claims = described_by(&bytes, entry, self.installer().verifier())
             .map_err(RepositoryError::NotAsDescribed)?;
-        let offer = self
-            .offers()
-            .await?
-            .into_iter()
+        let offers = self.offers().await?;
+        let offer = offers
+            .iter()
             .find(|offer| {
                 offer.repository_id == repository_id
                     && offer.entry.id.to_string() == plugin_id
                     && offer.entry.version == version
+                    && offer.entry.package_digest == entry.package_digest
             })
+            .cloned()
             .ok_or_else(not_offered)?;
+        if offer.installed_version.is_some() {
+            self.remember_claims(&offers, &offer, claims).await;
+        }
         Ok((offer, bytes))
     }
 
@@ -294,11 +308,13 @@ fn matches_entry(bytes: &[u8], entry: &IndexPackage, expected: &[u8; 32]) -> boo
 /// as an "update" — installed automatically wherever the person trusts the third party's key
 /// for anything. And an unsigned package is refused here whatever the verifier's mode: a
 /// repository lists signed packages only, and development mode is for a developer's own files.
+///
+/// Returns what the package claims by its own manifest, the part no entry states included.
 fn described_by(
     bytes: &[u8],
     entry: &IndexPackage,
     verifier: &PluginVerifier,
-) -> Result<(), String> {
+) -> Result<Claims, String> {
     let preview = preview_package(bytes, verifier).map_err(|error| format!("{error:#}"))?;
     let Some(publisher) = &preview.publisher else {
         return Err("the package is unsigned".to_owned());
@@ -320,11 +336,11 @@ fn described_by(
         ("author", publisher.author == entry.publisher.author),
         (
             "permissions",
-            preview.permissions.same_as(&entry.permissions),
+            preview.claims.permissions.same_as(&entry.permissions),
         ),
     ];
     match checks.into_iter().find(|(_, holds)| !holds) {
         Some((field, _)) => Err(format!("its {field} differs from what the index says")),
-        None => Ok(()),
+        None => Ok(preview.claims),
     }
 }

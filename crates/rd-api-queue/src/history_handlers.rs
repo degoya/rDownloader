@@ -19,7 +19,8 @@ use crate::{ApiError, AppState, dto::PageQuery, package_handlers::reads_archive_
 #[into_params(parameter_in = Query)]
 pub struct HistoryFilterQuery {
     /// Part of the name or of a source address, case-insensitive. One that holds a
-    /// `{{password}}` marker is searched only for who reads archive passwords.
+    /// `{{password}}` marker is searched only for who reads archive passwords. Without
+    /// `api:queue` the search reads the shortened addresses the entries are answered with.
     pub q: Option<String>,
     /// `completed` or `failed`.
     pub outcome: Option<rd_core::HistoryOutcome>,
@@ -79,9 +80,11 @@ pub async fn list_download_history(
     HistoryFilter(filter): HistoryFilter,
 ) -> Result<(HeaderMap, Json<Vec<rd_core::HistoryEntry>>), ApiError> {
     let window = page.window()?;
+    let whole = reads_archive_passwords(granted);
     let query = rd_db::HistoryQuery {
         search: filter.q,
-        search_marked: reads_archive_passwords(granted),
+        search_marked: whole,
+        search_whole_addresses: whole,
         outcome: filter.outcome,
         kind: filter.kind,
         finished_from: filter.from,

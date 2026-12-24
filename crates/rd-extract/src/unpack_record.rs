@@ -1,89 +1,48 @@
-//! What an unpack created in its folder (RD-1390-07), recorded so a full package reset deletes
-//! exactly that and never an entry that was in a shared folder before.
+//! What an unpack put into its folder (RD-1390-07), recorded so a full package reset deletes
+//! exactly that and never an entry of somebody else in a shared folder.
 //!
-//! The record is the difference between the folder's entries before and after the set: an
-//! unpack merges into an existing folder and replaces same-named entries, so only what is new
-//! is provably the archive's. A replaced file stays out of the record - left behind by a reset
-//! rather than deleted on a guess.
+//! The record is what the merge moved, file by file, and the folders it created (RD-1650-04). It
+//! is not the difference of the folder before and after, which also holds what another package or
+//! a person put there meanwhile. A file that was there before and was only replaced is not in it, so
+//! the reset leaves it; the package's own output of an earlier run is. A folder ends in `/`: it is
+//! removed only once it is empty.
 
 use std::{
     collections::HashSet,
-    ffi::OsString,
     path::{Path, PathBuf},
 };
 
-/// A folder's entries before an unpack.
-pub(crate) struct Before {
-    /// Whether the folder existed at all; one created for the set is the archive's whole.
-    existed: bool,
-    names: HashSet<OsString>,
-}
+use rd_postprocess::Placed;
 
-/// The entries of `destination` before an unpack writes into it.
-pub(crate) async fn before(destination: &Path) -> Before {
-    let mut names = HashSet::new();
-    let Ok(mut entries) = tokio::fs::read_dir(rd_files::long_path(destination)).await else {
-        return Before {
-            existed: false,
-            names,
-        };
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        names.insert(entry.file_name());
-    }
-    Before {
-        existed: true,
-        names,
-    }
-}
-
-/// The entries the unpack created: the folder itself when it did not exist before (a folder of
-/// its own), else every entry that is new - never an unpack's staging directory.
-pub(crate) async fn created(destination: &Path, before: &Before) -> Vec<PathBuf> {
-    if !before.existed {
-        return if tokio::fs::try_exists(rd_files::long_path(destination))
-            .await
-            .unwrap_or(false)
-        {
-            vec![destination.to_owned()]
-        } else {
-            Vec::new()
-        };
-    }
-    let mut created = Vec::new();
-    let Ok(mut entries) = tokio::fs::read_dir(rd_files::long_path(destination)).await else {
-        return created;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let name = entry.file_name();
-        if is_new(&name, before) {
-            created.push(destination.join(name));
-        }
-    }
-    created.sort();
-    created
-}
-
-/// Whether an entry named `name` came out of the unpack.
-fn is_new(name: &OsString, before: &Before) -> bool {
-    !before.names.contains(name)
-        && !name
-            .to_string_lossy()
-            .starts_with(rd_postprocess::STAGING_PREFIX)
-}
-
-/// Adds `created` to the package's record; a failure is logged, never the unpack's.
-pub(crate) async fn store(inner: &crate::Inner, owner: &str, created: &[PathBuf]) {
-    if created.is_empty() {
-        return;
-    }
+/// Adds what a set `placed` in `destination` to the package's record; a failure is logged, never
+/// the unpack's. `own_folder`: `destination` may have been made for the set.
+pub(crate) async fn store(
+    inner: &crate::Inner,
+    owner: &str,
+    directory: &Path,
+    destination: &Path,
+    own_folder: bool,
+    placed: &Placed,
+) {
     let Ok(package_id) = owner.parse::<rd_core::PackageId>() else {
         tracing::warn!(%owner, "unpacked entries were not recorded: the owner is no package");
         return;
     };
-    let paths = created
-        .iter()
-        .filter_map(|path| crate::steps::path_string(path).ok())
+    let path = |path: &Path| crate::steps::path_string(path).ok();
+    let own_folder = (own_folder && destination != directory).then_some(destination.to_path_buf());
+    let folders = placed.folders.iter().map(|folder| destination.join(folder));
+    let replaced: HashSet<&PathBuf> = placed.replaced.iter().collect();
+    let paths: Vec<String> = own_folder
+        .into_iter()
+        .chain(folders)
+        .filter_map(|folder| Some(format!("{}/", path(&folder)?)))
+        .chain(
+            placed
+                .files
+                .iter()
+                .filter(|file| !replaced.contains(file))
+                .filter_map(|file| path(&destination.join(file))),
+        )
         .collect();
     if let Err(error) = inner
         .database
@@ -96,51 +55,12 @@ pub(crate) async fn store(inner: &crate::Inner, owner: &str, created: &[PathBuf]
 
 #[cfg(test)]
 mod tests {
-    use super::{before, created};
+    use rd_postprocess::Placed;
 
-    #[tokio::test]
-    async fn only_what_the_unpack_added_is_recorded() {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let folder = directory.path();
-        tokio::fs::write(folder.join("set.part1.rar"), b"volume")
-            .await
-            .expect("volume");
-        tokio::fs::write(folder.join("theirs.txt"), b"someone else's")
-            .await
-            .expect("foreign file");
-        let snapshot = before(folder).await;
-
-        tokio::fs::write(folder.join("film.mkv"), b"film")
-            .await
-            .expect("unpacked file");
-        tokio::fs::create_dir(folder.join("Extras"))
-            .await
-            .expect("unpacked folder");
-        tokio::fs::write(folder.join("theirs.txt"), b"replaced")
-            .await
-            .expect("replaced file");
-        let staging = folder.join(format!("{}abc", rd_postprocess::STAGING_PREFIX));
-        tokio::fs::create_dir(&staging).await.expect("staging");
-
-        assert_eq!(
-            created(folder, &snapshot).await,
-            vec![folder.join("Extras"), folder.join("film.mkv")]
-        );
-    }
-
-    #[tokio::test]
-    async fn a_folder_made_for_the_set_is_recorded_whole() {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let own = directory.path().join("Film");
-        let snapshot = before(&own).await;
-
-        tokio::fs::create_dir(&own).await.expect("own folder");
-        tokio::fs::write(own.join("film.mkv"), b"film")
-            .await
-            .expect("unpacked file");
-
-        assert_eq!(created(&own, &snapshot).await, vec![own.clone()]);
-    }
+    use crate::{
+        tests::{extraction_inner, run_extraction, seed_completed_file, zip_bytes},
+        upload_shared_tests::add_package,
+    };
 
     /// An unpack into a shared folder records what it put there, never the file somebody else
     /// left beside the archive.
@@ -153,29 +73,14 @@ mod tests {
         let destination = temp.path().join("dl");
         std::fs::create_dir_all(&destination).expect("destination");
         std::fs::write(destination.join("theirs.txt"), b"someone else's").expect("foreign");
-        let package = database
-            .create_package(rd_db::NewPackage {
-                id: rd_core::PackageId::new(),
-                name: "archives".to_owned(),
-                destination: destination.to_string_lossy().into_owned(),
-                category_id: None,
-                priority: Some(rd_core::DownloadPriority::Normal),
-                postprocess_level: None,
-                script: None,
-                enrichment: Vec::new(),
-            })
-            .await
-            .expect("package");
-        std::fs::write(
-            destination.join("Film.zip"),
-            crate::tests::zip_bytes("film.mkv", b"film"),
-        )
-        .expect("archive");
-        crate::tests::seed_completed_file(&database, package.id, "Film.zip").await;
+        let package = add_package(&database, "archives", &destination).await;
+        std::fs::write(destination.join("Film.zip"), zip_bytes("film.mkv", b"film"))
+            .expect("archive");
+        seed_completed_file(&database, package, "Film.zip").await;
 
-        crate::tests::run_extraction(&database, temp.path(), package.id).await;
+        run_extraction(&database, temp.path(), package).await;
 
-        let plan = database.package_reset_plan(package.id).await.expect("plan");
+        let plan = database.package_reset_plan(package).await.expect("plan");
         assert_eq!(
             plan.unpack_outputs,
             vec![destination.join("film.mkv").to_string_lossy().into_owned()]
@@ -184,5 +89,41 @@ mod tests {
             plan.unpack_folders,
             vec![destination.to_string_lossy().into_owned()]
         );
+    }
+
+    #[tokio::test]
+    async fn a_folder_of_its_own_and_the_folders_in_it_end_in_a_separator() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let database = rd_db::Database::open(temp.path().join("extract.sqlite"))
+            .await
+            .expect("database");
+        let directory = temp.path().join("dl");
+        let package = add_package(&database, "archives", &directory).await;
+        let placed = Placed {
+            files: vec!["film.mkv".into()],
+            folders: vec!["Extras".into()],
+            ..Placed::default()
+        };
+        let own = directory.join("Film");
+
+        super::store(
+            &extraction_inner(&database, temp.path()),
+            &package.to_string(),
+            &directory,
+            &own,
+            true,
+            &placed,
+        )
+        .await;
+
+        let shown = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+        let mut expected = vec![
+            format!("{}/", shown(own.clone())),
+            format!("{}/", shown(own.join("Extras"))),
+            shown(own.join("film.mkv")),
+        ];
+        expected.sort();
+        let plan = database.package_reset_plan(package).await.expect("plan");
+        assert_eq!(plan.unpack_outputs, expected);
     }
 }

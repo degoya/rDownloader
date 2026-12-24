@@ -288,3 +288,32 @@ describe('SettingsUsenetTab tabs', () => {
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
   })
 })
+
+/** RD-1650-08: the stored password belongs to its server. */
+describe('SettingsUsenetTab moved server', () => {
+  const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+
+  it('asks for the password again for another host, port or without TLS', async () => {
+    await mount()
+    const row = screen.getByText('Block').closest('article') as HTMLElement
+    await fireEvent.click(within(row).getByRole('button', { name: en.chain.edit }))
+    const password = field(en.form.password)
+    expect(password.required).toBe(false)
+
+    await fireEvent.update(field(en.form.host), 'B.invalid')
+    expect(password.required).toBe(false)
+    await fireEvent.update(field(en.form.host), 'other.invalid')
+    expect(password.required).toBe(true)
+    expect(screen.getByText(common.forms.credential_address_changed)).toBeTruthy()
+
+    await fireEvent.update(field(en.form.host), 'b.invalid')
+    await fireEvent.update(field(en.form.port), '443')
+    expect(password.required).toBe(true)
+    await fireEvent.update(field(en.form.port), '563')
+    expect(password.required).toBe(false)
+    await fireEvent.click(screen.getByRole('switch', { name: en.form.tls }))
+    expect(password.required).toBe(true)
+    await fireEvent.click(screen.getByRole('switch', { name: en.form.clear_password }))
+    expect(password.required).toBe(false)
+  })
+})

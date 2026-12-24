@@ -59,30 +59,6 @@ pub(crate) fn create_staging_inside(destination: &Path) -> Result<PathBuf> {
     ))
 }
 
-/// Moves every entry of `staging` into `destination`; same-named files are replaced and
-/// same-named directories merged recursively.
-pub(crate) fn merge_tree(staging: &Path, destination: &Path) -> Result<()> {
-    for entry in std::fs::read_dir(staging)? {
-        let entry = entry?;
-        let source = entry.path();
-        let target = destination.join(entry.file_name());
-        let source_is_dir = entry.file_type()?.is_dir();
-        match std::fs::symlink_metadata(&target) {
-            Ok(existing) if existing.is_dir() && source_is_dir => {
-                merge_tree(&source, &target)?;
-                std::fs::remove_dir_all(&source)?;
-                continue;
-            }
-            Ok(existing) if existing.is_dir() => std::fs::remove_dir_all(&target)?,
-            Ok(_) => std::fs::remove_file(&target)?,
-            Err(_) => {}
-        }
-        std::fs::rename(&source, &target)
-            .with_context(|| format!("move {} into package folder", source.display()))?;
-    }
-    Ok(())
-}
-
 pub(crate) fn promote(staging: &Path, destination: &Path) -> Result<()> {
     if destination.exists() {
         bail!("extraction destination appeared during processing");

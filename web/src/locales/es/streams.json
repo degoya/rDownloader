@@ -68,7 +68,8 @@
     "eyebrow": "Franjas horarias",
     "create": "Crear programación",
     "form_new": "Nueva programación",
-    "form_edit": "Editar programación"
+    "form_edit": "Editar programación",
+    "once": "Graba una sola vez, el {time}. Elige días de la semana para que la programación sea semanal."
   },
   "recording": {
     "split": "Dividir grabaciones largas",

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiClientMock, confirmMock, toastMock } from '@/test/mocks'
 
 import history from '@/locales/en/history.json'
+import server from '@/locales/en/server.json'
 import system from '@/locales/en/system.json'
 import { mountComponent } from '@/test/mount'
 import { axeViolations } from '@/test/axe'
@@ -94,6 +95,17 @@ describe('HistoryTab', () => {
     expect(within(list).getByText(history.kinds.usenet)).toBeTruthy()
     expect(screen.getByText('2 of 120')).toBeTruthy()
     expect(screen.getByTestId('history-more')).toBeTruthy()
+  })
+
+  // RD-1650-25: "Completed" would send somebody to files that are not there.
+  it('says of a completed package without its unpack program that it is not unpacked', async () => {
+    get.mockImplementation(async () => page([{ ...ENTRIES[0], error_code: 'extract.no_tool' }], 1))
+    await mountView()
+
+    const list = await screen.findByTestId('history-list')
+    expect(within(list).getByText(history.list.not_unpacked)).toBeTruthy()
+    expect(within(list).queryByText(history.outcomes.completed)).toBeNull()
+    expect(within(list).getByText(server.codes['extract.no_tool'])).toBeTruthy()
   })
 
   it('offers the list as CSV and NDJSON under the filter that is set (RD-1240-14)', async () => {

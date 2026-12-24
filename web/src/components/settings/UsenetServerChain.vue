@@ -23,6 +23,7 @@ import { NO_SELECTION, optionalSelection, selectionValue } from '@/utils/select'
 import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import UsenetQuotaEditor from '@/components/settings/UsenetQuotaEditor.vue'
+import { sameHost } from '@/utils/credentialAddress'
 import { editingRowClass } from '@/utils/editingRow'
 import FormFeedback from '@/components/FormFeedback.vue'
 import SearchableSelect from '@/components/SearchableSelect.vue'
@@ -138,6 +139,17 @@ const list = useEditableList<UsenetServer, CreateUsenetServer>({
   })
 })
 const { editingId, pending, error } = list
+/** The stored password belongs to its server (RD-1650-08): another host, port or TLS asks for it again. */
+const passwordMoved = computed(() => {
+  const stored = servers.value.find(server => server.id === editingId.value)
+  return Boolean(stored?.has_password) && !clearPassword.value
+    && !(sameHost(stored!.host, form.host) && stored!.port === form.port && stored!.tls === form.tls)
+})
+const passwordRequired = computed(() => passwordMoved.value || Boolean(copiedFrom.value && form.username))
+const passwordHint = computed(() => {
+  if (passwordMoved.value) return t('common.forms.credential_address_changed')
+  return copiedFrom.value && form.username ? t('usenet.form.password_copy', { name: copiedFrom.value }) : undefined
+})
 
 function nextPriority(): number {
   return servers.value.reduce((highest, server) => Math.max(highest, server.priority), 0) + PRIORITY_STEP
@@ -325,10 +337,10 @@ function proxyName(id: string | null | undefined): string {
           <UFormField
             :label="t('usenet.form.password')"
             name="password"
-            :description="copiedFrom && form.username ? t('usenet.form.password_copy', { name: copiedFrom }) : undefined"
-            :required="Boolean(copiedFrom && form.username)"
+            :description="passwordHint"
+            :required="passwordRequired"
           >
-            <SecretField v-model="form.password" purpose="foreign" class="w-full" :placeholder="editingId ? t('usenet.form.password_keep') : ''" />
+            <SecretField v-model="form.password" purpose="foreign" class="w-full" :required="passwordMoved" :placeholder="editingId && !passwordMoved ? t('usenet.form.password_keep') : ''" />
           </UFormField>
           <USwitch v-if="editingId" v-model="clearPassword" size="sm" :label="t('usenet.form.clear_password')" />
           <UFormField :label="t('usenet.form.proxy')" name="proxy">

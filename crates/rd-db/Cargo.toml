@@ -14,6 +14,7 @@ test-support = []
 [dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
+hex.workspace = true
 jiff.workspace = true
 rd-automation = { path = "../rd-automation" }
 rd-core = { path = "../rd-core", features = ["sqlx"] }
@@ -26,6 +27,7 @@ rd-secrets = { path = "../rd-secrets" }
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -67,7 +67,8 @@
       "downloads": "Downloads"
     },
     "link_count": "{count} link | {count} links",
-    "pause_queue": "Pause queue"
+    "pause_queue": "Pause queue",
+    "no_webhook_targets": "None of your notification targets takes a webhook. Use “Notify”, or create a webhook, e-mail or Apprise target under Settings → Notifications."
   },
   "dry_run": {
     "heading": "Dry run",

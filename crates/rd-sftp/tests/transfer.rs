@@ -2,6 +2,7 @@
 
 #[path = "transfer/collisions.rs"]
 mod collisions;
+#[path = "transfer/fixture_server.rs"]
 mod fixture_server;
 #[path = "transfer/key_exchange.rs"]
 mod key_exchange;
@@ -13,6 +14,8 @@ mod key_type;
 mod long_listing;
 #[path = "transfer/server_side.rs"]
 mod server_side;
+#[path = "transfer/shaky_line.rs"]
+mod shaky_line;
 mod support;
 
 use std::sync::Arc;

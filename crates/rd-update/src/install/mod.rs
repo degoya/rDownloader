@@ -12,11 +12,13 @@
 //! whole life, stops the service over the local control token, switches the files, starts the
 //! new version and waits for its health to name the target version. A failure takes the switch
 //! back, puts the database copy from before the update in place and starts the old version.
+//! A service that runs as a systemd user unit is stopped and started through it ([`user_unit`]).
 //!
 //! **The journal** (`<data>/update/journal.json`) is written atomically before every step, so a
 //! stop anywhere leaves a phase the next start can act on ([`recover`]): nothing changed yet —
 //! the update is recorded as failed; the switch half done — it is taken back; the switch done but
-//! never proven — the first start of the new version may prove it, a second one rolls back.
+//! never proven — the first start of the new version may prove it, a second one rolls back; the
+//! way back done but for the previous version's start ([`Journal::restored`]) — it is recorded.
 //! Whether the updater still runs is its lock, which the operating system releases with the
 //! process, never a process id that may have been reused.
 //!
@@ -29,7 +31,6 @@
 //! later sweep instead of failing the next update.
 
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -44,9 +45,14 @@ pub(crate) mod fixture;
 mod journal_check;
 pub mod portable;
 pub mod process;
+pub mod progress;
 pub mod recover;
+pub mod room;
 pub mod steps;
 pub mod trash;
+pub mod user_unit;
+
+pub use room::preflight;
 
 /// Below the data directory: what an update keeps between the service and the updater.
 pub const UPDATE_DIR: &str = "update";
@@ -65,7 +71,8 @@ pub(crate) const REJECTED_FILE: &str = "journal.rejected.json";
 pub(crate) const PRE_UPDATE_DIR: &str = "pre-update";
 /// Beside the program files: the entries the switch replaced.
 pub const PREVIOUS_DIR: &str = ".previous";
-/// How long the updater waits for the new version to answer with its version.
+/// How long the new version may neither answer with its version nor report progress before the
+/// updater gives it up ([`progress`]).
 pub const DEFAULT_HEALTH_TIMEOUT_SECS: u64 = 90;
 /// The hidden subcommand the updater runs as.
 pub(crate) const APPLY_COMMAND: &str = "apply-update";
@@ -83,6 +90,8 @@ pub fn update_dir(data: &Path) -> PathBuf {
 pub struct InstallError {
     pub code: &'static str,
     pub detail: String,
+    /// The numbers of a refusal for want of free space.
+    pub shortage: Option<room::Shortage>,
 }
 
 impl InstallError {
@@ -91,6 +100,7 @@ impl InstallError {
         Self {
             code,
             detail: detail.into(),
+            shortage: None,
         }
     }
 }
@@ -120,6 +130,7 @@ pub struct Plan {
     /// The service's own arguments and folder, so the new version starts as the old one did.
     pub service_args: Vec<String>,
     pub service_cwd: PathBuf,
+    /// [`DEFAULT_HEALTH_TIMEOUT_SECS`].
     pub health_timeout_secs: u64,
     /// MSI: the installer of the running version, when the last update kept it.
     #[serde(default)]
@@ -245,6 +256,11 @@ pub struct Journal {
     /// Whether the new version was started, and with it may have changed the database.
     #[serde(default)]
     pub new_started: bool,
+    /// The way back is done but for the previous version's start: its files and its database are
+    /// in place. Written before that version starts ([`steps::finish_way_back`]), and from then
+    /// on nothing puts the database copy back again, over what it wrote since (RD-1650-26).
+    #[serde(default)]
+    pub restored: bool,
     /// Starts of the new version after the updater was gone (see [`recover`]).
     #[serde(default)]
     pub start_attempts: u32,
@@ -272,6 +288,7 @@ impl Journal {
             entries: Vec::new(),
             replaced: Vec::new(),
             new_started: false,
+            restored: false,
             start_attempts: 0,
             reason: None,
             detail: None,
@@ -418,45 +435,6 @@ pub fn updater_running(data: &Path) -> bool {
         return false;
     }
     matches!(UpdaterLock::acquire(data), Ok(None))
-}
-
-/// Refuses an install that cannot succeed: a program folder this process may not write, or a
-/// volume without twice the artifact's size free (the unpacked copy and the previous one).
-///
-/// # Errors
-///
-/// `update.install_dir_not_writable` or `update.not_enough_space`.
-pub fn preflight(install_dir: &Path, artifact_size: u64) -> Result<(), InstallError> {
-    let probe = install_dir.join(".update-probe");
-    let written = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&probe)
-        .and_then(|mut file| file.write_all(b"probe"));
-    let _ = fs::remove_file(&probe);
-    if let Err(error) = written {
-        return Err(InstallError::new(
-            "update.install_dir_not_writable",
-            format!("{} cannot be written: {error}", install_dir.display()),
-        ));
-    }
-    let required = artifact_size.saturating_mul(2);
-    match fs4::available_space(install_dir) {
-        Ok(free) if free < required => Err(InstallError::new(
-            "update.not_enough_space",
-            format!(
-                "{} has {free} bytes free, the update needs {required}",
-                install_dir.display()
-            ),
-        )),
-        Ok(_) => Ok(()),
-        // A volume that does not say how much is free is not refused for it.
-        Err(error) => {
-            tracing::warn!(%error, "the free space of the program folder is unknown");
-            Ok(())
-        }
-    }
 }
 
 /// How long a rename waits for a handle that is still being closed (Windows only): a process

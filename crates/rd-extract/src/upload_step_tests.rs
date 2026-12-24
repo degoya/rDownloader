@@ -198,6 +198,70 @@ async fn a_plugin_upload_closes_its_planned_row_and_a_restart_does_not_run_it_ag
     );
 }
 
+/// A destination whose plugin refuses one file with a code of its own.
+struct RefusingDestination;
+
+#[async_trait]
+impl StorageUploader for RefusingDestination {
+    fn installed(&self, _plugin_id: &str) -> bool {
+        true
+    }
+
+    async fn upload(&self, _plugin_id: &str, upload: StorageUpload<'_>) -> Result<UploadReport> {
+        Ok(UploadReport::Refused {
+            code: "webdav_storage.size_mismatch".to_owned(),
+            params: [("file".to_owned(), upload.files[0].clone())].into(),
+            message: "the server holds 1 of 4 bytes".to_owned(),
+        })
+    }
+}
+
+/// RD-1650-10: an upload the destination did not confirm deletes nothing under `move`, and the
+/// step carries the plugin's own code, which the interface translates from its catalogue.
+#[tokio::test]
+async fn a_refused_move_keeps_the_local_files_and_the_plugins_code() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (database, package) = package_to_upload(temp.path()).await;
+    database
+        .set_setting(
+            "service.settings".to_owned(),
+            serde_json::json!({
+                "unpack_to_subfolder": false,
+                "upload_enabled": true,
+                "upload_remote": REMOTE,
+                "upload_mode": "move",
+            }),
+        )
+        .await
+        .expect("settings");
+
+    let service = ExtractionService::start_with_plugins(
+        database.clone(),
+        config(temp.path()),
+        None,
+        Some(Arc::new(RefusingDestination) as Arc<dyn StorageUploader>),
+        None,
+    );
+    service
+        .request(package, ExtractionTrigger::Manual)
+        .await
+        .expect("request");
+    assert_eq!(settled(&database, package).await, PackageState::Failed);
+    service.shutdown().await;
+
+    for file in ["Film.zip", "film.mkv"] {
+        assert!(temp.path().join("dl").join(file).is_file(), "{file}");
+    }
+    let rows = upload_rows(&database, package).await;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].state, PostprocessState::Failed);
+    assert_eq!(
+        rows[0].code.as_deref(),
+        Some("webdav_storage.size_mismatch")
+    );
+    assert!(rows[0].params.contains_key("file"), "{rows:?}");
+}
+
 #[tokio::test]
 async fn a_destination_that_is_gone_fails_its_planned_row_with_a_code() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -240,7 +304,7 @@ impl StorageUploader for StoppedDestination {
 
 #[cfg(unix)]
 /// Waits until the service has no package queued or running.
-async fn idle(service: &ExtractionService) {
+pub(crate) async fn idle(service: &ExtractionService) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !service.pending().await.is_empty() {
             tokio::time::sleep(Duration::from_millis(25)).await;

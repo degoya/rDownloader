@@ -30,7 +30,7 @@ fn value<T: serde::Serialize>(answer: T) -> Result<serde_json::Value, ApiError> 
 #[tool_router(router = torrent_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "Read a queued torrent (the download id from list_downloads). view=summary: files, sizes, progress and the file plan; peers: connected peers, paged with limit and cursor; pieces: piece availability; stats: aggregate transfer figures; trackers: trackers and their announce state; seeding: the seeding policy in force and where each value comes from."
+        description = "Read a queued torrent (the download id from list_downloads). view=summary: files, sizes, progress and the file plan; peers: connected peers, paged with limit and cursor; pieces: piece availability; stats: aggregate transfer figures; trackers: trackers and their announce state; seeding: the seeding policy in force and where each value comes from. A token without api:queue reads a tracker address without its path and parameters."
     )]
     pub async fn get_torrent_details(
         &self,

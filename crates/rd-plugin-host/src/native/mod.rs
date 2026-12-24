@@ -11,8 +11,11 @@ use url::Url;
 #[cfg(test)]
 mod bundled_headers_tests;
 mod check_gate;
+#[cfg(test)]
+mod check_pause_tests;
 mod dispatch;
 mod expand;
+mod expanded;
 pub(crate) mod granted;
 mod host;
 mod hoster_check;
@@ -26,12 +29,12 @@ mod transfer_auth;
 mod versions_tests;
 
 pub use expand::{
-    CLIENT_ID_MARKER, client_not_configured, provider_cookie_scope, provider_download_bearer,
-    provider_token_beside_the_flow,
+    CLIENT_ID_MARKER, client_not_configured, provider_cookie_scope, provider_token_beside_the_flow,
 };
+pub(crate) use expanded::with_expanded_credentials;
 pub(crate) use granted::GrantedHost;
 use host::NativeHost;
-pub(crate) use host::{with_expanded_credentials, with_own_network, with_response_allowance};
+pub(crate) use host::{with_granted_username, with_own_network, with_response_allowance};
 pub use transfer_auth::{
     is_plugin_of_provider, provider_download_authorization, provider_download_carries_credential,
     provider_download_query, provider_transfers_by_query,
@@ -221,9 +224,19 @@ impl ResolverService {
             .iter()
             .map(|resolver| resolver.metadata().plugin_id)
             .collect();
+        // A short name has one resolver (RD-1650-12): a loaded plugin that was just switched off
+        // keeps it until the next start, and the new one waits for that.
+        let named: HashSet<String> = current
+            .resolvers
+            .iter()
+            .map(|resolver| resolver.metadata().provider_slug.clone())
+            .collect();
         let joining: Vec<Arc<dyn Resolver>> = built
             .into_iter()
-            .filter(|resolver| !loaded.contains(&resolver.metadata().plugin_id))
+            .filter(|resolver| {
+                let metadata = resolver.metadata();
+                !loaded.contains(&metadata.plugin_id) && !named.contains(&metadata.provider_slug)
+            })
             .collect();
         if joining.is_empty() {
             return 0;

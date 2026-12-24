@@ -35,6 +35,8 @@ use crate::{link_check_service::LinkCheckService, subscription_hosts::HostGate};
 
 mod adapters;
 #[cfg(test)]
+mod cleared_history_tests;
+#[cfg(test)]
 mod cut_poll_tests;
 mod git_fetch;
 #[cfg(test)]

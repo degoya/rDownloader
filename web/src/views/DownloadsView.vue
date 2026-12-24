@@ -283,6 +283,7 @@ function accountLabel(id: string | null | undefined): string | null {
           <BulkActionBar
             v-if="selection.selectedIds.value.length"
             :count="selection.selectedIds.value.length"
+            :selected-keys="selection.selectedIds.value"
             :summary="selectionSummary"
             :categories="categories"
             :busy="bulkBusy"

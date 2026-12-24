@@ -624,8 +624,8 @@ async fn a_folder_past_the_local_limit_is_refused_rather_than_handed_over() {
 
 /// A folder exactly at the limit comes back **whole**, and that is the point of the limit
 /// being the host's own: one more file is a refusal the person reads, never a package quietly
-/// missing its tail. The host trims a crawler's answer without saying so, so the only way the
-/// two can disagree is if the plugin's number is the larger one -- and now it is not.
+/// missing its tail. The host trims a crawler's answer to the same number, so the two can only
+/// disagree if the plugin's is the larger one -- and it is not.
 #[tokio::test]
 async fn a_folder_exactly_at_the_limit_comes_back_whole_and_untrimmed() {
     let host = MockMega::answering(crowded_folder(rd_plugin_host::extension::MAX_CRAWLED_LINKS));

@@ -12,8 +12,6 @@ import SectionHeader from '@/components/SectionHeader.vue'
 
 type Session = components['schemas']['Session']
 
-defineProps<{ embedded?: boolean }>()
-
 const { t } = useI18n()
 const sessions = ref<Session[]>([])
 const error = ref<string | null>(null)
@@ -114,7 +112,7 @@ function deviceLabel(session: Session): string {
 </script>
 
 <template>
-  <UCard as="section" data-settings-anchor="security.sessions" :class="embedded ? '' : 'mt-6'" :ui="embedded ? { root: 'overflow-visible rounded-none bg-transparent', body: 'p-0 sm:p-0' } : undefined">
+  <UCard as="section" data-settings-anchor="security.sessions" class="mt-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <SectionHeader :eyebrow="t('system.sessions.eyebrow')" :title="t('system.sessions.title')" :description="t('system.sessions.description')" />

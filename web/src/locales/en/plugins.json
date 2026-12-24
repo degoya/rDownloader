@@ -13,7 +13,7 @@
   "installed": {
     "eyebrow": "Installed versions",
     "title": "Local inventory",
-    "empty": "No plugins installed yet. Hoster links need a resolver plugin: install a service from the bundle in the “Add” tab or from a repository.",
+    "empty": "No plugins installed yet. Hoster links need a resolver plugin: install a service in the “Catalogue” tab.",
     "filter_label": "Filter by plugin group"
   },
   "card": {
@@ -72,7 +72,16 @@
     "captcha": "CAPTCHA solving",
     "secret": "Credential: {reference}",
     "net_stream": "Direct connections (ports {ports})",
-    "key_derivation": "Key derivation"
+    "key_derivation": "Key derivation",
+    "account": "Account with {provider}",
+    "secret_host": "Credential {reference} sent to {host}",
+    "cookies_host": "Account cookies sent to {host}",
+    "link_key": "Keys from links of {host}",
+    "any_link": "Every link",
+    "package_files_read": "Read the package's files",
+    "package_files_rename": "Rename the package's files",
+    "package_files_upload": "Upload the package's files",
+    "generic_links": "Any address no other plugin takes"
   },
   "incompatible": {
     "eyebrow": "Refused packages",
@@ -154,7 +163,7 @@
     "auto_update_hint": "Otherwise an update is shown and installed when you click it. Either way it becomes active at a restart.",
     "release_notes": "Release notes ({count})",
     "release_notes_from": "from {repository}",
-    "auto_update_global_hint": "Applies to every plugin right now: “Install updates of all plugins automatically” is on under Updates. Switch it off there and this plugin's own choice applies again.",
+    "auto_update_global_hint": "Applies to every plugin right now: “Install updates of all plugins automatically” is on in the “Catalogue” tab. Switch it off there and this plugin's own choice applies again.",
     "release_notes_more": "More",
     "release_notes_less": "Less"
   },
@@ -180,10 +189,15 @@
     "digest": "Package digest",
     "withdrawn": "This exact package was withdrawn and cannot be installed.",
     "incompatible": "This build cannot run it: {reason}",
-    "restart": "A plugin becomes active after the next restart.",
+    "restart": "This version becomes active after the next restart.",
     "install": "Install",
     "added_permissions": "New compared with v{version}",
-    "no_added_permissions": "Asks for nothing v{version} does not already have."
+    "no_added_permissions": "Asks for nothing v{version} does not already have.",
+    "runs_at_once": "Installed for the first time, this plugin runs at once, without a restart.",
+    "kind_access": "By its type",
+    "links": "Links",
+    "download_domains": "Downloads from",
+    "credentials": "Credentials"
   },
   "updates": {
     "version_change": "v{from} → v{to}",
@@ -191,13 +205,14 @@
     "automatic_hint": "Installed by the next check; active after a restart.",
     "review": "Review update",
     "review_package": "Review",
-    "adds_permissions": "New permissions",
+    "adds_permissions": "Asks for more",
     "adds_permissions_hint": "Asks for more than the installed version, so it installs only after your review, even when updates are automatic.",
-    "added_permissions": "New: {permissions}",
     "automatic_all": "Install updates of all plugins automatically",
-    "automatic_all_hint": "Applies to every installed plugin, including ones installed later, whatever a plugin is set to. An update that asks for new permissions still waits for your click, and every update becomes active only after a restart.",
+    "automatic_all_hint": "Applies to every installed plugin, including ones installed later, whatever a plugin is set to. An update that asks for new permissions, links, addresses or credentials still waits for your click, and every update becomes active only after a restart.",
     "automatic_all_on": "Updates of all plugins now install automatically.",
-    "automatic_all_off": "Each plugin updates by its own setting again."
+    "automatic_all_off": "Each plugin updates by its own setting again.",
+    "added_kind": "New · {kind}:",
+    "compared_in_preview": "Links and credentials are compared in the preview."
   },
   "repositories": {
     "eyebrow": "Sources",

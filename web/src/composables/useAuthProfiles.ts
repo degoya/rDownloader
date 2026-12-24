@@ -5,6 +5,7 @@ import { api, responseError, resultMessage } from '@/api/client'
 import type { ConfirmOptions } from '@/composables/useConfirm'
 import { useEditableList } from '@/composables/useEditableList'
 import { useAuthProfilesStore } from '@/stores/sharedResources'
+import { sameHost } from '@/utils/credentialAddress'
 import { trimmed } from '@/utils/values'
 import type {
   AuthMethod,
@@ -80,6 +81,16 @@ export function toCreateBody(form: AuthProfileForm): CreateAuthProfile {
 
 export function toUpdateBody(form: AuthProfileForm, clearCertificate: boolean): UpdateAuthProfile {
   return { ...toCreateBody(form), clear_certificate: clearCertificate }
+}
+
+/**
+ * Whether the form makes a profile answer hosts its stored credentials were not entered for:
+ * another host, or the subdomains of the same one (RD-1650-08). The path is not part of it.
+ */
+export function reachesFurther(form: AuthProfileForm, stored: AuthProfile): boolean {
+  if (form.include_subdomains && !stored.include_subdomains) return true
+  const scope = form.scope.trim()
+  return !sameHost(stored.host, scope.replace(/^[a-z]+:\/\//i, '').replace(/[/?#].*$/, ''))
 }
 
 /** A profile whose expiry has passed is still listed, but no longer applied by the server. */

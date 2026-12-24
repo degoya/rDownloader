@@ -69,8 +69,13 @@ impl Resolver for Loaded {
 }
 
 fn loaded(version: &str) -> Arc<dyn Resolver> {
+    loaded_as(DDOWNLOAD, version)
+}
+
+/// A loaded resolver of the plugin `id` under DDownload's short name.
+fn loaded_as(id: &str, version: &str) -> Arc<dyn Resolver> {
     Arc::new(Loaded(ResolverMetadata {
-        plugin_id: DDOWNLOAD.parse().expect("plugin id"),
+        plugin_id: id.parse().expect("plugin id"),
         name: "DDownload".to_owned(),
         version: version.to_owned(),
         provider_slug: "ddownload".to_owned(),
@@ -132,6 +137,21 @@ async fn an_update_of_a_loaded_plugin_does_not_switch_on_real_components() {
         .expect("lookup")
         .expect("the loaded version");
     assert_eq!(resolver.metadata().version, "0.0.1");
+}
+
+/// RD-1650-12: a plugin whose short name a loaded one of another id has waits for the next
+/// start, when the other one is no longer loaded.
+#[tokio::test]
+async fn a_taken_short_name_does_not_join_the_running_chain_on_real_components() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let service = service(directory.path()).await;
+    service.replace_chain(Chain {
+        resolvers: vec![loaded_as("019d0000-0000-7000-8000-00000016500c", "1.0.0")],
+        pin_only: HashSet::new(),
+    });
+
+    assert_eq!(service.activate_first_install(&ddownload_registry()), 0);
+    assert_eq!(service.chain().resolvers.len(), 1);
 }
 
 /// An account whose plugin is installed but not running is told it runs after a restart; one

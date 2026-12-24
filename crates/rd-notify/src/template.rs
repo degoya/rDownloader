@@ -187,6 +187,8 @@ impl Values {
     /// Sets one value; an empty one is left unset, which reads the same.
     pub fn set(&mut self, placeholder: Placeholder, value: impl Into<String>) {
         let value = value.into();
+        // As in the built-in wording (`Words::say`): an address is said shortened.
+        let value = rd_core::shorten_addresses(&value, None).unwrap_or(value);
         if value.is_empty() {
             self.0.remove(&placeholder);
         } else {

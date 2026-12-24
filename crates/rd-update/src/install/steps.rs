@@ -151,6 +151,28 @@ pub fn restore_database(plan: &Plan) -> Result<bool> {
     Ok(true)
 }
 
+/// Ends the way back once the previous program files are in place: puts the database copy back if
+/// the new version ran, and records that ([`Journal::restored`]). The previous version starts
+/// only after this returned: from the record on, the database is its own again, and no later
+/// start puts the copy over it (RD-1650-26). A stop before the record repeats the step, and
+/// nothing has been written in between.
+///
+/// # Errors
+///
+/// As [`restore_database`], or when the journal cannot be written; the previous version must not
+/// be started then.
+pub fn finish_way_back(journal: &mut Journal) -> Result<()> {
+    if journal.new_started {
+        restore_database(&journal.plan)?;
+    }
+    journal.restored = true;
+    journal.write()?;
+    rd_core::failpoint!("update.after_restore_recorded", || anyhow::anyhow!(
+        "crash point: the way back is recorded, the update not yet ended"
+    ));
+    Ok(())
+}
+
 /// Whether both files can be read and hold the same bytes.
 fn same_content(left: &Path, right: &Path) -> bool {
     let compare = || -> std::io::Result<bool> {
@@ -304,6 +326,7 @@ pub fn clean_up(journal: &Journal) {
         update.join(super::DOWNLOAD_DIR),
         update.join("replaced-database"),
         update.join(super::process::UPDATER_DIR),
+        update.join(super::progress::PROGRESS_FILE),
     ] {
         if let Err(error) = remove_any(&leftover) {
             tracing::warn!(%error, "an update leftover stays until a later start");

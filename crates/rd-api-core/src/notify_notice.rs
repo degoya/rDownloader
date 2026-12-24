@@ -166,24 +166,54 @@ impl Notice {
         }
     }
 
-    /// A newer version of an installed plugin waits for a click.
+    /// A newer version of an installed plugin waits for a click. `added` is what it claims beyond
+    /// the installed one; when there is any, the notice names it (RD-1650-29).
     #[must_use]
     pub fn plugin_update_available(
         plugin_id: &str,
         name: &str,
         installed: &str,
         version: &str,
+        added: &rd_plugin_host::Claims,
     ) -> Self {
+        let body = if added.is_empty() {
+            Text::new("plugin_update_available.body")
+        } else {
+            Text::new("plugin_update_available.body_claims")
+                .with("added", crate::claims_words::claims_words(added))
+        };
         Self {
             event: NotificationEvent::PluginUpdateAvailable,
             key: format!("plugin_update_available:{plugin_id}:{version}"),
             title: Text::new("plugin_update_available.title")
                 .with("name", name)
                 .with("version", version),
-            body: Text::new("plugin_update_available.body")
+            body: body
                 .with("name", name)
                 .with("version", version)
                 .with("installed", installed),
+            values: Values::default()
+                .with(P::Plugin, name)
+                .with(P::Version, version),
+        }
+    }
+
+    /// A plugin that came with a new version of rDownloader claims more than the one it updated
+    /// (RD-1650-29). It is installed already; the notice says what is new.
+    #[must_use]
+    pub fn bundled_plugin_widened(plugin: &rd_plugin_host::WidenedPlugin) -> Self {
+        let (name, version) = (plugin.name.as_str(), plugin.version.as_str());
+        Self {
+            event: NotificationEvent::PluginUpdateAvailable,
+            key: format!("bundled_plugin_widened:{}:{version}", plugin.id),
+            title: Text::new("bundled_plugin_widened.title")
+                .with("name", name)
+                .with("version", version),
+            body: Text::new("bundled_plugin_widened.body")
+                .with("name", name)
+                .with("version", version)
+                .with("from", plugin.from.as_str())
+                .with("added", crate::claims_words::claims_words(&plugin.added)),
             values: Values::default()
                 .with(P::Plugin, name)
                 .with(P::Version, version),
