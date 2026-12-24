@@ -231,7 +231,6 @@ impl Scope {
             // manifests and are read at `Config`; the same argument as
             // `PostprocessCatalogChanged`, one scope along.
             | Kind::PluginCatalogChanged
-            | Kind::ReconnectChanged
             | Kind::SettingsChanged
             | Kind::System => Self::Config,
             // Announce that a credential exists, was added or was taken away.
@@ -250,7 +249,10 @@ impl Scope {
             | Kind::PluginTrustChanged => Self::Secrets,
             // Installing, enabling, disabling or removing a plugin: the service itself, and
             // the `Admin`-scoped half of `/api/v1/plugins*`.
-            Kind::PluginChanged => Self::Admin,
+            Kind::PluginChanged
+            // How a reconnect ended, with the public addresses before and after: the `last` of
+            // `GET /api/v1/reconnect`, so it is announced to the area that route costs.
+            | Kind::ReconnectChanged => Self::Admin,
         }
     }
 }

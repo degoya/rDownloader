@@ -149,15 +149,15 @@ describe('MediaFormatSelector', () => {
     expect(warning.textContent).toContain('ffmpeg')
     // The audio codec filter only makes sense for a merge, so it is disabled rather than
     // silently ignored.
-    const audioFilter = screen.getByText('Audio codec').querySelector('select')
-    expect(audioFilter?.hasAttribute('disabled')).toBe(true)
+    const audioFilter = screen.getByLabelText('Audio codec')
+    expect(audioFilter.hasAttribute('disabled')).toBe(true)
   })
 
   it('keeps the audio codec filter available when ffmpeg is present', () => {
     mount(formats())
     expect(screen.queryByTestId('media-merge-warning')).toBeNull()
-    const audioFilter = screen.getByText('Audio codec').querySelector('select')
-    expect(audioFilter?.hasAttribute('disabled')).toBe(false)
+    const audioFilter = screen.getByLabelText('Audio codec')
+    expect(audioFilter.hasAttribute('disabled')).toBe(false)
   })
 
   it('says which criteria were relaxed rather than silently downgrading', () => {

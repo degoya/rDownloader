@@ -12,18 +12,67 @@
 # answers its key import question with no (RD-1130-05). A file Pages does not serve at the first
 # try is fetched a second time, and one it does not serve twice stops the check (RD-1580-16).
 #
+# Some of the stand-in services ignore SIGTERM on purpose. The test ends every process of its own
+# by its number, however it ends itself: it runs itself again in three ways that leave one behind
+# (it fails, SIGINT, SIGTERM) and looks (RD-1660-08).
+#
 #   scripts/tests/ci-published-repo.sh
+#   scripts/tests/ci-published-repo.sh --leave failed|held <folder>   # its own second run
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRATCH="$(mktemp -d)"
-trap 'rm -rf "$SCRATCH"' EXIT
+leave=""
+if [[ "${1:-}" == --leave ]]; then leave="$2" SCRATCH="$(mktemp -d "$3/leave.XXXXXX")"; else SCRATCH="$(mktemp -d)"; fi
+running=""
+# The processes of this test, one number per line: those whose command line names its scratch
+# folder, which no other process does. Asked anew before each signal, so that a number the
+# system gave to somebody else meanwhile is never one of them.
+ours() {
+    local pid args
+    while read -r pid args; do
+        [[ "$args" != *"$SCRATCH/"* ]] || echo "$pid"
+    done < <(/usr/bin/ps -ewwo pid=,args=)
+}
+# Ends them. A script under test that is still running first, since it would start the next; then
+# two looks in a row have to find none, as a process shows its command line only a moment after it
+# was started.
+end_ours() {
+    local pid pids quiet=0 looks=1
+    if [[ -n "$running" ]]; then
+        # Not waited for yet, so the number is still its own.
+        kill -KILL "$running" 2> /dev/null || true
+        wait "$running" 2> /dev/null || true
+        running="" looks=2
+    fi
+    for _ in $(seq 100); do
+        pids="$(ours)"
+        if [[ -z "$pids" ]]; then
+            quiet=$((quiet + 1))
+            [[ "$quiet" -lt "$looks" ]] || return 0
+        else
+            quiet=0
+            for pid in $pids; do kill -KILL "$pid" 2> /dev/null || true; done
+        fi
+        sleep 0.05
+    done
+    echo "ci-published-repo: still running: $(ours | paste -sd' ' -)" >&2
+}
+# shellcheck disable=SC2329  # the EXIT trap calls it
+cleanup() {
+    trap '' INT TERM HUP
+    end_ours
+    rm -rf "$SCRATCH"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # shellcheck source=lib/expect.sh
 source "$ROOT/scripts/tests/lib/expect.sh"
 
 export FAKE="$SCRATCH/fake" RD_PUBLISHED_REPO_FS="$SCRATCH/fs" RD_PUBLISHED_REPO_WAIT=0 RD_PUBLISHED_REPO_POLL=0
-export RD_PUBLISHED_REPO_RETRY=0
-mkdir -p "$FAKE" "$SCRATCH/bin"
+export RD_PUBLISHED_REPO_RETRY=0 TMPDIR="$SCRATCH/tmp"
+mkdir -p "$FAKE" "$SCRATCH/bin" "$TMPDIR"
 cat > "$SCRATCH/bin/apt-get" <<'EOF'
 #!/usr/bin/env bash
 echo "apt-get $*" >> "$FAKE/calls"
@@ -44,11 +93,13 @@ looks=$(( $(cat "$FAKE/looks" 2> /dev/null || echo 0) + 1 )); echo "$looks" > "$
 while read -r version; do echo " rdownloader | $version | https://example.invalid/deb stable/main amd64 Packages"; done < <(sort -u "$FAKE/versions")
 EOF
 # curl: writes what -o asks for; the health check answers once the service wrote its database.
+# With $FAKE/silent the service never answers.
 # $FAKE/unserved holds `<n> <file name>`: the next n fetches of that file fail with curl's 22.
 cat > "$SCRATCH/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 echo "curl $*" >> "$FAKE/calls"
 if [[ "$*" == *"/api/v1/health"* ]]; then
+    [[ ! -f "$FAKE/silent" ]] || exit 7
     # Up to 30 s: under a full run's load the fake service took longer than the 5 s this was
     # (the 1.12.0 release chain, 2026-10-06). It answers once the service of this start is up:
     # the database alone is kept from the start before the upgrade, so a check on it answered
@@ -124,17 +175,16 @@ case "$1" in
         # below calls it a zombie, `kill -0` keeps answering for it. It ignores the signal before
         # its database exists, since the database is what the health check answers on: written
         # first, a SIGTERM on a busy machine could come before the trap and end it (RD-1600-03).
+        rounds=30
         if [[ -f "$FAKE/stubborn" ]]; then
-            echo $$ >> "$FAKE/stubborn-pids"
             trap '' TERM
+            rounds=120
         fi
         mkdir -p "$HOME/.local/share/rdownloader/data"
         echo sqlite > "$HOME/.local/share/rdownloader/data/rdownloader.sqlite3"
         touch "$FAKE/up"
-        if [[ -f "$FAKE/stubborn" ]]; then
-            while :; do sleep 1; done
-        fi
-        exec sleep 30 ;;
+        # Not for ever, and never `exec sleep`: its command line says whose it is (ours).
+        for ((round = 0; round < rounds; round++)); do sleep 1; done ;;
 esac
 EOF
 # ps: a zombie while $FAKE/zombie exists, the real one otherwise.
@@ -146,12 +196,30 @@ EOF
 chmod +x "$SCRATCH/bin/"*
 export PATH="$SCRATCH/bin:$PATH"
 BASE=https://example.invalid/packages
+# The script under test in the background and waited for: a signal reaches a waiting shell at
+# once, one that runs a command only behind it. Sets $status and $output, as run_status does.
 published() {
+    end_ours
     rm -rf "$RD_PUBLISHED_REPO_FS" "$FAKE/calls" "$FAKE/installed" "$FAKE/looks" "$FAKE/tester-dirs" "$FAKE/up"
     mkdir -p "$RD_PUBLISHED_REPO_FS/etc/apt/sources.list.d" "$RD_PUBLISHED_REPO_FS/etc/yum.repos.d"
-    run_status "$ROOT/scripts/ci-published-repo.sh" "$@"
+    "$ROOT/scripts/ci-published-repo.sh" "$@" > "$SCRATCH/output" 2>&1 &
+    running=$!
+    status=0
+    wait "$running" || status=$?
+    running=""
+    output="$(cat "$SCRATCH/output")"
 }
 printf '%s\n' 1.10.1 1.11.0 > "$FAKE/versions"
+
+# The second run: a service that ignores SIGTERM stays behind and the test fails, or the test is
+# held at waiting for it until a signal comes.
+if [[ -n "$leave" ]]; then
+    touch "$FAKE/stubborn"
+    [[ "$leave" != failed ]] || touch "$FAKE/zombie"
+    published apt "$BASE" 1.11.0
+    [[ -z "$(ours)" ]] || echo left > "$SCRATCH/../was-left"
+    exit 1
+fi
 
 published apt "$BASE" 1.11.0 v1.10.1
 expect_status "an upgrade from the release before" 0
@@ -233,8 +301,50 @@ rm -f "$FAKE/zombie"
 RD_PUBLISHED_REPO_STOP_WAIT=2 published apt "$BASE" 1.11.0
 expect_status "a service that does not stop fails the check" 1
 expect_output "naming it" "did not stop within"
+expect "and does not leave it behind" "" "$(ours)"
 rm -f "$FAKE/stubborn"
-# The stubborn services ignore SIGTERM on purpose; the test ends them itself.
-while read -r pid; do kill -9 "$pid" 2> /dev/null || true; done < "$FAKE/stubborn-pids"
+touch "$FAKE/silent"
+published apt "$BASE" 1.11.0
+expect_status "a service that never answers fails the check" 1
+expect "and is not left behind either" "" "$(ours)"
+rm -f "$FAKE/silent"
+
+# RD-1660-08: the test itself leaves none, whether it fails or is interrupted.
+second="$TMPDIR/second"
+service_of_second() {
+    local pid args
+    while read -r pid args; do
+        [[ "$args" != *"$second/"*"/bin/rdownloader serve"* ]] || echo "$pid"
+    done < <(/usr/bin/ps -ewwo pid=,args=)
+}
+for way in failed INT TERM; do
+    rm -rf "$second"
+    mkdir -p "$second"
+    how=held
+    [[ "$way" != failed ]] || how=failed
+    # A background process starts with SIGINT ignored for good: without job control, and also when
+    # this test was started that way itself, as a detached check does it (RD-1660-08).
+    set -m
+    env --default-signal=INT "$ROOT/scripts/tests/ci-published-repo.sh" --leave "$how" "$second" > "$SCRATCH/second.log" 2>&1 &
+    running=$!
+    set +m
+    if [[ "$way" != failed ]]; then
+        for _ in $(seq 300); do
+            [[ -z "$(service_of_second)" ]] || { echo left > "$second/was-left"; break; }
+            sleep 0.1
+        done
+        kill -s "$way" "$running"
+    fi
+    status=0
+    wait "$running" || status=$?
+    running=""
+    output="$(cat "$SCRATCH/second.log")"
+    case "$way" in failed) ended=1 ;; INT) ended=130 ;; TERM) ended=143 ;; esac
+    expect_status "the test ended by: $way" "$ended"
+    expect_true "with a service that would have stayed" '[[ -s "$second/was-left" ]]'
+    expect "none of its processes is left" "" "$(ours)"
+    rm -f "$second/was-left"
+    expect "nor its folder" "" "$(ls "$second")"
+done
 
 finish_tests "ci-published-repo"

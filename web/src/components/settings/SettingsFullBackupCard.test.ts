@@ -113,7 +113,7 @@ describe('SettingsFullBackupCard', () => {
     answer(UNCONFIGURED, [])
     calls.put.mockResolvedValue({ data: CONFIGURED })
     await mounted()
-    const [passphrase, confirmation] = screen.getByTestId('full-backup-key').querySelectorAll('input')
+    const [passphrase, confirmation] = screen.getByTestId('full-backup-key').querySelectorAll<HTMLInputElement>('input[type="password"]')
     await fireEvent.update(passphrase as HTMLInputElement, 'correct horse battery')
     await fireEvent.update(confirmation as HTMLInputElement, 'correct horse battery')
     await fireEvent.submit(screen.getByTestId('full-backup-key'))
@@ -131,7 +131,7 @@ describe('SettingsFullBackupCard', () => {
     calls.put.mockResolvedValue({ data: CONFIGURED })
     await mounted()
     const current = screen.getByTestId('full-backup-current') as HTMLInputElement
-    const [, passphrase, confirmation] = screen.getByTestId('full-backup-key').querySelectorAll('input')
+    const [, passphrase, confirmation] = screen.getByTestId('full-backup-key').querySelectorAll<HTMLInputElement>('input[type="password"]')
     await fireEvent.update(passphrase as HTMLInputElement, 'another long passphrase')
     await fireEvent.update(confirmation as HTMLInputElement, 'another long passphrase')
     await fireEvent.submit(screen.getByTestId('full-backup-key'))
@@ -155,7 +155,7 @@ describe('SettingsFullBackupCard', () => {
   it('refuses a passphrase that does not match its confirmation without asking the server', async () => {
     answer(UNCONFIGURED, [])
     await mounted()
-    const [passphrase, confirmation] = screen.getByTestId('full-backup-key').querySelectorAll('input')
+    const [passphrase, confirmation] = screen.getByTestId('full-backup-key').querySelectorAll<HTMLInputElement>('input[type="password"]')
     await fireEvent.update(passphrase as HTMLInputElement, 'correct horse battery')
     await fireEvent.update(confirmation as HTMLInputElement, 'correct horse battery!')
     await fireEvent.submit(screen.getByTestId('full-backup-key'))

@@ -49,7 +49,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Read the reconnect state: whether reconnecting is switched on, whether one is running, how the last attempt went, when the next may run, and which hosters are holding back for an address limit. Reconnecting itself is not available here; it changes the public address, which cannot be undone."
+        description = "Read the reconnect state: whether reconnecting is switched on, whether one is running, how the last attempt went, when the next may run, and which hosters are holding back for an address limit. The event reconnect.changed announces the end of an attempt to the same permission area, api:admin. Reconnecting itself is not available here; it changes the public address, which cannot be undone."
     )]
     pub async fn get_reconnect_status(&self) -> McpToolResult {
         respond(

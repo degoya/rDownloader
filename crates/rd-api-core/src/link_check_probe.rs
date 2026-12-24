@@ -35,6 +35,9 @@ pub(crate) enum DirectProbe {
     /// The address answered with an error, could not be reached or did not answer within the
     /// probe's deadline. Asking it again would only wait as long a second time (RD-1490-13).
     Failed,
+    /// The address, one it redirected to or what its name resolved to at the connection is one the
+    /// link's address rule refuses (RD-1660-04).
+    Refused,
     Answered(Box<Probed>),
 }
 
@@ -129,6 +132,11 @@ pub(crate) async fn probe_direct_within(
     let probe = match answer {
         Ok(Ok((probe, answer))) => {
             DirectProbe::Answered(Box::new(read_answer(probe, answer, deadlines.read).await))
+        }
+        Ok(Err(HttpDownloadError::Failure(failure)))
+            if failure.code.as_deref() == Some(rd_core::CODE_INTERNAL_ADDRESS) =>
+        {
+            DirectProbe::Refused
         }
         Ok(Err(_)) | Err(_) => DirectProbe::Failed,
     };

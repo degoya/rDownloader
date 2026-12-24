@@ -12,7 +12,7 @@ use crate::{
 
 /// A package below `base` whose one file, `name`, finished. Two calls with one `base` give two
 /// packages in one folder.
-async fn finished(
+pub(super) async fn finished(
     scheduler: &SchedulerHandle,
     base: &Path,
     name: &str,
@@ -42,7 +42,7 @@ async fn finished(
 }
 
 /// Points the package of `file` at `to`, as a category change does.
-async fn point_at(scheduler: &SchedulerHandle, file: &DownloadFile, to: &Path) {
+pub(super) async fn point_at(scheduler: &SchedulerHandle, file: &DownloadFile, to: &Path) {
     scheduler
         .database
         .update_packages(

@@ -9,6 +9,8 @@
 //! Whoever deletes in a folder asks [`folders_overlap`] about every other folder that must not lose
 //! anything (RD-1650-05).
 //!
+//! Whoever moves or copies a folder asks [`holds_folder`] whether it goes into itself (RD-1660-02).
+//!
 //! A path that is not there leads nowhere and is the same as no other: nothing lies there that
 //! could be lost. Every other error is handed on, and the caller leaves its files alone.
 
@@ -62,6 +64,22 @@ pub async fn same_folder(one: &Path, other: &Path) -> Result<bool> {
 pub async fn folders_overlap(one: &Path, other: &Path) -> Result<bool> {
     let (one, other) = (one.to_path_buf(), other.to_path_buf());
     blocking(move || overlap(&one, &other)).await
+}
+
+/// Whether the folder `inner` is `outer` or lies somewhere in it, whichever way each leads there; a
+/// link counts for the folder behind it. `false` when `outer` is no folder.
+///
+/// On one drive the paths and the numbers of the folders around `inner` tell. On another one, which
+/// may be the same mounted a second time, an empty file is created in `inner` and looked for in
+/// `outer`, but only where `outer` has a folder it could be, and in `outer` only where the names of
+/// the two are alike.
+///
+/// # Errors
+///
+/// As [`same_folder`].
+pub async fn holds_folder(outer: &Path, inner: &Path) -> Result<bool> {
+    let (outer, inner) = (outer.to_path_buf(), inner.to_path_buf());
+    blocking(move || holds(&outer, &inner)).await
 }
 
 /// Whether the name `path` is the file `file` itself or a link that leads to it, so that `path`
@@ -167,8 +185,30 @@ fn differ_by_case_at_most(one: &OsStr, other: &OsStr) -> bool {
     one.to_string_lossy().to_lowercase() == other.to_string_lossy().to_lowercase()
 }
 
+/// Whether what lies in one of the two folders shows in the other, one inside the other not
+/// counted.
+pub(crate) fn share_a_place(one: &Path, other: &Path) -> Result<bool> {
+    Ok(shared(one, other)? != Shared::Nothing)
+}
+
+/// Whether two names stand for one entry of one folder, wherever each leads. Unlike [`same_entry`] it
+/// says so of a name with nothing under it too, and asks a drive that may be mounted twice only
+/// where the folders have one name as well. Two names that differ by case count as one.
+pub(crate) fn same_spot(one: &Path, other: &Path) -> Result<bool> {
+    if !alike(one, other) {
+        return Ok(false);
+    }
+    let (Some(one), Some(other)) = (resolved(folder_of(one))?, resolved(folder_of(other))?) else {
+        return Ok(false);
+    };
+    if one == other || same_numbers(&one, &other)? {
+        return Ok(true);
+    }
+    Ok(!one_drive(&one, &other)? && alike(&one, &other) && share_a_place(&one, &other)?)
+}
+
 /// The folder `path` is in; the working folder for a bare name.
-fn folder_of(path: &Path) -> &Path {
+pub(crate) fn folder_of(path: &Path) -> &Path {
     match path.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,
         _ => Path::new("."),
@@ -206,6 +246,57 @@ fn overlap(one: &Path, other: &Path) -> Result<bool> {
             {
                 return Ok(true);
             }
+        }
+    }
+    Ok(false)
+}
+
+/// [`holds_folder`] for a caller that is in a blocking task already.
+pub(crate) fn holds(outer: &Path, inner: &Path) -> Result<bool> {
+    // Asked first: a link that is a circle cannot be resolved, and holds nothing.
+    if !fs::metadata(outer).is_ok_and(|there| there.is_dir()) {
+        return Ok(false);
+    }
+    let (Some(outer), Some(inner)) = (resolved(outer)?, resolved(inner)?) else {
+        return Ok(false);
+    };
+    if inner.starts_with(&outer) {
+        return Ok(true);
+    }
+    for around in inner.ancestors() {
+        if same_numbers(&outer, around)? {
+            return Ok(true);
+        }
+    }
+    if one_drive(&outer, &inner)? {
+        return Ok(false);
+    }
+    holds_by_another_mount(&outer, &inner)
+}
+
+/// Whether `inner` shows in `outer` at the place it would have if one of the folders around it, or
+/// it itself, were `outer` by a second mount.
+fn holds_by_another_mount(outer: &Path, inner: &Path) -> Result<bool> {
+    for around in inner.ancestors() {
+        let Ok(below) = inner.strip_prefix(around) else {
+            continue;
+        };
+        // Joined to nothing a path would end in a separator.
+        let there = if below.as_os_str().is_empty() {
+            outer.to_path_buf()
+        } else {
+            outer.join(below)
+        };
+        if !found(fs::metadata(&there))?.is_some_and(|there| there.is_dir()) {
+            continue;
+        }
+        let back = if alike(&there, inner) {
+            shows_in(&there, inner)
+        } else {
+            Ok(false)
+        };
+        if judge(shows_in(inner, &there), back)? != Shared::Nothing {
+            return Ok(true);
         }
     }
     Ok(false)
@@ -262,7 +353,7 @@ fn found<T>(answer: Result<T>) -> Result<Option<T>> {
 }
 
 #[cfg(unix)]
-fn same_numbers(one: &Path, other: &Path) -> Result<bool> {
+pub(crate) fn same_numbers(one: &Path, other: &Path) -> Result<bool> {
     use std::os::unix::fs::MetadataExt as _;
     let (one, other) = (fs::metadata(one)?, fs::metadata(other)?);
     Ok(one.dev() == other.dev() && one.ino() == other.ino())
@@ -283,7 +374,7 @@ fn one_drive(one: &Path, other: &Path) -> Result<bool> {
 
 /// The standard library has no such numbers here; the resolved path or the probe answers.
 #[cfg(not(unix))]
-fn same_numbers(_one: &Path, _other: &Path) -> Result<bool> {
+pub(crate) fn same_numbers(_one: &Path, _other: &Path) -> Result<bool> {
     Ok(false)
 }
 

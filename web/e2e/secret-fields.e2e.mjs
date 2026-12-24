@@ -10,7 +10,9 @@
 //
 // On every page two more password fields are added, one that says nothing and one with `off`: the
 // first has to be filled, or the run proves nothing. Every field is printed with its result. What
-// a password manager's extension does is not covered; that is a check by hand.
+// a password manager's extension does is not covered; that is a check by hand. Neither is Chromium's
+// question whether to store a password: it is no part of a page and Playwright does not reach it
+// (measured by hand on a virtual screen, RD-1650-01).
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -105,23 +107,53 @@ describe('Firefox with the sign-in password stored', { skip: !BROWSERS.includes(
 
   claims(() => driver)
 
-  // Firefox 162 asks after a field with `new-password` too (measured on 2026-12-23). Printed, and
-  // no failure, so a version that stops asking is seen.
-  test('does not offer to store a foreign secret as the sign-in', { timeout: 90_000, todo: 'Firefox still offers it (RD-1640-03)' }, async () => {
+  /** Every stored login of the service, as user name and password. */
+  const logins = () => firefox.inBrowser(`
+    return Services.logins.getAllLogins().then((all) => all.map((login) => ({ username: login.username, password: login.password })))`)
+
+  /** Submits the form for the backup passphrase and gives the answer that stores what Firefox offers. */
+  async function storePassphrase(...values) {
     await firefox.open(`${service.base}/settings/backup?tab=full`)
     const form = '[data-testid="full-backup-key"]'
     await within(BUDGET_MS.linkArrival, 'the passphrase form', () => firefox.run(`
       const fields = document.querySelectorAll('${form} input[type="password"]')
       fields.forEach((field, index) => { field.id = 'rd-e2e-passphrase-' + index })
-      return fields.length === 2`))
-    const passphrase = `e2e-${marker('foreign')}-passphrase`
-    await firefox.fill('#rd-e2e-passphrase-0', passphrase)
-    await firefox.fill('#rd-e2e-passphrase-1', passphrase)
+      return fields.length === ${values.length}`))
+    for (const [index, value] of values.entries()) await firefox.fill(`#rd-e2e-passphrase-${index}`, value)
     await firefox.click(`${form} button[type="submit"]`)
-    await new Promise((done) => setTimeout(done, 4_000))
-    const asked = await firefox.inBrowser('return PopupNotifications.getNotification("password", gBrowser.selectedBrowser) !== null')
-    console.log(`Firefox ${asked ? 'OFFERS' : 'does not offer'} to store the backup passphrase`)
-    assert.equal(asked, false)
+    await within(BUDGET_MS.linkArrival, 'the question of Firefox', () => firefox.inBrowser(
+      'return PopupNotifications.getNotification("password", gBrowser.selectedBrowser) !== null'))
+    // Its button takes no press in the first moment, against a click meant for the page.
+    await new Promise((done) => setTimeout(done, 1_500))
+    console.log(`Firefox asks: ${await firefox.inBrowser(`
+      const button = document.getElementById('password-notification').button
+      const asked = button.label + ' for "' + document.getElementById('password-notification-username').value + '"'
+      button.click()
+      return asked`)}`)
+    await within(BUDGET_MS.linkArrival, 'the stored passphrase', async () => (await logins()).some((login) => login.password === values.at(-1)))
+  }
+
+  // Firefox asks after every password field, `new-password` too, and a person may well say yes. A
+  // changed passphrase is a case of its own: a form with an old and a new password and no user name
+  // is taken for a change of the one stored login (RD-1650-01).
+  test('stores a foreign secret beside the sign-in password and never in its place', { timeout: 120_000 }, async () => {
+    const first = `e2e-${marker('foreign')}-passphrase`
+    const second = `e2e-${marker('foreign')}-passphrase`
+    const signIn = { username: '', password: PASSWORD }
+    await storePassphrase(first, first)
+    const [name] = (await logins()).filter((login) => login.password === first).map((login) => login.username)
+    assert.ok(name, 'the passphrase is stored under a name of its own')
+    assert.deepEqual((await logins()).filter((login) => login.username === ''), [signIn])
+    await storePassphrase(first, second, second)
+    assert.deepEqual((await logins()).filter((login) => login.username === ''), [signIn])
+    assert.deepEqual((await logins()).filter((login) => login.username !== ''), [{ username: name, password: second }])
+  })
+
+  test('still fills the sign-in password at the sign-in', { timeout: 90_000 }, async () => {
+    await firefox.call('DELETE', '/cookie')
+    await firefox.open(service.base)
+    await within(BUDGET_MS.linkArrival, 'the sign-in filled', () => firefox.run(`
+      return document.querySelector('${SIGN_IN}')?.value === ${JSON.stringify(PASSWORD)}`))
   })
 })
 

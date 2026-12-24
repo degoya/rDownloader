@@ -1,7 +1,7 @@
 plugin_type = "remote-job"
 id = "019d0000-0000-7000-8000-00000000011e"
 name = "TorBox jobs"
-version = "0.2.23"
+version = "0.2.24"
 
 [capabilities]
 # The API key the person pasted into the TorBox account. It is read back here only as the
@@ -32,7 +32,7 @@ description = "Runs magnets, torrent files, NZBs and web links as jobs on a TorB
 
 [limits]
 memory_bytes = 33554432
-# Every call makes at most two requests and returns on TorBox's next answer -- the waiting is
+# Every call makes at most four requests and returns on TorBox's next answer -- the waiting is
 # the host's. The one memory-shaped operation is reading a container to derive its key, which
 # `source::MAX_CONTAINER_BYTES` bounds at eight megabytes before any of this is reached; an
 # NZB for a large release is comfortably larger than a `.torrent`, which is why the bound is

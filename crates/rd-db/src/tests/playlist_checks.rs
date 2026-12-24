@@ -92,6 +92,11 @@ async fn each_playlist_becomes_a_package_named_after_its_title() {
         .expect("batch");
     assert_eq!(packages.len(), 1, "one package for the host at intake");
 
+    // The rule the pasted playlist is held to is its videos' too (RD-1660-04).
+    database
+        .set_candidates_remote_reach(vec![candidates[0].id], false)
+        .await
+        .expect("reach");
     let first = Some("Blender Fundamentals 2.8");
     let second = Some("Second List");
     record_listing(
@@ -115,6 +120,18 @@ async fn each_playlist_becomes_a_package_named_after_its_title() {
 
     let regrouped = database.list_collector_packages().await.expect("packages");
     let listed = database.list_candidates().await.expect("candidates");
+    let reaches = database.candidates_remote_reach().await.expect("reaches");
+    for candidate in &listed {
+        let playlist = candidate
+            .media
+            .as_ref()
+            .and_then(|media| media.playlist_title.as_deref());
+        assert_eq!(
+            reaches.get(&candidate.id).copied(),
+            (playlist == first).then_some(false),
+            "{playlist:?}"
+        );
+    }
     let members = |name: &str| {
         let package = regrouped
             .iter()

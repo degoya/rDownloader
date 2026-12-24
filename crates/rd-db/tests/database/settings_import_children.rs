@@ -341,6 +341,7 @@ pub(crate) async fn polled_subscription(database: &Database, name: &str) -> rd_c
             script_arguments: Vec::new(),
             indexer_search: rd_core::IndexerSearch::default(),
             git_release: rd_core::GitReleaseOptions::default(),
+            allow_local_network: true,
             secret_ref: None,
         })
         .await
@@ -416,6 +417,7 @@ pub(crate) fn named_subscription(
         script_arguments: subscription.script_arguments.clone(),
         indexer_search: subscription.indexer_search.clone(),
         git_release: subscription.git_release.clone(),
+        allow_local_network: true,
         secret_ref: None,
     }
 }

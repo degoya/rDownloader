@@ -9,6 +9,7 @@ mod checksum;
 mod child_process;
 mod claimed_files;
 pub mod durable;
+mod earlier_copy;
 mod in_place;
 mod kept;
 mod link;
@@ -35,6 +36,7 @@ mod tidy_name;
 mod tidy_regex;
 mod url_names;
 mod verified_move;
+mod ways;
 
 #[cfg(test)]
 mod archive_names_proptests;
@@ -58,6 +60,7 @@ pub use child_process::{
     keep_standard_handles_from_children, kept_variables, read_tail, restrict_environment,
 };
 pub use claimed_files::ClaimedFiles;
+pub use earlier_copy::earlier_copy;
 pub use in_place::{Mounted, ensure_in_place, mounted, resolved_folder};
 pub use kept::{any_kept, discard_kept, kept_notes, kept_up_to, note_kept};
 pub use link::{
@@ -84,7 +87,7 @@ pub use private_dir::{
 };
 pub use process_tree::ProcessTree;
 pub use protected::{ProtectedDirectory, protected_collision};
-pub use same_place::{folders_overlap, leads_to, same_entry, same_folder};
+pub use same_place::{folders_overlap, holds_folder, leads_to, same_entry, same_folder};
 pub use shutdown_signal::wait_for_shutdown_signal;
 pub use sort_name::{
     SORT_COMPANION_EXTENSIONS, SORT_VIDEO_EXTENSIONS, SortMatch, recognize_release, sort_extension,
@@ -111,3 +114,4 @@ pub use verified_move::{
     move_temporary_of, place_verified, put_in_place, release_source, rename_into,
     verified_move_file,
 };
+pub use ways::entries_on_the_way;

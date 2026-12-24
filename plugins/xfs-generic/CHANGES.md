@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.32
+
+tenstream.net is no longer supported: the site is gone and its domain is no longer registered.
+
 ## 0.1.31
 
 Maintenance release: internal changes only, no change in behaviour.

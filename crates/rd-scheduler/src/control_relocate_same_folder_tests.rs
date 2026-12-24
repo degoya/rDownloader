@@ -12,10 +12,10 @@ use crate::{
     pattern_server::{file_spec, package_of, scheduler},
 };
 
-const NAME: &str = "release.bin";
+pub(super) const NAME: &str = "release.bin";
 
 /// A package below `base` whose one file finished, and its folder as `base` spells it.
-async fn finished(
+pub(super) async fn finished(
     scheduler: &SchedulerHandle,
     database: &rd_db::Database,
     base: &Path,
@@ -43,7 +43,7 @@ async fn finished(
 }
 
 /// Points the package of `file` at `to`, as a category change does.
-async fn point_at(database: &rd_db::Database, file: &DownloadFile, to: &Path) {
+pub(super) async fn point_at(database: &rd_db::Database, file: &DownloadFile, to: &Path) {
     let to = to.to_string_lossy().into_owned();
     database
         .update_packages(
@@ -61,7 +61,7 @@ async fn point_at(database: &rd_db::Database, file: &DownloadFile, to: &Path) {
 }
 
 /// Points the package at `to`, carries the move out and expects it to be over.
-async fn move_to(
+pub(super) async fn move_to(
     scheduler: &SchedulerHandle,
     database: &rd_db::Database,
     file: &DownloadFile,
@@ -80,7 +80,7 @@ async fn move_to(
 }
 
 /// The names in `folder`, sorted.
-fn names(folder: &Path) -> Vec<String> {
+pub(super) fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .expect("the folder is there")
         .map(|entry| {
@@ -94,7 +94,7 @@ fn names(folder: &Path) -> Vec<String> {
 
 /// The folder `real` below `directory`, and a link to it.
 #[cfg(unix)]
-fn two_ways(directory: &Path) -> (PathBuf, PathBuf) {
+pub(super) fn two_ways(directory: &Path) -> (PathBuf, PathBuf) {
     let (real, link) = (directory.join("real"), directory.join("link"));
     std::fs::create_dir(&real).expect("folder");
     std::os::unix::fs::symlink(&real, &link).expect("link");

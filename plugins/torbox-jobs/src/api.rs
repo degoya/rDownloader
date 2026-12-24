@@ -19,6 +19,9 @@
 //! - **Adopt**: `GET /{kind}/mylist` lists what the account already holds, each entry carrying
 //!   the `hash` this plugin derives locally. That is what closes the window between a submit
 //!   going out and its answer coming back.
+//! - **Queue**: with every slot taken the create call answers with a `queued_id` and no job
+//!   identifier. `GET /queued/getqueued?type={type}` lists what is parked; once TorBox starts
+//!   a job it is in `mylist` instead, and the digest is what says it is the same one.
 //! - **Poll**: `GET /{kind}/mylist?id={id}&bypass_cache=true` carries `download_state`,
 //!   `progress`, `files`, `download_finished` and `download_present`.
 //! - **Finish**: `GET /{kind}/requestdl?token=<key>&{torrent,usenet,web}_id={id}&file_id={fid}`
@@ -32,7 +35,7 @@
 //!   resolver minting this very job's addresses.
 
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use torbox_common::Words;
 pub use torbox_common::{ErrorEnvelope, is_safe_id as is_safe_remote_id};
 
@@ -41,12 +44,17 @@ use crate::messages;
 mod bodies;
 mod cache;
 mod paths;
+mod queued;
 
 pub use bodies::{boundary, control_body, multipart, multipart_content_type};
 pub use cache::{CachedEntry, cached_entries};
 pub use paths::{
     check_cached_path, container_name, control_id_field, control_path, create_path,
     download_address, list_path, request_id_field, request_path, text_field,
+};
+pub use queued::{
+    CONTROL_QUEUED_PATH, PARKED_LIMIT, PARKED_SECONDS, Parked, QUEUED_PATH, delete_queued_body,
+    find_listed, queue_type,
 };
 
 /// The vault reference the TorBox provider keeps its API key under. The value never reaches
@@ -81,8 +89,8 @@ pub struct CreatedJob {
     pub webdownload_id: Option<serde_json::Value>,
     #[serde(default)]
     pub hash: Option<String>,
-    /// Present when TorBox parked the job instead of starting it. It is not a job identifier
-    /// and is deliberately not used as one.
+    /// Present when TorBox parked the job instead of starting it. It numbers an entry of the
+    /// queue and not a job, so it is never read as [`Self::id`]; see [`Parked`].
     #[serde(default)]
     pub queued_id: Option<serde_json::Value>,
 }
@@ -99,6 +107,12 @@ impl CreatedJob {
         .into_iter()
         .flatten()
         .find_map(identifier)
+    }
+
+    /// The queue's number for a job TorBox parked instead of starting.
+    #[must_use]
+    pub fn parked_id(&self) -> Option<String> {
+        self.queued_id.as_ref().and_then(identifier)
     }
 }
 
@@ -141,8 +155,13 @@ pub struct JobEntry {
     pub download_finished: Option<bool>,
     #[serde(default)]
     pub download_present: Option<bool>,
-    #[serde(default)]
+    /// `null` until the download has finished.
+    #[serde(default, deserialize_with = "null_as_empty")]
     pub files: Vec<JobFile>,
+}
+
+fn null_as_empty<'de, D: Deserializer<'de>>(files: D) -> Result<Vec<JobFile>, D::Error> {
+    Ok(Option::deserialize(files)?.unwrap_or_default())
 }
 
 impl JobEntry {

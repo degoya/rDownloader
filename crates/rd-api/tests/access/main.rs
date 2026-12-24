@@ -16,6 +16,7 @@ mod auth_profiles;
 mod browser_session;
 mod capture_agents;
 mod cross_site;
+mod event_scopes;
 mod grant_ceiling;
 mod host_check;
 mod media_cookie_profile;

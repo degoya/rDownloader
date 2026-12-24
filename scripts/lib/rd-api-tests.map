@@ -148,7 +148,7 @@
 ^crates/rd-api(-[a-z]+)?/src/plugin_repository_[a-z_]+(\.rs$|/)                          plugin_repositories plugin_auto_updates plugin_bundled_repository audit
 ^crates/rd-api(-[a-z]+)?/src/power_[a-z_]+\.rs$                                           power queue_moments
 ^crates/rd-api(-[a-z]+)?/src/queue_state(_tests)?\.rs$                                      queue_moments
-^crates/rd-api(-[a-z]+)?/src/reconnect_[a-z_]+\.rs$                                       reconnect
+^crates/rd-api(-[a-z]+)?/src/reconnect_[a-z_]+\.rs$                                       reconnect event_scopes
 ^crates/rd-api(-[a-z]+)?/src/(replay_dto|replay_handlers)(\.rs$|/)                            replay_consent replay_restart
 ^crates/rd-api(-[a-z]+)?/src/(restore_[a-z_]+|routes/restore)(\.rs$|/)                    full_restore backup_remote protected_roots mcp archive_password_backup restore_step_up restore_user_files
 ^crates/rd-api(-[a-z]+)?/src/routing_backup(\.rs$|/)                                          routing_backup category_import
@@ -168,7 +168,7 @@
 ^crates/rd-api(-[a-z]+)?/src/storage_capacity(\.rs$|/)                                        storage_capacity
 ^crates/rd-api(-[a-z]+)?/src/(collision_handlers|duplicates|storage_handlers|routes/storage)(\.rs$|/)   collisions storage_clear history
 ^crates/rd-api(-[a-z]+)?/src/stream_[a-z_]+\.rs$                                          stream_schedules area_backup stream_channels
-^crates/rd-api(-[a-z]+)?/src/subscription_[a-z_]+(\.rs$|/)                               subscriptions feeds indexers indexer_search torznab_search area_backup git_releases
+^crates/rd-api(-[a-z]+)?/src/subscription_[a-z_]+(\.rs$|/)                               subscriptions feeds indexers indexer_search torznab_search area_backup git_releases address_rule subscription_reach subscription_reach_backup
 ^crates/rd-api(-[a-z]+)?/src/indexer_(handlers|search)(\.rs$|/)                                indexer_search torznab_search
 ^crates/rd-api(-[a-z]+)?/src/tools_handlers(\.rs$|/)                                          managed_tools data_reset
 ^crates/rd-api(-[a-z]+)?/src/(update_handlers|update_service|update_install_service|update_auto_install|update_service/[a-z_]+)(\.rs$|/)   updates capture_server_update update_auto_install restart
@@ -194,7 +194,7 @@
 ^crates/rd-api(-[a-z]+)?/src/plugin_live(\.rs$|/)                                             plugin_enabled plugin_bundled plugin_bundled_removal plugin_bundled_repository plugin_versions plugin_repositories plugin_auto_updates
 ^crates/rd-api(-[a-z]+)?/src/destination(\.rs$|/)                                             storage_roots storage_capacity protected_roots category_move_and_reset unique_names capture_intake compat_sabnzbd torrent hotfolder_poll automations stream_schedules
 ^crates/rd-api(-[a-z]+)?/src/hosters(\.rs$|/)                                                 canaries mirrors mcp
-^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      capture_intake capture_boundary containers container_json dlc dlc_link_counts mirrors media_manifest source_sets subscriptions torrent hotfolder_poll nzb_remote_job address_rule check_auth_profile indexer_grabs
+^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      capture_intake capture_boundary containers container_json dlc dlc_link_counts mirrors media_manifest source_sets subscriptions torrent hotfolder_poll nzb_remote_job address_rule check_auth_profile indexer_grabs subscription_reach
 ^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      link_check_deadline
 ^crates/rd-api(-[a-z]+)?/src/(link_check_service/account_routes|hosters)\.rs$                  multihoster_check
 ^crates/rd-api(-[a-z]+)?/src/(link_check_service(\.rs$|/)|hosters\.rs$|container_enqueue\.rs$) + check_without_account
@@ -230,7 +230,7 @@
 ^crates/rd-core/src/session(\.rs$|/)                                                          sessions auth mfa passkeys browser_session
 ^crates/rd-core/src/backup(\.rs$|/)                                                           full_backup backup_destinations mcp
 ^crates/rd-core/src/bandwidth(\.rs$|/)                                                        bandwidth mcp
-^crates/rd-core/src/capture(\.rs$|/)                                                          capture_intake capture_boundary captcha event_resume browser_session auth_profiles capture_queue scope_matrix
+^crates/rd-core/src/capture(\.rs$|/)                                                          capture_intake capture_boundary captcha event_resume browser_session auth_profiles capture_queue scope_matrix event_scopes
 ^crates/rd-core/src/collector(\.rs$|/)                                                        capture_intake containers container_json enqueue_cancellation indexers media_cookie_profile media_manifest mirrors nzb_paused reorder replay_consent replay_restart service_switches storage_capacity torrent api_tokens mcp
 ^crates/rd-core/src/collector_link_filter(\.rs$|/)                                            area_backup mcp
 ^crates/rd-core/src/source_set(\.rs$|/)                                                       source_sets mirrors mcp
@@ -241,7 +241,7 @@
 ^crates/rd-core/src/(recording|stream|stream_schedule)(\.rs$|/)                               stream_schedules area_backup mcp
 ^crates/rd-core/src/storage(\.rs$|/)                                                          storage_roots storage_capacity category_move_and_reset collisions mcp
 ^crates/rd-core/src/(dedupe|source_identity)(\.rs$|/)                                          collisions storage_capacity category_move_and_reset mcp
-^crates/rd-core/src/(subscription\.rs|subscription/)                                      subscriptions feeds indexers area_backup mcp git_releases
+^crates/rd-core/src/(subscription\.rs|subscription/)                                      subscriptions feeds indexers area_backup mcp git_releases subscription_reach subscription_reach_backup
 ^crates/rd-core/src/git_release(\.rs$|/)                                                       git_releases subscriptions area_backup mcp
 ^crates/rd-core/src/indexer(\.rs$|/)                                                           indexer_search torznab_search subscriptions indexers mcp
 ^crates/rd-core/src/toolpath(\.rs$|/)                                                         managed_tools

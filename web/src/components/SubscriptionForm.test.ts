@@ -88,7 +88,7 @@ describe('a subscription with filters the form has no field for', () => {
     },
     backlog: { mode: 'since', since: '2026-02-03T00:00:00Z' }, category_map: [], source_categories: [],
     every_release: false, view: 'list', autoplay: false, card_ratio: '2:1', schedule: null, script_arguments: [],
-    indexer_search: {}, git_release: {}, has_secret: false
+    indexer_search: {}, git_release: {}, allow_local_network: false, has_secret: false
   }
 
   it('names them with their values and sends them back, still switched off', async () => {
@@ -113,5 +113,47 @@ describe('a subscription with filters the form has no field for', () => {
     await fireEvent.click(screen.getByText('start'))
     await waitFor(() => expect((screen.getByTestId('subscription-url') as HTMLInputElement).value).toBe(STORED.url))
     expect(screen.queryByTestId('subscription-api-filters')).toBeNull()
+  })
+})
+
+/** RD-1660-04: a new subscription says who decides, a stored one shows what was decided. */
+describe('whether the entries may point into the own network', () => {
+  const field = subscriptions.form.reach
+
+  it('is left to the service for a new subscription, with the rule beside it', async () => {
+    post.mockReset()
+    post.mockResolvedValue({ data: {} })
+    mountComponent(SubscriptionForm, {
+      messages: { subscriptions },
+      props: { categories: [], editing: null },
+      stubs: { UFormField: describedField }
+    })
+    expect(screen.getByText(subscriptions.form.reach_auto_description, { exact: false })).toBeTruthy()
+
+    await fireEvent.update(screen.getByTestId('subscription-name'), 'Feed')
+    const url = screen.getByTestId('subscription-url')
+    await fireEvent.update(url, 'https://example.com/feed')
+    await fireEvent.submit(url.closest('form') as HTMLFormElement)
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    expect(post.mock.calls[0]?.[1]?.body).toMatchObject({ allow_local_network: null })
+  })
+
+  it('is a switch for a stored one, and the change is sent', async () => {
+    const STORED = {
+      id: 's3', name: 'Feed', url: 'https://example.com/feed', kind: 'feed', enabled: true, mode: 'review',
+      interval_seconds: 3600, allow_local_network: false
+    }
+    put.mockReset()
+    put.mockResolvedValue({ data: STORED })
+    mountEditing(STORED)
+    await fireEvent.click(screen.getByText('start'))
+    const toggle = await screen.findByRole('switch', { name: field })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryByText(subscriptions.form.reach_auto_description, { exact: false })).toBeNull()
+
+    await fireEvent.click(toggle)
+    await fireEvent.submit(screen.getByTestId('subscription-url').closest('form') as HTMLFormElement)
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0]?.[1]?.body).toMatchObject({ allow_local_network: true })
   })
 })

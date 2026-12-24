@@ -89,6 +89,8 @@ pub(crate) fn subscription_input(
         script_arguments,
         indexer_search,
         git_release,
+        // Decided by the caller, which knows the stored value and where the address is.
+        allow_local_network: request.allow_local_network.unwrap_or(false),
         secret_ref,
     })
 }

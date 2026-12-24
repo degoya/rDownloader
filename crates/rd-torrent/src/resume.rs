@@ -135,6 +135,9 @@ impl TorrentService {
     }
 
     pub(crate) async fn take_up_seed(&self, id: DownloadId) -> Result<()> {
+        self.settle_left_move(id)
+            .await
+            .context("settle the torrent's former move")?;
         // A move takes its seed up itself when it is over, and none begins meanwhile.
         let Some(_adding) = self.begin_add(id) else {
             return Ok(());

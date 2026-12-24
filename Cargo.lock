@@ -1005,9 +1005,9 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clipboard-win"
-version = "5.5.0"
+version = "5.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b76efc7832e7f5d7c01ab24ca5cd8041a47dd58e2f6054bfb53a815a2b4bf6f"
+checksum = "6972a9d60fcd316c19fb3fd476a164a844692b6941f705552e4787a66217f44c"
 dependencies = [
  "error-code",
 ]
@@ -5720,9 +5720,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.283"
+version = "2.1.284"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2340eed5346825622847452b39d0ed75c708776208659031cae68884585eabff"
+checksum = "c1efa97a61df3b3d545f834703de3e5557f9f3669f7795e66c7bbac012a89afe"
 dependencies = [
  "psl-types",
 ]
@@ -6062,7 +6062,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6133,7 +6133,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-access"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6162,7 +6162,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-admin"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6208,7 +6208,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-compat"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6227,7 +6227,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-core"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6295,7 +6295,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-intake"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6342,7 +6342,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-mcp"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6365,7 +6365,7 @@ dependencies = [
 
 [[package]]
 name = "rd-api-queue"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -6397,7 +6397,7 @@ dependencies = [
 
 [[package]]
 name = "rd-authn"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
@@ -6419,7 +6419,7 @@ dependencies = [
 
 [[package]]
 name = "rd-automation"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "croner",
  "jiff 1.1.1",
@@ -6434,7 +6434,7 @@ dependencies = [
 
 [[package]]
 name = "rd-autostart"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -6445,7 +6445,7 @@ dependencies = [
 
 [[package]]
 name = "rd-backup"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -6483,7 +6483,7 @@ dependencies = [
 
 [[package]]
 name = "rd-captcha"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -6507,7 +6507,7 @@ dependencies = [
 
 [[package]]
 name = "rd-capture"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6556,7 +6556,7 @@ dependencies = [
 
 [[package]]
 name = "rd-cnl"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6571,7 +6571,7 @@ dependencies = [
 
 [[package]]
 name = "rd-collector"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6620,7 +6620,7 @@ version = "1.0.0"
 
 [[package]]
 name = "rd-db"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6651,7 +6651,7 @@ dependencies = [
 
 [[package]]
 name = "rd-diagnostics"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "hex",
@@ -6675,7 +6675,7 @@ dependencies = [
 
 [[package]]
 name = "rd-extract"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6698,7 +6698,7 @@ dependencies = [
 
 [[package]]
 name = "rd-files"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "crc32fast",
@@ -6725,7 +6725,7 @@ dependencies = [
 
 [[package]]
 name = "rd-ftp"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6749,7 +6749,7 @@ dependencies = [
 
 [[package]]
 name = "rd-gallery"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6769,7 +6769,7 @@ dependencies = [
 
 [[package]]
 name = "rd-hotfolder"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6788,7 +6788,7 @@ dependencies = [
 
 [[package]]
 name = "rd-http"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -6831,7 +6831,7 @@ dependencies = [
 
 [[package]]
 name = "rd-limits"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "governor",
@@ -6844,7 +6844,7 @@ dependencies = [
 
 [[package]]
 name = "rd-media"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6869,7 +6869,7 @@ dependencies = [
 
 [[package]]
 name = "rd-notify"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -6893,7 +6893,7 @@ dependencies = [
 
 [[package]]
 name = "rd-object-storage"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6930,7 +6930,7 @@ dependencies = [
 
 [[package]]
 name = "rd-pack"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -7143,7 +7143,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-ext"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -7238,7 +7238,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-host"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -7866,7 +7866,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugin-transfer"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7948,7 +7948,7 @@ dependencies = [
 
 [[package]]
 name = "rd-postprocess"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "dunce",
@@ -7967,7 +7967,7 @@ dependencies = [
 
 [[package]]
 name = "rd-power"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -7994,7 +7994,7 @@ dependencies = [
 
 [[package]]
 name = "rd-scheduler"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8028,7 +8028,7 @@ dependencies = [
 
 [[package]]
 name = "rd-secrets"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8048,7 +8048,7 @@ dependencies = [
 
 [[package]]
 name = "rd-sftp"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8072,7 +8072,7 @@ dependencies = [
 
 [[package]]
 name = "rd-sign"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -8086,7 +8086,7 @@ dependencies = [
 
 [[package]]
 name = "rd-siterules"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -8103,7 +8103,7 @@ dependencies = [
 
 [[package]]
 name = "rd-stream"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8129,7 +8129,7 @@ dependencies = [
 
 [[package]]
 name = "rd-subscription"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8164,7 +8164,7 @@ dependencies = [
 
 [[package]]
 name = "rd-tools"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -8195,7 +8195,7 @@ dependencies = [
 
 [[package]]
 name = "rd-torrent"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8225,7 +8225,7 @@ dependencies = [
 
 [[package]]
 name = "rd-transfer-file"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "rd-core",
@@ -8243,7 +8243,7 @@ dependencies = [
 
 [[package]]
 name = "rd-update"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8272,7 +8272,7 @@ dependencies = [
 
 [[package]]
 name = "rd-usenet"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8304,7 +8304,7 @@ dependencies = [
 
 [[package]]
 name = "rd-webdav"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "httpdate",
@@ -8318,14 +8318,14 @@ dependencies = [
 
 [[package]]
 name = "rd-win32"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "windows 0.101.0",
 ]
 
 [[package]]
 name = "rdownloader"
-version = "1.65.0"
+version = "1.66.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -9490,9 +9490,9 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "siphasher"
-version = "1.0.5"
+version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
+checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
 
 [[package]]
 name = "size_format"

@@ -252,7 +252,7 @@ impl SchedulerHandle {
         let resumed = match identical_copy(payload, &own_copy).await? {
             Some(placed)
                 if !self.promised_names(to, own).await?.holds(&file.file_name)
-                    && !self.owned_by_another(&own_copy, file.id).await? =>
+                    && !self.owned_by_another(&own_copy, Some(file.id)).await? =>
             {
                 Some(placed)
             }

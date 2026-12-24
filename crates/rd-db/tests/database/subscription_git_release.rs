@@ -31,6 +31,7 @@ fn subscription() -> NewSubscription {
             architectures: vec![rd_core::GitArchitecture::X86_64],
             ..rd_core::GitReleaseOptions::default()
         },
+        allow_local_network: true,
         secret_ref: None,
     }
 }

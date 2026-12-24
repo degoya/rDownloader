@@ -357,11 +357,31 @@ pub struct Subscription {
     /// kind.
     #[serde(default)]
     pub git_release: crate::GitReleaseOptions,
+    /// Whether the entries may point into the person's own network and at this machine
+    /// (RD-1660-04). `true`: an entry goes on as a pasted link does. `false`: only the internet,
+    /// see [`Self::entry_reach`].
+    #[serde(default = "Subscription::allowed_until_said")]
+    pub allow_local_network: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
 impl Subscription {
+    /// [`Self::allow_local_network`] where a description names none: it comes from before the
+    /// choice, when every subscription was allowed.
+    #[must_use]
+    pub const fn allowed_until_said() -> bool {
+        true
+    }
+
+    /// How far the check and the transfer of this subscription's entries may reach, in the terms
+    /// of a link's own reach (RD-150-03, RD-1660-04): `None` as a pasted link, `Some(false)` the
+    /// internet only.
+    #[must_use]
+    pub fn entry_reach(&self) -> Option<bool> {
+        (!self.allow_local_network).then_some(false)
+    }
+
     /// The category an item of `source_category` belongs in.
     ///
     /// Falls back to the subscription's own category, so an unmapped or absent source

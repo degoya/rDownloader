@@ -24,7 +24,7 @@ use tokio::{
 };
 use url::Url;
 
-use crate::common::{self, eventually, post_capture, post_json, post_with_bearer};
+use crate::common::{self, eventually, post_capture, post_json, post_with_bearer, put_json};
 
 /// A listener on this machine that answers every request with a small file and records the
 /// path of each request -- the service's own port, in the real attack.
@@ -304,4 +304,151 @@ async fn a_storage_profile_cannot_point_at_the_metadata_endpoint() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+/// RD-1660-04: an entry a person queues out of the review list of a subscription that may reach
+/// into the own network goes on as a pasted link does, whatever the kind and wherever the
+/// subscription's own address is. One that may not is `subscription_reach.rs`'s. The poll that queues by itself is held
+/// by `rd-api-core`'s `subscription_service/address_tests.rs`.
+#[tokio::test]
+async fn a_reviewed_entry_goes_on_as_a_pasted_link_for_every_kind_of_subscription() {
+    use rd_core::SubscriptionKind as Kind;
+
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = common::test_harness(directory.path()).await;
+    let database = &harness.database;
+    let (port, paths) = listener().await;
+    let places = [
+        ("public", "https://source.example/team/tool"),
+        ("home", "http://192.168.1.10/team/tool"),
+        ("machine", "http://127.0.0.1:9/team/tool"),
+    ];
+    let mut on_this_machine = Vec::new();
+    let mut at_home = Vec::new();
+    for (number, kind) in [
+        Kind::Media,
+        Kind::Gallery,
+        Kind::Feed,
+        Kind::Indexer,
+        Kind::SiteRule,
+        Kind::Script,
+        Kind::GitRelease,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for (place, address) in places {
+            let name = format!("{place}-{number}");
+            let address = match kind {
+                // A script has no address: its name stands there.
+                Kind::Script => "script:links.sh",
+                _ => address,
+            };
+            let subscription = database
+                .create_subscription(reviewed(&name, kind, address))
+                .await
+                .expect("subscription");
+            let machine = format!("http://127.0.0.1:{port}/{name}.bin");
+            // A unique local address no route leads to.
+            let home = format!("http://[fd00:6600::10]:8080/{name}.bin");
+            let items = database
+                .record_subscription_items(
+                    subscription.id,
+                    vec![
+                        entry(&format!("{name}-machine"), &machine),
+                        entry(&name, &home),
+                    ],
+                )
+                .await
+                .expect("items");
+            for item in items {
+                if item.url.as_str() == machine {
+                    on_this_machine.push((name.clone(), item));
+                } else {
+                    at_home.push((name.clone(), item));
+                }
+            }
+        }
+    }
+    assert_eq!((on_this_machine.len(), at_home.len()), (21, 21));
+
+    for (name, item) in &on_this_machine {
+        queue(&harness.router, name, item).await;
+    }
+    for (name, item) in &on_this_machine {
+        let candidate = checked(database, item.url.as_str()).await;
+        assert_ne!(
+            candidate.error_code.as_deref(),
+            Some("collector.check_internal_address"),
+            "{name}"
+        );
+        assert!(requested(&paths, item.url.path()), "{name}");
+    }
+    // Afterwards: nothing answers there, so nothing waits for these checks.
+    for (name, item) in &at_home {
+        queue(&harness.router, name, item).await;
+    }
+    let taken = database.list_candidates().await.expect("candidates");
+    assert_eq!(taken.len(), 42);
+    let held = database.candidates_remote_reach().await.expect("reaches");
+    assert!(held.is_empty(), "{held:?}");
+}
+
+/// Queues one entry out of the review list.
+async fn queue(router: &axum::Router, name: &str, item: &rd_core::SubscriptionItem) {
+    let (status, body) = put_json(
+        router,
+        &format!("/api/v1/subscriptions/items/{}", item.id),
+        json!({ "state": "queued" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{name}: {body}");
+}
+
+/// A subscription that collects for review; switched off, so no poll runs beside the test.
+fn reviewed(name: &str, kind: rd_core::SubscriptionKind, url: &str) -> rd_db::NewSubscription {
+    rd_db::NewSubscription {
+        name: name.to_owned(),
+        url: url.parse().expect("url"),
+        kind,
+        enabled: false,
+        mode: rd_core::SubscriptionMode::Review,
+        category_id: None,
+        priority: None,
+        interval_seconds: 3_600,
+        filters: rd_core::SubscriptionFilters::default(),
+        backlog: rd_core::BacklogPolicy::ReviewAll,
+        category_map: Vec::new(),
+        source_categories: Vec::new(),
+        every_release: false,
+        view: rd_core::SubscriptionView::List,
+        autoplay: false,
+        card_ratio: rd_core::SubscriptionCardRatio::TwoOne,
+        schedule: None,
+        script_arguments: Vec::new(),
+        indexer_search: rd_core::IndexerSearch::default(),
+        // A host other than the two public forges names its forge; other kinds ignore it.
+        git_release: rd_core::GitReleaseOptions {
+            forge: Some(rd_core::GitForge::Gitlab),
+            ..rd_core::GitReleaseOptions::default()
+        },
+        allow_local_network: true,
+        secret_ref: None,
+    }
+}
+
+pub(crate) fn entry(key: &str, url: &str) -> rd_db::NewSubscriptionItem {
+    rd_db::NewSubscriptionItem {
+        item_key: key.to_owned(),
+        title: key.to_owned(),
+        url: url.parse().expect("url"),
+        published_at: None,
+        duration_seconds: None,
+        state: rd_core::SubscriptionItemState::Pending,
+        reason: None,
+        source_category: None,
+        media_type: None,
+        attributes: std::collections::BTreeMap::new(),
+        password: None,
+    }
 }

@@ -51,6 +51,16 @@ export interface SubscriptionFormFields {
   search: IndexerSearchFields
   /** Which release files a git-release subscription downloads (RD-190-13). */
   gitRelease: GitReleaseFields
+  /**
+   * Whether the entries may point into the own network (RD-1660-04). `auto` only in a new one: the
+   * service decides by the address when it is saved.
+   */
+  reach: 'auto' | 'on' | 'off'
+}
+
+/** Whether a stored subscription's entries may point into the own network (RD-1660-04). */
+export function storedReach(subscription: Subscription & { allow_local_network?: boolean }): { allow_local_network: boolean } {
+  return { allow_local_network: subscription.allow_local_network ?? true }
 }
 
 export function emptyForm(): SubscriptionFormFields {
@@ -77,7 +87,8 @@ export function emptyForm(): SubscriptionFormFields {
     scriptArguments: '',
     indexerId: NO_INDEXER,
     search: { query: '', maxAge: null, hidePassworded: false, pretime: 'none' },
-    gitRelease: emptyGitRelease()
+    gitRelease: emptyGitRelease(),
+    reach: 'auto'
   }
 }
 
@@ -159,6 +170,7 @@ export function formBody(
     indexer_id: takesOver ? form.indexerId : null,
     // Only a git-release subscription takes release options; every other kind is refused them.
     git_release: form.kind === 'git_release' ? release : {},
+    allow_local_network: form.reach === 'auto' ? null : form.reach === 'on',
     // Omitted rather than cleared when left blank, so an edit that does not retype the key
     // keeps the stored one.
     api_key: form.apiKey.trim() || null
@@ -207,4 +219,5 @@ export function fillForm(form: SubscriptionFormFields, subscription: Subscriptio
     pretime: search?.pretime === 0 || search?.pretime === 1 || search?.pretime === 2 ? String(search.pretime) as '0' | '1' | '2' : 'none'
   }
   form.gitRelease = gitReleaseFields(subscription.git_release)
+  form.reach = storedReach(subscription).allow_local_network ? 'on' : 'off'
 }

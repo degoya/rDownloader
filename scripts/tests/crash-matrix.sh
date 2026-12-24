@@ -98,6 +98,22 @@ printf 'rd-a --lib\n' > list
 expect "anything else in a selection is refused" "refused" \
     "$(rd_crash_matrix_runs 2> /dev/null || echo refused)"
 
+# CI's run: the same line, on Windows with the package whose features `rust`'s cache was built with.
+mkdir -p bin scripts/lib
+printf '#!/usr/bin/env bash\necho "$*" >> cargo.calls\n' > bin/cargo
+printf '' > scripts/lib/junit-flaky.py
+chmod +x bin/cargo
+ci_line() {
+    rm -f cargo.calls
+    PATH="$SCRATCH/bin:$PATH" RUNNER_OS="$1" rd_crash_matrix_ci
+    cat cargo.calls
+}
+printf 'rd-a one_name\n' > list
+expect "CI on Linux runs the line as it is" \
+    "nextest run -P ci --no-fail-fast $(rd_crash_matrix_runs)" "$(ci_line Linux)"
+expect "on Windows rd-capture is selected too" \
+    "nextest run -P ci --no-fail-fast $(rd_crash_matrix_runs) -p rd-capture" "$(ci_line Windows)"
+
 # --- the real list ---------------------------------------------------------------------------------
 
 cd "$ROOT"
@@ -124,5 +140,25 @@ while read -r package _; do
     grep -q '^\[\[test\]\]' "crates/$package/Cargo.toml" && declared+=" $package"
 done < <(rd_crash_matrix_rows)
 expect "no listed crate declares a [[test]] the binaries' rule would not see" "" "$declared"
+
+# rd-capture lends CI's Windows run its features and nothing else (RD-1660-07).
+same=""
+for test in crates/rd-capture/tests/*; do
+    name="$(basename "$test" .rs)"
+    [[ " $(rd_crash_matrix_runs) " != *" --test $name "* ]] || same+=" $name"
+done
+expect_true "rd-capture has no library the run would build" \
+    '[[ -f crates/rd-capture/src/main.rs && ! -f crates/rd-capture/src/lib.rs ]] && ! grep -q "^\[lib\]" crates/rd-capture/Cargo.toml'
+expect "nor a test binary of a name the run asks for" "" "$same"
+
+# The shipped programs have no crash point (RD-1660-07): in the manifests the feature stands only
+# in its own `failpoints = […]` line, never among the defaults or a dependency's features, and
+# nothing that builds a package turns it on.
+expect "no manifest turns failpoints on" "" \
+    "$(grep -nE 'failpoints' Cargo.toml crates/*/Cargo.toml plugins/*/Cargo.toml \
+        | grep -vE '^crates/[^:]+:[0-9]+:failpoints = \[("[a-z-]+/failpoints")?\]$' || true)"
+expect "nor does a script or workflow that builds a package" "" \
+    "$(grep -lE 'failpoints|--all-features' scripts/package-*.sh scripts/lib/package.sh docker/Dockerfile \
+        .github/workflows/release*.yml .github/workflows/repro.yml || true)"
 
 finish_tests "crash-matrix"

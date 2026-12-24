@@ -51,6 +51,21 @@ fn an_automation_and_a_managed_tool_are_configuration_events() {
     }
 }
 
+/// A reconnect is reported to the areas that may read `/api/v1/reconnect` (RD-1660-03).
+#[test]
+fn a_reconnect_is_an_administration_event() {
+    let required = Scope::of_event(&crate::EventKind::ReconnectChanged);
+    assert_eq!(required, Scope::Admin);
+    for scope in Scope::API {
+        assert_eq!(
+            scope.satisfies(required),
+            *scope == Scope::Admin,
+            "{}",
+            scope.as_str()
+        );
+    }
+}
+
 /// Anything that acts can also look, because controlling what you cannot see is useless
 /// and demanding a second scope for it only teaches people to grant `api:*`.
 #[test]

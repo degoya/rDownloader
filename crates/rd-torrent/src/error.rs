@@ -30,6 +30,16 @@ pub enum TorrentErrorKind {
     /// Another program holds the fixed listen port, so the session was not started on it
     /// (RD-1250-04). [`TorrentError::port`] names the port.
     PortInUse,
+    /// The torrent's files are being moved to another folder (RD-1660-06).
+    Relocating,
+    /// The torrent is being added to the engine, for a run, a recheck or a seed taken up, so its
+    /// files cannot be moved yet (RD-1660-06).
+    BeingAdded,
+    /// Neither seeding nor paused, so its files are not moved.
+    NotMovable,
+    /// The new folder is the torrent's own or one of the two lies inside the other, by whichever
+    /// way each leads there (RD-1660-02).
+    SamePlace,
 }
 
 /// A refusal from a torrent control call, with the message it has always carried.
@@ -76,6 +86,14 @@ impl TorrentError {
     /// The torrent is not in the running session.
     pub fn not_active(message: impl Into<String>) -> Self {
         Self::new(TorrentErrorKind::NotActive, message)
+    }
+
+    /// A move of the torrent's files is under way.
+    pub(crate) fn relocating() -> Self {
+        Self::new(
+            TorrentErrorKind::Relocating,
+            "the torrent's files are being moved",
+        )
     }
 
     /// Another program holds the fixed listen port.

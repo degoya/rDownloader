@@ -121,7 +121,16 @@
     "git_token_keep": "Leave empty to keep the stored token",
     "priority": "Priority",
     "priority_hint": "The packages this subscription files get this priority; it stays when their category changes. Without one, the category's default applies.",
-    "priority_default": "Category default"
+    "priority_default": "Category default",
+    "reach": "Entries may point into your own network",
+    "reach_description": "When this is off, rDownloader loads only entries that point to the internet. Others stay in the LinkGrabber with a note. For video pages, galleries and livestreams, only the address of the entry is checked, not where it redirects.",
+    "reach_auto_description": "rDownloader decides this when you save: allowed if the address is in your network or on this machine, otherwise not.",
+    "reach_script_description": "For a script this is allowed unless you choose otherwise.",
+    "reach_choices": {
+      "auto": "By the address",
+      "on": "Yes",
+      "off": "No"
+    }
   },
   "list": {
     "title": "Subscriptions",

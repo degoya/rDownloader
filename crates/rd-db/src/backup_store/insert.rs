@@ -211,8 +211,8 @@ pub(super) async fn insert_subscriptions(
              priority, priority_chosen, interval_seconds, filters_json, backlog_json, \
              category_map_json, source_categories_json, every_release, view, autoplay, \
              card_ratio, schedule, script_arguments_json, indexer_search_json, git_release_json, \
-             primed, consecutive_failures, secret_ref, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?) \
+             allow_local_network, primed, consecutive_failures, secret_ref, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?) \
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, url = excluded.url, \
              kind = excluded.kind, enabled = excluded.enabled, mode = excluded.mode, \
              category_id = excluded.category_id, priority = excluded.priority, \
@@ -225,7 +225,8 @@ pub(super) async fn insert_subscriptions(
              autoplay = excluded.autoplay, card_ratio = excluded.card_ratio, \
              script_arguments_json = excluded.script_arguments_json, \
              indexer_search_json = excluded.indexer_search_json, \
-             git_release_json = excluded.git_release_json, secret_ref = excluded.secret_ref, \
+             git_release_json = excluded.git_release_json, \
+             allow_local_network = excluded.allow_local_network, secret_ref = excluded.secret_ref, \
              etag = CASE WHEN subscriptions.url IS excluded.url \
                AND subscriptions.git_release_json IS excluded.git_release_json \
                THEN subscriptions.etag ELSE NULL END, \
@@ -269,6 +270,7 @@ pub(super) async fn insert_subscriptions(
         .bind(serde_json::to_string(&value.script_arguments)?)
         .bind(serde_json::to_string(&value.indexer_search)?)
         .bind(serde_json::to_string(&value.git_release)?)
+        .bind(i64::from(value.allow_local_network))
         .bind(value.secret_ref)
         .bind(now)
         .bind(now)

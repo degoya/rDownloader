@@ -84,6 +84,8 @@ pub struct NewSubscription {
     pub indexer_search: rd_core::IndexerSearch,
     /// Which assets a git-release subscription downloads (RD-190-13), already validated.
     pub git_release: rd_core::GitReleaseOptions,
+    /// Whether the entries may point into the person's own network (RD-1660-04).
+    pub allow_local_network: bool,
     pub secret_ref: Option<String>,
 }
 
@@ -124,7 +126,8 @@ pub struct PollResult {
 const COLUMNS: &str = "id, name, url, kind, enabled, mode, category_id, priority, priority_chosen, \
      interval_seconds, filters_json, backlog_json, category_map_json, \
      source_categories_json, every_release, view, autoplay, card_ratio, schedule, \
-     script_arguments_json, indexer_search_json, git_release_json, primed, last_run_at, next_run_at, consecutive_failures, last_error, etag, last_modified, \
+     script_arguments_json, indexer_search_json, git_release_json, allow_local_network, primed, \
+     last_run_at, next_run_at, consecutive_failures, last_error, etag, last_modified, \
      secret_ref, created_at, updated_at";
 
 const ITEM_COLUMNS: &str = "id, subscription_id, item_key, title, url, published_at, \

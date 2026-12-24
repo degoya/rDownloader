@@ -53,6 +53,8 @@ export const READ_FIELDS = `
     || (field.labels && field.labels[0] && field.labels[0].textContent.trim())
     || field.dataset.testid || field.placeholder || field.id || '(unnamed)'
   return [...document.querySelectorAll('input[type="password"], input[type="text"], input:not([type]), textarea')]
+    // The name a foreign secret is stored under is ours, and nobody sees it (RD-1650-01).
+    .filter((field) => !field.hidden)
     .map((field) => ({
       name: named(field),
       kind: field.id.startsWith('rd-e2e-') ? 'control'
@@ -61,6 +63,26 @@ export const READ_FIELDS = `
       autocomplete: field.getAttribute('autocomplete'),
       filled: filled(field)
     }))`
+
+/**
+ * The hidden names of the foreign secrets (RD-1650-01): how many there are, how many password fields
+ * need one, and how many a person could come upon. One without a box is in neither the tab order nor
+ * the accessibility tree; focus is asked for as well, because that is what the Tab key does.
+ */
+export const HIDDEN_NAMES = `
+  const names = [...document.querySelectorAll('input[autocomplete="username"][data-1p-ignore]')]
+  const reached = (name) => {
+    name.focus()
+    return document.activeElement === name || name.getClientRects().length > 0 || getComputedStyle(name).display !== 'none'
+  }
+  const before = document.activeElement
+  const found = {
+    names: names.length,
+    needed: document.querySelectorAll('input[type="password"][data-1p-ignore]').length,
+    reached: names.filter(reached).length
+  }
+  before?.focus?.()
+  return found`
 
 /**
  * Loads each page through `driver` (`open`, `run`, `waitReady`) and prints what was filled. Fails
@@ -93,6 +115,10 @@ export async function auditHere(driver, where, password) {
     }
     if (field.kind === 'foreign' && field.filled) problems.push(`${where}: ${field.name} was filled`)
   }
+  const hidden = await driver.run(HIDDEN_NAMES)
+  console.log(`${driver.name} ${where} | hidden names ${hidden.names} of ${hidden.needed} | reached ${hidden.reached}`)
+  if (hidden.names !== hidden.needed) problems.push(`${where}: ${hidden.needed} foreign secrets, ${hidden.names} hidden names`)
+  if (hidden.reached > 0) problems.push(`${where}: a hidden name can be reached by keyboard or screen reader`)
   // Whatever its kind, a readable field never holds the password.
   const leaked = await driver.run(`return [...document.querySelectorAll('input:not([type="password"]), textarea')].some((field) => field.value === ${JSON.stringify(password)})`)
   if (leaked) problems.push(`${where}: the sign-in password stands in a readable field`)

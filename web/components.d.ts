@@ -255,6 +255,7 @@ declare module 'vue' {
     SubscriptionItemDetails: typeof import('./src/components/SubscriptionItemDetails.vue')['default']
     SubscriptionItemRow: typeof import('./src/components/SubscriptionItemRow.vue')['default']
     SubscriptionItemSlider: typeof import('./src/components/SubscriptionItemSlider.vue')['default']
+    SubscriptionReach: typeof import('./src/components/SubscriptionReach.vue')['default']
     TimezoneSelect: typeof import('./src/components/TimezoneSelect.vue')['default']
     TorrentFileTree: typeof import('./src/components/TorrentFileTree.vue')['default']
     TorrentKillSwitchAlert: typeof import('./src/components/TorrentKillSwitchAlert.vue')['default']

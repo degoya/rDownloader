@@ -104,7 +104,8 @@ impl LinkCheckService {
     ///
     /// A candidate the person added themselves passes as it always did. One a Metalink, an
     /// intake parser or a crawler on a stranger's page proposed is checked before anything
-    /// asks for it: an address that is, or resolves to, this machine — or the person's own
+    /// asks for it, and so is a subscription's entry unless the subscription may reach into the
+    /// own network (RD-1660-04): an address that is, or resolves to, this machine — or the person's own
     /// network, unless they handed the document over themselves — is marked with
     /// `collector.check_internal_address` and never requested. The others go on with their
     /// rule, which the HTTP probes below take into a guarded client, so a name that answers
@@ -129,6 +130,12 @@ impl LinkCheckService {
                 admitted.push(candidate);
                 continue;
             };
+            // A magnet names no host and nothing here asks for one (RD-1660-04). Its trackers are
+            // held to the torrent settings' own rule.
+            if candidate.url.scheme() == "magnet" {
+                admitted.push(candidate);
+                continue;
+            }
             let policy = self.inner.scheduler.remote_address_policy(local_network);
             if let Err(rd_http::TargetRefusal::Refused(_)) =
                 rd_http::check_target(&policy, &rd_http::SystemLookup, &candidate.url).await
@@ -137,11 +144,7 @@ impl LinkCheckService {
                     candidate_id = %candidate.id,
                     "a proposed link points at an address it may not reach; it was not checked"
                 );
-                let message = rd_core::CandidateMessage::coded(
-                    CODE_CHECK_INTERNAL_ADDRESS,
-                    "This link points at this machine or into your own network, so it was not checked",
-                );
-                self.record(&candidate, None, Some(message)).await;
+                self.record(&candidate, None, Some(refused_address())).await;
                 continue;
             }
             guards.insert(candidate.id, policy);
@@ -227,6 +230,11 @@ impl LinkCheckService {
             }
             Err(_) => (None, DirectProbe::Unasked),
         };
+        // Where the address led is what the rule refuses, not a server that gave no answer: the
+        // same reason as for an address refused before the request.
+        if matches!(probed, DirectProbe::Refused) {
+            return Some((None, Some(refused_address())));
+        }
         // Only an address that answered, kept answering and could be serving a manifest is read
         // for one; the probe's own headers decide that, so it is not asked a second time.
         let plausible = match &probed {
@@ -235,7 +243,7 @@ impl LinkCheckService {
                 !probed.stalled
                     && manifest_plausible(probe.content_type.as_deref(), probe.total_bytes)
             }
-            DirectProbe::Unasked | DirectProbe::Failed => false,
+            DirectProbe::Unasked | DirectProbe::Failed | DirectProbe::Refused => false,
         };
         // An indexer link often hides the extension behind a query — NZBHydra and Prowlarr
         // both do — so the declared content type is what identifies it (RD-080-11). Asked
@@ -327,4 +335,12 @@ pub(super) fn unanswered(
     let result = without_account::unknown_result(candidate);
     let message = direct_message(Some(&result));
     (Some(result), message)
+}
+
+/// What a link says that its address rule refused.
+fn refused_address() -> rd_core::CandidateMessage {
+    rd_core::CandidateMessage::coded(
+        CODE_CHECK_INTERNAL_ADDRESS,
+        "This link points at this machine or into your own network, so it was not checked",
+    )
 }

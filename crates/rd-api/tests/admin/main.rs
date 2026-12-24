@@ -70,6 +70,7 @@ mod site_rule_exchange;
 mod site_rule_origin;
 mod site_rules;
 mod ssh_host_keys;
+mod subscription_reach_backup;
 mod system_cleanup;
 mod transfer_query;
 mod update_auto_install;

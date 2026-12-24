@@ -24,6 +24,7 @@ use crate::{AppState, error::ApiError};
 mod caps;
 mod input;
 mod items;
+mod reach;
 mod remote_job;
 mod request;
 mod requeue;
@@ -151,7 +152,23 @@ pub async fn create_subscription(
     )?;
     crate::indexer_handlers::take_over(&state, &mut request).await?;
     // Validated before the key is minted, so a rejected request leaves nothing behind.
-    ensure_script_exists(&state, &subscription_input(&request, None)?).await?;
+    let checked = subscription_input(&request, None)?;
+    ensure_script_exists(&state, &checked).await?;
+    // A value that was sent wins; without one the subscription's own address decides
+    // (RD-1660-04), and what was decided is in the answer.
+    if request.allow_local_network.is_none() {
+        let internet = state.scheduler.remote_address_policy(false);
+        request.allow_local_network = Some(
+            reach::allowed_by_address(
+                checked.kind,
+                &checked.url,
+                &internet,
+                &rd_http::SystemLookup,
+                reach::LOOKUP_DEADLINE,
+            )
+            .await,
+        );
+    }
     let secret_ref =
         crate::config_fields::store_optional(&state.secrets, request.api_key.clone()).await?;
     let input = subscription_input(&request, secret_ref.clone())?;
@@ -231,6 +248,10 @@ pub async fn update_subscription(
             .collect::<Vec<_>>(),
     )?;
     crate::indexer_handlers::take_over(&state, &mut request).await?;
+    // Left out, the stored value stays, also when the address moves (RD-1660-04).
+    request.allow_local_network = request
+        .allow_local_network
+        .or_else(|| before.as_ref().map(|before| before.allow_local_network));
     let checked = subscription_input(&request, None)?;
     ensure_script_exists(&state, &checked).await?;
     let clear_key = match &before {

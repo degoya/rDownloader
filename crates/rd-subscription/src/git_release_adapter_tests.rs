@@ -104,6 +104,7 @@ const GITHUB_LIST: &str = "https://api.github.com/repos/neovim/neovim/releases?p
 fn subscription(url: &str, options: GitReleaseOptions) -> Subscription {
     Subscription {
         git_release: options,
+        allow_local_network: true,
         ..crate::test_support::subscription("Releases", rd_core::SubscriptionKind::GitRelease, url)
     }
 }

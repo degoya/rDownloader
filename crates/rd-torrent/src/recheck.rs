@@ -11,20 +11,43 @@
 //! - **any other row** is checked the next time the runner adds it; the REST layer stops and
 //!   resumes a running one, so that next time is now.
 //!
+//! While a move carries the torrent's files a recheck is refused, and no move begins between the
+//! two steps of one (RD-1660-06): added again at the old folder, the torrent would create there
+//! anew what has just left.
+//!
 //! The request and its result are kept in the row's torrent state ([`TorrentRecheck`]), so the
 //! panel can say what the check found.
 
 use anyhow::{Context, Result};
 use rd_core::{DownloadId, DownloadState, TorrentRecheck};
 
-use crate::TorrentService;
+use crate::{TorrentError, TorrentService};
 
 impl TorrentService {
     /// Asks for every piece of one torrent to be hashed again.
     ///
     /// `Ok(true)` when the check runs now — a seed, added again in place — and `Ok(false)` when
     /// it runs the next time the row starts.
+    ///
+    /// # Errors
+    ///
+    /// With [`crate::TorrentErrorKind::Relocating`] while the torrent's files are being moved.
     pub async fn recheck(&self, id: DownloadId) -> Result<bool> {
+        // In a task of its own: a client that goes away drops its handler, and the seed would stay
+        // out of the session.
+        let service = self.clone();
+        tokio::spawn(async move { service.recheck_now(id).await })
+            .await
+            .context("the recheck ended early")?
+    }
+
+    async fn recheck_now(&self, id: DownloadId) -> Result<bool> {
+        self.settle_left_move(id)
+            .await
+            .context("settle the torrent's former move")?;
+        let Some(_adding) = self.begin_add(id) else {
+            return Err(TorrentError::relocating().into());
+        };
         let file = self
             .inner
             .database
@@ -56,15 +79,20 @@ impl TorrentService {
         crate::seeding::resume(self, &file, &package)
             .await
             .context("add the seed again")?;
+        self.report_recheck(id);
+        Ok(true)
+    }
+
+    /// Reports a pending recheck once the seed that was just added has been hashed.
+    pub(crate) fn report_recheck(&self, id: DownloadId) {
         let service = self.clone();
         tokio::spawn(async move { service.report_when_checked(id).await });
-        Ok(true)
     }
 
     /// Writes the result of a pending recheck from a torrent the engine has just checked.
     ///
-    /// Called by the runner once a torrent is initialised, and for a seed by the task the
-    /// recheck spawned. Nothing happens when no recheck is pending.
+    /// Called by the runner once a torrent is initialised, and for a seed by the task of
+    /// [`Self::report_recheck`]. Nothing happens when no recheck is pending.
     pub(crate) async fn finish_recheck(&self, id: DownloadId, handle: &librqbit::ManagedTorrent) {
         let pending = |state: &rd_core::TorrentJobState| {
             state
@@ -103,7 +131,7 @@ impl TorrentService {
         }
     }
 
-    /// Waits until the seed added again by [`Self::recheck`] has been hashed and reports it.
+    /// Waits until the seed that was just added has been hashed and reports it.
     async fn report_when_checked(&self, id: DownloadId) {
         let Some(entry) = self.inner.registry.read().await.get(id).cloned() else {
             return;

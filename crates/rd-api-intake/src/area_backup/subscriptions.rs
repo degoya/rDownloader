@@ -40,6 +40,7 @@ pub async fn export_subscriptions(
             card_ratio: subscription.card_ratio,
             indexer_search: subscription.indexer_search,
             git_release: subscription.git_release,
+            allow_local_network: subscription.allow_local_network,
             api_key_required: subscription.secret_ref.is_some(),
         })
         .collect();
@@ -109,6 +110,7 @@ pub async fn import_subscriptions(
             script_arguments: Vec::new(),
             indexer_search: entry.indexer_search,
             git_release: entry.git_release,
+            allow_local_network: Some(entry.allow_local_network),
             indexer_id: None,
             api_key: None,
             clear_api_key: false,

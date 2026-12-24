@@ -14,6 +14,7 @@ use super::INDEX_ALGORITHM;
 use crate::{
     SchedulerHandle,
     failures::record_error,
+    finish::clear_staging,
     part_progress::{discard_part, forget_progress},
 };
 
@@ -64,6 +65,7 @@ pub(super) async fn adopt_before(
     part_path: &Path,
 ) -> Result<()> {
     discard_part(part_path).await;
+    clear_staging(part_path).await;
     // `Resolving` has no edge to `Verifying`; the transfer it skips is a no-op for a file that
     // is already complete, exactly as in `finish::adopt_existing_final`.
     scheduler
@@ -90,6 +92,7 @@ pub(super) async fn adopt_after(
         .context("final filename is not Unicode")?
         .to_owned();
     discard_part(part_path).await;
+    clear_staging(part_path).await;
     scheduler
         .database
         .complete_download(file.id, name, computed.cloned())

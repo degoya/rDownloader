@@ -453,7 +453,10 @@ time (RD-150-02). Across devices a file is copied under a temporary name, both s
 hashed, the verified copy is renamed into place, and only then is the original removed; the
 point sits right before that removal, where both copies exist and are identical. Its case
 asserts that the next pass recognises the identical target as this file, removes the original
-and records the move, rather than filing the payload a second time as `name (1)`.
+and records the move, rather than filing the payload a second time as `name (1)`. What an unpack
+left beside the files stops there too (RD-1660-10): the next pass takes the copy for its own only
+when every name and every byte is the same and nobody else has a claim to it, also where the copy
+had to go beside a stranger's file.
 
 `scheduler.before_move_copy_placed` is the step before it (RD-1640-06). The copy is whole and
 proven and still has its temporary name, because the target folder is free for others while it is

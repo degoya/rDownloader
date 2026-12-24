@@ -862,6 +862,11 @@ them already did is the standard, and a form that differs is drifting:
    modal names it; *Cancel* first as `color="neutral" variant="outline"` without an icon, then the
    primary action with its icon.
 
+**A choice the service makes at saving is not drawn as a made one.** A setting whose starting value
+depends on something only the service knows is a `USelect` with "decided at saving" as its first entry in
+the form for a new item, and its description says by which rule; once stored it is a `USwitch`
+(`SubscriptionReach`, RD-1660-04).
+
 **Nuxt UI before anything of our own.** A control Nuxt UI offers is taken from Nuxt UI:
 `UFormField` with `orientation="horizontal"` for a label-and-switch row rather than a hand-built
 flex row, `USwitch label/description` where the switch stands alone, `UCheckboxGroup` for a set
@@ -918,10 +923,10 @@ which browsers do not honour on password fields, is filled with the stored rDown
 | --- | --- | --- |
 | `sign-in` | the sign-in password as it is now: the sign-in, the password change, and wherever a change asks for it again (second factor, passkeys, single sign-on, restore) | the password manager fills it |
 | `new-sign-in` | the sign-in password being chosen, and its repetition: setup, password change | the password manager offers a new one and stores it |
-| `foreign` | every other secret, a backup passphrase included: it is not the sign-in password, however personal it is | nothing fills it |
+| `foreign` | every other secret, a backup passphrase included: it is not the sign-in password, however personal it is | nothing fills it; a browser that stores it keeps it beside the sign-in |
 
-`multiline` makes it a text area, for cookies and private keys. A user name beside a foreign secret
-carries no `autocomplete="username"`.
+`multiline` makes it a text area, for cookies and private keys. A visible user name beside a foreign secret carries no `autocomplete="username"`: the component
+brings its own, a hidden `<input>` before the field, or a browser stores the secret in place of the sign-in password. The sign-in has none (RD-1650-01).
 
 **A stored secret belongs to its address** (RD-1650-08). While an edit names the address the secret
 was entered for, the empty field says that it is kept. As soon as another host, port, scheme, provider

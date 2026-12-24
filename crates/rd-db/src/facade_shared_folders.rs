@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::Result;
-use rd_core::{DownloadFile, DownloadKind, DownloadState, PackageId};
+use rd_core::{DownloadFile, DownloadKind, DownloadPackage, DownloadState, PackageId};
 
 use crate::{Database, package_outputs_store::UNPACKS};
 
@@ -52,16 +52,8 @@ impl Database {
             if package.id == package_id {
                 continue;
             }
-            let mut folders = vec![package.destination];
-            if moving.contains(&package.id) {
-                folders.extend(self.package_previous_destination(package.id).await?);
-                folders.extend(self.package_move_targets(package.id).await?);
-            }
-            for other in folders {
-                if other.is_empty() {
-                    continue;
-                }
-                let other = PathBuf::from(other);
+            let moves = moving.contains(&package.id);
+            for other in self.folders_of(&package, moves).await? {
                 let shared = match answers.get(&other) {
                     Some(shared) => *shared,
                     None => {
@@ -81,6 +73,37 @@ impl Database {
             }
         }
         Ok(neighbours)
+    }
+
+    /// The folder of one package and, while it `moves`, every other one it may have files in.
+    async fn folders_of(&self, package: &DownloadPackage, moves: bool) -> Result<Vec<PathBuf>> {
+        let mut folders = vec![package.destination.clone()];
+        if moves {
+            folders.extend(self.package_previous_destination(package.id).await?);
+            folders.extend(self.package_move_targets(package.id).await?);
+        }
+        folders.retain(|folder| !folder.is_empty());
+        Ok(folders.into_iter().map(PathBuf::from).collect())
+    }
+
+    /// The folders of every package besides `package_id`, each once and as their rows name them,
+    /// with those of a move that is outstanding (RD-1660-11).
+    ///
+    /// # Errors
+    ///
+    /// When the packages cannot be read.
+    pub async fn folders_of_others(&self, package_id: PackageId) -> Result<Vec<PathBuf>> {
+        // In this order, as for the neighbours.
+        let packages = self.list_packages().await?;
+        let moving = self.packages_with_outstanding_move().await?;
+        let mut folders = HashSet::new();
+        for package in packages {
+            if package.id != package_id {
+                let moves = moving.contains(&package.id);
+                folders.extend(self.folders_of(&package, moves).await?);
+            }
+        }
+        Ok(folders.into_iter().collect())
     }
 
     /// The [`Self::folder_neighbours`] without those whose folder is around `folder` and that have

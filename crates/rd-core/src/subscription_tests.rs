@@ -36,6 +36,7 @@ fn subscription(interval: u32) -> Subscription {
         script_arguments: Vec::new(),
         indexer_search: crate::IndexerSearch::default(),
         git_release: crate::GitReleaseOptions::default(),
+        allow_local_network: true,
         created_at: Timestamp::now(),
         updated_at: Timestamp::now(),
     }

@@ -324,10 +324,6 @@ pub async fn put_in_place(aside: &Path, to: &Path) -> Result<(), VerifiedMoveErr
 /// Copies the folder `from` with everything in it to `to`, which is not there yet, each file
 /// synced and proven like a single one. Answers the bytes of its files, and what they are.
 async fn copy_folder(from: &Path, to: &Path) -> Result<(u64, Originals), VerifiedMoveError> {
-    // Its own target below it: the copy would never end.
-    if to.starts_with(from) {
-        return Err(failed(from, to, ErrorKind::Unsupported.into()));
-    }
     let (source, target) = (from.to_path_buf(), to.to_path_buf());
     tokio::task::spawn_blocking(move || copy_folder_blocking(&source, &target))
         .await
@@ -335,6 +331,11 @@ async fn copy_folder(from: &Path, to: &Path) -> Result<(u64, Originals), Verifie
 }
 
 fn copy_folder_blocking(from: &Path, to: &Path) -> Result<(u64, Originals), VerifiedMoveError> {
+    // Its own target below it, by whichever path: the copy would never end (RD-1660-02).
+    let refused = |error| failed(from, to, error);
+    if crate::same_place::holds(from, crate::same_place::folder_of(to)).map_err(refused)? {
+        return Err(refused(ErrorKind::Unsupported.into()));
+    }
     let mut pending = vec![(from.to_path_buf(), to.to_path_buf())];
     let mut size_bytes = 0;
     let mut originals = Originals::default();

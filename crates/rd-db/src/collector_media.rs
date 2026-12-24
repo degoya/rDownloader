@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Appends one candidate per probed playlist entry beside the link `playlist` (skips URLs its
-/// package already knows), put there by whoever put the link there (RD-1640-08).
+/// package already knows), put there by whom the link was and held to its address rule (RD-1660-04).
 pub(crate) async fn add_media_candidates(
     connection: &mut SqliteConnection,
     playlist: CandidateId,
@@ -60,8 +60,8 @@ pub(crate) async fn add_media_candidates(
             .and_then(|variant| variant.filesize_approx)
             .and_then(|value| i64::try_from(value).ok());
         sqlx::query(
-            "INSERT INTO link_candidates (id, batch_id, url, state, file_name, size, provider, category_id, priority, package_id, position, checked_at, media_json, media_formats_json, created_at, package_set_by) \
-             VALUES (?, ?, ?, 'online', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO link_candidates (id, batch_id, url, state, file_name, size, provider, category_id, priority, package_id, position, checked_at, media_json, media_formats_json, created_at, package_set_by, remote_reach) \
+             VALUES (?, ?, ?, 'online', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, (SELECT remote_reach FROM link_candidates WHERE id = ?))",
         )
         .bind(id.to_string())
         .bind(&batch_id)
@@ -77,6 +77,7 @@ pub(crate) async fn add_media_candidates(
         .bind(serde_json::to_string(&state)?)
         .bind(Timestamp::now())
         .bind(&set_by)
+        .bind(playlist.to_string())
         .execute(&mut *tx)
         .await?;
         ids.push(id);

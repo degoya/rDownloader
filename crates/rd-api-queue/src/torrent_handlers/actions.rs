@@ -6,6 +6,7 @@ use std::path::{Path as FsPath, PathBuf};
 use axum::{extract::State, http::StatusCode};
 use rd_api_core::extract::{Json, Path};
 use rd_core::{DownloadFile, DownloadId, DownloadKind, DownloadState, StorageRootId};
+use rd_torrent::TorrentErrorKind;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
@@ -28,7 +29,8 @@ pub struct TorrentMoveRequest {
 ///
 /// A seed is checked in place and seeds on; what does not verify is fetched again. A running
 /// torrent is stopped, checked as it is added again, and runs on. Any other torrent is checked
-/// when it starts next. The result shows on the torrent (`recheck` in its detail).
+/// when it starts next. The result shows on the torrent (`recheck` in its detail). Refused with
+/// `torrent.relocation_running` while the torrent's files are being moved.
 #[utoipa::path(
     post,
     path = "/api/v1/downloads/{id}/torrent/recheck",
@@ -58,10 +60,18 @@ pub async fn recheck_torrent(
         DownloadState::Resolving | DownloadState::Downloading => {
             // The runner holds the torrent: it is stopped, the check is asked for, and the row
             // is queued again, so the runner's next add is the check.
-            state.scheduler.pause(id).await?;
-            wait_until_stopped(&state, id).await?;
-            recheck(&state, id).await?;
-            state.scheduler.resume(id).await?;
+            // In a task of its own, so that a client that goes away does not leave it paused.
+            let state = state.clone();
+            tokio::spawn(async move {
+                state.scheduler.pause(id).await?;
+                wait_until_stopped(&state, id).await?;
+                let asked = recheck(&state, id).await;
+                // Also when it was refused: the torrent ran before, and nobody asked for a pause.
+                state.scheduler.resume(id).await?;
+                asked
+            })
+            .await
+            .map_err(anyhow::Error::from)??;
             true
         }
         _ => {
@@ -84,7 +94,10 @@ pub async fn recheck_torrent(
 
 /// Moves a seeding or paused torrent's files to another folder.
 ///
-/// Refused up front when the target is not free or its filesystem lacks the space for a copy;
+/// Refused up front when the target is not free, when it lies inside the torrent's folder or the
+/// other way round (`torrent.move_same_place`, also by a link or a second mount), when its
+/// filesystem lacks the space for a copy, and while the torrent is being checked or added
+/// (`torrent.move_busy`);
 /// otherwise the move runs in the background. Until it ends the torrent is out of the session;
 /// afterwards the package names the new folder and a seed seeds from it after one check of its
 /// data — or, when the move failed, everything is where it was and `relocation_error` in the
@@ -113,10 +126,7 @@ pub async fn move_torrent(
         download.state,
         DownloadState::Seeding | DownloadState::Paused
     ) {
-        return Err(ApiError::conflict(
-            "torrent.move_state",
-            "Only a seeding or paused torrent can be moved",
-        ));
+        return Err(not_movable());
     }
     let stored = crate::torrent_control::require_download_state(&state, id).await?;
     if stored.metadata.is_none() {
@@ -163,10 +173,7 @@ pub async fn move_torrent(
     let target = rd_files::package_directory(&base, &package.name);
     let from = PathBuf::from(&package.destination);
     if target.starts_with(&from) || from.starts_with(&target) {
-        return Err(ApiError::conflict(
-            "torrent.move_same_place",
-            "The torrent is already there, or the new folder lies inside its own",
-        ));
+        return Err(same_place());
     }
     let destination = target.to_string_lossy().into_owned();
     let taken = !folder_is_free(&target).await
@@ -206,7 +213,11 @@ pub async fn move_torrent(
         .torrent
         .start_relocation(id, target)
         .await
-        .map_err(|error| ApiError::bad_request("torrent.move_failed", format!("{error:#}")))?;
+        .map_err(|error| {
+            refusal(&error).unwrap_or_else(|| {
+                ApiError::bad_request("torrent.move_failed", format!("{error:#}"))
+            })
+        })?;
     Ok((
         StatusCode::ACCEPTED,
         Json(MessageResponse::new(
@@ -235,21 +246,55 @@ async fn torrent_row(state: &AppState, id: DownloadId) -> Result<DownloadFile, A
 /// Neither action runs while the torrent's files are on their way to another folder.
 async fn refuse_while_moving(state: &AppState, id: DownloadId) -> Result<(), ApiError> {
     if state.queue.torrent.is_relocating(id).await {
-        return Err(ApiError::conflict(
-            "torrent.relocation_running",
-            "The torrent's files are being moved",
-        ));
+        return Err(relocation_running());
     }
     Ok(())
 }
 
+fn relocation_running() -> ApiError {
+    ApiError::conflict(
+        "torrent.relocation_running",
+        "The torrent's files are being moved",
+    )
+}
+
+fn not_movable() -> ApiError {
+    ApiError::conflict(
+        "torrent.move_state",
+        "Only a seeding or paused torrent can be moved",
+    )
+}
+
+fn same_place() -> ApiError {
+    ApiError::conflict(
+        "torrent.move_same_place",
+        "The torrent is already there, or one of the two folders lies inside the other",
+    )
+}
+
+/// The answer to a recheck or a move the torrent service refused; `None` when it failed otherwise.
+/// It looks again after the checks here, so both give one answer (RD-1660-06).
+fn refusal(error: &anyhow::Error) -> Option<ApiError> {
+    match rd_torrent::torrent_kind(error)? {
+        TorrentErrorKind::Relocating => Some(relocation_running()),
+        TorrentErrorKind::BeingAdded => Some(ApiError::conflict(
+            "torrent.move_busy",
+            "The torrent is being checked or added right now; try again shortly",
+        )),
+        TorrentErrorKind::NotMovable => Some(not_movable()),
+        TorrentErrorKind::SamePlace => Some(same_place()),
+        TorrentErrorKind::RateLimited
+        | TorrentErrorKind::NotActive
+        | TorrentErrorKind::PortInUse => None,
+    }
+}
+
 async fn recheck(state: &AppState, id: DownloadId) -> Result<bool, ApiError> {
-    state
-        .queue
-        .torrent
-        .recheck(id)
-        .await
-        .map_err(|error| ApiError::bad_request("torrent.recheck_failed", format!("{error:#}")))
+    state.queue.torrent.recheck(id).await.map_err(|error| {
+        refusal(&error).unwrap_or_else(|| {
+            ApiError::bad_request("torrent.recheck_failed", format!("{error:#}"))
+        })
+    })
 }
 
 /// Waits until a paused runner has let go of the torrent.
@@ -282,5 +327,27 @@ async fn folder_is_free(path: &FsPath) -> bool {
     match tokio::fs::read_dir(path).await {
         Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
         Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rd_torrent::{TorrentError, TorrentErrorKind};
+
+    use super::refusal;
+
+    #[test]
+    fn every_refusal_of_a_recheck_or_move_has_its_code() {
+        for (kind, code) in [
+            (TorrentErrorKind::Relocating, "torrent.relocation_running"),
+            (TorrentErrorKind::BeingAdded, "torrent.move_busy"),
+            (TorrentErrorKind::NotMovable, "torrent.move_state"),
+            (TorrentErrorKind::SamePlace, "torrent.move_same_place"),
+        ] {
+            let error = anyhow::Error::new(TorrentError::new(kind, "refused")).context("move");
+            let answer = refusal(&error).expect("a refusal");
+            assert_eq!(answer.code(), code);
+        }
+        assert!(refusal(&anyhow::anyhow!("the disk is full")).is_none());
     }
 }

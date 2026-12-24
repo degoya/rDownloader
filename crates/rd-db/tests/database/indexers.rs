@@ -157,6 +157,7 @@ async fn a_subscription_keeps_its_search_parameters() {
             script_arguments: Vec::new(),
             indexer_search: search.clone(),
             git_release: rd_core::GitReleaseOptions::default(),
+            allow_local_network: true,
             secret_ref: None,
         })
         .await

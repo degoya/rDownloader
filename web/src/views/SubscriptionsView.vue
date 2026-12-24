@@ -23,6 +23,7 @@ import { useUnsavedGuard } from '@/composables/useUnsavedGuard'
 import AreaBackupButtons from '@/components/AreaBackupButtons.vue'
 import { formatMoment } from '@/utils/format'
 import { pollErrorLine } from '@/utils/pollError'
+import { storedReach } from '@/utils/subscriptionForm'
 
 /** Matches `MAX_NAME` in `crates/rd-api-intake/src/subscription_handlers.rs`. */
 const MAX_SUBSCRIPTION_NAME = 200
@@ -151,6 +152,8 @@ async function duplicate(subscription: Subscription): Promise<void> {
     ...(subscription.indexer_search ? { indexer_search: subscription.indexer_search } : {}),
     // Without it a copied release subscription would download every file of every release.
     ...(subscription.git_release ? { git_release: subscription.git_release } : {}),
+    // The original's choice, not a new one by the address (RD-1660-04).
+    ...storedReach(subscription),
     api_key: null
   }
   // A failure surfaces through the store's own error, the same way creating one from the form

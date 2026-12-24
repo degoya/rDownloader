@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.65.0"
+    "version": "1.66.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -16788,7 +16788,7 @@
           "downloads"
         ],
         "summary": "Moves a seeding or paused torrent's files to another folder.",
-        "description": "Refused up front when the target is not free or its filesystem lacks the space for a copy;\notherwise the move runs in the background. Until it ends the torrent is out of the session;\nafterwards the package names the new folder and a seed seeds from it after one check of its\ndata — or, when the move failed, everything is where it was and `relocation_error` in the\ntorrent's detail says why.",
+        "description": "Refused up front when the target is not free, when it lies inside the torrent's folder or the\nother way round (`torrent.move_same_place`, also by a link or a second mount), when its\nfilesystem lacks the space for a copy, and while the torrent is being checked or added\n(`torrent.move_busy`);\notherwise the move runs in the background. Until it ends the torrent is out of the session;\nafterwards the package names the new folder and a seed seeds from it after one check of its\ndata — or, when the move failed, everything is where it was and `relocation_error` in the\ntorrent's detail says why.",
         "operationId": "move_torrent",
         "parameters": [
           {
@@ -17155,7 +17155,7 @@
           "downloads"
         ],
         "summary": "Hashes a torrent's data against its pieces again.",
-        "description": "A seed is checked in place and seeds on; what does not verify is fetched again. A running\ntorrent is stopped, checked as it is added again, and runs on. Any other torrent is checked\nwhen it starts next. The result shows on the torrent (`recheck` in its detail).",
+        "description": "A seed is checked in place and seeds on; what does not verify is fetched again. A running\ntorrent is stopped, checked as it is added again, and runs on. Any other torrent is checked\nwhen it starts next. The result shows on the torrent (`recheck` in its detail). Refused with\n`torrent.relocation_running` while the torrent's files are being moved.",
         "operationId": "recheck_torrent",
         "parameters": [
           {
@@ -17912,7 +17912,7 @@
           "system"
         ],
         "summary": "Live events as Server-Sent Events",
-        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them. A download address in a payload is whole for a session and a token with `api:queue`, and scheme, host and file name for every other.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain, and the `removed_package_ids` of those that went with all their files |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`, `extraction_result`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
+        "description": "Every event has an `id`, the name in the table as `event` and an `EventEnvelope` as JSON in `data`. A subscriber is sent the events whose permission area its credential holds; a session holds all of them. A download address in a payload is whole for a session and a token with `api:queue`, and scheme, host and file name for every other.\n\n`Last-Event-ID` resumes: the service first sends what it buffered after that id. The buffer is in memory and ends with the service. The stream opens with the `retry:` interval to reconnect at, and ends when the credential it was opened with stops standing or the service stops.\n\n| Event | Permission area | `payload` |\n| --- | --- | --- |\n| `download.progress` | `api:read` | `download_id`; `recording` about a stream recording |\n| `download.state` | `api:read` | `download_id`, `previous`, `state`, `failure`; about many files `count` and the first 100 `download_ids`; `true` under the name of another change, `renamed` for one; with `removed` the `package_ids` of the packages that lost a file and remain, and the `removed_package_ids` of those that went with all their files |\n| `package.state` | `api:read` | `package_id`, `previous`, `state`, `stage`, `percent`, `current`, `files`, `failed_files`, `extraction_result`; `created`, `removed`, `reset` or `reordered_downloads` |\n| `collector.changed` | `api:queue` | `batch_id` and `candidate_count`, or `candidate_id`, or what else changed |\n| `collector.intake` | `api:queue` | `batch_id` or `nzb_import_id`, `candidate_count` or `file_count`, `package_count`, `source`, `extension_notice`, `agent_toast`; `quiet_until` on the capture stream |\n| `category.changed` | `api:config` | `resource` (`category`, `category_rule`, `storage_root`) and `id` |\n| `hotfolder.changed` | `api:config` | `resource` and `id` |\n| `capture.changed` | `api:secrets` | `capture_token_id` with `issued`, `revoked`, `scopes_changed` or `limits_changed`, or `resource` |\n| `account.changed` | `api:secrets` | `resource` and `id`, `resource` `account_order` alone, or `entity` (`auth_flow`), `account_id` and `state` |\n| `auth_profile.changed` | `api:secrets` | `resource` |\n| `remote_credential.changed` | `api:secrets` | `resource` |\n| `proxy.changed` | `api:secrets` | `resource` and `id` |\n| `usenet.changed` | `api:secrets` | `nzb_import_id`, `nzb_segment_id` or `package_id` with `state` or `removed`, or `resource` |\n| `plugin.changed` | `api:admin` | `resource` (`plugin`, `plugin_repository`, `plugin_updates`), `plugin_id` or `repository_id`, `action` |\n| `plugin_trust.changed` | `api:secrets` | `resource` with `key_id` or `digest` |\n| `plugin_catalog.changed` | `api:config` | `resource`, `plugin_id`, `action` |\n| `postprocess_catalog.changed` | `api:queue` | `resource`, `plugin_id`, `action` |\n| `managed_tool.changed` | `api:config` | `resource` (`tool`, `tool_manifest`) with `name` and `version`, or `sequence` |\n| `stream.changed` | `api:config` | `resource` |\n| `subscription.changed` | `api:config` | `resource`; after a poll `poll`, `subscription_id`, `found`, `accepted`, `skipped` |\n| `postprocess.progress` | `api:read` | `owner_id`, `kind`, `source_path`, with `stage`, `percent` and `current`, or `state` |\n| `captcha.changed` | `api:queue` | `pending` and `change`; on the capture stream only `widgets`, how many wait |\n| `torrent.stats` | `api:read` | `download_id`, `stats` |\n| `storage.capacity` | `api:read` | `blocked`, `change`, `target`, `name`, `path` |\n| `bandwidth.changed` | `api:config` | `entity` (`active`, `manual`, `profile`, `schedule`, `budget`) and what it names |\n| `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |\n| `notification.changed` | `api:config` | `entity` and `id` |\n| `automation.changed` | `api:config` | `automation_id` |\n| `reconnect.changed` | `api:admin` | `success`, `old_address`, `new_address`, `error` |\n| `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |\n| `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |\n| `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |\n| `queue.stop_mark` | `api:read` | `action`, `download_id`, `package_id` |\n| `queue.state` | `api:read` | `state` (`paused`, `resumed`, `finished`); `reason` when paused |\n| `system` | `api:config` | not sent by this version |\n\nTwo markers name nothing from the bus, carry no `id` and say that the client's view is stale: `stream.lagged` (`dropped`, how many events this subscriber was too slow for) and `stream.expired` (`last_event_id`, the id the buffer no longer reaches back to). Read the lists again after either.",
         "operationId": "events",
         "parameters": [
           {
@@ -34179,7 +34179,7 @@
             "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "422": {
-            "description": "The indexer answered with no NZB",
+            "description": "The indexer answered with no NZB, or the hit points into the own network and its subscription does not allow that",
             "content": {
               "application/json": {
                 "schema": {
@@ -40609,6 +40609,10 @@
           "interval_seconds"
         ],
         "properties": {
+          "allow_local_network": {
+            "type": "boolean",
+            "description": "Whether the entries may point into the person's own network (RD-1660-04). Absent from a\nfile written before there was a choice, when every subscription was allowed to."
+          },
           "api_key_required": {
             "type": "boolean",
             "description": "Whether the original had an API key. The key itself never travels — it lives in the\nvault, and a bundle is a file somebody sends. An import that needs one arrives switched\noff, so it cannot poll with no credential and report a failure nobody caused."
@@ -41146,6 +41150,10 @@
           "interval_seconds"
         ],
         "properties": {
+          "allow_local_network": {
+            "type": "boolean",
+            "description": "Whether the entries may point into the person's own network (RD-1660-04). Absent from a\nbundle written before there was a choice, when every subscription was allowed to."
+          },
           "autoplay": {
             "type": "boolean",
             "description": "Whether the card slider turns its pages on its own (RD-120-37); off when absent."
@@ -62900,6 +62908,10 @@
           "updated_at"
         ],
         "properties": {
+          "allow_local_network": {
+            "type": "boolean",
+            "description": "Whether the entries may point into the person's own network and at this machine\n(RD-1660-04). `true`: an entry goes on as a pasted link does. `false`: only the internet,\nsee [`Self::entry_reach`]."
+          },
           "autoplay": {
             "type": "boolean",
             "description": "Whether the card slider turns its pages on its own (RD-120-37). Off by default, and\nmeaningless for the list; the interface pauses it whenever the person is using it."
@@ -63503,6 +63515,13 @@
           "kind"
         ],
         "properties": {
+          "allow_local_network": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the entries may point into the person's own network and at this machine\n(RD-1660-04). `true`: an entry is checked and downloaded as a pasted link is. `false`: only\naddresses on the internet; an entry that points elsewhere, also through a redirect or a\nname that resolves there, stays in the LinkGrabber with\n`collector.check_internal_address`. For what yt-dlp, gallery-dl and streamlink load, only the\nentry's own address is checked, not where it redirects. Left out or `null`: on an edit the stored value stays,\nfor a new subscription the service decides — `true` for a script and for an address in the\nown network or on this machine, else `false`."
+          },
           "api_key": {
             "type": [
               "string",

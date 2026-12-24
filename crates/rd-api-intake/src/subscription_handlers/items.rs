@@ -224,7 +224,7 @@ pub(super) async fn hand_item_to_intake(
     };
     crate::subscription_service::hand_urls_to_intake(
         &intake,
-        &subscription.name,
+        subscription,
         vec![crate::collector_intake::DeclaredLink {
             url,
             media_type: item.media_type.clone(),
@@ -238,7 +238,6 @@ pub(super) async fn hand_item_to_intake(
             attributes: rd_subscription::retain_attributes(&item.attributes, None).attributes,
         }],
         category_id,
-        subscription.priority,
     )
     .await
 }

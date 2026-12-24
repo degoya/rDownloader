@@ -27,7 +27,7 @@ mod without_account;
 
 /// Stable code: a link a document or a page proposed points at this machine or, for one the
 /// person did not hand over themselves, into their network; it was not requested (RD-150-03).
-pub(crate) const CODE_CHECK_INTERNAL_ADDRESS: &str = "collector.check_internal_address";
+pub const CODE_CHECK_INTERNAL_ADDRESS: &str = "collector.check_internal_address";
 
 enum CheckJob {
     Candidates(Vec<CandidateId>),

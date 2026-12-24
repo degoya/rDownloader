@@ -81,7 +81,7 @@ pub(crate) async fn promote(
     rd_core::failpoint!("scheduler.before_promote", || anyhow::anyhow!(
         "crash point: scheduler.before_promote"
     ));
-    crate::part_progress::discard_note(part_path).await;
+    clear_staging(part_path).await;
     let final_name = final_path
         .file_name()
         .and_then(|value| value.to_str())
@@ -151,11 +151,12 @@ pub(crate) async fn adopt_existing_final(
         .database
         .transition_download(file.id, DownloadState::Downloading)
         .await?;
+    // Before the row is finished, as in `clear_staging`.
+    crate::part_progress::discard_note(part_path).await;
+    remove_if_empty(staging).await;
     verify_and_complete(scheduler, file, &final_path).await?;
     // The stop may have come right behind an answered `overwrite`, whose question is settled.
     scheduler.database.clear_collision_prompt(file.id).await?;
-    crate::part_progress::discard_note(part_path).await;
-    remove_if_empty(staging).await;
     Ok(true)
 }
 
@@ -197,6 +198,19 @@ impl SchedulerHandle {
         total_bytes: Option<u64>,
     ) -> Result<bool> {
         adopt_existing_final(self, file, destination, staging, part_path, total_bytes).await
+    }
+}
+
+/// Clears what is left in staging of a `.part` that is gone: its notes, and the folder when no
+/// other file is in it.
+///
+/// Before the row says `Completed`, never after it (RD-1660-08): that event starts the
+/// post-processing, whose sort step removes the package folder it emptied, and a staging folder
+/// still standing there made it stay for good.
+pub(crate) async fn clear_staging(part_path: &Path) {
+    crate::part_progress::discard_note(part_path).await;
+    if let Some(staging) = part_path.parent() {
+        remove_if_empty(staging).await;
     }
 }
 

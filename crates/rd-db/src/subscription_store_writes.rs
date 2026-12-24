@@ -45,6 +45,7 @@ pub(crate) async fn create(
         script_arguments: input.script_arguments,
         indexer_search: input.indexer_search,
         git_release: input.git_release,
+        allow_local_network: input.allow_local_network,
         created_at: now,
         updated_at: now,
     };
@@ -54,9 +55,9 @@ pub(crate) async fn create(
         "INSERT INTO subscriptions (id, name, url, kind, enabled, mode, category_id, priority, \
          priority_chosen, interval_seconds, filters_json, backlog_json, category_map_json, \
          source_categories_json, every_release, view, autoplay, card_ratio, schedule, \
-         script_arguments_json, indexer_search_json, git_release_json, primed, \
-         consecutive_failures, secret_ref, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)",
+         script_arguments_json, indexer_search_json, git_release_json, allow_local_network, \
+         primed, consecutive_failures, secret_ref, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)",
     )
     .bind(value.id.to_string())
     .bind(&value.name)
@@ -80,6 +81,7 @@ pub(crate) async fn create(
     .bind(serde_json::to_string(&value.script_arguments)?)
     .bind(serde_json::to_string(&value.indexer_search)?)
     .bind(serde_json::to_string(&value.git_release)?)
+    .bind(i64::from(value.allow_local_network))
     .bind(value.secret_ref.as_deref())
     .bind(value.created_at)
     .bind(value.updated_at)
@@ -132,6 +134,7 @@ pub(crate) async fn update(
          backlog_json = ?, category_map_json = ?, source_categories_json = ?, \
          every_release = ?, view = ?, autoplay = ?, card_ratio = ?, secret_ref = ?, \
          script_arguments_json = ?, indexer_search_json = ?, git_release_json = ?, \
+         allow_local_network = ?, \
          etag = CASE WHEN url IS ? AND git_release_json IS ? THEN etag ELSE NULL END, \
          last_modified = CASE WHEN url IS ? AND git_release_json IS ? THEN last_modified \
            ELSE NULL END, \
@@ -160,6 +163,7 @@ pub(crate) async fn update(
     .bind(serde_json::to_string(&input.script_arguments)?)
     .bind(serde_json::to_string(&input.indexer_search)?)
     .bind(git_release.as_str())
+    .bind(i64::from(input.allow_local_network))
     .bind(input.url.as_str())
     .bind(git_release.as_str())
     .bind(input.url.as_str())

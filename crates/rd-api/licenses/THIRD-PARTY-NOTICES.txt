@@ -385,8 +385,8 @@ clap_lex 1.1.2 (MIT OR Apache-2.0)
     text:   [e12a8dd3] LICENSE-APACHE
     text:   [970a729d] LICENSE-MIT
 
-clipboard-win 5.5.0 (BSL-1.0)
-    source: https://crates.io/crates/clipboard-win/5.5.0
+clipboard-win 5.5.1 (BSL-1.0)
+    source: https://crates.io/crates/clipboard-win/5.5.1
     The package carries no licence file; the standard text of what it declares applies.
     Authors its manifest names: Douman
     text:   [a796d573] BSL-1.0
@@ -1863,8 +1863,8 @@ proc-macro2 1.0.107 (MIT OR Apache-2.0)
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-psl 2.1.283 (MIT/Apache-2.0)
-    source: https://crates.io/crates/psl/2.1.283
+psl 2.1.284 (MIT/Apache-2.0)
+    source: https://crates.io/crates/psl/2.1.284
     text:   [cbc6e69f] LICENSE
 
 psl-types 2.0.11 (MIT/Apache-2.0)
@@ -4644,8 +4644,8 @@ magic-string 0.30.21 (MIT)
     source: https://www.npmjs.com/package/magic-string/v/0.30.21
     text:   [25361b6d] LICENSE
 
-magic-string 1.5.2 (MIT)
-    source: https://www.npmjs.com/package/magic-string/v/1.5.2
+magic-string 1.5.3 (MIT)
+    source: https://www.npmjs.com/package/magic-string/v/1.5.3
     text:   [25361b6d] LICENSE
 
 magic-string-ast 1.0.3 (MIT)

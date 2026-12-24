@@ -185,11 +185,19 @@ rd_crash_matrix_triggers() {
 # The run under nextest's `ci` profile, as the `crash-matrix` job of ci-crash-matrix.yml runs it:
 # `-P ci` like `rust`'s tests, since that job builds no components either, to its end, and the
 # flaky cases of its JUnit report as warnings (RD-191-09). Fails when the run failed.
+#
+# On Windows rd-capture is selected beside the listed crates (RD-1660-07). That job restores the
+# cache of `rust`, which builds `--workspace` in one go there, and cargo unifies features over the
+# selected packages: only rd-capture asks `windows` and `windows-sys` for its features, and without
+# them 89 third-party units, tokio and wasmtime among them, were built a second time. It has no
+# library and no test of a listed binary's name, so nothing of it is built or run. Linux tests in
+# groups and gains nothing by it.
 rd_crash_matrix_ci() {
     local line python failed=0
     local -a run
     line="$(rd_crash_matrix_runs)" || return 1
     read -r -a run <<< "${line}"
+    [[ "${RUNNER_OS:-}" != Windows ]] || run+=(-p rd-capture)
     python="$(command -v python3 || command -v python)"
     # A run that fails before writing its report must not leave a restored one.
     rm -f target/nextest/ci/junit.xml

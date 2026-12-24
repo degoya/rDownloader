@@ -383,6 +383,8 @@ async fn an_identical_file_is_adopted_after_the_transfer() {
 
     assert_eq!(flow, ControlFlow::Break(()));
     assert!(!part.exists(), "the redundant part file was kept");
+    let staging = part.parent().expect("staging");
+    assert!(!staging.exists(), "its staging folder was kept");
     assert!(!destination.join("file (1).bin").exists());
     let row = state_of(&database, &file).await;
     assert_eq!(row.state, DownloadState::Completed);

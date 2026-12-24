@@ -26,6 +26,7 @@ pub(super) fn new_subscription(name: &str) -> crate::NewSubscription {
         script_arguments: Vec::new(),
         indexer_search: rd_core::IndexerSearch::default(),
         git_release: rd_core::GitReleaseOptions::default(),
+        allow_local_network: true,
         secret_ref: None,
     }
 }
@@ -50,9 +51,8 @@ pub(super) fn new_item(key: &str) -> crate::NewSubscriptionItem {
 
 #[tokio::test]
 async fn an_item_is_archived_once_however_often_a_poll_repeats_it() {
-    // The whole once-only guarantee. A feed that re-lists the same entry, an overlapping
-    // poll and a poll interrupted before it finished must all produce one row and one
-    // download, which is why the UNIQUE index does the work instead of a read-then-write.
+    // The whole once-only guarantee: a re-listed entry, an overlapping poll and an interrupted one
+    // must all produce one row and one download, so the UNIQUE index does it, not a read-then-write.
     let directory = tempfile::tempdir().expect("tempdir");
     let database = Database::open(directory.path().join("subscriptions.sqlite"))
         .await

@@ -266,6 +266,7 @@
   },
   "forms": {
     "credential_address_changed": "La dirección cambió: el valor guardado solo vale para la dirección anterior. Introdúcelo de nuevo.",
-    "credential_leave_out": "Guardar sin las credenciales guardadas"
+    "credential_leave_out": "Guardar sin las credenciales guardadas",
+    "other_secret": "Otro secreto, no el inicio de sesión"
   }
 }

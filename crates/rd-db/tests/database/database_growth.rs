@@ -49,6 +49,7 @@ fn subscription() -> NewSubscription {
         script_arguments: Vec::new(),
         indexer_search: rd_core::IndexerSearch::default(),
         git_release: rd_core::GitReleaseOptions::default(),
+        allow_local_network: true,
         secret_ref: None,
     }
 }

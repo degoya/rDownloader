@@ -162,6 +162,7 @@ pub(super) fn into_replacement(
                 script_arguments: value.script_arguments,
                 indexer_search: value.indexer_search,
                 git_release: value.git_release,
+                allow_local_network: value.allow_local_network,
                 secret_ref: slot_reference(minted, value.secret_slot),
             })
             .collect(),

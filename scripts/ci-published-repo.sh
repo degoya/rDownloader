@@ -90,7 +90,18 @@ useradd --create-home tester
 # The service's log and pid file, made by the tester: one root made with mktemp -d is 0700 and
 # refuses the redirections below (RD-1130-05).
 run="$(runuser -u tester -- mktemp -d)"
-trap 'rm -rf "${run}"' EXIT
+# A service that never answered or did not stop is still running then: it goes too, once `ps` says
+# that the number is still its own (RD-1660-08).
+# shellcheck disable=SC2329  # the EXIT trap calls it
+leave() {
+    local pid
+    if [[ -s "${run}/serve.pid" ]]; then
+        pid="$(cat "${run}/serve.pid")"
+        [[ "$(ps -o args= -p "${pid}" 2> /dev/null)" != *rdownloader* ]] || kill -KILL "${pid}" 2> /dev/null || true
+    fi
+    rm -rf "${run}"
+}
+trap leave EXIT
 # As the user, in the background, until it answers; then stopped. `;` and not `&&` before the
 # `&`, so that $! is the service itself (installers.yml says why).
 serve() {
@@ -121,6 +132,7 @@ stop_service() {
         sleep 1
         waited=$(( waited + 1 ))
     done
+    rm -f "${run}/serve.pid"
 }
 
 upgraded=0

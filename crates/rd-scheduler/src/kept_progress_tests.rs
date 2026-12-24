@@ -72,10 +72,11 @@ impl Broken {
         self.scheduler.resume(self.file.id).await.expect("retry");
         until(&self.database, self.file.id, DownloadState::Completed).await;
         assert_intact(&self.server, &self.folder.join("release.bin")).await;
-        assert!(
-            !self.folder.join(".rdownloader").exists(),
-            "something was left beside the part file"
-        );
+        // The folder is cleared before the row is finished; what still stands there stays.
+        if let Ok(left) = std::fs::read_dir(self.folder.join(".rdownloader")) {
+            let left: Vec<_> = left.flatten().map(|entry| entry.file_name()).collect();
+            panic!("the staging folder was left, with {left:?} in it");
+        }
     }
 }
 

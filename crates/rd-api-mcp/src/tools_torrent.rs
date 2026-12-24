@@ -161,7 +161,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Check a queued torrent's data against its piece hashes again (the download id from list_downloads), e.g. after its files were replaced by hand. A seeding torrent is checked at once and keeps seeding, fetching again what no longer verifies; a running one is stopped, checked and runs on; any other is checked when it starts next. While the check runs, get_torrent_details view=stats shows `checking`; its result is `recheck` in view=summary (verified_bytes against total_bytes)."
+        description = "Check a queued torrent's data against its piece hashes again (the download id from list_downloads), e.g. after its files were replaced by hand. A seeding torrent is checked at once and keeps seeding, fetching again what no longer verifies; a running one is stopped, checked and runs on; any other is checked when it starts next. Refused with torrent.relocation_running while the torrent's files are being moved; ask again when the move is over. While the check runs, get_torrent_details view=stats shows `checking`; its result is `recheck` in view=summary (verified_bytes against total_bytes)."
     )]
     pub async fn recheck_torrent(&self, Parameters(params): Parameters<IdParams>) -> McpToolResult {
         let result = async {
@@ -176,7 +176,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Move a seeding or paused torrent's files to another folder; it keeps its queue row and seeds on from there after one check of its data. `body` is the REST body of POST /api/v1/downloads/{id}/torrent/move: storage_root_id (from list_configuration section storage_roots) and relative_path below that root; the package keeps a folder of its own name inside it. Refused when the package holds other downloads, the folder is taken, or a copy to another disk would not fit. The move runs in the background: get_torrent_details view=summary shows `relocation` while it runs and `relocation_error` when it failed and everything was left where it was."
+        description = "Move a seeding or paused torrent's files to another folder; it keeps its queue row and seeds on from there after one check of its data. `body` is the REST body of POST /api/v1/downloads/{id}/torrent/move: storage_root_id (from list_configuration section storage_roots) and relative_path below that root; the package keeps a folder of its own name inside it. Refused when the package holds other downloads, the folder is taken or lies inside the torrent's own folder or around it (torrent.move_same_place, also by a link or a second mount), or a copy to another disk would not fit; torrent.move_busy means the torrent is being checked or added right now, so try again shortly. The move runs in the background: get_torrent_details view=summary shows `relocation` while it runs and `relocation_error` when it failed and everything was left where it was."
     )]
     pub async fn move_torrent(
         &self,

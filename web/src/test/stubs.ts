@@ -23,6 +23,20 @@ export const openablePopover = {
   template: '<div><div @click="$emit(\'update:open\', !open)"><slot /></div><div v-if="open"><slot name="content" /></div></div>'
 }
 
+/**
+ * Points a field stub's label at the first control a person sees, as the real field does through
+ * `for`. Not a label around the slot: it would name the first control of a `SecretField`, which is
+ * the hidden user name (RD-1650-01).
+ */
+function nameControl(this: ComponentPublicInstance): void {
+  const field = this.$el as Element
+  const label = field.querySelector<HTMLLabelElement>(':scope > label')
+  const control = [...field.querySelectorAll<HTMLElement>('input, select, textarea, button')].find(entry => !entry.hidden)
+  if (!label || !control) return
+  control.id ||= `control-${this.$.uid}`
+  label.htmlFor = control.id
+}
+
 /** A two-way bound input, for the wrappers that carry `modelValue` — and a test's own stub of one. */
 export const modelInput = {
   props: ['modelValue'],
@@ -285,12 +299,14 @@ export const uiStubs = {
       + '</div></div>'
   },
   /**
-   * The label wraps the control, which gives it the name the real field gives it through `for`;
-   * a field without a label renders its slot bare, as the real one names nothing either.
+   * The label names the control through `for`, as the real field's does; a field without a label
+   * names nothing.
    */
   UFormField: {
+    mounted: nameControl,
+    updated: nameControl,
     props: ['label'],
-    template: '<div v-bind="$attrs"><label v-if="label">{{ label }}<slot /></label><slot v-else /></div>'
+    template: '<div v-bind="$attrs"><label v-if="label">{{ label }}</label><slot /></div>'
   },
   UFieldGroup: passthrough,
   UIcon: { template: '<span aria-hidden="true" />' },
@@ -459,6 +475,8 @@ export const listViewStubs = {
 
 /** `UFormField` with the sentence under its label, for a test that reads it. */
 export const describedField = {
+  mounted: nameControl,
+  updated: nameControl,
   props: ['label', 'description'],
-  template: '<div v-bind="$attrs"><label v-if="label">{{ label }}<slot /></label><slot v-else /><p>{{ description }}</p></div>'
+  template: '<div v-bind="$attrs"><label v-if="label">{{ label }}</label><slot /><p>{{ description }}</p></div>'
 }

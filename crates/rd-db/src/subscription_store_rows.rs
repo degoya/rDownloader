@@ -36,6 +36,7 @@ pub(super) struct SubscriptionRow {
     script_arguments_json: String,
     indexer_search_json: String,
     git_release_json: String,
+    allow_local_network: i64,
     primed: i64,
     last_run_at: Option<Timestamp>,
     next_run_at: Option<Timestamp>,
@@ -163,6 +164,7 @@ impl TryFrom<SubscriptionRow> for Subscription {
             // every file of every release (RD-190-13).
             git_release: serde_json::from_str(&row.git_release_json)
                 .context("subscription git-release options are unreadable")?,
+            allow_local_network: row.allow_local_network != 0,
             created_at: row.created_at,
             updated_at: row.updated_at,
         })

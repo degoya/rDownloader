@@ -1,10 +1,11 @@
-//! A move and an add of one torrent exclude each other.
+//! A move and an add of one torrent exclude each other, whoever adds it.
 //!
 //! The runner checks for a running move and then adds the torrent several awaits later. A move
 //! that began in between would take the torrent out of the session and empty its folder while
 //! the runner added it back there (RD-1100-10). Both therefore hold a gate for the torrent: the
 //! runner from its check until the add has returned, the move from its start to its end, and
-//! neither begins while the other holds one.
+//! neither begins while the other holds one. A recheck and a seed that is taken up add the torrent
+//! too and hold the gate as the runner does (RD-1660-06).
 
 use std::{
     collections::HashMap,
@@ -12,6 +13,8 @@ use std::{
 };
 
 use rd_core::DownloadId;
+
+use crate::{TorrentError, TorrentErrorKind, dropped_seeds::DroppedSeeds};
 
 /// What holds one torrent's gate.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -50,11 +53,14 @@ impl Gates {
     }
 
     /// Holds the gate for a move; refused while an add or another move holds it.
-    pub(crate) fn begin_relocation(&self, id: DownloadId) -> Result<(), &'static str> {
+    pub(crate) fn begin_relocation(&self, id: DownloadId) -> Result<(), TorrentError> {
         let mut gates = self.lock();
         match gates.get(&id) {
-            Some(Gate::Relocating) => Err("a move of this torrent is under way already"),
-            Some(Gate::Adding(_)) => Err("the torrent is being added; try the move again shortly"),
+            Some(Gate::Relocating) => Err(TorrentError::relocating()),
+            Some(Gate::Adding(_)) => Err(TorrentError::new(
+                TorrentErrorKind::BeingAdded,
+                "the torrent is being checked or added; try the move again shortly",
+            )),
             None => {
                 gates.insert(id, Gate::Relocating);
                 Ok(())
@@ -89,6 +95,48 @@ impl Drop for AddClaim<'_> {
                 gates.remove(&self.id);
             }
             _ => {}
+        }
+    }
+}
+
+/// A move's hold on a torrent's gate, for as long as one step of the move runs. Dropped before that
+/// step has ended, by a panic or with its caller, it opens the gate all the same, and the supervisor
+/// settles the move and takes the seed up at its next pass.
+pub(super) struct MoveHold<'a> {
+    gates: &'a Gates,
+    dropped_seeds: &'a DroppedSeeds,
+    id: DownloadId,
+    ended: bool,
+}
+
+impl<'a> MoveHold<'a> {
+    /// Looks after the gate a move of `id` holds already.
+    pub(super) fn of(gates: &'a Gates, dropped_seeds: &'a DroppedSeeds, id: DownloadId) -> Self {
+        Self {
+            gates,
+            dropped_seeds,
+            id,
+            ended: false,
+        }
+    }
+
+    /// The step has ended, and the gate opens.
+    pub(super) fn end(mut self) {
+        self.ended = true;
+    }
+
+    /// The step has ended, and the gate stays closed for the next one.
+    pub(super) fn hand_on(self) {
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for MoveHold<'_> {
+    fn drop(&mut self) {
+        self.gates.end_relocation(self.id);
+        if !self.ended {
+            // After the gate: a pass that finds it closed takes the seed for looked after.
+            self.dropped_seeds.wait(self.id);
         }
     }
 }

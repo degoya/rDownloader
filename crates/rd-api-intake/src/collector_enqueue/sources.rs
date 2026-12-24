@@ -125,12 +125,6 @@ pub(super) fn object_files(
         .collect()
 }
 
-/// The one source row a proposed link without mirrors is queued with (RD-150-03), for the
-/// transports that fetch the link's own address: the HTTP transfer, FTP and SFTP, and the
-/// tools that take a page address (yt-dlp, gallery-dl, streamlink). A torrent joins a swarm
-/// its trackers name, and those are held to the rule where they are scraped; a transfer
-/// plugin, Usenet and a bucket (whose endpoint is the person's own profile) have no address
-/// of the link's to hold.
 /// The single-source set of a link whose source declared the file's SHA-256 (RD-190-13): a
 /// release file's digest, or its line in the release's checksum list.
 ///
@@ -165,6 +159,12 @@ pub(super) async fn declared_checksum(
     )
 }
 
+/// The one source row a proposed link without mirrors is queued with (RD-150-03), for the
+/// transports that fetch the link's own address: the HTTP transfer, FTP and SFTP, the tools
+/// that take a page address (yt-dlp, gallery-dl, streamlink), and a torrent whose `.torrent`
+/// file the check did not already read (RD-1660-04). A magnet and a stored `.torrent` have no
+/// address to hold; the trackers they name are held to the torrent settings' rule. Nor have a
+/// transfer plugin, Usenet and a bucket, whose endpoint is the person's own profile.
 pub(super) fn held_to_reach(
     kind: rd_core::DownloadKind,
     source: &url::Url,
@@ -177,7 +177,8 @@ pub(super) fn held_to_reach(
         | DownloadKind::Sftp
         | DownloadKind::Media
         | DownloadKind::Gallery
-        | DownloadKind::Record => rd_core::SourceSet::of_link(source, local_network),
+        | DownloadKind::Record
+        | DownloadKind::Torrent => rd_core::SourceSet::of_link(source, local_network),
         _ => None,
     }
 }
@@ -189,4 +190,29 @@ pub(super) fn claims_scheme(state: &AppState, scheme: &str) -> bool {
         .plugin_transfer_schemes
         .iter()
         .any(|claimed| claimed.eq_ignore_ascii_case(scheme))
+}
+
+#[cfg(test)]
+mod tests {
+    use rd_core::DownloadKind;
+
+    use super::held_to_reach;
+
+    /// RD-1660-04: the address of a `.torrent` file is fetched when the download starts, so its
+    /// row carries the rule; a magnet and a stored file have no address to hold.
+    #[test]
+    fn a_torrent_file_is_held_to_its_links_reach_and_a_magnet_is_not() {
+        for (source, held) in [
+            ("https://tracker.example.test/a.torrent", true),
+            (
+                "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+                false,
+            ),
+            ("file:///var/lib/rdownloader/a.torrent", false),
+        ] {
+            let set = held_to_reach(DownloadKind::Torrent, &source.parse().expect("url"), false);
+            assert_eq!(set.is_some(), held, "{source}");
+            assert!(set.is_none_or(|set| !set.local_network), "{source}");
+        }
+    }
 }

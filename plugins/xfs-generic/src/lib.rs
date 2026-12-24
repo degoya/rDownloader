@@ -182,7 +182,6 @@ pub(crate) const HOSTERS: &[&str] = &[
     "streamwish.com",
     "subyshare.com",
     "supervideo.cc",
-    "tenstream.net",
     "terabytez.org",
     "thefileslocker.com",
     "theuser.cloud",

@@ -87,7 +87,8 @@ pub enum EventKind {
     /// An automation was created, edited, enabled, disabled or removed
     /// (`automation.changed`).
     AutomationChanged,
-    /// A reconnect attempt finished (`reconnect.changed`). Broadcast only, never persisted.
+    /// A reconnect attempt finished (`reconnect.changed`): the answer of the `Admin`-scoped
+    /// `/api/v1/reconnect` changed. Broadcast only, never persisted.
     ReconnectChanged,
     /// A job running at a provider was created, advanced, answered or removed
     /// (`remote_job.changed`, RD-107-06).

@@ -728,7 +728,7 @@
     "object_storage.rate_limited": "Der Objektspeicher drosselt die Anfragen oder das Kontingent ist erschöpft; später wird es erneut versucht",
     "download.cancel_state": "Der Download kann in seinem aktuellen Zustand nicht abgebrochen werden",
     "mirror.internal_address": "Diese Adresse zeigt auf deinen eigenen Rechner oder – wenn du sie nicht selbst eingegeben hast – in dein lokales Netz und wird deshalb nicht abgefragt.",
-    "collector.check_internal_address": "Diesen Link hat eine Seite, ein Dokument, Click'n'Load, die Zwischenablage, die Browser-Erweiterung oder ein Werkzeug gewählt, nicht du. Er zeigt auf deinen eigenen Rechner oder – wenn du ihn nicht selbst übergeben hast – in dein lokales Netz und wurde deshalb nicht geprüft.",
+    "collector.check_internal_address": "Diesen Link hat eine Seite, ein Dokument, ein Abo, Click'n'Load, die Zwischenablage, die Browser-Erweiterung oder ein Werkzeug gewählt, nicht du. Er zeigt auf deinen eigenen Rechner oder – wenn du ihn nicht selbst übergeben hast – in dein lokales Netz und wurde deshalb nicht geprüft. Kam er aus einem Abo, erlaubst du das dort mit „Einträge dürfen ins eigene Netz zeigen“.",
     "download.pause_state": "Der Download kann in seinem aktuellen Zustand nicht pausiert werden",
     "download.resume_state": "Der Download kann in seinem aktuellen Zustand nicht fortgesetzt werden",
     "download.mirror_active": "Ein anderer Link zu dieser Datei lädt bereits",
@@ -749,7 +749,7 @@
     "backup.interrupted": "Der Dienst wurde beendet, während das Backup geschrieben wurde.",
     "backup.passphrase_current_required": "Gib die aktuelle Passphrase des Voll-Backups ein, um sie zu ersetzen.",
     "backup.passphrase_wrong": "Die aktuelle Passphrase des Voll-Backups stimmt nicht.",
-    "collector.nzb_internal_address": "Diesen NZB-Link hat eine Seite, ein Dokument, Click'n'Load, die Zwischenablage, die Browser-Erweiterung oder ein Werkzeug gewählt, nicht du. Er zeigt auf deinen eigenen Rechner oder – wenn du ihn nicht selbst übergeben hast – in dein lokales Netz und wurde deshalb nicht abgerufen.",
+    "collector.nzb_internal_address": "Diesen NZB-Link hat eine Seite, ein Dokument, ein Abo, Click'n'Load, die Zwischenablage, die Browser-Erweiterung oder ein Werkzeug gewählt, nicht du. Er zeigt auf deinen eigenen Rechner oder – wenn du ihn nicht selbst übergeben hast – in dein lokales Netz und wurde deshalb nicht abgerufen. Kam er aus einem Abo, erlaubst du das dort mit „Einträge dürfen ins eigene Netz zeigen“.",
     "backup.destinations_partial": "Das Backup hat einige Ziele erreicht, aber nicht alle – siehe die einzelnen Ziele.",
     "backup.destination_unreachable": "Das Ziel war nicht erreichbar.",
     "backup.destination_kind_unknown": "Diese Art von Ziel ist unbekannt.",
@@ -1150,7 +1150,7 @@
     "torrent.move_state": "Nur ein seedender oder pausierter Torrent lässt sich verschieben",
     "torrent.move_package_shared": "Das Paket enthält noch andere Downloads, sein Ordner kann dem Torrent nicht folgen",
     "torrent.move_target_invalid": "Der Zielordner ist nicht zulässig",
-    "torrent.move_same_place": "Der Torrent liegt schon dort, oder der neue Ordner liegt in seinem eigenen",
+    "torrent.move_same_place": "Der Torrent liegt schon dort, oder einer der beiden Ordner liegt im anderen",
     "torrent.move_target_exists": "Dort gibt es schon einen Ordner mit diesem Namen",
     "torrent.move_no_space": "Dort ist nicht genug Platz für die Dateien des Torrents",
     "torrent.move_failed": "Das Verschieben konnte nicht gestartet werden",
@@ -1458,7 +1458,8 @@
     "backup.restore_scripts_too_large": "Das Archiv bringt mehr Skripte mit, als ein Backup enthalten darf (2.000 Dateien, 256 MiB); es wird nicht wiederhergestellt.",
     "backup.restore_user_files_moved": "Das Backup nutzte einen eigenen Ort für Skripte oder Passwortliste. Beides kommt in den Datenordner, und die Einstellung wird geleert; der frühere Ort bleibt unberührt.",
     "backup.restore_user_files_kept": "Skripte oder Passwortliste von hier machen denen des Backups Platz. Gelöscht wird davon nichts: Es bleibt im Datenordner, mit „before-restore“ und der Zeit im Namen.",
-    "backup.restore_user_files_absent": "Dieses Backup enthält keine Skripte oder keine Passwortliste; was hier liegt, bleibt, wie es ist."
+    "backup.restore_user_files_absent": "Dieses Backup enthält keine Skripte oder keine Passwortliste; was hier liegt, bleibt, wie es ist.",
+    "torrent.move_busy": "Der Torrent wird gerade geprüft oder aufgenommen; versuch es gleich noch einmal"
   },
   "capabilities": {
     "media_download": "Mediendownloads",

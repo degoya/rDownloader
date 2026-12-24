@@ -49,6 +49,7 @@ const STORED = {
   script_arguments: [],
   indexer_search: {},
   git_release: {},
+  allow_local_network: false,
   created_at: '2026-10-05T10:00:00Z',
   updated_at: '2026-10-05T10:00:00Z'
 } as unknown as Subscription
@@ -120,6 +121,12 @@ describe('an edit of a stored subscription', () => {
     expect(edited(stored(), form => { form.backlog = 'from_now' }).backlog).toEqual({ mode: 'from_now' })
   })
 
+  it('leaves the reach of the entries as it is stored, and an older answer without it allowed', () => {
+    expect(edited(stored({ allow_local_network: true }))).toHaveProperty('allow_local_network', true)
+    expect(edited(stored({ allow_local_network: undefined }))).toHaveProperty('allow_local_network', true)
+    expect(edited(stored(), form => { form.reach = 'on' })).toHaveProperty('allow_local_network', true)
+  })
+
   it('leaves a switched-off one off and a switched-on one on', () => {
     expect(edited(stored({ enabled: false })).enabled).toBe(false)
     expect(edited(stored({ enabled: true })).enabled).toBe(true)
@@ -130,6 +137,8 @@ describe('a new subscription', () => {
   it('is switched on and carries no filter the form does not show', () => {
     const body = formBody(emptyForm(), null, false)
     expect(body.enabled).toBe(true)
+    // Left to the service, which decides by the address (RD-1660-04).
+    expect(body).toHaveProperty('allow_local_network', null)
     expect(body.filters).toEqual({
       title_contains: [], title_excludes: [], languages: [], min_duration_seconds: null,
       max_duration_seconds: null, published_after: null, min_height: null

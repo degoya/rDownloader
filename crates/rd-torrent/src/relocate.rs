@@ -18,25 +18,31 @@
 //! | after the switch, before the release | the new folder | finishes it: originals that are still what was copied go |
 //!
 //! A move that fails while it runs is taken back the same way at once, and the reason is kept on
-//! the row ([`rd_core::TorrentJobState::relocation_error`]).
+//! the row ([`rd_core::TorrentJobState::relocation_error`]). One that could not be settled either is
+//! settled by whoever adds the torrent next, before it does (RD-1660-06).
+//!
+//! A new folder inside the old one, or the other way round, is refused however the paths lead there
+//! (RD-1660-02).
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use rd_core::{DownloadId, DownloadState, PackageId, TorrentRelocation};
+use tokio::sync::OnceCell;
 
-use crate::TorrentService;
+use crate::{TorrentError, TorrentErrorKind, TorrentService};
 
 #[path = "relocate_files.rs"]
 mod files;
 #[path = "relocate_gates.rs"]
 mod gates;
 
+use gates::MoveHold;
 pub(crate) use gates::{AddClaim, Gates};
 
 use files::{
-    Placed, create_parent, discard, exists, folder_is_free, place_all, release,
-    remove_empty_folders, torrent_files,
+    Placed, are_nested, create_parent, discard, ensure_apart, exists, folder_is_free, place_all,
+    release, remove_empty_folders, torrent_files,
 };
 
 /// A move that is journalled.
@@ -55,6 +61,14 @@ impl Relocation {
 
     fn target_folder(&self) -> &Path {
         Path::new(&self.journal.to)
+    }
+
+    /// Whether the two folders lead into each other by now, asked once and kept in `answer`.
+    async fn is_nested(&self, answer: &OnceCell<bool>) -> Result<bool> {
+        answer
+            .get_or_try_init(|| are_nested(self.source_folder(), self.target_folder(), &self.files))
+            .await
+            .copied()
     }
 }
 
@@ -89,15 +103,31 @@ impl TorrentService {
     ///
     /// Returns once the move is recorded; its outcome shows on the row — the package's new
     /// folder, or [`rd_core::TorrentJobState::relocation_error`] when it was taken back.
+    ///
+    /// # Errors
+    ///
+    /// With a [`TorrentErrorKind`] while the torrent is being moved or added, when it neither seeds
+    /// nor is paused, and when one of the two folders lies inside the other.
     pub async fn start_relocation(&self, id: DownloadId, to: PathBuf) -> Result<()> {
-        let relocation = self.begin_relocation(id, to).await?;
         let service = self.clone();
+        let (begun, answer) = tokio::sync::oneshot::channel();
+        // In a task from the first step on: a client that goes away drops its handler, and must not
+        // take a move with it that has the torrent out of the session (RD-1660-06).
         tokio::spawn(async move {
+            let relocation = match service.begin_relocation(id, to).await {
+                Ok(relocation) => relocation,
+                Err(error) => {
+                    let _ = begun.send(Err(error));
+                    return;
+                }
+            };
+            // Nobody listens any more when the client has gone; the move goes on.
+            let _ = begun.send(Ok(()));
             if let Err(error) = service.carry_out(relocation).await {
                 tracing::warn!(download_id = %id, %error, "torrent move did not complete");
             }
         });
-        Ok(())
+        answer.await.context("the move ended before it began")?
     }
 
     /// [`Self::start_relocation`] start to finish, for the tests.
@@ -113,21 +143,34 @@ impl TorrentService {
     }
 
     /// Holds off any move of this torrent until the returned claim is dropped, or `None` while
-    /// a move runs. The runner holds it from its check until the torrent is in the session.
+    /// a move runs. Whoever adds the torrent holds it from its check until the torrent is in the
+    /// session, and reads the package's folder under it.
     pub(crate) fn begin_add(&self, id: DownloadId) -> Option<AddClaim<'_>> {
         self.inner.gates.begin_add(id)
     }
 
+    /// Looks after the gate this torrent's move holds.
+    fn hold(&self, id: DownloadId) -> MoveHold<'_> {
+        MoveHold::of(&self.inner.gates, &self.inner.dropped_seeds, id)
+    }
+
     async fn begin_relocation(&self, id: DownloadId, to: PathBuf) -> Result<Relocation> {
-        self.inner
-            .gates
-            .begin_relocation(id)
-            .map_err(anyhow::Error::msg)?;
-        let begun = self.journal_relocation(id, to).await;
+        self.inner.gates.begin_relocation(id)?;
+        let hold = self.hold(id);
+        let begun = match self.settle_journal(id).await {
+            Ok(()) => self.journal_relocation(id, to).await,
+            Err(error) => {
+                hold.end();
+                return Err(error.context("settle the torrent's former move"));
+            }
+        };
         if begun.is_err() {
-            self.inner.gates.end_relocation(id);
-            // Nothing moved; a seed that already left the session takes it up again.
+            // Nothing moved; a seed that already left the session takes it up again, before
+            // another move can begin.
             self.resume_if_seeding(id).await;
+            hold.end();
+        } else {
+            hold.hand_on();
         }
         begun
     }
@@ -139,6 +182,14 @@ impl TorrentService {
             .get_download(id)
             .await?
             .context("download not found")?;
+        // Looked at under the gate: a run that began since the caller looked has the torrent.
+        if !matches!(file.state, DownloadState::Seeding | DownloadState::Paused) {
+            return Err(TorrentError::new(
+                TorrentErrorKind::NotMovable,
+                "only a seeding or paused torrent can be moved",
+            )
+            .into());
+        }
         let package = self
             .inner
             .database
@@ -149,6 +200,7 @@ impl TorrentService {
         // Whatever is in the new folder would be mistaken for the torrent's when a move is
         // taken back; the REST layer refuses such a target before it gets here.
         anyhow::ensure!(folder_is_free(&to).await, "the target folder is not empty");
+        ensure_apart(Path::new(&package.destination), &to, &files).await?;
         // Out of the session with its files kept, and out of the registry with it, so neither
         // the supervisor nor the statistics reach for a torrent that is not there. First, so
         // that no seeding pass writes the torrent state over the journal below.
@@ -196,8 +248,14 @@ impl TorrentService {
     }
 
     async fn carry_out(&self, relocation: Relocation) -> Result<()> {
+        let hold = self.hold(relocation.id);
         let result = self.run_relocation(&relocation).await;
-        self.inner.gates.end_relocation(relocation.id);
+        hold.end();
+        // Not settled either: the files may be in either folder, so the seed was not added. The
+        // supervisor tries again at its next pass, once the gate is open.
+        if result.is_err() && self.job_state(relocation.id).await.relocation.is_some() {
+            self.inner.dropped_seeds.wait(relocation.id);
+        }
         result
     }
 
@@ -218,8 +276,9 @@ impl TorrentService {
             Ok(placed) => placed,
             Err(error) => {
                 if let Err(settling) = self.settle(relocation, &format!("{error:#}")).await {
-                    // The journal stays, so the next start settles it again.
+                    // The journal stays, for whoever adds the torrent next.
                     tracing::warn!(download_id = %relocation.id, error = %settling, "torrent move could not be settled yet");
+                    return Err(error);
                 }
                 self.resume_if_seeding(relocation.id).await;
                 return Err(error);
@@ -274,11 +333,17 @@ impl TorrentService {
     /// Ends the move with every file at the new place exactly once; `placed` is what this process
     /// put there.
     async fn finish(&self, relocation: &Relocation, placed: &Placed) -> Result<()> {
+        let nested = OnceCell::new();
         for relative in &relocation.files {
             let source = relocation.source_folder().join(relative);
             let target = relocation.target_folder().join(relative);
             if exists(&source).await? {
-                release(&source, &target, placed.get(relative)).await?;
+                // Every file is at the new place since the commit. This may be one of them.
+                if relocation.is_nested(&nested).await? {
+                    tracing::warn!(path = %source.display(), "a file was left in the former folder of a torrent, which leads into the new one");
+                } else {
+                    release(&source, &target, placed.get(relative)).await?;
+                }
             }
             discard(&rd_files::move_temporary_of(&target)).await?;
         }
@@ -296,6 +361,7 @@ impl TorrentService {
 
     /// Ends the move with every file at the old place exactly once and the reason kept.
     async fn take_back(&self, relocation: &Relocation, reason: &str) -> Result<()> {
+        let nested = OnceCell::new();
         for relative in &relocation.files {
             let source = relocation.source_folder().join(relative);
             let target = relocation.target_folder().join(relative);
@@ -305,7 +371,9 @@ impl TorrentService {
             }
             if exists(&source).await? {
                 // The file itself by another path is no copy of it (RD-1640-10).
-                if rd_files::leads_to(&source, &target).await? {
+                if rd_files::leads_to(&source, &target).await?
+                    || relocation.is_nested(&nested).await?
+                {
                     continue;
                 }
                 // A copy beside the original that stayed: the original is the file. Only a
@@ -336,36 +404,46 @@ impl TorrentService {
     /// again: finished when the package already names the new folder, taken back otherwise.
     pub(crate) async fn resolve_relocations(&self) -> Result<()> {
         for (id, state) in self.inner.database.all_download_torrent_states().await? {
-            let Some(journal) = state.relocation.clone() else {
-                continue;
-            };
-            let Some(file) = self.inner.database.get_download(id).await? else {
-                continue;
-            };
-            let Some(package) = self.inner.database.get_package(file.package_id).await? else {
-                continue;
-            };
-            let files = match torrent_files(&state) {
-                Ok(files) => files,
-                Err(error) => {
-                    tracing::warn!(download_id = %id, %error, "interrupted torrent move cannot be resolved");
-                    continue;
-                }
-            };
-            let relocation = Relocation {
-                id,
-                package_id: package.id,
-                journal,
-                files,
-            };
-            if let Err(error) = self
-                .settle(&relocation, "the move was interrupted by a stop")
-                .await
+            if state.relocation.is_some()
+                && let Err(error) = self.settle_left_move(id).await
             {
                 tracing::warn!(download_id = %id, %error, "interrupted torrent move could not be resolved");
             }
         }
         Ok(())
+    }
+
+    /// Settles a move of this torrent that stopped half way, before the torrent is added: its files
+    /// may be in either folder. Nothing when there is none, or while a move runs.
+    pub(crate) async fn settle_left_move(&self, id: DownloadId) -> Result<()> {
+        if self.job_state(id).await.relocation.is_none()
+            || self.inner.gates.begin_relocation(id).is_err()
+        {
+            return Ok(());
+        }
+        let hold = self.hold(id);
+        let settled = self.settle_journal(id).await;
+        hold.end();
+        settled
+    }
+
+    /// [`Self::settle_left_move`] for a caller that holds the gate of a move.
+    async fn settle_journal(&self, id: DownloadId) -> Result<()> {
+        let state = self.job_state(id).await;
+        let Some(journal) = state.relocation.clone() else {
+            return Ok(());
+        };
+        let Some(file) = self.inner.database.get_download(id).await? else {
+            return Ok(());
+        };
+        let relocation = Relocation {
+            id,
+            package_id: file.package_id,
+            journal,
+            files: torrent_files(&state)?,
+        };
+        self.settle(&relocation, "the move was interrupted by a stop")
+            .await
     }
 
     /// Adds a seeding row's torrent again from the folder its package names.
@@ -379,8 +457,12 @@ impl TorrentService {
         let Ok(Some(package)) = self.inner.database.get_package(file.package_id).await else {
             return;
         };
-        if let Err(error) = crate::seeding::resume(self, &file, &package).await {
-            tracing::warn!(download_id = %id, %error, "seed could not be taken up again after its move");
+        match crate::seeding::resume(self, &file, &package).await {
+            // A recheck the move cut short is this check.
+            Ok(()) => self.report_recheck(id),
+            Err(error) => {
+                tracing::warn!(download_id = %id, %error, "seed could not be taken up again after its move");
+            }
         }
     }
 }
@@ -388,6 +470,14 @@ impl TorrentService {
 #[cfg(test)]
 #[path = "relocate_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "relocate_order_tests.rs"]
+mod order_tests;
+
+#[cfg(all(test, unix))]
+#[path = "relocate_nested_tests.rs"]
+mod nested_tests;
 
 #[cfg(all(test, feature = "failpoints"))]
 #[path = "relocate_crash_tests.rs"]

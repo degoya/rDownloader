@@ -76,6 +76,16 @@ pub struct SubscriptionRequest {
     /// its read-only token is `api_key`.
     #[serde(default)]
     pub git_release: rd_core::GitReleaseOptions,
+    /// Whether the entries may point into the person's own network and at this machine
+    /// (RD-1660-04). `true`: an entry is checked and downloaded as a pasted link is. `false`: only
+    /// addresses on the internet; an entry that points elsewhere, also through a redirect or a
+    /// name that resolves there, stays in the LinkGrabber with
+    /// `collector.check_internal_address`. For what yt-dlp, gallery-dl and streamlink load, only the
+    /// entry's own address is checked, not where it redirects. Left out or `null`: on an edit the stored value stays,
+    /// for a new subscription the service decides — `true` for a script and for an address in the
+    /// own network or on this machine, else `false`.
+    #[serde(default)]
+    pub allow_local_network: Option<bool>,
     /// A defined indexer to take over (RD-180-20): its address when `url` is empty (else `url`
     /// must be on the same server), its categories when `source_categories` is empty, and a copy
     /// of its API key when `api_key` is absent. Copied when saved, not linked.

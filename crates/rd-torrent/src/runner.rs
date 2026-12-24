@@ -139,6 +139,14 @@ impl TorrentRunner {
         network: Option<&rd_scheduler::TransferNetwork>,
         cancellation: &CancellationToken,
     ) -> Result<Ended> {
+        // One a stop left half way has the files in either folder (RD-1660-06).
+        if let Err(error) = self.service.settle_left_move(file.id).await {
+            return Ok(failed(
+                transient(60),
+                "torrent.relocation_running",
+                format!("the torrent's former move is not settled yet: {error:#}"),
+            ));
+        }
         // Its files are being carried to another folder right now; added here, the torrent
         // would start writing into the folder that is being emptied (RD-1100-10). The claim
         // keeps a move from starting until the torrent is in the session and the registry; a
@@ -150,6 +158,9 @@ impl TorrentRunner {
                 "The torrent's files are being moved",
             ));
         };
+        // Read under the claim: a move may have ended since the queue read the package.
+        let current = self.service.inner.database.get_package(package.id).await?;
+        let package = current.as_ref().unwrap_or(package);
         let Added {
             session,
             generation,

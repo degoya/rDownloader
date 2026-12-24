@@ -242,6 +242,8 @@ const ALLOWED: Allowance[] = [
   { file: 'components/routing/RegexDiagramNode.vue', pattern: 'dashed-box', count: 1, design: 'design.md:1888', quote: 'A group is a dashed primary frame' },
   { file: 'components/routing/RegexDiagram.vue', pattern: 'focusable-element', count: 1, design: 'design.md:1892', quote: 'keyboard focusable' },
   { file: 'components/QueueColumnHeader.vue', pattern: 'focusable-element', count: 1, design: 'design.md:1632-1633', quote: 'has no handle for a grid that is not a `UTable`; this one is the exception' },
+  // The user name a browser stores a foreign secret under; a `UInput` would leave its frame in the form (RD-1650-01).
+  { file: 'components/SecretField.vue', pattern: 'raw-input', count: 1, where: /\bhidden\b/, design: 'design.md:923-924', quote: 'a hidden `<input>` before the field' },
   { file: 'components/ControlRoomLayout.vue', pattern: 'raw-link', count: 1, design: 'design.md:377-379', quote: 'not a `ULink`, because it is an in-page jump' },
   { file: 'components/NzbDropOverlay.vue', pattern: 'dashed-box', count: 1, design: 'design.md:375-377', quote: 'The overlay is a picture of the drop over the whole page, not a field' },
   // A muted line that says what an empty list means for the form around it (RD-1280-10).

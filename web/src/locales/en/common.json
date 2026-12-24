@@ -266,6 +266,7 @@
   },
   "forms": {
     "credential_address_changed": "The address changed: the stored value is kept only for the previous address. Enter it again.",
-    "credential_leave_out": "Save without the stored credentials"
+    "credential_leave_out": "Save without the stored credentials",
+    "other_secret": "Other secret, not the sign-in"
   }
 }

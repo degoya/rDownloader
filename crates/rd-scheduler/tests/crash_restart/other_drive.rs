@@ -111,3 +111,67 @@ async fn a_crash_before_a_copied_folder_has_its_name_keeps_the_original() {
     let recorded = database.package_previous_destination(file.package_id);
     assert_eq!(recorded.await.expect("read"), None);
 }
+
+/// RD-1660-10: the copy of an unpacked folder or file has its name and the original is still there.
+/// The next pass ends with that one copy, also where a stranger's file made it take another name.
+#[tokio::test]
+async fn a_crash_before_an_unpacked_original_goes_ends_with_one_copy() {
+    for (name, content, beside) in [
+        ("Extras", "Extras/sub/b.txt", "Extras (1)"),
+        ("notes.txt", "notes.txt", "notes (1).txt"),
+    ] {
+        for strangers in [false, true] {
+            let temporary = tempfile::tempdir().expect("temporary directory");
+            let other = tempfile::tempdir_in("/dev/shm").expect("the second file system");
+            let (scheduler, database, file, from) = paused_package(temporary.path()).await;
+            let to = other.path().join("Moved");
+            let write = |path: &Path, content: &str| {
+                std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+                std::fs::write(path, content).expect("write");
+            };
+            write(&from.join(content), "ours");
+            if name == "Extras" {
+                std::fs::create_dir(from.join("Extras").join("empty")).expect("folder");
+            }
+            if strangers {
+                write(&to.join(content), "else");
+            }
+            let copy = if strangers { beside } else { name };
+            let expected: Vec<&str> = if strangers {
+                vec![beside, name]
+            } else {
+                vec![name]
+            };
+            let sorted = |mut names: Vec<String>| {
+                names.sort_by_key(|name| !name.contains("(1)"));
+                names
+            };
+            rename(&database, file.package_id, &to).await;
+
+            let guard = FailpointGuard::once("scheduler.before_move_source_removed");
+            scheduler
+                .relocate_package(file.package_id)
+                .await
+                .expect("the interrupted pass");
+            assert!(guard.fired(), "the crash point was never reached");
+            drop(guard);
+            assert!(from.join(content).exists(), "the original went");
+            assert_eq!(sorted(names(&to)), expected);
+
+            scheduler
+                .relocate_package(file.package_id)
+                .await
+                .expect("the resumed move");
+            assert_eq!(sorted(names(&to)), expected, "strangers: {strangers}");
+            let moved = to.join(content.replacen(name, copy, 1));
+            assert_eq!(std::fs::read(moved).expect("the copy"), b"ours");
+            if strangers {
+                let kept = std::fs::read(to.join(content)).expect("the stranger's");
+                assert_eq!(kept, b"else");
+            }
+            assert!(!from.exists(), "the original stayed behind");
+            let recorded = database.package_previous_destination(file.package_id);
+            assert_eq!(recorded.await.expect("read"), None);
+        }
+    }
+}

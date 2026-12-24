@@ -82,6 +82,10 @@ pub struct BundleAreaSubscription {
     /// older bundle, which has no such subscription.
     #[serde(default)]
     pub git_release: rd_core::GitReleaseOptions,
+    /// Whether the entries may point into the person's own network (RD-1660-04). Absent from a
+    /// file written before there was a choice, when every subscription was allowed to.
+    #[serde(default = "rd_core::Subscription::allowed_until_said")]
+    pub allow_local_network: bool,
     /// Whether the original had an API key. The key itself never travels — it lives in the
     /// vault, and a bundle is a file somebody sends. An import that needs one arrives switched
     /// off, so it cannot poll with no credential and report a failure nobody caused.

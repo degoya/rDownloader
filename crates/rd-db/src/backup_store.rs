@@ -109,6 +109,8 @@ pub struct ReplacementSubscription {
     pub indexer_search: rd_core::IndexerSearch,
     /// Which assets a git-release subscription downloads (RD-190-13).
     pub git_release: rd_core::GitReleaseOptions,
+    /// Whether the entries may point into the person's own network (RD-1660-04).
+    pub allow_local_network: bool,
     pub secret_ref: Option<String>,
 }
 

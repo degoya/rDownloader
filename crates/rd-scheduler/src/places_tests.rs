@@ -169,6 +169,70 @@ async fn fetched(
     (root, part)
 }
 
+/// Whoever hears that a file is finished may move the package or remove its folder at once: the
+/// staging folder is gone by then, not a moment later (RD-1660-08).
+#[tokio::test]
+async fn a_promoted_file_is_finished_only_once_its_staging_folder_is_gone() {
+    let temporary = tempfile::tempdir().expect("tempdir");
+    let database = open(temporary.path()).await;
+    let scheduler = start(temporary.path(), &database, 0).await;
+    let (files, folder) = twins(&scheduler, &database, temporary.path(), 1).await;
+    let (_, part) = fetched(&database, &files[0], &folder, "the download").await;
+    database
+        .transition_download(files[0].id, DownloadState::Verifying)
+        .await
+        .expect("transition");
+    // The step alone, without what its caller does after it.
+    crate::finish::promote(&scheduler, &files[0], &part, &folder.join("twin.bin"), None)
+        .await
+        .expect("promote");
+    let row = row(&database, files[0].id).await;
+    assert_eq!(row.state, DownloadState::Completed);
+    let staging = part.parent().expect("staging");
+    assert!(!staging.exists(), "finished, and its staging folder stands");
+}
+
+/// The same for a file that was there already and is taken instead of being fetched.
+#[tokio::test]
+async fn an_adopted_file_leaves_no_staging_folder() {
+    let temporary = tempfile::tempdir().expect("tempdir");
+    let database = open(temporary.path()).await;
+    let scheduler = start(temporary.path(), &database, 0).await;
+    let (files, folder) = twins(&scheduler, &database, temporary.path(), 1).await;
+    database
+        .set_package_collision_policy(files[0].package_id, Some(rd_core::CollisionPolicy::Compare))
+        .await
+        .expect("policy");
+    let there = folder.join("twin.bin");
+    tokio::fs::write(&there, b"finished").await.expect("file");
+    let digest = rd_files::compute_checksum(&there, rd_core::ChecksumAlgorithm::Sha256)
+        .await
+        .expect("digest");
+    let root = StorageRoot::download_destination(&folder)
+        .await
+        .expect("root");
+    let part = rd_files::part_path(&root, files[0].id).await.expect("part");
+    database
+        .transition_download(files[0].id, DownloadState::Resolving)
+        .await
+        .expect("transition");
+    let mut file = row(&database, files[0].id).await;
+    file.expected_checksum = Some(rd_core::ExpectedChecksum {
+        algorithm: digest.algorithm,
+        value: digest.value,
+    });
+    let place = crate::collision::before_transfer(&scheduler, &file, &folder, &part, None)
+        .await
+        .expect("decision");
+    assert!(place.is_break(), "the file is there");
+    assert_eq!(
+        row(&database, file.id).await.state,
+        DownloadState::Completed
+    );
+    let staging = part.parent().expect("staging");
+    assert!(!staging.exists(), "finished, and its staging folder stands");
+}
+
 /// A video of the same package that yt-dlp is writing to `output`, without its extension.
 async fn video(database: &rd_db::Database, file: &DownloadFile, output: &str) -> DownloadId {
     let page: url::Url = "https://video.example/watch".parse().expect("url");

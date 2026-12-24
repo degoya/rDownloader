@@ -6,10 +6,11 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use rd_core::TorrentJobState;
+use rd_core::{DownloadId, TorrentJobState};
 use rd_files::{PlacedCopy, VerifiedMoveError};
 
 use super::Relocation;
+use crate::{TorrentError, TorrentErrorKind};
 
 /// What was placed, by the file's path in the torrent.
 pub(super) type Placed = HashMap<PathBuf, PlacedCopy>;
@@ -122,8 +123,82 @@ pub(super) async fn remove_empty_folders(root: &Path, files: &[PathBuf]) {
 pub(super) async fn folder_is_free(path: &Path) -> bool {
     match tokio::fs::read_dir(path).await {
         Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
-        Err(_) => true,
+        Err(error) => absent(&error),
     }
+}
+
+/// Refuses a move whose folders [`are_nested`]. The new folder is made for the question, because
+/// one that is not there leads nowhere; what was made goes again with the refusal.
+pub(super) async fn ensure_apart(from: &Path, to: &Path, files: &[PathBuf]) -> Result<()> {
+    let mut made = Vec::new();
+    for folder in to.ancestors() {
+        if folder.as_os_str().is_empty() || exists(folder).await? {
+            break;
+        }
+        made.push(folder);
+    }
+    // One that cannot be made is where the move fails by itself, and says why.
+    let _ = tokio::fs::create_dir_all(to).await;
+    let nested = are_nested(from, to, files).await;
+    if matches!(nested, Ok(false)) {
+        return Ok(());
+    }
+    for folder in made {
+        let _ = tokio::fs::remove_dir(folder).await;
+    }
+    nested?;
+    Err(TorrentError::new(
+        TorrentErrorKind::SamePlace,
+        "the new folder is the torrent's own, or one of the two lies inside the other",
+    )
+    .into())
+}
+
+/// Whether a file of the torrent can have one of its names in `from` and another in `to`
+/// (RD-1660-02): the two are one folder, one is inside the other, or `to` is one of the torrent's
+/// folders in `from`, by a link or a drive that is mounted twice. A file just placed would then
+/// pass for the original of another one.
+pub(super) async fn are_nested(from: &Path, to: &Path, files: &[PathBuf]) -> Result<bool> {
+    if rd_files::folders_overlap(from, to)
+        .await
+        .context("compare the folders of the move")?
+    {
+        return Ok(true);
+    }
+    let folders: BTreeSet<PathBuf> = files
+        .iter()
+        .flat_map(|file| file.ancestors().skip(1))
+        .map(|folder| from.join(folder))
+        .collect();
+    let to = to.to_path_buf();
+    tokio::task::spawn_blocking(move || shows_in_one_of(&to, &folders))
+        .await?
+        .context("compare the folders of the move")
+}
+
+/// Whether an empty file made in `folder` shows in one of `others`: no path and no number tells
+/// that of a part of a share that is mounted a second time.
+fn shows_in_one_of(folder: &Path, others: &BTreeSet<PathBuf>) -> std::io::Result<bool> {
+    let name = format!(".rdownloader-same-folder-{}", DownloadId::new());
+    let probe = folder.join(&name);
+    match std::fs::File::create_new(&probe) {
+        Ok(_) => {}
+        Err(error) if absent(&error) => return Ok(false),
+        Err(error) => return Err(error),
+    }
+    let mut seen = Ok(false);
+    for other in others {
+        seen = match std::fs::symlink_metadata(other.join(&name)) {
+            Ok(_) => Ok(true),
+            Err(error) if absent(&error) => continue,
+            Err(error) => Err(error),
+        };
+        break;
+    }
+    if let Err(error) = std::fs::remove_file(&probe) {
+        tracing::warn!(path = %probe.display(), %error, "an empty probe file was left behind");
+    }
+    seen
 }
 
 /// Whether a file is there. A path below something that is not a folder holds nothing either.

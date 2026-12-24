@@ -231,6 +231,16 @@ pub(crate) async fn supervise(service: TorrentService) {
         let mut finished = Vec::new();
         for (download_id, entry) in candidates {
             let Some(handle) = session.get(entry.handle()) else {
+                // Taken out since the list above was read, by a recheck or a move, which add it
+                // again: the seed that is back is not finished (RD-1660-06).
+                let held = service.inner.registry.read().await;
+                if !held.still_has(download_id, &entry) {
+                    if held.get(download_id).is_none() {
+                        active -= 1;
+                    }
+                    continue;
+                }
+                drop(held);
                 // Torrent vanished from the session; complete the row so it never hangs.
                 let _ = stop(&service, download_id, "torrent left the session").await;
                 active -= 1;

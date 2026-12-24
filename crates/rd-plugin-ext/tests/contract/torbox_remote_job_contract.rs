@@ -301,6 +301,8 @@ impl ResolverHost for MockTorBox {
                     answer(200, &self.adoption_list(), None)
                 }
             }
+            // Nothing is parked in this account; `torbox_queued_contract` has the queue.
+            ("GET", p) if p == format!("{API}/queued/getqueued") => answer(200, MYLIST_EMPTY, None),
             ("GET", p)
                 if p == format!("{API}/torrents/checkcached")
                     || p == format!("{API}/usenet/checkcached")

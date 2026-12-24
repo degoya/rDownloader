@@ -121,7 +121,16 @@
     "git_token_keep": "Leer lassen, um das gespeicherte Token zu behalten",
     "priority": "Priorität",
     "priority_hint": "Die Pakete, die das Abo anlegt, bekommen diese Priorität; sie bleibt, wenn ihre Kategorie wechselt. Ohne eigene gilt die Standard-Priorität der Kategorie.",
-    "priority_default": "Standard der Kategorie"
+    "priority_default": "Standard der Kategorie",
+    "reach": "Einträge dürfen ins eigene Netz zeigen",
+    "reach_description": "Ist das aus, lädt rDownloader nur Einträge, die ins Internet zeigen. Andere bleiben mit einem Hinweis im LinkGrabber. Bei Videoseiten, Galerien und Livestreams wird nur die Adresse des Eintrags geprüft, nicht wohin sie weiterleitet.",
+    "reach_auto_description": "rDownloader legt das beim Speichern fest: erlaubt, wenn die Adresse in deinem Netz oder auf diesem Rechner liegt, sonst nicht.",
+    "reach_script_description": "Bei einem Skript ist das erlaubt, solange du nichts anderes wählst.",
+    "reach_choices": {
+      "auto": "Nach der Adresse",
+      "on": "Ja",
+      "off": "Nein"
+    }
   },
   "list": {
     "title": "Abos",

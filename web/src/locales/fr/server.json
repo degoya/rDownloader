@@ -728,7 +728,7 @@
     "object_storage.rate_limited": "Le stockage objet limite les requêtes ou le quota est épuisé ; une nouvelle tentative aura lieu plus tard",
     "download.cancel_state": "Le téléchargement ne peut pas être annulé dans son état actuel",
     "mirror.internal_address": "Cette adresse pointe vers votre propre machine ou — si vous ne l’avez pas saisie vous-même — vers votre réseau local ; elle n’est donc pas interrogée.",
-    "collector.check_internal_address": "Ce lien a été choisi par une page, un document, Click’n’Load, le presse-papiers, l’extension du navigateur ou un outil, et non par vous. Il pointe vers votre propre machine ou — si vous ne l’avez pas fourni vous-même — vers votre réseau local ; il n’a donc pas été vérifié.",
+    "collector.check_internal_address": "Ce lien a été choisi par une page, un document, un abonnement, Click’n’Load, le presse-papiers, l’extension du navigateur ou un outil, et non par vous. Il pointe vers votre propre machine ou — si vous ne l’avez pas fourni vous-même — vers votre réseau local ; il n’a donc pas été vérifié. S’il vient d’un abonnement, vous pouvez l’autoriser là avec « Les entrées peuvent pointer vers votre propre réseau ».",
     "download.pause_state": "Le téléchargement ne peut pas être mis en pause dans son état actuel",
     "download.resume_state": "Le téléchargement ne peut pas être repris dans son état actuel",
     "download.mirror_active": "Un autre lien vers ce fichier est déjà en cours de téléchargement",
@@ -749,7 +749,7 @@
     "backup.interrupted": "Le service s’est arrêté pendant l’écriture de la sauvegarde.",
     "backup.passphrase_current_required": "Saisissez la phrase secrète actuelle de la sauvegarde complète pour la remplacer.",
     "backup.passphrase_wrong": "La phrase secrète actuelle de la sauvegarde complète est incorrecte.",
-    "collector.nzb_internal_address": "Ce lien NZB a été choisi par une page, un document, Click’n’Load, le presse-papiers, l’extension du navigateur ou un outil, et non par vous. Il pointe vers votre propre machine ou — si vous ne l’avez pas fourni vous-même — vers votre réseau local ; il n’a donc pas été récupéré.",
+    "collector.nzb_internal_address": "Ce lien NZB a été choisi par une page, un document, un abonnement, Click’n’Load, le presse-papiers, l’extension du navigateur ou un outil, et non par vous. Il pointe vers votre propre machine ou — si vous ne l’avez pas fourni vous-même — vers votre réseau local ; il n’a donc pas été récupéré. S’il vient d’un abonnement, vous pouvez l’autoriser là avec « Les entrées peuvent pointer vers votre propre réseau ».",
     "backup.destinations_partial": "La sauvegarde a atteint certaines destinations mais pas toutes – consultez chaque destination.",
     "backup.destination_unreachable": "La destination n’a pas pu être atteinte.",
     "backup.destination_kind_unknown": "Ce type de destination est inconnu.",
@@ -1150,7 +1150,7 @@
     "torrent.move_state": "Seul un torrent en partage ou en pause peut être déplacé",
     "torrent.move_package_shared": "Le paquet contient d’autres téléchargements, son dossier ne peut donc pas suivre le torrent",
     "torrent.move_target_invalid": "Le dossier cible n’est pas valide",
-    "torrent.move_same_place": "Le torrent est déjà là, ou le nouveau dossier se trouve dans le sien",
+    "torrent.move_same_place": "Le torrent est déjà là, ou l’un des deux dossiers se trouve dans l’autre",
     "torrent.move_target_exists": "Un dossier de ce nom existe déjà",
     "torrent.move_no_space": "Il n’y a pas assez d’espace libre pour les fichiers du torrent",
     "torrent.move_failed": "Le déplacement n’a pas pu démarrer",
@@ -1458,7 +1458,8 @@
     "backup.restore_scripts_too_large": "L’archive apporte plus de scripts qu’une sauvegarde ne peut en contenir (2 000 fichiers, 256 Mio) ; elle n’est pas restaurée.",
     "backup.restore_user_files_moved": "La sauvegarde utilisait un emplacement propre pour les scripts ou la liste de mots de passe. Ils vont dans le dossier de données et le réglage est vidé ; l’ancien emplacement n’est pas touché.",
     "backup.restore_user_files_kept": "Les scripts ou la liste de mots de passe d’ici laissent la place à ceux de la sauvegarde. Ils ne sont pas supprimés : ils restent dans le dossier de données, avec « before-restore » et l’heure dans leur nom.",
-    "backup.restore_user_files_absent": "Cette sauvegarde n’a pas de scripts ou pas de liste de mots de passe ; ce qui se trouve ici reste tel quel."
+    "backup.restore_user_files_absent": "Cette sauvegarde n’a pas de scripts ou pas de liste de mots de passe ; ce qui se trouve ici reste tel quel.",
+    "torrent.move_busy": "Le torrent est en cours de vérification ou d’ajout ; réessayez dans un instant"
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

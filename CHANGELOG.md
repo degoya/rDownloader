@@ -5,6 +5,105 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.66.0] - 2026-12-24
+
+### Before you update
+
+- **New subscriptions to public addresses no longer load entries from your own network unless you allow it
+  (RD-1660-04).** Existing subscriptions work as before. A script that creates subscriptions sends
+  `allow_local_network: true` where the entries lie in the own network.
+- **yt-dlp, gallery-dl and streamlink check only the first address (RD-1660-04).** Where one of these programs
+  loads the entry, rDownloader checks the address before it starts the program, not where the program is sent on to.
+- **A token that follows the event `reconnect.changed` needs `api:admin` (RD-1660-03),** until now `api:config`.
+- **Moving a torrent that is being checked or added answers 409 `torrent.move_busy` (RD-1660-06),** until now 400
+  `torrent.move_failed`. A script can try again shortly after.
+
+### Changed
+
+- **New subscriptions to public addresses no longer load entries from the own network unless allowed
+  (RD-1660-04).** Every subscription has the switch "Entries may point into your own network"
+  (`allow_local_network` over REST and MCP, in the settings backup and the subscriptions' export). Existing
+  subscriptions keep it on, and so do ones restored from an older file. A new one without a choice is allowed
+  when it is a script or its address is, or resolves to, the home network or this machine; an edit without
+  the field keeps the stored value. Off, the address rule of a proposed link holds each entry before the
+  request, at the connection and at each redirect, in the review, the automatic queue, a hand-over to a
+  provider and for each video of a playlist. A refused entry stays in the LinkGrabber with
+  `collector.check_internal_address`, also when the subscription queues by itself; the message names the
+  switch. For API users: a client that creates subscriptions to public addresses whose entries lie in the
+  own network has to send `allow_local_network: true`. Migration `0165`.
+
+- **Dependencies brought up to date (RD-1660-09).** Rust: `clipboard-win` 5.5.1, `psl` 2.1.284 (the public
+  suffix list) and `siphasher` 1.0.6. Web build: `magic-string` 1.5.3, `minimatch` 11.0.22. GitHub Actions:
+  `taiki-e/install-action` 2.91.8.
+
+- **The event `reconnect.changed` belongs to `api:admin` (RD-1660-03).** It asks for the same permission
+  area as `/api/v1/reconnect`. For API users: a token that follows this event needs `api:admin`, until now
+  `api:config`. The web interface, notifications and automations work as before.
+
+- **`xfs-generic` no longer claims tenstream.net (RD-1660-01).** The domain is no longer registered; there is
+  no successor. A saved link of it stays and is checked like any plain address.
+
+- **The crash-point tests on GitHub's Windows runner no longer build 89 dependencies a second time (RD-1660-07).**
+  Their run selects `rd-capture` too, which only lends its features, so it uses the cache of the ordinary
+  tests. The tests are the same. A script test holds that nothing that ships turns `failpoints` on.
+
+- **Plugin versions.** The versions this release raises: `xfs-generic` 0.1.32; `torbox-jobs` 0.2.24.
+
+### Fixed
+
+- **A magnet from the browser extension, the clipboard or a tool is no longer refused as an address in the
+  own network (RD-1660-04).** It names no address; its trackers keep to the torrent settings.
+
+- **The `.torrent` file behind a link keeps to the link's address rule when the download fetches it
+  (RD-1660-04),** as every other kind of download does.
+
+- **The link check names a refused redirect (RD-1660-04).** A held link whose server sends on into the own
+  network says `collector.check_internal_address`, until now `collector.check_inconclusive`.
+
+- **A package moves into its own folder, also when the paths do not show it (RD-1660-02).** Where the new
+  category's folder lies in the package's former one, by a link, a drive or share that is mounted twice, or
+  plainly some levels down, the package's files go there and the folder or link that leads there stays. A
+  link was taken along, and the package's path led nowhere; with a second mount the folder was copied into
+  itself until the path was too long or the drive full; otherwise the move never ended.
+
+- **A stopped move to another drive makes no second copy of what was unpacked (RD-1660-10).** Stopped between
+  the copy and the removal of the original, the next attempt filed the folder or file again as `name (1)`. It
+  now compares the two whole and removes the original when nothing differs and no other package has the
+  copy; otherwise both stay.
+
+- **A package move leaves a link another package is reached by (RD-1660-11).** The link went along with the
+  rest of the folder, and the other package's path led nowhere. It stays now, with the old folder, and the
+  move ends without it. A link nobody needs still goes along.
+
+- **A torrent's recheck and move wait for each other, and a move into itself is refused (RD-1660-06,
+  RD-1660-02).** A recheck during a move answers 409 `torrent.relocation_running`; a move while the
+  torrent is being checked or added answers 409 `torrent.move_busy`, until now 400
+  `torrent.move_failed`. A move left half way is settled before the torrent is added again, and a run
+  goes on in the folder the package names now. A client that disconnects while it asks for either no
+  longer interrupts it. A target inside the torrent's folder or around it is
+  recognised by a link or a second mount too (`torrent.move_same_place`), and a move that was stopped
+  leaves files alone when the two folders have come to lead into each other.
+
+- **A job TorBox parks waits instead of failing (RD-1660-05).** With every slot taken TorBox answers a create
+  call with a `queued_id` only, which ended the job for good. It now waits as `preparing`, is followed by its
+  digest through TorBox's queue and list, and runs on under the identifier it gets when it starts; the
+  adoption check and the confirmed removal look in the queue as well. The same for torrents, Usenet and web
+  downloads. A list TorBox answers with `ITEM_NOT_FOUND`, and an entry whose `files` is `null`, are read as
+  what they are.
+
+- **A download counts as finished only once its staging folder is gone (RD-1660-08).** `.rdownloader` was
+  removed a moment after the file was reported as completed. Sorting that began in that moment could leave
+  the emptied package folder behind. A file that was already there and is taken as the download no longer
+  leaves an empty `.rdownloader`.
+
+- **`ci-published-repo.sh` and its test leave no service running (RD-1660-08).** Both end what they started
+  by its process number, also after a failure or an interruption.
+
+- **A browser that stores another secret keeps it beside the sign-in password (RD-1650-01).** Firefox and
+  Chromium offered to store a backup passphrase or another secret in place of the stored sign-in password.
+  Every such field now has a user name of its own, *Other secret, not the sign-in*, so accepting the offer makes a
+  second entry. Entries stored before stay as they are and are still filled.
+
 ## [1.65.0] - 2026-12-24
 
 ### Before you update

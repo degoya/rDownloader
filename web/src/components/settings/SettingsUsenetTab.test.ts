@@ -18,7 +18,7 @@ import common from '@/locales/en/common.json'
 import settingsMessages from '@/locales/en/settings.json'
 import en from '@/locales/en/usenet.json'
 import { defaultSettings } from '@/settingsDefaults'
-import { mountComponent } from '@/test/mount'
+import { describedField, mountComponent } from '@/test/mount'
 
 import SettingsUsenetTab from './SettingsUsenetTab.vue'
 
@@ -67,12 +67,7 @@ async function mount() {
   const view = mountComponent(SettingsUsenetTab, {
     messages: { usenet: en, common },
     // The shared field stub drops the description, and the copy's password hint lives there.
-    stubs: {
-      UFormField: {
-        props: ['label', 'description'],
-        template: '<div><label v-if="label">{{ label }}<slot /></label><slot v-else /><p v-if="description">{{ description }}</p></div>'
-      }
-    }
+    stubs: { UFormField: describedField }
   })
   await waitFor(() => expect(screen.getAllByLabelText(en.chain.move_down).length).toBeGreaterThan(0))
   return view

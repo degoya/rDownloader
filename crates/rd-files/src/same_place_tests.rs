@@ -2,7 +2,9 @@
 
 use std::io::{Error, ErrorKind};
 
-use super::{Shared, differ_by_case_at_most, folders_overlap, judge, leads_to, same_folder};
+use super::{
+    Shared, differ_by_case_at_most, folders_overlap, holds_folder, judge, leads_to, same_folder,
+};
 
 fn refused() -> std::io::Result<bool> {
     Err(Error::from(ErrorKind::PermissionDenied))
@@ -78,6 +80,76 @@ async fn a_link_to_a_folder_or_into_it_overlaps() {
             folders_overlap(&link, &release).await.expect("asked"),
             "{name}"
         );
+    }
+}
+
+/// RD-1660-02: which of the two is around the other matters here.
+#[tokio::test]
+async fn a_folder_holds_itself_and_what_is_in_it() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let folder = |name: &str| directory.path().join(name);
+    std::fs::create_dir_all(folder("HD/films/release")).expect("folders");
+    std::fs::create_dir_all(folder("HD 2/films/release")).expect("folders");
+    std::fs::write(folder("file"), b"").expect("write");
+    for (outer, inner, expected) in [
+        ("HD", "HD", true),
+        ("HD", "HD/films/release", true),
+        ("HD", "HD 2/../HD/films", true),
+        ("HD/films", "HD", false),
+        ("HD", "HD 2", false),
+        ("HD", "HD 2/films/release", false),
+        ("file", "HD", false),
+        ("missing", "HD", false),
+        ("HD", "HD/missing", false),
+    ] {
+        let holds = holds_folder(&folder(outer), &folder(inner)).await;
+        assert_eq!(holds.expect("an answer"), expected, "{outer} and {inner}");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_holds_what_is_in_the_folder_behind_it() {
+    use std::os::unix::fs::symlink;
+
+    let directory = tempfile::tempdir().expect("tempdir");
+    let folder = |name: &str| directory.path().join(name);
+    std::fs::create_dir_all(folder("real/films")).expect("folders");
+    symlink(folder("real"), folder("way")).expect("link");
+    symlink(folder("circle"), folder("circle")).expect("a circle");
+    symlink(folder("nowhere"), folder("dangling")).expect("link");
+    for (outer, inner, expected) in [
+        ("way", "real/films", true),
+        ("real", "way/films", true),
+        ("real/films", "way", false),
+        ("circle", "real", false),
+        ("dangling", "real", false),
+    ] {
+        let holds = holds_folder(&folder(outer), &folder(inner)).await;
+        assert_eq!(holds.expect("an answer"), expected, "{outer} and {inner}");
+    }
+}
+
+/// What is left to ask when neither the paths nor the numbers say it. The second mount is a link
+/// further down here: at `HD/films` the folder shows that is `else/films` by its own path.
+#[cfg(unix)]
+#[test]
+fn a_folder_by_another_mount_is_recognised_by_what_shows_in_it() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let folder = |name: &str| directory.path().join(name);
+    std::fs::create_dir_all(folder("else/films/release")).expect("folders");
+    std::fs::create_dir_all(folder("else/series")).expect("folders");
+    std::fs::create_dir_all(folder("HD/series")).expect("folders");
+    std::os::unix::fs::symlink(folder("else/films"), folder("HD/films")).expect("link");
+    let holds = |inner: &str| super::holds_by_another_mount(&folder("HD"), &folder(inner));
+    assert!(holds("else/films").expect("asked"));
+    assert!(holds("else/films/release").expect("asked"));
+    // Only a name in common, and nothing in common.
+    assert!(!holds("else/series").expect("asked"));
+    assert!(!holds("else").expect("asked"));
+    for name in ["HD/series", "else/series", "else/films/release"] {
+        let left = std::fs::read_dir(folder(name)).expect("list").count();
+        assert_eq!(left, 0, "a probe stayed in {name}");
     }
 }
 

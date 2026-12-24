@@ -80,7 +80,10 @@ async fn promote(state: &AppState, batch_id: rd_core::BatchId) -> anyhow::Result
         seen
     };
     for package_id in packages {
-        match crate::collector_enqueue::enqueue_package(state, package_id, false, None).await {
+        let Some(only) = without_refused(state, package_id).await? else {
+            continue;
+        };
+        match crate::collector_enqueue::enqueue_package(state, package_id, false, only).await {
             Ok(outcome) => tracing::info!(
                 subscription = %label,
                 package = %outcome.package.name,
@@ -98,4 +101,31 @@ async fn promote(state: &AppState, batch_id: rd_core::BatchId) -> anyhow::Result
         }
     }
     Ok(())
+}
+
+/// Which links of a package go into the queue: `Some(None)` is the whole package, as ever, and
+/// `None` says there is nothing to queue.
+///
+/// An entry its subscription may not reach stays in the LinkGrabber with its reason, where a
+/// person finds it, instead of failing in the queue for the same one (RD-1660-04). The rest is
+/// then named link by link, without the ones a filter hid, which a claim of the whole package
+/// leaves behind too.
+async fn without_refused(
+    state: &AppState,
+    package_id: rd_core::CollectorPackageId,
+) -> anyhow::Result<Option<Option<Vec<rd_core::CandidateId>>>> {
+    let refused = |candidate: &rd_core::LinkCandidate| {
+        candidate.error_code.as_deref()
+            == Some(rd_api_core::link_check_service::CODE_CHECK_INTERNAL_ADDRESS)
+    };
+    let candidates = state.database.candidates_of_packages(&[package_id]).await?;
+    if !candidates.iter().any(refused) {
+        return Ok(Some(None));
+    }
+    let rest: Vec<_> = candidates
+        .iter()
+        .filter(|candidate| !refused(candidate) && candidate.hidden_by_filter.is_none())
+        .map(|candidate| candidate.id)
+        .collect();
+    Ok((!rest.is_empty()).then_some(Some(rest)))
 }

@@ -58,7 +58,8 @@ pub async fn fetch_nzb_candidate(
 /// of an NZB link, whether a LinkGrabber link or a subscription's hit handed straight to a
 /// remote-job provider (RD-1460-03).
 ///
-/// `reach` is the address rule of a proposed link (RD-150-03); `None` is an address the person
+/// `reach` is the address rule of a proposed link (RD-150-03) or of a subscription's hit
+/// (RD-1660-04); `None` is an address the person
 /// gave, fetched with the direct client.
 ///
 /// # Errors

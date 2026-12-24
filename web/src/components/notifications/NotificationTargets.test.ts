@@ -146,7 +146,7 @@ describe('NotificationTargets form and duplicate', () => {
       messages: { notifications },
       props: { modelValue: [SMTP], loading: false, loadError: null },
       // The shared field stub drops the description, which is where the form says it.
-      stubs: { UFormField: { props: ['label', 'description'], template: '<div><label v-if="label">{{ label }}<slot /></label><slot v-else /><p>{{ description }}</p></div>' } }
+      stubs: { UFormField: describedField }
     })
 
     const row = screen.getByText('Mail').closest('div.flex') as HTMLElement

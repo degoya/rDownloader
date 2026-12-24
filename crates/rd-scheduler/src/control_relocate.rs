@@ -9,6 +9,8 @@ pub(crate) use self::files::staging_directory;
 use self::place::discard_asides;
 use crate::{SchedulerHandle, move_turns::Route};
 
+#[path = "control_relocate_earlier.rs"]
+mod earlier;
 #[path = "control_relocate_files.rs"]
 mod files;
 #[cfg(test)]
@@ -167,6 +169,12 @@ impl SchedulerHandle {
             return Ok(Pass::Over);
         }
 
+        // Asked before this pass puts itself on record.
+        let resumed = self
+            .database
+            .package_move_targets(package_id)
+            .await?
+            .contains(&package.destination);
         // On record before the first file moves (RD-1580-20): should the destination change while
         // files are on their way and this pass end early, the next one looks here as well.
         self.database
@@ -231,7 +239,9 @@ impl SchedulerHandle {
                 continue;
             }
             if self.has_folder_alone(package_id, from).await? {
-                failed |= !self.carry_over_remaining(package_id, from, &to).await;
+                failed |= !self
+                    .carry_over_remaining(package_id, from, &to, resumed)
+                    .await;
             }
             sweep_former_directory(from, import_id).await;
         }
@@ -376,9 +386,15 @@ async fn sweep_former_directory(from: &Path, import_id: Option<NzbImportId>) {
 #[cfg(all(test, target_os = "linux"))]
 #[path = "control_relocate_drives_tests.rs"]
 mod drives_tests;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "control_relocate_earlier_tests.rs"]
+mod earlier_tests;
 #[cfg(test)]
 #[path = "control_relocate_leftovers_tests.rs"]
 mod leftovers_tests;
+#[cfg(all(test, unix))]
+#[path = "control_relocate_nested_tests.rs"]
+mod nested_tests;
 #[cfg(test)]
 #[path = "control_relocate_race_tests.rs"]
 mod race_tests;

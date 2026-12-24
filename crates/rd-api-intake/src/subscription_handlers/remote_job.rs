@@ -56,7 +56,7 @@ pub struct SubscriptionItemRemoteJobResponse {
         (status = 404, description = "The hit, its subscription or the account does not exist", body = crate::error::ErrorBody),
         (status = 409, description = "The hit is decided already", body = crate::error::ErrorBody),
         (status = 413, description = "The NZB exceeds 16 MiB", body = crate::error::ErrorBody),
-        (status = 422, description = "The indexer answered with no NZB", body = crate::error::ErrorBody),
+        (status = 422, description = "The indexer answered with no NZB, or the hit points into the own network and its subscription does not allow that", body = crate::error::ErrorBody),
         (status = 502, description = "The indexer or the provider refused", body = crate::error::ErrorBody)
     )
 )]
@@ -78,7 +78,7 @@ pub async fn submit_subscription_item_remote_job(
         &state,
         &url,
         rd_core::AuthProfileSelection::Auto,
-        None,
+        subscription.entry_reach(),
     )
     .await?;
     let name = release_name(&item.title);

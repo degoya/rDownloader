@@ -252,15 +252,7 @@ impl SubscriptionService {
         };
         // The poll loop has nobody to report to, so a rejected batch is logged and the run
         // carries on, its items still pending. The review action propagates the same error.
-        match hand_urls_to_intake(
-            &intake,
-            &subscription.name,
-            links,
-            category_id,
-            subscription.priority,
-        )
-        .await
-        {
+        match hand_urls_to_intake(&intake, subscription, links, category_id).await {
             Ok(()) => resolved.into_iter().map(|(item, _)| item.id).collect(),
             Err(error) => {
                 tracing::warn!(

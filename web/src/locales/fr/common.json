@@ -266,6 +266,7 @@
   },
   "forms": {
     "credential_address_changed": "L’adresse a changé : la valeur enregistrée ne vaut que pour l’adresse précédente. Saisissez-la à nouveau.",
-    "credential_leave_out": "Enregistrer sans les identifiants enregistrés"
+    "credential_leave_out": "Enregistrer sans les identifiants enregistrés",
+    "other_secret": "Autre secret, pas la connexion"
   }
 }

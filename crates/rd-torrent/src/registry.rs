@@ -105,6 +105,15 @@ impl Registry {
         self.entries.get(&download_id)
     }
 
+    /// Whether the row still has the very torrent of `entry`: one that was added again since, by a
+    /// recheck or a move, has another id.
+    #[must_use]
+    pub(crate) fn still_has(&self, download_id: DownloadId, entry: &TorrentEntry) -> bool {
+        self.get(download_id).is_some_and(|now| {
+            now.torrent_id == entry.torrent_id && now.generation == entry.generation
+        })
+    }
+
     /// Every registered row, cloned so the lock is not held while the engine is queried.
     #[must_use]
     pub(crate) fn snapshot(&self) -> Vec<(DownloadId, TorrentEntry)> {
@@ -180,6 +189,19 @@ mod tests {
             registry.get(id).expect("entry").last_reannounce,
             Some(later)
         );
+    }
+
+    #[test]
+    fn a_torrent_added_again_is_not_the_one_before() {
+        let id = DownloadId::new();
+        let mut registry = Registry::default();
+        registry.register(id, 7, "hash".to_owned(), TorrentPhase::Seeding, 1);
+        let before = registry.get(id).expect("registered").clone();
+        assert!(registry.still_has(id, &before));
+        registry.register(id, 8, "hash".to_owned(), TorrentPhase::Seeding, 1);
+        assert!(!registry.still_has(id, &before));
+        registry.forget(id);
+        assert!(!registry.still_has(id, &before));
     }
 
     #[test]

@@ -193,6 +193,7 @@ async fn bundle_subscriptions(
             script_arguments: subscription.script_arguments,
             indexer_search: subscription.indexer_search,
             git_release: subscription.git_release,
+            allow_local_network: subscription.allow_local_network,
             secret_slot: slots.add(state, secret_ref).await?,
         });
     }

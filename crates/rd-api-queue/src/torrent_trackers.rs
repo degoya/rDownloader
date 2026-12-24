@@ -232,9 +232,15 @@ pub async fn reannounce(
             // An engine failure is not "not active" either, but that is the answer this route
             // has always given for anything it could not place, and narrowing it is a separate
             // decision from removing the string match.
-            Some(rd_torrent::TorrentErrorKind::NotActive) | None => {
-                ApiError::bad_request("torrent.not_active", message)
-            }
+            // The last four refuse a recheck or a move, never this call.
+            Some(
+                rd_torrent::TorrentErrorKind::NotActive
+                | rd_torrent::TorrentErrorKind::Relocating
+                | rd_torrent::TorrentErrorKind::BeingAdded
+                | rd_torrent::TorrentErrorKind::NotMovable
+                | rd_torrent::TorrentErrorKind::SamePlace,
+            )
+            | None => ApiError::bad_request("torrent.not_active", message),
         }
     })?;
     Ok(Json(crate::dto::MessageResponse::new(

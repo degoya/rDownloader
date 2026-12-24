@@ -728,7 +728,7 @@
     "object_storage.rate_limited": "El almacenamiento de objetos limita las solicitudes o la cuota se ha agotado; se volverá a intentar más tarde",
     "download.cancel_state": "La descarga no se puede cancelar en su estado actual",
     "mirror.internal_address": "Esta dirección apunta a tu propio equipo o —si no la has introducido tú— a tu red local, por eso no se consulta.",
-    "collector.check_internal_address": "Este enlace lo eligió una página, un documento, Click'n'Load, el portapapeles, la extensión del navegador o una herramienta, no tú. Apunta a tu propio equipo o —si no lo has aportado tú— a tu red local, por eso no se ha comprobado.",
+    "collector.check_internal_address": "Este enlace lo eligió una página, un documento, una suscripción, Click'n'Load, el portapapeles, la extensión del navegador o una herramienta, no tú. Apunta a tu propio equipo o —si no lo has aportado tú— a tu red local, por eso no se ha comprobado. Si vino de una suscripción, puedes permitirlo allí con «Las entradas pueden apuntar a tu propia red».",
     "download.pause_state": "La descarga no se puede pausar en su estado actual",
     "download.resume_state": "La descarga no se puede reanudar en su estado actual",
     "download.mirror_active": "Otro enlace a este archivo ya se está descargando",
@@ -749,7 +749,7 @@
     "backup.interrupted": "El servicio se detuvo mientras se escribía la copia.",
     "backup.passphrase_current_required": "Introduce la frase actual de la copia completa para sustituirla.",
     "backup.passphrase_wrong": "La frase actual de la copia completa no es correcta.",
-    "collector.nzb_internal_address": "Este enlace NZB lo eligió una página, un documento, Click'n'Load, el portapapeles, la extensión del navegador o una herramienta, no tú. Apunta a tu propio equipo o —si no lo has aportado tú— a tu red local, por eso no se ha descargado.",
+    "collector.nzb_internal_address": "Este enlace NZB lo eligió una página, un documento, una suscripción, Click'n'Load, el portapapeles, la extensión del navegador o una herramienta, no tú. Apunta a tu propio equipo o —si no lo has aportado tú— a tu red local, por eso no se ha descargado. Si vino de una suscripción, puedes permitirlo allí con «Las entradas pueden apuntar a tu propia red».",
     "backup.destinations_partial": "La copia llegó a algunos destinos pero no a todos; consulta cada destino.",
     "backup.destination_unreachable": "No se pudo acceder al destino.",
     "backup.destination_kind_unknown": "Este tipo de destino no se conoce.",
@@ -1150,7 +1150,7 @@
     "torrent.move_state": "Solo se puede mover un torrent que comparte o está en pausa",
     "torrent.move_package_shared": "El paquete contiene otras descargas, así que su carpeta no puede seguir al torrent",
     "torrent.move_target_invalid": "La carpeta de destino no es válida",
-    "torrent.move_same_place": "El torrent ya está ahí, o la nueva carpeta está dentro de la suya",
+    "torrent.move_same_place": "El torrent ya está ahí, o una de las dos carpetas está dentro de la otra",
     "torrent.move_target_exists": "Ya existe una carpeta con ese nombre",
     "torrent.move_no_space": "No hay espacio libre suficiente para los archivos del torrent",
     "torrent.move_failed": "No se pudo iniciar el traslado",
@@ -1458,7 +1458,8 @@
     "backup.restore_scripts_too_large": "El archivo trae más scripts de los que admite una copia (2.000 archivos, 256 MiB); no se restaura.",
     "backup.restore_user_files_moved": "La copia usaba una ubicación propia para los scripts o la lista de contraseñas. Van a la carpeta de datos y el ajuste se vacía; la ubicación anterior no se toca.",
     "backup.restore_user_files_kept": "Los scripts o la lista de contraseñas de aquí dejan paso a los de la copia. No se borran: quedan en la carpeta de datos, con «before-restore» y la hora en el nombre.",
-    "backup.restore_user_files_absent": "Esta copia no tiene scripts o no tiene lista de contraseñas; lo que hay aquí queda como está."
+    "backup.restore_user_files_absent": "Esta copia no tiene scripts o no tiene lista de contraseñas; lo que hay aquí queda como está.",
+    "torrent.move_busy": "El torrent se está comprobando o añadiendo ahora mismo; inténtalo de nuevo en un momento"
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

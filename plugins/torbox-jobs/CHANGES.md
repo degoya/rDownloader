@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.24
+
+A job that TorBox puts into its queue because every slot is taken no longer fails: it waits and carries on once TorBox starts it. An account without any jobs of a kind is no longer reported as an error when rDownloader looks for a lost one.
+
 ## 0.2.23
 
 Maintenance release: internal changes only, no change in behaviour.

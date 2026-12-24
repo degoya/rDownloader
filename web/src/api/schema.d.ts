@@ -3398,7 +3398,10 @@ export interface paths {
         put?: never;
         /**
          * Moves a seeding or paused torrent's files to another folder.
-         * @description Refused up front when the target is not free or its filesystem lacks the space for a copy;
+         * @description Refused up front when the target is not free, when it lies inside the torrent's folder or the
+         *     other way round (`torrent.move_same_place`, also by a link or a second mount), when its
+         *     filesystem lacks the space for a copy, and while the torrent is being checked or added
+         *     (`torrent.move_busy`);
          *     otherwise the move runs in the background. Until it ends the torrent is out of the session;
          *     afterwards the package names the new folder and a seed seeds from it after one check of its
          *     data — or, when the move failed, everything is where it was and `relocation_error` in the
@@ -3475,7 +3478,8 @@ export interface paths {
          * Hashes a torrent's data against its pieces again.
          * @description A seed is checked in place and seeds on; what does not verify is fetched again. A running
          *     torrent is stopped, checked as it is added again, and runs on. Any other torrent is checked
-         *     when it starts next. The result shows on the torrent (`recheck` in its detail).
+         *     when it starts next. The result shows on the torrent (`recheck` in its detail). Refused with
+         *     `torrent.relocation_running` while the torrent's files are being moved.
          */
         post: operations["recheck_torrent"];
         delete?: never;
@@ -3632,7 +3636,7 @@ export interface paths {
          *     | `power.changed` | `api:read` | `state` (`pending`, `running`, `cancelled`) with `pending` and `runs_at`, or `action` and `reason` |
          *     | `notification.changed` | `api:config` | `entity` and `id` |
          *     | `automation.changed` | `api:config` | `automation_id` |
-         *     | `reconnect.changed` | `api:config` | `success`, `old_address`, `new_address`, `error` |
+         *     | `reconnect.changed` | `api:admin` | `success`, `old_address`, `new_address`, `error` |
          *     | `remote_job.changed` | `api:read` | `entity`, `id`, `account_id`, with `state` or `removed` |
          *     | `site_rule.changed` | `api:config` | `resource` with `rule_id`, `removed`, `rules` or `key` |
          *     | `settings.changed` | `api:config` | `fields`: the names of the changed settings, empty when unknown |
@@ -8870,6 +8874,11 @@ export interface components {
         /** @description One subscription, with its destination category named rather than referenced. */
         BundleAreaSubscription: {
             /**
+             * @description Whether the entries may point into the person's own network (RD-1660-04). Absent from a
+             *     file written before there was a choice, when every subscription was allowed to.
+             */
+            allow_local_network?: boolean;
+            /**
              * @description Whether the original had an API key. The key itself never travels — it lives in the
              *     vault, and a bundle is a file somebody sends. An import that needs one arrives switched
              *     off, so it cannot poll with no credential and report a failure nobody caused.
@@ -9037,6 +9046,11 @@ export interface components {
          *     policy again, which defaults to ignoring everything that already exists.
          */
         BundleSubscription: {
+            /**
+             * @description Whether the entries may point into the person's own network (RD-1660-04). Absent from a
+             *     bundle written before there was a choice, when every subscription was allowed to.
+             */
+            allow_local_network?: boolean;
             /** @description Whether the card slider turns its pages on its own (RD-120-37); off when absent. */
             autoplay?: boolean;
             backlog?: components["schemas"]["BacklogPolicy"];
@@ -18448,6 +18462,12 @@ export interface components {
         /** @description A polled source. */
         Subscription: {
             /**
+             * @description Whether the entries may point into the person's own network and at this machine
+             *     (RD-1660-04). `true`: an entry goes on as a pasted link does. `false`: only the internet,
+             *     see [`Self::entry_reach`].
+             */
+            allow_local_network?: boolean;
+            /**
              * @description Whether the card slider turns its pages on its own (RD-120-37). Off by default, and
              *     meaningless for the list; the interface pauses it whenever the person is using it.
              */
@@ -18779,6 +18799,17 @@ export interface components {
         };
         /** @description Create or replace one subscription. */
         SubscriptionRequest: {
+            /**
+             * @description Whether the entries may point into the person's own network and at this machine
+             *     (RD-1660-04). `true`: an entry is checked and downloaded as a pasted link is. `false`: only
+             *     addresses on the internet; an entry that points elsewhere, also through a redirect or a
+             *     name that resolves there, stays in the LinkGrabber with
+             *     `collector.check_internal_address`. For what yt-dlp, gallery-dl and streamlink load, only the
+             *     entry's own address is checked, not where it redirects. Left out or `null`: on an edit the stored value stays,
+             *     for a new subscription the service decides — `true` for a script and for an address in the
+             *     own network or on this machine, else `false`.
+             */
+            allow_local_network?: boolean | null;
             /**
              * @description Indexer API key (RD-080-11), or a git-release subscription's read-only token
              *     (RD-190-13); write-only, and stored in the vault. Omitting it on an edit keeps the
@@ -39106,7 +39137,7 @@ export interface operations {
                 };
             };
             415: components["responses"]["UnsupportedMediaType"];
-            /** @description The indexer answered with no NZB */
+            /** @description The indexer answered with no NZB, or the hit points into the own network and its subscription does not allow that */
             422: {
                 headers: {
                     [name: string]: unknown;

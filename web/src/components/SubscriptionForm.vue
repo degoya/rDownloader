@@ -22,6 +22,7 @@ import SubscriptionApiFilters from '@/components/SubscriptionApiFilters.vue'
 import SubscriptionGitRelease from '@/components/SubscriptionGitRelease.vue'
 import SubscriptionIndexerCategories from '@/components/SubscriptionIndexerCategories.vue'
 import SubscriptionIndexerSearch from '@/components/SubscriptionIndexerSearch.vue'
+import SubscriptionReach from '@/components/SubscriptionReach.vue'
 import { useFormBaseline } from '@/composables/useFormBaseline'
 import { useFormFocus } from '@/composables/useFormFocus'
 import { useRegexEditor } from '@/composables/useRegexEditor'
@@ -370,6 +371,7 @@ defineExpose({ edit, reset, dirty: baseline.dirty })
       <UFormField :label="t('subscriptions.form.mode')" :description="t('subscriptions.form.mode_hint')">
         <USelect v-model="form.mode" class="w-full" :items="modeItems" value-key="value" />
       </UFormField>
+      <SubscriptionReach v-model="form.reach" :editing="editing !== null" :script="form.kind === 'script'" />
       <UFormField :label="t('subscriptions.form.category')">
         <SearchableSelect v-model="form.categoryId" class="w-full" :items="categoryItems" />
       </UFormField>

@@ -1,7 +1,7 @@
 //! The component: a magnet, a `.torrent`, an `.nzb` or a link in, a job at TorBox out.
 //!
-//! Nine short calls and no loop. Every function here makes at most two requests -- the cache
-//! check three, one per cache (RD-130-11) -- and returns on TorBox's next answer; nothing
+//! Nine short calls and no loop. Every function here makes at most four requests -- a job that
+//! was parked is looked for before it is read -- and returns on TorBox's next answer; nothing
 //! waits for a job, because the waiting is the host's -- it holds the row, the clock and the
 //! restart. That split is argued in
 //! `docs/adr/0003-a-job-that-runs-at-the-provider.md`, and it is what lets this plugin keep a
@@ -26,6 +26,10 @@ use crate::{
     source::{self, Handed, Kind},
     upload,
 };
+
+mod parked;
+
+use parked::{Whereabouts, locate};
 
 struct Component;
 
@@ -139,6 +143,19 @@ fn handle_for(account_id: &str, kind: Kind, remote_id: String) -> RemoteHandle {
     }
 }
 
+/// The handle of a parked job: the queue's number, and the digest it is followed by.
+fn parked_handle(account_id: &str, queued_id: String, parked: &api::Parked) -> RemoteHandle {
+    RemoteHandle {
+        remote_id: queued_id,
+        account_id: account_id.to_owned(),
+        job_state: Some(parked.job_state()),
+    }
+}
+
+fn parked_of(handle: &RemoteHandle) -> Option<api::Parked> {
+    api::Parked::parse(handle.job_state.as_deref()?)
+}
+
 impl Guest for Component {
     /// All three of TorBox's caches: torrents, NZBs and web downloads (RD-130-11).
     fn cache_kinds() -> Vec<CacheKind> {
@@ -241,7 +258,7 @@ impl Guest for Component {
     /// this function would be the duplicate the host's row exists to prevent, moved somewhere
     /// nobody would think to look for it.
     fn submit(request: SubmitRequest) -> Result<RemoteHandle, Failure> {
-        let Some((kind, _)) = source::identify(handed(&request.source)) else {
+        let Some((kind, key)) = source::identify(handed(&request.source)) else {
             return Err(refuse(messages::NOT_A_JOB, FailureKind::Unsupported));
         };
         // A boundary anybody could recompute would be a boundary a hostile container could
@@ -279,18 +296,26 @@ impl Guest for Component {
             Some(&api::multipart_content_type(&boundary)),
             &body,
         )?)?;
-        let Some(id) = answer.id() else {
+        if let Some(id) = answer.id() {
+            return Ok(handle_for(&request.account_id, kind, id));
+        }
+        // Every slot is taken: TorBox has the job, will start it by itself and names only its
+        // place in the queue (RD-1660-05).
+        let Some((id, parked)) = answer
+            .parked_id()
+            .zip(api::Parked::new(&key, answer.hash.as_deref()))
+        else {
             // Something may well have been created and this installation cannot name it. The
             // host is told plainly rather than being handed an empty handle it would poll for
             // ever; its adoption check is what looks for the orphan.
             return Err(refuse(messages::NO_JOB_ID, FailureKind::Permanent));
         };
-        Ok(handle_for(&request.account_id, kind, id))
+        Ok(parked_handle(&request.account_id, id, &parked))
     }
 
     /// The job the account already holds for this content key, if any.
     ///
-    /// One page of the kind's own list, and no paging beyond it: this exists for a submit that
+    /// One page of the kind's own list and the queue, and no paging beyond them: this exists for a submit that
     /// was lost seconds ago, which is the newest entry there is, and an account with a
     /// thousand jobs must not cost a thousand requests against a shared budget.
     fn adopt(account_id: String, content_key: String) -> Result<Option<RemoteHandle>, Failure> {
@@ -299,46 +324,48 @@ impl Guest for Component {
         let Some((kind, digest)) = source::split_key(&content_key) else {
             return Err(refuse(messages::NOT_A_JOB, FailureKind::Unsupported));
         };
-        let body = call(
-            "GET",
-            api::list_path(kind),
-            &[
-                RequestQuery {
-                    name: "limit".to_owned(),
-                    value_template: api::ADOPT_LIMIT.to_string(),
-                },
-                // The account's list is cached at TorBox, and a cached list is exactly the
-                // one that cannot contain the job created a second ago.
-                RequestQuery {
-                    name: "bypass_cache".to_owned(),
-                    value_template: "true".to_owned(),
-                },
-            ],
-            None,
-            &[],
-        )?;
-        let found = entries(&body)?
-            .into_iter()
-            .find(|entry| {
-                entry
-                    .hash
-                    .as_deref()
-                    .is_some_and(|hash| hash.trim().eq_ignore_ascii_case(digest))
-            })
-            .and_then(|entry| entry.identifier());
-        Ok(found.map(|id| handle_for(&account_id, kind, id)))
+        // A lost submit may just as well have been parked, and a parked job is ours too.
+        Ok(match locate(kind, digest, None, api::ADOPT_LIMIT)? {
+            Whereabouts::Started(id) => Some(handle_for(&account_id, kind, id)),
+            Whereabouts::Queued(id) => api::Parked::new(&content_key, None)
+                .map(|parked| parked_handle(&account_id, id, &parked)),
+            Whereabouts::Nowhere => None,
+        })
     }
 
     fn poll(handle: RemoteHandle) -> Result<RemoteProgress, Failure> {
-        let kind = kind_of(&handle);
-        let id = safe_id(&handle)?;
+        let (kind, id) = match parked_of(&handle) {
+            None => (kind_of(&handle), safe_id(&handle)?.to_owned()),
+            Some(parked) => {
+                let queued_id = safe_id(&handle)?;
+                match locate(
+                    parked.kind,
+                    &parked.digest,
+                    Some(queued_id),
+                    api::PARKED_LIMIT,
+                )? {
+                    // TorBox started it, under an identifier of its own: from here on it is
+                    // read like any other job.
+                    Whereabouts::Started(id) => (parked.kind, id),
+                    Whereabouts::Queued(_) => {
+                        return Ok(RemoteProgress::Preparing(Some(api::PARKED_SECONDS)));
+                    }
+                    Whereabouts::Nowhere => {
+                        return Ok(RemoteProgress::Failed(refuse(
+                            messages::JOB_GONE,
+                            FailureKind::Offline,
+                        )));
+                    }
+                }
+            }
+        };
         let body = call(
             "GET",
             api::list_path(kind),
             &[
                 RequestQuery {
                     name: "id".to_owned(),
-                    value_template: id.to_owned(),
+                    value_template: id.clone(),
                 },
                 RequestQuery {
                     name: "bypass_cache".to_owned(),
@@ -366,7 +393,7 @@ impl Guest for Component {
                 speed_bytes_per_second: entry.download_speed,
                 seconds_remaining: entry.eta,
             }),
-            Stage::Ready => ready_of(kind, id, &entry)?,
+            Stage::Ready => ready_of(kind, &id, &entry)?,
             Stage::Failed(message) => {
                 RemoteProgress::Failed(refuse(message, FailureKind::Permanent))
             }
@@ -386,15 +413,28 @@ impl Guest for Component {
 
     /// Removes the job at TorBox. Nothing in this plugin calls it.
     fn discard(handle: RemoteHandle) -> Result<(), Failure> {
-        let kind = kind_of(&handle);
         let id = safe_id(&handle)?;
-        call(
-            "POST",
-            api::control_path(kind),
-            &[],
-            Some("application/json"),
-            &api::control_body(kind, id, "delete"),
-        )?;
+        let started = |kind, id: &str| {
+            (
+                api::control_path(kind),
+                api::control_body(kind, id, "delete"),
+            )
+        };
+        let (path, body) = match parked_of(&handle) {
+            None => started(kind_of(&handle), id),
+            Some(parked) => {
+                match locate(parked.kind, &parked.digest, Some(id), api::PARKED_LIMIT)? {
+                    Whereabouts::Started(id) => started(parked.kind, &id),
+                    Whereabouts::Queued(id) => {
+                        (api::CONTROL_QUEUED_PATH, api::delete_queued_body(&id))
+                    }
+                    Whereabouts::Nowhere => {
+                        return Err(refuse(messages::JOB_GONE, FailureKind::Offline));
+                    }
+                }
+            }
+        };
+        call("POST", path, &[], Some("application/json"), &body)?;
         Ok(())
     }
 }

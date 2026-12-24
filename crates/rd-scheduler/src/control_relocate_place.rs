@@ -12,8 +12,13 @@
 //! | during the copy | there | a part of it under the temporary name | removes that, copies again |
 //! | after the copy (`scheduler.before_move_copy_placed`) | there | all of it under that name | the same |
 //! | after the copy has its name (`scheduler.before_move_source_removed`) | there | the copy | compares, removes the original |
+//!
+//! The last row holds for the unpacked rest as well (RD-1660-10, `earlier_copy`).
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Result;
 use rd_core::{DownloadId, PackageId};
@@ -46,13 +51,34 @@ impl SchedulerHandle {
         name: &str,
         own: Own,
     ) -> Result<(PathBuf, PlacedCopy)> {
-        {
-            let _turn = self.folder_turn(to).await;
-            let target = self.free_name(to, name, own).await?;
-            if let Some(placed) = rd_files::rename_into(from, &target).await? {
-                return Ok((target, placed));
-            }
+        match self.rename_to_free(from, to, name, own).await? {
+            Some(renamed) => Ok(renamed),
+            None => self.copy_to_free(from, to, name, own).await,
         }
+    }
+
+    /// The half of [`Self::put_into`] within one drive; `None` between two.
+    async fn rename_to_free(
+        &self,
+        from: &Path,
+        to: &Path,
+        name: &str,
+        own: Own,
+    ) -> Result<Option<(PathBuf, PlacedCopy)>> {
+        let _turn = self.folder_turn(to).await;
+        let target = self.free_name(to, name, own).await?;
+        let placed = rd_files::rename_into(from, &target).await?;
+        Ok(placed.map(|placed| (target, placed)))
+    }
+
+    /// The half of [`Self::put_into`] between two drives.
+    async fn copy_to_free(
+        &self,
+        from: &Path,
+        to: &Path,
+        name: &str,
+        own: Own,
+    ) -> Result<(PathBuf, PlacedCopy)> {
         let aside = match own {
             Own::File(id) => aside_in(to, id),
             Own::Package(id) => aside_in(to, id),
@@ -119,12 +145,21 @@ impl SchedulerHandle {
     ///
     /// Staging directories are skipped because `relocate_file` already carried their checkpoints
     /// over. What can never be copied to another drive, a link that leads nowhere for one, is
-    /// logged and stays, which leaves the old directory standing rather than losing it.
+    /// logged and stays, which leaves the old directory standing rather than losing it. So does the
+    /// folder that `to` lies in, and a link that leads to it (RD-1660-02): it cannot go into itself,
+    /// and without the link the path of `to` would lead nowhere.
+    ///
+    /// An entry the path of another package leads through stays as well (RD-1660-11). None of these
+    /// has to be tried again: the move ends without them, and the old folder stays with what is in it.
+    ///
+    /// `resumed` when an earlier pass was on its way to `to`: only then a copy can lie there whose
+    /// original was not removed any more.
     pub(super) async fn carry_over_remaining(
         &self,
         package_id: PackageId,
         from: &Path,
         to: &Path,
+        resumed: bool,
     ) -> bool {
         // The listing is taken in full before anything moves: moving entries out of a directory
         // that is still being iterated makes the reader skip the ones behind them.
@@ -143,12 +178,39 @@ impl SchedulerHandle {
             tracing::warn!(path = %to.display(), %error, "the new folder was not created");
             return false;
         }
+        let needed = match self.needed_by_paths(package_id, &leftovers, to).await {
+            Ok(needed) => needed,
+            Err(error) => {
+                tracing::warn!(path = %from.display(), %error, "whose way leads through the former folder is not known");
+                return false;
+            }
+        };
         let mut complete = true;
+        let own = Own::Package(package_id);
+        let mut used = HashSet::new();
         for (name, path) in leftovers {
             let moved = async {
-                let (_, placed) = self
-                    .put_into(&path, to, &name, Own::Package(package_id))
-                    .await?;
+                if rd_files::holds_folder(&path, to).await? {
+                    tracing::info!(path = %path.display(), "the new folder lies in it; it stays");
+                    return anyhow::Ok(());
+                }
+                if needed.contains(&path) {
+                    tracing::info!(path = %path.display(), "the path of a package leads through it; it stays");
+                    return Ok(());
+                }
+                let mut found = self.rename_to_free(&path, to, &name, own).await?;
+                if found.is_none() && resumed {
+                    found = self.earlier_copy(package_id, &path, to, &name, &used).await;
+                }
+                let (target, placed) = match found {
+                    Some(found) => found,
+                    None => self.copy_to_free(&path, to, &name, own).await?,
+                };
+                used.insert(target);
+                // As for a file of the queue: the copy has its name, the original is there.
+                rd_core::failpoint!("scheduler.before_move_source_removed", || {
+                    anyhow::anyhow!("crash point: scheduler.before_move_source_removed")
+                });
                 self.release_original(&path, to, &placed).await
             }
             .await;
@@ -166,8 +228,26 @@ impl SchedulerHandle {
         complete
     }
 
-    /// Whether `path` is the payload another download's row names, by whichever path.
-    pub(super) async fn owned_by_another(&self, path: &Path, this: DownloadId) -> Result<bool> {
+    /// Those of `leftovers` that the path of another package leads through, or that of `to`.
+    async fn needed_by_paths(
+        &self,
+        package_id: PackageId,
+        leftovers: &[(String, PathBuf)],
+        to: &Path,
+    ) -> Result<Vec<PathBuf>> {
+        let mut folders = self.database.folders_of_others(package_id).await?;
+        folders.push(to.to_path_buf());
+        let entries = leftovers.iter().map(|(_, path)| path.clone()).collect();
+        Ok(rd_files::entries_on_the_way(entries, folders).await?)
+    }
+
+    /// Whether `path` is the payload another download's row names, by whichever path; with no
+    /// `this`, any row's.
+    pub(super) async fn owned_by_another(
+        &self,
+        path: &Path,
+        this: Option<DownloadId>,
+    ) -> Result<bool> {
         let destinations = self
             .database
             .list_packages()
@@ -178,7 +258,7 @@ impl SchedulerHandle {
         let rows = self.database.list_downloads().await?;
         let payloads = rows
             .iter()
-            .filter(|other| other.id != this && !other.file_name.is_empty())
+            .filter(|other| Some(other.id) != this && !other.file_name.is_empty())
             .filter_map(|other| {
                 destinations
                     .get(&other.package_id)

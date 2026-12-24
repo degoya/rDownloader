@@ -911,7 +911,7 @@ describe('SubscriptionsView row', () => {
       every_release: true,
       view: 'cards',
       autoplay: true,
-      card_ratio: '16:9',
+      card_ratio: '16:9', allow_local_network: false,
       indexer_search: { query: 'some show', max_age_days: 30, hide_passworded: true, pretime: 1 }
     }
     // What belongs to the original's runs or to the server, never to a copy's settings.

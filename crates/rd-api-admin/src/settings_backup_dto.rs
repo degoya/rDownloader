@@ -200,6 +200,10 @@ pub struct BundleSubscription {
     /// bundle written before they existed, which carries no such subscription.
     #[serde(default)]
     pub git_release: rd_core::GitReleaseOptions,
+    /// Whether the entries may point into the person's own network (RD-1660-04). Absent from a
+    /// bundle written before there was a choice, when every subscription was allowed to.
+    #[serde(default = "rd_core::Subscription::allowed_until_said")]
+    pub allow_local_network: bool,
     /// Slot of the indexer API key — or a git-release subscription's token (RD-190-13) — inside
     /// the encrypted section, if the subscription has one.
     #[serde(default)]

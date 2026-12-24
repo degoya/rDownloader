@@ -171,6 +171,7 @@ fn replacement(label: &str) -> ConfigReplacement {
                 platforms: vec![rd_core::GitPlatform::Linux],
                 ..rd_core::GitReleaseOptions::default()
             },
+            allow_local_network: true,
             secret_ref: None,
         }],
         auth_profiles: vec![ReplacementAuthProfile {
@@ -313,8 +314,7 @@ async fn replacement_swaps_all_config_atomically_and_emits_refresh_events() {
     );
     let profiles = database.list_auth_profiles().await.expect("profiles");
     assert_eq!(profiles[0].id, ids.8);
-    // The re-minted reference must survive the swap, otherwise the restored profile would
-    // be present but unusable.
+    // The re-minted reference must survive the swap, or the restored profile would be unusable.
     assert_eq!(profiles[0].secret_ref.as_deref(), Some("vault://new-token"));
     assert!(profiles[0].scope.include_subdomains);
     assert_eq!(profiles[0].scope.host, "files.example.test");

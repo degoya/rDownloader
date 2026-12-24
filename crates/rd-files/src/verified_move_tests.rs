@@ -335,6 +335,32 @@ async fn a_link_that_leads_nowhere_is_renamed_and_never_copied() {
     assert!(!to.is_symlink(), "the link itself goes");
 }
 
+/// RD-1660-02: nor when its path does not show that the target lies in it. The copy found itself
+/// again at every level, until the path was too long or the drive full.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_is_not_copied_into_itself_by_another_path() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let from = directory.path().join("Extras");
+    std::fs::create_dir_all(from.join("films")).expect("folder");
+    std::fs::write(from.join("film.mkv"), b"film").expect("write");
+    let way = directory.path().join("way");
+    std::os::unix::fs::symlink(&from, &way).expect("link");
+
+    for to in [way.join("films").join("Extras"), way.join("Extras")] {
+        let refused = copy_verified(&from, &to).await.expect_err("into itself");
+        assert!(
+            matches!(&refused, VerifiedMoveError::Io { source, .. }
+                if source.kind() == std::io::ErrorKind::Unsupported),
+            "it was begun: {refused}"
+        );
+        assert_eq!(std::fs::read_dir(&from).expect("list").count(), 2);
+        let inside = std::fs::read_dir(from.join("films")).expect("list");
+        assert_eq!(inside.count(), 0, "a part of the copy stayed");
+    }
+    assert_eq!(std::fs::read(from.join("film.mkv")).expect("read"), b"film");
+}
+
 /// The folder is in use while it is copied (RD-1640-06): what was added or changed in it after
 /// its copy was made exists nowhere else, so only what was copied goes.
 #[tokio::test]

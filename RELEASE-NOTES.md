@@ -12,9 +12,19 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.66.0
+## 1.67.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.66.0
+
+- Moving a package into a folder inside its old one now works, also with links and drives that are mounted twice. A link that another package needs stays where it is.
+- A move to another drive that was interrupted no longer leaves a second copy of unpacked files.
+- A torrent can no longer be checked while its files are being moved, or moved while it is being checked. A message says so, and you can try again shortly.
+- TorBox: when all your slots are taken, a job now waits and carries on by itself instead of failing.
+- Saving a backup passphrase or another secret in your browser no longer replaces your saved sign-in password. The browser keeps it as a second entry.
+- A subscription now says whether its entries may point into your own network. New subscriptions to public addresses may not, existing ones work as before.
+- For users of the API: the event about a finished reconnect needs the administration permission. A script that adds subscriptions must allow entries in your own network if you need them.
 
 ## 1.65.0
 

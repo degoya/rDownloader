@@ -266,6 +266,7 @@
   },
   "forms": {
     "credential_address_changed": "Adresse geändert: Der gespeicherte Wert gilt nur für die bisherige Adresse. Gib ihn erneut ein.",
-    "credential_leave_out": "Ohne die gespeicherten Zugangsdaten speichern"
+    "credential_leave_out": "Ohne die gespeicherten Zugangsdaten speichern",
+    "other_secret": "Anderes Geheimnis, nicht die Anmeldung"
   }
 }

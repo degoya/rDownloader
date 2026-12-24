@@ -16,7 +16,7 @@ use std::sync::{
 };
 
 use axum::{Router, extract::State, http::StatusCode, routing::get};
-use common::{get_json, post_json, test_harness};
+use common::{get_json, post_json, put_json, test_harness};
 use serde_json::{Value, json};
 
 /// An NZB without a password of its own: the hit's announced one is added when it goes.
@@ -362,4 +362,54 @@ async fn an_indexer_refusal_keeps_the_hit_waiting_on_real_components() {
     let (status, jobs) = get_json(&harness.router, "/api/v1/remote-jobs").await;
     assert_eq!(status, StatusCode::OK, "{jobs}");
     assert_eq!(jobs, json!([]));
+}
+
+/// RD-1660-04: a hit goes to a provider under the same rule as into the LinkGrabber. Held to the
+/// internet, its NZB on this machine is not asked for and the hit stays; allowed, it goes.
+#[tokio::test]
+async fn a_hit_goes_to_a_provider_only_as_far_as_its_subscription_may_on_real_components() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = test_harness(directory.path()).await;
+    install(&harness, "torbox-jobs").await;
+    let torbox = account(&harness, "torbox").await;
+    let asked = Arc::new(AtomicUsize::new(0));
+    let server = indexer(asked.clone()).await;
+    let (subscription, hits) = subscription_with_hits(
+        &harness,
+        &server,
+        &[("held", "/getnzb", rd_core::SubscriptionItemState::Pending)],
+    )
+    .await;
+    let hit = &hits[0];
+    for (allowed, answered, state) in [
+        (false, StatusCode::UNPROCESSABLE_ENTITY, "pending"),
+        (true, StatusCode::OK, "queued"),
+    ] {
+        let (status, updated) = put_json(
+            &harness.router,
+            &format!("/api/v1/subscriptions/{subscription}"),
+            json!({
+                "name": "My Indexer",
+                "url": format!("http://{}/api?t=search&cat=5030", server.addr()),
+                "kind": "indexer",
+                "enabled": false,
+                "allow_local_network": allowed
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+        let (status, answer) = post_json(
+            &harness.router,
+            &hand_over_uri(hit),
+            json!({ "account_id": torbox }),
+        )
+        .await;
+        assert_eq!(status, answered, "{answer}");
+        if !allowed {
+            assert_eq!(answer["code"], "collector.nzb_internal_address", "{answer}");
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), usize::from(allowed));
+        let states = states(&harness, &subscription).await;
+        assert_eq!(states[hit.id.to_string()], state, "{states}");
+    }
 }

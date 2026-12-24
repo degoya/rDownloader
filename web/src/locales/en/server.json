@@ -728,7 +728,7 @@
     "object_storage.rate_limited": "The object storage throttles the requests or the quota is exhausted; it is tried again later",
     "download.cancel_state": "The download cannot be cancelled in its current state",
     "mirror.internal_address": "This address points at your own machine or — unless you entered it yourself — into your local network, so it is not requested.",
-    "collector.check_internal_address": "This link was chosen by a page, a document, Click'n'Load, the clipboard, the browser extension or a tool, not by you. It points at your own machine or — unless you handed it over yourself — into your local network, so it was not checked.",
+    "collector.check_internal_address": "This link was chosen by a page, a document, a subscription, Click'n'Load, the clipboard, the browser extension or a tool, not by you. It points at your own machine or — unless you handed it over yourself — into your local network, so it was not checked. If it came from a subscription, you can allow this there with “Entries may point into your own network”.",
     "download.pause_state": "The download cannot be paused in its current state",
     "download.resume_state": "The download cannot be resumed in its current state",
     "download.mirror_active": "Another link to this file is already downloading",
@@ -749,7 +749,7 @@
     "backup.interrupted": "The service stopped while the backup was being written.",
     "backup.passphrase_current_required": "Enter the current full backup passphrase to replace it.",
     "backup.passphrase_wrong": "The current full backup passphrase is wrong.",
-    "collector.nzb_internal_address": "This NZB link was chosen by a page, a document, Click'n'Load, the clipboard, the browser extension or a tool, not by you. It points at your own machine or — unless you handed it over yourself — into your local network, so it was not fetched.",
+    "collector.nzb_internal_address": "This NZB link was chosen by a page, a document, a subscription, Click'n'Load, the clipboard, the browser extension or a tool, not by you. It points at your own machine or — unless you handed it over yourself — into your local network, so it was not fetched. If it came from a subscription, you can allow this there with “Entries may point into your own network”.",
     "backup.destinations_partial": "The backup reached some destinations but not all – see each destination.",
     "backup.destination_unreachable": "The destination could not be reached.",
     "backup.destination_kind_unknown": "This kind of destination is not known.",
@@ -1150,7 +1150,7 @@
     "torrent.move_state": "Only a seeding or paused torrent can be moved",
     "torrent.move_package_shared": "The package holds other downloads too, so its folder cannot follow the torrent",
     "torrent.move_target_invalid": "The target folder is not valid",
-    "torrent.move_same_place": "The torrent is already there, or the new folder lies inside its own",
+    "torrent.move_same_place": "The torrent is already there, or one of the two folders lies inside the other",
     "torrent.move_target_exists": "A folder of that name is already there",
     "torrent.move_no_space": "There is not enough free space for the torrent's files there",
     "torrent.move_failed": "The move could not be started",
@@ -1458,7 +1458,8 @@
     "backup.restore_scripts_too_large": "The archive brings more scripts than a backup may hold (2,000 files, 256 MiB); it is not restored.",
     "backup.restore_user_files_moved": "The backup used a place of its own for the scripts or the password list. They go into the data folder and the setting is emptied; the earlier place is not touched.",
     "backup.restore_user_files_kept": "The scripts or password list here make way for the backup's. They are not deleted but stay in the data folder, with “before-restore” and the time in their name.",
-    "backup.restore_user_files_absent": "This backup has no scripts or no password list; what is here stays as it is."
+    "backup.restore_user_files_absent": "This backup has no scripts or no password list; what is here stays as it is.",
+    "torrent.move_busy": "The torrent is being checked or added right now; try again shortly"
   },
   "capabilities": {
     "media_download": "media downloads",

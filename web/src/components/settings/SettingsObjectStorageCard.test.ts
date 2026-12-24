@@ -10,7 +10,7 @@ import { apiClientMock, toastMock } from '@/test/mocks'
 import remote from '@/locales/en/remote.json'
 import common from '@/locales/en/common.json'
 import server from '@/locales/en/server.json'
-import { mountComponent } from '@/test/mount'
+import { describedField, mountComponent } from '@/test/mount'
 
 import SettingsObjectStorageCard from './SettingsObjectStorageCard.vue'
 
@@ -41,16 +41,10 @@ vi.mock('@/api/client', () => apiClientMock({
 }))
 vi.mock('@nuxt/ui/composables', () => toastMock({ overlay: { open: () => ({ result: calls.confirm() }) } }))
 
-/** The shared field stub with its description, which is where the "stored" state is said. */
-const fieldWithDescription = {
-  props: ['label', 'description'],
-  template: '<div><label>{{ label }}<slot /></label><p v-if="description">{{ description }}</p></div>'
-}
-
 function mount() {
   return mountComponent(SettingsObjectStorageCard, {
     messages: { remote, common, server },
-    stubs: { UFormField: fieldWithDescription }
+    stubs: { UFormField: describedField }
   })
 }
 

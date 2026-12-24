@@ -122,8 +122,8 @@ pub(crate) struct ServiceInner {
     /// rather than read from the journal: the journal is for the next start, and a torrent state
     /// written over it by another control must not decide whether a move runs.
     ///
-    /// The same map holds the rows the runner is adding to the session right now, so that a
-    /// move and an add of one torrent exclude each other.
+    /// The same map holds the rows that are being added to the session right now, by a run, a
+    /// recheck or a seed taken up, so that a move and an add of one torrent exclude each other.
     pub(crate) gates: relocate::Gates,
     /// The chosen tracker lists the engine's torrents were added with (RD-1630-06).
     pub(crate) applied_trackers: std::sync::Mutex<tracker_change::AppliedTrackers>,
@@ -321,19 +321,13 @@ impl TorrentService {
             tracing::warn!(%error, "interrupted torrent moves could not be settled");
         }
         let downloads = self.inner.database.list_downloads().await?;
-        let packages = self.inner.database.list_packages().await?;
         for file in downloads.into_iter().filter(|file| {
             file.kind == rd_core::DownloadKind::Torrent
                 && file.state == rd_core::DownloadState::Seeding
         }) {
-            let Some(package) = packages
-                .iter()
-                .find(|package| package.id == file.package_id)
-            else {
-                continue;
-            };
-            if let Err(error) = seeding::resume(self, &file, package).await {
+            if let Err(error) = self.take_up_seed(file.id).await {
                 tracing::warn!(file = %file.file_name, %error, "seeding torrent could not be resumed");
+                self.inner.dropped_seeds.wait(file.id);
             }
         }
         Ok(())
