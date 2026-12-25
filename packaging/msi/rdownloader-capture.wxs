@@ -123,6 +123,9 @@
     <SetProperty Id="SendToRemove" Value="&quot;[INSTALLFOLDER]rdownloader-capture.exe&quot; send-to remove"
                  Before="SendToRemove" Sequence="execute" />
     <CustomAction Id="SendToRemove" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <SetProperty Id="SchemeRemove" Value="&quot;[INSTALLFOLDER]rdownloader-capture.exe&quot; scheme remove"
+                 Before="SchemeRemove" Sequence="execute" />
+    <CustomAction Id="SchemeRemove" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
     <SetProperty Id="AutostartInstall" Value="&quot;[INSTALLFOLDER]rdownloader-capture.exe&quot; autostart install"
                  Before="AutostartInstall" Sequence="execute" />
     <CustomAction Id="AutostartInstall" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
@@ -156,6 +159,7 @@
       <Custom Action="AssociationRemove" After="AutostartRemove" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="DropShortcutRemove" After="AssociationRemove" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="SendToRemove" After="DropShortcutRemove" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="SchemeRemove" After="SendToRemove" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="AutostartInstall" After="InstallFiles" Condition="AUTOSTART=&quot;1&quot; AND NOT REMOVE" />
       <Custom Action="AssociationInstall" After="AutostartInstall" Condition="ASSOCIATION=&quot;1&quot; AND NOT REMOVE" />
       <Custom Action="DropShortcutInstall" After="AssociationInstall" Condition="DROPSHORTCUT=&quot;1&quot; AND NOT REMOVE" />

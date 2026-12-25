@@ -1461,7 +1461,8 @@
     "backup.restore_user_files_absent": "Esta copia no tiene scripts o no tiene lista de contraseñas; lo que hay aquí queda como está.",
     "torrent.move_busy": "El torrent se está comprobando o añadiendo ahora mismo; inténtalo de nuevo en un momento",
     "site_rules.limit_size": "La página devuelve más datos de los que una regla puede procesar.",
-    "gallery.folder_unusable": "gallery-dl no puede usar esta carpeta del paquete con la configuración de proxy de la descarga. Asigna otra carpeta al paquete."
+    "gallery.folder_unusable": "gallery-dl no puede usar esta carpeta del paquete con la configuración de proxy de la descarga. Asigna otra carpeta al paquete.",
+    "remote_job.queue_stayed_full": "Un día después de añadir el trabajo, la cola del proveedor sigue llena, así que no se envía nada más. Quita esta fila y vuelve a entregar el contenido más tarde."
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

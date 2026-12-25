@@ -5,6 +5,88 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.68.0] - 2026-12-25
+
+### Before you update
+
+- **A `batch-file` in your own yt-dlp configuration no longer has any effect (RD-1680-06).** rDownloader hands the
+  address over on the standard input, which takes its place. Add such lists in the LinkGrabber instead.
+
+### Changed
+
+- **A full queue at TorBox is waited out (RD-1680-01).** When TorBox refuses a job because its own queue is
+  full, the job stays in the list with that reason and is handed over again by itself: after the time TorBox
+  names, at most an hour, otherwise after 15 minutes. Before each try the account is asked for the same
+  content. A day after it was added the job ends with `remote_job.queue_stayed_full`. A refusal that neither a
+  job in the account nor a full queue explains still ends it.
+
+- **yt-dlp and gallery-dl read the address from their standard input (RD-1680-06).** It was an argument
+  before. A `batch-file` in your own yt-dlp configuration has no effect in rDownloader's runs
+  (`docs/external-tools.md`).
+
+- **Compatible dependency updates (RD-1680-07).** `async-compression` 0.4.55 with
+  `compression-codecs` 0.4.50, `cc` 1.16.0, `keyring-core` 1.1.1, `pastey` 0.2.4 and `prettyplease`
+  0.3.1; the workflows use `taiki-e/install-action` 2.91.9.
+
+- **Several Click'n'Load packages in a row are one notification of the browser extension (RD-1680-09).** The first
+  is told at once, as before. More with the same outcome from the same site are counted, and a notification with
+  the number of packages and links replaces the first one ten seconds after the last package, or once a minute
+  while they keep coming. Packages taken and packages refused are told apart.
+
+- **Compatible dependency updates of the web interface (RD-1680-07).** `vite` 8.4.6, `vue-router` 5.7.7 and
+  `vue-i18n` 11.6.0.
+
+- **Plugin versions.** The versions this release raises: `torbox-jobs` 0.2.26.
+
+### Fixed
+
+- **System entries belong to the copy that made them (RD-1680-02).** Removing the start at login, the `.nzb`
+  association or the `rdownloader://` handler, also through the Windows uninstaller, takes away only what starts
+  this copy; an entry of another copy and a `.nzb` type another program took over stay. The tray's "Start at login"
+  and the new `autostart status` of both programs tell on, off, set for another copy, set for a program that is not
+  there and, on Windows, switched off in Task Manager; switching it on registers this copy. After a Windows update
+  that was taken back all entries are still there, for updates started from 1.68 on; the full installer takes the
+  agent's `rdownloader://` handler over. `handle` takes the address as its only argument; `RDOWNLOADER_SERVICE` still names another service.
+  A login command over Windows' 260 characters is refused with the reason, and Linux desktop entries escape special
+  characters in a path as the Desktop Entry Specification has it.
+
+- **The capture agent stays connected after a sign-in and an update (RD-1680-03).** An agent whose keyring is still
+  locked or not there yet says "Keyring locked or not available" in the tray and connects by itself once the
+  keyring is open (Linux with `busctl`, Windows, macOS); it looks again after 5 to 60 seconds without opening a
+  dialog, and at once when you open the link page. On macOS a short process of the agent's own first finds
+  out, with the keychain's dialogs switched off, whether the token can be read (`security-framework`, the version
+  already in the lock file). The newest token counts, also
+  when the keyring took none the last time. Address and token always belong together: they are stored as one. After an interrupted update the previous agent goes on in the same
+  process, so systemd and launchd keep it, and an agent that is not linked confirms its update too.
+
+- **Click'n'Load takes more kinds of encrypted links, and counts every package (RD-1680-04).** Links whose last
+  block is filled with zero bytes instead of PKCS#7 padding are accepted, and a key the page's script still
+  changes before returning it is evaluated instead of read from the text. Every package counts for the 30 a
+  minute, refused ones too, in the desktop agent, the service and the browser extension.
+
+- **A site rule can submit a form to the page it just read, and a form survives a 307 or 308 redirect
+  (RD-1680-05).** The first ended as a page already fetched, the second reached its target without its fields.
+  The fields go on only to an address the rule may reach, and never from https to http. After 301, 302 and 303
+  the target is read without them, as before; the same form sent again with the same fields still ends the run.
+
+- **A site rule follows a site from http to https (RD-1680-05).** The second request went to the port of the first
+  one and the run failed when both pages were on the same host. Each request now goes to its own address's port.
+
+- **A channel name with `{` or `}` can be recorded (RD-1680-06).** The recording failed, or its file got
+  another name than the one the queue knew. The name and the folder now stay as they are, for every part.
+
+- **The chosen quality counts without ffmpeg, and "Audio (MP3)" takes the sound alone (RD-1680-08).** Without
+  ffmpeg a video is the best ready-made file at or below the chosen height. If the page has none, a preferred
+  selection takes the best ready-made file there is and a required one fails with `media.criteria_unsatisfiable`.
+  "Audio (MP3)" takes an audio-only format where the page has one, a video with sound otherwise; on a page with
+  several audio languages and none chosen, yt-dlp picks the track within the chosen codec, container and
+  bitrate. An HLS or DASH manifest is read to its end,
+  and the first 1,000 renditions of it are kept, with addresses up to 8 KiB.
+
+- **The desktop agent takes only a click after its question as the answer (RD-1680-10).** While downloads run,
+  "Install server update" and "Restart server" go ahead on a second click made from one second to two minutes after
+  the notification that asks. An earlier one, as in a double click, does nothing and the question stays open.
+
 ## [1.67.0] - 2026-12-25
 
 ### Before you update

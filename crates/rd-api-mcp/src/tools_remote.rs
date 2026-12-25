@@ -39,7 +39,7 @@ use crate::remote_job_handlers::{
 #[tool_router(router = remote_router, vis = "pub(crate)")]
 impl RdMcpServer {
     #[tool(
-        description = "List every job running at a provider, newest first: which account it belongs to, its source (`source_kind` magnet, container or address; `source_name` the .torrent/.nzb file name, a magnet's dn or an address's last path segment, absent when there is none; `content_key` the info hash or digest), the LinkGrabber package its finished files went to (`package_id`), its state (submitting, preparing, awaiting_choice, working, ready, failed, discarded), and the entries a job in awaiting_choice is asking about. Without `api:queue`, `content_key` is empty and a `source_name` that is only a piece of the address is the host's name. No credential is included."
+        description = "List every job running at a provider, newest first: which account it belongs to, its source (`source_kind` magnet, container or address; `source_name` the .torrent/.nzb file name, a magnet's dn or an address's last path segment, absent when there is none; `content_key` the info hash or digest), the LinkGrabber package its finished files went to (`package_id`), its state (submitting, preparing, awaiting_choice, working, ready, failed, discarded), and the entries a job in awaiting_choice is asking about. A `submitting` job whose `code` is `torbox_jobs.queue_full` waits for room in the provider's own queue: it is handed over again by itself at `next_poll_at` and ends as failed a day after `created_at`. Without `api:queue`, `content_key` is empty and a `source_name` that is only a piece of the address is the host's name. No credential is included."
     )]
     pub async fn list_remote_jobs(&self) -> McpToolResult {
         respond(

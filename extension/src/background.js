@@ -45,14 +45,16 @@ function createMenus() {
 api.runtime.onInstalled.addListener(createMenus)
 api.runtime.onStartup?.addListener(createMenus)
 
-async function notify(title, body) {
+/** Shows a notice and answers its id. With the `id` of an earlier one it takes that one's place. */
+async function notify(title, body, id) {
+  const options = {
+    type: 'basic',
+    iconUrl: api.runtime.getURL('icons/icon128.png'),
+    title,
+    message: body
+  }
   try {
-    return await api.notifications.create({
-      type: 'basic',
-      iconUrl: api.runtime.getURL('icons/icon128.png'),
-      title,
-      message: body
-    })
+    return await (id ? api.notifications.create(id, options) : api.notifications.create(options))
   } catch {
     // notifications may be unavailable; the badge still reflects the outcome
     return null
@@ -219,7 +221,7 @@ const clickAndLoad = createClickAndLoad({
   api,
   loadConfig,
   message,
-  notify: (body) => notify(message('extName'), body),
+  notify: (body, id) => notify(message('extName'), body, id),
   blocking
 })
 

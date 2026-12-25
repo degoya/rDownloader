@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Hand-overs one process accepts within [`WINDOW`]: the agent across all its listeners, the
+/// Hand-overs one process looks at within [`WINDOW`]: the agent across all its listeners, the
 /// service across every browser that hands Click'n'Load over (RD-1260-10).
 pub const MAX_HAND_OVERS: usize = 30;
 
@@ -31,7 +31,11 @@ pub const MAX_PASSWORD_CHARS: usize = 1024;
 pub static SHARED: LazyLock<Arc<Pace>> =
     LazyLock::new(|| Arc::new(Pace::new(MAX_HAND_OVERS, WINDOW)));
 
-/// A sliding-window count of accepted hand-overs.
+/// A sliding-window count of hand-overs.
+///
+/// A caller asks once per hand-over, before it reads the key or decrypts anything, so one that is
+/// refused later counts like one that is not. It remembers no more moments than its allowance: a
+/// hand-over past it is not counted, and does not make the wait longer.
 pub struct Pace {
     limit: usize,
     window: Duration,

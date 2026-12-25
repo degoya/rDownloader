@@ -8,6 +8,11 @@
 //! link while linked ends that phase and starts the next with the new address and token, again
 //! without a restart.
 //!
+//! An agent that was linked but whose keyring is locked or not there yet waits instead
+//! (RD-1680-03): the unlinked phase, with "Keyring locked or not available" in the tray, looks
+//! for the token again at a growing interval and when the person opens the link page, and turns
+//! into the linked one by itself (`link_phase/keyring_wait.rs`).
+//!
 //! Beside the phases, a run keeps:
 //! - the page's address in `link.key` for `rdownloader-capture link` and the tray, and a
 //!   `link.html` that forwards the browser to it, both written at the start, readable by this
@@ -17,28 +22,34 @@
 //!   --no-link-page` not even once;
 //! - the tray's inbox, relayed to each linked phase, whose tasks end with it.
 
-use std::{future::Future, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{future::Future, net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use axum::Router;
-use tokio::{sync::mpsc, task::JoinSet};
+use tokio::{
+    sync::{Notify, mpsc},
+    task::JoinSet,
+};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
 // `link.key` and `link.html`; crate-wide for the tests of `link`.
 pub(crate) mod files;
+mod keyring_wait;
 
 use files::LinkKey;
 pub(crate) use files::{open_link_page, open_redirect, page_of_running_agent};
+
+use keyring_wait::{First, KeyringWait, first_look};
 
 use crate::{
     DesktopSinks, agent_run,
     cli::RunArgs,
     cnl,
-    config::{self, Connection},
+    config::{self, Ask, Connection, Found},
     controls,
     link_page::{self, LinkSecret, LinkState, Linked, Store},
-    relaunch,
+    relaunch, self_update,
     supervision::{NoticeSink, wind_down},
 };
 
@@ -50,6 +61,8 @@ pub(crate) const LINK_PAGE_SHOWN_FILE: &str = "link-page-shown";
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) enum LinkStatus {
     Unlinked,
+    /// Linked before, but the keyring that holds the token is locked or cannot be reached.
+    KeyringClosed,
     Linked {
         service: Url,
         /// Plain `http` off this machine; the tray's server line says "(unencrypted)".
@@ -63,8 +76,9 @@ pub(crate) fn link_page_url(port: u16, secret: &LinkSecret) -> Url {
         .expect("a loopback address with a port and a hex path is a URL")
 }
 
-/// Finds the connection to run with, or `None` while there is no token.
-pub(crate) type Connect = Arc<dyn Fn(&RunArgs) -> Result<Option<Connection>> + Send + Sync>;
+/// Finds the connection to run with. It may block while the keyring asks the person, so it runs on
+/// a thread of its own.
+pub(crate) type Connect = Arc<dyn Fn(&RunArgs, Ask) -> Result<Found> + Send + Sync>;
 
 /// Opens the link page in the browser; an error when it could not be started.
 pub(crate) type Open = Arc<dyn Fn(&Url) -> std::io::Result<()> + Send + Sync>;
@@ -75,35 +89,58 @@ pub(crate) struct Surroundings {
     pub directory: PathBuf,
     /// Keeps a verified link (`config::save`).
     pub store: Store,
-    /// The connection to run with, or `None` while there is no token.
+    /// Finds the connection to run with.
     pub connect: Connect,
+    /// How long, and how often, a closed keyring is waited for.
+    pub waits: Waits,
+    /// Says that the agent runs, for an update that waits for it (`self_update::started`).
+    pub started: Arc<dyn Fn() + Send + Sync>,
     /// The agent's own program file, watched for an update that replaces it (RD-190-07); `None`
     /// when the system does not say which file this process runs from.
     pub program: Option<PathBuf>,
     /// How often the program file is looked at.
-    pub check_every: std::time::Duration,
+    pub check_every: Duration,
     /// Opens the link page in the browser: through `link.html`, never with the page's address,
     /// secret and all, on a command line every local account can read.
     pub open: Open,
 }
 
+/// The times of the wait for the keyring.
+#[derive(Clone, Copy)]
+pub(crate) struct Waits {
+    /// How long the start waits for the keyring's answer before the page and the tray are up
+    /// without it: a dialog may stand unanswered.
+    pub answer: Duration,
+    /// Between the first two of the agent's own looks; doubled after each.
+    pub first: Duration,
+    /// The longest the interval becomes.
+    pub longest: Duration,
+}
+
+const WAITS: Waits = Waits {
+    answer: Duration::from_secs(10),
+    first: Duration::from_secs(5),
+    longest: Duration::from_secs(60),
+};
+
 impl Surroundings {
     /// This account's: its configuration, its keyring, its browser.
     fn of_this_user() -> Result<Self> {
         let directory = config::config_directory()?;
+        let reader = config::Reader::default();
         Ok(Self {
             directory: directory.clone(),
             store: Arc::new(config::save),
-            connect: Arc::new(|args: &RunArgs| {
-                if !config::is_paired(args.connection.token.as_deref()) {
-                    return Ok(None);
-                }
-                config::load(
+            connect: Arc::new(move |args: &RunArgs, ask: Ask| {
+                config::find(
+                    &reader,
                     args.connection.service.clone(),
                     args.connection.token.clone(),
+                    ask,
                 )
-                .map(Some)
             }),
+            waits: WAITS,
+            started: Arc::new(self_update::started),
             program: std::env::current_exe().ok(),
             check_every: relaunch::CHECK_INTERVAL,
             open: Arc::new(move |_page: &Url| open_redirect(&directory)),
@@ -136,6 +173,8 @@ enum Next {
     Stop,
     /// A new link: the next phase starts with it.
     Relink,
+    /// The keyring answered: the next phase starts with what it said.
+    Answered(Found),
 }
 
 /// The run of [`run`], with the linked phase passed in so a test can stand in for the agent's
@@ -194,18 +233,37 @@ where
         linked: announce,
         directory: around.directory.clone(),
         store: around.store.clone(),
+        opened: Arc::new(Notify::new()),
     };
+    let mut answered = None;
     loop {
-        let next = match (around.connect)(&args)? {
+        let first = match answered.take() {
+            Some(found) => First::Found(found),
+            None => tokio::select! {
+                first = first_look(&around, &args) => first?,
+                () = cancellation.cancelled() => return Ok(()),
+            },
+        };
+        let (connection, keyring) = match first {
+            First::Found(Found::Linked(connection)) => (Some(connection), None),
+            First::Found(Found::NoToken) => (None, None),
+            First::Found(Found::KeyringClosed) => (None, Some(KeyringWait::default())),
+            First::Unanswered(wait) => (None, Some(wait)),
+        };
+        let next = match connection {
             None => {
-                publish(desktop.as_ref(), LinkStatus::Unlinked);
+                let status = match keyring {
+                    Some(_) => LinkStatus::KeyringClosed,
+                    None => LinkStatus::Unlinked,
+                };
+                publish(desktop.as_ref(), status);
                 let notice = desktop.as_ref().map(|sinks| &sinks.notice);
                 let listen = Listen {
                     args: &args,
                     notice,
                     page: &page,
                 };
-                unlinked(listen, &state, &around, &cancellation, &mut links).await?
+                unlinked(listen, &state, &around, &cancellation, &mut links, keyring).await?
             }
             Some(connection) => {
                 let insecure =
@@ -250,6 +308,7 @@ where
                 args.connection.service = None;
                 args.connection.token = None;
             }
+            Next::Answered(found) => answered = Some(found),
         }
     }
 }
@@ -262,16 +321,23 @@ struct Listen<'a> {
     page: &'a Url,
 }
 
-/// The unlinked phase: the link page alone on the Click'n'Load addresses, until a link is made
-/// or the run ends.
+/// The unlinked phase: the link page alone on the Click'n'Load addresses, until a link is made,
+/// the `keyring` it waits for answers, or the run ends.
 async fn unlinked(
     listen: Listen<'_>,
     state: &LinkState,
     around: &Surroundings,
     cancellation: &CancellationToken,
     links: &mut mpsc::UnboundedReceiver<Linked>,
+    keyring: Option<KeyringWait>,
 ) -> Result<Next> {
-    tracing::info!("not linked yet; the link page waits at the Click'n'Load port");
+    if keyring.is_some() {
+        tracing::warn!(
+            "the keyring is locked or not available; the agent connects once it can read its token"
+        );
+    } else {
+        tracing::info!("not linked yet; the link page waits at the Click'n'Load port");
+    }
     let phase = cancellation.child_token();
     let listeners = agent_run::bind_listeners(
         listen.args.cnl_listen.clone(),
@@ -280,14 +346,23 @@ async fn unlinked(
         &phase,
     )
     .await?;
-    // Only now: a page opened before the port is bound would show a browser error.
-    open_once(around, listen.args.no_link_page, listen.page);
+    // The agent runs, linked or not: an update of its own is not taken back (RD-1680-03).
+    (around.started)();
+    // Only now: a page opened before the port is bound would show a browser error. Not while
+    // the keyring is closed: there is a link already.
+    open_once(
+        around,
+        listen.args.no_link_page || keyring.is_some(),
+        listen.page,
+    );
     let router = link_page::router(state.clone());
     let mut servers = JoinSet::new();
     for (address, listener) in listeners {
         servers.spawn(cnl::serve(address, listener, router.clone(), phase.clone()));
     }
     let next = tokio::select! {
+        // In this order: a link made on the page wins over a look that answers beside it.
+        biased;
         Some(result) = servers.join_next() => {
             // A listener that ends before the run does has failed; the others go with it.
             phase.cancel();
@@ -298,6 +373,10 @@ async fn unlinked(
         Some(linked) = links.recv() => {
             tracing::info!(service = %linked.service, "linked; Click'n'Load starts");
             Next::Relink
+        }
+        found = keyring_wait::until_answered(keyring, around, listen.args, &state.opened) => {
+            tracing::info!("the keyring answered");
+            Next::Answered(found?)
         }
         () = cancellation.cancelled() => Next::Stop,
     };

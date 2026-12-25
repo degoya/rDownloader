@@ -1,7 +1,8 @@
 // Capture-agent smoke on the operating system itself (RD-180-12): a fresh service, a capture
 // token paired the way the web interface pairs one, `rdownloader-capture configure` and `run`,
 // one link through the `rdownloader://` handler and one through Click'n'Load, both asserted in
-// the LinkGrabber, and the autostart entry installed and removed again.
+// the LinkGrabber, and the autostart entry installed and removed again. On a macOS runner also
+// whether the agent can tell a locked keychain from an open one (RD-1680-03).
 //
 //   RD_E2E_SERVER=…/rdownloader RD_E2E_CAPTURE=…/rdownloader-capture node --test web/e2e/capture.e2e.mjs
 //
@@ -10,6 +11,9 @@
 // disposable CI runner. Without it the agent gets a throwaway profile (Linux only — Windows and
 // macOS keep keyring and login items outside anything an environment variable can redirect) and
 // the autostart step is skipped.
+//
+// RD_E2E_KEYCHAIN and RD_E2E_KEYCHAIN_PASSWORD name the keychain the macOS job made for itself; it
+// is locked and unlocked again. Without them those steps are skipped and no keychain is locked.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
@@ -17,6 +21,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
+import { ANSWER, askWhetherReadable, jobKeychain } from './lib/keychain.mjs'
 import {
   BUDGET_MS,
   Session,
@@ -44,6 +49,8 @@ let agent
 let agentLog
 let agentOrigin
 let env
+/** The macOS job's own keychain; null anywhere else. */
+let keychain = null
 
 /** The capture agent's environment: the real profile, or a throwaway one on Linux. */
 function agentEnvironment() {
@@ -85,6 +92,13 @@ function captureOk(args, input) {
   return result
 }
 
+/** Skips a keychain test where there is no keychain made for this run. */
+function withoutJobKeychain(t) {
+  if (keychain) return false
+  t.skip('macOS only, with RD_E2E_KEYCHAIN and RD_E2E_KEYCHAIN_PASSWORD: it locks that keychain')
+  return true
+}
+
 /** Whether the login entry `autostart install` writes is in place, per operating system. */
 function autostartRegistered() {
   if (process.platform === 'win32') {
@@ -114,6 +128,7 @@ before(async () => {
   assert.ok(SERVER, 'RD_E2E_SERVER names the rdownloader binary')
   assert.ok(CAPTURE, 'RD_E2E_CAPTURE names the rdownloader-capture binary')
   env = agentEnvironment()
+  if (OS_INTEGRATION && process.platform === 'darwin') keychain = jobKeychain()
   mkdirSync(WORK, { recursive: true })
   fileHost = await startFileHost()
   service = await startService({ binary: SERVER, port: await freePort(), workDir: join(WORK, 'service') })
@@ -128,6 +143,12 @@ after(async () => {
   await stop(service?.child)
   await fileHost?.close()
   console.log(`logs in ${WORK}`)
+})
+
+// Before `configure` puts the token into the job's keychain.
+test('the agent finds no entry in a keychain without its token', (t) => {
+  if (withoutJobKeychain(t)) return
+  assert.equal(askWhetherReadable(CAPTURE, env), ANSWER.noEntry)
 })
 
 test('the agent pairs, starts and takes links over both of its doors', { timeout: 180_000 }, async (t) => {
@@ -186,4 +207,24 @@ test('autostart install registers the agent for the next login and remove takes 
   assert.equal(autostartRegistered(), true, 'autostart install left no login entry behind')
   captureOk(['autostart', 'remove'])
   assert.equal(autostartRegistered(), false, 'autostart remove left the login entry in place')
+})
+
+// Last, and with the agent stopped: nothing else needs the keychain while it is locked.
+test('the agent tells a locked keychain from an open one without asking', async (t) => {
+  if (withoutJobKeychain(t)) return
+  await stop(agent)
+  // The token lies in the keychain, not in the private file that stands in for one.
+  keychain.assertHolds('rDownloader Capture', 'capture-token')
+  const directory = join(homedir(), 'Library', 'Application Support', 'org.rDownloader.Capture')
+  assert.equal(existsSync(join(directory, 'capture.json')), true, 'the agent keeps its link elsewhere')
+  assert.equal(existsSync(join(directory, 'capture.token')), false, 'the token went into the file')
+
+  assert.equal(askWhetherReadable(CAPTURE, env), ANSWER.readable, 'open')
+  try {
+    keychain.lock()
+    assert.equal(askWhetherReadable(CAPTURE, env), ANSWER.closed, 'locked')
+  } finally {
+    keychain.unlock()
+  }
+  assert.equal(askWhetherReadable(CAPTURE, env), ANSWER.readable, 'open again')
 })

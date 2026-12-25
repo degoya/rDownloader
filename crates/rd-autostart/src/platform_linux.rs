@@ -3,6 +3,7 @@ use std::{path::Path, process::Command};
 use anyhow::{Context, Result, bail};
 use directories::BaseDirs;
 
+use super::entry::{Entry, Switch, unit_program};
 use super::shell::remove_file_if_present;
 use super::{Registration, Target};
 
@@ -43,14 +44,27 @@ pub(super) fn remove(target: Target) -> Result<()> {
     Ok(())
 }
 
-/// Whether the unit is enabled: `systemctl --user enable` links it into its target's `.wants`
-/// directory, and `remove` takes that link away.
-pub(super) fn is_registered(target: Target) -> bool {
-    unit_directory().is_ok_and(|directory| {
-        directory
-            .join(format!("{}.wants", target.wanted_by()))
-            .join(unit_name(target))
-            .exists()
+/// The unit as it is there: enabled while `systemctl --user enable` has it linked into its
+/// target's `.wants` directory, which `remove` undoes. The link is what is read, so the packages'
+/// own unit in `/usr/lib/systemd/user` counts as well.
+pub(super) fn entry(target: Target) -> Option<Entry> {
+    entry_in(&unit_directory().ok()?, target)
+}
+
+fn entry_in(directory: &Path, target: Target) -> Option<Entry> {
+    let link = directory
+        .join(format!("{}.wants", target.wanted_by()))
+        .join(unit_name(target));
+    let (unit, switch) = match std::fs::read_to_string(link) {
+        Ok(unit) => (unit, Switch::On),
+        Err(_) => (
+            std::fs::read_to_string(directory.join(unit_name(target))).ok()?,
+            Switch::Off,
+        ),
+    };
+    Some(Entry {
+        program: unit_program(&unit),
+        switch,
     })
 }
 

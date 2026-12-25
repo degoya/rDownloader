@@ -6,6 +6,7 @@ use std::{
     path::PathBuf,
 };
 
+use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use url::Url;
 
@@ -43,8 +44,8 @@ pub(crate) enum Command {
     DropShortcut(IntegrationArgs),
     /// Puts or removes "rDownloader" in the Send to menu (Windows).
     SendTo(IntegrationArgs),
-    /// Installs or removes per-user capture-agent autostart.
-    Autostart(IntegrationArgs),
+    /// Installs or removes per-user capture-agent autostart, or says what is registered.
+    Autostart(AutostartArgs),
     /// Starts the rDownloader service from this folder in the background, without a window,
     /// its output appended to logs/rdownloader.log, and ends: what the service's Windows
     /// autostart runs (RD-1400-07).
@@ -75,6 +76,22 @@ pub(crate) struct ConnectionArgs {
     /// it (RD-1190-22).
     #[arg(skip = std::env::var("RDOWNLOADER_CAPTURE_TOKEN").ok())]
     pub(crate) token: Option<String>,
+}
+
+impl ConnectionArgs {
+    /// The connection of a command without connection arguments of its own: `RDOWNLOADER_SERVICE`
+    /// and `RDOWNLOADER_CAPTURE_TOKEN` where they are set, otherwise what the agent has stored.
+    pub(crate) fn from_environment() -> Result<Self> {
+        let service = std::env::var("RDOWNLOADER_SERVICE")
+            .ok()
+            .filter(|service| !service.is_empty())
+            .map(|service| Url::parse(&service).context("RDOWNLOADER_SERVICE is not an address"))
+            .transpose()?;
+        Ok(Self {
+            service,
+            token: std::env::var("RDOWNLOADER_CAPTURE_TOKEN").ok(),
+        })
+    }
 }
 
 #[derive(Args)]
@@ -174,9 +191,9 @@ pub(crate) struct OpenArgs {
 
 #[derive(Args)]
 pub(crate) struct HandleArgs {
-    #[command(flatten)]
-    pub(crate) connection: ConnectionArgs,
     /// The `rdownloader://` address.
+    // The only argument: the desktop starts this command for a link, which goes to the service
+    // this agent is set to (`ConnectionArgs::from_environment`).
     pub(crate) url: String,
 }
 
@@ -190,8 +207,24 @@ pub(crate) struct IntegrationArgs {
 pub(crate) enum IntegrationCommand {
     /// Registers the integration for the next user login or file open.
     Install,
-    /// Removes the per-user integration registration.
+    /// Removes this copy's per-user integration registration.
     Remove,
+}
+
+#[derive(Args)]
+pub(crate) struct AutostartArgs {
+    #[command(subcommand)]
+    pub(crate) command: AutostartCommand,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum AutostartCommand {
+    /// Registers the agent for the next user login; an entry of another copy is replaced.
+    Install,
+    /// Removes this copy's login registration; an entry of another copy stays.
+    Remove,
+    /// Says whether this copy starts at login, or which program does instead.
+    Status,
 }
 
 pub(crate) fn default_run_args() -> RunArgs {

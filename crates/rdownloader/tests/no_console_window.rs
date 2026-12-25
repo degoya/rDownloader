@@ -15,12 +15,14 @@
 use std::path::{Path, PathBuf};
 
 /// What a function that starts a program uses so the program opens no window: the helper, the
-/// two `rd_tools::process` wrappers that apply it, or the flag itself where the updater combines
-/// it with others.
+/// `rd_tools` wrappers that apply it, or the flag itself where the updater combines it with
+/// others.
 const ACCEPTED: &[&str] = &[
     "no_console_window(",
     "run_to_output(",
+    "run_to_output_with_input(",
     "ToolProcess::spawn(",
+    "ToolProcess::spawn_with_input(",
     // `rd_files::ProcessTree::spawn` sets `no_console_window()` on the command itself (RD-1560-05).
     "ProcessTree::spawn(",
     "CREATE_NO_WINDOW",

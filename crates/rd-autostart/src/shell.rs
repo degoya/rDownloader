@@ -111,14 +111,52 @@ pub fn reg_delete_key_if_present(key: &str) -> Result<()> {
     }
 }
 
-/// Whether the value `name` exists under `key`; a key that cannot be read counts as absent.
+/// Deletes `key` when it holds neither a value nor a subkey: for a key other programs share, once
+/// rDownloader's own values are out of it.
+///
+/// # Errors
+///
+/// When the key is not the user's, or it is empty and cannot be deleted.
+#[cfg(windows)]
+pub fn reg_delete_key_if_empty(key: &str) -> Result<()> {
+    let path = user_subkey(key)?;
+    let Ok(opened) = winreg::HKCU.open_subkey(path) else {
+        return Ok(());
+    };
+    if opened.enum_keys().next().is_some() || opened.enum_values().next().is_some() {
+        return Ok(());
+    }
+    drop(opened);
+    match winreg::HKCU.delete_subkey(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(error).with_context(|| format!("remove Windows registry key {key}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The text value `name` under `key`, or the key's default value for `None`; one that is not there,
+/// cannot be read or is no text counts as absent.
 #[cfg(windows)]
 #[must_use]
-pub fn reg_value_exists(key: &str, name: &str) -> bool {
-    user_subkey(key)
+pub fn reg_read(key: &str, name: Option<&str>) -> Option<String> {
+    winreg::HKCU
+        .open_subkey(user_subkey(key).ok()?)
+        .ok()?
+        .get_value(name.unwrap_or(""))
         .ok()
-        .and_then(|path| winreg::HKCU.open_subkey(path).ok())
-        .is_some_and(|opened| opened.get_raw_value(name).is_ok())
+}
+
+/// The bytes of the value `name` under `key`, whatever its type.
+#[cfg(windows)]
+#[must_use]
+pub fn reg_read_bytes(key: &str, name: &str) -> Option<Vec<u8>> {
+    let value = winreg::HKCU
+        .open_subkey(user_subkey(key).ok()?)
+        .ok()?
+        .get_raw_value(name)
+        .ok()?;
+    Some(value.bytes.to_vec())
 }
 
 #[cfg(test)]

@@ -1,8 +1,14 @@
 //! The DASH half of manifest parsing: the MPD reader and its attribute helpers.
 
+use std::borrow::Cow;
+
+use quick_xml::events::BytesStart;
 use url::Url;
 
-use super::{DrmReason, ManifestClass, ManifestKind, ManifestReport, ManifestVariant, MediaRole};
+use super::{
+    DrmReason, ManifestClass, ManifestKind, ManifestReport, ManifestVariant, MediaRole,
+    kept::{Variants, kept_address, kept_base, kept_label, kept_scheme},
+};
 
 /// Parses a DASH MPD.
 ///
@@ -14,12 +20,13 @@ pub fn parse_dash(body: &str, base: &Url) -> Result<ManifestReport, quick_xml::E
 
     let mut reader = Reader::from_str(body);
     reader.config_mut().trim_text(true);
-    let mut variants = Vec::new();
+    let mut variants = Variants::default();
     let mut drm = None;
     let mut class = ManifestClass::Vod;
     // The base URL can be overridden by a <BaseURL> element; segment URLs are resolved
-    // against it rather than against the manifest address.
-    let mut effective_base = base.clone();
+    // against it rather than against the manifest address. `None` while there is none
+    // short enough to be kept with every representation.
+    let mut effective_base = kept_base(base);
     let mut in_base_url = false;
     let mut adaptation_language: Option<String> = None;
     let mut adaptation_role = MediaRole::Video;
@@ -29,32 +36,35 @@ pub fn parse_dash(body: &str, base: &Url) -> Result<ManifestReport, quick_xml::E
             Event::Eof => break,
             Event::Start(element) | Event::Empty(element) => {
                 let name = element.local_name().as_ref().to_owned();
-                let attributes = xml_attributes(&element);
                 match name.as_str() {
                     "MPD" => {
-                        if attribute_ci(&attributes, "type")
+                        if attribute_ci(&element, "type")
                             .is_some_and(|value| value.eq_ignore_ascii_case("dynamic"))
                         {
                             class = ManifestClass::Live;
                         }
                     }
                     "BaseURL" => in_base_url = true,
-                    "ContentProtection" => {
-                        let scheme = attribute_ci(&attributes, "schemeIdUri").unwrap_or_default();
+                    "ContentProtection" if drm.is_none() => {
+                        let scheme = attribute_ci(&element, "schemeIdUri").unwrap_or_default();
                         // `mp4protection` alone only declares that the stream is encrypted;
                         // a vendor UUID names the system that holds the key. Both mean the
                         // bytes are not decodable here, so both are refused.
-                        drm = drm.or(Some(DrmReason::DashContentProtection(scheme)));
+                        drm = Some(DrmReason::DashContentProtection(kept_scheme(&scheme)));
                     }
                     "AdaptationSet" => {
-                        adaptation_language = attribute_ci(&attributes, "lang");
+                        adaptation_language =
+                            attribute_ci(&element, "lang").and_then(|value| kept_label(&value));
                         adaptation_role = dash_role(
-                            attribute_ci(&attributes, "contentType").as_deref(),
-                            attribute_ci(&attributes, "mimeType").as_deref(),
+                            attribute_ci(&element, "contentType").as_deref(),
+                            attribute_ci(&element, "mimeType").as_deref(),
                         );
                     }
-                    "Representation" => {
-                        let mime = attribute_ci(&attributes, "mimeType");
+                    "Representation" if !variants.is_full() => {
+                        let Some(url) = effective_base.clone() else {
+                            continue;
+                        };
+                        let mime = attribute_ci(&element, "mimeType");
                         let role = if mime.is_some() {
                             dash_role(None, mime.as_deref())
                         } else {
@@ -64,14 +74,15 @@ pub fn parse_dash(body: &str, base: &Url) -> Result<ManifestReport, quick_xml::E
                             // A representation is addressed through its segment template
                             // rather than a URL of its own; the manifest itself is what
                             // yt-dlp is given, so the base stands in as the address.
-                            url: effective_base.clone(),
-                            bandwidth: attribute_ci(&attributes, "bandwidth")
+                            url,
+                            bandwidth: attribute_ci(&element, "bandwidth")
                                 .and_then(|value| value.parse().ok()),
-                            width: attribute_ci(&attributes, "width")
+                            width: attribute_ci(&element, "width")
                                 .and_then(|value| value.parse().ok()),
-                            height: attribute_ci(&attributes, "height")
+                            height: attribute_ci(&element, "height")
                                 .and_then(|value| value.parse().ok()),
-                            codecs: attribute_ci(&attributes, "codecs"),
+                            codecs: attribute_ci(&element, "codecs")
+                                .and_then(|value| kept_label(&value)),
                             language: adaptation_language.clone(),
                             media: role,
                         });
@@ -79,10 +90,8 @@ pub fn parse_dash(body: &str, base: &Url) -> Result<ManifestReport, quick_xml::E
                     _ => {}
                 }
             }
-            Event::Text(text) if in_base_url => {
-                if let Ok(joined) = base.join(text.trim()) {
-                    effective_base = joined;
-                }
+            Event::Text(text) if in_base_url && !variants.is_full() => {
+                effective_base = kept_address(base, text.trim());
             }
             Event::End(element) if element.local_name().as_ref() == "BaseURL" => {
                 in_base_url = false;
@@ -94,7 +103,7 @@ pub fn parse_dash(body: &str, base: &Url) -> Result<ManifestReport, quick_xml::E
     Ok(ManifestReport {
         kind: ManifestKind::Dash,
         class,
-        variants,
+        variants: variants.into_vec(),
         drm,
     })
 }
@@ -113,21 +122,21 @@ fn dash_role(content_type: Option<&str>, mime: Option<&str>) -> MediaRole {
     }
 }
 
-fn xml_attributes(element: &quick_xml::events::BytesStart<'_>) -> Vec<(String, String)> {
+/// The first attribute of that name, compared without regard to case or namespace prefix.
+///
+/// Reads the element's attributes in place: `with_checks(false)` leaves out the comparison of
+/// every name with all names before it, which the first match does not need.
+fn attribute_ci<'a>(element: &'a BytesStart<'_>, key: &str) -> Option<Cow<'a, str>> {
     element
         .attributes()
+        .with_checks(false)
         .filter_map(Result::ok)
-        .map(|attribute| {
-            let key = attribute.key.local_name().as_ref().to_owned();
-            let value = attribute.value.into_owned();
-            (key, value)
+        .find(|attribute| {
+            attribute
+                .key
+                .local_name()
+                .as_ref()
+                .eq_ignore_ascii_case(key)
         })
-        .collect()
-}
-
-fn attribute_ci(pairs: &[(String, String)], key: &str) -> Option<String> {
-    pairs
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(key))
-        .map(|(_, value)| value.clone())
+        .map(|attribute| attribute.value)
 }

@@ -4,7 +4,7 @@ use url::Url;
 
 use super::{
     IconKind, LinkEntry, TrayState,
-    link::{CHANGE_LINK, LINK, NOT_LINKED, UNENCRYPTED},
+    link::{CHANGE_LINK, KEYRING_CLOSED, LINK, NOT_LINKED, UNENCRYPTED},
     tests::apply,
 };
 use crate::{
@@ -128,5 +128,25 @@ fn a_link_to_another_service_starts_its_half_over() {
     );
     assert_eq!(update.queue, Some(QueueMenu::Hidden));
     assert_eq!(state.surface().server_line, "Server \u{2014} starting");
+    assert_eq!(state.surface().icon, IconKind::Idle);
+}
+
+/// Waiting for the keyring is told from "not linked", and ends in the linked menu.
+#[test]
+fn a_closed_keyring_is_named_and_offers_what_an_unlinked_agent_does() {
+    let mut state = TrayState::new(None);
+    state.on_link(&LinkStatus::KeyringClosed);
+    let surface = state.surface();
+    assert!(
+        surface.status_line.ends_with(KEYRING_CLOSED),
+        "{}",
+        surface.status_line
+    );
+    assert_eq!(surface.icon, IconKind::Unlinked);
+    assert!(!surface.link.linked);
+    assert!(!surface.open_enabled);
+
+    state.on_link(&linked("http://127.0.0.1:8710/", false));
+    assert!(!state.surface().status_line.contains(KEYRING_CLOSED));
     assert_eq!(state.surface().icon, IconKind::Idle);
 }

@@ -18,7 +18,8 @@ use crate::{
     agent_settings::{self, SettingsRequest},
     client::CaptureClient,
     clipboard::Delivery,
-    self_update, server_update,
+    self_update,
+    server_update::{self, Click},
     supervision::{NoticeSink, supervised},
 };
 
@@ -38,7 +39,7 @@ pub(crate) struct Controls {
     pub(crate) self_update: mpsc::UnboundedSender<self_update::Request>,
     /// "Install server update" (RD-1240-25) and "Restart server" (RD-1240-32), from the tray or
     /// a shortcut.
-    pub(crate) server_update: mpsc::UnboundedSender<server_update::Request>,
+    pub(crate) server_update: mpsc::UnboundedSender<server_update::Click>,
 }
 
 /// The receiving half, handed to the agent's tasks.
@@ -47,7 +48,7 @@ pub(crate) struct Inbox {
     pub(crate) settings: mpsc::UnboundedReceiver<SettingsRequest>,
     pub(crate) hand_over: mpsc::UnboundedReceiver<Delivery>,
     pub(crate) self_update: mpsc::UnboundedReceiver<self_update::Request>,
-    pub(crate) server_update: mpsc::UnboundedReceiver<server_update::Request>,
+    pub(crate) server_update: mpsc::UnboundedReceiver<server_update::Click>,
 }
 
 pub(crate) fn channels() -> (Controls, Inbox) {
@@ -147,11 +148,11 @@ impl Controls {
             Action::ToggleGameMode => self.settings.send(SettingsRequest::ToggleGameMode).is_ok(),
             Action::InstallServerUpdate => self
                 .server_update
-                .send(server_update::Request::Install)
+                .send(Click::now(server_update::Request::Install))
                 .is_ok(),
             Action::RestartServer => self
                 .server_update
-                .send(server_update::Request::Restart)
+                .send(Click::now(server_update::Request::Restart))
                 .is_ok(),
             Action::ToggleAutoInstall => self
                 .self_update
@@ -369,7 +370,11 @@ mod tests {
         let (controls, mut inbox) = channels();
         controls.pass(action(CaptureCommand::InstallServerUpdate));
         assert_eq!(
-            inbox.server_update.try_recv().ok(),
+            inbox
+                .server_update
+                .try_recv()
+                .ok()
+                .map(|click| click.request),
             Some(crate::server_update::Request::Install)
         );
         assert!(inbox.self_update.try_recv().is_err(), "not the agent's own");
@@ -382,7 +387,11 @@ mod tests {
         let (controls, mut inbox) = channels();
         controls.pass(action(CaptureCommand::RestartServer));
         assert_eq!(
-            inbox.server_update.try_recv().ok(),
+            inbox
+                .server_update
+                .try_recv()
+                .ok()
+                .map(|click| click.request),
             Some(crate::server_update::Request::Restart)
         );
     }

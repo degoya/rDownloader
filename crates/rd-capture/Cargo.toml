@@ -72,6 +72,9 @@ objc2.workspace = true
 objc2-app-kit.workspace = true
 # The language the intake toast speaks when launchd sets no POSIX variable (RD-1270-19).
 objc2-foundation.workspace = true
+# Reads the capture token with the keychain's dialogs switched off (RD-1680-03); the version
+# `keyring`'s Apple store already pulls in.
+security-framework.workspace = true
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 wl-clipboard-rs.workspace = true

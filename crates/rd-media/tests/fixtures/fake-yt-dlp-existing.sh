@@ -9,7 +9,7 @@ url=""
 output=""
 prev=""
 for arg in "$@"; do
-  case "$arg" in http*) url="$arg" ;; esac
+  case "$arg" in http*) url="$arg" ;; --batch-file) url=$(cat) ;; esac
   if [ "$prev" = "-o" ]; then output="$arg"; fi
   prev="$arg"
 done

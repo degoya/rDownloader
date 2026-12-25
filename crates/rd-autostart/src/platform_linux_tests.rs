@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use super::{Registration, Target, render_unit};
+use super::{Entry, Registration, Switch, Target, entry_in, render_unit, unit_name};
 
 fn registration(target: Target, root: &str) -> Registration {
     let root = PathBuf::from(root);
@@ -103,5 +103,34 @@ fn a_path_no_unit_can_name_is_refused() {
             render_unit(&registration(Target::Server, root)).is_err(),
             "accepted {root:?}"
         );
+    }
+}
+
+/// The entry is read back out of the unit that is written: enabled with its link, its program as
+/// it is on the disk. The folder is the test's own; no systemd is asked.
+#[test]
+fn the_written_unit_names_its_program_and_its_link_switches_it_on() {
+    for target in [Target::Server, Target::Capture] {
+        for root in [
+            "/opt/rdownloader",
+            "/home/me/Portable 100%",
+            r#"/home/O'Reilly/a\b"c $HOME"#,
+        ] {
+            let directory = tempfile::tempdir().expect("temporary directory");
+            assert_eq!(entry_in(directory.path(), target), None);
+            let file = directory.path().join(unit_name(target));
+            std::fs::write(&file, unit(target, root)).expect("write the unit");
+            let entry = |switch| Entry {
+                program: Some(PathBuf::from(root).join(target.slug())),
+                switch,
+            };
+            assert_eq!(entry_in(directory.path(), target), Some(entry(Switch::Off)));
+            let wants = directory
+                .path()
+                .join(format!("{}.wants", target.wanted_by()));
+            std::fs::create_dir(&wants).expect("the target's folder");
+            std::os::unix::fs::symlink(&file, wants.join(unit_name(target))).expect("enable");
+            assert_eq!(entry_in(directory.path(), target), Some(entry(Switch::On)));
+        }
     }
 }

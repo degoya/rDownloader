@@ -1461,7 +1461,8 @@
     "backup.restore_user_files_absent": "Dieses Backup enthält keine Skripte oder keine Passwortliste; was hier liegt, bleibt, wie es ist.",
     "torrent.move_busy": "Der Torrent wird gerade geprüft oder aufgenommen; versuch es gleich noch einmal",
     "site_rules.limit_size": "Die Seite liefert mehr Daten, als eine Regel verarbeiten darf.",
-    "gallery.folder_unusable": "gallery-dl kann diesen Paketordner mit den Proxy-Einstellungen des Downloads nicht verwenden. Gib dem Paket einen anderen Ordner."
+    "gallery.folder_unusable": "gallery-dl kann diesen Paketordner mit den Proxy-Einstellungen des Downloads nicht verwenden. Gib dem Paket einen anderen Ordner.",
+    "remote_job.queue_stayed_full": "Auch einen Tag nach dem Hinzufügen ist die Warteschlange des Anbieters noch voll, deshalb wird nichts mehr gesendet. Entferne diese Zeile und übergib den Inhalt später erneut."
   },
   "capabilities": {
     "media_download": "Mediendownloads",

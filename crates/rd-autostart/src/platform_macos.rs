@@ -3,6 +3,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use directories::BaseDirs;
 
+use super::entry::{Entry, Switch, plist_program};
 use super::{Registration, Target};
 
 pub(super) fn install(registration: &Registration) -> Result<()> {
@@ -22,9 +23,17 @@ pub(super) fn remove(target: Target) -> Result<()> {
     Ok(())
 }
 
-/// Whether the launch agent `install` writes is there; launchd starts it at the next login.
-pub(super) fn is_registered(target: Target) -> bool {
-    launch_agents_directory().is_ok_and(|directory| directory.join(plist_name(target)).is_file())
+/// The launch agent `install` writes, where it is there; launchd starts it at the next login.
+pub(super) fn entry(target: Target) -> Option<Entry> {
+    entry_in(&launch_agents_directory().ok()?, target)
+}
+
+fn entry_in(directory: &Path, target: Target) -> Option<Entry> {
+    let plist = std::fs::read_to_string(directory.join(plist_name(target))).ok()?;
+    Some(Entry {
+        program: plist_program(&plist),
+        switch: Switch::On,
+    })
 }
 
 fn launch_agents_directory() -> Result<std::path::PathBuf> {
@@ -74,7 +83,7 @@ fn xml_escape(value: &str) -> String {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Registration, Target, render_plist};
+    use super::{Registration, Target, entry_in, plist_name, render_plist};
 
     #[test]
     fn plist_escapes_portable_paths() {
@@ -89,5 +98,26 @@ mod tests {
         assert!(plist.contains("Portable 100% &amp; O&apos;Reilly"));
         assert!(plist.contains("org.rdownloader.service"));
         assert!(plist.contains("<key>ExitTimeOut</key>\n  <integer>70</integer>"));
+    }
+
+    /// The program is read back out of the launch agent that is written, whatever its path holds.
+    #[test]
+    fn the_written_launch_agent_names_its_program() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let executable = PathBuf::from("/tmp/Portable 100% & O'Reilly/rdownloader-capture");
+        let registration = Registration {
+            target: Target::Capture,
+            executable: executable.clone(),
+            working_directory: directory.path().to_owned(),
+            log_directory: directory.path().join("logs"),
+        };
+        assert_eq!(entry_in(directory.path(), Target::Capture), None);
+        std::fs::write(
+            directory.path().join(plist_name(Target::Capture)),
+            render_plist(&registration).expect("valid plist"),
+        )
+        .expect("write the launch agent");
+        let entry = entry_in(directory.path(), Target::Capture).expect("an entry");
+        assert_eq!(entry.program, Some(executable));
     }
 }

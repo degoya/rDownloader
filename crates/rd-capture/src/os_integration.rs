@@ -1,14 +1,19 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use anyhow::Result;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-use anyhow::{Context, bail};
+use anyhow::Context;
+use anyhow::Result;
+#[cfg(target_os = "macos")]
+use anyhow::bail;
 // The process and registry helpers are `rd-autostart`'s, which this crate already depends on;
 // the copies that lived here are gone (audit 1.9.1, INTAKE-13).
 #[cfg(target_os = "linux")]
 use rd_autostart::shell::run;
 #[cfg(windows)]
-use rd_autostart::shell::{reg_add, reg_delete_key_if_present};
+use rd_autostart::shell::{
+    reg_add, reg_delete_key_if_empty, reg_delete_key_if_present, reg_delete_value_if_present,
+    reg_read,
+};
 
 // The registry lists, testable on every host; written and removed only by the Windows functions
 // below.
@@ -16,9 +21,19 @@ use rd_autostart::shell::{reg_add, reg_delete_key_if_present};
 mod registry;
 
 #[cfg(test)]
-use registry::{RegistryEntry, windows_registry_entries, windows_scheme_entries};
+use registry::{
+    RegistryEntry, windows_registry_entries, windows_removal_keys, windows_scheme_entries,
+};
 #[cfg(any(windows, test))]
-use registry::{windows_entries, windows_removal_keys};
+use registry::{RemovalStep, windows_entries, windows_removal};
+
+// The `Exec=` line of a desktop entry, testable on every host.
+#[cfg(any(target_os = "linux", test))]
+#[path = "os_integration_desktop.rs"]
+mod desktop;
+
+#[cfg(any(target_os = "linux", test))]
+use desktop::{desktop_program, desktop_quote};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Kind {
@@ -42,19 +57,21 @@ pub(crate) fn install(kind: Kind, executable: &Path) -> Result<()> {
     macos_install(kind, executable)
 }
 
+/// Removes the integration of the agent at `executable`. What another copy or another program
+/// registered stays; the program it starts is returned (RD-1680-02).
 #[cfg(windows)]
-pub(crate) fn remove(kind: Kind) -> Result<()> {
-    windows_remove(kind)
+pub(crate) fn remove(kind: Kind, executable: &Path) -> Result<Option<PathBuf>> {
+    windows_remove(kind, executable)
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn remove(kind: Kind) -> Result<()> {
-    linux_remove(kind)
+pub(crate) fn remove(kind: Kind, executable: &Path) -> Result<Option<PathBuf>> {
+    linux_remove(kind, executable)
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn remove(kind: Kind) -> Result<()> {
-    macos_remove(kind)
+pub(crate) fn remove(kind: Kind, executable: &Path) -> Result<Option<PathBuf>> {
+    macos_remove(kind, executable)
 }
 
 /// The Windows AppUserModelID desktop notifications are shown under.
@@ -74,13 +91,20 @@ fn windows_install(kind: Kind, executable: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn windows_remove(kind: Kind) -> Result<()> {
-    // The same list `install` writes, read for its removal keys. The executable path plays no
-    // part in a key, so an empty one is enough to build the entries here.
-    for key in windows_removal_keys(&windows_entries(kind, "")) {
-        reg_delete_key_if_present(&key)?;
+fn windows_remove(kind: Kind, executable: &Path) -> Result<Option<PathBuf>> {
+    // The same list `install` writes, read for whose each entry is and what removes it.
+    let entries = windows_entries(kind, &executable.to_string_lossy());
+    let (steps, kept) = windows_removal(&entries, executable, reg_read);
+    for step in steps {
+        match step {
+            RemovalStep::Key(key) => reg_delete_key_if_present(&key)?,
+            RemovalStep::Value(key, name) => {
+                reg_delete_value_if_present(&key, name.unwrap_or(""))?;
+            }
+            RemovalStep::KeyIfEmpty(key) => reg_delete_key_if_empty(&key)?,
+        }
     }
-    Ok(())
+    Ok(kept)
 }
 
 #[cfg(target_os = "linux")]
@@ -165,7 +189,8 @@ fn render_linux_desktop(executable: &Path) -> Result<String> {
     ))
 }
 
-/// The desktop entry that claims `x-scheme-handler/rdownloader`.
+/// The desktop entry that claims `x-scheme-handler/rdownloader`; its command takes the address
+/// after `--`, as the one argument it is.
 ///
 /// `NoDisplay=true`: this entry exists to be found by the desktop's URL dispatcher, not to
 /// appear in an application menu as a second, confusing "rDownloader Capture".
@@ -173,57 +198,50 @@ fn render_linux_desktop(executable: &Path) -> Result<String> {
 fn render_linux_scheme_desktop(executable: &Path) -> Result<String> {
     let executable = desktop_quote(executable)?;
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=rDownloader URL handler\nComment=Hand rdownloader:// links to rDownloader\nNoDisplay=true\nTerminal=false\nExec={executable} handle %u\nMimeType=x-scheme-handler/rdownloader;\nCategories=Network;\n"
+        "[Desktop Entry]\nType=Application\nName=rDownloader URL handler\nComment=Hand rdownloader:// links to rDownloader\nNoDisplay=true\nTerminal=false\nExec={executable} handle -- %u\nMimeType=x-scheme-handler/rdownloader;\nCategories=Network;\n"
     ))
 }
 
 #[cfg(target_os = "linux")]
-fn linux_remove(kind: Kind) -> Result<()> {
+fn linux_remove(kind: Kind, executable: &Path) -> Result<Option<PathBuf>> {
     let base = directories::BaseDirs::new().context("locate user data directory")?;
-    let path = match kind {
-        Kind::Association => base
-            .data_local_dir()
-            .join("applications/rdownloader-capture.desktop"),
-        Kind::Scheme => base
-            .data_local_dir()
-            .join("applications/rdownloader-scheme.desktop"),
-    };
-    if path.exists() {
-        std::fs::remove_file(path)?;
+    let data = base.data_local_dir();
+    if let Some(other) = remove_linux_files(data, kind, executable)? {
+        return Ok(Some(other));
     }
+    let _ = std::process::Command::new("update-mime-database")
+        .arg(data.join("mime"))
+        .status();
+    let _ = std::process::Command::new("update-desktop-database")
+        .arg(data.join("applications"))
+        .status();
+    Ok(None)
+}
+
+/// Removes the desktop entry of `kind` below `data`, and with the file association its MIME
+/// packages; an entry that starts another program stays with them, and that program is returned.
+#[cfg(target_os = "linux")]
+fn remove_linux_files(data: &Path, kind: Kind, executable: &Path) -> Result<Option<PathBuf>> {
+    let entry = data.join("applications").join(match kind {
+        Kind::Association => "rdownloader-capture.desktop",
+        Kind::Scheme => "rdownloader-scheme.desktop",
+    });
+    if let Ok(text) = std::fs::read_to_string(&entry)
+        && let Some(program) = desktop_program(&text)
+        && !rd_autostart::same_program(&program, executable)
+    {
+        return Ok(Some(program));
+    }
+    rd_autostart::shell::remove_file_if_present(&entry)?;
     // The NZB mime package belongs to the file association only; removing the scheme
     // handler must not take the file type with it.
     if matches!(kind, Kind::Association) {
-        let packages = base.data_local_dir().join("mime/packages");
+        let packages = data.join("mime/packages");
         for package in ["rdownloader-nzb.xml", LINUX_CONTAINER_MIME_PACKAGE] {
             rd_autostart::shell::remove_file_if_present(&packages.join(package))?;
         }
     }
-    let _ = std::process::Command::new("update-mime-database")
-        .arg(base.data_local_dir().join("mime"))
-        .status();
-    let _ = std::process::Command::new("update-desktop-database")
-        .arg(base.data_local_dir().join("applications"))
-        .status();
-    Ok(())
-}
-
-#[cfg(target_os = "linux")]
-fn desktop_quote(path: &Path) -> Result<String> {
-    let path = path
-        .to_str()
-        .context("capture executable path is not Unicode")?;
-    if path.contains(['\n', '\r']) {
-        bail!("capture executable path cannot be represented in a desktop entry");
-    }
-    Ok(format!(
-        "\"{}\"",
-        path.replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('`', "\\`")
-            .replace('$', "\\$")
-            .replace('%', "%%")
-    ))
+    Ok(None)
 }
 
 #[cfg(target_os = "macos")]
@@ -262,16 +280,13 @@ fn macos_install(kind: Kind, executable: &Path) -> Result<()> {
 /// removing either unregisters the helper; `association install` or `scheme install` registers
 /// both again.
 #[cfg(target_os = "macos")]
-fn macos_remove(_kind: Kind) -> Result<()> {
-    // The path `install` registered, which is the package manager's stable alias.
-    let executable = rd_autostart::stable_executable_path(
-        &std::env::current_exe().context("locate capture executable")?,
-    );
-    let helper = macos_helper(&executable)?;
+fn macos_remove(_kind: Kind, executable: &Path) -> Result<Option<PathBuf>> {
+    // The helper beside this copy, which is the one it registered; another copy's stays.
+    let helper = macos_helper(executable)?;
     if helper.exists() {
         run_macos_launch_services("-u", &helper, "unregister the macOS helper")?;
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Whether a helper's Info.plist claims `rdownloader://`: a `CFBundleURLSchemes` entry naming
@@ -310,3 +325,7 @@ fn run_macos_launch_services(action: &str, helper: &Path, operation: &str) -> Re
 #[cfg(test)]
 #[path = "os_integration_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "os_integration_owner_tests.rs"]
+mod owner_tests;

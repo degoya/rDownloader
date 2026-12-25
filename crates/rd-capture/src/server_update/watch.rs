@@ -3,6 +3,8 @@
 //! and the restart of the service from the tray (RD-1240-32).
 
 use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -10,8 +12,9 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::{
-    CONFIRM_WINDOW, Choice, Pending, READ_INTERVAL, Reading, Request, Resolution, View, ViewSink,
-    choose, refused, resolve,
+    Choice, Click, Pending, READ_INTERVAL, Reading, Request, Resolution, View, ViewSink, choose,
+    confirm::{Answer, Question},
+    refused, resolve,
     restart::{self, RestartChoice},
     started, update_page, view,
 };
@@ -22,6 +25,10 @@ use crate::{
     supervision::{NoticeSink, supervised},
 };
 
+/// Shows one notification and ends once the desktop has it: [`toast`], or a test's own.
+type Say = Arc<dyn Fn(String) -> Said + Send + Sync>;
+type Said = Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// Starts the watch beside the agent's other tasks. `requests` are the tray's clicks on its entry
 /// and the presses of its shortcut; `sink` shows the entry, and is `None` without a tray.
 pub(crate) fn spawn(
@@ -31,17 +38,18 @@ pub(crate) fn spawn(
     cancellation: &CancellationToken,
     notice: Option<NoticeSink>,
     sink: Option<ViewSink>,
-    requests: mpsc::UnboundedReceiver<Request>,
+    requests: mpsc::UnboundedReceiver<Click>,
 ) {
     let mut watch = Watch {
         client: client.clone(),
         service,
         sink,
+        say: Arc::new(|text: String| -> Said { Box::pin(toast(text)) }),
         directory: config::config_directory().ok(),
         reading: None,
         pending: None,
-        confirm_until: None,
-        confirm_restart_until: None,
+        install_question: Question::default(),
+        restart_question: Question::default(),
         shown: None,
     };
     let task_cancellation = cancellation.clone();
@@ -61,16 +69,17 @@ struct Watch {
     client: CaptureClient,
     service: Url,
     sink: Option<ViewSink>,
+    say: Say,
     /// Where the marker of a started install lives; without one, an install is followed only
     /// while this process runs.
     directory: Option<PathBuf>,
     reading: Option<Reading>,
     pending: Option<Pending>,
-    /// Until when a choice installs while downloads run: the service refused the last one for
-    /// them, and the notification said that choosing again installs anyway.
-    confirm_until: Option<Instant>,
+    /// Open after the service refused an install for running downloads and the notification said
+    /// that choosing again installs anyway.
+    install_question: Question,
     /// The same for "Restart server" (RD-1240-32).
-    confirm_restart_until: Option<Instant>,
+    restart_question: Question,
     /// What the tray was last given, so a reading that changes nothing sends nothing.
     shown: Option<View>,
 }
@@ -79,7 +88,7 @@ impl Watch {
     async fn run(
         &mut self,
         cancellation: CancellationToken,
-        mut requests: mpsc::UnboundedReceiver<Request>,
+        mut requests: mpsc::UnboundedReceiver<Click>,
     ) {
         self.pending = self.directory.as_deref().and_then(Pending::load);
         // A run whose tray or shortcut listener has gone still follows an install it started.
@@ -95,8 +104,7 @@ impl Watch {
                 () = cancellation.cancelled() => return,
                 () = tokio::time::sleep(wait) => {}
                 request = requests.recv(), if listening => match request {
-                    Some(Request::Install) => self.carry_out().await,
-                    Some(Request::Restart) => self.restart().await,
+                    Some(click) => self.clicked(click).await,
                     None => listening = false,
                 },
             }
@@ -127,7 +135,7 @@ impl Watch {
             if let Some(directory) = &self.directory {
                 Pending::clear(directory);
             }
-            toast(text).await;
+            (self.say)(text).await;
         }
         self.publish();
     }
@@ -144,11 +152,32 @@ impl Watch {
         self.shown = Some(current);
     }
 
-    /// The entry was chosen or its shortcut pressed: read again, then do what the reading says.
-    async fn carry_out(&mut self) {
+    /// An entry was chosen or its shortcut pressed: carried out unless it came too soon after the
+    /// question it would answer (RD-1680-10).
+    async fn clicked(&mut self, Click { request, at }: Click) {
+        let question = match request {
+            Request::Install => &self.install_question,
+            Request::Restart => &self.restart_question,
+        };
+        let allow_active = match question.answer(at) {
+            Answer::Asks => false,
+            Answer::Confirms => true,
+            Answer::TooSoon => {
+                tracing::debug!(?request, "clicked before the question was read");
+                return;
+            }
+        };
+        match request {
+            Request::Install => self.carry_out(allow_active).await,
+            Request::Restart => self.restart(allow_active).await,
+        }
+    }
+
+    /// The update's entry: read again, then do what the reading says.
+    async fn carry_out(&mut self, allow_active: bool) {
         self.read().await;
         match choose(self.reading.as_ref(), self.pending.as_ref()) {
-            Choice::Install => self.install().await,
+            Choice::Install => self.install(allow_active).await,
             Choice::OpenPage => match update_page(&self.service) {
                 Some(page) => {
                     tracing::info!(%page, "opening the update page for the server update");
@@ -156,43 +185,36 @@ impl Watch {
                 }
                 None => tracing::warn!("the update page has no address"),
             },
-            Choice::Tell(text) => toast(text).await,
+            Choice::Tell(text) => (self.say)(text).await,
         }
     }
 
-    /// "Restart server" was chosen or its shortcut pressed: read again, then restart when the
-    /// reading allows it (RD-1240-32).
-    async fn restart(&mut self) {
+    /// "Restart server": read again, then restart when the reading allows it (RD-1240-32).
+    async fn restart(&mut self, allow_active: bool) {
         self.read().await;
         if let RestartChoice::Tell(text) = restart::choose(self.reading.as_ref()) {
-            toast(text).await;
+            (self.say)(text).await;
             return;
         }
-        let allow_active = self
-            .confirm_restart_until
-            .take()
-            .is_some_and(|until| Instant::now() < until);
+        self.restart_question.close();
         match self.client.restart_server(allow_active).await {
             Ok(how) => {
                 tracing::info!(%how, "the server restart was started from the tray");
-                toast(restart::started(&how)).await;
+                (self.say)(restart::started(&how)).await;
             }
             Err(error) => {
                 tracing::warn!(%error, "the server restart was not started");
                 let (text, confirm) = restart::refused(&error);
+                (self.say)(text).await;
                 if confirm {
-                    self.confirm_restart_until = Some(Instant::now() + CONFIRM_WINDOW);
+                    self.restart_question.open(Instant::now());
                 }
-                toast(text).await;
             }
         }
     }
 
-    async fn install(&mut self) {
-        let allow_active = self
-            .confirm_until
-            .take()
-            .is_some_and(|until| Instant::now() < until);
+    async fn install(&mut self, allow_active: bool) {
+        self.install_question.close();
         match self.client.install_server_update(allow_active).await {
             Ok(installing) => {
                 let pending = Pending {
@@ -208,15 +230,15 @@ impl Watch {
                 let text = started(&pending.target);
                 self.pending = Some(pending);
                 self.publish();
-                toast(text).await;
+                (self.say)(text).await;
             }
             Err(error) => {
                 tracing::warn!(%error, "the server update was not started");
                 let (text, confirm) = refused(&error);
+                (self.say)(text).await;
                 if confirm {
-                    self.confirm_until = Some(Instant::now() + CONFIRM_WINDOW);
+                    self.install_question.open(Instant::now());
                 }
-                toast(text).await;
             }
         }
     }
@@ -241,3 +263,7 @@ fn open_in_browser(page: &Url) {
         tracing::warn!(%error, "could not open the update page");
     }
 }
+
+#[cfg(test)]
+#[path = "watch_tests.rs"]
+mod tests;

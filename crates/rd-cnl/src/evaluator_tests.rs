@@ -71,8 +71,16 @@ fn evaluator(child: &str, time: Duration) -> Evaluator {
 #[tokio::test]
 async fn a_key_a_script_puts_together_comes_back_from_its_process() {
     let evaluator = evaluator("evaluating_child", PATIENT);
-    let key = resolve_key(PROGRAM, Some(&evaluator)).await;
-    assert_eq!(key.map_err(|refusal| refusal.source.to_string()), Ok(KEY));
+    let reversed =
+        "function f(){ return 'babababababababababababababababa'.split('').reverse().join(''); }";
+    for script in [PROGRAM, reversed] {
+        let key = resolve_key(script, Some(&evaluator)).await;
+        assert_eq!(
+            key.map_err(|refusal| refusal.source.to_string()),
+            Ok(KEY),
+            "{script}"
+        );
+    }
     assert_eq!(evaluator.places.available_permits(), MAX_CONCURRENT);
 }
 

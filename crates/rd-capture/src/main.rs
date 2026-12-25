@@ -89,6 +89,8 @@ fn main() -> std::process::ExitCode {
     // Before the console and the command line: a process started to evaluate one Click'n'Load
     // script does that and ends here (RD-1620-14).
     rd_cnl::evaluator::enter();
+    // The same for a process started to read the token from the keyring (RD-1680-03).
+    config::answer_token_read();
     // Before clap, which prints `--help` and its own errors.
     startup::attach_parent_console();
     let cli = Cli::parse();

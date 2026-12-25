@@ -57,7 +57,7 @@ impl ResolverHost for NoHost {
 #[derive(Default)]
 pub(super) struct MockProvider {
     submits: Mutex<VecDeque<Result<RemoteJobHandle, RemoteJobRefusal>>>,
-    adopts: Mutex<VecDeque<Option<RemoteJobHandle>>>,
+    pub(super) adopts: Mutex<VecDeque<Result<Option<RemoteJobHandle>, RemoteJobRefusal>>>,
     polls: Mutex<VecDeque<RemoteJobProgress>>,
     calls: Mutex<Vec<String>>,
     submitted: Mutex<Vec<RemoteJobSource>>,
@@ -66,7 +66,7 @@ pub(super) struct MockProvider {
 }
 
 impl MockProvider {
-    fn calls(&self) -> Vec<String> {
+    pub(super) fn calls(&self) -> Vec<String> {
         self.calls.lock().expect("calls").clone()
     }
 
@@ -86,8 +86,8 @@ impl MockProvider {
         self.submits.lock().expect("submits").push_back(answer);
     }
 
-    fn will_adopt(&self, answer: Option<RemoteJobHandle>) {
-        self.adopts.lock().expect("adopts").push_back(answer);
+    pub(super) fn will_adopt(&self, answer: Option<RemoteJobHandle>) {
+        self.adopts.lock().expect("adopts").push_back(Ok(answer));
     }
 
     pub(super) fn will_answer(&self, progress: RemoteJobProgress) {
@@ -174,13 +174,13 @@ impl RemoteJobDriver for Driver {
         _content_key: &str,
     ) -> Result<Result<Option<RemoteJobHandle>, RemoteJobRefusal>> {
         self.0.record("adopt");
-        Ok(Ok(self
+        Ok(self
             .0
             .adopts
             .lock()
             .expect("adopts")
             .pop_front()
-            .flatten()))
+            .unwrap_or(Ok(None)))
     }
 
     async fn poll(
@@ -242,7 +242,7 @@ fn magnet() -> RemoteJobSource {
 }
 
 /// Runners over the mock, as the installer would have built them.
-fn runners_for(provider: &Arc<MockProvider>) -> RemoteJobRunners {
+pub(super) fn runners_for(provider: &Arc<MockProvider>) -> RemoteJobRunners {
     RemoteJobRunners::from_drivers(vec![(
         RunnerInfo {
             plugin_id: PLUGIN.to_owned(),
@@ -294,7 +294,7 @@ pub(super) async fn harness(provider: &Arc<MockProvider>) -> Harness {
 }
 
 impl Harness {
-    async fn start(&self) -> RemoteJobId {
+    pub(super) async fn start(&self) -> RemoteJobId {
         match self
             .service
             .submit(self.account, magnet())

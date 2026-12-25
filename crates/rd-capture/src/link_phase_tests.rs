@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::{
-    LINK_PAGE_SHOWN_FILE, Surroundings,
+    LINK_PAGE_SHOWN_FILE, Surroundings, Waits,
     files::{LINK_KEY_FILE, LINK_REDIRECT_FILE, redirect_html},
     link_page_url, page_of_running_agent, run_phases,
 };
@@ -28,13 +28,17 @@ use crate::{
     cli::{RunArgs, default_run_args},
     client::CaptureClient,
     cnl,
-    config::Connection,
+    config::{Ask, Connection, Found},
     link_page::{
         LinkSecret,
         tests::{Answer, TOKEN, fixture},
     },
-    relaunch::Replaced,
 };
+
+#[path = "link_phase/keyring_wait_tests.rs"]
+mod keyring_wait;
+#[path = "link_phase/update_tests.rs"]
+mod update;
 
 /// The keyring of these tests: the last link stored.
 type Keyring = Arc<Mutex<Option<(Url, String)>>>;
@@ -74,11 +78,18 @@ impl Scene {
                     Ok(())
                 },
             ),
-            connect: Arc::new(move |_args: &RunArgs| -> Result<Option<Connection>> {
-                Ok(rd_testkit::lock(&read)
-                    .clone()
-                    .map(|(service, token)| Connection { service, token }))
+            connect: Arc::new(move |_args: &RunArgs, _ask: Ask| -> Result<Found> {
+                Ok(match rd_testkit::lock(&read).clone() {
+                    Some((service, token)) => Found::Linked(Connection { service, token }),
+                    None => Found::NoToken,
+                })
             }),
+            waits: Waits {
+                answer: Duration::from_secs(20),
+                first: Duration::from_millis(10),
+                longest: Duration::from_millis(40),
+            },
+            started: Arc::new(|| {}),
             program: None,
             check_every: Duration::from_millis(20),
             open: Arc::new(move |page: &Url| -> std::io::Result<()> {
@@ -435,58 +446,4 @@ async fn a_page_that_did_not_open_opens_at_the_next_start() {
         cancellation.cancel();
         run.await.expect("the run ends").expect("without an error");
     }
-}
-
-/// An update that replaces the program while the agent is not linked ends the run as one while
-/// it is linked does: as `Replaced`, so the process continues as the new program (RD-190-07). One
-/// watch for the whole run, its baseline the file at the start; a run whose file stays as it was
-/// ends without one.
-#[tokio::test]
-async fn an_update_while_unlinked_hands_over_to_the_new_program() {
-    let scene = Scene::new("relaunch");
-    let program = scene.directory.join("rdownloader-capture");
-    std::fs::write(&program, b"the program as it started").expect("write the program");
-
-    let (args, _) = arguments(true).await;
-    let mut around = scene.surroundings();
-    around.program = Some(program.clone());
-    let cancellation = CancellationToken::new();
-    let unchanged = tokio::spawn(run_phases(
-        args,
-        cancellation.clone(),
-        None,
-        around,
-        stand_in,
-    ));
-    running_page(&scene).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    cancellation.cancel();
-    unchanged
-        .await
-        .expect("the run ends")
-        .expect("no update, no hand-over");
-
-    let (args, _) = arguments(true).await;
-    let mut around = scene.surroundings();
-    around.program = Some(program.clone());
-    let run = tokio::spawn(run_phases(
-        args,
-        CancellationToken::new(),
-        None,
-        around,
-        stand_in,
-    ));
-    running_page(&scene).await;
-    std::fs::write(&program, b"the updated program, longer than the first").expect("replace it");
-    let error = tokio::time::timeout(Duration::from_secs(10), run)
-        .await
-        .expect("the run ends by itself")
-        .expect("the run's task")
-        .expect_err("as the replaced program");
-    assert_eq!(
-        error
-            .downcast_ref::<Replaced>()
-            .map(|replaced| replaced.program.clone()),
-        Some(program)
-    );
 }

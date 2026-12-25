@@ -2,9 +2,9 @@
 //! a bounded sandbox. The agent and the service run it; the browser extension never does
 //! (RD-1260-10).
 //!
-//! The usual forms -- the bare key, or a script with one quoted literal in it -- are read here
-//! without running anything. Only a script that puts its key together is run, and then in a
-//! process of its own ([`crate::evaluator`]), which calls [`evaluate_jk`].
+//! The usual forms -- the bare key, or a function whose one statement returns it as a literal --
+//! are read here without running anything. Every other script is run, and then in a process of
+//! its own ([`crate::evaluator`]), which calls [`evaluate_jk`].
 //!
 //! **The sandbox** is QuickJS-NG through `rquickjs`, the engine MCP Code Mode runs in as well
 //! (RD-1560-38; `rd-api-mcp`'s `code_mode::engine`). It replaced Boa, which had no interrupt
@@ -26,10 +26,11 @@
 
 use std::{sync::LazyLock, time::Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use regex::Regex;
 use rquickjs::{
-    CatchResultExt, Coerced, Context as JsContext, FromJs, Runtime, Value, context::intrinsic,
+    CatchResultExt, Coerced, Context as JsContext, FromJs, Runtime, Value,
+    context::{EvalOptions, intrinsic},
 };
 
 /// The longest script that is evaluated.
@@ -60,74 +61,90 @@ pub(crate) struct Budget {
     pub(crate) deadline: Instant,
 }
 
-/// A quoted 32-character hexadecimal literal: the static Click'n'Load key as a script writes it.
+/// A script that does nothing but return the key: one function without parameters, by itself or
+/// assigned to a name, whose only statement returns a quoted literal of 32 hexadecimal digits.
 ///
-/// Anchored on the quotes on purpose. The pattern used to be a bare `([0-9a-f]{32})`, which
-/// matches *anywhere*: an unrelated 32-digit identifier in the script, or the first half of a
-/// 64-digit literal, silently became the key. Decryption then failed with "invalid CNL padding"
-/// and nothing said the key had come from the wrong place. With the quotes required, a 64-digit
-/// literal no longer matches at all, and more than one match is reported as ambiguous rather
-/// than resolved by taking the first.
-static QUOTED_STATIC_KEY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"['"]([0-9a-fA-F]{32})['"]"#).expect("static CNL key regex"));
-
-/// The first function declaration in a `jk` script, which is the one that is called.
-///
-/// `LazyLock` for the same reason as [`QUOTED_STATIC_KEY`] and as
-/// `rd_collector::links::URL_PATTERN`: this sits in the request path, and recompiling a regex
-/// per request is work a caller gets to ask for for free.
-static JK_FUNCTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(").expect("static CNL jk regex")
+/// The whole script has to match. A literal somewhere in a script says nothing by itself: the
+/// script may reverse it, cut it, choose between two, or have it in a comment. Only here is it
+/// certain that the literal is what the function returns. `return` and the literal stand on one
+/// line, because a line break between them ends the statement.
+static PLAIN_SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"^(?:(?:var|let|const)(?-u:\s)+[A-Za-z_$][A-Za-z0-9_$]*(?-u:\s)*=(?-u:\s)*)?",
+        r"function(?:(?-u:\s)+[A-Za-z_$][A-Za-z0-9_$]*)?(?-u:\s)*\((?-u:\s)*\)(?-u:\s)*",
+        r#"\{(?-u:\s)*return[ \t]*(?:'([0-9a-fA-F]{32})'|"([0-9a-fA-F]{32})")"#,
+        r"(?-u:\s)*;?(?-u:\s)*\}(?-u:\s)*;?$",
+    ))
+    .expect("static CNL plain script regex")
 });
 
-/// Reads the key straight out of the `jk` field, when it is unambiguously there.
+/// A function a `jk` script declares, or assigns to a name: `function f(`, `var f = function(`,
+/// `f = () =>`. A method (`o.f = function(`) is none, since its name alone calls nothing; the name
+/// a function expression has of its own is skipped, since only the function itself knows it.
 ///
-/// Three outcomes, and the middle one is the point of this function (RD-109-02):
-///
-/// - `Ok(Some(key))` — the field is the key itself, or the script contains exactly one quoted
-///   32-digit hexadecimal literal.
-/// - `Ok(None)` — there is no literal key; the script has to be evaluated.
-/// - `Err(..)` — the script contains more than one candidate. That is refused rather than
-///   resolved by taking the first, which is what the old unanchored pattern did.
+/// `LazyLock` for the same reason as [`PLAIN_SCRIPT`] and as `rd_collector::links::URL_PATTERN`:
+/// this sits in the request path, and recompiling a regex per request is work a caller gets to
+/// ask for for free.
+static JK_FUNCTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?:^|[^A-Za-z0-9_$.])([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*",
+        r"(?:function(?:\s+[A-Za-z_$][A-Za-z0-9_$]*)?\s*\(",
+        r"|(?:\([^()]*\)|[A-Za-z_$][A-Za-z0-9_$]*)\s*=>)",
+        r"|function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(",
+    ))
+    .expect("static CNL jk regex")
+});
+
+/// Reads the key straight out of the `jk` field, when the field is the key itself or a
+/// [`PLAIN_SCRIPT`]. `None` for every other script: it has to be evaluated.
 pub(crate) fn extract_static_key(source: &str) -> Result<Option<[u8; 16]>> {
     let trimmed = source.trim();
     // The `key` form: the field is the key, nothing else.
     if trimmed.len() == 32 && trimmed.chars().all(|value| value.is_ascii_hexdigit()) {
         return decode_key(trimmed).map(Some);
     }
-    let mut candidates: Vec<String> = QUOTED_STATIC_KEY
-        .captures_iter(trimmed)
-        .filter_map(|capture| capture.get(1))
-        .map(|value| value.as_str().to_ascii_lowercase())
-        .collect();
-    candidates.dedup();
-    candidates.sort_unstable();
-    candidates.dedup();
-    match candidates.len() {
-        0 => Ok(None),
-        1 => decode_key(&candidates[0]).map(Some),
-        count => bail!(
-            "CNL jk contains {count} different 128-bit hexadecimal literals; which one is the \
-             key cannot be guessed"
-        ),
-    }
+    PLAIN_SCRIPT
+        .captures(trimmed)
+        .and_then(|captures| captures.get(1).or_else(|| captures.get(2)))
+        .map(|literal| decode_key(literal.as_str()))
+        .transpose()
 }
 
-/// The name of the function `source` declares first: the one that is called.
-pub(crate) fn callable(source: &str) -> Result<&str> {
-    JK_FUNCTION
-        .captures(source)
-        .and_then(|captures| captures.get(1))
-        .map(|value| value.as_str())
-        .context("CNL jk script declares no callable function")
+/// The functions of `source` that may be the one returning the key, the likeliest first: `f`, the
+/// name the format gives it; the first one declared; the first one assigned to a name.
+/// [`evaluate_jk`] calls the first of them the script itself knows by its name.
+pub(crate) fn callable(source: &str) -> Result<Vec<&str>> {
+    let mut declared = None;
+    let mut assigned = None;
+    for captures in JK_FUNCTION.captures_iter(source) {
+        if let Some(name) = captures.get(1) {
+            assigned.get_or_insert(name.as_str());
+        } else if let Some(name) = captures.get(2) {
+            declared.get_or_insert(name.as_str());
+        }
+    }
+    if declared.is_none() && assigned.is_none() {
+        bail!("CNL jk script has no callable function");
+    }
+    Ok(std::iter::once("f")
+        .chain(declared)
+        .chain(assigned)
+        .collect())
 }
 
 /// Evaluates a `jk` script under `budget` on the calling thread and answers what its function
 /// returned, as a string. The engine itself ends a script whose budget is spent, except inside a
 /// built-in function; [`crate::evaluator`] runs this in a process that ends at its deadline.
 pub(crate) fn evaluate_jk(source: &str, budget: Budget) -> Result<String> {
-    let function = callable(source)?;
-    let program = format!("\"use strict\";\n{source}\n{function}();");
+    // The script itself is asked for each: one that only another function knows is not meant.
+    let call: String = callable(source)?
+        .into_iter()
+        .map(|name| format!("typeof {name} === 'function' ? {name}() : "))
+        .collect();
+    let program = format!("{source}\n{call}undefined;");
+    // As a page's own script runs, which may set a name it never declared.
+    let mut options = EvalOptions::default();
+    options.strict = false;
     let runtime = Runtime::new()
         .map_err(|error| anyhow::anyhow!("create CNL JavaScript sandbox: {error}"))?;
     runtime.set_memory_limit(MAX_JS_HEAP);
@@ -159,7 +176,7 @@ pub(crate) fn evaluate_jk(source: &str, budget: Budget) -> Result<String> {
         .map_err(|error| anyhow::anyhow!("create CNL JavaScript sandbox: {error}"))?;
     context.with(|ctx| -> Result<String> {
         let value: Value = ctx
-            .eval(program)
+            .eval_with_options(program, options)
             .catch(&ctx)
             .map_err(|error| anyhow::anyhow!("evaluate CNL jk script: {error}"))?;
         let Coerced(value) = Coerced::<String>::from_js(&ctx, value)

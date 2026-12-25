@@ -16,7 +16,16 @@ use std::{
 /// cleanup deletes its folder (`scoop cleanup`, `brew cleanup`, which `brew upgrade` runs). The
 /// alias is only taken when the same file exists under it; `apps` is matched without regard to
 /// case, as Windows paths are.
+///
+/// On Linux a program whose file an update replaced while it runs reads its own path with
+/// ` (deleted)` behind it; the path without it is where the new version lies.
 pub fn stable_executable_path(executable: &Path) -> PathBuf {
+    let replaced = executable
+        .to_str()
+        .filter(|_| !executable.exists())
+        .and_then(|path| path.strip_suffix(" (deleted)"))
+        .map(Path::new);
+    let executable = replaced.unwrap_or(executable);
     let parts: Vec<Component<'_>> = executable.components().collect();
     // Innermost first: the folder nearest the executable is the one its package manager owns.
     for index in (0..parts.len()).rev() {
@@ -109,6 +118,27 @@ mod tests {
             &["homebrew", "opt", "rdownloader", "libexec", "rdownloader"],
         );
         assert_eq!(stable_executable_path(&versioned), opt);
+    }
+
+    /// `dpkg` and `brew upgrade` replace the program under a running agent (RD-1680-02).
+    #[test]
+    fn a_program_replaced_while_it_runs_keeps_its_path() {
+        let root = tempfile::tempdir().expect("temporary directory");
+        let program = touch(root.path(), &["lib", "rdownloader", "rdownloader-capture"]);
+        let mut running = program.clone().into_os_string();
+        running.push(" (deleted)");
+        assert_eq!(stable_executable_path(Path::new(&running)), program);
+        let opt = touch(
+            root.path(),
+            &["opt", "rdownloader", "libexec", "rdownloader"],
+        );
+        let old = root
+            .path()
+            .join("Cellar/rdownloader/1.7.0/libexec/rdownloader (deleted)");
+        assert_eq!(stable_executable_path(&old), opt);
+        // A folder that is really called so stays as it is.
+        let named = touch(root.path(), &["lib", "rdownloader (deleted)"]);
+        assert_eq!(stable_executable_path(&named), named);
     }
 
     #[test]

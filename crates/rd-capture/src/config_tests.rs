@@ -1,9 +1,14 @@
 use url::Url;
 
 use super::{
-    about_page, decide_paired, discard_fallback_token, ensure_transport_is_safe, load_from,
-    read_public_config, store_token, stored_service_in, write_public_config,
+    Found, KeyringRead, about_page, ensure_transport_is_safe, find_in, load_from,
+    read_public_config, stored_service_in,
+    token_file::{discard_fallback_token, store_token},
+    write_public_config,
 };
+
+#[path = "config/pair_tests.rs"]
+mod pair;
 
 /// Linux has a folder of the agent's own, not the generic `capture` (RD-1430-08).
 #[cfg(target_os = "linux")]
@@ -98,27 +103,82 @@ fn a_failed_keyring_write_still_leaves_a_usable_token() {
     std::fs::remove_dir_all(&directory).expect("clean up");
 }
 
-/// A leftover plaintext file must not outvote the keyring.
+/// The token a run would use, with `keyring` answering for the system's.
+fn found(directory: &std::path::Path, given: Option<&str>, keyring: KeyringRead) -> Option<String> {
+    match find_in(directory, None, given.map(str::to_owned), || keyring).expect("find") {
+        Found::Linked(connection) => Some(connection.token),
+        Found::NoToken | Found::KeyringClosed => None,
+    }
+}
+
 #[test]
-fn the_keyring_is_asked_before_the_plaintext_file() {
-    assert!(
-        decide_paired(None, Some("a-current-token"), None),
-        "the keyring alone is enough"
+fn a_token_is_found_wherever_the_only_one_is() {
+    let directory = scratch("only-token");
+    let keyring = || KeyringRead::Token("in-the-keyring".to_owned());
+    assert_eq!(
+        found(&directory, None, keyring()).as_deref(),
+        Some("in-the-keyring")
     );
-    assert!(
-        decide_paired(None, None, Some("a-token-from-a-host-without-a-keyring")),
-        "the file is still the answer when the keyring holds nothing"
+    assert_eq!(
+        found(&directory, Some("given"), keyring()).as_deref(),
+        Some("given")
     );
-    assert!(
-        !decide_paired(None, Some("   "), Some("   ")),
-        "blank is not a token in either place"
+    assert_eq!(found(&directory, Some("   "), KeyringRead::Missing), None);
+    std::fs::write(directory.join("capture.token"), "in-the-file\n").expect("write");
+    assert_eq!(
+        found(&directory, None, KeyringRead::Missing).as_deref(),
+        Some("in-the-file")
     );
-    assert!(!decide_paired(None, None, None));
-    assert!(decide_paired(
-        Some("passed-on-the-command-line"),
-        None,
-        None
-    ));
+    std::fs::write(directory.join("capture.token"), " \n").expect("write");
+    assert_eq!(found(&directory, None, KeyringRead::Missing), None);
+    std::fs::remove_dir_all(&directory).expect("clean up");
+}
+
+/// Linked before, and the keyring does not answer: that is not "no token". An agent that was
+/// never linked has nothing to wait for.
+#[test]
+fn a_closed_keyring_is_told_from_an_agent_without_a_token() {
+    let directory = scratch("closed");
+    let find = || find_in(&directory, None, None, || KeyringRead::Closed).expect("find");
+    assert!(matches!(find(), Found::NoToken));
+    write_public_config(&directory, &service("https://nas.example/")).expect("linked before");
+    assert!(matches!(find(), Found::KeyringClosed));
+    std::fs::remove_dir_all(&directory).expect("clean up");
+}
+
+/// Linking while the keyring takes nothing leaves the token before it there. Once the keyring
+/// answers again, the newer one still counts.
+#[cfg(unix)]
+#[test]
+fn the_newest_token_counts_once_the_keyring_answers_again() {
+    let directory = scratch("newest");
+    let old = "o".repeat(32);
+    let new = "n".repeat(32);
+    store_token(&directory, &new, |_| Err(anyhow::anyhow!("locked"))).expect("into the file");
+    assert_eq!(
+        found(&directory, None, KeyringRead::Token(old)).as_deref(),
+        Some(new.as_str())
+    );
+    std::fs::remove_dir_all(&directory).expect("clean up");
+}
+
+/// A stop between the two stores leaves the new token in the one that is read first.
+#[cfg(unix)]
+#[test]
+fn a_token_file_takes_the_new_token_before_the_keyring_does() {
+    let directory = scratch("file-first");
+    let path = directory.join("capture.token");
+    std::fs::write(&path, "o".repeat(32)).expect("the token before");
+    let new = "n".repeat(32);
+    let mut seen = String::new();
+    store_token(&directory, &new, |_| {
+        seen = std::fs::read_to_string(&path).expect("still there");
+        Ok(())
+    })
+    .expect("store");
+    assert_eq!(seen, new);
+    assert!(!path.exists(), "the keyring has it now");
+    std::fs::remove_dir_all(&directory).expect("clean up");
 }
 
 /// A long-lived bearer token must not go out over the network in the clear by default.

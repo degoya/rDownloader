@@ -3,7 +3,8 @@ name: E2E
 # End to end on the operating systems themselves (RD-180-12): the capture agent against a fresh
 # service on Linux, Windows and macOS — pairing, `configure`, `run`, a link through the
 # `rdownloader://` handler and one through Click'n'Load, both asserted in the LinkGrabber, and
-# the autostart entry installed and removed — and on Linux the built Chrome extension in
+# the autostart entry installed and removed, on macOS also the agent's answer about a locked and an
+# open keychain (RD-1680-03) — and on Linux the built Chrome extension in
 # Chromium, paired through its options page, sending a page from its popup, and taking a hoster
 # page's Click'n'Load without an agent and leaving it to one (RD-1260-10); the same extension in
 # the runner's Firefox through its geckodriver (RD-1480-04); and the web interface itself in
@@ -218,6 +219,9 @@ jobs:
           # shellcheck disable=SC2046 # one argument per keychain the list names
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           security default-keychain -d user -s "$keychain"
+          # The smoke locks and unlocks this one, and no other (RD-1680-03).
+          echo "RD_E2E_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "RD_E2E_KEYCHAIN_PASSWORD=rd-e2e" >> "$GITHUB_ENV"
 
       - name: Capture agent smoke
         env:

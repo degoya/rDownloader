@@ -82,7 +82,7 @@ async fn links_in_the_clear_are_handed_over_too() {
 }
 
 /// A `jk` the sandbox refuses -- a script that never returns, one that declares nothing to
-/// call, one with two candidate keys -- is answered with one stable code, and nothing reaches
+/// call, one that returns no key -- is answered with one stable code, and nothing reaches
 /// the LinkGrabber.
 #[tokio::test]
 async fn a_jk_the_sandbox_refuses_is_refused_with_a_stable_code() {
@@ -91,10 +91,7 @@ async fn a_jk_the_sandbox_refuses_is_refused_with_a_stable_code() {
     for jk in [
         "function f(){ while(true){} }".to_owned(),
         "no function and no key".to_owned(),
-        format!(
-            "function f(){{ var id='{}'; return '{KEY}'; }}",
-            "0".repeat(32)
-        ),
+        "function f(){ return 'no key'; }".to_owned(),
     ] {
         let (status, body) = post_with_bearer(
             &harness.router,
@@ -226,4 +223,52 @@ async fn a_hand_over_through_this_route_is_left_to_the_extension_to_announce() {
     .expect("the intake is announced");
     assert_eq!(intake["source"], "click_and_load");
     assert_eq!(intake[rd_db::intake_notice::PAYLOAD_KEY], true, "{intake}");
+}
+
+/// `rd_cnl::pace::MAX_HAND_OVERS`.
+const HAND_OVERS: usize = 30;
+
+/// Every package counts for the pace, whatever becomes of it: past the allowance even a good one
+/// is refused, with the time to wait, and nothing reaches the LinkGrabber. A request without the
+/// capture token is no package. The pace is the process's own, and nextest gives every test one.
+#[tokio::test]
+async fn refused_packages_count_for_the_pace() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = test_harness(directory.path()).await;
+    let (status, _) = post_with_bearer(
+        &harness.router,
+        ROUTE,
+        "not-a-token",
+        json!({ "urls": LINKS[0] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for package in 0..HAND_OVERS {
+        let (status, body) = post_with_bearer(
+            &harness.router,
+            ROUTE,
+            CAPTURE_BEARER,
+            json!({ "crypted": "%%%", "jk": KEY }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{package}: {body}");
+        assert_eq!(body["code"], "cnl.invalid_payload", "{package}");
+    }
+    let (status, body) = post_with_bearer(
+        &harness.router,
+        ROUTE,
+        CAPTURE_BEARER,
+        json!({ "urls": LINKS[0] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(body["code"], "cnl.rate_limited");
+    assert!(
+        harness
+            .database
+            .list_candidates()
+            .await
+            .expect("candidates")
+            .is_empty()
+    );
 }

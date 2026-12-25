@@ -16,6 +16,7 @@
 
 import { PICK_WAITING, request } from './api.js'
 import { CNL_ORIGINS, RESOURCES, RULE_IDS, cnlPayload, cnlRoute, handoverOutcome, initiatorOf, requestFields, sessionRules } from './cnl.js'
+import { createCnlNotices } from './cnl-notices.js'
 import { SITES_KEY, loadSites, siteConsented, siteHost } from './files.js'
 
 /** The alarm the port is asked on again, so an agent started later takes over. */
@@ -25,6 +26,13 @@ const PROBE_PERIOD_MINUTES = 1
 /** How long the port's answer is believed, and how long asking it may take. */
 const AGENT_TTL_MS = 30_000
 const PROBE_TIMEOUT_MS = 1_500
+
+/**
+ * How many packages a minute are taken from the pages, the service's own pace: every one counts,
+ * also one with nothing in it.
+ */
+export const HAND_OVERS = 30
+export const HAND_OVER_WINDOW_MS = 60_000
 
 /** The storage keys whose change can change who answers the page. */
 const WATCHED_KEYS = ['token', 'server', 'clickAndLoad', SITES_KEY]
@@ -70,6 +78,9 @@ export function createClickAndLoad({
   const askPort = probe ?? (() => agentAnswers(fetchImpl))
   let known = null
   let refreshedAt = -Infinity
+  /** When the packages of the last minute came, never more than `HAND_OVERS`. */
+  let recent = []
+  const tell = createCnlNotices({ message, notify, now })
 
   async function agentPresent({ fresh = false } = {}) {
     if (!fresh && known && now() - known.at < AGENT_TTL_MS) return known.present
@@ -112,24 +123,30 @@ export function createClickAndLoad({
   }
 
   async function handOver(route, fields, page) {
-    if (!fields) {
-      await notify(message('cnlFailed', [message('cnlTooLarge')]))
-      return
-    }
+    const site = siteHost(page)
+    if (!fields) return tell(site, { key: 'cnlFailed', reasonKey: 'cnlTooLarge' })
     const body = cnlPayload(route, fields, page)
-    if (!body) {
-      await notify(message('cnlFailed', [message('cnlNoLinks')]))
-      return
-    }
-    const outcome = handoverOutcome(await submitClickAndLoad(await loadConfig(), body, fetchImpl))
-    if (outcome.key !== 'cnlFailed') {
-      await notify(message(outcome.key, outcome.substitutions))
-      return
-    }
-    await notify(message('cnlFailed', [outcome.reasonKey ? message(outcome.reasonKey) : outcome.reason]))
+    if (!body) return tell(site, { key: 'cnlFailed', reasonKey: 'cnlNoLinks' })
+    return tell(site, handoverOutcome(await submitClickAndLoad(await loadConfig(), body, fetchImpl)))
+  }
+
+  /** Whether one more package fits the pace; counts it when it does. */
+  function counted() {
+    const since = now() - HAND_OVER_WINDOW_MS
+    recent = recent.filter((time) => time > since)
+    if (recent.length >= HAND_OVERS) return false
+    recent.push(now())
+    return true
   }
 
   function takeOver(route, details, page) {
+    // Before the fields are read.
+    if (!counted()) {
+      tell(siteHost(page), { key: 'cnlFailed', reasonKey: 'cnlRateLimited' }).catch((error) => {
+        console.error("rdownloader: a Click'n'Load notice failed", error)
+      })
+      return
+    }
     handOver(route, requestFields(details), page).catch((error) => {
       console.error("rdownloader: a Click'n'Load hand-over failed", error)
     })

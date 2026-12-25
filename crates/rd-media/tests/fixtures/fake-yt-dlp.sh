@@ -19,6 +19,7 @@ merged=0
 for arg in "$@"; do
   case "$arg" in
     http*) url="$arg" ;;
+    --batch-file) url=$(cat) ;;
     --flat-playlist) flat=1 ;;
     --extract-audio) audio=1 ;;
     --progress) progress=1 ;;

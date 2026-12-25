@@ -25,18 +25,22 @@ pub(super) fn final_path_line(line: &str) -> Option<&str> {
 /// `.f2120404511882385v.mp4.part` for a per-format fragment of a merged video.
 pub(super) const YTDLP_SUFFIX_RESERVE: usize = 40;
 
-/// Drops the `video+audio` alternatives from a yt-dlp format expression, keeping only the
-/// last (pre-muxed) alternative so no merge is required.
+/// Drops the `video+audio` alternatives from a yt-dlp format expression and keeps the others in
+/// their order, so no merge is required and the chosen height stays in front of the last resort.
 ///
-/// `bv*[height<=1080]+ba/b[height<=1080]` becomes `b[height<=1080]`; an expression that
+/// `v+a/bv*[height<=1080]+ba/b[height<=1080]/b` becomes `b[height<=1080]/b`; an expression that
 /// offers no such alternative falls back to `b`.
 pub(super) fn progressive_format(format: &str) -> String {
-    format
+    let kept: Vec<&str> = format
         .split('/')
         .map(str::trim)
-        .rfind(|alternative| !alternative.is_empty() && !alternative.contains('+'))
-        .unwrap_or("b")
-        .to_owned()
+        .filter(|alternative| !alternative.is_empty() && !alternative.contains('+'))
+        .collect();
+    if kept.is_empty() {
+        "b".to_owned()
+    } else {
+        kept.join("/")
+    }
 }
 
 /// Where yt-dlp writes the finished file, without its extension.

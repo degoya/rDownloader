@@ -5,8 +5,14 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-const KEYRING_SERVICE: &str = "rDownloader Capture";
-const KEYRING_USER: &str = "capture-token";
+mod stored_link;
+mod system_keyring;
+mod token_file;
+
+pub(crate) use system_keyring::{Ask, KeyringRead, Reader, answer_token_read};
+
+/// The paired address, beside the token.
+const CONFIG_FILE: &str = "capture.json";
 
 /// Service URL assumed when nothing has been paired yet.
 pub(crate) const DEFAULT_SERVICE: &str = "http://127.0.0.1:8710";
@@ -38,14 +44,22 @@ pub(crate) fn save(service: &Url, token: &str, allow_insecure: bool) -> Result<(
     // still looking at a terminal and can decide (RD-109-04).
     let service = checked_service(service.clone())?;
     ensure_transport_is_safe(&service, allow_insecure)?;
-    let directory = config_directory()?;
-    std::fs::create_dir_all(&directory)?;
-    write_public_config(&directory, &service)?;
-    store_token(&directory, token, |value| {
-        keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
-            .and_then(|entry| entry.set_password(value))
-            .map_err(anyhow::Error::new)
-    })
+    save_in(&config_directory()?, &service, token, system_keyring::store)
+}
+
+/// The storing half of [`save`], with the directory and the keyring passed in for the tests.
+fn save_in(
+    directory: &std::path::Path,
+    service: &Url,
+    token: &str,
+    into_keyring: impl FnOnce(&str) -> Result<()>,
+) -> Result<()> {
+    std::fs::create_dir_all(directory)?;
+    // The token with its address first: until it is stored, the link before stays whole, and from
+    // then on it counts, also when `capture.json` still names the address before.
+    let link = stored_link::encode(service, token)?;
+    token_file::store_token(directory, &link, into_keyring)?;
+    write_public_config(directory, service)
 }
 
 /// Refuses a service address that would carry the capture token in the clear.
@@ -90,40 +104,6 @@ fn is_loopback(service: &Url) -> bool {
     }
 }
 
-/// Puts the token in one place and leaves no older copy of it anywhere else.
-///
-/// The keyring write used to leave a `capture.token` from an earlier pairing untouched, and
-/// `load` falls back to exactly that file whenever the keyring cannot be read -- a locked
-/// session, a swapped backend, a different login path. A revoked token therefore kept being
-/// presented for as long as the file sat there (RD-109-04).
-///
-/// The keyring write is a parameter so both outcomes can be driven in a test without a keyring.
-fn store_token(
-    directory: &std::path::Path,
-    token: &str,
-    into_keyring: impl FnOnce(&str) -> Result<()>,
-) -> Result<()> {
-    match into_keyring(token) {
-        Ok(()) => discard_fallback_token(directory),
-        Err(error) => save_fallback_token(directory, token)
-            .with_context(|| format!("keyring unavailable ({error}); fallback failed")),
-    }
-}
-
-/// Removes the plaintext token file, if one is there.
-fn discard_fallback_token(directory: &std::path::Path) -> Result<()> {
-    let path = directory.join("capture.token");
-    match std::fs::remove_file(&path) {
-        Ok(()) => {
-            tracing::info!("removed the plaintext capture token; the keyring holds it now");
-            Ok(())
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(anyhow::Error::new(error))
-            .with_context(|| format!("remove the superseded {}", path.display())),
-    }
-}
-
 /// Exit code for "the Click'n'Load port is already taken".
 ///
 /// Distinct from a failure so a launcher can say "already running" instead of "could not be
@@ -137,27 +117,69 @@ fn discard_fallback_token(directory: &std::path::Path) -> Result<()> {
 /// unlinked and offers its link page instead of ending (RD-1390-02).
 pub(crate) const EXIT_PORT_BUSY: u8 = 11;
 
-/// Whether a capture token is available at all, without reading one out of the keyring twice.
-#[must_use]
-pub(crate) fn is_paired(token: Option<&str>) -> bool {
-    let fallback = config_directory()
-        .ok()
-        .and_then(|directory| std::fs::read_to_string(directory.join("capture.token")).ok());
-    decide_paired(token, load_keyring_token().as_deref(), fallback.as_deref())
+/// What the configuration holds for a run (RD-1680-03).
+pub(crate) enum Found {
+    Linked(Connection),
+    /// There is no token: the agent is not linked yet.
+    NoToken,
+    /// The agent was linked, but the keyring is locked or cannot be reached right now.
+    KeyringClosed,
 }
 
-/// The rule behind [`is_paired`], with its three sources passed in so it can be tested.
+/// Finds the connection for the running agent, whose `reader` keeps when it may ask.
+pub(crate) fn find(
+    reader: &Reader,
+    service: Option<Url>,
+    token: Option<String>,
+    ask: Ask,
+) -> Result<Found> {
+    find_in(&config_directory()?, service, token, || reader.read(ask))
+}
+
+/// The body of [`find`], with the directory and the keyring passed in so a test brings its own.
 ///
-/// The order is the point. The keyring is where `save` puts the token, so it is asked before
-/// the plaintext file; the file used to come first, and a leftover from a machine where the
-/// keyring had once been unavailable then outvoted whatever the keyring actually held. The file
-/// is still consulted when the keyring holds nothing, because that is the case it exists for --
-/// a pairing on a host with no working keyring (RD-109-04).
-fn decide_paired(explicit: Option<&str>, keyring: Option<&str>, fallback: Option<&str>) -> bool {
-    let present = |value: Option<&str>| value.is_some_and(|value| !value.trim().is_empty());
-    present(explicit) || present(keyring) || present(fallback)
+/// The token given comes first, then the newest stored one: the private file while it is there
+/// (`token_file`), otherwise the keyring. With a file the keyring is not read, so nothing asks.
+/// A stored token goes to the address it was stored with (`stored_link`), unless the run was given
+/// one: that is the person's own choice.
+fn find_in(
+    directory: &std::path::Path,
+    service: Option<Url>,
+    token: Option<String>,
+    keyring: impl FnOnce() -> KeyringRead,
+) -> Result<Found> {
+    // Read before the token, never after it: the look may stand behind a dialog while the agent
+    // is linked anew, and a bare token belongs to the address of before.
+    let configured = read_public_config(directory);
+    if let Some(token) = token.filter(|value| !value.trim().is_empty()) {
+        let service = service_of(service, None, configured)?;
+        let token = token.trim().to_owned();
+        return Ok(Found::Linked(Connection { service, token }));
+    }
+    let stored = match token_file::read(directory) {
+        Some(value) => KeyringRead::Token(value),
+        None => keyring(),
+    };
+    let link = match stored {
+        KeyringRead::Token(value) => stored_link::decode(&value),
+        // Linking writes `capture.json` as well: without it there is no token to wait for, and a
+        // host without any keyring gets its link page.
+        KeyringRead::Closed if directory.join(CONFIG_FILE).exists() => {
+            return Ok(Found::KeyringClosed);
+        }
+        KeyringRead::Closed | KeyringRead::Missing => None,
+    };
+    let Some(link) = link else {
+        return Ok(Found::NoToken);
+    };
+    let service = service_of(service, link.service, configured)?;
+    Ok(Found::Linked(Connection {
+        service,
+        token: link.token,
+    }))
 }
 
+/// The connection of a one-shot command.
 pub(crate) fn load(service: Option<Url>, token: Option<String>) -> Result<Connection> {
     load_from(&config_directory()?, service, token)
 }
@@ -168,7 +190,26 @@ fn load_from(
     service: Option<Url>,
     token: Option<String>,
 ) -> Result<Connection> {
-    let service = match service {
+    match find_in(directory, service, token, system_keyring::read)? {
+        Found::Linked(connection) => Ok(connection),
+        Found::NoToken => {
+            bail!("capture token missing; run `rdownloader-capture configure --token-stdin`")
+        }
+        Found::KeyringClosed => bail!(
+            "the system keyring is locked or not available, so the capture token cannot be \
+             read; unlock it and try again"
+        ),
+    }
+}
+
+/// The service address of a run: the one given, the one `stored` with the token, the `configured`
+/// one, or the default.
+fn service_of(
+    given: Option<Url>,
+    stored: Option<Url>,
+    configured: Result<Option<PublicConfig>>,
+) -> Result<Url> {
+    let service = match given {
         // `--service` and `RDOWNLOADER_SERVICE` have no way out of the rule (RD-1190-22): plain
         // http off this machine is accepted only from a pairing that said so.
         Some(explicit) => {
@@ -179,9 +220,9 @@ fn load_from(
             )?;
             explicit
         }
-        None => match read_public_config(directory)? {
-            Some(config) => config.service,
-            None => default_service(),
+        None => match stored {
+            Some(stored) => stored,
+            None => configured?.map_or_else(default_service, |config| config.service),
         },
     };
     // A pairing made with --allow-insecure-service keeps working; it says so on every start
@@ -193,14 +234,7 @@ fn load_from(
              pair again with an https address to stop that"
         );
     }
-    let token = token
-        .filter(|value| !value.trim().is_empty())
-        .or_else(load_keyring_token)
-        .or_else(|| std::fs::read_to_string(directory.join("capture.token")).ok())
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .context("capture token missing; run `rdownloader-capture configure --token ...`")?;
-    Ok(Connection { service, token })
+    Ok(service)
 }
 
 /// Parses [`DEFAULT_SERVICE`]; the literal is a compile-time constant, so this
@@ -301,7 +335,7 @@ fn write_public_config(directory: &std::path::Path, service: &Url) -> Result<()>
     let body = serde_json::to_vec_pretty(&PublicConfig {
         service: service.clone(),
     })?;
-    write_atomically(directory, "capture.json", &body)
+    write_atomically(directory, CONFIG_FILE, &body)
 }
 
 /// How long replacing one of the agent's files waits for a handle somebody else still holds on
@@ -326,7 +360,7 @@ pub(crate) fn write_atomically(directory: &std::path::Path, name: &str, body: &[
 /// those into the default loopback address: an agent paired against a remote host then sent its
 /// bearer token to whatever happened to be listening locally on 8710, without a word.
 fn read_public_config(directory: &std::path::Path) -> Result<Option<PublicConfig>> {
-    let path = directory.join("capture.json");
+    let path = directory.join(CONFIG_FILE);
     let content = match std::fs::read(&path) {
         Ok(content) => content,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -341,39 +375,6 @@ fn read_public_config(directory: &std::path::Path) -> Result<Option<PublicConfig
         service: checked_service(config.service)
             .with_context(|| format!("in {}", path.display()))?,
     }))
-}
-
-fn load_keyring_token() -> Option<String> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
-        .ok()?
-        .get_password()
-        .ok()
-}
-
-#[cfg(unix)]
-fn save_fallback_token(directory: &std::path::Path, token: &str) -> Result<()> {
-    use std::{
-        fs::OpenOptions,
-        io::Write,
-        os::unix::fs::{OpenOptionsExt, PermissionsExt},
-    };
-
-    let path = directory.join("capture.token");
-    let mut file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .mode(0o600)
-        .open(&path)?;
-    // `mode` applies to a new file only; an existing one is narrowed before the token is in it.
-    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    file.write_all(token.as_bytes())?;
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn save_fallback_token(_directory: &std::path::Path, _token: &str) -> Result<()> {
-    bail!("operating-system keyring is unavailable")
 }
 
 #[cfg(test)]

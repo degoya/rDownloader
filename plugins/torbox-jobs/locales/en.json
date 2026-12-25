@@ -19,6 +19,7 @@
     "torbox_jobs.no_selection": "TorBox downloads whole jobs and offers no file selection. Pick the files in the LinkGrabber.",
     "torbox_jobs.not_a_job": "This is not a magnet, a torrent file, an NZB or a web address",
     "torbox_jobs.not_permitted": "The TorBox plan does not cover this kind of job",
+    "torbox_jobs.queue_full": "TorBox’s own queue is full. The job is handed over again later by itself.",
     "torbox_jobs.rate_limited": "The TorBox API rate limit was reached. Waiting.",
     "torbox_jobs.request_refused": "TorBox refused this request",
     "torbox_jobs.server_busy": "TorBox is temporarily unavailable",

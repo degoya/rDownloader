@@ -13,9 +13,14 @@ use anyhow::{Context, Result, bail};
 use super::Target;
 use super::launch::{AUTOSTART_FLAG, START_SERVICE_COMMAND};
 
-/// The `Run` value for `target`, whose program is `executable`.
+/// The longest command line of a `Run` value, as Microsoft documents it ("Run and RunOnce Registry
+/// Keys"), in the UTF-16 units Windows counts.
+const MAX_COMMAND: usize = 260;
+
+/// The `Run` value for `target`, whose program is `executable`; refused when it is longer than
+/// Windows documents, since an entry that may not start says nothing at the login.
 pub(super) fn render(target: Target, executable: &Path) -> Result<String> {
-    Ok(match target {
+    let command = match target {
         Target::Capture => format!(
             "{} {} {AUTOSTART_FLAG}",
             quoted(executable)?,
@@ -25,7 +30,15 @@ pub(super) fn render(target: Target, executable: &Path) -> Result<String> {
             "{} {START_SERVICE_COMMAND}",
             quoted(&capture_beside(executable))?
         ),
-    })
+    };
+    let length = command.encode_utf16().count();
+    if length > MAX_COMMAND {
+        bail!(
+            "the login entry would be {length} characters long and Windows takes {MAX_COMMAND}; \
+             move rDownloader into a folder with a shorter path"
+        );
+    }
+    Ok(command)
 }
 
 /// The capture agent in the folder of `executable`: the program the service's entry starts.

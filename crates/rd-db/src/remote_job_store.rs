@@ -53,6 +53,9 @@ pub struct AdvanceRemoteJob {
     pub package_id: Option<CollectorPackageId>,
     /// Adds one to the count of times the provider has been asked to create this job.
     pub count_submit_attempt: bool,
+    /// Sets that count to one and forgets the adoption check: what was sent before is known to
+    /// have created nothing, so the row stands where it stood after its first attempt.
+    pub restart_submit: bool,
     /// Records that the provider has been asked what it already holds for the content key.
     pub adoption_checked: bool,
 }
@@ -163,8 +166,8 @@ pub(crate) async fn advance(
          code = CASE WHEN ? THEN ? ELSE code END, \
          next_poll_at = CASE WHEN ? THEN ? ELSE next_poll_at END, \
          package_id = COALESCE(?, package_id), \
-         submit_attempts = submit_attempts + ?, \
-         adoption_checked = CASE WHEN ? THEN 1 ELSE adoption_checked END, \
+         submit_attempts = CASE WHEN ? THEN 1 ELSE submit_attempts + ? END, \
+         adoption_checked = CASE WHEN ? THEN 0 WHEN ? THEN 1 ELSE adoption_checked END, \
          updated_at = ? \
          WHERE id = ?",
     )
@@ -195,7 +198,9 @@ pub(crate) async fn advance(
     .bind(input.next_poll_at.is_some())
     .bind(input.next_poll_at.flatten())
     .bind(input.package_id.map(|id| id.to_string()))
+    .bind(input.restart_submit)
     .bind(i64::from(u8::from(input.count_submit_attempt)))
+    .bind(input.restart_submit)
     .bind(input.adoption_checked)
     .bind(now)
     .bind(id.to_string())

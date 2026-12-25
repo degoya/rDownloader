@@ -12,6 +12,7 @@
 //! Exit codes, as the service's updater: `0` the new version runs, `2` the previous one again,
 //! `1` anything else; the journal says what happened.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,7 +22,7 @@ use rd_update::agent::apply;
 use rd_update::install::recover::Recovery;
 use rd_update::install::{InstallError, Journal, Phase, UpdaterLock, process, update_dir};
 
-use crate::{config, instance};
+use crate::{config, instance, relaunch};
 
 /// How often the proof is looked for.
 const PROOF_POLL: Duration = Duration::from_millis(500);
@@ -133,24 +134,26 @@ pub(crate) fn recover_at_start() -> bool {
         Ok(Recovery::Continue) => false,
         Ok(Recovery::Restart(program)) => {
             tracing::warn!(program = %program.display(), "the previous agent is back; it starts in this one's place");
-            let mut command = std::process::Command::new(&program);
-            command
-                .args(std::env::args_os().skip(1))
-                .stdin(std::process::Stdio::null());
-            rd_files::NoConsoleWindow::no_console_window(&mut command);
-            match command.spawn() {
-                Ok(_) => true,
-                Err(error) => {
-                    tracing::error!(%error, "the previous agent could not be started; this one runs on");
-                    false
-                }
-            }
+            let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+            start_previous(&program, &args)
         }
         Err(error) => {
             tracing::error!(
                 error = format!("{error:#}"),
                 "the agent's interrupted update could not be ended"
             );
+            false
+        }
+    }
+}
+
+/// Continues as the previous version, as after an update (`relaunch.rs`): in this process where the
+/// system can, so what started the agent keeps it running. `false` when that failed.
+fn start_previous(program: &Path, args: &[OsString]) -> bool {
+    match relaunch::continue_as(program, args) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::error!(%error, "the previous agent could not be started; this one runs on");
             false
         }
     }
@@ -170,3 +173,7 @@ pub(crate) fn started() {
         ),
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "updater_tests.rs"]
+mod tests;

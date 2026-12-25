@@ -29,7 +29,8 @@ struct Harness {
     jar: PathBuf,
 }
 
-/// A gallery-dl that records its arguments and the cookie file it was given, then stores one
+/// A gallery-dl that records its arguments, the addresses on its standard input (`<log>.input`)
+/// and the cookie file it was given, then stores one
 /// picture into its `-D` folder and names it, as gallery-dl does. It replaces `$NAME` in that
 /// folder once, as the real one does.
 fn fake_gallery_dl(directory: &Path, log: &Path, jar: &Path) -> PathBuf {
@@ -47,6 +48,7 @@ fn fake_gallery_dl(directory: &Path, log: &Path, jar: &Path) -> PathBuf {
              done\n\
              folder=$(eval \"printf '%s' \\\"$folder\\\"\")\n\
              printf '%s\\n' \"$*\" > '{log}'\n\
+             cat > '{log}.input'\n\
              if [ -n \"$cookies\" ] && [ -f \"$cookies\" ]; then cat \"$cookies\" > '{jar}'; fi\n\
              mkdir -p \"$folder\" && printf 'png' > \"$folder/one.png\" && echo \"$folder/one.png\"\n",
             log = log.display(),
@@ -253,4 +255,19 @@ async fn a_gallery_name_that_holds_a_variable_is_kept_as_it_is() {
         let picture = harness.temp.path().join("pkg").join(name).join("one.png");
         assert!(picture.exists(), "{}", picture.display());
     }
+}
+
+/// RD-1680-06: gallery-dl reads the gallery's address, whole and alone, from its standard input.
+#[tokio::test]
+async fn the_address_reaches_gallery_dl_on_its_input() {
+    let harness = harness().await;
+    let source = "https://alice:invented@gallery.example/set/1?key=a%23b#page-2";
+    let args = harness.run(source, AuthProfileSelection::None).await;
+    assert!(!args.contains("gallery.example"), "{args}");
+    assert!(args.contains("--input-file -"), "{args}");
+    let input = harness.log.with_extension("log.input");
+    assert_eq!(
+        std::fs::read_to_string(input).expect("input"),
+        format!("{source}\n")
+    );
 }

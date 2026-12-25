@@ -117,21 +117,27 @@ pub fn video_codec_family(codec: &str) -> VideoCodecFamily {
     }
 }
 
+/// How yt-dlp's audio codec strings of each named family begin; everything else is
+/// [`AudioCodecFamily::Other`].
+pub(crate) const AUDIO_CODEC_HEADS: [(AudioCodecFamily, &[&str]); 7] = [
+    (AudioCodecFamily::Aac, &["mp4a", "aac"]),
+    (AudioCodecFamily::Opus, &["opus"]),
+    (AudioCodecFamily::Vorbis, &["vorbis"]),
+    (AudioCodecFamily::Mp3, &["mp3"]),
+    (AudioCodecFamily::Flac, &["flac"]),
+    (AudioCodecFamily::Ac3, &["ac-3", "ac3"]),
+    (AudioCodecFamily::Eac3, &["ec-3", "eac3"]),
+];
+
 /// Maps a yt-dlp audio codec string onto the family a person filters by.
 #[must_use]
 pub fn audio_codec_family(codec: &str) -> AudioCodecFamily {
     let codec = codec.to_ascii_lowercase();
     let head = codec.split('.').next().unwrap_or(&codec);
-    match head {
-        "mp4a" | "aac" => AudioCodecFamily::Aac,
-        "opus" => AudioCodecFamily::Opus,
-        "vorbis" => AudioCodecFamily::Vorbis,
-        "mp3" => AudioCodecFamily::Mp3,
-        "flac" => AudioCodecFamily::Flac,
-        "ac-3" | "ac3" => AudioCodecFamily::Ac3,
-        "ec-3" | "eac3" => AudioCodecFamily::Eac3,
-        _ => AudioCodecFamily::Other,
-    }
+    AUDIO_CODEC_HEADS
+        .iter()
+        .find(|(_, heads)| heads.contains(&head))
+        .map_or(AudioCodecFamily::Other, |(family, _)| *family)
 }
 
 /// Maps yt-dlp's `dynamic_range` string onto the enum.

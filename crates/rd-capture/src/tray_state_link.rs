@@ -6,7 +6,8 @@
 //! rDownloader", the clipboard entries, "Pause while gaming"; the queue entries are not shown.
 //! "Link capture agent", "About" and "Quit" stay. Linked, the same entry reads "Change link…",
 //! and a link over plain `http` to another machine says "(unencrypted)" on the server line, so
-//! nobody forgets it was chosen. The words are English, like the rest of the menu (RD-092-05).
+//! nobody forgets it was chosen. While a linked agent waits for its keyring the menu is the unlinked
+//! one with "Keyring locked or not available" in the agent's line (RD-1680-03). The words are English, like the rest of the menu (RD-092-05).
 
 use super::{Surface, TrayState, Update};
 use crate::{
@@ -21,6 +22,8 @@ pub(crate) const LINK: &str = "Link capture agent";
 pub(crate) const CHANGE_LINK: &str = "Change link\u{2026}";
 /// The agent's line while it is not linked.
 pub(crate) const NOT_LINKED: &str = "Not linked";
+/// The same line while the keyring with the token is locked or cannot be reached (RD-1680-03).
+pub(crate) const KEYRING_CLOSED: &str = "Keyring locked or not available";
 /// What the server line adds for a link over plain `http` to another machine.
 pub(crate) const UNENCRYPTED: &str = "(unencrypted)";
 
@@ -37,12 +40,16 @@ impl TrayState {
     pub(crate) fn on_link(&mut self, status: &LinkStatus) -> Update {
         let before = self.surface();
         match status {
-            LinkStatus::Unlinked => {
+            LinkStatus::Unlinked | LinkStatus::KeyringClosed => {
                 self.unlinked = true;
                 self.insecure = false;
                 self.forget_the_service();
+                let reason = match status {
+                    LinkStatus::KeyringClosed => KEYRING_CLOSED,
+                    _ => NOT_LINKED,
+                };
                 self.agent = format!(
-                    "rDownloader Capture v{} \u{2014} {NOT_LINKED}",
+                    "rDownloader Capture v{} \u{2014} {reason}",
                     env!("CARGO_PKG_VERSION")
                 );
                 self.status = self.agent.clone();

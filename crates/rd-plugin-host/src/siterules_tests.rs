@@ -157,6 +157,36 @@ async fn the_fetcher_connects_to_the_addresses_it_is_handed_and_resolves_nothing
     );
 }
 
+/// One client serves every address of a host, whatever its port (RD-1680-05): the addresses are
+/// pinned, the port is the URL's. A site that hands `http` on to `https` is asked on 443, not on
+/// the port of the first request, and an explicit port still counts.
+#[tokio::test]
+async fn the_port_is_the_one_of_each_address_and_not_of_the_first() {
+    let first = serve(vec![ok("first")]).await;
+    let second = serve(vec![ok("second")]).await;
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let fetcher = test_network(directory.path()).await.fetcher();
+    let ask = |address: String| {
+        let url: Url = address.parse().expect("url");
+        fetcher.fetch(request(&url, vec![first.address.ip()]))
+    };
+
+    let answered = ask(format!("http://ports.invalid:{}/a", first.address.port()))
+        .await
+        .expect("answered");
+    assert_eq!(answered.body, "first");
+    // Whatever this machine runs on 80 and 443, or nothing: it is not the first port.
+    let _ = ask("http://ports.invalid/b".to_owned()).await;
+    let _ = ask("https://ports.invalid/c".to_owned()).await;
+    assert_eq!(first.requests(), ["GET /a HTTP/1.1"]);
+
+    let answered = ask(format!("http://ports.invalid:{}/d", second.address.port()))
+        .await
+        .expect("answered");
+    assert_eq!(answered.body, "second");
+    assert_eq!(second.requests(), ["GET /d HTTP/1.1"]);
+}
+
 /// RD-1330-01: behind the proxy the pinning holds — the proxy is handed the address the
 /// executor checked, never the name, so whatever the name would answer the proxy a moment
 /// later reaches nothing. `.invalid` never resolves anywhere: the request arriving proves that

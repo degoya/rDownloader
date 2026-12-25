@@ -45,7 +45,14 @@ const EXTRA_INFO = {
  * A browser answers on a later task, never within the module's evaluation: a listener registered
  * once an answer came is not registered at load, and a suite that looks then has to see that.
  */
-const later = () => new Promise((resolve) => setTimeout(resolve, 0))
+const later = () => new Promise((resolve) => setImmediate(resolve))
+
+/** A timer the extension leaves behind ends with its browser; it does not hold the suite open. */
+const nodeTimeout = globalThis.setTimeout
+globalThis.setTimeout = (callback, delay, ...args) => {
+  const timer = nodeTimeout(callback, delay, ...args)
+  return delay >= 5_000 ? timer.unref() : timer
+}
 
 /** Lets everything the extension started run to its end. */
 export async function settle(turns = 60) {
@@ -266,10 +273,16 @@ export function fakeBrowser(target, { answer = () => true, local = {}, grants = 
       onCreated: event('downloads.onCreated')
     },
     notifications: {
-      create: async (options) => {
+      // `create(options)` or `create(id, options)`; the id of a notice still there replaces it.
+      create: async (first, second) => {
+        const options = second ?? first
         // Firefox refuses a notification that carries buttons.
         if (options.buttons && target === 'firefox') throw new Error('buttons are not supported')
         calls.push(['notify', options.message, options.buttons ? 'with-button' : 'plain'])
+        if (second) {
+          calls.push(['replaced', first])
+          return first
+        }
         notificationCount += 1
         return `n${notificationCount}`
       },

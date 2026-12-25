@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { MAX_HANDOVER_BYTES, RESOURCES, RULE_IDS, cnlPayload, cnlRoute, cnlUrlPatterns, handoverOutcome, initiatorOf, requestFields, sessionRules } from '../src/cnl.js'
-import { PROBE_ALARM, createClickAndLoad, submitClickAndLoad } from '../src/cnl-handover.js'
+import { HAND_OVERS, HAND_OVER_WINDOW_MS, PROBE_ALARM, createClickAndLoad, submitClickAndLoad } from '../src/cnl-handover.js'
 import { SITES_KEY, sitePattern } from '../src/files.js'
 
 import { fakeBrowser } from './fake-browser.mjs'
@@ -154,7 +154,7 @@ test('the hand-over goes to the service\'s route under the capture token', async
 })
 
 /** A browser with one allowed site, the extension's session rules, and the service. */
-function setup({ agent = false, config = CONFIG, sites = ['hoster.test'], granted = true, blocking = true, answer } = {}) {
+function setup({ agent = false, config = CONFIG, sites = ['hoster.test'], granted = true, blocking = true, answer, now } = {}) {
   const calls = []
   let present = agent
   const grants = granted ? sites.map(sitePattern) : []
@@ -167,6 +167,7 @@ function setup({ agent = false, config = CONFIG, sites = ['hoster.test'], grante
     message: (key, substitutions) => (substitutions ? `${key}:${substitutions.join(',')}` : key),
     notify: async (body) => notices.push(body),
     blocking,
+    now,
     probe: async () => {
       calls.push(['probe'])
       return present
@@ -269,4 +270,30 @@ test('a jk the service refuses is reported to the person, never to the page', as
   assert.deepEqual(await clickAndLoad.onBeforeRequest(crypted), { redirectUrl: `moz-extension://self/${RESOURCES.done}` })
   await settle()
   assert.deepEqual(notices, ['cnlFailed:cnlJkRefused'])
+})
+
+test('every package counts for the pace, one with nothing in it too, and the person hears it once', async () => {
+  let time = 1_000_000
+  const { clickAndLoad, sent, notices } = setup({ now: () => time })
+  const empty = request('/flash/add', { method: 'POST', requestBody: { formData: { package: ['Empty'] } } })
+  for (let index = 0; index < HAND_OVERS; index += 1) {
+    await clickAndLoad.onBeforeRequest(index % 2 ? empty : crypted)
+    await clickAndLoad.onBeforeRequest(request('/jdcheck.js'))
+  }
+  await settle()
+  assert.equal(sent.length, HAND_OVERS / 2)
+  // One notice of each kind at once; their numbers follow (`cnl-notices.test.mjs`).
+  assert.deepEqual(notices.toSorted(), ['cnlFailed:cnlNoLinks', 'cnlSent:2'])
+  assert.ok(!notices.includes('cnlFailed:cnlRateLimited'))
+  // Past it the page still hears success, nothing is sent, and one notice says why.
+  for (let index = 0; index < 5; index += 1) {
+    assert.deepEqual(await clickAndLoad.onBeforeRequest(crypted), { redirectUrl: `moz-extension://self/${RESOURCES.done}` })
+  }
+  await settle()
+  assert.equal(sent.length, HAND_OVERS / 2)
+  assert.equal(notices.filter((notice) => notice === 'cnlFailed:cnlRateLimited').length, 1)
+  time += HAND_OVER_WINDOW_MS
+  await clickAndLoad.onBeforeRequest(crypted)
+  await settle()
+  assert.equal(sent.length, HAND_OVERS / 2 + 1)
 })

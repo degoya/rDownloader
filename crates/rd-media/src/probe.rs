@@ -315,11 +315,12 @@ async fn run_json(
     if let Some(cookies) = cookies {
         command.arg("--cookies").arg(cookies);
     }
-    command.arg("--").arg(url.as_str());
+    command.args(crate::args::ADDRESS_FROM_INPUT);
+    let input = crate::args::address_input(url.as_str());
     // The stdio wiring, the timeout and the Windows console-window flag are the same for
     // every short tool invocation and live in rd-tools; stdout and stderr are both captured,
     // because `Command::output` pipes them whatever the caller asks for.
-    let output = rd_tools::process::run_to_output(&mut command, timeout)
+    let output = rd_tools::run_to_output_with_input(&mut command, input, timeout)
         .await
         .map_err(|_| {
             Failure::coded(

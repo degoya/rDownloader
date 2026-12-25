@@ -21,8 +21,8 @@ use std::{collections::HashMap, net::SocketAddr};
 use anyhow::{Context, Result};
 use axum::{
     Form, Router,
-    extract::{Query, State},
-    http::{HeaderValue, StatusCode, header},
+    extract::{FromRequestParts, Query, State},
+    http::{HeaderValue, StatusCode, header, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -88,6 +88,28 @@ struct CnlState {
     pace: std::sync::Arc<Pace>,
 }
 
+/// One package counted for the pace. A handler that takes this first counts every request for it
+/// before the form is decoded, whatever becomes of the package then.
+struct Counted;
+
+impl FromRequestParts<CnlState> for Counted {
+    type Rejection = CnlError;
+
+    async fn from_request_parts(
+        _parts: &mut Parts,
+        state: &CnlState,
+    ) -> Result<Self, Self::Rejection> {
+        if state.pace.admit(std::time::Instant::now()) {
+            return Ok(Self);
+        }
+        Err(CnlError::new(
+            code::RATE_LIMITED,
+            anyhow::anyhow!("more Click'n'Load hand-overs than the agent accepts per minute"),
+        )
+        .with_status(StatusCode::TOO_MANY_REQUESTS))
+    }
+}
+
 /// Serves `router` on one Click'n'Load address until `cancellation` fires: Click'n'Load's routes
 /// with the link page's once the agent is linked, the link page's alone before (RD-1390-02).
 pub(crate) async fn serve(
@@ -150,6 +172,7 @@ fn router(state: CnlState) -> Router {
 }
 
 async fn add_query(
+    _counted: Counted,
     State(state): State<CnlState>,
     Query(fields): Query<HashMap<String, String>>,
 ) -> Result<&'static str, CnlError> {
@@ -173,6 +196,7 @@ async fn preflight() -> StatusCode {
 }
 
 async fn add(
+    _counted: Counted,
     State(state): State<CnlState>,
     Form(fields): Form<HashMap<String, String>>,
 ) -> Result<&'static str, CnlError> {
@@ -197,6 +221,7 @@ async fn add_fields(
 }
 
 async fn add_crypted(
+    _counted: Counted,
     State(state): State<CnlState>,
     Form(fields): Form<HashMap<String, String>>,
 ) -> Result<&'static str, CnlError> {
@@ -221,7 +246,7 @@ async fn add_crypted(
 }
 
 /// Forwards the CNL `package` name and the first line of `passwords` with the links, within
-/// the pace and the field lengths of [`pace`].
+/// the field lengths of [`pace`].
 async fn submit(
     state: &CnlState,
     text: &str,
@@ -242,13 +267,6 @@ async fn submit(
                 anyhow::anyhow!("CNL password of {length} characters exceeds its limit"),
             )
         })?;
-    if !state.pace.admit(std::time::Instant::now()) {
-        return Err(CnlError::new(
-            code::RATE_LIMITED,
-            anyhow::anyhow!("more Click'n'Load hand-overs than the agent accepts per minute"),
-        )
-        .with_status(StatusCode::TOO_MANY_REQUESTS));
-    }
     let submitted = state
         .client
         .submit_links(urls, "click_and_load", package.as_deref(), password, false)

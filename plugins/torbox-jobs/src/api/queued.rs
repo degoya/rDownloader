@@ -27,6 +27,18 @@ pub const PARKED_LIMIT: u32 = 1000;
 /// is minutes at best.
 pub const PARKED_SECONDS: u64 = 300;
 
+/// How many parked jobs TorBox takes, all three kinds together: "You have reached the maximum
+/// queued downloads limit of 1000" at each create call.
+pub const QUEUE_LIMIT: usize = 1000;
+
+/// From how many parked jobs on a refused create call is put down to a full queue. A little
+/// below the limit: TorBox starts jobs between its refusal and the look at the queue.
+pub const QUEUE_FULL_FROM: usize = 950;
+
+/// How long a job waits for room in the queue when TorBox names no time. TorBox allows 60
+/// create calls an hour, shared by every job that waits.
+pub const QUEUE_FULL_SECONDS: u64 = 900;
+
 /// What a parked job's `job-state` starts with, in front of its content key.
 const PREFIX: &str = "queued:";
 
@@ -103,6 +115,13 @@ pub struct Listed {
     pub ended: bool,
 }
 
+/// What one list answer says about the job that is looked for, and how long the list is.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Look {
+    pub entry: Option<Listed>,
+    pub listed: usize,
+}
+
 /// The entry carrying `digest` in a list answer, or, for the queue, of the
 /// one numbered `queued_id`. A list, a single entry and `null` are all answers TorBox gives.
 ///
@@ -116,7 +135,7 @@ pub fn find_listed(
     body: &[u8],
     digest: &str,
     queued_id: Option<&str>,
-) -> Result<Option<Listed>, serde_json::Error> {
+) -> Result<Look, serde_json::Error> {
     // The list first and by itself: it can be long, and an untagged enum would buffer it.
     let entries = match serde_json::from_slice::<Answer<Vec<Named>>>(body) {
         Ok(answer) => answer.data.unwrap_or_default(),
@@ -125,6 +144,7 @@ pub fn find_listed(
             .into_iter()
             .collect(),
     };
+    let listed = entries.len();
     let mut ended = None;
     for entry in entries {
         let Some(id) = entry.id.as_ref().and_then(identifier) else {
@@ -145,11 +165,17 @@ pub fn find_listed(
             .and_then(serde_json::Value::as_str)
             .is_some_and(is_end);
         if !over {
-            return Ok(Some(Listed { id, ended: false }));
+            return Ok(Look {
+                entry: Some(Listed { id, ended: false }),
+                listed,
+            });
         }
         ended.get_or_insert(Listed { id, ended: true });
     }
-    Ok(ended)
+    Ok(Look {
+        entry: ended,
+        listed,
+    })
 }
 
 /// The JSON body that deletes a parked job. The number is sent as one, as it is documented.
@@ -178,6 +204,7 @@ mod tests {
     fn listed(body: &Value, digest: &str, queued_id: Option<&str>) -> Option<String> {
         find_listed(body.to_string().as_bytes(), digest, queued_id)
             .expect("an answer")
+            .entry
             .map(|entry| entry.id)
     }
 
@@ -244,6 +271,22 @@ mod tests {
         assert!(find_listed(b"<html>busy</html>", SHA1, None).is_err());
     }
 
+    /// Every entry counts towards the length, ours or not and however odd.
+    #[test]
+    fn a_look_says_how_long_the_list_is() {
+        let length = |body: Value| {
+            find_listed(body.to_string().as_bytes(), SHA1, None)
+                .expect("an answer")
+                .listed
+        };
+        assert_eq!(length(json!({"data": null})), 0);
+        assert_eq!(length(json!({"data": {"id": 77, "hash": SHA1}})), 1);
+        assert_eq!(
+            length(json!({"data": [{"id": 1, "hash": SHA1}, {"id": null}, {"id": 2}]})),
+            3
+        );
+    }
+
     #[test]
     fn a_job_that_ended_is_found_only_without_one_that_has_not() {
         let list = |jobs: &[(u64, Value)]| {
@@ -253,6 +296,7 @@ mod tests {
                 .collect();
             find_listed(json!({ "data": jobs }).to_string().as_bytes(), SHA1, None)
                 .expect("an answer")
+                .entry
                 .map(|Listed { id, ended }| (id, ended))
         };
         let old = (1, json!("Failed (encrypted)"));

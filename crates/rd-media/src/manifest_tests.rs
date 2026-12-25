@@ -284,3 +284,94 @@ fn a_byte_order_mark_does_not_hide_the_tag() {
         Some(ManifestKind::Hls)
     );
 }
+
+/// What one report may hold on to, whatever the document's size (RD-1680-08).
+fn assert_bounded(report: &super::ManifestReport) {
+    assert!(report.variants.len() <= 1_000, "{}", report.variants.len());
+    for variant in &report.variants {
+        assert!(variant.url.as_str().len() <= 8 * 1024);
+        for text in [&variant.codecs, &variant.language].into_iter().flatten() {
+            assert!(text.len() <= 256);
+        }
+    }
+    if let Some(reason) = &report.drm {
+        assert!(reason.detail().len() <= 256);
+    }
+}
+
+#[test]
+fn an_mpd_with_many_representations_is_read_to_its_end() {
+    let entries = r#"<Representation id="1" height="720"/>"#.repeat(3_000);
+    let body = format!(
+        r#"<MPD type="dynamic"><Period><AdaptationSet>{entries}<ContentProtection schemeIdUri="urn:uuid:last"/></AdaptationSet></Period></MPD>"#
+    );
+    let report = parse_dash(&body, &base()).expect("parse");
+    assert_bounded(&report);
+    assert_eq!(report.variants.len(), 1_000, "the first ones are kept");
+    assert_eq!(report.class, ManifestClass::Live);
+    assert_eq!(
+        report.drm,
+        Some(DrmReason::DashContentProtection("urn:uuid:last".to_owned()))
+    );
+}
+
+#[test]
+fn an_mpd_keeps_no_overlong_texts() {
+    let long = "a".repeat(20_000);
+    let body = format!(
+        r#"<MPD type="static"><BaseURL>https://other.example.test/{long}/</BaseURL><Period>
+        <AdaptationSet lang="{long}"><Representation id="1" codecs="{long}"/></AdaptationSet>
+        <BaseURL>https://other.example.test/v2/</BaseURL>
+        <AdaptationSet lang="{long}"><Representation id="2" height="720" codecs="{long}"/>
+        <ContentProtection schemeIdUri="urn:{long}"/></AdaptationSet></Period></MPD>"#
+    );
+    let report = parse_dash(&body, &base()).expect("parse");
+    assert_bounded(&report);
+    // An entry whose address is too long is left out; one with an overlong label only loses it.
+    assert_eq!(report.variants.len(), 1);
+    assert_eq!(report.variants[0].height, Some(720));
+    assert_eq!(report.variants[0].codecs, None);
+    assert_eq!(report.variants[0].language, None);
+    assert!(
+        report
+            .drm
+            .is_some_and(|reason| reason.detail().starts_with("urn:aaa"))
+    );
+}
+
+#[test]
+fn a_playlist_with_many_or_overlong_entries_is_read_to_its_end() {
+    let long = "a".repeat(20_000);
+    let streams = "#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n".repeat(3_000);
+    let audio = "#EXT-X-MEDIA:TYPE=AUDIO,URI=\"a.m3u8\"\n".repeat(3_000);
+    let body = format!(
+        "#EXTM3U\n\
+         #EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"{long}\"\n{long}.m3u8\n\
+         #EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"{long}\"\nshort.m3u8\n\
+         {streams}{audio}\
+         #EXT-X-SESSION-KEY:METHOD=AES-128,KEYFORMAT=\"com.example.{long}\"\n"
+    );
+    let report = parse_hls(&body, &base());
+    assert_bounded(&report);
+    assert_eq!(report.variants.len(), 1_000, "the first ones are kept");
+    assert_eq!(report.variants[0].bandwidth, Some(2));
+    assert_eq!(report.variants[0].codecs, None);
+    assert_eq!(report.class, ManifestClass::Vod);
+    assert!(
+        report
+            .drm
+            .is_some_and(|reason| reason.detail().starts_with("com.example."))
+    );
+}
+
+#[test]
+fn the_attributes_that_count_are_found_among_many_others() {
+    let others: String = (0..500).map(|index| format!("X-{index}=1,")).collect();
+    let body = format!(
+        "#EXTM3U\n#EXT-X-KEY:{others}METHOD=AES-128,KEYFORMAT=\"com.example\"\n#EXT-X-ENDLIST\n"
+    );
+    assert_eq!(
+        parse_hls(&body, &base()).drm,
+        Some(DrmReason::HlsKeyFormat("com.example".to_owned()))
+    );
+}

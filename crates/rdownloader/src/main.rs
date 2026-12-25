@@ -55,8 +55,8 @@ enum Command {
     /// Builds and verifies the signed application update manifest.
     #[command(subcommand)]
     Update(rd_pack::update_manifest::UpdateCommand),
-    /// Installs or removes per-user service autostart.
-    Autostart(IntegrationArgs),
+    /// Installs or removes per-user service autostart, or says what is registered.
+    Autostart(autostart_cli::AutostartArgs),
     /// Lists and controls the download queue of a local or remote server.
     Queue(remote::QueueArgs),
     /// Hands links to the LinkGrabber of a local or remote server and reviews them.
@@ -79,20 +79,6 @@ enum Command {
     /// from a copy of itself, not by hand.
     #[command(name = "restart-service", hide = true)]
     RestartService(restart_cli::RestartArgs),
-}
-
-#[derive(Args)]
-struct IntegrationArgs {
-    #[command(subcommand)]
-    command: IntegrationCommand,
-}
-
-#[derive(Subcommand)]
-enum IntegrationCommand {
-    /// Registers the service for the next user login.
-    Install,
-    /// Removes the service's per-user login registration.
-    Remove,
 }
 
 #[derive(Clone, Args)]

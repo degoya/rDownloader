@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use rd_core::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 use url::Url;
 
 use crate::{
@@ -31,6 +32,7 @@ use crate::{
     self_update::OfferEntry,
 };
 
+mod confirm;
 mod restart;
 mod watch;
 
@@ -67,6 +69,23 @@ pub(crate) enum Request {
     Install,
     /// "Restart server" (RD-1240-32).
     Restart,
+}
+
+/// A [`Request`] and the moment it was made, which says whether it can answer a question
+/// (`confirm`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Click {
+    pub request: Request,
+    pub at: Instant,
+}
+
+impl Click {
+    pub(crate) fn now(request: Request) -> Self {
+        Self {
+            request,
+            at: Instant::now(),
+        }
+    }
 }
 
 /// The offered version and how it gets installed.

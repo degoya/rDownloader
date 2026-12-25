@@ -35,6 +35,7 @@ mod captured;
 pub mod compat;
 pub mod download;
 mod error;
+mod input;
 pub mod lease;
 mod literal_path;
 pub mod manifest;
@@ -48,6 +49,7 @@ mod workdir;
 
 pub use compat::{Assessment, Capability, CompatRule, CompatRules, Verdict};
 pub use error::ToolError;
+pub use input::run_to_output_with_input;
 pub use lease::LeaseRegistry;
 pub use literal_path::literal_argument;
 pub use manifest::{

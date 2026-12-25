@@ -256,3 +256,36 @@ fn a_rule_without_a_probe_or_a_check_date_is_refused() {
         assert!(refused.is_err(), "{field} is required");
     }
 }
+
+#[tokio::test]
+async fn a_form_to_the_probe_itself_and_through_a_307_is_checked_like_a_run() {
+    let mut rule = rule();
+    rule.steps = serde_json::from_value(json!([
+        { "kind": "fetch" },
+        { "kind": "regex", "pattern": "token=([a-z]+)", "into": "token" },
+        { "kind": "form", "url": PROBE, "fields": { "t": "${token}" } },
+        { "kind": "regex", "pattern": "(https://a[^ ]+)", "into": "links" }
+    ]))
+    .expect("steps");
+    let fetcher = Recorded::new()
+        .page(PROBE, "token=one")
+        .posted(
+            PROBE,
+            FetchResponse {
+                status: 307,
+                headers: vec![("location".to_owned(), "/go".to_owned())],
+                body: String::new(),
+            },
+        )
+        .posted(
+            "https://board.test/go",
+            FetchResponse::ok("https://a.test/x"),
+        );
+    let clock = TestClock::new();
+    let dns = Dns::public();
+    let report = check(&Executor::new(&fetcher, &dns, &clock), &rule).await;
+    assert_eq!(report.verdict, Verdict::Ok);
+    assert_eq!((report.links, report.pages), (1, 3));
+    let last = fetcher.requests().pop().expect("a request");
+    assert_eq!(last.form.get("t").map(String::as_str), Some("one"));
+}

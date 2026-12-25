@@ -281,3 +281,74 @@ async fn hand_overs_past_the_allowance_are_refused() {
         (StatusCode::TOO_MANY_REQUESTS, code::RATE_LIMITED.to_owned())
     );
 }
+
+/// Posts `body` to `path` as a form and answers what came back.
+async fn post_form(
+    address: std::net::SocketAddr,
+    path: &str,
+    body: &'static str,
+) -> (StatusCode, String) {
+    let response = client()
+        .post(format!("http://{address}{path}"))
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(body)
+        .send()
+        .await
+        .expect("the listener answers");
+    (response.status(), response.text().await.expect("a body"))
+}
+
+const ONE_LINK: &str = "urls=https%3A%2F%2Fexample.com%2Ffile.bin";
+
+/// Every package counts, whatever becomes of it; a page looking for the agent does not.
+#[tokio::test]
+async fn a_refused_package_counts_and_a_check_does_not() {
+    let refused = [
+        (
+            "/flash/addcrypted2",
+            "crypted=%25%25%25&jk=abababababababababababababababab",
+            code::INVALID_PAYLOAD,
+        ),
+        (
+            "/flash/addcrypted2",
+            "crypted=AAAA&jk=nothing",
+            code::INVALID_KEY,
+        ),
+        ("/flash/addcrypted2", "jk=nothing", code::INVALID_PAYLOAD),
+        ("/flash/add", "urls=nothing", code::NO_LINKS),
+        ("/flash/add", "package=Empty", code::NO_LINKS),
+    ];
+    let server = spawn_paced(Pace::new(refused.len(), Duration::from_secs(3600))).await;
+    let address = server.addr();
+    for (path, body, expected) in refused {
+        for check in ["/flash", "/jdcheck.js"] {
+            let response = client()
+                .get(format!("http://{address}{check}"))
+                .send()
+                .await
+                .expect("the listener answers");
+            assert_eq!(response.status(), StatusCode::OK, "{check}");
+        }
+        assert_eq!(
+            post_form(address, path, body).await,
+            (StatusCode::BAD_REQUEST, expected.to_owned()),
+            "{body}"
+        );
+    }
+    let limited = (StatusCode::TOO_MANY_REQUESTS, code::RATE_LIMITED.to_owned());
+    assert_eq!(post_form(address, "/flash/add", ONE_LINK).await, limited);
+    // The same answer before a payload is looked at.
+    let (path, body, _) = refused[0];
+    assert_eq!(post_form(address, path, body).await, limited);
+}
+
+/// A page with a button for each of its packages: a person clicks through them in seconds.
+#[tokio::test]
+async fn several_packages_in_a_row_from_one_page_all_pass() {
+    let server = spawn().await;
+    for package in 0..15 {
+        let (_, answer) = post_form(server.addr(), "/flash/add", ONE_LINK).await;
+        // Admitted, and failed only at the service that is not there.
+        assert_eq!(answer, code::SERVICE_UNAVAILABLE, "package {package}");
+    }
+}

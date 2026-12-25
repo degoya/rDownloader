@@ -217,8 +217,9 @@ impl ExternalRunner for MediaRunner {
             page_url: selection.page_url.as_str(),
         };
         command.args(plan.build());
-        let process = ToolProcess::spawn(&mut command, "yt-dlp", Stdout::Read)?
-            .with_silence_limit(rd_tools::SILENCE_LIMIT);
+        let process =
+            ToolProcess::spawn_with_input(&mut command, "yt-dlp", Stdout::Read, plan.input())?
+                .with_silence_limit(rd_tools::SILENCE_LIMIT);
         self.follow(process, file, &cancellation, &network).await
     }
 }

@@ -15,7 +15,7 @@ fn strings(plan: &DownloadPlan) -> Vec<String> {
 }
 
 #[test]
-fn a_video_download_remuxes_and_ends_with_the_url() {
+fn a_video_download_remuxes_and_reads_the_url_from_its_input() {
     let output = Path::new("/downloads/pkg/clip.%(ext)s");
     let plan = DownloadPlan {
         format: "137+251/bv*[height<=1080]+ba/b[height<=1080]/b",
@@ -51,10 +51,12 @@ fn a_video_download_remuxes_and_ends_with_the_url() {
             "--no-simulate",
             "--merge-output-format",
             "mp4",
-            "--",
-            "https://example.test/watch?v=1",
+            "--quiet",
+            "--batch-file",
+            "-",
         ]
     );
+    assert_eq!(plan.input(), "https://example.test/watch?v=1\n");
 }
 
 #[test]
@@ -93,10 +95,7 @@ fn audio_extraction_and_a_rate_limit_are_expressed_as_flags() {
         args.windows(2)
             .any(|pair| pair == ["--audio-quality".to_owned(), "0".to_owned()])
     );
-    assert_eq!(
-        args.last().map(String::as_str),
-        Some("https://example.test/song")
-    );
+    assert_eq!(plan.input(), "https://example.test/song\n");
 }
 
 #[test]
@@ -314,13 +313,6 @@ fn a_cookie_file_is_passed_by_path_and_never_by_value() {
             .any(|pair| pair[0] == "--cookies" && pair[1] == "/tmp/rd-cookies-abc.txt"),
         "{args:?}"
     );
-    // The flag must stay ahead of the `--` separator, or yt-dlp reads it as a URL.
-    let separator = args.iter().position(|arg| arg == "--").expect("separator");
-    let flag = args
-        .iter()
-        .position(|arg| arg == "--cookies")
-        .expect("flag");
-    assert!(flag < separator);
 }
 
 #[test]

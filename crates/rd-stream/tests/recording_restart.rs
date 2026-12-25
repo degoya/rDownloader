@@ -18,10 +18,17 @@ struct Studio {
     database: Database,
     package: DownloadPackage,
     file: DownloadFile,
+    /// What the recording and its folder are called.
+    name: &'static str,
 }
 
 impl Studio {
     async fn open() -> Self {
+        Self::called("show").await
+    }
+
+    /// A queued recording called `name` in a folder of that name.
+    async fn called(name: &'static str) -> Self {
         let temp = tempfile::tempdir().expect("tempdir");
         let database = Database::open(temp.path().join("stream.sqlite"))
             .await
@@ -29,8 +36,8 @@ impl Studio {
         let package = database
             .create_package(NewPackage {
                 id: PackageId::new(),
-                name: "show".to_owned(),
-                destination: temp.path().join("show").to_string_lossy().into_owned(),
+                name: name.to_owned(),
+                destination: temp.path().join(name).to_string_lossy().into_owned(),
                 category_id: None,
                 priority: Some(rd_core::DownloadPriority::Normal),
                 postprocess_level: None,
@@ -44,7 +51,7 @@ impl Studio {
                 id: rd_core::DownloadId::new(),
                 package_id: package.id,
                 source: "https://live.example/channel".parse().expect("url"),
-                file_name: "show.ts".to_owned(),
+                file_name: format!("{name}.ts"),
                 total_bytes: None,
                 expected_checksum: None,
                 account_id: None,
@@ -67,6 +74,7 @@ impl Studio {
             database,
             package,
             file,
+            name,
         }
     }
 
@@ -76,7 +84,7 @@ impl Studio {
     }
 
     fn part(&self, index: u32) -> PathBuf {
-        PathBuf::from(&self.package.destination).join(format!("show.part{index:03}.ts"))
+        PathBuf::from(&self.package.destination).join(format!("{}.part{index:03}.ts", self.name))
     }
 
     fn footage(&self, index: u32) -> String {
@@ -296,4 +304,23 @@ async fn a_new_recording_leaves_a_part_that_is_not_its_own_alone() {
     assert_eq!(studio.footage(1), "somebody else's");
     assert_eq!(studio.footage(2), "mine");
     assert_eq!(studio.history().await, [(2, 4, SegmentEnd::Finished)]);
+}
+
+/// RD-1680-06: braces in a channel's name or in its folder's are part of the name, for the first
+/// part as for the one an interrupted recording goes on in.
+#[tokio::test]
+async fn a_name_with_braces_is_kept_by_every_part() {
+    for name in ["a {b} c", "open {", "close }", "{title}", "{{x}}"] {
+        let studio = Studio::called(name).await;
+        studio.stream("live", "first hours");
+        studio.crash_while_recording(1, "first hours").await;
+
+        studio.stream("ended", "the rest");
+        assert_eq!(final_name(studio.run().await), format!("{name}.part001.ts"));
+        assert_eq!(
+            [studio.footage(1), studio.footage(2)],
+            ["first hours", "the rest"],
+            "{name}"
+        );
+    }
 }

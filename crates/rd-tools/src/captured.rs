@@ -54,8 +54,18 @@ pub async fn run_captured(
     stdout: Keep,
     limit: Option<Duration>,
 ) -> Result<io::Result<Output>, Elapsed> {
+    run_fed(command, stdout, limit, None).await
+}
+
+/// [`run_captured`], with `input` as the program's stdin when there is one.
+pub(crate) async fn run_fed(
+    command: &mut Command,
+    stdout: Keep,
+    limit: Option<Duration>,
+    input: Option<String>,
+) -> Result<io::Result<Output>, Elapsed> {
     command
-        .stdin(Stdio::null())
+        .stdin(crate::input::stdio(input.as_deref()))
         .stdout(if stdout == Keep::Nothing {
             Stdio::null()
         } else {
@@ -66,6 +76,7 @@ pub async fn run_captured(
         Ok(tree) => tree,
         Err(error) => return Ok(Err(error)),
     };
+    crate::input::feed(&mut tree, input);
     let run = collect(&mut tree, stdout);
     // At the limit the future is dropped, and with it the tree: its drop ends every process.
     match limit {

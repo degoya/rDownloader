@@ -10,7 +10,10 @@ fn the_macos_helper_declares_the_scheme_and_forwards_links() {
     );
     let applet = include_str!("../../../resources/macos/rdownloader-capture.applescript");
     assert!(applet.contains("on open location "), "{applet}");
-    assert!(applet.contains("\" handle \" & quoted form of"), "{applet}");
+    assert!(
+        applet.contains("\" handle -- \" & quoted form of"),
+        "{applet}"
+    );
     // Every file of one drop in one `open`, so several end in one notification (RD-1260-09).
     assert!(applet.contains("\" open\" & fileArguments"), "{applet}");
     // A helper from before 1.8, or one whose schemes name something else.
@@ -44,7 +47,7 @@ fn the_windows_scheme_entries_declare_a_protocol_and_quote_the_command() {
     // The command has to quote both the executable and `%1`: an address with a space
     // would otherwise arrive split across arguments.
     assert!(
-        joined.contains("\"C:\\Tools\\rdownloader-capture.exe\" handle \"%1\""),
+        joined.contains("\"C:\\Tools\\rdownloader-capture.exe\" handle -- \"%1\""),
         "{joined}"
     );
 }
@@ -59,7 +62,7 @@ fn the_scheme_desktop_entry_claims_the_handler_without_showing_a_second_app() {
         "{rendered}"
     );
     assert!(
-        rendered.contains("Exec=\"/opt/rd/capture\" handle %u"),
+        rendered.contains("Exec=\"/opt/rd/capture\" handle -- %u"),
         "{rendered}"
     );
     // Two entries named rDownloader in the application menu is a worse outcome than
@@ -75,8 +78,21 @@ fn desktop_and_mime_outputs_cover_nzb_and_reserved_paths() {
     ))
     .expect("valid desktop path");
     // `%F`: several files selected at once arrive in one `open`, and one notification
-    // (RD-1260-09).
-    assert!(desktop.contains(r#"Exec="/tmp/Portable 100%%/\$Tools/\"capture\"" open %F"#));
+    // (RD-1260-09). A backslash of the quoting is itself escaped, as the Desktop Entry
+    // Specification has it for every string value.
+    assert!(
+        desktop.contains(r#"Exec="/tmp/Portable 100%%/\\$Tools/\\"capture\\"" open %F"#),
+        "{desktop}"
+    );
+    let backslash =
+        super::render_linux_desktop(std::path::Path::new(r"/opt/a\b/capture")).expect("render");
+    assert!(
+        backslash.contains(r#"Exec="/opt/a\\\\b/capture" open %F"#),
+        "{backslash}"
+    );
+    for refused in ["/opt/a\nb", "/opt/a\tb"] {
+        assert!(super::render_linux_desktop(std::path::Path::new(refused)).is_err());
+    }
     assert!(desktop.contains("Terminal=false"));
     assert!(desktop.contains("NoDisplay=false"));
     assert!(desktop.contains("Categories=Network;"));
@@ -190,6 +206,8 @@ fn every_entry_is_covered_by_the_key_that_removes_it() {
         name: None,
         value: "left behind".to_owned(),
         removes: r"HKCU\Software\Classes\.nzb".to_owned(),
+        command: String::new(),
+        shared: false,
     };
     assert!(
         !stray.key.starts_with(&stray.removes),

@@ -74,6 +74,7 @@ async fn serve(name: &str) -> Page {
         linked: announce,
         directory: directory.clone(),
         store,
+        opened: Arc::default(),
     };
     tokio::spawn(async move {
         let _ = axum::serve(listener, router(state)).await;

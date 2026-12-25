@@ -83,7 +83,7 @@ enum UserEvent {
     /// The agent is linked, linked anew, or not linked (RD-1390-02).
     Link(LinkStatus),
     /// Whether the agent starts at login after "Start at login" was chosen (RD-1390-03).
-    Autostart(bool),
+    Autostart(crate::autostart_toggle::AutostartEntry),
 }
 
 /// A prepared, not yet running event loop.
@@ -196,7 +196,7 @@ impl Tray {
                 Event::UserEvent(UserEvent::SelfUpdate(menu)) => agent.on_self_update(menu),
                 Event::UserEvent(UserEvent::ServerUpdate(view)) => agent.on_server_update(view),
                 Event::UserEvent(UserEvent::Link(status)) => agent.on_link(&status),
-                Event::UserEvent(UserEvent::Autostart(on)) => agent.on_autostart(on),
+                Event::UserEvent(UserEvent::Autostart(entry)) => agent.on_autostart(entry),
                 // The last event: tao ends the process once this returns (RD-1560-41).
                 Event::LoopDestroyed => return agent.on_session_end(),
                 _ => {}

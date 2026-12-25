@@ -35,7 +35,7 @@ pub enum RunError {
     DecodeFailed { step: usize, encoding: String },
     #[error("step {step} got no captcha answer: {reason}")]
     CaptchaFailed { step: usize, reason: String },
-    #[error("{url} had already been fetched in this run")]
+    #[error("{url} had already been asked the same in this run")]
     Cycle { url: String },
     #[error("the run went deeper than {0} requests from the address it was given")]
     LimitDepth(u32),

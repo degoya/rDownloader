@@ -18,7 +18,7 @@ use async_trait::async_trait;
 
 use super::ports::{
     CaptchaRequest, CaptchaSolver, Clock, FetchFailure, FetchRequest, FetchResponse, Fetcher,
-    HostResolver,
+    HostResolver, Method,
 };
 
 pub(crate) type Answer = Result<FetchResponse, FetchFailure>;
@@ -27,6 +27,8 @@ pub(crate) type Answer = Result<FetchResponse, FetchFailure>;
 #[derive(Default)]
 pub(crate) struct Recorded {
     answers: BTreeMap<String, Answer>,
+    /// What an address answers a form, where that is not what it answers a `GET`.
+    posted: BTreeMap<String, Answer>,
     fallback: Option<Answer>,
     requests: Mutex<Vec<FetchRequest>>,
     charges: Option<(Arc<TestClock>, Duration)>,
@@ -54,6 +56,12 @@ impl Recorded {
                 body: String::new(),
             }),
         );
+        self
+    }
+
+    /// What `url` answers a form; every other request there gets the answer of the table.
+    pub(crate) fn posted(mut self, url: &str, answer: FetchResponse) -> Self {
+        self.posted.insert(url.to_owned(), Ok(answer));
         self
     }
 
@@ -92,11 +100,14 @@ impl Fetcher for Recorded {
             clock.advance(*cost);
         }
         let key = request.url.as_str().to_owned();
+        let submitted = request.method == Method::Post;
         if let Ok(mut seen) = self.requests.lock() {
             seen.push(request);
         }
-        self.answers
+        self.posted
             .get(&key)
+            .filter(|_| submitted)
+            .or_else(|| self.answers.get(&key))
             .or(self.fallback.as_ref())
             .cloned()
             .unwrap_or_else(|| Err(FetchFailure::Unreachable(format!("{key} was not recorded"))))

@@ -12,7 +12,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tower_http::limit::RequestBodyLimitLayer;
 use url::Url;
 
@@ -47,6 +47,9 @@ pub(crate) struct LinkState {
     /// The configuration directory, for the stored address the page starts with.
     pub directory: PathBuf,
     pub store: Store,
+    /// Woken when the person opens the page: an agent that waits for the keyring asks for it
+    /// again (RD-1680-03).
+    pub opened: Arc<Notify>,
 }
 
 /// The routes, built apart from the listener so the rules are testable on any host.
@@ -75,8 +78,11 @@ async fn guard(State(state): State<LinkState>, request: Request, next: Next) -> 
 }
 
 /// The page, with its words in the agent's language and the stored address. Never a token: the
-/// page does not read one, and a `GET` changes nothing, whatever its query says.
+/// page does not read one, and a `GET` changes nothing, whatever its query says; an agent that
+/// waits for the keyring looks again.
 async fn page(State(state): State<LinkState>) -> Html<String> {
+    // Only who waits right now: a page opened beside an open dialog does not bring another one.
+    state.opened.notify_waiters();
     let (lang, texts) = crate::notify::link_page_texts();
     let stored = config::stored_service_in(&state.directory, None);
     // Ticked from the start only for the address that was confirmed before: the stored one.

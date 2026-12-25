@@ -13,7 +13,10 @@
 
 use std::time::Instant;
 
-use axum::{extract::State, http::StatusCode};
+use axum::{
+    extract::{FromRequestParts, State},
+    http::{StatusCode, request::Parts},
+};
 use rd_api_core::extract::Json;
 use rd_cnl::{Refusal, RefusalKind, pace};
 use serde::Deserialize;
@@ -47,7 +50,7 @@ const FALLBACK_LABEL: &str = "Browser";
 pub mod code {
     /// The payload could not be read, or the request mixes the two shapes.
     pub const INVALID_PAYLOAD: &str = "cnl.invalid_payload";
-    /// `jk` is missing, ambiguous, or the sandbox refused its script.
+    /// `jk` is missing or the sandbox refused its script.
     pub(crate) const JK_REFUSED: &str = "cnl.jk_refused";
     /// The request named no link the LinkGrabber takes.
     pub const NO_LINKS: &str = "cnl.no_links";
@@ -86,6 +89,26 @@ pub struct ClickAndLoadRequest {
     pub source: Option<String>,
 }
 
+/// One package counted for the pace. The handler takes this first, so every hand-over under a
+/// capture token counts before its body is read, whatever becomes of it then.
+pub struct Counted;
+
+impl<S: Send + Sync> FromRequestParts<S> for Counted {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(_parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        let now = Instant::now();
+        if pace::SHARED.admit(now) {
+            return Ok(Self);
+        }
+        Err(refused(Refusal::new(
+            RefusalKind::RateLimited,
+            anyhow::anyhow!("more Click'n'Load hand-overs than the service accepts per minute"),
+        ))
+        .with_param("seconds", pace::SHARED.retry_after_seconds(now)))
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/capture/click-and-load",
@@ -100,19 +123,12 @@ pub struct ClickAndLoadRequest {
     )
 )]
 pub async fn capture_click_and_load(
+    _counted: Counted,
     state: State<AppState>,
     audit: crate::audit::AuditContext,
     Json(request): Json<ClickAndLoadRequest>,
 ) -> Result<(StatusCode, Json<CollectorIntakeResponse>), ApiError> {
     let intake = read(request).await?;
-    let now = Instant::now();
-    if !pace::SHARED.admit(now) {
-        return Err(refused(Refusal::new(
-            RefusalKind::RateLimited,
-            anyhow::anyhow!("more Click'n'Load hand-overs than the service accepts per minute"),
-        ))
-        .with_param("seconds", pace::SHARED.retry_after_seconds(now)));
-    }
     // The extension's route: it tells the person itself (RD-1270-05).
     // Click'n'Load never queues by itself, so it needs no `capture:queue` (RD-1540-04).
     rd_db::intake_notice::announced_by_extension(crate::collector_handlers::capture_intake(

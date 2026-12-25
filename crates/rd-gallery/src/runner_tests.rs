@@ -23,17 +23,10 @@ fn proxy(password: Option<&str>) -> ToolNetwork {
 }
 
 fn args(network: &ToolNetwork) -> Vec<String> {
-    gallery_args(
-        OsStr::new("/downloads/set"),
-        "https://gallery.example/set/1",
-        None,
-        network,
-        None,
-        false,
-    )
-    .into_iter()
-    .map(|arg| arg.to_string_lossy().into_owned())
-    .collect()
+    gallery_args(OsStr::new("/downloads/set"), None, network, None, false)
+        .into_iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// RD-1240-08: the download's proxy is gallery-dl's own option, and without one there is
@@ -47,8 +40,8 @@ fn the_proxy_is_on_the_command_line_only_when_there_is_one() {
             "socks5://proxy.example:1080",
             "-D",
             "/downloads/set",
-            "--",
-            "https://gallery.example/set/1"
+            "--input-file",
+            "-"
         ]
     );
     let direct = args(&ToolNetwork::direct());
@@ -63,7 +56,6 @@ fn the_proxy_is_on_the_command_line_only_when_there_is_one() {
 fn a_cookie_file_is_handed_over_by_path() {
     let args: Vec<String> = gallery_args(
         OsStr::new("/downloads/set"),
-        "https://gallery.example/set/1",
         None,
         &ToolNetwork::direct(),
         Some(Path::new("/tmp/rd-cookies-x.txt")),
@@ -81,8 +73,8 @@ fn a_cookie_file_is_handed_over_by_path() {
             "cookies-update=false",
             "-D",
             "/downloads/set",
-            "--",
-            "https://gallery.example/set/1"
+            "--input-file",
+            "-"
         ]
     );
 }
@@ -187,19 +179,12 @@ fn a_proxy_refusing_its_password_is_a_proxy_failure() {
 #[test]
 fn names_are_plain_only_where_they_have_to_be() {
     let plain = |network: &ToolNetwork, inherited: bool| {
-        gallery_args(
-            OsStr::new("/downloads/set"),
-            "https://gallery.example/set/1",
-            None,
-            network,
-            None,
-            inherited,
-        )
-        .iter()
-        .any(|arg| {
-            arg.to_string_lossy().starts_with("path-restrict=")
-                && arg.to_string_lossy().ends_with('$')
-        })
+        gallery_args(OsStr::new("/downloads/set"), None, network, None, inherited)
+            .iter()
+            .any(|arg| {
+                arg.to_string_lossy().starts_with("path-restrict=")
+                    && arg.to_string_lossy().ends_with('$')
+            })
     };
     assert!(plain(&proxy(Some("pr0xy-secret")), false));
     assert!(plain(&ToolNetwork::direct(), true));

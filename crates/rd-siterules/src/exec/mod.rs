@@ -24,6 +24,7 @@ mod decode;
 mod groups;
 mod guard;
 mod matching;
+mod outgoing;
 mod pick;
 mod run;
 mod steps;
@@ -257,6 +258,9 @@ mod each_tests;
 mod exec_tests;
 #[cfg(test)]
 pub(crate) mod fakes;
+#[cfg(test)]
+#[path = "form_tests.rs"]
+mod form_tests;
 #[cfg(test)]
 #[path = "groups_tests.rs"]
 mod groups_tests;

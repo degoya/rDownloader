@@ -4,6 +4,8 @@
 # killed) | ended | offline | offline-stdout | refused-stdout. Every output path it was given is
 # added to `outputs`. The two `-stdout` modes end as the real one does while it writes the stream to
 # a file: its log and its last error go to standard output, standard error stays empty.
+# `--output` is a template as for the real one: `{{` and `}}` stand for one brace each, and a brace
+# that stands alone ends the run.
 if [ "$1" = "--version" ]; then echo "streamlink 99.0.0"; exit 0; fi
 output=""
 force=0
@@ -13,6 +15,10 @@ for arg in "$@"; do
   if [ "$arg" = "--force" ]; then force=1; fi
   prev="$arg"
 done
+case "$(printf '%s' "$output" | sed -e 's/{{//g' -e 's/}}//g')" in
+  *[{}]*) echo "ValueError: Single '}' encountered in format string" >&2; exit 1 ;;
+esac
+output=$(printf '%s' "$output" | sed -e 's/{{/{/g' -e 's/}}/}/g')
 control=$(dirname "$(dirname "$output")")
 mode=$(cat "$control/mode")
 printf '%s\n' "$output" >> "$control/outputs"

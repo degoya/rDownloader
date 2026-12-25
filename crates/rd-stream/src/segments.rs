@@ -120,11 +120,21 @@ pub(crate) fn streamlink_command(
 pub(crate) fn segment_args(tool: &SegmentTool<'_>, output: &Path) -> Vec<OsString> {
     vec![
         OsString::from("--output"),
-        output.as_os_str().to_owned(),
+        output_template(output),
         OsString::from("--"),
         OsString::from(tool.url),
         OsString::from(tool.quality),
     ]
+}
+
+/// `path` as streamlink's `--output` takes it, a template in which `{title}` is a variable: every
+/// brace doubled, which stands for the brace itself (RD-1680-06). The file is `path`, as the
+/// resume, the history and the sidecars know it.
+fn output_template(path: &Path) -> OsString {
+    match path.to_str() {
+        Some(text) => text.replace('{', "{{").replace('}', "}}").into(),
+        None => path.as_os_str().to_owned(),
+    }
 }
 
 /// What streamlink said went wrong: its stderr, then the errors from its stdout.
@@ -258,8 +268,8 @@ mod tests {
     use std::{ffi::OsStr, path::Path};
 
     use super::{
-        SegmentOutcome, SegmentTool, end_reason, errors_said, next_name, push_segment,
-        segment_args, should_continue, streamlink_command,
+        SegmentOutcome, SegmentTool, end_reason, errors_said, next_name, output_template,
+        push_segment, segment_args, should_continue, streamlink_command,
     };
     use rd_core::{MAX_RECONNECTS, MAX_SEGMENTS, ProxyKind, RecordingState, SegmentEnd, Timestamp};
     use rd_scheduler::{ToolNetwork, ToolProxy};
@@ -426,6 +436,20 @@ mod tests {
         );
         assert_eq!(errors_said("[cli][info] Stream ended\n", ""), "");
         assert_eq!(errors_said("", "Traceback\n"), "Traceback\n");
+    }
+
+    /// RD-1680-06: a brace in the folder or the name is a brace, never a variable.
+    #[test]
+    fn braces_are_doubled_for_the_output_template() {
+        let template = |path: &str| {
+            output_template(Path::new(path))
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(template("/rec/show.ts"), "/rec/show.ts");
+        assert_eq!(template("/r {1}/{title}.ts"), "/r {{1}}/{{title}}.ts");
+        assert_eq!(template("/rec/open {.ts"), "/rec/open {{.ts");
+        assert_eq!(template("/rec/{{x}}.ts"), "/rec/{{{{x}}}}.ts");
     }
 
     #[test]

@@ -113,13 +113,14 @@ fn settings(directory: &Path) -> Arc<RwLock<MediaSettings>> {
         &directory.join("yt-dlp"),
         &format!(
             "#!/bin/sh\n\
-             case \"$*\" in *http*) printf '%s\\n' \"$*\" >> '{log}' ;; esac\n\
-             case \"$*\" in */inside*)\n\
+             page=$(cat)\n\
+             case \"$page $*\" in *http*) printf '%s\\n' \"$*\" >> '{log}' ;; esac\n\
+             case \"$page $*\" in */inside*)\n\
                curl -s -o /dev/null -w '%{{http_code}}\\n' http://127.0.0.1:9/ >> '{log}'\n\
                echo 'ERROR: unable to download webpage: HTTP Error 403' >&2\n\
                exit 1 ;;\n\
              esac\n\
-             exec '{fixture}' \"$@\"\n",
+             printf '%s\\n' \"$page\" | '{fixture}' \"$@\"\n",
             log = directory.join("log").display(),
             fixture = fixture.display(),
         ),

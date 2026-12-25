@@ -138,10 +138,10 @@ pub enum Stdout {
 
 /// A spawned external tool, with its stderr already being drained.
 ///
-/// stdin is always the null device — a tool that decides to prompt must fail rather than wait
-/// for a keystroke nobody will type — and the tool is a [`ProcessTree`], so an aborted task
-/// takes it and every process it started with it instead of leaving an orphan writing into the
-/// download folder.
+/// stdin is the null device, or the text of [`Self::spawn_with_input`] and then its end — a tool
+/// that decides to prompt must fail rather than wait for a keystroke nobody will type — and the
+/// tool is a [`ProcessTree`], so an aborted task takes it and every process it started with it
+/// instead of leaving an orphan writing into the download folder.
 pub struct ToolProcess {
     tree: ProcessTree,
     stdout: Option<ChildStdout>,
@@ -194,17 +194,28 @@ impl ToolProcess {
     ///
     /// Only the last [`STDERR_TAIL`] bytes of stderr are kept; the rest is read and dropped.
     pub fn spawn(command: &mut Command, name: &str, stdout: Stdout) -> Result<Self> {
+        Self::start(command, name, stdout, None)
+    }
+
+    /// [`Self::spawn`], with `input` as the tool's stdin when there is one.
+    pub(crate) fn start(
+        command: &mut Command,
+        name: &str,
+        stdout: Stdout,
+        input: Option<String>,
+    ) -> Result<Self> {
         rd_files::restrict_environment(command, rd_files::TOOL_VARIABLES);
         speak_utf8(command);
         crate::workdir::isolate(command);
         command
-            .stdin(Stdio::null())
+            .stdin(crate::input::stdio(input.as_deref()))
             .stdout(match stdout {
                 Stdout::Read | Stdout::Tail => Stdio::piped(),
                 Stdout::Discarded => Stdio::null(),
             })
             .stderr(Stdio::piped());
         let mut tree = ProcessTree::spawn(command).with_context(|| format!("spawn {name}"))?;
+        crate::input::feed(&mut tree, input);
         let mut piped = tree.take_stdout();
         let stdout_tail =
             (stdout == Stdout::Tail).then(|| Drain::start(piped.take(), Keep::Tail(OUTPUT_TAIL)));
@@ -360,7 +371,7 @@ impl ToolProcess {
 /// with "stream did not contain valid UTF-8" (owner report, 2026-10-06, a Facebook reel). With
 /// UTF-8 the file name in yt-dlp's final-path line also survives; ffmpeg and the other
 /// non-Python tools ignore both variables.
-fn speak_utf8(command: &mut Command) {
+pub(crate) fn speak_utf8(command: &mut Command) {
     command
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1");
@@ -427,10 +438,7 @@ pub async fn run_to_output(
     command: &mut Command,
     timeout: Duration,
 ) -> Result<std::io::Result<Output>, Elapsed> {
-    rd_files::restrict_environment(command, rd_files::TOOL_VARIABLES);
-    speak_utf8(command);
-    crate::workdir::isolate(command);
-    run_captured(command, Keep::Whole(ANSWER_LIMIT), Some(timeout)).await
+    crate::input::ask(command, timeout, None).await
 }
 
 /// The most a short tool question may print on stdout: `yt-dlp -J` of a playlist is listed

@@ -15,7 +15,7 @@ end open
 
 -- An rdownloader:// link (CFBundleURLTypes in Info.plist), handed to the agent as it is.
 on open location linkText
-	do shell script quoted form of (my captureExecutablePath()) & " handle " & quoted form of linkText
+	do shell script quoted form of (my captureExecutablePath()) & " handle -- " & quoted form of linkText
 end open location
 
 -- rdownloader-capture lies beside the helper app, in the portable folder or Homebrew's libexec.

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.26
+
+When TorBox's own queue is full, a job now waits and is handed over again by itself instead of ending with an error. The reason is shown in the list, and the wait ends after a day.
+
 ## 0.2.25
 
 A job that TorBox reports as failed, missing or expired now ends with a message instead of waiting forever. If your TorBox account already holds the same content, rDownloader follows that job instead of reporting an error.

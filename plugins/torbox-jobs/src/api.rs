@@ -54,8 +54,8 @@ pub use paths::{
     download_address, list_path, request_id_field, request_path, text_field,
 };
 pub use queued::{
-    CONTROL_QUEUED_PATH, Listed, PARKED_LIMIT, PARKED_SECONDS, Parked, QUEUED_PATH,
-    delete_queued_body, find_listed, queue_type,
+    CONTROL_QUEUED_PATH, Listed, Look, PARKED_LIMIT, PARKED_SECONDS, Parked, QUEUE_FULL_FROM,
+    QUEUE_FULL_SECONDS, QUEUE_LIMIT, QUEUED_PATH, delete_queued_body, find_listed, queue_type,
 };
 
 /// The vault reference the TorBox provider keeps its API key under. The value never reaches
@@ -435,6 +435,12 @@ pub fn classify_error(api_code: &str, retry_after: Option<u64>) -> ApiFailure {
 #[must_use]
 pub fn may_be_held(api_code: &str) -> bool {
     matches!(api_code, "DIFF_ISSUE" | "DUPLICATE_ITEM")
+}
+
+/// Whether a create call refused with this word may mean that TorBox's queue is full.
+#[must_use]
+pub fn may_be_full(api_code: &str) -> bool {
+    api_code == "DIFF_ISSUE"
 }
 
 /// The words this plugin reports a refusal under; the order they are believed in is

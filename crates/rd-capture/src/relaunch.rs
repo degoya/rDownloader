@@ -143,20 +143,9 @@ pub(crate) async fn watch(
 /// started. On Unix it returns only on failure, because the new program takes over the process.
 pub(crate) fn relaunch(replaced: &Replaced) -> u8 {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let mut command = std::process::Command::new(&replaced.program);
-    command.args(&args).stdin(std::process::Stdio::null());
-    #[cfg(unix)]
-    let error = {
-        use std::os::unix::process::CommandExt as _;
-        command.exec()
-    };
-    #[cfg(not(unix))]
-    let error = {
-        rd_files::NoConsoleWindow::no_console_window(&mut command);
-        match command.spawn() {
-            Ok(_) => return 0,
-            Err(error) => error,
-        }
+    let error = match continue_as(&replaced.program, &args) {
+        Ok(()) => return 0,
+        Err(error) => error,
     };
     tracing::error!(
         %error,
@@ -164,6 +153,24 @@ pub(crate) fn relaunch(replaced: &Replaced) -> u8 {
         "the replaced agent could not be started; start it again by hand"
     );
     1
+}
+
+/// Continues as `program` with `args`. On Unix it takes over this process, so a systemd unit or a
+/// launchd job goes on with it, and this returns only on failure; on Windows it is started without
+/// a console window and the caller ends.
+pub(crate) fn continue_as(program: &Path, args: &[OsString]) -> std::io::Result<()> {
+    let mut command = std::process::Command::new(program);
+    command.args(args).stdin(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        Err(command.exec())
+    }
+    #[cfg(not(unix))]
+    {
+        rd_files::NoConsoleWindow::no_console_window(&mut command);
+        command.spawn().map(|_| ())
+    }
 }
 
 #[cfg(test)]

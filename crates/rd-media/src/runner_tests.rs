@@ -42,6 +42,19 @@ fn keeps_only_the_alternative_that_needs_no_merge() {
     assert_eq!(progressive_format("b"), "b");
 }
 
+/// RD-1680-08: the chosen height is not lost with the merge.
+#[test]
+fn without_merging_every_ready_made_alternative_stays_in_its_order() {
+    assert_eq!(
+        progressive_format("v480+a1/bv*[height<=480][vcodec^=avc1]+ba/b[height<=480]/b"),
+        "b[height<=480]/b"
+    );
+    assert_eq!(
+        progressive_format("18/b[height<=360]/b"),
+        "18/b[height<=360]/b"
+    );
+}
+
 #[test]
 fn without_a_template_the_output_is_the_plain_file_name() {
     let values = rd_files::TemplateValues::new();

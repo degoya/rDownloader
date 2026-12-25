@@ -92,6 +92,9 @@
   "pickWaitingOne": {
     "message": "Una página enumera $1 release; elígelo en el LinkGrabber de rDownloader."
   },
+  "pickWaitingMany": {
+    "message": "Click'n'Load: $1 paquetes enumeran releases para elegir. Releases en total: $2. Elígelos en el LinkGrabber de rDownloader."
+  },
   "sendFailed": {
     "message": "Error al enviar: $1"
   },
@@ -516,8 +519,14 @@
   "cnlSentOne": {
     "message": "Click'n'Load: $1 enlace enviado al LinkGrabber."
   },
+  "cnlSentMany": {
+    "message": "Click'n'Load: $1 paquetes enviados al LinkGrabber. Enlaces en total: $2."
+  },
   "cnlFailed": {
     "message": "Click'n'Load falló: $1"
+  },
+  "cnlFailedMany": {
+    "message": "Click'n'Load falló en $1 paquetes: $2"
   },
   "cnlInvalidPayload": {
     "message": "no se pudieron leer los datos de la página."

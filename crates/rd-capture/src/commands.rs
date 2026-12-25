@@ -2,12 +2,13 @@
 //! here belongs to the long-lived agent.
 
 use anyhow::{Context, Result};
+use rd_autostart::{AutostartState, Removal, Target};
 
 use crate::{
     agent_settings,
     cli::{
-        ConfigureArgs, ConnectionArgs, HandleArgs, IntegrationArgs, IntegrationCommand, LinkArgs,
-        OpenArgs,
+        AutostartArgs, AutostartCommand, ConfigureArgs, ConnectionArgs, HandleArgs,
+        IntegrationArgs, IntegrationCommand, LinkArgs, OpenArgs,
     },
     client::{CaptureClient, ForeignListener, ServiceRefusal},
     clipboard::{self, HandOver},
@@ -222,6 +223,7 @@ fn refusal_reason(error: &anyhow::Error) -> String {
 /// result to the service, through the same capture routes the running agent uses. No new way
 /// into the service is opened here.
 pub(crate) async fn handle(args: HandleArgs) -> Result<()> {
+    let connection = ConnectionArgs::from_environment()?;
     match scheme::parse(&args.url)? {
         scheme::Action::Links(links) => {
             let urls = rd_collector::extract_urls(&links.join("\n"));
@@ -229,7 +231,7 @@ pub(crate) async fn handle(args: HandleArgs) -> Result<()> {
                 anyhow::bail!("the address names no link the collector accepts");
             }
             let count = urls.len();
-            let client = connected(args.connection)?;
+            let client = connected(connection)?;
             told(
                 client
                     .submit_links(urls, "click_and_load", None, None, false)
@@ -242,7 +244,7 @@ pub(crate) async fn handle(args: HandleArgs) -> Result<()> {
         }
         scheme::Action::OpenFile(path) => {
             open(OpenArgs {
-                connection: args.connection,
+                connection,
                 paths: vec![path],
             })
             .await
@@ -272,7 +274,15 @@ pub(crate) fn integration(args: IntegrationArgs, kind: os_integration::Kind) -> 
     );
     match args.command {
         IntegrationCommand::Install => os_integration::install(kind, &executable),
-        IntegrationCommand::Remove => os_integration::remove(kind),
+        IntegrationCommand::Remove => {
+            if let Some(program) = os_integration::remove(kind, &executable)? {
+                println!(
+                    "Kept what another program registered: {}",
+                    program.display()
+                );
+            }
+            Ok(())
+        }
     }
 }
 
@@ -295,19 +305,27 @@ pub(crate) fn shortcut(args: IntegrationArgs, place: desktop_shortcut::Place) ->
     Ok(())
 }
 
-pub(crate) fn autostart(args: IntegrationArgs) -> Result<()> {
+pub(crate) fn autostart(args: AutostartArgs) -> Result<()> {
+    let executable = std::env::current_exe().context("locate capture executable")?;
+    let state = || rd_autostart::state(Target::Capture, &executable);
     match args.command {
-        IntegrationCommand::Install => {
+        AutostartCommand::Install => {
             // Not tied to a pairing (RD-1390-03): an unlinked agent starts and offers its link
             // page (RD-1390-02), so the MSI's AUTOSTART=1 registers it on a fresh install.
-            let executable = std::env::current_exe().context("locate capture executable")?;
-            rd_autostart::install(rd_autostart::Target::Capture, &executable)?;
+            rd_autostart::install(Target::Capture, &executable)?;
             println!("rDownloader capture autostart installed for the next login.");
+            if state() == AutostartState::SwitchedOff {
+                println!("Start at login: {}.", AutostartState::SwitchedOff);
+            }
         }
-        IntegrationCommand::Remove => {
-            rd_autostart::remove(rd_autostart::Target::Capture)?;
-            println!("rDownloader capture autostart removed.");
-        }
+        AutostartCommand::Remove => match rd_autostart::remove(Target::Capture, &executable)? {
+            Removal::Removed => println!("rDownloader capture autostart removed."),
+            Removal::Kept(program) => println!(
+                "Nothing removed. Start at login: {}.",
+                AutostartState::Elsewhere(program)
+            ),
+        },
+        AutostartCommand::Status => println!("Start at login: {}.", state()),
     }
     Ok(())
 }

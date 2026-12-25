@@ -84,6 +84,13 @@ pub const LIMIT_REACHED: (&str, &str) = (
     "TorBox reports the plan limit as reached",
 );
 
+/// `DIFF_ISSUE` with a full queue behind it. The host knows this code: a job refused
+/// under it waits and is handed over again (`remote_job_service/queue_full.rs`).
+pub const QUEUE_FULL: (&str, &str) = (
+    "torbox_jobs.queue_full",
+    "TorBox's own queue is full. The job is handed over again later",
+);
+
 /// `COOLDOWN_LIMIT`: too many jobs too quickly, and TorBox is making this account wait.
 pub const COOLDOWN: (&str, &str) = (
     "torbox_jobs.cooldown",

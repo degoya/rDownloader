@@ -15,6 +15,7 @@ use super::{
     Limits, MAX_HELD_BYTES, MAX_VALUES, Ports,
     error::RunError,
     guard::{host_allowed, is_public, literal_address},
+    outgoing::Outgoing,
     ports::{FetchFailure, FetchRequest, FetchResponse, Method},
     value::{ADDRESS_VARIABLE, DEVICE_VARIABLE, PAGE_URL_VARIABLE, Value, Variables},
 };
@@ -28,9 +29,9 @@ pub(crate) struct Run<'a> {
     pub(crate) origin_host: String,
     pub(crate) address: Url,
     pub(crate) variables: Variables,
-    /// Every address already requested in this run. A rule that comes back to one has found
-    /// a cycle, and a cycle ends here instead of spending the time budget.
-    seen: BTreeSet<String>,
+    /// Every request already made in this run, by [`Outgoing::key`]. A rule that comes back to
+    /// one has found a cycle, and a cycle ends here instead of spending the time budget.
+    seen: BTreeSet<(String, u64)>,
     pages: u32,
     /// How many requests deep the page currently held sits from the address the run started
     /// with. The starting address is depth 0.
@@ -179,14 +180,8 @@ impl<'a> Run<'a> {
     }
 
     /// One request, with every limit and both bolts applied. The single door to the network.
-    async fn issue(
-        &mut self,
-        url: &Url,
-        method: Method,
-        form: &BTreeMap<String, String>,
-        json: bool,
-        depth: u32,
-    ) -> Result<FetchResponse, RunError> {
+    async fn issue(&mut self, request: &Outgoing, depth: u32) -> Result<FetchResponse, RunError> {
+        let url = &request.url;
         self.check_time()?;
         if depth > self.limits.max_depth {
             return Err(RunError::LimitDepth(self.limits.max_depth));
@@ -195,7 +190,7 @@ impl<'a> Run<'a> {
         if self.pages >= self.limits.max_pages {
             return Err(RunError::LimitPages(self.limits.max_pages));
         }
-        if !self.seen.insert(cycle_key(url)) {
+        if !self.seen.insert(request.key()) {
             return Err(RunError::Cycle {
                 url: url.to_string(),
             });
@@ -207,9 +202,9 @@ impl<'a> Run<'a> {
             .fetch(FetchRequest {
                 url: url.clone(),
                 addresses,
-                method,
-                form: form.clone(),
-                json,
+                method: request.method,
+                form: request.form.clone(),
+                json: request.json,
                 max_bytes: self.limits.max_response_bytes,
                 timeout: self.limits.request_timeout,
             })
@@ -235,26 +230,25 @@ impl<'a> Run<'a> {
         form: BTreeMap<String, String>,
         json: bool,
     ) -> Result<(Url, FetchResponse), RunError> {
-        let mut url = url;
-        let mut method = method;
-        let mut form = form;
-        let mut json = json;
+        let mut request = Outgoing::new(url, method, form, json);
         let mut depth = self.depth + 1;
         loop {
-            let response = self.issue(&url, method, &form, json, depth).await?;
+            let response = self.issue(&request, depth).await?;
             if let Some(location) = redirect_target(&response) {
-                url = url.join(location).map_err(|error| RunError::FetchFailed {
-                    url: url.to_string(),
-                    reason: format!("the redirect target {location:?} is not an address: {error}"),
-                })?;
-                // A redirect off a form submission is a GET at the target, as every browser
-                // and every HTTP client does it.
-                method = Method::Get;
-                form.clear();
-                json = false;
+                let target = request
+                    .url
+                    .join(location)
+                    .map_err(|error| RunError::FetchFailed {
+                        url: request.url.to_string(),
+                        reason: format!(
+                            "the redirect target {location:?} is not an address: {error}"
+                        ),
+                    })?;
+                request = request.redirected(response.status, target)?;
                 depth += 1;
                 continue;
             }
+            let url = request.url;
             accept_status(&url, response.status)?;
             self.depth = depth;
             self.variables.set(PAGE_URL_VARIABLE, url.to_string());
@@ -270,9 +264,8 @@ impl<'a> Run<'a> {
         url: &Url,
     ) -> Result<String, RunError> {
         let depth = self.depth + 1;
-        let response = self
-            .issue(url, Method::Get, &BTreeMap::new(), false, depth)
-            .await?;
+        let request = Outgoing::new(url.clone(), Method::Get, BTreeMap::new(), false);
+        let response = self.issue(&request, depth).await?;
         match redirect_target(&response) {
             Some(location) => {
                 url.join(location)
@@ -326,14 +319,6 @@ pub(crate) fn check_count(step: usize, count: usize) -> Result<(), RunError> {
         });
     }
     Ok(())
-}
-
-/// What the cycle set remembers. The fragment never reaches the server, so two addresses that
-/// differ only in it are one request.
-fn cycle_key(url: &Url) -> String {
-    let mut key = url.clone();
-    key.set_fragment(None);
-    key.into()
 }
 
 /// The `Location` of a redirect answer, or `None` for anything else.

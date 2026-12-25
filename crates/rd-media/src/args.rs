@@ -28,6 +28,17 @@ use crate::tracks::sub_langs;
 /// back with `final_path_line`.
 pub(crate) const FINAL_PATH_MARKER: &str = "rdownloader-final-path:";
 
+/// Ends every yt-dlp command line: the page is the one line on the standard input (RD-1680-06),
+/// where [`address_input`] puts it. `--quiet` keeps yt-dlp from announcing that it reads there; the
+/// runs are quiet anyway, `--print` and `-J` imply it.
+pub(crate) const ADDRESS_FROM_INPUT: [&str; 3] = ["--quiet", "--batch-file", "-"];
+
+/// The batch file [`ADDRESS_FROM_INPUT`] announces. A parsed address is one line of ASCII without
+/// spaces that begins with its scheme, so yt-dlp finds neither a comment nor a second address in it.
+pub(crate) fn address_input(address: &str) -> String {
+    format!("{address}\n")
+}
+
 /// Everything one yt-dlp invocation needs.
 #[derive(Clone, Debug)]
 pub struct DownloadPlan<'a> {
@@ -63,7 +74,8 @@ pub struct DownloadPlan<'a> {
 }
 
 impl DownloadPlan<'_> {
-    /// The full argument list, in the order yt-dlp receives it.
+    /// The full argument list, in the order yt-dlp receives it; the page is not in it, it is
+    /// [`Self::input`].
     #[must_use]
     pub fn build(&self) -> Vec<OsString> {
         let mut args: Vec<OsString> = Vec::new();
@@ -121,9 +133,14 @@ impl DownloadPlan<'_> {
         self.push_track_args(&mut args);
         self.push_embed_args(&mut args);
         self.push_pacing_args(&mut args);
-        args.push(OsString::from("--"));
-        args.push(OsString::from(self.page_url));
+        args.extend(ADDRESS_FROM_INPUT.map(OsString::from));
         args
+    }
+
+    /// What yt-dlp reads on its standard input: the page.
+    #[must_use]
+    pub fn input(&self) -> String {
+        address_input(self.page_url)
     }
 
     /// Audio-track and subtitle flags (RD-080-02).

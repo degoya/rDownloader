@@ -167,7 +167,7 @@ for p in publishes:
 for name in ("AUTOSTART", "ASSOCIATION", "DROPSHORTCUT", "SENDTO"):
     assert capture.find(f"w:Property[@Id='{name}']", ns).get("Secure") == "yes", name
 customs = {c.get("Action"): c.get("Condition") for c in capture.findall("w:InstallExecuteSequence/w:Custom", ns)}
-for action in ("AutostartRemove", "AssociationRemove", "DropShortcutRemove", "SendToRemove"):
+for action in ("AutostartRemove", "AssociationRemove", "DropShortcutRemove", "SendToRemove", "SchemeRemove"):
     assert customs[action] == 'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE', (action, customs[action])
 for action, switch in (("AutostartInstall", "AUTOSTART"), ("AssociationInstall", "ASSOCIATION"),
                        ("DropShortcutInstall", "DROPSHORTCUT"), ("SendToInstall", "SENDTO")):
@@ -178,6 +178,21 @@ assert remove is not None and remove.get("OnlyDetect") is None, "the full produc
 assert remove.get("Property") == "CAPTUREPRODUCTFOUND" and remove.get("Minimum") == "0.0.0", remove.attrib
 full_customs = {c.get("Action"): c.get("Condition") for c in full.findall("w:InstallExecuteSequence/w:Custom", ns)}
 assert full_customs["CaptureAutostartInstall"] == "CAPTUREPRODUCTFOUND AND CAPTUREAUTOSTARTREG AND NOT REMOVE"
+# The rdownloader:// handler moves along as the autostart does, found by its key's default value.
+assert full_customs["CaptureSchemeInstall"] == "CAPTUREPRODUCTFOUND AND CAPTURESCHEMEREG AND NOT REMOVE"
+search = full.find("w:Property[@Id='CAPTURESCHEMEREG']/w:RegistrySearch", ns)
+assert (search.get("Root"), search.get("Key"), search.get("Name"), search.get("Type")) == (
+    "HKCU", r"Software\Classes\rdownloader", None, "raw"), search.attrib
+# An uninstall takes the entries away; the updater, which puts the previous version back into the
+# same folder, says that they stay.
+keep = "KEEPENTRIES"
+assert full.find(f"w:Property[@Id='{keep}']", ns).get("Secure") == "yes"
+for action in ("AutostartRemove", "CaptureAutostartRemove", "AssociationRemove", "DropShortcutRemove",
+               "SendToRemove", "SchemeRemove"):
+    assert full_customs[action] == f'REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOT {keep}', (
+        action, full_customs[action])
+updater = (folder.parent.parent / "crates/rdownloader/src/updater_cli.rs").read_text()
+assert f'"{keep}=1"' in updater, "the updater names the switch"
 for switch in ("ASSOCIATION", "DROPSHORTCUT", "SENDTO"):
     assert "CAPTUREPRODUCTFOUND" in full.find(f"w:SetProperty[@Id='{switch}']", ns).get("Condition"), switch
 PY

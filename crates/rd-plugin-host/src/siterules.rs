@@ -145,10 +145,11 @@ impl RuleFetcher {
         // Obligation one. Empty exactly when the host is a literal address, where there was
         // nothing to resolve and nothing to pin.
         if !addresses.is_empty() {
-            let port = url.port_or_known_default().unwrap_or(443);
+            // Port 0: the connector sets the URL's port on every address it is handed, so one
+            // client serves a host on `http` and on `https`.
             let pinned: Vec<SocketAddr> = addresses
                 .iter()
-                .map(|address| SocketAddr::new(*address, port))
+                .map(|address| SocketAddr::new(*address, 0))
                 .collect();
             builder = builder.resolve_to_addrs(host, &pinned);
         }

@@ -118,10 +118,11 @@ fn inherited_proxy_sign_in() -> bool {
 /// gallery-dl through its environment only, which `proxy-env` tells it to read; an argument
 /// list is readable by every process on the machine. A custom CA is its `verify` file. A cookie
 /// profile is its `--cookies` file, by path only: the file is the credential (`rd-media`'s
-/// `cookies.rs`). `target` is the folder as `rd_tools::literal_argument` hands it over.
+/// `cookies.rs`). `target` is the folder as `rd_tools::literal_argument` hands it over. The gallery
+/// itself is the one line gallery-dl reads on its standard input (RD-1680-06): a parsed address
+/// is ASCII without spaces and begins with its scheme, so it is neither a comment nor an option.
 pub(crate) fn gallery_args(
     target: &OsStr,
-    source: &str,
     limit_rate: Option<u64>,
     network: &ToolNetwork,
     cookies: Option<&Path>,
@@ -161,8 +162,8 @@ pub(crate) fn gallery_args(
     }
     push(OsString::from("-D"));
     push(target.to_owned());
-    push(OsString::from("--"));
-    push(OsString::from(source));
+    push(OsString::from("--input-file"));
+    push(OsString::from("-"));
     args
 }
 
@@ -335,7 +336,6 @@ impl ExternalRunner for GalleryRunner {
             rd_tools::literal_argument(&mut command, &target, target.as_os_str().to_owned());
         command.args(gallery_args(
             &folder_argument,
-            file.source.as_str(),
             limits
                 .bandwidth
                 .binding_limit()
@@ -344,8 +344,13 @@ impl ExternalRunner for GalleryRunner {
             cookie_file.as_ref().map(CookieFile::path),
             inherited_proxy,
         ));
-        let mut process = ToolProcess::spawn(&mut command, "gallery-dl", Stdout::Read)?
-            .with_silence_limit(rd_tools::SILENCE_LIMIT);
+        let mut process = ToolProcess::spawn_with_input(
+            &mut command,
+            "gallery-dl",
+            Stdout::Read,
+            format!("{}\n", file.source),
+        )?
+        .with_silence_limit(rd_tools::SILENCE_LIMIT);
         // gallery-dl prints one path per stored file ("# path" for skipped ones). Sizes are
         // summed from disk; totals stay unknown, so the UI shows plain byte progress.
         let mut committed: u64 = 0;

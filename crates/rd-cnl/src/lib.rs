@@ -21,7 +21,7 @@ pub use decrypt::{MAX_CRYPTED_BYTES, decrypt, decrypt_with};
 pub enum RefusalKind {
     /// The payload could not be read: bad base64, bad padding, not UTF-8.
     InvalidPayload,
-    /// No usable key: `jk` is missing, ambiguous, or the sandbox refused its script.
+    /// No usable key: `jk` is missing or the sandbox refused its script.
     InvalidKey,
     /// Nothing in the request can be handed to the LinkGrabber.
     NoLinks,

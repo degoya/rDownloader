@@ -4,7 +4,10 @@ use aes::Aes128;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use cbc::{
     Encryptor,
-    cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7},
+    cipher::{
+        BlockModeEncrypt, KeyIvInit,
+        block_padding::{NoPadding, Pkcs7},
+    },
 };
 
 use crate::jk::{Budget, MAX_JS_TICKS, decode_key, evaluate_jk, extract_static_key};
@@ -26,6 +29,18 @@ fn crypted(plaintext: &str) -> String {
     let encrypted = Encryptor::<Aes128>::new(key.into(), key.into())
         .encrypt_padded::<Pkcs7>(&mut buffer, plaintext.len())
         .expect("encrypt")
+        .to_vec();
+    STANDARD.encode(encrypted)
+}
+
+/// [`crypted`] as a sender writes it that fills the last block with zero bytes, or adds nothing
+/// when the text ends with a block; `text` brings those bytes itself.
+fn crypted_as_is(text: &[u8]) -> String {
+    let key: &[u8; 16] = &[0xab; 16];
+    let mut buffer = text.to_vec();
+    let encrypted = Encryptor::<Aes128>::new(key.into(), key.into())
+        .encrypt_padded::<NoPadding>(&mut buffer, text.len())
+        .expect("whole blocks")
         .to_vec();
     STANDARD.encode(encrypted)
 }
@@ -156,18 +171,99 @@ fn a_script_that_fills_its_heap_ends_at_the_memory_limit() {
     );
 }
 
-/// The old pattern matched anywhere, so an unrelated identifier or the first half of a
-/// 64-digit literal silently became the key and decryption then failed with a padding
-/// error that pointed at nothing.
+/// A literal is the key only where the script returns it untouched. In every other script it is
+/// what the evaluation makes of it.
 #[test]
-fn an_ambiguous_static_key_is_refused_rather_than_guessed_at() {
-    let two_literals = "function getKey(){ var id='0123456789abcdef0123456789abcdef'; \
-                        return 'abababababababababababababababab'; }";
-    assert!(
-        extract_static_key(two_literals).is_err(),
-        "two candidates cannot be resolved by taking the first"
-    );
+fn a_literal_the_script_still_works_on_is_evaluated_and_not_read() {
+    for script in [
+        // Reversed, cut together, replaced, and picked from two.
+        "function f(){ return 'babababababababababababababababa'.split('').reverse().join(''); }",
+        "function f(){ var k='cdabababababababababababababababab'.slice(2); \
+         return k.length === 32 ? k : 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd'; }",
+        "function f(){ return 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd'.replace(/cd/g, 'ab'); }",
+        "function f(){ var id='0123456789abcdef0123456789abcdef'; \
+         return 'abababababababababababababababab'; }",
+        // A literal nobody returns.
+        "function f(){ /* '0123456789abcdef0123456789abcdef' */ \
+         return ['abababab','abababab','abababab','abababab'].join(''); }",
+        // A name set without `var`, as an ordinary page script may.
+        "function f(){ key = 'abababababababababababababababab'; return key; }",
+        // `f` is the function that is called, whatever stands before it.
+        "function half(){ return 'abababababababab'; } function f(){ return half() + half(); }",
+    ] {
+        assert_eq!(
+            extract_static_key(script).expect("not an error"),
+            None,
+            "{script}"
+        );
+        assert_eq!(evaluated(script).ok(), Some([0xab_u8; 16]), "{script}");
+    }
+}
 
+/// A function assigned to a name is called like a declared one, whatever else the script does.
+#[test]
+fn a_function_assigned_to_a_name_is_evaluated_too() {
+    for script in [
+        // The literal still changed, and returned untouched after other statements.
+        "var f = function(){ var k = 'babababababababababababababababa'; \
+         return k.split('').reverse().join(''); };",
+        "var f = function(){ var unused = 1; return 'abababababababababababababababab'; };",
+        "let getKey = function(){ var unused = 1; return 'abababababababababababababababab'; };",
+        "const f=function key(){ var unused = 1; return 'abababababababababababababababab'; }",
+        "f = function(){ var unused = 1; return 'abababababababababababababababab'; }",
+        "var f = () => 'abababab' + 'abababab' + 'abababab' + 'abababab';",
+        // `f` before every other one.
+        "var half = function(){ return 'abababababababab'; }; \
+         var f = function(){ return half() + half(); };",
+        // Then the first declared one, wherever the assigned ones stand.
+        "var rev = function(s){ return s.split('').reverse().join(''); }; \
+         function getKey(){ return rev('babababababababa') + rev('babababababababa'); }",
+        // Then the first assigned one.
+        "var getKey = function(){ return half() + half(); }; \
+         var half = function(){ return 'abababababababab'; };",
+        // A declaration only the assigned function knows is not the one to call.
+        "var getKey = function(){ function half(){ return 'abababababababab'; } \
+         return half() + half(); };",
+        // An `f` only the key's own function knows is not the one to call.
+        "function getKey(){ var f = function(part){ return part + part; }; \
+         return f(f('abababab')); }",
+        // Neither is a method.
+        "var o = {}; o.half = function(){ return 'abababababababab'; }; \
+         function getKey(){ return o.half() + o.half(); }",
+    ] {
+        assert_eq!(
+            extract_static_key(script).expect("not an error"),
+            None,
+            "{script}"
+        );
+        assert_eq!(evaluated(script).ok(), Some([0xab_u8; 16]), "{script}");
+    }
+}
+
+/// The plain forms need no evaluation, however they are spaced and quoted.
+#[test]
+fn a_literal_returned_untouched_is_read_in_every_plain_form() {
+    for script in [
+        "function f(){return'abababababababababababababababab'}",
+        "function getKey ( ) {\r\n  return \"ABABABABABABABABABABABABABABABAB\" ;\r\n};",
+        "var f = function(){ return 'abababababababababababababababab'; };",
+    ] {
+        assert_eq!(
+            extract_static_key(script).expect("a plain form"),
+            Some([0xab_u8; 16]),
+            "{script}"
+        );
+    }
+    // A line break after `return` ends the statement: this function returns nothing.
+    assert_eq!(
+        extract_static_key("function f(){ return\n'abababababababababababababababab'; }")
+            .expect("not an error"),
+        None
+    );
+}
+
+#[test]
+fn a_literal_of_another_length_is_no_key() {
     let sixty_four = format!("function getKey(){{ return '{}'; }}", "ab".repeat(32));
     assert_eq!(
         extract_static_key(&sixty_four).expect("no literal key, not an error"),
@@ -211,6 +307,56 @@ async fn a_refused_jk_is_a_key_refusal_whatever_the_payload() {
             .await
             .expect_err("a jk the sandbox refuses");
         assert_eq!(refusal.kind, RefusalKind::InvalidKey, "{jk:?}");
+    }
+}
+
+/// The published example for this format encrypts without PKCS#7: its last block is filled with
+/// zero bytes, and a text that ends with a block gets nothing added.
+#[test]
+fn a_payload_filled_with_zero_bytes_decrypts_to_its_links() {
+    let key = [0xab_u8; 16];
+    let links = "https://example.com/a.rar\r\nhttps://example.com/b.rar";
+    for length in 0..16 {
+        let text = format!("{links}{}", "x".repeat(length));
+        let mut filled = text.clone().into_bytes();
+        filled.resize(text.len().next_multiple_of(16), 0);
+        assert_eq!(
+            decrypt_with(&crypted_as_is(&filled), &key).expect("a filled block"),
+            text
+        );
+        // Filled and then padded as well: the zero bytes are no part of the last address.
+        let both = String::from_utf8(filled).expect("text");
+        assert_eq!(
+            decrypt_with(&crypted(&both), &key).expect("filled and padded"),
+            text
+        );
+    }
+}
+
+/// Without PKCS#7 to vouch for the key, only text that names a link counts as decrypted.
+#[test]
+fn a_payload_without_padding_is_taken_only_as_text_with_a_link() {
+    let key = [0xab_u8; 16];
+    let payload = crypted_as_is(b"https://example.com/a.rar\0\0\0\0\0\0\0");
+    assert!(decrypt_with(&payload, &key).is_ok());
+    for wrong in 0..=255_u8 {
+        if wrong != 0xab {
+            let refusal = decrypt_with(&payload, &[wrong; 16]).expect_err("another key");
+            assert_eq!(refusal.kind, RefusalKind::InvalidPayload, "{wrong}");
+        }
+    }
+    let mut a_block_too_many = b"https://example.com/a.rar".to_vec();
+    a_block_too_many.resize(48, 0);
+    for text in [
+        &b"no address here\0"[..],
+        &b"https://example.com/a\0b.rar\0\0\0\0\0"[..],
+        &b"https://example.com/\x07.rar\0\0\0\0\0\0\0"[..],
+        &a_block_too_many[..],
+        &[0; 16][..],
+        &[][..],
+    ] {
+        let refusal = decrypt_with(&crypted_as_is(text), &key).expect_err("no text with a link");
+        assert_eq!(refusal.kind, RefusalKind::InvalidPayload, "{text:?}");
     }
 }
 

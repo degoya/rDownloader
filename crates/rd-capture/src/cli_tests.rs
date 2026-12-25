@@ -98,8 +98,8 @@ fn no_connecting_command_takes_the_token_as_an_argument() {
     }
 }
 
-/// `open` and `handle` hand over to the service themselves (RD-1200-03): they take the
-/// connection of every other command, and no address on the Click'n'Load port any more.
+/// `open` and `handle` hand over to the service themselves (RD-1200-03), and take no address on
+/// the Click'n'Load port any more; `open` takes the connection of every other command.
 #[test]
 fn open_and_handle_connect_to_the_service_rather_than_to_the_port() {
     let cli = Cli::try_parse_from([
@@ -125,6 +125,33 @@ fn open_and_handle_connect_to_the_service_rather_than_to_the_port() {
                 "{word} {flag}"
             );
         }
+    }
+}
+
+/// `handle` takes the link and nothing else, after `--` as the registered commands have it now and
+/// without as they had it; where the service is, this machine's own configuration says.
+#[test]
+fn handle_takes_one_link_only() {
+    let link = "rdownloader://add?url=https%3A%2F%2Fexample.com%2Fa";
+    for argv in [
+        &["rdownloader-capture", "handle", link][..],
+        &["rdownloader-capture", "handle", "--", link],
+    ] {
+        let cli = Cli::try_parse_from(argv).unwrap_or_else(|error| panic!("{argv:?}: {error}"));
+        let Some(Command::Handle(args)) = cli.command else {
+            panic!("handle command expected");
+        };
+        assert_eq!(args.url, link);
+    }
+    let service = "--service=http://127.0.0.1:8710";
+    for argv in [
+        &["rdownloader-capture", "handle", link, service][..],
+        &["rdownloader-capture", "handle", service, link],
+        &["rdownloader-capture", "handle", "--", link, service],
+        &["rdownloader-capture", "handle", "--", link, link],
+        &["rdownloader-capture", "handle"],
+    ] {
+        assert!(Cli::try_parse_from(argv).is_err(), "{argv:?}");
     }
 }
 
@@ -327,6 +354,18 @@ fn link_parses_and_the_page_can_be_kept_from_opening() {
     assert!(!run_args(&["rdownloader-capture", "run"]).no_link_page);
     assert!(run_args(&["rdownloader-capture", "run", "--no-link-page"]).no_link_page);
     assert!(!super::default_run_args().no_link_page);
+}
+
+#[test]
+fn autostart_installs_removes_and_says_what_is_registered() {
+    for action in ["install", "remove", "status"] {
+        assert!(
+            Cli::try_parse_from(["rdownloader-capture", "autostart", action]).is_ok(),
+            "{action}"
+        );
+    }
+    // The other integrations have no such answer.
+    assert!(Cli::try_parse_from(["rdownloader-capture", "association", "status"]).is_err());
 }
 
 /// The Windows `Run` entries start exactly these (RD-1400-07); `rd-autostart` writes them, so the

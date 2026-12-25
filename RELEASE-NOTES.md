@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.68.0
+## 1.69.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.68.0
+
+- TorBox: if your account's queue is full, the job now waits, shows the reason and tries again by itself, for up to a day.
+- Start at login: switching it off in one copy no longer removes another copy's entry, and the tray says when it is set for another folder. Uninstalling leaves the entries of other programs alone.
+- The desktop agent connects by itself once a locked keyring or keychain is opened, and keeps running after an interrupted update.
+- Updating or restarting the server from the tray: a double click no longer counts as the answer when downloads are running.
+- Click'n'Load works with more sites that send encrypted links, and the browser extension combines its notifications.
+- Videos: the chosen quality now also counts without ffmpeg, and "Audio (MP3)" loads only the sound where the page offers it.
+- Livestreams of channels with { or } in their name can be recorded. A batch-file in your own yt-dlp configuration is no longer used.
+- Your own site rules can send a form to the page they just read, and forms keep their fields when a site passes them on.
 
 ## 1.67.0
 

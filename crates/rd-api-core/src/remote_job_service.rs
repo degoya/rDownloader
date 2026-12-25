@@ -17,6 +17,9 @@
 //!    call is visible as an attempt and the next tick adopts instead of submitting again;
 //! 3. the identifier the provider answers with is written as the very next thing.
 //!
+//! A provider that says its own queue is full created nothing, so such a row waits and is handed
+//! over again, for a day at most (`queue_full.rs`).
+//!
 //! Nothing is kept in memory between ticks. A restart reads the rows and finds them exactly
 //! where the last write left them, which is what makes the restart case a matter of the row's
 //! state rather than of luck.
@@ -39,6 +42,7 @@ use crate::link_check_service::LinkCheckService;
 
 mod clear;
 mod naming;
+mod queue_full;
 mod requests;
 mod sweep;
 
@@ -430,3 +434,7 @@ mod package_tests;
 #[cfg(test)]
 #[path = "remote_job_service/clear_tests.rs"]
 mod clear_tests;
+
+#[cfg(test)]
+#[path = "remote_job_service/queue_full_tests.rs"]
+mod queue_full_tests;

@@ -19,6 +19,7 @@
     "torbox_jobs.no_selection": "TorBox descarga trabajos completos y no ofrece selección de archivos. Elige los archivos en el LinkGrabber.",
     "torbox_jobs.not_a_job": "Esto no es un magnet, un archivo torrent, un NZB ni una dirección web",
     "torbox_jobs.not_permitted": "El plan de TorBox no cubre este tipo de trabajo",
+    "torbox_jobs.queue_full": "La cola de TorBox está llena. El trabajo se volverá a entregar solo más tarde.",
     "torbox_jobs.rate_limited": "Se alcanzó el límite de solicitudes de la API de TorBox. Esperando.",
     "torbox_jobs.request_refused": "TorBox rechazó esta solicitud",
     "torbox_jobs.server_busy": "TorBox no está disponible temporalmente",

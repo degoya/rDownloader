@@ -284,22 +284,37 @@ async fn take_back(
     }
 }
 
-/// Removes the new package and installs the kept previous one; the `Run` entries the removal
-/// takes away are registered again.
+/// Leaves the login entries, the file association, the shortcuts and the `rdownloader://` handler
+/// where they are when the package is removed (`packaging/msi/rdownloader.wxs`): the previous
+/// version comes back into the same folder, which they name.
+const KEEP_ENTRIES: &str = "KEEPENTRIES=1";
+
+/// Removes the new package and installs the kept previous one. The entries that name the program
+/// folder stay; the login entries of this folder are written again all the same, for a package
+/// that took them away.
 fn reinstall(journal: &Journal, previous: &Path) -> Result<()> {
     #[cfg(windows)]
     let registered = [
-        rd_autostart::is_registered(rd_autostart::Target::Server),
-        rd_autostart::is_registered(rd_autostart::Target::Capture),
-    ];
+        (rd_autostart::Target::Server, "rdownloader.exe"),
+        (rd_autostart::Target::Capture, "rdownloader-capture.exe"),
+    ]
+    .map(|(target, program)| {
+        let program = journal.plan.install_dir.join(program);
+        rd_autostart::state(target, &program).is_this_copy()
+    });
     // The package whose product is removed is the one that was checked and installed.
     let _checked = steps::open_artifact(&journal.plan)?;
-    for (step, action, package) in [
-        ("remove", "/x", journal.plan.artifact.as_path()),
-        ("reinstall", "/i", previous),
+    for (step, action, package, properties) in [
+        (
+            "remove",
+            "/x",
+            journal.plan.artifact.as_path(),
+            &[KEEP_ENTRIES][..],
+        ),
+        ("reinstall", "/i", previous, &[][..]),
     ] {
-        let args =
-            process::msiexec_arguments(action, package, &process::msiexec_log(journal, step), &[]);
+        let log = process::msiexec_log(journal, step);
+        let args = process::msiexec_arguments(action, package, &log, properties);
         let code = process::run_msiexec(&args)?;
         anyhow::ensure!(
             process::MSI_SUCCESS.contains(&code),

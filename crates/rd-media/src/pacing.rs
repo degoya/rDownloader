@@ -96,7 +96,7 @@ mod tests {
     }
 
     #[test]
-    fn a_section_and_pauses_come_before_the_end_of_the_options() {
+    fn a_section_and_pauses_come_before_where_the_address_is() {
         let section = MediaSection {
             start_seconds: Some(90),
             end_seconds: Some(150),
@@ -112,19 +112,7 @@ mod tests {
         );
         assert_eq!(pair(&args, "--sleep-requests").as_deref(), Some("2"));
         assert_eq!(pair(&args, "--sleep-interval").as_deref(), Some("5"));
-        let end = args
-            .iter()
-            .position(|arg| arg == "--")
-            .expect("options end");
-        let sections = args
-            .iter()
-            .position(|arg| arg == "--download-sections")
-            .expect("section flag");
-        assert!(sections < end, "a flag after `--` would be read as a URL");
-        assert_eq!(
-            args.last().map(String::as_str),
-            Some("https://example.test/clip")
-        );
+        assert!(args.ends_with(&crate::args::ADDRESS_FROM_INPUT.map(str::to_owned)));
     }
 
     #[test]

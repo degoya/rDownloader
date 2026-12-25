@@ -12,7 +12,7 @@ use tray_icon::{
 
 use crate::{
     activity::{QueueEntries, QueueMenu},
-    autostart_toggle::{self, START_AT_LOGIN},
+    autostart_toggle::{self, AutostartEntry},
     self_update::UpdateMenu,
     server_update,
     tray_menu::{MenuEntry, title_line},
@@ -242,10 +242,11 @@ impl TrayHandle {
         self.game_mode.set_checked(entry.checked);
     }
 
-    /// Ticks "Start at login" as the registration is after a switch, also after a click: the
+    /// Shows "Start at login" as the registration is after a switch, also after a click: the
     /// click only asks, and a switch that failed leaves the old tick (RD-1390-03).
-    pub(super) fn show_autostart(&self, registered: bool) {
-        self.autostart.set_checked(registered);
+    pub(super) fn show_autostart(&self, entry: AutostartEntry) {
+        self.autostart.set_text(entry.label);
+        self.autostart.set_checked(entry.checked);
     }
 
     /// The tick of "Start at login" as the click left it: what the person wants.
@@ -357,12 +358,8 @@ impl TrayHandle {
         // Hidden beside the service, for the whole run: how the agent is installed does not
         // change while it runs.
         let start_at_login = autostart_toggle::current();
-        let autostart = CheckMenuItem::new(
-            START_AT_LOGIN,
-            true,
-            start_at_login.unwrap_or_default(),
-            None,
-        );
+        let shown = start_at_login.unwrap_or_default();
+        let autostart = CheckMenuItem::new(shown.label, true, shown.checked, None);
         if start_at_login.is_some() {
             menu.append(&autostart)?;
         }

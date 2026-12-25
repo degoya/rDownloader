@@ -24,8 +24,11 @@ use url::Url;
 
 #[path = "manifest_dash.rs"]
 mod dash;
+#[path = "manifest_kept.rs"]
+mod kept;
 
 pub use dash::parse_dash;
+use kept::{Variants, kept_address, kept_label, kept_scheme};
 
 /// Longest manifest accepted. Master playlists are kilobytes; a media playlist for a long
 /// VOD can be a few megabytes, and anything past this is not a manifest.
@@ -112,7 +115,8 @@ pub enum MediaRole {
 pub struct ManifestReport {
     pub kind: ManifestKind,
     pub class: ManifestClass,
-    /// Empty for a media playlist, which describes segments rather than renditions.
+    /// Empty for a media playlist, which describes segments rather than renditions. Holds at
+    /// most the first thousand; `class` and `drm` always come from the whole document.
     pub variants: Vec<ManifestVariant>,
     /// Set when the manifest is protected; the caller refuses instead of queueing.
     pub drm: Option<DrmReason>,
@@ -193,7 +197,7 @@ pub fn detect(url: &Url, content_type: Option<&str>, body: &str) -> Option<Manif
 /// relative URI resolves against the wrong host.
 #[must_use]
 pub fn parse_hls(body: &str, base: &Url) -> ManifestReport {
-    let mut variants = Vec::new();
+    let mut variants = Variants::default();
     let mut drm = None;
     // A media playlist is VOD only if it says so; a master playlist has no `#EXT-X-ENDLIST`
     // of its own, so it is judged by the `#EXT-X-PLAYLIST-TYPE` tag or defaults to VOD once
@@ -215,7 +219,9 @@ pub fn parse_hls(body: &str, base: &Url) -> ManifestReport {
         }
         if let Some(rest) = line.strip_prefix("#EXT-X-MEDIA:") {
             is_master = true;
-            if let Some(variant) = media_rendition(rest, base) {
+            if !variants.is_full()
+                && let Some(variant) = media_rendition(rest, base)
+            {
                 variants.push(variant);
             }
             continue;
@@ -241,7 +247,8 @@ pub fn parse_hls(body: &str, base: &Url) -> ManifestReport {
         // A bare line is a URI, belonging to the stream declaration above it when there is
         // one and to the segment list otherwise.
         if let Some(stream) = pending.take()
-            && let Ok(url) = base.join(line)
+            && !variants.is_full()
+            && let Some(url) = kept_address(base, line)
         {
             variants.push(stream.into_variant(url));
         }
@@ -261,7 +268,7 @@ pub fn parse_hls(body: &str, base: &Url) -> ManifestReport {
     ManifestReport {
         kind: ManifestKind::Hls,
         class,
-        variants,
+        variants: variants.into_vec(),
         drm,
     }
 }
@@ -279,14 +286,14 @@ impl PendingStream {
         let attributes = parse_attributes(input);
         let (width, height) = attributes
             .iter()
-            .find(|(key, _)| key == "RESOLUTION")
+            .find(|(key, _)| *key == "RESOLUTION")
             .and_then(|(_, value)| value.split_once('x'))
             .map_or((None, None), |(w, h)| (w.parse().ok(), h.parse().ok()));
         Self {
             bandwidth: attribute(&attributes, "BANDWIDTH").and_then(|value| value.parse().ok()),
             width,
             height,
-            codecs: attribute(&attributes, "CODECS"),
+            codecs: attribute(&attributes, "CODECS").and_then(|value| kept_label(&value)),
         }
     }
 
@@ -315,12 +322,12 @@ fn media_rendition(input: &str, base: &Url) -> Option<ManifestVariant> {
     // fetchable, so there is nothing to offer.
     let uri = attribute(&attributes, "URI")?;
     Some(ManifestVariant {
-        url: base.join(&uri).ok()?,
+        url: kept_address(base, &uri)?,
         bandwidth: None,
         width: None,
         height: None,
         codecs: None,
-        language: attribute(&attributes, "LANGUAGE"),
+        language: attribute(&attributes, "LANGUAGE").and_then(|value| kept_label(&value)),
         media,
     })
 }
@@ -342,14 +349,27 @@ fn key_drm(input: &str) -> Option<DrmReason> {
     }
     match attribute(&attributes, "KEYFORMAT") {
         Some(format) if !format.eq_ignore_ascii_case("identity") => {
-            Some(DrmReason::HlsKeyFormat(format))
+            Some(DrmReason::HlsKeyFormat(kept_scheme(&format)))
         }
         _ => None,
     }
 }
 
-/// Splits `A=1,B="x,y",C=z` honouring quotes, since `CODECS` contains commas.
-fn parse_attributes(input: &str) -> Vec<(String, String)> {
+/// The attributes this module reads.
+const KNOWN_ATTRIBUTES: [&str; 8] = [
+    "BANDWIDTH",
+    "CODECS",
+    "KEYFORMAT",
+    "LANGUAGE",
+    "METHOD",
+    "RESOLUTION",
+    "TYPE",
+    "URI",
+];
+
+/// Splits `A=1,B="x,y",C=z` honouring quotes, since `CODECS` contains commas. Keeps the first
+/// value of each of the [`KNOWN_ATTRIBUTES`].
+fn parse_attributes(input: &str) -> Vec<(&'static str, String)> {
     let mut pairs = Vec::new();
     let mut current = String::new();
     let mut quoted = false;
@@ -367,19 +387,21 @@ fn parse_attributes(input: &str) -> Vec<(String, String)> {
     pairs
 }
 
-fn push_pair(pairs: &mut Vec<(String, String)>, raw: &str) {
-    if let Some((key, value)) = raw.trim().split_once('=') {
-        pairs.push((
-            key.trim().to_ascii_uppercase(),
-            value.trim().trim_matches('"').to_owned(),
-        ));
+fn push_pair(pairs: &mut Vec<(&'static str, String)>, raw: &str) {
+    if let Some((key, value)) = raw.trim().split_once('=')
+        && let Some(key) = KNOWN_ATTRIBUTES
+            .into_iter()
+            .find(|known| known.eq_ignore_ascii_case(key.trim()))
+        && !pairs.iter().any(|(present, _)| *present == key)
+    {
+        pairs.push((key, value.trim().trim_matches('"').to_owned()));
     }
 }
 
-fn attribute(pairs: &[(String, String)], key: &str) -> Option<String> {
+fn attribute(pairs: &[(&'static str, String)], key: &str) -> Option<String> {
     pairs
         .iter()
-        .find(|(name, _)| name == key)
+        .find(|(name, _)| *name == key)
         .map(|(_, value)| value.clone())
 }
 

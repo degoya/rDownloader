@@ -221,8 +221,14 @@ so it takes those requests in the browser instead (RD-1260-10):
   sent, and the service reads the key out of it or evaluates it in the agent's own sandbox
   (`crates/rd-cnl`). The links land in the LinkGrabber with the package name and the first
   password; a notification says how many, or why rDownloader refused them (a `jk` the sandbox
-  refuses is `cnl.jk_refused`). The page hears `success` either way, so it learns nothing about
+  refuses is `cnl.jk_refused`). It takes 30 packages a minute, refused ones included; past that
+  a notification says so and nothing is sent. The page hears `success` either way, so it learns nothing about
   the decryption.
+- **Several packages in a row are one notification** (`src/cnl-notices.js`). The first is told at once. More with
+  the same outcome from the same site are counted, and ten seconds after the last one a notification with the
+  number of packages takes the first one's place; while they keep coming, once a minute. Packages taken, waiting
+  for a choice and refused, by reason, each have their own. The count is kept in memory: if the browser stops the
+  extension's background before then, the first notification stays and the packages are in the LinkGrabber.
 - Firefox answers from a blocking `webRequest` listener. Chrome has none outside a policy install,
   so `declarativeNetRequest` session rules redirect the page's requests to the port to the three
   files — only for the allowed sites, and only while nothing answers there — and an observing

@@ -1,6 +1,9 @@
 //! The sweep that drives every remote job through its plugin until the files are queued.
 
-use super::*;
+use super::{
+    queue_full::{after_a_wait, is_failed_look, is_out_of_requests, is_queue_full, waits_for_room},
+    *,
+};
 
 impl RemoteJobService {
     /// Sweeps every [`SWEEP`] until the service's stop (RD-1560-08).
@@ -121,15 +124,17 @@ impl RemoteJobService {
         // Counted before the request goes out, not after the answer comes back. A crash in
         // between must show as an attempt, or the next tick would submit a second time
         // instead of asking the provider what it already holds.
+        let attempt = if waits_for_room(job) {
+            after_a_wait()
+        } else {
+            AdvanceRemoteJob {
+                count_submit_attempt: true,
+                ..AdvanceRemoteJob::default()
+            }
+        };
         self.inner
             .database
-            .advance_remote_job(
-                job.id,
-                AdvanceRemoteJob {
-                    count_submit_attempt: true,
-                    ..AdvanceRemoteJob::default()
-                },
-            )
+            .advance_remote_job(job.id, attempt)
             .await?;
         match runners
             .submit_named(
@@ -142,6 +147,9 @@ impl RemoteJobService {
             .await
         {
             Ok(handle) => self.named(job, handle, false, now).await,
+            Err(refusal) if is_out_of_requests(job, &refusal) => {
+                self.wait_out_requests(job, &refusal, now).await
+            }
             Err(refusal) => self.refuse(job, refusal, now).await,
         }
     }
@@ -173,6 +181,9 @@ impl RemoteJobService {
                     )
                     .await?;
                 Ok(())
+            }
+            Err(refusal) if is_failed_look(job, &refusal) => {
+                self.wait_on(job, refusal.retry_after_seconds, now).await
             }
             Err(refusal) => self.refuse(job, refusal, now).await,
         }
@@ -374,6 +385,9 @@ impl RemoteJobService {
     ) -> anyhow::Result<()> {
         if !refusal.retryable {
             return self.fail(job, &refusal.code, &refusal.message).await;
+        }
+        if job.state == RemoteJobState::Submitting && is_queue_full(&refusal.code) {
+            return self.wait_for_room(job, refusal, now).await;
         }
         // The row keeps its state and records why it is waiting. For a row still submitting
         // the attempt already counted is what bounds this: after the wait the next step is an

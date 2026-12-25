@@ -1,8 +1,8 @@
 //! The component: a magnet, a `.torrent`, an `.nzb` or a link in, a job at TorBox out.
 //!
-//! Nine short calls and no loop. Every function here makes at most four requests -- a job that
-//! was parked is looked for before it is read -- and returns on TorBox's next answer; nothing
-//! waits for a job, because the waiting is the host's -- it holds the row, the clock and the
+//! Nine short calls and no loop. Every function here makes at most six requests -- a refused
+//! create call, the look for the job and the length of the queues -- and returns on TorBox's
+//! next answer; nothing waits for a job, because the waiting is the host's -- it holds the row, the clock and the
 //! restart. That split is argued in
 //! `docs/adr/0003-a-job-that-runs-at-the-provider.md`, and it is what lets this plugin keep a
 //! fuel and timeout budget a crawler's could not have kept.
@@ -10,6 +10,8 @@
 //! One state machine, three sets of paths. The kind travels twice: inside the content key, so
 //! that `adopt` knows which list to read from the key alone, and inside the handle's
 //! `job-state`, so that `poll` and `discard` know it without deriving anything.
+
+use std::cell::Cell;
 
 use plugin_guest_remote_job::{
     CacheAnswer, CacheKind, CacheQuery, CacheState, Guest, JobSource, RemoteArtifact, RemoteEntry,
@@ -29,7 +31,7 @@ use crate::{
 
 mod parked;
 
-use parked::{Whereabouts, held, locate, may_be_held};
+use parked::{Whereabouts, adoptable, locate, may_be_held, parked_handle, parked_of, taken_over};
 
 struct Component;
 
@@ -47,6 +49,18 @@ fn call(
     content_type: Option<&str>,
     body: &[u8],
 ) -> Result<Vec<u8>, Failure> {
+    call_timed(method, path, query, content_type, body, &Cell::new(None))
+}
+
+/// [`call`], leaving the wait TorBox stated in `stated`, whatever the answer was.
+fn call_timed(
+    method: &str,
+    path: &str,
+    query: &[RequestQuery],
+    content_type: Option<&str>,
+    body: &[u8],
+    stated: &Cell<Option<u64>>,
+) -> Result<Vec<u8>, Failure> {
     let url = format!("{}{path}", api::API_BASE);
     // The bearer header is a template: the key's value never reaches this plugin, the host
     // substitutes it on the way out, towards `api.torbox.app` and nowhere else.
@@ -60,6 +74,7 @@ fn call(
         &headers,
         body,
         |status, retry_after, answer| {
+            stated.set(retry_after);
             let envelope: api::ErrorEnvelope = serde_json::from_slice(answer).unwrap_or_default();
             api::failure_from(status, retry_after, &envelope)
         },
@@ -141,19 +156,6 @@ fn handle_for(account_id: &str, kind: Kind, remote_id: String) -> RemoteHandle {
         // it a `poll` would have to guess which of three endpoints the job lives behind.
         job_state: Some(kind.as_str().to_owned()),
     }
-}
-
-/// The handle of a parked job: the queue's number, and the digest it is followed by.
-fn parked_handle(account_id: &str, queued_id: String, parked: &api::Parked) -> RemoteHandle {
-    RemoteHandle {
-        remote_id: queued_id,
-        account_id: account_id.to_owned(),
-        job_state: Some(parked.job_state()),
-    }
-}
-
-fn parked_of(handle: &RemoteHandle) -> Option<api::Parked> {
-    api::Parked::parse(handle.job_state.as_deref()?)
 }
 
 impl Guest for Component {
@@ -258,7 +260,8 @@ impl Guest for Component {
     /// this function would be the duplicate the host's row exists to prevent, moved somewhere
     /// nobody would think to look for it. Only when TorBox refuses with a word that may mean
     /// it has the content already is the account asked, and the job that is there followed:
-    /// the person added it at TorBox, or another program did (RD-1670-02).
+    /// the person added it at TorBox, or another program did (RD-1670-02). The same word can
+    /// mean a full queue, which is a wait (RD-1680-01).
     fn submit(request: SubmitRequest) -> Result<RemoteHandle, Failure> {
         let Some((kind, key)) = source::identify(handed(&request.source)) else {
             return Err(refuse(messages::NOT_A_JOB, FailureKind::Unsupported));
@@ -291,19 +294,19 @@ impl Guest for Component {
                 )),
             ),
         };
-        let created = call(
+        let stated = Cell::new(None);
+        let created = call_timed(
             "POST",
             api::create_path(kind),
             &[],
             Some(&api::multipart_content_type(&boundary)),
             &body,
+            &stated,
         );
         let answer: api::CreatedJob = match created {
             Ok(answer) => data(&answer)?,
-            // A look that has to wait is a wait for the host as well, which then adopts. The
-            // job can be of any age, so the look goes as far back as one for a parked job.
             Err(refusal) if may_be_held(&refusal) => {
-                return held(&request.account_id, &key, api::PARKED_LIMIT)?.ok_or(refusal);
+                return taken_over(&request.account_id, &key, refusal, stated.get());
             }
             Err(refusal) => return Err(refusal),
         };
@@ -328,9 +331,10 @@ impl Guest for Component {
     ///
     /// One page of the kind's own list and the queue, and no paging beyond them: this exists for a submit that
     /// was lost seconds ago, which is the newest entry there is, and an account with a
-    /// thousand jobs must not cost a thousand requests against a shared budget.
+    /// thousand jobs must not cost a thousand requests against a shared budget. A queue at its
+    /// limit is a refusal to wait out: the submit that would follow has no chance.
     fn adopt(account_id: String, content_key: String) -> Result<Option<RemoteHandle>, Failure> {
-        held(&account_id, &content_key, api::ADOPT_LIMIT)
+        adoptable(&account_id, &content_key)
     }
 
     fn poll(handle: RemoteHandle) -> Result<RemoteProgress, Failure> {

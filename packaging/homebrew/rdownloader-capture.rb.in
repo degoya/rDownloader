@@ -59,7 +59,7 @@ class RdownloaderCapture < Formula
       On macOS it runs as a LaunchAgent in your login session, so the tray icon appears; its
       "Quit" stays quit until the next login or `brew services restart rdownloader-capture`.
       Leave the login start to `brew services`: `rdownloader-capture autostart install` would
-      register this version's path, and a second agent finds port 9666 taken.
+      start a second agent, which finds port 9666 taken.
 
       Pairing, Click'n'Load and the tray:
         https://github.com/@REPOSITORY@/wiki/capture-agent

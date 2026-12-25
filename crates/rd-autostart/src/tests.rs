@@ -51,6 +51,21 @@ fn the_capture_entry_starts_the_agent_directly() {
     }
 }
 
+/// Microsoft documents 260 characters as the longest command line of a `Run` value; a longer one is
+/// refused with the reason instead of written.
+#[test]
+fn a_command_longer_than_a_run_value_may_be_is_refused() {
+    let path = |length: usize| format!(r"C:\{}\rdownloader-capture.exe", "x".repeat(length));
+    let fixed = render(Target::Capture, Path::new(&path(1)))
+        .expect("short")
+        .len()
+        - 1;
+    let longest = render(Target::Capture, Path::new(&path(260 - fixed))).expect("260 characters");
+    assert_eq!(longest.len(), 260);
+    let error = render(Target::Capture, Path::new(&path(261 - fixed))).expect_err("261");
+    assert!(error.to_string().contains("260"), "{error}");
+}
+
 /// The service is a console program: its entry starts the agent beside it, which starts the
 /// service without a window and ends.
 #[test]

@@ -16,6 +16,11 @@ use rd_core::{
     MediaTarget, RELAXATION_ORDER,
 };
 
+#[path = "select_expression.rs"]
+mod expression;
+
+use expression::{expression, open_language_expression};
+
 /// What the installed tools allow.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct MediaCapabilities {
@@ -171,8 +176,13 @@ pub fn resolve(
         ),
     };
 
+    let format_expression = if leaves_language_open(inventory, criteria, &dropped, &video) {
+        open_language_expression(criteria, &dropped)
+    } else {
+        expression(criteria, &video, audio.as_ref(), capabilities)
+    };
     Ok(MediaResolution {
-        format_expression: expression(criteria, &video, audio.as_ref(), merge_allowed),
+        format_expression,
         container,
         estimated_bytes,
         relaxations: dropped,
@@ -278,15 +288,19 @@ fn filtered<'a>(
 /// Every component is an integer and the last one is the format id, so the result does not
 /// depend on the order the extractor happened to list the formats in — that is what makes a
 /// re-probe keep the same choice.
+///
+/// For an audio-only target a format without a picture comes first; a video with sound is taken
+/// only where no such format is left.
 fn rank<'a>(
     formats: &'a mut Vec<&'a MediaFormat>,
     criteria: &MediaFormatCriteria,
 ) -> &'a Vec<&'a MediaFormat> {
+    let carries_unwanted_video =
+        |format: &MediaFormat| criteria.target == MediaTarget::AudioOnly && format.has_video();
     formats.sort_by(|left, right| {
-        right
-            .height
-            .unwrap_or(0)
-            .cmp(&left.height.unwrap_or(0))
+        carries_unwanted_video(left)
+            .cmp(&carries_unwanted_video(right))
+            .then_with(|| right.height.unwrap_or(0).cmp(&left.height.unwrap_or(0)))
             .then_with(|| right.fps.unwrap_or(0).cmp(&left.fps.unwrap_or(0)))
             .then_with(|| right.dynamic_range.rank().cmp(&left.dynamic_range.rank()))
             .then_with(|| {
@@ -350,6 +364,25 @@ fn best_audio(
     kept.first().copied().cloned()
 }
 
+/// Whether the choice among several audio languages is yt-dlp's: the page's audio-only formats
+/// differ in language and no chosen language settled it. yt-dlp knows which track is the original
+/// one; the inventory does not, so no id is pinned.
+fn leaves_language_open(
+    inventory: &MediaFormatInventory,
+    criteria: &MediaFormatCriteria,
+    dropped: &[CriterionKind],
+    chosen: &MediaFormat,
+) -> bool {
+    let language_chosen =
+        !criteria.audio_languages.is_empty() && !dropped.contains(&CriterionKind::Language);
+    criteria.target == MediaTarget::AudioOnly
+        && chosen.kind == MediaFormatKind::Audio
+        && !language_chosen
+        && inventory
+            .of_kind(MediaFormatKind::Audio)
+            .any(|format| format.language != chosen.language)
+}
+
 /// The container the finished file will carry.
 fn output_container(criteria: &MediaFormatCriteria, video: &MediaFormat) -> String {
     criteria
@@ -390,99 +423,4 @@ fn compatibility_warnings(
         });
     }
     warnings
-}
-
-/// Builds the `-f` expression: pinned ids, then the same choice expressed semantically,
-/// then a merge-free last resort.
-///
-/// yt-dlp evaluates `/` alternatives left to right, so a still-valid pinned id wins, a
-/// rotated one degrades silently to the semantic expression, and the final alternative
-/// always works without ffmpeg. That last property is what lets
-/// `runner::progressive_format` keep doing its job unchanged.
-fn expression(
-    criteria: &MediaFormatCriteria,
-    video: &MediaFormat,
-    audio: Option<&MediaFormat>,
-    merge_allowed: bool,
-) -> String {
-    let mut alternatives = Vec::new();
-
-    let pinned = match audio {
-        Some(audio) if !video.format_id.is_empty() && !audio.format_id.is_empty() => {
-            Some(format!("{}+{}", video.format_id, audio.format_id))
-        }
-        None if !video.format_id.is_empty() => Some(video.format_id.clone()),
-        _ => None,
-    };
-    alternatives.extend(pinned);
-
-    let bounds = numeric_bounds(criteria, video);
-    if criteria.target == MediaTarget::AudioOnly {
-        let mut selector = String::from("ba");
-        if let Some(codec) = video.audio_codec_raw.as_deref() {
-            selector.push_str(&format!("[acodec^={}]", codec_head(codec)));
-        }
-        alternatives.push(selector);
-        alternatives.push("ba".to_owned());
-        alternatives.push("b".to_owned());
-    } else {
-        let mut video_selector = format!("bv*{bounds}");
-        if let Some(codec) = video.video_codec_raw.as_deref() {
-            video_selector.push_str(&format!("[vcodec^={}]", codec_head(codec)));
-        }
-        if merge_allowed && audio.is_some() {
-            alternatives.push(format!("{video_selector}+ba"));
-        }
-        alternatives.push(format!("b{bounds}"));
-        alternatives.push("b".to_owned());
-    }
-
-    let mut seen = Vec::new();
-    for alternative in alternatives {
-        if !seen.contains(&alternative) {
-            seen.push(alternative);
-        }
-    }
-    seen.join("/")
-}
-
-/// yt-dlp filter clauses for the numeric bounds, taken from the criteria and tightened to
-/// the chosen format's own height so a rotated id cannot resolve to something larger.
-fn numeric_bounds(criteria: &MediaFormatCriteria, video: &MediaFormat) -> String {
-    let mut clauses = String::new();
-    let max_height = match (criteria.max_height, video.height) {
-        (Some(limit), Some(actual)) => Some(limit.min(actual)),
-        (limit, actual) => limit.or(actual),
-    };
-    if let Some(height) = max_height {
-        clauses.push_str(&format!("[height<={height}]"));
-    }
-    if let Some(height) = criteria.min_height {
-        clauses.push_str(&format!("[height>={height}]"));
-    }
-    if let Some(fps) = criteria.max_fps {
-        clauses.push_str(&format!("[fps<={fps}]"));
-    }
-    if let Some(fps) = criteria.min_fps {
-        clauses.push_str(&format!("[fps>={fps}]"));
-    }
-    if let Some(rate) = criteria.max_total_bitrate_kbps {
-        clauses.push_str(&format!("[tbr<={rate}]"));
-    }
-    clauses
-}
-
-/// The part of a codec string before its profile suffix, for a `^=` prefix match.
-///
-/// Safe by construction rather than by escaping: everything but `[a-z0-9]` is dropped, so
-/// nothing a site puts in `vcodec` can close a filter bracket.
-fn codec_head(codec: &str) -> String {
-    codec
-        .split('.')
-        .next()
-        .unwrap_or(codec)
-        .chars()
-        .filter(|character| character.is_ascii_alphanumeric())
-        .collect::<String>()
-        .to_ascii_lowercase()
 }
