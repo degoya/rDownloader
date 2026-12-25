@@ -51,8 +51,9 @@ pub use hostlimit::{DEFAULT_CONNECTIONS_PER_HOST, HostLimits, MAX_CONNECTIONS_PE
 pub use multisource::{MultiSourceRequest, SourceEndpoint, SourceLedger};
 pub use peek::peek_body_text;
 pub use pinned_proxy::{
-    CODE_NAME_UNRESOLVED, EnvironmentProxy, EnvironmentRoute, NameResolution, NameUnresolved,
-    check_before_request, name_unresolved, unresolved_failure, with_proxy, with_proxy_lookup,
+    CODE_NAME_UNRESOLVED, EnvironmentProxy, EnvironmentRoute, GatewayRoute, NameResolution,
+    NameUnresolved, ToolGateway, check_before_request, name_unresolved, unresolved_failure,
+    with_proxy, with_proxy_lookup,
 };
 pub use plan::{ChunkSpec, chunks_aligned, plan_aligned_chunks, plan_chunks};
 pub use probe::{

@@ -1,8 +1,10 @@
 //! gallery-dl's arguments, its folder and how its failures are classified.
 
-use std::path::Path;
+use std::{ffi::OsStr, path::Path};
 
-use super::{claim_folder, gallery_args, gallery_folder, map_gallery_error, timed_out};
+use super::{
+    claim_folder, gallery_args, gallery_folder, map_gallery_error, timed_out, usable_destination,
+};
 use rd_core::{FailureKind, ProxyKind};
 use rd_scheduler::{ToolNetwork, ToolProxy};
 use secrecy::SecretString;
@@ -22,11 +24,12 @@ fn proxy(password: Option<&str>) -> ToolNetwork {
 
 fn args(network: &ToolNetwork) -> Vec<String> {
     gallery_args(
-        Path::new("/downloads/set"),
+        OsStr::new("/downloads/set"),
         "https://gallery.example/set/1",
         None,
         network,
         None,
+        false,
     )
     .into_iter()
     .map(|arg| arg.to_string_lossy().into_owned())
@@ -59,11 +62,12 @@ fn the_proxy_is_on_the_command_line_only_when_there_is_one() {
 #[test]
 fn a_cookie_file_is_handed_over_by_path() {
     let args: Vec<String> = gallery_args(
-        Path::new("/downloads/set"),
+        OsStr::new("/downloads/set"),
         "https://gallery.example/set/1",
         None,
         &ToolNetwork::direct(),
         Some(Path::new("/tmp/rd-cookies-x.txt")),
+        false,
     )
     .into_iter()
     .map(|arg| arg.to_string_lossy().into_owned())
@@ -73,6 +77,8 @@ fn a_cookie_file_is_handed_over_by_path() {
         [
             "--cookies",
             "/tmp/rd-cookies-x.txt",
+            "-o",
+            "cookies-update=false",
             "-D",
             "/downloads/set",
             "--",
@@ -174,4 +180,41 @@ fn a_proxy_refusing_its_password_is_a_proxy_failure() {
             .as_deref(),
         Some("gallery.auth_required")
     );
+}
+
+/// RD-1670-06: names go without a `$` in some runs only; the person's own `path-restrict` counts
+/// in every other.
+#[test]
+fn names_are_plain_only_where_they_have_to_be() {
+    let plain = |network: &ToolNetwork, inherited: bool| {
+        gallery_args(
+            OsStr::new("/downloads/set"),
+            "https://gallery.example/set/1",
+            None,
+            network,
+            None,
+            inherited,
+        )
+        .iter()
+        .any(|arg| {
+            arg.to_string_lossy().starts_with("path-restrict=")
+                && arg.to_string_lossy().ends_with('$')
+        })
+    };
+    assert!(plain(&proxy(Some("pr0xy-secret")), false));
+    assert!(plain(&ToolNetwork::direct(), true));
+    assert!(!plain(&ToolNetwork::direct(), false));
+    // A proxy of the download's own takes the place of the inherited one.
+    assert!(!plain(&proxy(None), true));
+}
+
+#[test]
+fn a_package_folder_that_names_a_proxy_variable_is_refused() {
+    for refused in ["/d/$HTTPS_PROXY", "/d/x ${http_proxy}", "/d/$all_proxy/set"] {
+        let failure = usable_destination(refused).expect_err(refused);
+        assert_eq!(failure.code.as_deref(), Some("gallery.folder_unusable"));
+    }
+    for usable in ["/d/Only 5$", "/d/HTTPS_PROXY", "/d/$5 set"] {
+        assert!(usable_destination(usable).is_ok(), "{usable}");
+    }
 }

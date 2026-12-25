@@ -19,6 +19,7 @@
 //! - **Adopt**: `GET /{kind}/mylist` lists what the account already holds, each entry carrying
 //!   the `hash` this plugin derives locally. That is what closes the window between a submit
 //!   going out and its answer coming back.
+//!   It is asked as well when a create call says the content is already there.
 //! - **Queue**: with every slot taken the create call answers with a `queued_id` and no job
 //!   identifier. `GET /queued/getqueued?type={type}` lists what is parked; once TorBox starts
 //!   a job it is in `mylist` instead, and the digest is what says it is the same one.
@@ -53,8 +54,8 @@ pub use paths::{
     download_address, list_path, request_id_field, request_path, text_field,
 };
 pub use queued::{
-    CONTROL_QUEUED_PATH, PARKED_LIMIT, PARKED_SECONDS, Parked, QUEUED_PATH, delete_queued_body,
-    find_listed, queue_type,
+    CONTROL_QUEUED_PATH, Listed, PARKED_LIMIT, PARKED_SECONDS, Parked, QUEUED_PATH,
+    delete_queued_body, find_listed, queue_type,
 };
 
 /// The vault reference the TorBox provider keeps its API key under. The value never reaches
@@ -205,7 +206,7 @@ pub enum Stage {
 
 /// Maps one of TorBox's `download_state` words.
 ///
-/// Four of the choices are worth stating rather than reading out of the table:
+/// Five of the choices are worth stating rather than reading out of the table:
 ///
 /// - **`download_present` decides, not the word.** TorBox reports `completed`, `cached` and
 ///   `uploading` for jobs whose bytes are already servable and for jobs whose bytes are not
@@ -219,6 +220,8 @@ pub enum Stage {
 /// - **`stalled` is `Working` and not a failure.** A torrent with no seeds right now may have
 ///   seeds in ten minutes, and a plugin that failed the job would throw away one that was
 ///   about to start.
+/// - **An end outvotes the booleans.** Bytes of a job TorBox calls failed, missing or expired
+///   are the wrong ones or no longer there, whatever is said beside the word.
 /// - **An unknown word is `Preparing`.** TorBox has added states before, and failing on a word
 ///   this build has not heard of would end jobs that are going perfectly well.
 #[must_use]
@@ -229,8 +232,8 @@ pub fn stage_of(entry: &JobEntry) -> Stage {
         .unwrap_or_default()
         .trim()
         .to_ascii_lowercase();
-    if is_failed_state(&state) {
-        return Stage::Failed(failure_of(&state));
+    if let Some(message) = end_of(&state) {
+        return Stage::Failed(message);
     }
     if entry.is_present() {
         return Stage::Ready;
@@ -253,16 +256,35 @@ pub fn stage_of(entry: &JobEntry) -> Stage {
     }
 }
 
-fn is_failed_state(state: &str) -> bool {
-    matches!(state, "error" | "missingfiles" | "failed" | "unavailable")
+/// How a job ended, for the lower-case words that say it did.
+///
+/// Where each word comes from (<https://api.torbox.app/openapi.json>, read on 2026-12-25):
+///
+/// - `failed`, `failed (<reason>)`, `missing`, `expired` and `reported missing` are named at
+///   the lists of Usenet and web downloads; the list of torrents names `failed (uploading)`.
+///   None is explained there, so the hints say no more than the word does.
+/// - `error` and `missingFiles` are qBittorrent's, whose list the torrents' one refers to.
+/// - `unavailable` is not evidenced.
+///
+/// The reason in the brackets is TorBox's text and is dropped. Only a bracket makes it one: a
+/// word that merely begins like an end is an unknown word, and those wait.
+fn end_of(state: &str) -> Option<(&'static str, &'static str)> {
+    match state {
+        "error" | "failed" => Some(messages::JOB_FAILED),
+        "missingfiles" => Some(messages::JOB_INCOMPLETE),
+        "unavailable" => Some(messages::JOB_UNAVAILABLE),
+        "missing" | "expired" | "reported missing" => Some(messages::JOB_GONE),
+        _ => state
+            .strip_prefix("failed")
+            .is_some_and(|rest| rest.trim_start().starts_with('('))
+            .then_some(messages::JOB_FAILED),
+    }
 }
 
-fn failure_of(state: &str) -> (&'static str, &'static str) {
-    match state {
-        "missingfiles" => messages::JOB_INCOMPLETE,
-        "unavailable" => messages::JOB_UNAVAILABLE,
-        _ => messages::JOB_FAILED,
-    }
+/// Whether a `download_state` says that TorBox has given the job up.
+#[must_use]
+pub fn is_end(state: &str) -> bool {
+    end_of(&state.trim().to_ascii_lowercase()).is_some()
 }
 
 /// TorBox's progress fraction, in the thousandths the contract carries.
@@ -352,8 +374,8 @@ pub fn classify_error(api_code: &str, retry_after: Option<u64>) -> ApiFailure {
             ApiFailure::with_api_code(ErrorKind::Unsupported, messages::NOT_PERMITTED, api_code)
         }
         // TorBox already holds this job. Reported as permanent so the host stops submitting:
-        // asking again only creates another one, and the adoption check is what turns this
-        // into a handle. `JOB_EXISTS` is what tells it apart from a refusal.
+        // asking again only creates another one. `submit` looks for the job first (see
+        // [`may_be_held`]), so this ends a job only when there was none to follow.
         "DUPLICATE_ITEM" => {
             ApiFailure::with_api_code(ErrorKind::Permanent, messages::JOB_EXISTS, api_code)
         }
@@ -403,6 +425,16 @@ pub fn classify_error(api_code: &str, retry_after: Option<u64>) -> ApiFailure {
             params: vec![("api_code", other.to_owned())],
         },
     }
+}
+
+/// Whether a create call refused with this word may mean that the account holds the content.
+///
+/// TorBox documents `DIFF_ISSUE` for "Download already queued" and, with the same word, for a
+/// full queue; only a look at the account tells the two apart. `DUPLICATE_ITEM` is documented
+/// as "This item already exists", though not at a create call.
+#[must_use]
+pub fn may_be_held(api_code: &str) -> bool {
+    matches!(api_code, "DIFF_ISSUE" | "DUPLICATE_ITEM")
 }
 
 /// The words this plugin reports a refusal under; the order they are believed in is

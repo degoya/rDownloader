@@ -2,7 +2,7 @@
 //! package destination. Progress is bytes/files seen so far; the total is unknown upfront.
 
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -66,19 +66,66 @@ impl GalleryRunner {
     }
 }
 
+/// gallery-dl's own characters a file name may not hold, and `$`; each becomes `_`.
+const PLAIN_NAMES: &str = if cfg!(windows) {
+    "path-restrict=\\\\|/<>:\"?*$"
+} else {
+    "path-restrict=/$"
+};
+
+/// Whether names of this run go without a `$` (RD-1670-06).
+///
+/// gallery-dl hands a video to yt-dlp inside its own process, which reads the path a second time.
+/// The option takes the place of a `path-restrict` in the person's own configuration, so only the
+/// runs that need it get it.
+fn keeps_names_plain(network: &ToolNetwork, inherited_proxy: bool) -> bool {
+    network.proxy_in_environment_only() || (network.proxy().is_none() && inherited_proxy)
+}
+
+/// The proxy variables the tools read, in lower case too.
+const PROXY_NAMES: [&str; 3] = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"];
+
+/// Refuses a package folder gallery-dl cannot use in a run with plain names: the folder is there
+/// already and keeps its name.
+fn usable_destination(destination: &str) -> Result<(), Failure> {
+    let name = destination.to_ascii_uppercase();
+    let refers = |proxy: &&str| {
+        name.contains(&format!("${proxy}")) || name.contains(&format!("${{{proxy}}}"))
+    };
+    if PROXY_NAMES.iter().any(refers) {
+        return Err(Failure::coded(
+            FailureKind::Permanent,
+            "gallery.folder_unusable",
+            "gallery-dl cannot use this package folder with the proxy settings of the download; \
+             give the package another folder",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the service's own environment names a proxy with a sign-in.
+fn inherited_proxy_sign_in() -> bool {
+    PROXY_NAMES
+        .into_iter()
+        .flat_map(|name| [name.to_owned(), name.to_ascii_lowercase()])
+        .filter_map(std::env::var_os)
+        .any(|value| value.as_encoded_bytes().contains(&b'@'))
+}
+
 /// gallery-dl's arguments for one gallery.
 ///
 /// The proxy goes as `--proxy` when it carries no credentials. One with credentials reaches
 /// gallery-dl through its environment only, which `proxy-env` tells it to read; an argument
 /// list is readable by every process on the machine. A custom CA is its `verify` file. A cookie
 /// profile is its `--cookies` file, by path only: the file is the credential (`rd-media`'s
-/// `cookies.rs`).
+/// `cookies.rs`). `target` is the folder as `rd_tools::literal_argument` hands it over.
 pub(crate) fn gallery_args(
-    target: &Path,
+    target: &OsStr,
     source: &str,
     limit_rate: Option<u64>,
     network: &ToolNetwork,
     cookies: Option<&Path>,
+    inherited_proxy: bool,
 ) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::new();
     let mut push = |value: OsString| args.push(value);
@@ -104,9 +151,16 @@ pub(crate) fn gallery_args(
     if let Some(cookies) = cookies {
         push(OsString::from("--cookies"));
         push(cookies.as_os_str().to_owned());
+        // The file is the run's own and gone after it: gallery-dl has nothing to write back.
+        push(OsString::from("-o"));
+        push(OsString::from("cookies-update=false"));
+    }
+    if keeps_names_plain(network, inherited_proxy) {
+        push(OsString::from("-o"));
+        push(OsString::from(PLAIN_NAMES));
     }
     push(OsString::from("-D"));
-    push(target.as_os_str().to_owned());
+    push(target.to_owned());
     push(OsString::from("--"));
     push(OsString::from(source));
     args
@@ -220,7 +274,7 @@ impl ExternalRunner for GalleryRunner {
     ) -> Result<RunOutcome> {
         // A proxy that cannot be used is a failure, never a direct connection.
         let network = match &self.network {
-            Some(source) => match source.for_file(file).await {
+            Some(source) => match source.for_file(file, limits.address_policy.as_ref()).await {
                 Ok(network) => network,
                 Err(failure) => return Ok(RunOutcome::Failed(failure)),
             },
@@ -259,9 +313,16 @@ impl ExternalRunner for GalleryRunner {
             Ok(tool) => tool,
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
-        let named = gallery_folder(&file.file_name);
+        let inherited_proxy = inherited_proxy_sign_in();
+        let mut named = gallery_folder(&file.file_name);
+        if keeps_names_plain(&network, inherited_proxy) {
+            if let Err(failure) = usable_destination(&package.destination) {
+                return Ok(RunOutcome::Failed(failure));
+            }
+            named = named.replace('$', "_");
+        }
         let folder = claim_folder(Path::new(&package.destination), &named, ran_before(file));
-        if folder != named {
+        if folder != gallery_folder(&file.file_name) {
             self.database
                 .set_download_file_name(file.id, folder.clone())
                 .await?;
@@ -270,8 +331,10 @@ impl ExternalRunner for GalleryRunner {
         tokio::fs::create_dir_all(&target).await?;
         let mut command = tokio::process::Command::new(tool.path());
         network.apply(&mut command);
+        let folder_argument =
+            rd_tools::literal_argument(&mut command, &target, target.as_os_str().to_owned());
         command.args(gallery_args(
-            &target,
+            &folder_argument,
             file.source.as_str(),
             limits
                 .bandwidth
@@ -279,6 +342,7 @@ impl ExternalRunner for GalleryRunner {
                 .map(|binding| binding.bytes_per_second),
             &network,
             cookie_file.as_ref().map(CookieFile::path),
+            inherited_proxy,
         ));
         let mut process = ToolProcess::spawn(&mut command, "gallery-dl", Stdout::Read)?
             .with_silence_limit(rd_tools::SILENCE_LIMIT);
@@ -317,7 +381,7 @@ impl ExternalRunner for GalleryRunner {
         if !status.success() {
             return Ok(RunOutcome::Failed(
                 network
-                    .unsupported_proxy("gallery-dl", &stderr_text)
+                    .failure("gallery-dl", &stderr_text)
                     .unwrap_or_else(|| map_gallery_error(&stderr_text)),
             ));
         }

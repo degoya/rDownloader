@@ -1459,7 +1459,9 @@
     "backup.restore_user_files_moved": "The backup used a place of its own for the scripts or the password list. They go into the data folder and the setting is emptied; the earlier place is not touched.",
     "backup.restore_user_files_kept": "The scripts or password list here make way for the backup's. They are not deleted but stay in the data folder, with “before-restore” and the time in their name.",
     "backup.restore_user_files_absent": "This backup has no scripts or no password list; what is here stays as it is.",
-    "torrent.move_busy": "The torrent is being checked or added right now; try again shortly"
+    "torrent.move_busy": "The torrent is being checked or added right now; try again shortly",
+    "site_rules.limit_size": "The page returns more data than a rule may process.",
+    "gallery.folder_unusable": "gallery-dl cannot use this package folder with the proxy settings of the download. Give the package another folder."
   },
   "capabilities": {
     "media_download": "media downloads",

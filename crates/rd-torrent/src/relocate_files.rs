@@ -21,7 +21,6 @@ pub(super) type Placed = HashMap<PathBuf, PlacedCopy>;
 /// Fails when a drive went meanwhile (RD-1640-06): the rest of the files would be missing, or lie
 /// on the disk below the mount point, while the originals are removed.
 pub(super) async fn place_all(relocation: &Relocation) -> Result<Placed> {
-    let drives = drives_of(relocation).await?;
     let mut placed = Placed::new();
     for relative in &relocation.files {
         let source = relocation.source_folder().join(relative);
@@ -36,23 +35,8 @@ pub(super) async fn place_all(relocation: &Relocation) -> Result<Placed> {
             .with_context(|| format!("move {}", relative.display()))?;
         placed.insert(relative.clone(), copy);
     }
-    anyhow::ensure!(
-        drives_of(relocation).await? == drives,
-        "a drive of the move went away"
-    );
+    relocation.ensure_drives().await?;
     Ok(placed)
-}
-
-/// The mount points the two folders of the move lie on, where that can be told.
-async fn drives_of(relocation: &Relocation) -> Result<[Option<PathBuf>; 2]> {
-    let folders = [
-        relocation.source_folder().to_path_buf(),
-        relocation.target_folder().to_path_buf(),
-    ];
-    Ok(tokio::task::spawn_blocking(move || {
-        folders.map(|folder| rd_files::mounted(&folder).map(|drive| drive.mount_point))
-    })
-    .await?)
 }
 
 /// Removes the original at `source`, as far as it is what lies at `target`. `placed` is the copy

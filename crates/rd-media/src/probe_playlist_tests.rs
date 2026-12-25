@@ -240,6 +240,7 @@ async fn the_probe_of_a_long_playlist_says_it_was_cut() {
                 .parse()
                 .expect("url"),
             rd_core::AuthProfileSelection::Auto,
+            None,
         )
         .await
         .expect("probe");

@@ -9,7 +9,7 @@
 
 use serde::Deserialize;
 
-use super::identifier;
+use super::{identifier, is_end};
 use crate::source::{Kind, content_key, split_key};
 
 /// `GET` here to read the queue, one kind at a time.
@@ -91,10 +91,23 @@ struct Named {
     id: Option<serde_json::Value>,
     #[serde(default)]
     hash: Option<serde_json::Value>,
+    #[serde(default)]
+    download_state: Option<serde_json::Value>,
 }
 
-/// The identifier of the entry carrying `digest` in a list answer, or, for the queue, of the
+/// An entry that was looked for and found.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Listed {
+    pub id: String,
+    /// TorBox has given the job up; see [`is_end`].
+    pub ended: bool,
+}
+
+/// The entry carrying `digest` in a list answer, or, for the queue, of the
 /// one numbered `queued_id`. A list, a single entry and `null` are all answers TorBox gives.
+///
+/// An account can list the same content twice, an older job that ended beside the one that
+/// runs. The first that has not ended is the answer, and an ended one only without such.
 ///
 /// # Errors
 ///
@@ -103,7 +116,7 @@ pub fn find_listed(
     body: &[u8],
     digest: &str,
     queued_id: Option<&str>,
-) -> Result<Option<String>, serde_json::Error> {
+) -> Result<Option<Listed>, serde_json::Error> {
     // The list first and by itself: it can be long, and an untagged enum would buffer it.
     let entries = match serde_json::from_slice::<Answer<Vec<Named>>>(body) {
         Ok(answer) => answer.data.unwrap_or_default(),
@@ -112,16 +125,31 @@ pub fn find_listed(
             .into_iter()
             .collect(),
     };
-    Ok(entries.into_iter().find_map(|entry| {
-        let id = entry.id.as_ref().and_then(identifier)?;
+    let mut ended = None;
+    for entry in entries {
+        let Some(id) = entry.id.as_ref().and_then(identifier) else {
+            continue;
+        };
         let ours = queued_id == Some(id.as_str())
             || entry
                 .hash
                 .as_ref()
                 .and_then(serde_json::Value::as_str)
                 .is_some_and(|hash| hash.trim().eq_ignore_ascii_case(digest));
-        ours.then_some(id)
-    }))
+        if !ours {
+            continue;
+        }
+        let over = entry
+            .download_state
+            .as_ref()
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(is_end);
+        if !over {
+            return Ok(Some(Listed { id, ended: false }));
+        }
+        ended.get_or_insert(Listed { id, ended: true });
+    }
+    Ok(ended)
 }
 
 /// The JSON body that deletes a parked job. The number is sent as one, as it is documented.
@@ -138,7 +166,7 @@ pub fn delete_queued_body(queued_id: &str) -> Vec<u8> {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{Parked, delete_queued_body, find_listed, queue_type};
+    use super::{Listed, Parked, delete_queued_body, find_listed, queue_type};
     use crate::{
         api::{CreatedJob, JobEntry},
         source::Kind,
@@ -148,7 +176,9 @@ mod tests {
     const MD5: &str = "d41d8cd98f00b204e9800998ecf8427e";
 
     fn listed(body: &Value, digest: &str, queued_id: Option<&str>) -> Option<String> {
-        find_listed(body.to_string().as_bytes(), digest, queued_id).expect("an answer")
+        find_listed(body.to_string().as_bytes(), digest, queued_id)
+            .expect("an answer")
+            .map(|entry| entry.id)
     }
 
     /// The three numbers a create call can answer with stay apart: a parked one never passes
@@ -212,6 +242,30 @@ mod tests {
         assert_eq!(listed(&one, SHA1, Some("78")), None);
         assert_eq!(listed(&json!({"data": null}), SHA1, Some("77")), None);
         assert!(find_listed(b"<html>busy</html>", SHA1, None).is_err());
+    }
+
+    #[test]
+    fn a_job_that_ended_is_found_only_without_one_that_has_not() {
+        let list = |jobs: &[(u64, Value)]| {
+            let jobs: Vec<Value> = jobs
+                .iter()
+                .map(|(id, state)| json!({"id": id, "hash": SHA1, "download_state": state}))
+                .collect();
+            find_listed(json!({ "data": jobs }).to_string().as_bytes(), SHA1, None)
+                .expect("an answer")
+                .map(|Listed { id, ended }| (id, ended))
+        };
+        let old = (1, json!("Failed (encrypted)"));
+        let older = (2, json!("expired"));
+        assert_eq!(
+            list(&[old.clone(), older.clone(), (3, json!("downloading"))]),
+            Some(("3".to_owned(), false))
+        );
+        assert_eq!(list(&[old, older]), Some(("1".to_owned(), true)));
+        // A state that is missing or none at all says nothing about an end.
+        for odd in [Value::Null, json!(5), json!("teleporting")] {
+            assert_eq!(list(&[(4, odd)]), Some(("4".to_owned(), false)));
+        }
     }
 
     #[test]

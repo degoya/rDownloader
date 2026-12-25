@@ -172,7 +172,11 @@ pub fn tunnel_refusal(error: &(dyn StdError + 'static)) -> Option<u16> {
 /// transient otherwise. `None` when `error` is no such refusal.
 #[must_use]
 pub fn tunnel_failure(error: &(dyn StdError + 'static)) -> Option<Failure> {
-    let status = tunnel_refusal(error)?;
+    tunnel_refusal(error).map(refused_with)
+}
+
+/// The failure of a tunnel the proxy refused with `status`.
+pub(crate) fn refused_with(status: u16) -> Failure {
     let kind = if (400..500).contains(&status) {
         FailureKind::Permanent
     } else {
@@ -180,12 +184,10 @@ pub fn tunnel_failure(error: &(dyn StdError + 'static)) -> Option<Failure> {
             retry_after_seconds: None,
         }
     };
-    Some(
-        Failure::coded(
-            kind,
-            CODE_TUNNEL_REFUSED,
-            format!("The proxy refused the connection with status {status}"),
-        )
-        .with_param("status", status),
+    Failure::coded(
+        kind,
+        CODE_TUNNEL_REFUSED,
+        format!("The proxy refused the connection with status {status}"),
     )
+    .with_param("status", status)
 }

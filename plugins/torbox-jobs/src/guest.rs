@@ -29,7 +29,7 @@ use crate::{
 
 mod parked;
 
-use parked::{Whereabouts, locate};
+use parked::{Whereabouts, held, locate, may_be_held};
 
 struct Component;
 
@@ -252,11 +252,13 @@ impl Guest for Component {
             .ok_or_else(|| refuse(messages::NOT_A_JOB, FailureKind::Unsupported))
     }
 
-    /// Hands the source over. One request, no retry, no loop.
+    /// Hands the source over. One create call, no retry, no loop.
     ///
     /// Not idempotent, and deliberately not made to look idempotent here: a retry hidden in
     /// this function would be the duplicate the host's row exists to prevent, moved somewhere
-    /// nobody would think to look for it.
+    /// nobody would think to look for it. Only when TorBox refuses with a word that may mean
+    /// it has the content already is the account asked, and the job that is there followed:
+    /// the person added it at TorBox, or another program did (RD-1670-02).
     fn submit(request: SubmitRequest) -> Result<RemoteHandle, Failure> {
         let Some((kind, key)) = source::identify(handed(&request.source)) else {
             return Err(refuse(messages::NOT_A_JOB, FailureKind::Unsupported));
@@ -289,13 +291,22 @@ impl Guest for Component {
                 )),
             ),
         };
-        let answer: api::CreatedJob = data(&call(
+        let created = call(
             "POST",
             api::create_path(kind),
             &[],
             Some(&api::multipart_content_type(&boundary)),
             &body,
-        )?)?;
+        );
+        let answer: api::CreatedJob = match created {
+            Ok(answer) => data(&answer)?,
+            // A look that has to wait is a wait for the host as well, which then adopts. The
+            // job can be of any age, so the look goes as far back as one for a parked job.
+            Err(refusal) if may_be_held(&refusal) => {
+                return held(&request.account_id, &key, api::PARKED_LIMIT)?.ok_or(refusal);
+            }
+            Err(refusal) => return Err(refusal),
+        };
         if let Some(id) = answer.id() {
             return Ok(handle_for(&request.account_id, kind, id));
         }
@@ -319,18 +330,7 @@ impl Guest for Component {
     /// was lost seconds ago, which is the newest entry there is, and an account with a
     /// thousand jobs must not cost a thousand requests against a shared budget.
     fn adopt(account_id: String, content_key: String) -> Result<Option<RemoteHandle>, Failure> {
-        // The key came back out of the host's own row. It is checked rather than trusted,
-        // because what is read out of it decides which endpoint this call reaches.
-        let Some((kind, digest)) = source::split_key(&content_key) else {
-            return Err(refuse(messages::NOT_A_JOB, FailureKind::Unsupported));
-        };
-        // A lost submit may just as well have been parked, and a parked job is ours too.
-        Ok(match locate(kind, digest, None, api::ADOPT_LIMIT)? {
-            Whereabouts::Started(id) => Some(handle_for(&account_id, kind, id)),
-            Whereabouts::Queued(id) => api::Parked::new(&content_key, None)
-                .map(|parked| parked_handle(&account_id, id, &parked)),
-            Whereabouts::Nowhere => None,
-        })
+        held(&account_id, &content_key, api::ADOPT_LIMIT)
     }
 
     fn poll(handle: RemoteHandle) -> Result<RemoteProgress, Failure> {
@@ -345,8 +345,8 @@ impl Guest for Component {
                     api::PARKED_LIMIT,
                 )? {
                     // TorBox started it, under an identifier of its own: from here on it is
-                    // read like any other job.
-                    Whereabouts::Started(id) => (parked.kind, id),
+                    // read like any other job, also when it has ended since.
+                    Whereabouts::Started(id) | Whereabouts::Ended(id) => (parked.kind, id),
                     Whereabouts::Queued(_) => {
                         return Ok(RemoteProgress::Preparing(Some(api::PARKED_SECONDS)));
                     }
@@ -424,7 +424,7 @@ impl Guest for Component {
             None => started(kind_of(&handle), id),
             Some(parked) => {
                 match locate(parked.kind, &parked.digest, Some(id), api::PARKED_LIMIT)? {
-                    Whereabouts::Started(id) => started(parked.kind, &id),
+                    Whereabouts::Started(id) | Whereabouts::Ended(id) => started(parked.kind, &id),
                     Whereabouts::Queued(id) => {
                         (api::CONTROL_QUEUED_PATH, api::delete_queued_body(&id))
                     }

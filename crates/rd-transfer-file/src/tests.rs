@@ -271,6 +271,25 @@ async fn a_complete_delivery_is_synced_and_left_to_the_queue() {
     assert!(!fixture.final_path().exists());
 }
 
+/// RD-1670-03: another file of the package ends before this one, FTP, SFTP or object storage, has
+/// opened its own, and takes the empty staging folder with it.
+#[tokio::test]
+async fn the_part_opens_after_its_empty_staging_folder_was_removed() {
+    let fixture = Fixture::start().await;
+    let staging = fixture.staging(4).await;
+    let folder = fixture.part_path.parent().expect("staging folder");
+    tokio::fs::remove_dir(folder)
+        .await
+        .expect("the other file ends");
+
+    let sink = part_with(&staging, b"1234").await;
+    let outcome = staging
+        .finish(sink, TransferEnd::Complete)
+        .await
+        .expect("finish");
+    assert!(matches!(outcome, RunOutcome::Fetched { .. }), "{outcome:?}");
+}
+
 /// RA-TR-05: a stop records the part file's length, so a paused row does not lag behind what
 /// is on disk by up to one checkpoint interval.
 #[tokio::test]

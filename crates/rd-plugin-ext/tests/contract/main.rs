@@ -45,5 +45,6 @@ mod storage_contract;
 mod storage_verify_contract;
 mod stream_transform_contract;
 mod torbox_auth_contract;
+mod torbox_ended_contract;
 mod torbox_queued_contract;
 mod torbox_remote_job_contract;

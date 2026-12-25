@@ -33,7 +33,8 @@
 #   chain.log   everything the chain prints; the pipeline's evidence log is its own, in artifacts/
 #   pid         the PID of the detached chain, written by the chain itself
 #   exit        the chain's exit code, written when it ends — absent while it runs; 75: nothing
-#               failed, the chain waits for the pushes its log lists, then for --resume
+#               failed, the chain waits for the pushes its log lists, then for --resume; 69:
+#               nothing failed, GitHub gave a job of the candidate no runner (RD-1670-04)
 #
 set -euo pipefail
 
@@ -139,6 +140,7 @@ if [[ "$chain" -eq 1 ]]; then
     echo
     echo "==> [release-start] chain ended with exit $status ($(date -Is))"
     [[ "$status" -ne 75 ]] || echo "    75 is the halt for the pushes listed above, not a failure"
+    [[ "$status" -ne 69 ]] || echo "    69: GitHub gave a job of the candidate no runner; nothing failed, the way on is above"
     printf '%s\n' "$status" > "$exit_file"
     exit "$status"
 fi

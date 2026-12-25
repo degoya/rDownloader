@@ -96,16 +96,18 @@ pub fn name_unresolved<'a>(error: &'a (dyn StdError + 'static)) -> Option<&'a Na
 /// `error` is no such failure.
 #[must_use]
 pub fn unresolved_failure(error: &(dyn StdError + 'static)) -> Option<Failure> {
-    let unresolved = name_unresolved(error)?;
-    Some(
-        Failure::coded(
-            FailureKind::Transient {
-                retry_after_seconds: None,
-            },
-            CODE_NAME_UNRESOLVED,
-            "The name could not be resolved on this machine; behind the proxy the service \
-             resolves and checks every address itself",
-        )
-        .with_param("host", unresolved.host()),
+    name_unresolved(error).map(|unresolved| unresolved_host(unresolved.host()))
+}
+
+/// The failure of `host`, which did not resolve here behind a pinned proxy.
+pub(crate) fn unresolved_host(host: &str) -> Failure {
+    Failure::coded(
+        FailureKind::Transient {
+            retry_after_seconds: None,
+        },
+        CODE_NAME_UNRESOLVED,
+        "The name could not be resolved on this machine; behind the proxy the service \
+         resolves and checks every address itself",
     )
+    .with_param("host", host)
 }

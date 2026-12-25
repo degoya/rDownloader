@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.67.0
+## 1.68.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.67.0
+
+- Video pages, galleries and livestreams: a link that may not reach your own network is now checked at every connection, also after a redirect. Until now only its first address was.
+- If a video or gallery program has a proxy in its own configuration file, that proxy is still used first. Set the proxy in rDownloader instead.
+- TorBox: a job that failed or expired there now ends with a message instead of waiting forever.
+- TorBox: if your account already holds the same content in a job that has not ended, rDownloader follows that job instead of reporting an error.
+- A download no longer fails now and then because another file of the same package finished at that moment.
+- If a drive is missing after an interrupted torrent move, rDownloader now waits for it and cleans up afterwards. The torrent keeps seeding where its files are complete.
+- A video or gallery with a $ in its title keeps its name and is found by post-processing. Some galleries loaded through a proxy get an underscore instead.
+- Your own site rules now have limits for size and time. A rule that goes past them ends with a message instead of running on.
 
 ## 1.66.0
 

@@ -26,6 +26,7 @@ pub(super) async fn skip(
 ) -> Result<()> {
     forget_progress(scheduler, file).await?;
     discard_part(part_path).await;
+    clear_staging(part_path).await;
     scheduler.database.clear_collision_prompt(file.id).await?;
     record_error(
         scheduler,

@@ -112,8 +112,8 @@ impl LinkCheckService {
     /// differently when the connection is made is refused there too. So do the WebDAV
     /// `PROPFIND` (the same guarded client) and the FTP and SFTP probes, which resolve the host
     /// once, check every address and open their socket to exactly those. The yt-dlp probe
-    /// opens its own sockets in another process: it has this check before the address is
-    /// handed over and nothing after it. A bucket check goes to the endpoint of the person's
+    /// opens its own sockets in another process and goes through a gateway that holds them to
+    /// the rule (RD-1670-01). A bucket check goes to the endpoint of the person's
     /// own storage profile; the link names only the bucket and the key.
     async fn screen_remote(
         &self,
@@ -338,7 +338,7 @@ pub(super) fn unanswered(
 }
 
 /// What a link says that its address rule refused.
-fn refused_address() -> rd_core::CandidateMessage {
+pub(super) fn refused_address() -> rd_core::CandidateMessage {
     rd_core::CandidateMessage::coded(
         CODE_CHECK_INTERNAL_ADDRESS,
         "This link points at this machine or into your own network, so it was not checked",

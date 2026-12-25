@@ -211,7 +211,11 @@ impl AddressPolicy {
 
     /// The addresses a name answered with, or the refusal of the first one the policy does
     /// not permit. An empty answer is a name without an address, not a refusal.
-    fn screen(&self, host: &str, addresses: Vec<IpAddr>) -> Result<Vec<IpAddr>, TargetRefusal> {
+    pub(crate) fn screen(
+        &self,
+        host: &str,
+        addresses: Vec<IpAddr>,
+    ) -> Result<Vec<IpAddr>, TargetRefusal> {
         if addresses.is_empty() {
             return Err(TargetRefusal::Unresolved(io::Error::new(
                 io::ErrorKind::NotFound,

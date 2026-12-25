@@ -4,15 +4,16 @@
 use std::collections::BTreeMap;
 
 use super::super::{
-    decode,
+    MAX_ADDRESS_BYTES, MAX_VALUES, decode,
     error::RunError,
     guard::host_allowed,
+    matching::{SearchError, search},
     ports::{CaptchaRequest, Method},
     run::Run,
     value::{CAPTCHA_VARIABLE, Expansion, Value},
 };
-use super::{first_capture, json_at};
-use crate::step::{Decoding, PAGE_VARIABLE, compile_pattern};
+use super::json_at;
+use crate::step::{Decoding, PAGE_VARIABLE};
 
 impl Run<'_> {
     /// `fetch`: one page, or one per entry of a list placeholder.
@@ -29,9 +30,7 @@ impl Run<'_> {
                     let bodies = self
                         .fetch_each(index, "fetch", &entries, |body| Ok(Value::One(body)))
                         .await?;
-                    self.variables
-                        .set(into.as_deref().unwrap_or(PAGE_VARIABLE), bodies);
-                    return Ok(());
+                    return self.keep(index, into.as_deref().unwrap_or(PAGE_VARIABLE), bodies);
                 }
             },
             None => self.address.clone(),
@@ -39,9 +38,11 @@ impl Run<'_> {
         let (_, response) = self
             .fetch_page(target, Method::Get, BTreeMap::new(), false)
             .await?;
-        self.variables
-            .set(into.as_deref().unwrap_or(PAGE_VARIABLE), response.body);
-        Ok(())
+        self.keep(
+            index,
+            into.as_deref().unwrap_or(PAGE_VARIABLE),
+            response.body,
+        )
     }
 
     /// `fetch-json`: the value at a JSON pointer, or the values of one fetch per entry.
@@ -60,8 +61,7 @@ impl Run<'_> {
                         json_at(index, &body, path)
                     })
                     .await?;
-                self.variables.set(into, found);
-                return Ok(());
+                return self.keep(index, into, found);
             }
         };
         let target = self.target(index, "fetch-json", &expanded)?;
@@ -69,12 +69,11 @@ impl Run<'_> {
             .fetch_page(target, Method::Get, BTreeMap::new(), false)
             .await?;
         let value = json_at(index, &response.body, path)?;
-        self.variables.set(into, value);
-        Ok(())
+        self.keep(index, into, value)
     }
 
     /// `regex`: the first capture group of the first match, or of every match with `all`.
-    pub(super) fn regex_step(
+    pub(super) async fn regex_step(
         &mut self,
         index: usize,
         pattern: &str,
@@ -84,19 +83,20 @@ impl Run<'_> {
     ) -> Result<(), RunError> {
         let source = from.as_deref().unwrap_or(PAGE_VARIABLE);
         let value = self.read(index, "regex", source)?;
-        let regex = compile_pattern(pattern).map_err(|error| RunError::Structure {
-            step: index,
-            kind: "regex",
-            detail: format!("the pattern does not compile: {error}"),
-        })?;
-        let mut found = Vec::new();
-        for text in value.iter() {
-            if all {
-                found.extend(regex.captures_iter(text).filter_map(first_capture));
-            } else {
-                found.extend(regex.captures(text).and_then(first_capture));
-            }
-        }
+        let found = search(pattern, value, all, || self.check_time().is_err())
+            .await
+            .map_err(|error| match error {
+                SearchError::Pattern(error) => RunError::Structure {
+                    step: index,
+                    kind: "regex",
+                    detail: format!("the pattern does not compile: {error}"),
+                },
+                SearchError::Time => RunError::LimitTime(self.limits.max_total_time.as_secs()),
+                SearchError::Values => RunError::LimitSize {
+                    step: index,
+                    detail: format!("{MAX_VALUES} matches"),
+                },
+            })?;
         if found.is_empty() {
             return Err(RunError::Structure {
                 step: index,
@@ -104,8 +104,7 @@ impl Run<'_> {
                 detail: format!("{pattern:?} matched nothing in {source:?}"),
             });
         }
-        self.variables.set(into, Value::list(found));
-        Ok(())
+        self.keep(index, into, Value::list(found))
     }
 
     /// `decode`: every entry of a variable, or a refusal for the first that does not decode.
@@ -126,8 +125,7 @@ impl Run<'_> {
                 })?,
             );
         }
-        self.variables.set(into, Value::list(decoded));
-        Ok(())
+        self.keep(index, into, Value::list(decoded))
     }
 
     /// `form`: submits the expanded fields and keeps the response.
@@ -139,16 +137,22 @@ impl Run<'_> {
         into: &Option<String>,
         json: bool,
     ) -> Result<(), RunError> {
-        let expanded = self.expand(index, "form", url)?;
+        let expanded = self.expand(index, "form", url, MAX_ADDRESS_BYTES)?;
         let target = self.target(index, "form", &expanded)?;
+        // All fields together stay within what one answer may weigh.
+        let mut room = self.limits.max_response_bytes;
         let mut body = BTreeMap::new();
         for (name, template) in fields {
-            body.insert(name.clone(), self.expand(index, "form", template)?);
+            let value = self.expand(index, "form", template, room)?;
+            room -= value.len();
+            body.insert(name.clone(), value);
         }
         let (_, response) = self.fetch_page(target, Method::Post, body, json).await?;
-        self.variables
-            .set(into.as_deref().unwrap_or(PAGE_VARIABLE), response.body);
-        Ok(())
+        self.keep(
+            index,
+            into.as_deref().unwrap_or(PAGE_VARIABLE),
+            response.body,
+        )
     }
 
     /// `redirect`: the target each address answers with.
@@ -164,8 +168,7 @@ impl Run<'_> {
             let url = self.target(index, "redirect", text)?;
             targets.push(self.redirect_target_of(index, &url).await?);
         }
-        self.variables.set(into, Value::list(targets));
-        Ok(())
+        self.keep(index, into, Value::list(targets))
     }
 
     /// `captcha`: hands the challenge to the broker, held to the rule's own hosts.
@@ -183,12 +186,12 @@ impl Run<'_> {
             reason: "no captcha broker is available to this run".to_owned(),
         })?;
         let sitekey = match sitekey {
-            Some(template) => Some(self.expand(index, "captcha", template)?),
+            Some(template) => Some(self.expand(index, "captcha", template, MAX_ADDRESS_BYTES)?),
             None => None,
         };
         let page_url = match page {
             Some(template) => {
-                let expanded = self.expand(index, "captcha", template)?;
+                let expanded = self.expand(index, "captcha", template, MAX_ADDRESS_BYTES)?;
                 self.target(index, "captcha", &expanded)?
             }
             None => self.current_page(index)?,
@@ -221,8 +224,6 @@ impl Run<'_> {
                 reason: "the broker returned an empty answer".to_owned(),
             });
         }
-        self.variables
-            .set(into.as_deref().unwrap_or(CAPTCHA_VARIABLE), token);
-        Ok(())
+        self.keep(index, into.as_deref().unwrap_or(CAPTCHA_VARIABLE), token)
     }
 }

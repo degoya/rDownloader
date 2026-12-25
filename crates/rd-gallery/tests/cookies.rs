@@ -30,7 +30,8 @@ struct Harness {
 }
 
 /// A gallery-dl that records its arguments and the cookie file it was given, then stores one
-/// picture into its `-D` folder and names it, as gallery-dl does.
+/// picture into its `-D` folder and names it, as gallery-dl does. It replaces `$NAME` in that
+/// folder once, as the real one does.
 fn fake_gallery_dl(directory: &Path, log: &Path, jar: &Path) -> PathBuf {
     let script = directory.join("gallery-dl");
     std::fs::write(
@@ -44,6 +45,7 @@ fn fake_gallery_dl(directory: &Path, log: &Path, jar: &Path) -> PathBuf {
                if [ \"$prev\" = '-D' ]; then folder=\"$arg\"; fi\n\
                prev=\"$arg\"\n\
              done\n\
+             folder=$(eval \"printf '%s' \\\"$folder\\\"\")\n\
              printf '%s\\n' \"$*\" > '{log}'\n\
              if [ -n \"$cookies\" ] && [ -f \"$cookies\" ]; then cat \"$cookies\" > '{jar}'; fi\n\
              mkdir -p \"$folder\" && printf 'png' > \"$folder/one.png\" && echo \"$folder/one.png\"\n",
@@ -113,6 +115,16 @@ impl Harness {
 
     /// Runs one gallery download of `source` and returns gallery-dl's argument line.
     async fn run(&self, source: &str, auth_profile: AuthProfileSelection) -> String {
+        self.run_named("set", source, auth_profile).await.0
+    }
+
+    /// [`Self::run`] for a gallery called `name`; the folder it ended in comes with the line.
+    async fn run_named(
+        &self,
+        name: &str,
+        source: &str,
+        auth_profile: AuthProfileSelection,
+    ) -> (String, String) {
         let package = self
             .database
             .create_package(NewPackage {
@@ -133,7 +145,7 @@ impl Harness {
                 id: rd_core::DownloadId::new(),
                 package_id: package.id,
                 source: source.parse().expect("url"),
-                file_name: "set".to_owned(),
+                file_name: name.to_owned(),
                 total_bytes: None,
                 expected_checksum: None,
                 account_id: None,
@@ -160,11 +172,11 @@ impl Harness {
             .run(&file, &package, CancellationToken::new(), limits)
             .await
             .expect("run");
-        assert!(
-            matches!(outcome, RunOutcome::Completed { .. }),
-            "unexpected outcome {outcome:?}"
-        );
-        std::fs::read_to_string(&self.log).expect("argument line")
+        let RunOutcome::Completed { final_name } = outcome else {
+            panic!("unexpected outcome {outcome:?}");
+        };
+        let line = std::fs::read_to_string(&self.log).expect("argument line");
+        (line, final_name)
     }
 }
 
@@ -191,6 +203,8 @@ async fn a_matching_cookie_profile_reaches_gallery_dl_as_a_scoped_file() {
         !args.contains("gallery-secret"),
         "a cookie value reached argv"
     );
+    // The file is the run's own (RD-1670-06): gallery-dl leaves it as it was handed over.
+    assert!(args.contains("-o cookies-update=false"), "{args}");
     let jar = std::fs::read_to_string(&harness.jar).expect("cookies handed over");
     assert!(jar.contains("gallery-secret"), "{jar}");
     assert!(
@@ -220,4 +234,23 @@ async fn without_a_matching_profile_or_with_none_there_are_no_cookies() {
         .await;
     assert!(!args.contains("--cookies"), "{args}");
     assert!(!harness.jar.exists());
+}
+
+/// RD-1670-06: a gallery's name is a name and nothing else. gallery-dl replaces variables in the
+/// folder it is given; the pictures are where the queue looks for them.
+#[tokio::test]
+async fn a_gallery_name_that_holds_a_variable_is_kept_as_it_is() {
+    let harness = harness().await;
+    for name in ["Cost $PATH", "Cost ${PATH}", "Only 5$"] {
+        let (_, folder) = harness
+            .run_named(
+                name,
+                "https://gallery.example/set/1",
+                AuthProfileSelection::None,
+            )
+            .await;
+        assert_eq!(folder, name);
+        let picture = harness.temp.path().join("pkg").join(name).join("one.png");
+        assert!(picture.exists(), "{}", picture.display());
+    }
 }

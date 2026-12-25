@@ -44,7 +44,15 @@ case "$1 $2" in
     "workflow run")
         echo "$3 $(git -C "$TREE" rev-parse 'refs/heads/main^{tree}')" >> "$FAKE/dispatched" ;;
     "run list") [[ ! -e "$FAKE/expect-local" || -e "$FAKE/local.in" ]] && cat "$FAKE/runs" ;;
-    "run view") [[ "$*" == *"--json jobs"* ]] || grep "^$3 " "$FAKE/runs" ;;
+    "run view")
+        case "$*" in
+            *"--json jobs"*) cat "$FAKE/jobs" 2> /dev/null ;; *"--json attempt"*) echo 1 ;;
+            *) grep "^$3 " "$FAKE/runs" ;;
+        esac ;;
+    # The new attempt finds its runners when $FAKE/runs.rerun says how it ends.
+    "run rerun")
+        echo "$*" >> "$FAKE/reruns"
+        [[ ! -e "$FAKE/runs.rerun" ]] || { : > "$FAKE/jobs"; cp "$FAKE/runs.rerun" "$FAKE/runs"; } ;;
     *) exit 1 ;;
 esac
 EOF_GH
@@ -424,6 +432,32 @@ expect "but both looks at the advisories again" 4 "$(wc -l < "$FAKE/supply.calls
 expect_true "a platform green on record is not dispatched again" \
     'grep -qF "ubuntu-24.04: green already for tree" <<< "$(block public-ci)"'
 expect_true "release-candidate.yml is (RD_CI_EXACT_ITEMS)" 'grep -q "^release-candidate.yml " "$FAKE/dispatched"'
+
+# --- a job without a runner (RD-1670-04) --------------------------------------------------------
+
+export RD_PUBLIC_CI_RERUNS=2 RD_PUBLIC_CI_RERUN_PAUSE=0
+no_runner() {
+    echo "1 completed cancelled https://example.invalid/runs/1 CI" > "$FAKE/runs"
+    echo "completed no-runner https://example.invalid/jobs/1 rust (macos-15)" > "$FAKE/jobs"
+}
+new_case no-runner-heals; no_runner
+echo "1 completed success https://example.invalid/runs/1 CI" > "$FAKE/runs.rerun"
+chain --push
+expect_status "no runner, then green: the chain reaches the pushes by itself" 75
+expect "after one rerun, the green recorded" "1 1" \
+    "$(wc -l < "$FAKE/reruns") $(grep -c '^macos-15 ' "$TREE/.git/rd-verified-ci")"
+
+new_case no-runner; no_runner
+chain --push
+expect_status "never a runner: the chain ends with an exit of its own" 69
+reason="GitHub gave the candidate no runner: nothing failed there, and nothing is tagged."
+expect_output "with that as the reason" "$reason"
+expect_true "not a red candidate" '! grep -qE "is red|fix it" <<< "$output"'
+expect "in the evidence too, and no tag" "69 " "$(marker public-ci exit) $(git -C "$TREE" tag --list v9.9.9)"
+chain --resume
+expect_status "still none on --resume, public-ci alone: the same" 69
+expect_output "with the same reason" "$reason"
+unset RD_PUBLIC_CI_RERUNS RD_PUBLIC_CI_RERUN_PAUSE
 
 # --- no tag without either green ----------------------------------------------------------------
 

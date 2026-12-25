@@ -35,7 +35,7 @@ impl SourceAdapter for MediaAdapter {
             .probe
             // A subscription carries no profile of its own: the one whose scope matches the
             // channel, as for a download left on automatic (RD-1320-02).
-            .probe(&subscription.url, rd_core::AuthProfileSelection::Auto)
+            .probe(&subscription.url, rd_core::AuthProfileSelection::Auto, None)
             .await
             .map_err(|failure| anyhow::anyhow!(failure.message))?;
         // On every entry alike when the playlist was cut (RD-1630-07).
@@ -122,6 +122,7 @@ mod tests {
             &self,
             _url: &url::Url,
             auth: AuthProfileSelection,
+            _guard: Option<&rd_http::AddressPolicy>,
         ) -> Result<Vec<MediaCandidate>, Failure> {
             self.asked.lock().expect("lock").push(auth);
             Ok(Vec::new())

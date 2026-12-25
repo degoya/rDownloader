@@ -56,16 +56,18 @@ const RESUME_ATTEMPTS: usize = 3;
 
 /// Takes one seeding row's torrent up after a restart, a rebuild, a recheck or a move: the one
 /// the session holds, or a new one, and starts it in either case. One that fails is tried again
-/// at the supervisor's next pass (`dropped_seeds.rs`).
+/// at the supervisor's next pass (`dropped_seeds.rs`), and so is one whose former move waits for a
+/// drive (`relocate_drives.rs`).
 pub(crate) async fn resume(
     service: &TorrentService,
     file: &DownloadFile,
     package: &DownloadPackage,
 ) -> Result<()> {
     let taken_up = take_up(service, file, package).await;
-    match &taken_up {
-        Ok(()) => service.inner.dropped_seeds.settle(file.id),
-        Err(_) => service.inner.dropped_seeds.wait(file.id),
+    if taken_up.is_ok() && service.job_state(file.id).await.relocation.is_none() {
+        service.inner.dropped_seeds.settle(file.id);
+    } else {
+        service.inner.dropped_seeds.wait(file.id);
     }
     taken_up
 }

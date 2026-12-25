@@ -29,7 +29,7 @@ const STAGING_DIRECTORY: &str = ".rdownloader";
 /// reach only some of them.
 pub async fn part_path(root: &StorageRoot, id: DownloadId) -> Result<PathBuf> {
     let staging = root.resolve(Path::new(STAGING_DIRECTORY))?;
-    tokio::fs::create_dir_all(&staging)
+    crate::create_staging(&staging)
         .await
         .with_context(|| format!("create staging directory {}", staging.display()))?;
     Ok(staging.join(format!("{id}.part")))
@@ -75,12 +75,9 @@ impl PartFile {
     pub async fn open(path: PathBuf, expected_length: Option<u64>) -> Result<Self> {
         let open_path = path.clone();
         let file = tokio::task::spawn_blocking(move || {
-            let file = OpenOptions::new()
-                .create(true)
-                .read(true)
-                .write(true)
-                .truncate(false)
-                .open(&open_path)
+            let mut options = OpenOptions::new();
+            options.create(true).read(true).write(true).truncate(false);
+            let file = crate::open_in_staging(&open_path, || options.open(&open_path))
                 .with_context(|| format!("open partial file {}", open_path.display()))?;
             if let Some(length) = expected_length {
                 // Preallocation is best effort: filesystems that cannot size a file up front
@@ -276,6 +273,52 @@ mod tests {
 
         tokio::fs::write(&path, b"1234").await.expect("write");
         assert_eq!(existing_bytes(&path).await, 4);
+    }
+
+    async fn staged(folder: &std::path::Path) -> std::path::PathBuf {
+        let root = StorageRoot::download_destination(folder)
+            .await
+            .expect("root");
+        part_path(&root, DownloadId::new())
+            .await
+            .expect("part path")
+    }
+
+    /// RD-1670-03: another file of the package ends between the two steps and takes the empty
+    /// staging folder with it.
+    #[tokio::test]
+    async fn a_part_file_opens_after_its_empty_staging_folder_was_removed() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let path = staged(directory.path()).await;
+        std::fs::remove_dir(path.parent().expect("staging")).expect("the other file ends");
+
+        let part = PartFile::open(path.clone(), Some(4)).await.expect("open");
+        part.write_at(0, b"1234".to_vec()).await.expect("write");
+        assert_eq!(existing_bytes(&path).await, 4);
+    }
+
+    /// An unmounted drive leaves its mount point behind, a folder that is not the one the staging
+    /// folder was in. Nothing is created there.
+    #[tokio::test]
+    async fn no_staging_folder_is_created_below_another_folder_of_the_same_name() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let mounted = directory.path().join("drive");
+        let path = staged(&mounted).await;
+        std::fs::rename(&mounted, directory.path().join("unplugged")).expect("unplug");
+        PartFile::open(path.clone(), None)
+            .await
+            .map(drop)
+            .expect_err("the folder is gone");
+        assert!(!mounted.exists());
+        // Unix only: on Windows a drive takes its folders with it (`in_place.rs`).
+        if cfg!(unix) {
+            std::fs::create_dir(&mounted).expect("the mount point");
+            PartFile::open(path, None)
+                .await
+                .map(drop)
+                .expect_err("the drive is gone");
+            assert_eq!(std::fs::read_dir(&mounted).expect("list").count(), 0);
+        }
     }
 
     #[tokio::test]

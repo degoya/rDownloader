@@ -184,7 +184,7 @@ async fn a_matching_cookie_profile_reaches_the_check_and_its_file_is_gone_afterw
     harness.profile(active("facebook.com", "session-one")).await;
     let entries = harness
         .probe()
-        .probe(&reel(), AuthProfileSelection::Auto)
+        .probe(&reel(), AuthProfileSelection::Auto, None)
         .await
         .expect("the check passes with the session");
     assert_eq!(entries.len(), 1);
@@ -218,7 +218,7 @@ async fn without_a_matching_profile_the_check_runs_without_cookies() {
     harness.profile(active("youtube.com", "elsewhere")).await;
     let failure = harness
         .probe()
-        .probe(&reel(), AuthProfileSelection::Auto)
+        .probe(&reel(), AuthProfileSelection::Auto, None)
         .await
         .expect_err("no session for Facebook");
     assert_signin_required(&failure);
@@ -235,7 +235,7 @@ async fn a_pinned_profile_is_taken_and_no_profile_prevents_the_match() {
     let pinned = harness.profile(active("facebook.com", "pinned")).await;
     harness
         .probe()
-        .probe(&reel(), AuthProfileSelection::Pinned(pinned))
+        .probe(&reel(), AuthProfileSelection::Pinned(pinned), None)
         .await
         .expect("pinned check");
     let jar = harness.handed_over();
@@ -243,7 +243,7 @@ async fn a_pinned_profile_is_taken_and_no_profile_prevents_the_match() {
 
     let failure = harness
         .probe()
-        .probe(&reel(), AuthProfileSelection::None)
+        .probe(&reel(), AuthProfileSelection::None, None)
         .await
         .expect_err("no profile, no session");
     assert_signin_required(&failure);
@@ -268,14 +268,14 @@ async fn a_disabled_or_expired_profile_is_not_taken() {
         .await;
     let failure = harness
         .probe()
-        .probe(&reel(), AuthProfileSelection::Auto)
+        .probe(&reel(), AuthProfileSelection::Auto, None)
         .await
         .expect_err("neither profile may be used");
     assert_signin_required(&failure);
     // Pinned, an expired profile is the user's mistake to learn about, not a silent fallback.
     let failure = harness
         .probe()
-        .probe(&reel(), AuthProfileSelection::Pinned(expired))
+        .probe(&reel(), AuthProfileSelection::Pinned(expired), None)
         .await
         .expect_err("pinned and expired");
     assert_eq!(
@@ -377,7 +377,7 @@ async fn a_reel_without_a_session_asks_for_one() {
     let harness = harness().await;
     let failure = harness
         .probe()
-        .probe(&reel(), AuthProfileSelection::Auto)
+        .probe(&reel(), AuthProfileSelection::Auto, None)
         .await
         .expect_err("no session");
     assert_signin_required(&failure);

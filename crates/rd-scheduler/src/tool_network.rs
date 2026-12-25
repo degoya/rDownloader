@@ -11,13 +11,19 @@
 //! profile without credentials goes to the tool as its own option and through the environment;
 //! one with credentials only through the child's environment, which only its own user can read.
 //! A proxy that cannot be resolved fails the run; it never turns into a direct connection.
+//!
+//! A run under an address rule (RD-1670-01) gets neither: its tool is given a gateway of its own
+//! ([`rd_http::ToolGateway`]), which judges every connection by the rule and reaches what it
+//! admits through that same proxy.
 
-use std::{fmt::Write as _, path::Path};
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use rd_core::{AccountId, DownloadFile, Failure, FailureKind, ProxyKind, ProxyProfileId};
-use secrecy::{ExposeSecret, SecretString};
+use secrecy::ExposeSecret as _;
 use url::Url;
+
+use crate::tool_proxy::ToolProxy;
 
 /// The proxy variables the tools read, in both spellings: Python prefers the lower-case one,
 /// so a service started with `https_proxy` set would otherwise win over the profile.
@@ -44,161 +50,14 @@ const UNSUPPORTED_PROXY_MARKERS: [&str; 3] = [
     "proxy url had unsupported scheme",
 ];
 
-/// The proxy one tool run goes through.
-#[derive(Clone)]
-pub struct ToolProxy {
-    kind: ProxyKind,
-    /// The profile's endpoint, without credentials: safe for an argument list and a log line.
-    endpoint: Url,
-    /// The endpoint with the profile's credentials, when it has any.
-    credentialed: Option<SecretString>,
-    /// The same credentials undecoded, for a client of the service's own (RD-1240-22).
-    basic_auth: Option<(String, SecretString)>,
-    /// Whether the proxy resolves target names itself (RD-1320-07); only a client of the
-    /// service's own under an address rule asks.
-    resolves_names: bool,
-}
-
-impl std::fmt::Debug for ToolProxy {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("ToolProxy")
-            .field("kind", &self.kind)
-            .field("endpoint", &self.endpoint.as_str())
-            .field("has_credentials", &self.credentialed.is_some())
-            .finish()
-    }
-}
-
-impl ToolProxy {
-    /// A proxy at `endpoint`, signed in as `username` with `password` when the profile has them.
-    pub fn new(
-        kind: ProxyKind,
-        mut endpoint: Url,
-        username: Option<&str>,
-        password: Option<&SecretString>,
-    ) -> Result<Self> {
-        // A stored profile never has userinfo in its endpoint; the API refuses one
-        // (`proxy.credentials_in_url`). Stripped anyway, so nothing below can leak it.
-        let _ = endpoint.set_password(None);
-        let _ = endpoint.set_username("");
-        let credentialed = match (username, password) {
-            (None, None) => None,
-            (username, password) => {
-                let mut url = endpoint.clone();
-                url.set_username(&userinfo_encode(username.unwrap_or_default()))
-                    .ok()
-                    .context("proxy endpoint cannot carry a user name")?;
-                if let Some(password) = password {
-                    url.set_password(Some(&userinfo_encode(password.expose_secret())))
-                        .ok()
-                        .context("proxy endpoint cannot carry a password")?;
-                }
-                Some(SecretString::from(url.to_string()))
-            }
-        };
-        let basic_auth = credentialed.is_some().then(|| {
-            (
-                username.unwrap_or_default().to_owned(),
-                password
-                    .cloned()
-                    .unwrap_or_else(|| SecretString::from(String::new())),
-            )
-        });
-        Ok(Self {
-            kind,
-            endpoint,
-            credentialed,
-            basic_auth,
-            resolves_names: false,
-        })
-    }
-
-    /// The same proxy, resolving target names itself when the profile says so (RD-1320-07).
-    #[must_use]
-    pub fn resolving_names(mut self, resolves_names: bool) -> Self {
-        self.resolves_names = resolves_names;
-        self
-    }
-
-    /// Gives a `reqwest` client of the service's own this proxy, under the address rule
-    /// `guard` when there is one: the rule every guarded request keeps behind a proxy
-    /// (`rd_http::with_proxy`, RD-1320-07).
-    pub fn route(
-        &self,
-        builder: reqwest::ClientBuilder,
-        guard: Option<&rd_http::AddressPolicy>,
-        custom_ca_pem: &[Vec<u8>],
-    ) -> Result<reqwest::ClientBuilder> {
-        let credentials =
-            self.basic_auth
-                .as_ref()
-                .map(|(username, password)| rd_http::ProxyCredentials {
-                    username: username.clone(),
-                    password: password.clone(),
-                });
-        rd_http::with_proxy(
-            builder,
-            &self.endpoint,
-            credentials.as_ref(),
-            guard,
-            rd_http::NameResolution::resolving_at_proxy(self.resolves_names),
-            custom_ca_pem,
-        )
-    }
-
-    #[must_use]
-    pub const fn kind(&self) -> ProxyKind {
-        self.kind
-    }
-
-    /// The endpoint without credentials.
-    #[must_use]
-    pub const fn endpoint(&self) -> &Url {
-        &self.endpoint
-    }
-
-    #[must_use]
-    pub const fn has_credentials(&self) -> bool {
-        self.credentialed.is_some()
-    }
-
-    /// The value for the tool's own proxy option; `None` when the profile has credentials,
-    /// which go through the environment only.
-    #[must_use]
-    pub fn argument(&self) -> Option<&str> {
-        self.credentialed.is_none().then(|| self.endpoint.as_str())
-    }
-
-    /// The value the proxy variables carry, credentials included.
-    fn environment_value(&self) -> &str {
-        self.credentialed
-            .as_ref()
-            .map_or(self.endpoint.as_str(), |url| url.expose_secret())
-    }
-}
-
-/// Percent-encodes everything but the unreserved characters, so a `+`, `:` or `@` in a user
-/// name or password reaches the tool as itself: Python decodes the userinfo with `unquote`,
-/// and yt-dlp's SOCKS path even with `unquote_plus`.
-fn userinfo_encode(value: &str) -> String {
-    let mut encoded = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    encoded
-}
-
 /// What one tool run is started with: the file's proxy and the custom CA.
 #[derive(Debug, Default)]
 pub struct ToolNetwork {
     proxy: Option<ToolProxy>,
     /// The platform roots plus the custom CA, removed when the run's network is dropped.
     trust_bundle: Option<tempfile::TempPath>,
+    /// What the tool is given as its proxy when the run has an address rule (RD-1670-01).
+    gateway: Option<rd_http::ToolGateway>,
 }
 
 impl ToolNetwork {
@@ -214,24 +73,55 @@ impl ToolNetwork {
         Self {
             proxy: Some(proxy),
             trust_bundle: None,
+            gateway: None,
         }
     }
 
+    /// The same network under the address rule `policy`: the tool goes through a gateway that
+    /// judges each of its connections (RD-1670-01).
+    pub fn guarded(
+        mut self,
+        policy: &rd_http::AddressPolicy,
+        custom_ca_pem: &[Vec<u8>],
+    ) -> Result<Self> {
+        self.gateway = Some(match &self.proxy {
+            Some(proxy) => proxy.gateway(policy.clone(), custom_ca_pem)?,
+            // What the tool would have read from the environment it inherits.
+            None => rd_http::ToolGateway::start(
+                policy.clone(),
+                rd_http::GatewayRoute::Environment(Box::new(rd_http::EnvironmentProxy::from_env())),
+            )?,
+        });
+        Ok(self)
+    }
+
+    /// Whether the run has an address rule: what the tool cannot send through an HTTP proxy
+    /// would pass by it, and has to be left out.
+    #[must_use]
+    pub const fn is_guarded(&self) -> bool {
+        self.gateway.is_some()
+    }
+
+    /// The proxy the run's connections leave through, gateway or not.
     #[must_use]
     pub const fn proxy(&self) -> Option<&ToolProxy> {
         self.proxy.as_ref()
     }
 
-    /// The value for the tool's own proxy option, see [`ToolProxy::argument`].
+    /// The value for the tool's own proxy option, see [`ToolProxy::argument`]; none for a
+    /// gateway, whose address holds a password.
     #[must_use]
     pub fn proxy_argument(&self) -> Option<&str> {
+        if self.is_guarded() {
+            return None;
+        }
         self.proxy.as_ref().and_then(ToolProxy::argument)
     }
 
     /// Whether the proxy has to reach the tool through its environment alone.
     #[must_use]
     pub fn proxy_in_environment_only(&self) -> bool {
-        self.proxy.as_ref().is_some_and(ToolProxy::has_credentials)
+        self.is_guarded() || self.proxy.as_ref().is_some_and(ToolProxy::has_credentials)
     }
 
     /// The CA file the tool is to trust, when a custom CA is configured.
@@ -245,9 +135,13 @@ impl ToolNetwork {
     /// Set on the command before it is spawned, so `rd_files::restrict_environment` keeps them
     /// on top of what it passes through from the service.
     pub fn apply(&self, command: &mut tokio::process::Command) {
-        if let Some(proxy) = &self.proxy {
+        let proxy = match &self.gateway {
+            Some(gateway) => Some(gateway.address().expose_secret()),
+            None => self.proxy.as_ref().map(ToolProxy::environment_value),
+        };
+        if let Some(proxy) = proxy {
             for name in PROXY_VARIABLES {
-                command.env(name, proxy.environment_value());
+                command.env(name, proxy);
             }
             for name in NO_PROXY_VARIABLES {
                 command.env_remove(name);
@@ -260,6 +154,17 @@ impl ToolNetwork {
         }
     }
 
+    /// Why the network ended a run of `tool` that failed with `stderr`: an address the run's
+    /// rule refuses, what the gateway's proxy answered, or a proxy the tool cannot use. `None`
+    /// when the network had no part in it. Not for a tool that succeeded: it did without.
+    #[must_use]
+    pub fn failure(&self, tool: &str, stderr: &str) -> Option<Failure> {
+        self.gateway
+            .as_ref()
+            .and_then(|gateway| gateway.failure(crate::worker::internal_address))
+            .or_else(|| self.unsupported_proxy(tool, stderr))
+    }
+
     /// The failure for a tool that said it cannot use this proxy, `None` when its output says
     /// nothing of the kind or no proxy was set. The tool stopped rather than going direct; the
     /// failure says why, instead of a generic tool error.
@@ -270,7 +175,7 @@ impl ToolNetwork {
         UNSUPPORTED_PROXY_MARKERS
             .iter()
             .any(|marker| lower.contains(marker))
-            .then(|| unsupported_by_tool(tool, proxy.kind))
+            .then(|| unsupported_by_tool(tool, proxy.kind()))
     }
 }
 
@@ -375,21 +280,54 @@ impl ToolNetworkSource {
         }
     }
 
-    /// The network for `file`, or the failure that ends its run before the tool starts.
-    pub async fn for_file(&self, file: &DownloadFile) -> Result<ToolNetwork, Failure> {
-        self.resolve(file.account_id, file.proxy_profile_id, &file.source)
+    /// The network for `file`, or the failure that ends its run before the tool starts. Under
+    /// `guard`, the run's address rule, the tool goes through a gateway.
+    pub async fn for_file(
+        &self,
+        file: &DownloadFile,
+        guard: Option<&rd_http::AddressPolicy>,
+    ) -> Result<ToolNetwork, Failure> {
+        let network = async {
+            self.under_rule(
+                self.resolve(file.account_id, file.proxy_profile_id, &file.source)
+                    .await?,
+                guard,
+            )
             .await
-            .map_err(|error| proxy_unavailable(&error))
+        };
+        network.await.map_err(|error| proxy_unavailable(&error))
     }
 
     /// The network for a request that belongs to no download (RD-1240-22): the LinkGrabber's
     /// media probe and the channel monitor. A candidate, a subscription and a channel carry
     /// neither a profile nor an account, so it is the global profile, as for the HTTP online
-    /// check; without one, no proxy.
-    pub async fn for_request(&self, url: &Url) -> Result<ToolNetwork, Failure> {
-        self.resolve(None, None, url)
+    /// check; without one, no proxy. `guard` as in [`Self::for_file`].
+    pub async fn for_request(
+        &self,
+        url: &Url,
+        guard: Option<&rd_http::AddressPolicy>,
+    ) -> Result<ToolNetwork, Failure> {
+        let network = async {
+            self.under_rule(self.resolve(None, None, url).await?, guard)
+                .await
+        };
+        network
             .await
             .map_err(|error| check_proxy_unavailable(&error))
+    }
+
+    async fn under_rule(
+        &self,
+        network: ToolNetwork,
+        guard: Option<&rd_http::AddressPolicy>,
+    ) -> Result<ToolNetwork> {
+        match guard {
+            Some(policy) => {
+                let custom_ca_pem = self.defaults.read().await.custom_ca_pem.clone();
+                network.guarded(policy, &custom_ca_pem)
+            }
+            None => Ok(network),
+        }
     }
 
     /// The proxy with the precedence of every transfer (`network_client_config`): the job's
@@ -438,6 +376,7 @@ impl ToolNetworkSource {
         Ok(ToolNetwork {
             proxy,
             trust_bundle: trust_bundle(defaults.custom_ca_pem).await,
+            gateway: None,
         })
     }
 }

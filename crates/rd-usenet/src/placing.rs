@@ -223,9 +223,12 @@ pub(crate) async fn take_back(
         return Ok(());
     };
     if crate::assembly_resume::holds_confirmed_articles(nzb_file, &path).await? {
-        tokio::fs::rename(&path, part_path)
-            .await
-            .with_context(|| format!("take {} back into staging", path.display()))?;
+        let (from, to) = (path.clone(), part_path.to_path_buf());
+        tokio::task::spawn_blocking(move || {
+            rd_files::open_in_staging(&to, || std::fs::rename(&from, &to))
+        })
+        .await?
+        .with_context(|| format!("take {} back into staging", path.display()))?;
         tracing::info!(nzb_file_id = %nzb_file.id, "a stop left the file without its record; it is taken up again");
     }
     Ok(())

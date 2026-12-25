@@ -12,11 +12,11 @@ use std::{
 use url::Url;
 
 use super::{
-    Limits, Ports,
+    Limits, MAX_HELD_BYTES, MAX_VALUES, Ports,
     error::RunError,
     guard::{host_allowed, is_public, literal_address},
     ports::{FetchFailure, FetchRequest, FetchResponse, Method},
-    value::{ADDRESS_VARIABLE, DEVICE_VARIABLE, PAGE_URL_VARIABLE, Variables},
+    value::{ADDRESS_VARIABLE, DEVICE_VARIABLE, PAGE_URL_VARIABLE, Value, Variables},
 };
 use crate::format::Rule;
 
@@ -84,6 +84,26 @@ impl<'a> Run<'a> {
     /// How many pages the run fetched, for the caller's log.
     pub(crate) fn pages(&self) -> u32 {
         self.pages
+    }
+
+    /// Keeps what a step made, unless the run holds too much with it (RD-1670-06). Every step
+    /// writes through here.
+    pub(crate) fn keep(
+        &mut self,
+        step: usize,
+        name: &str,
+        value: impl Into<Value>,
+    ) -> Result<(), RunError> {
+        let value = value.into();
+        check_count(step, value.iter().count())?;
+        self.variables.set(name, value);
+        if self.variables.bytes() > MAX_HELD_BYTES {
+            return Err(RunError::LimitSize {
+                step,
+                detail: format!("{MAX_HELD_BYTES} bytes of text"),
+            });
+        }
+        Ok(())
     }
 
     /// Refuses once the run has spent its budget. Checked before every request and before
@@ -295,6 +315,17 @@ impl<'a> Run<'a> {
             },
         }
     }
+}
+
+/// Refuses a list longer than one variable may hold.
+pub(crate) fn check_count(step: usize, count: usize) -> Result<(), RunError> {
+    if count > MAX_VALUES {
+        return Err(RunError::LimitSize {
+            step,
+            detail: format!("{MAX_VALUES} values in one variable"),
+        });
+    }
+    Ok(())
 }
 
 /// What the cycle set remembers. The fragment never reaches the server, so two addresses that

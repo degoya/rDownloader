@@ -285,12 +285,15 @@ impl<'a> Staging<'a> {
 
     /// Opens the staging file for appending, creating it on the first attempt.
     pub async fn open_part(&self) -> Result<tokio::fs::File> {
-        tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(self.part_path)
-            .await
-            .context(self.labels.open_part)
+        let path = self.part_path.to_path_buf();
+        let part = tokio::task::spawn_blocking(move || {
+            let mut options = std::fs::OpenOptions::new();
+            options.create(true).append(true);
+            rd_files::open_in_staging(&path, || options.open(&path))
+        })
+        .await?
+        .context(self.labels.open_part)?;
+        Ok(tokio::fs::File::from_std(part))
     }
 
     /// Streams `source` into `sink` until it ends or the queue stops the transfer.

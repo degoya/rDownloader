@@ -1459,7 +1459,9 @@
     "backup.restore_user_files_moved": "Das Backup nutzte einen eigenen Ort für Skripte oder Passwortliste. Beides kommt in den Datenordner, und die Einstellung wird geleert; der frühere Ort bleibt unberührt.",
     "backup.restore_user_files_kept": "Skripte oder Passwortliste von hier machen denen des Backups Platz. Gelöscht wird davon nichts: Es bleibt im Datenordner, mit „before-restore“ und der Zeit im Namen.",
     "backup.restore_user_files_absent": "Dieses Backup enthält keine Skripte oder keine Passwortliste; was hier liegt, bleibt, wie es ist.",
-    "torrent.move_busy": "Der Torrent wird gerade geprüft oder aufgenommen; versuch es gleich noch einmal"
+    "torrent.move_busy": "Der Torrent wird gerade geprüft oder aufgenommen; versuch es gleich noch einmal",
+    "site_rules.limit_size": "Die Seite liefert mehr Daten, als eine Regel verarbeiten darf.",
+    "gallery.folder_unusable": "gallery-dl kann diesen Paketordner mit den Proxy-Einstellungen des Downloads nicht verwenden. Gib dem Paket einen anderen Ordner."
   },
   "capabilities": {
     "media_download": "Mediendownloads",

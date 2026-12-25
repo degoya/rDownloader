@@ -36,6 +36,7 @@ pub mod compat;
 pub mod download;
 mod error;
 pub mod lease;
+mod literal_path;
 pub mod manifest;
 pub mod platform;
 pub mod process;
@@ -48,6 +49,7 @@ mod workdir;
 pub use compat::{Assessment, Capability, CompatRule, CompatRules, Verdict};
 pub use error::ToolError;
 pub use lease::LeaseRegistry;
+pub use literal_path::literal_argument;
 pub use manifest::{
     ArchiveFormat, MANAGED_TOOLS, TOOL_MANIFEST_DOMAIN, TOOL_MANIFEST_SCHEMA_VERSION, ToolEntry,
     ToolManifest, is_managed_tool,

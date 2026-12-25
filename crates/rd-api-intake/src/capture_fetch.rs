@@ -107,7 +107,7 @@ impl FetchNetwork {
     ) -> Result<Self, ApiError> {
         let tool = scheduler
             .tool_network()
-            .for_request(url)
+            .for_request(url, None)
             .await
             .map_err(|failure| {
                 proxy_unusable(

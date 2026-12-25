@@ -227,6 +227,43 @@ fn every_state_word_maps_the_way_a_caller_needs_it_to() {
     assert_eq!(stage_of(&broken), Stage::Failed(messages::JOB_FAILED));
 }
 
+/// The ends TorBox's document names, and the words that only resemble them (RD-1670-02).
+#[test]
+fn an_end_is_recognised_and_a_word_like_it_is_not() {
+    for (word, message) in [
+        ("failed", messages::JOB_FAILED),
+        ("failed (encrypted)", messages::JOB_FAILED),
+        ("Failed (Mediafire Download)", messages::JOB_FAILED),
+        ("failed (stalled)", messages::JOB_FAILED),
+        ("missing", messages::JOB_GONE),
+        ("Expired", messages::JOB_GONE),
+        ("reported missing", messages::JOB_GONE),
+    ] {
+        // The bytes do not outvote the word: TorBox says itself that they are no good.
+        for there in [false, true] {
+            let entry = entry(json!({
+                "download_state": word, "download_finished": there, "download_present": there
+            }));
+            assert_eq!(stage_of(&entry), Stage::Failed(message), "{word}, {there}");
+        }
+    }
+    for word in [
+        "failedover",
+        "failed over to another server",
+        "failed: retrying",
+        "not failed (yet)",
+        "missing metadata",
+        "expired soon",
+        "reported",
+        "errors",
+    ] {
+        let waiting = entry(json!({"download_state": word}));
+        assert_eq!(stage_of(&waiting), Stage::Preparing(60), "{word}");
+    }
+    let stalled = entry(json!({"download_state": "stalled (failed peers)"}));
+    assert_eq!(stage_of(&stalled), Stage::Working(60));
+}
+
 /// TorBox states a fraction and Real-Debrid a percentage; reading one as the other is a bar
 /// that never leaves zero.
 #[test]

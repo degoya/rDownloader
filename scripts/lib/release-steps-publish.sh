@@ -259,7 +259,7 @@ step_tag() {
 # cover the candidate the same way the Linux and Windows greens do (Self-update included: it raises
 # the tree's own version, whichever that is), so as a rule none of them is dispatched here.
 step_public_ci() {
-    local branch="ci/$VERSION" sha tree public_tree platforms="" workflow
+    local branch="ci/$VERSION" sha tree public_tree platforms="" workflow status=0
     local -a images workflows
     # A step runs without errexit, so every command that matters is checked here.
     tree="$(git rev-parse 'HEAD^{tree}')" || return 1
@@ -311,9 +311,13 @@ step_public_ci() {
     for workflow in ${workflows[@]+"${workflows[@]}"}; do
         rd_public_ci_dispatch_workflow "$branch" "$workflow" || return 1
     done
-    rd_public_ci_wait "$branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" \
-        || { rd_public_ci_delete "$branch" || true
-             echo "the tag is not made while the public CI is not green" >&2; return 1; }
+    rd_public_ci_wait "$branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" || status=$?
+    if [[ "$status" -ne 0 ]]; then
+        rd_public_ci_delete "$branch" || true
+        echo "the tag is not made while the public CI is not green" >&2
+        # RD_PUBLIC_CI_NO_RUNNER_EXIT tells the chain that nothing failed (RD-1670-04).
+        return "$status"
+    fi
     rd_record_ci "$ROOT" "$tree" ${RD_PUBLIC_CI_MISSING[@]+"${RD_PUBLIC_CI_MISSING[@]}"} \
         ${workflows[@]+"${workflows[@]}"}
     rd_public_ci_delete "$branch"

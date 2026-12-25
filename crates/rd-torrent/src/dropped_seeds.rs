@@ -116,6 +116,8 @@ impl TorrentService {
             _ => return,
         }
         match self.take_up_seed(id).await {
+            // It seeds already, and only its former move waits for a drive.
+            Ok(()) if phase.is_some() => {}
             Ok(()) => tracing::info!(download_id = %id, "a seed is taken up again"),
             Err(error) => {
                 // Said once as a warning by whoever failed first.

@@ -24,6 +24,8 @@ struct Harness {
     package: DownloadPackage,
     secrets: rd_secrets::SecretStore,
     template: Option<String>,
+    /// The fixture that stands for yt-dlp.
+    tool: &'static str,
 }
 
 impl Harness {
@@ -55,18 +57,24 @@ impl Harness {
             package,
             secrets,
             template: None,
+            tool: "fake-yt-dlp-existing",
         }
     }
 
     /// A queued video called `Trailer` from `page`.
     async fn trailer(&self, page: &str) -> DownloadId {
+        self.titled(page, "Trailer").await
+    }
+
+    /// A queued video called `title` from `page`.
+    async fn titled(&self, page: &str, title: &str) -> DownloadId {
         let selection = rd_core::MediaSelection {
             page_url: page.parse().expect("url"),
             variant_id: "best".to_owned(),
             format: "b".to_owned(),
             kind: MediaKind::Video,
             ext: "mp4".to_owned(),
-            title: "Trailer".to_owned(),
+            title: title.to_owned(),
             contract_version: rd_core::MEDIA_CONTRACT_VERSION,
             criteria: None,
             resolved: None,
@@ -76,7 +84,7 @@ impl Harness {
                 id: DownloadId::new(),
                 package_id: self.package.id,
                 source: selection.page_url.clone(),
-                file_name: "Trailer.mp4".to_owned(),
+                file_name: format!("{title}.mp4"),
                 total_bytes: None,
                 expected_checksum: None,
                 account_id: None,
@@ -127,7 +135,7 @@ impl Harness {
             self.database.clone(),
             self.secrets.clone(),
             Arc::new(RwLock::new(MediaSettings {
-                media_ytdlp_executable: Some(fixture("fake-yt-dlp-existing")),
+                media_ytdlp_executable: Some(fixture(self.tool)),
                 media_ffmpeg_executable: Some(fixture("fake-yt-dlp")),
                 media_output_template: self.template.clone(),
                 ..MediaSettings::default()
@@ -356,4 +364,18 @@ async fn a_video_takes_its_name_when_nobody_is_putting_a_file_there() {
     assert_eq!(harness.content("Trailer.mp4"), "the finished download");
     assert_eq!(harness.content(&final_name), whole(FIRST));
     scheduler.shutdown().await.expect("shutdown");
+}
+
+/// RD-1670-06: a title is a name and nothing else. yt-dlp replaces variables in the path it is
+/// given; the file keeps the title's own characters and stays where the queue looks for it.
+#[tokio::test]
+async fn a_title_that_names_a_variable_is_kept_as_it_is() {
+    let mut harness = Harness::open().await;
+    harness.tool = "fake-yt-dlp-expanding";
+    for title in ["Cost $PATH", "Cost ${PATH} 50%", "Only 5$"] {
+        let id = harness.titled(FIRST, title).await;
+        let name = format!("{title}.mp4");
+        assert_eq!(harness.run(id).await, name);
+        assert_eq!(harness.content(&name), "video");
+    }
 }

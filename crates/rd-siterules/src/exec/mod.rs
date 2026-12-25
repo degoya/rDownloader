@@ -23,6 +23,7 @@ pub mod value;
 mod decode;
 mod groups;
 mod guard;
+mod matching;
 mod pick;
 mod run;
 mod steps;
@@ -48,6 +49,21 @@ use run::Run;
 /// a release page, and the two numbers stay equal on purpose: a rule and a crawler plugin
 /// feed the same queue; `rd-plugin-ext` asserts it.
 pub const MAX_LINKS: usize = 1_000;
+
+/// Most values one variable may hold. Far above any page's list, and low enough that the list
+/// itself weighs nothing beside the pages.
+pub(crate) const MAX_VALUES: usize = 50_000;
+
+/// Longest address a rule may build, in bytes; servers refuse far shorter ones.
+pub(crate) const MAX_ADDRESS_BYTES: usize = 64 * 1024;
+
+/// Most text the variables of one run may hold together, in bytes: room for every page a run
+/// may fetch at an ordinary size, and for several copies of a page at [`Limits`]' largest.
+pub(crate) const MAX_HELD_BYTES: usize = 128 * 1024 * 1024;
+
+/// Most text the variables of a listed page may hold while it waits for a choice, in bytes: the
+/// board keeps several pages at once.
+pub(crate) const MAX_LISTED_BYTES: usize = 16 * 1024 * 1024;
 
 /// What one run may spend. Every field has its own refusal, so a caller reading the code
 /// knows which budget ran out.
@@ -192,12 +208,12 @@ impl<'a> Executor<'a> {
         for (index, step) in rule.steps.iter().enumerate() {
             run.step(index, step).await?;
         }
-        let package_name = run.package_name();
+        let package_name = run.package_name().await;
         // A two-stage rule stops here: the entries are listed, none is resolved (RD-1170-03).
         if let Some(groups) = &rule.groups
             && let Some(pick) = &groups.pick
         {
-            let list = run.pick_list(groups, pick, package_name.as_deref())?;
+            let list = run.pick_list(groups, pick, package_name.as_deref()).await?;
             run.check_time()?;
             return Ok(Crawl {
                 address: run.address.clone(),

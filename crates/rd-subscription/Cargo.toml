@@ -28,4 +28,5 @@ utoipa.workspace = true
 workspace = true
 
 [dev-dependencies]
+rd-http = { path = "../rd-http" }
 tokio = { workspace = true, features = ["macros", "rt"] }

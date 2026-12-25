@@ -76,10 +76,6 @@ impl From<String> for Value {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Variables(BTreeMap<String, Value>);
 
-/// A template named a variable the run has not written.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MissingVariable(pub String);
-
 /// What a template becomes for a step that runs once per entry (RD-180-18).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Expansion {
@@ -90,10 +86,13 @@ pub enum Expansion {
     Each(Vec<String>),
 }
 
-/// Why [`Variables::expand_each`] could not expand a template.
+/// Why a template could not be expanded.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExpandError {
-    Missing(MissingVariable),
+    /// It names a variable the run has not written.
+    Missing(String),
+    /// What it became passed this many bytes.
+    TooLong(usize),
     /// More than one placeholder holds a list. Pairing them or crossing them are both
     /// guesses, and a rule states neither, so the template refuses instead.
     SeveralLists(Vec<String>),
@@ -116,13 +115,22 @@ impl Variables {
         self.0.remove(name);
     }
 
-    /// Replaces every `${name}` with that variable's first string.
+    /// How much text the variables hold together, in bytes.
+    pub(crate) fn bytes(&self) -> usize {
+        self.0
+            .values()
+            .flat_map(Value::iter)
+            .fold(0, |sum, text| sum.saturating_add(text.len()))
+    }
+
+    /// Replaces every `${name}` with that variable's first string; what a value holds is put in
+    /// as it stands and never read as a placeholder itself. Refuses past `max_bytes`.
     ///
     /// A template whose placeholders do not close was refused when the rule was loaded, so
     /// the only failure left here is a name nothing has written — which is a rule expecting
     /// a page to have carried something it did not.
-    pub fn expand(&self, template: &str) -> Result<String, MissingVariable> {
-        self.substitute(template, None)
+    pub fn expand(&self, template: &str, max_bytes: usize) -> Result<String, ExpandError> {
+        self.substitute(template, None, max_bytes)
     }
 
     /// Expands `template` once per entry when one of its placeholders holds a list, and once
@@ -130,34 +138,37 @@ impl Variables {
     ///
     /// A list entry that repeats is expanded once: the same address asked twice in one run
     /// is a cycle, and the answer would be the same. Two different placeholders holding lists
-    /// refuse; the same one named twice takes the same entry in both places.
-    pub fn expand_each(&self, template: &str) -> Result<Expansion, ExpandError> {
+    /// refuse; the same one named twice takes the same entry in both places. At most
+    /// `max_entries` are expanded, each to at most `max_bytes`; the rest of the list is left out.
+    pub fn expand_each(
+        &self,
+        template: &str,
+        max_bytes: usize,
+        max_entries: usize,
+    ) -> Result<Expansion, ExpandError> {
         let names = template_variables(template)
-            .ok_or_else(|| ExpandError::Missing(MissingVariable(template.to_owned())))?;
+            .ok_or_else(|| ExpandError::Missing(template.to_owned()))?;
         let mut lists: Vec<&str> = Vec::new();
         for name in names {
             match self.get(name) {
                 // Checked up front, so an empty list does not hide a name nothing wrote.
-                None => return Err(ExpandError::Missing(MissingVariable(name.to_owned()))),
+                None => return Err(ExpandError::Missing(name.to_owned())),
                 Some(Value::Many(_)) if !lists.contains(&name) => lists.push(name),
                 Some(_) => {}
             }
         }
         match lists.as_slice() {
-            [] => self
-                .expand(template)
-                .map(Expansion::One)
-                .map_err(ExpandError::Missing),
+            [] => self.expand(template, max_bytes).map(Expansion::One),
             [list] => {
                 let list = *list;
                 let mut seen = BTreeSet::new();
                 let mut expanded = Vec::new();
                 for entry in self.get(list).into_iter().flat_map(|value| value.iter()) {
+                    if expanded.len() == max_entries {
+                        break;
+                    }
                     if seen.insert(entry) {
-                        expanded.push(
-                            self.substitute(template, Some((list, entry)))
-                                .map_err(ExpandError::Missing)?,
-                        );
+                        expanded.push(self.substitute(template, Some((list, entry)), max_bytes)?);
                     }
                 }
                 Ok(Expansion::Each(expanded))
@@ -169,23 +180,37 @@ impl Variables {
     }
 
     /// Replaces every `${name}` with that variable's first string, or with `entry`'s text
-    /// for the one variable `entry` names.
+    /// for the one variable `entry` names. In one pass from left to right.
     fn substitute(
         &self,
         template: &str,
         entry: Option<(&str, &str)>,
-    ) -> Result<String, MissingVariable> {
-        let names =
-            template_variables(template).ok_or_else(|| MissingVariable(template.to_owned()))?;
-        let mut expanded = template.to_owned();
+        max_bytes: usize,
+    ) -> Result<String, ExpandError> {
+        let names = template_variables(template)
+            .ok_or_else(|| ExpandError::Missing(template.to_owned()))?;
+        let mut expanded = String::new();
+        let mut push = |text: &str| {
+            if expanded.len().saturating_add(text.len()) > max_bytes {
+                return Err(ExpandError::TooLong(max_bytes));
+            }
+            expanded.push_str(text);
+            Ok(())
+        };
+        let mut rest = template;
         for name in names {
             let value = match entry {
                 Some((list, text)) if list == name => Some(text),
                 _ => self.get(name).and_then(Value::first),
             }
-            .ok_or_else(|| MissingVariable(name.to_owned()))?;
-            expanded = expanded.replace(&format!("${{{name}}}"), value);
+            .ok_or_else(|| ExpandError::Missing(name.to_owned()))?;
+            // `template_variables` found the names in this order, each closed.
+            let (before, after) = rest.split_once("${").unwrap_or((rest, ""));
+            push(before)?;
+            push(value)?;
+            rest = after.split_once('}').map_or("", |(_, after)| after);
         }
+        push(rest)?;
         Ok(expanded)
     }
 }
@@ -217,13 +242,13 @@ mod tests {
         variables.set("base", "https://x.test".to_owned());
         variables.set("id", Value::Many(vec!["7".to_owned(), "8".to_owned()]));
         assert_eq!(
-            variables.expand("${base}/dl/${id}").expect("expanded"),
+            variables.expand("${base}/dl/${id}", 100).expect("expanded"),
             "https://x.test/dl/7"
         );
-        assert_eq!(variables.expand("plain").expect("expanded"), "plain");
+        assert_eq!(variables.expand("plain", 100).expect("expanded"), "plain");
         assert_eq!(
-            variables.expand("${nothing}"),
-            Err(MissingVariable("nothing".to_owned()))
+            variables.expand("${nothing}", 100),
+            Err(ExpandError::Missing("nothing".to_owned()))
         );
     }
 
@@ -239,31 +264,62 @@ mod tests {
         variables.set("none", Value::Many(Vec::new()));
         // No list: what `expand` builds, unchanged.
         assert_eq!(
-            variables.expand_each("${base}/dl"),
+            variables.expand_each("${base}/dl", 100, 10),
             Ok(Expansion::One("https://x.test/dl".to_owned()))
         );
         // One list, named twice: one string per distinct entry, the same entry in both places.
         assert_eq!(
-            variables.expand_each("${base}/dl/${id}?again=${id}"),
+            variables.expand_each("${base}/dl/${id}?again=${id}", 100, 10),
             Ok(Expansion::Each(vec![
                 "https://x.test/dl/7?again=7".to_owned(),
                 "https://x.test/dl/8?again=8".to_owned(),
             ]))
         );
         assert_eq!(
-            variables.expand_each("${base}/dl/${none}"),
+            variables.expand_each("${base}/dl/${none}", 100, 10),
             Ok(Expansion::Each(Vec::new()))
         );
         assert_eq!(
-            variables.expand_each("${id}/${other}"),
+            variables.expand_each("${id}/${other}", 100, 10),
             Err(ExpandError::SeveralLists(vec![
                 "id".to_owned(),
                 "other".to_owned()
             ]))
         );
         assert_eq!(
-            variables.expand_each("${none}/${nothing}"),
-            Err(ExpandError::Missing(MissingVariable("nothing".to_owned())))
+            variables.expand_each("${none}/${nothing}", 100, 10),
+            Err(ExpandError::Missing("nothing".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_value_is_put_in_as_it_stands() {
+        let mut variables = Variables::default();
+        variables.set("a", "${b}${b}".to_owned());
+        variables.set("b", "x".to_owned());
+        assert_eq!(
+            variables.expand("<${a}|${b}|${a}>", 100).expect("expanded"),
+            "<${b}${b}|x|${b}${b}>"
+        );
+    }
+
+    #[test]
+    fn an_expansion_ends_at_its_size_and_its_number() {
+        let mut variables = Variables::default();
+        variables.set("a", "x".repeat(60));
+        assert_eq!(variables.expand("${a}", 60).map(|text| text.len()), Ok(60));
+        assert_eq!(
+            variables.expand("${a}${a}", 100),
+            Err(ExpandError::TooLong(100))
+        );
+        variables.set("id", Value::list((0..5).map(|id| id.to_string())));
+        assert_eq!(
+            variables.expand_each("${id}", 100, 2),
+            Ok(Expansion::Each(vec!["0".to_owned(), "1".to_owned()]))
+        );
+        assert_eq!(
+            variables.expand_each("${a}${a}${id}", 100, 2),
+            Err(ExpandError::TooLong(100))
         );
     }
 }

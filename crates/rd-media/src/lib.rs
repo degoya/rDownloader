@@ -29,7 +29,8 @@ use tokio::sync::RwLock;
 
 pub use args::{DownloadPlan, output_mode};
 pub use cookies::{
-    CookieError, CookieFile, for_selection as cookie_file_for, materialize as materialize_cookies,
+    CookieError, CookieFile, for_selection as cookie_file_for,
+    keep_files_in as keep_cookie_files_in, materialize as materialize_cookies,
     rows_for_selection as cookie_rows_for, rows_for_url,
 };
 pub use format_inventory::{

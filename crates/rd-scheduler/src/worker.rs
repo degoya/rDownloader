@@ -296,3 +296,7 @@ fn to_persisted(chunk: &ChunkSpec) -> PersistedChunk {
         committed: chunk.committed,
     }
 }
+
+#[cfg(test)]
+#[path = "worker_staging_tests.rs"]
+mod staging_tests;

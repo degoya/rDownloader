@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.66.0"
+    "version": "1.67.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -63520,7 +63520,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the entries may point into the person's own network and at this machine\n(RD-1660-04). `true`: an entry is checked and downloaded as a pasted link is. `false`: only\naddresses on the internet; an entry that points elsewhere, also through a redirect or a\nname that resolves there, stays in the LinkGrabber with\n`collector.check_internal_address`. For what yt-dlp, gallery-dl and streamlink load, only the\nentry's own address is checked, not where it redirects. Left out or `null`: on an edit the stored value stays,\nfor a new subscription the service decides — `true` for a script and for an address in the\nown network or on this machine, else `false`."
+            "description": "Whether the entries may point into the person's own network and at this machine\n(RD-1660-04). `true`: an entry is checked and downloaded as a pasted link is. `false`: only\naddresses on the internet; an entry that points elsewhere, also through a redirect or a\nname that resolves there, stays in the LinkGrabber with\n`collector.check_internal_address`. This holds inside yt-dlp, gallery-dl and streamlink too\n(RD-1670-01). Left out or `null`: on an edit the stored value stays, for a new subscription\nthe service decides — `true` for a script and for an address in the own network or on this\nmachine, else `false`."
           },
           "api_key": {
             "type": [

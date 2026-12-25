@@ -46,10 +46,12 @@ pub trait MediaProbe: Send + Sync {
     ///
     /// `auth` is the link's authentication profile choice, resolved by the same rules as the
     /// download's (RD-1320-02): a matching cookie profile reaches yt-dlp as `--cookies`.
+    /// `guard` is the address rule of a proposed link, held in yt-dlp too (RD-1670-01).
     async fn probe(
         &self,
         url: &Url,
         auth: AuthProfileSelection,
+        guard: Option<&rd_http::AddressPolicy>,
     ) -> Result<Vec<MediaCandidate>, Failure>;
 }
 
@@ -144,6 +146,7 @@ impl MediaProbe for YtDlpProbe {
         &self,
         url: &Url,
         auth: AuthProfileSelection,
+        guard: Option<&rd_http::AddressPolicy>,
     ) -> Result<Vec<MediaCandidate>, Failure> {
         let _permit = self.slots.clone().acquire_owned().await.map_err(|_| {
             Failure::coded(
@@ -157,16 +160,14 @@ impl MediaProbe for YtDlpProbe {
         // Before anything reaches the network: a proxy that cannot be used is a failure, never
         // a direct connection.
         let network = match &self.network {
-            Some(source) => source.for_request(url).await?,
+            Some(source) => source.for_request(url, guard).await?,
             None => ToolNetwork::direct(),
         };
         let settings = self.settings.read().await.clone();
         // The lease keeps the managed version alive for the length of the probe run, and it is
         // taken before the version is assessed (RD-102-02). A yt-dlp below the floor this build
-        // is tested against cannot probe reliably, so it is refused here rather than allowed to
-        // produce a variant list nothing can download; only media probing stops and the rest of
-        // the queue is untouched (RD-102-03). Both rules live in `prepare`, which is what the
-        // three runners already call — this was the last copy of them.
+        // is tested against is refused rather than allowed to produce a variant list nothing can
+        // download (RD-102-03). Both rules live in `prepare`, as for the three runners.
         let ytdlp_tool = prepare(
             "yt-dlp",
             lease_tool(
@@ -177,8 +178,7 @@ impl MediaProbe for YtDlpProbe {
             rd_tools::Capability::MediaDownload,
         )
         .await?;
-        // Bound for the whole probe: dropping the `PreparedTool` releases the lease, so it may
-        // not be reduced to its path here.
+        // Bound for the whole probe: dropping the `PreparedTool` releases the lease.
         let ytdlp = ytdlp_tool.path();
         let timeout = Duration::from_secs(u64::from(settings.media_check_timeout_seconds.max(5)));
         // The variants offered must already respect what the tools can do, so that nobody
@@ -337,7 +337,7 @@ async fn run_json(
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(network
-            .unsupported_proxy("yt-dlp", &stderr)
+            .failure("yt-dlp", &stderr)
             .unwrap_or_else(|| map_tool_error(&stderr, output.status.code())));
     }
     serde_json::from_slice::<Metadata>(&output.stdout)

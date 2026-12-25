@@ -763,9 +763,15 @@ its own `timeout-minutes`): only a run that has not appeared after 15 minutes
 the wait ends, green or red — the public repository keeps no branch but `main`; a failed run is
 read by its id (`scripts/ci-log.sh`). A job GitHub cancelled because no runner took it is named
 apart from a failed one (RD-1580-04): it still holds the tag, but nothing needs fixing. Once its
-run has ended, `gh run rerun <id> --repo degoya/rDownloader --failed` runs only the missing jobs,
-also with the branch gone, and `--resume` then takes the green run over. The chain prints the
-command and never runs it itself. While the branch exists
+run has ended, the wait runs only the missing jobs again by itself (`gh run rerun <id> --failed`,
+`lib/public-ci-rerun.sh`, RD-1670-04): `RD_PUBLIC_CI_RERUNS` times for a run (5), the first after
+`RD_PUBLIC_CI_RERUN_PAUSE` seconds (300), each further pause twice the one before until one is an
+hour or longer. The other runs are watched meanwhile, and the branch stays. A job that failed ends the
+wait at once and is never run again, nor is anything beside it. Without a runner in any attempt, or when
+GitHub refuses the rerun, the chain ends with exit 69 and says so instead of calling the
+candidate red; it prints the command, which also works with the branch gone, and `--resume` then
+takes the green run over. `RD_PUBLIC_CI_RERUNS=0` switches the reruns off: the wait ends red at the first
+job without a runner and only prints the command. `public-ci.sh` waits the same way. While the branch exists
 the candidate is public before it is a release; that is the price of the check. Needs `gh`,
 signed in to github.com.
 

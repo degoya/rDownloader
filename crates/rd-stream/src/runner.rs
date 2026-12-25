@@ -179,9 +179,12 @@ impl ExternalRunner for StreamRunner {
         file: &DownloadFile,
         package: &DownloadPackage,
         cancellation: CancellationToken,
-        _limits: rd_scheduler::RunLimits,
+        limits: rd_scheduler::RunLimits,
     ) -> Result<RunOutcome> {
-        let recording = match self.prepare_recording(file, package).await? {
+        let recording = match self
+            .prepare_recording(file, package, limits.address_policy.as_ref())
+            .await?
+        {
             ControlFlow::Continue(recording) => recording,
             ControlFlow::Break(outcome) => return Ok(outcome),
         };
@@ -218,10 +221,11 @@ impl StreamRunner {
         &self,
         file: &DownloadFile,
         package: &DownloadPackage,
+        guard: Option<&rd_http::AddressPolicy>,
     ) -> Result<ControlFlow<RunOutcome, Recording>> {
         // A proxy that cannot be used is a failure, never a direct connection.
         let network = match &self.network {
-            Some(source) => match source.for_file(file).await {
+            Some(source) => match source.for_file(file, guard).await {
                 Ok(network) => network,
                 Err(failure) => return Ok(ControlFlow::Break(RunOutcome::Failed(failure))),
             },
@@ -345,7 +349,7 @@ impl StreamRunner {
                     return Ok(ControlFlow::Break(RunOutcome::Failed(
                         recording
                             .network
-                            .unsupported_proxy("streamlink", &last_error)
+                            .failure("streamlink", &last_error)
                             .unwrap_or_else(|| map_stream_error(&last_error)),
                     )));
                 }

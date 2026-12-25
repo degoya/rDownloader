@@ -1,6 +1,8 @@
 //! Tests of the cookie file: containment, privacy and the stable error codes.
 
-use super::{CookieError, CookieScope, materialize, rows_for_url};
+use super::{
+    CookieError, CookieScope, materialize, prepare_directory, rows_for_url, write_file_in,
+};
 
 use rd_core::{AuthMethod, AuthOrigin, AuthProfile, AuthProfileId, AuthScope, Timestamp};
 use secrecy::SecretString;
@@ -294,4 +296,64 @@ fn a_non_cookie_profile_is_refused() {
         .expect_err("bearer profile"),
         CookieError::NotCookieBased
     );
+}
+
+/// RD-1670-06: what a run that ended without unwinding left goes at the next start; anything
+/// else in the folder is not ours to remove.
+#[test]
+fn the_folder_of_an_earlier_run_is_emptied_of_cookie_files() {
+    let data = tempfile::tempdir().expect("tempdir");
+    let (directory, removed) = prepare_directory(data.path()).expect("prepared");
+    assert_eq!(removed, 0);
+    let file = write_file_in(Some(&directory), "jar").expect("written");
+    let left = file.path().to_path_buf();
+    assert!(left.starts_with(&directory), "{}", left.display());
+    // As a killed process leaves it.
+    std::mem::forget(file);
+    std::fs::write(directory.join("note.txt"), "mine").expect("note");
+
+    let (_, removed) = prepare_directory(data.path()).expect("prepared again");
+    assert_eq!(removed, 1);
+    assert!(!left.exists());
+    assert!(directory.join("note.txt").exists());
+
+    std::fs::remove_dir_all(&directory).expect("removed under the service");
+    let file = write_file_in(Some(&directory), "jar").expect("written again");
+    assert!(file.path().starts_with(&directory));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_folder_is_the_owners_alone_and_never_a_link() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let data = tempfile::tempdir().expect("tempdir");
+    let folder = data.path().join("tool-cookies");
+    std::fs::create_dir(&folder).expect("folder");
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    let (directory, _) = prepare_directory(data.path()).expect("prepared");
+    let mode = std::fs::metadata(&directory)
+        .expect("metadata")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+
+    let other = tempfile::tempdir().expect("tempdir");
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let kept = elsewhere.path().join("rd-cookies-x.txt");
+    std::fs::write(&kept, "not ours").expect("file");
+    std::os::unix::fs::symlink(elsewhere.path(), other.path().join("tool-cookies")).expect("link");
+    assert!(prepare_directory(other.path()).is_err());
+    assert!(kept.exists());
+}
+
+/// A database named without a folder: the data directory is the one the service started in.
+#[test]
+fn an_empty_data_directory_is_the_current_one() {
+    let start = tempfile::tempdir().expect("tempdir");
+    std::env::set_current_dir(start.path()).expect("current directory");
+    let (directory, _) = prepare_directory(std::path::Path::new("")).expect("prepared");
+    assert!(directory.is_absolute());
+    assert!(start.path().join("tool-cookies").is_dir());
+    std::env::set_current_dir(std::env::temp_dir()).expect("left again");
 }

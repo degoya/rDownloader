@@ -98,6 +98,7 @@ impl Run<'_> {
             }
             let name = self
                 .package_from(&groups.package)
+                .await
                 .or_else(|| fallback.map(str::to_owned));
             found.push(CrawlGroup {
                 name,

@@ -59,7 +59,7 @@ use sqlx::{Connection, SqliteConnection, migrate::Migrator};
 /// until the next migration lands. Each row has its own test, a line of
 /// `every_release_baseline!` in `baselines.rs`; tests there hold the two equal and the newest row
 /// to the release this tree is.
-const BASELINES: &[(&str, i64)] = &[("1.65.0", 164), ("1.66.0", 165)];
+const BASELINES: &[(&str, i64)] = &[("1.66.0", 165), ("1.67.0", 165)];
 
 /// Migration numbers that were claimed and never shipped, and never will be.
 ///

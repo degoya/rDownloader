@@ -4,7 +4,8 @@
 # (RD-130-23, RD-140-22): export a tree to the public repository as a branch, let GitHub's
 # runners check it on the platforms this machine cannot, and wait. The callers delete the branch
 # when the wait ends, green or red (owner, 2026-12-07); a run stays readable by its address
-# (scripts/ci-log.sh), and its failed jobs can be run again without the branch (RD-1580-04).
+# (scripts/ci-log.sh), and its failed jobs can be run again without the branch (RD-1580-04). What
+# the wait does about a job without a runner is public-ci-rerun.sh's (RD-1670-04).
 #
 # Sourced, never run. Every function returns non-zero on a failure instead of exiting: the
 # release pipeline calls its steps without errexit and reads the status itself.
@@ -52,6 +53,8 @@
 
 # shellcheck source=verified.sh
 source "$(dirname "${BASH_SOURCE[0]}")/verified.sh"
+# shellcheck source=public-ci-rerun.sh
+source "$(dirname "${BASH_SOURCE[0]}")/public-ci-rerun.sh"
 
 PUBLIC_DIR="${RD_PUBLIC_DIR:-$HOME/projects/rDownloader-public}"
 PUBLIC_REPO="${RD_PUBLIC_REPO:-degoya/rDownloader}"
@@ -308,17 +311,20 @@ rd_public_ci_adopt() {
 # RD_PUBLIC_CI_JOBS ("<run>/<job>" → "<status> <conclusion>"), and the first failed job as
 # "<name>: <conclusion> (<url>)" in the caller's RD_PUBLIC_CI_RED, which ends rd_public_ci_wait
 # (RD-1270-10). A job still queued says nothing. A job GitHub cancelled before its first step got
-# no runner: it reads `no-runner`, and its run goes to the caller's RD_PUBLIC_CI_NO_RUNNER, since
-# nothing failed and a second attempt is the way on (RD-1580-04).
+# no runner: it reads `no-runner`, and the caller's RD_PUBLIC_CI_NO_RUNNER holds the names under
+# its run, since nothing failed and another attempt is the way on (RD-1580-04, RD-1670-04). Returns
+# 0 only when the answer was read and shows every job finished.
 rd_public_ci_jobs() {
-    local run="$1" jobs status conclusion url name key
-    jobs="$(gh run view "$run" --repo "$PUBLIC_REPO" --json jobs \
-        --jq '.jobs[] | "\(.status) \(if (.conclusion // "") == "" then "-"
+    local run="$1" jobs status conclusion url name key none="" open=0
+    jobs="$(rd_public_ci_view "$run" jobs \
+        '.jobs[] | "\(.status) \(if (.conclusion // "") == "" then "-"
             elif .conclusion == "cancelled" and ((.steps // []) | length) == 0 then "no-runner"
-            else .conclusion end) \(.url) \(.name)"' \
-        2> /dev/null < /dev/null)" || return 0
+            else .conclusion end) \(.url) \(.name)"')" || return 1
+    [[ -n "$jobs" ]] || return 1
     while read -r status conclusion url name; do
         [[ -n "$status" ]] || continue
+        [[ "$status" == completed ]] || open=1
+        [[ "$status $conclusion" != "completed no-runner" ]] || none+="${none:+, }$name ($url)"
         key="$run/$name"
         [[ "${RD_PUBLIC_CI_JOBS[$key]:-}" != "$status $conclusion" ]] || continue
         RD_PUBLIC_CI_JOBS[$key]="$status $conclusion"
@@ -327,8 +333,7 @@ rd_public_ci_jobs() {
                 echo "  $(date +%H:%M:%S) $name: $conclusion" ;;
             "completed no-runner")
                 echo "  $(date +%H:%M:%S) $name: cancelled by GitHub, no runner took it"
-                RD_PUBLIC_CI_NO_RUNNER="$run"
-                [[ -n "${RD_PUBLIC_CI_RED:-}" ]] || RD_PUBLIC_CI_RED="$name: no runner, cancelled by GitHub ($url)" ;;
+                [[ "$PUBLIC_CI_RERUNS" -ne 0 || -n "${RD_PUBLIC_CI_RED:-}" ]] || RD_PUBLIC_CI_RED="$name: no runner, cancelled by GitHub ($url)" ;;
             completed\ *)
                 echo "  $(date +%H:%M:%S) $name: $conclusion — failed"
                 echo "!! $name: $conclusion — scripts/ci-log.sh $url" >&2
@@ -336,6 +341,9 @@ rd_public_ci_jobs() {
             in_progress\ *) echo "  $(date +%H:%M:%S) $name: started" ;;
         esac
     done <<< "$jobs"
+    unset "RD_PUBLIC_CI_NO_RUNNER[$run]"
+    [[ -z "$none" ]] || RD_PUBLIC_CI_NO_RUNNER[$run]="$none"
+    return "$open"
 }
 
 # Runs as gh lists them ("<id> <status> <conclusion|-> <url> <name>") as the lines this file
@@ -368,7 +376,8 @@ rd_public_ci_note() {
 # Waits for every run on branch $1 at commit $2 — only those of event $3 when given, and only
 # those with an id above $4 when given (rd_public_ci_earlier) — to finish, and prints them. Returns 0 when all of them succeeded (or were skipped), 1 at once when
 # a job or a run failed (RD-1270-10), when no run appeared within RD_PUBLIC_CI_TIMEOUT, or when one
-# was still going at RD_PUBLIC_CI_CEILING. While it waits it prints only what changed: a job that
+# was still going at RD_PUBLIC_CI_CEILING, and RD_PUBLIC_CI_NO_RUNNER_EXIT when nothing failed but
+# a job got no runner in any attempt (public-ci-rerun.sh). While it waits it prints only what changed: a job that
 # started, finished or failed (rd_public_ci_jobs), a run that appeared or finished.
 #
 # How it looks (RD-1120-06, audit A3). `gh run list` finds the runs; the start deadline holds only
@@ -380,12 +389,14 @@ rd_public_ci_note() {
 # and asks every known run again by its id.
 rd_public_ci_wait() {
     local branch="$1" sha="$2" event="${3:-}" after="${4:-0}" listed line deadline ceiling id rest runs now
-    local waiting_said=0 confirming=0 seen=0 found unread
+    local waiting_said=0 confirming=0 seen=0 found unread missing
     local -a filter=()
-    # Read by rd_public_ci_note and rd_public_ci_jobs, which bash's dynamic scope lets see them.
+    # Read by the functions called below, which bash's dynamic scope lets see them.
     # shellcheck disable=SC2034
     local -A RD_PUBLIC_CI_RUNS=() RD_PUBLIC_CI_JOBS=()
-    local RD_PUBLIC_CI_RED="" RD_PUBLIC_CI_NO_RUNNER=""
+    # shellcheck disable=SC2034
+    local -A RD_PUBLIC_CI_NO_RUNNER=() RD_PUBLIC_CI_ATTEMPT=() RD_PUBLIC_CI_RERUN_DUE=() RD_PUBLIC_CI_RERUN_COUNT=()
+    local RD_PUBLIC_CI_RED=""
     [[ -z "$event" ]] || filter=(--event "$event")
     echo "waiting for the CI of $PUBLIC_REPO on $branch at ${sha:0:12} (for as long as it runs)"
     now="$(rd_public_ci_now)"
@@ -393,7 +404,7 @@ rd_public_ci_wait() {
     ceiling=$(( now + PUBLIC_CI_CEILING ))
     while :; do
         ! rd_public_ci_stopped || return 1
-        local -A fresh=()
+        local -A fresh=() final=()
         found=0
         unread=0
         if [[ ${#RD_PUBLIC_CI_RUNS[@]} -eq 0 || "$confirming" -eq 1 ]]; then
@@ -411,29 +422,29 @@ rd_public_ci_wait() {
         fi
         for id in "${!RD_PUBLIC_CI_RUNS[@]}"; do
             [[ -z "${fresh[$id]:-}" ]] || continue
-            line="$(gh run view "$id" --repo "$PUBLIC_REPO" --json databaseId,status,conclusion,name,url \
-                --jq "$RD_PUBLIC_CI_RUN_JQ" 2> /dev/null < /dev/null)" || line=""
+            line="$(rd_public_ci_view "$id" databaseId,status,conclusion,name,url "$RD_PUBLIC_CI_RUN_JQ")" || line=""
             if [[ "$line" == "$id "* ]]; then rd_public_ci_note "$line"; else unread=1; fi
         done
-        for id in "${!RD_PUBLIC_CI_RUNS[@]}"; do rd_public_ci_jobs "$id"; done
+        for id in "${!RD_PUBLIC_CI_RUNS[@]}"; do ! rd_public_ci_jobs "$id" || final[$id]=1; done
         runs="$(printf '%s\n' "${RD_PUBLIC_CI_RUNS[@]}" | sed '/^$/d' | sort -n)"
         # A failed job, or a run that ended other than green without one (a startup failure, a
-        # cancellation), ends the wait: the tag or the merge is held either way.
-        [[ -n "$RD_PUBLIC_CI_RED" ]] || RD_PUBLIC_CI_RED="$(awk '$2 == "completed" && $3 !~ /^(success|skipped|neutral)$/ {
+        # cancellation), ends the wait: the tag or the merge is held either way. Not one that is short
+        # of a runner alone.
+        missing=" ${!RD_PUBLIC_CI_NO_RUNNER[*]} "
+        [[ -n "$RD_PUBLIC_CI_RED" ]] || RD_PUBLIC_CI_RED="$(awk -v missing="$missing" 'index(missing, " " $1 " ") == 0 && $2 == "completed" && $3 !~ /^(success|skipped|neutral)$/ {
             conclusion = $3; url = $4; $1 = $2 = $3 = $4 = ""; sub(/^ +/, "")
             print "run " $0 ": " conclusion " (" url ")"; exit }' <<< "$runs")"
         if [[ -n "$RD_PUBLIC_CI_RED" ]]; then
             rd_public_ci_runs_text <<< "$runs"
             echo "the public CI is red: $RD_PUBLIC_CI_RED; the wait ends here, the other runs go on" >&2
             echo "read the failures with: scripts/ci-log.sh <run or job url>" >&2
-            if [[ -n "$RD_PUBLIC_CI_NO_RUNNER" ]]; then
-                echo "a job without a runner did not fail. Once its run has ended, run what is missing again:" >&2
-                echo "    gh run rerun $RD_PUBLIC_CI_NO_RUNNER --repo $PUBLIC_REPO --failed" >&2
-                echo "and when that is green start this again (a release with --resume): the run is taken over" >&2
-            fi
+            [[ "$PUBLIC_CI_RERUNS" -ne 0 || ${#RD_PUBLIC_CI_NO_RUNNER[@]} -eq 0 ]] || rd_public_ci_no_runner_hint
             return 1
         fi
-        if [[ -n "$runs" ]] && ! awk '$2 != "completed" { found = 1 } END { exit !found }' <<< "$runs"; then
+        for id in "${!RD_PUBLIC_CI_NO_RUNNER[@]}"; do
+            rd_public_ci_rerun "$id" "${final[$id]:-0}" || return "$RD_PUBLIC_CI_NO_RUNNER_EXIT"
+        done
+        if [[ "$missing" == "  " && -n "$runs" ]] && ! awk '$2 != "completed" { found = 1 } END { exit !found }' <<< "$runs"; then
             [[ "$confirming" -eq 0 || "$found" -eq 1 || "$unread" -eq 1 ]] || break
             # Every run completed for the first time: read once more, at once.
             if [[ "$confirming" -eq 0 ]]; then confirming=1; continue; fi

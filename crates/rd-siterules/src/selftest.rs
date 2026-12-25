@@ -99,6 +99,7 @@ impl Verdict {
             | RunError::LimitDepth(_)
             | RunError::LimitPages(_)
             | RunError::LimitLinks(_)
+            | RunError::LimitSize { .. }
             | RunError::LimitTime(_) => Self::Structural,
         }
     }

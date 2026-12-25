@@ -87,7 +87,7 @@ export PATH="$SCRATCH/bin:$PATH"
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/scripts/lib"
 cp "$ROOT/scripts/public-ci.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/"{public-ci,verified,verified-ci,lanes,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/"{public-ci,public-ci-rerun,verified,verified-ci,lanes,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
 cat > "$TREE/scripts/export-public.sh" <<'EOF'
 #!/usr/bin/env bash
 # Stub: records its arguments, commits onto --branch in the public clone and pushes it.
@@ -334,9 +334,10 @@ expect_true "and a failed job is not one to run again" '[[ "$output" != *"gh run
 rm -f "$FAKE/jobs-7"
 
 # --- a job GitHub cancelled without a runner is no failed one (RD-1580-04) -----------------------
+# With the reruns switched off; what they do is public-ci-no-runner.sh (RD-1670-04).
 echo "8 in_progress - https://example.invalid/runs/8 CI" > "$FAKE/runs"
 echo "completed no-runner https://example.invalid/jobs/81 rust (macos-15)" > "$FAKE/jobs-8"
-public_ci integration/1.4-w4 --platforms macos
+RD_PUBLIC_CI_RERUNS=0 public_ci integration/1.4-w4 --platforms macos
 expect_status "a job without a runner holds the gate" 1
 expect_output "it is named as such" "rust (macos-15): cancelled by GitHub, no runner took it"
 expect_output "with the way on" "gh run rerun 8 --repo owner/repo --failed"

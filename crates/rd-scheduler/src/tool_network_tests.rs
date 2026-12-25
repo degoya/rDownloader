@@ -267,20 +267,106 @@ async fn a_request_outside_the_queue_takes_the_global_profile() {
     let (source, database, _secrets) = source(directory.path()).await;
     let page = endpoint("https://video.example/watch");
 
-    let network = source.for_request(&page).await.expect("network");
+    let network = source.for_request(&page, None).await.expect("network");
     assert!(network.proxy().is_none());
 
     let global = profile(&database, None).await;
     source.defaults.write().await.global_proxy_profile_id = Some(global.id);
-    let network = source.for_request(&page).await.expect("network");
+    let network = source.for_request(&page, None).await.expect("network");
     assert_eq!(network.proxy_argument(), Some("http://proxy.example:3128/"));
 
     let broken = profile(&database, Some("vault://missing".to_owned())).await;
     source.defaults.write().await.global_proxy_profile_id = Some(broken.id);
     let failure = source
-        .for_request(&page)
+        .for_request(&page, None)
         .await
         .expect_err("no network without the password");
     assert_eq!(failure.code.as_deref(), Some("proxy.check_unavailable"));
     assert!(!failure.category.is_retryable());
+}
+
+/// RD-1670-01: under an address rule the tool gets a gateway of its own instead of the proxy,
+/// and only through its environment, because the address holds a password.
+#[tokio::test]
+async fn a_run_under_a_rule_goes_through_a_gateway() {
+    let directory = tempfile::tempdir().expect("directory");
+    let (source, database, _secrets) = source(directory.path()).await;
+    let page = endpoint("https://video.example/watch");
+    let rule = rd_http::AddressPolicy::new(false);
+
+    let global = profile(&database, None).await;
+    for profile in [None, Some(global.id)] {
+        source.defaults.write().await.global_proxy_profile_id = profile;
+        let network = source
+            .for_request(&page, Some(&rule))
+            .await
+            .expect("network");
+        assert!(network.is_guarded());
+        assert!(network.proxy_in_environment_only());
+        assert_eq!(network.proxy_argument(), None);
+        // The sidecar's own client still sees the real proxy.
+        assert_eq!(network.proxy().is_some(), profile.is_some());
+        let environment = environment(&network);
+        for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+            let value = environment
+                .iter()
+                .find(|(given, _)| given == name)
+                .and_then(|(_, value)| value.clone())
+                .expect("proxy variable");
+            assert!(value.starts_with("http://rd:"), "{name}");
+            assert!(value.contains("@127.0.0.1:"), "{name}");
+            assert!(!format!("{network:?}").contains(&value), "{name}");
+        }
+        assert!(environment.contains(&("NO_PROXY".to_owned(), None)));
+        assert!(network.failure("yt-dlp", "some error").is_none());
+    }
+}
+
+/// The refusal a tool met inside its run is the file's failure, not the tool's own words.
+#[tokio::test]
+async fn a_refused_address_is_the_runs_failure() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let directory = tempfile::tempdir().expect("directory");
+    let (source, _database, _secrets) = source(directory.path()).await;
+    let rule = rd_http::AddressPolicy::new(false);
+    let network = source
+        .for_request(&endpoint("https://video.example/watch"), Some(&rule))
+        .await
+        .expect("network");
+    let address = environment(&network)
+        .into_iter()
+        .find_map(|(name, value)| (name == "HTTP_PROXY").then_some(value).flatten())
+        .map(|value| endpoint(&value))
+        .expect("gateway");
+    let client = reqwest::Client::builder()
+        .proxy(reqwest::Proxy::all(address.clone()).expect("proxy"))
+        .build()
+        .expect("client");
+    let answer = client
+        .get("http://127.0.0.1:9/")
+        .send()
+        .await
+        .expect("answer");
+    assert_eq!(answer.status(), 403);
+    let failure = network
+        .failure("yt-dlp", "ERROR: HTTP Error 403")
+        .expect("failure");
+    assert_eq!(
+        failure.code.as_deref(),
+        Some(rd_core::CODE_INTERNAL_ADDRESS)
+    );
+
+    // Without the password nothing is judged, let alone connected.
+    let port = address.port().expect("port");
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("connect");
+    stream
+        .write_all(b"CONNECT video.example:443 HTTP/1.1\r\n\r\n")
+        .await
+        .expect("request");
+    let mut said = String::new();
+    stream.read_to_string(&mut said).await.expect("answer");
+    assert!(said.starts_with("HTTP/1.1 407 "), "{said}");
 }

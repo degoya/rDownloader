@@ -60,6 +60,8 @@ mod at_proxy;
 mod bridge;
 #[path = "pinned_proxy_environment.rs"]
 mod environment;
+#[path = "tool_gateway.rs"]
+mod gateway;
 #[path = "pinned_proxy_unresolved.rs"]
 mod unresolved;
 #[path = "pinned_proxy_upstream.rs"]
@@ -67,6 +69,7 @@ mod upstream;
 
 use bridge::Bridge;
 pub use environment::{EnvironmentProxy, EnvironmentRoute};
+pub use gateway::{GatewayRoute, ToolGateway};
 pub use unresolved::{CODE_NAME_UNRESOLVED, NameUnresolved, name_unresolved, unresolved_failure};
 use upstream::Upstream;
 

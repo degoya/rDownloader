@@ -112,7 +112,7 @@ impl Drop for Bridge {
 }
 
 /// 32 random bytes in hex, from the TLS stack's random source.
-fn bridge_token() -> Result<String> {
+pub(super) fn bridge_token() -> Result<String> {
     use fmt::Write as _;
 
     let provider = rustls::crypto::CryptoProvider::get_default()

@@ -200,6 +200,13 @@ fn every_refusal_sorts_into_one_of_the_four_states() {
         (RunError::LimitDepth(1), Verdict::Structural),
         (RunError::LimitPages(1), Verdict::Structural),
         (RunError::LimitLinks(1), Verdict::Structural),
+        (
+            RunError::LimitSize {
+                step: 0,
+                detail: "x".into(),
+            },
+            Verdict::Structural,
+        ),
         (RunError::LimitTime(1), Verdict::Structural),
         (RunError::NoLinks, Verdict::Structural),
     ];

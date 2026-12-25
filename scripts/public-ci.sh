@@ -121,9 +121,15 @@ fi
 for workflow in ${workflows[@]+"${workflows[@]}"}; do
     rd_public_ci_dispatch_workflow "$public_branch" "$workflow"
 done
-if ! rd_public_ci_wait "$public_branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER"; then
+waited=0
+rd_public_ci_wait "$public_branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" || waited=$?
+if [[ "$waited" -ne 0 ]]; then
     rd_public_ci_delete "$public_branch" || true
-    echo "!! $branch is not green on GitHub; it is not merged until it is." >&2
+    if [[ "$waited" -eq "$RD_PUBLIC_CI_NO_RUNNER_EXIT" ]]; then
+        echo "!! $branch got no runner at GitHub; nothing failed, and it is not merged until it is green." >&2
+    else
+        echo "!! $branch is not green on GitHub; it is not merged until it is." >&2
+    fi
     exit 1
 fi
 rd_record_ci "$ROOT" "$tree" "${missing[@]}"

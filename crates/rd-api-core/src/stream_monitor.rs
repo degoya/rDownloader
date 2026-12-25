@@ -195,7 +195,7 @@ impl StreamMonitorService {
         tool_network: &rd_scheduler::ToolNetworkSource,
     ) -> Result<rd_stream::StreamProbe> {
         let network = tool_network
-            .for_request(url)
+            .for_request(url, None)
             .await
             .map_err(|failure| anyhow::anyhow!(failure.message))?;
         let cookies = rd_stream::StreamCookies::resolve(

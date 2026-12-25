@@ -20,6 +20,7 @@ tokio.workspace = true
 tokio-util.workspace = true
 
 [dev-dependencies]
+rd-http = { path = "../rd-http" }
 rd-limits = { path = "../rd-limits" }
 secrecy.workspace = true
 tempfile.workspace = true

@@ -42,6 +42,8 @@ pub(crate) async fn run(args: ServeArgs, telemetry: Telemetry) -> Result<Option<
         instance: _instance,
         log_sink,
     } = startup::open_store(&args.paths, telemetry).await?;
+    // With the data directory held and before the first tool runs.
+    rd_media::keep_cookie_files_in(&data_directory);
     let outcome = run_on_store(&args, data_directory, database, secrets, restore).await;
     if let Err(error) = &outcome {
         tracing::error!(error = %format!("{error:#}"), "the service ended with an error");

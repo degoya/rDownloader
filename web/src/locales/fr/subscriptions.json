@@ -123,7 +123,7 @@
     "priority_hint": "Les paquets que crée cet abonnement reçoivent cette priorité ; elle reste quand leur catégorie change. Sans priorité propre, celle par défaut de la catégorie s’applique.",
     "priority_default": "Par défaut de la catégorie",
     "reach": "Les entrées peuvent pointer vers votre propre réseau",
-    "reach_description": "Si cette option est désactivée, rDownloader ne télécharge que les entrées qui pointent vers Internet. Les autres restent dans le LinkGrabber avec un avis. Pour les pages vidéo, les galeries et les directs, seule l’adresse de l’entrée est vérifiée, pas celle vers laquelle elle redirige.",
+    "reach_description": "Si cette option est désactivée, rDownloader ne télécharge que les entrées qui pointent vers Internet. Les autres restent dans le LinkGrabber avec un avis.",
     "reach_auto_description": "rDownloader le décide à l’enregistrement : autorisé si l’adresse se trouve dans votre réseau ou sur cette machine, sinon non.",
     "reach_script_description": "Pour un script, c’est autorisé sauf si vous choisissez autre chose.",
     "reach_choices": {

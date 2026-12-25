@@ -198,7 +198,7 @@ pub(super) async fn prepare_destination(
         .context("download package not found")?;
     let root = StorageRoot::download_destination(&package.destination).await?;
     let staging = root.resolve(Path::new(".rdownloader"))?;
-    tokio::fs::create_dir_all(&staging).await?;
+    rd_files::create_staging(&staging).await?;
     let part_path = staging.join(format!("{}.part", file.id));
     // A previous run may have got the file into its final place and stopped before recording
     // it (`scheduler.before_promote`). Adopting it is the difference between finishing and

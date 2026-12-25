@@ -38,8 +38,8 @@ mod ytdlp;
 #[cfg(test)]
 use ytdlp::progressive_format;
 use ytdlp::{
-    YTDLP_SUFFIX_RESERVE, final_path_line, output_base, resolve_format, template_values, timed_out,
-    with_ext_placeholder,
+    YTDLP_SUFFIX_RESERVE, final_path_line, output_base, proxied_formats, resolve_format,
+    template_values, timed_out, with_ext_placeholder,
 };
 
 /// Downloads `DownloadKind::Media` files.
@@ -123,7 +123,7 @@ impl ExternalRunner for MediaRunner {
         // Before anything reaches the network: a proxy that cannot be used is a failure, never
         // a direct connection.
         let network = match &self.network {
-            Some(source) => match source.for_file(file).await {
+            Some(source) => match source.for_file(file, limits.address_policy.as_ref()).await {
                 Ok(network) => network,
                 Err(failure) => return Ok(RunOutcome::Failed(failure)),
             },
@@ -172,6 +172,7 @@ impl ExternalRunner for MediaRunner {
         )
         .await
         {
+            Ok(format) if network.is_guarded() => proxied_formats(&format),
             Ok(format) => format,
             Err(failure) => return Ok(RunOutcome::Failed(failure)),
         };
@@ -187,7 +188,12 @@ impl ExternalRunner for MediaRunner {
             crate::output_claim::claim(&self.database, file, &directory, &wanted, &selection.ext)
                 .await?
         };
-        let template = with_ext_placeholder(&claimed);
+        let mut command = crate::args::ytdlp_command(ytdlp, &network);
+        let template = PathBuf::from(rd_tools::literal_argument(
+            &mut command,
+            &claimed,
+            with_ext_placeholder(&claimed).into_os_string(),
+        ));
         // A borrow, not a clone: `EMPTY` is a `const`, so it needs a binding to live long
         // enough for the plan to hold a reference to it.
         let empty_tracks = rd_core::TrackSelection::EMPTY;
@@ -210,7 +216,6 @@ impl ExternalRunner for MediaRunner {
             pauses: job_pauses(criteria.as_ref(), &settings),
             page_url: selection.page_url.as_str(),
         };
-        let mut command = crate::args::ytdlp_command(ytdlp, &network);
         command.args(plan.build());
         let process = ToolProcess::spawn(&mut command, "yt-dlp", Stdout::Read)?
             .with_silence_limit(rd_tools::SILENCE_LIMIT);
@@ -291,7 +296,7 @@ impl MediaRunner {
         if !status.success() {
             return Ok(RunOutcome::Failed(
                 network
-                    .unsupported_proxy("yt-dlp", &stderr_text)
+                    .failure("yt-dlp", &stderr_text)
                     .unwrap_or_else(|| map_tool_error(&stderr_text, status.code())),
             ));
         }

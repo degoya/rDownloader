@@ -76,7 +76,7 @@ pub(crate) async fn note_plan(
     let note = note_of(part_path);
     tokio::task::spawn_blocking(move || {
         use std::io::Write as _;
-        let mut file = std::fs::File::create(&note)?;
+        let mut file = rd_files::open_in_staging(&note, || std::fs::File::create(&note))?;
         file.write_all(plan.as_bytes())?;
         // Before any progress that counts on it is recorded.
         file.sync_all()

@@ -1459,7 +1459,9 @@
     "backup.restore_user_files_moved": "La sauvegarde utilisait un emplacement propre pour les scripts ou la liste de mots de passe. Ils vont dans le dossier de données et le réglage est vidé ; l’ancien emplacement n’est pas touché.",
     "backup.restore_user_files_kept": "Les scripts ou la liste de mots de passe d’ici laissent la place à ceux de la sauvegarde. Ils ne sont pas supprimés : ils restent dans le dossier de données, avec « before-restore » et l’heure dans leur nom.",
     "backup.restore_user_files_absent": "Cette sauvegarde n’a pas de scripts ou pas de liste de mots de passe ; ce qui se trouve ici reste tel quel.",
-    "torrent.move_busy": "Le torrent est en cours de vérification ou d’ajout ; réessayez dans un instant"
+    "torrent.move_busy": "Le torrent est en cours de vérification ou d’ajout ; réessayez dans un instant",
+    "site_rules.limit_size": "La page renvoie plus de données qu’une règle ne peut en traiter.",
+    "gallery.folder_unusable": "gallery-dl ne peut pas utiliser ce dossier de paquet avec les réglages de proxy du téléchargement. Donnez un autre dossier au paquet."
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

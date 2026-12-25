@@ -43,6 +43,8 @@ pub enum RunError {
     LimitPages(u32),
     #[error("the rule produced more than {0} links")]
     LimitLinks(usize),
+    #[error("step {step} made more than a run may hold: {detail}")]
+    LimitSize { step: usize, detail: String },
     #[error("the run passed its budget of {0} seconds")]
     LimitTime(u64),
     #[error("the rule matched but produced no link")]
@@ -72,6 +74,7 @@ impl RunError {
             Self::LimitDepth(_) => "site_rules.limit_depth",
             Self::LimitPages(_) => "site_rules.limit_pages",
             Self::LimitLinks(_) => "site_rules.limit_links",
+            Self::LimitSize { .. } => "site_rules.limit_size",
             Self::LimitTime(_) => "site_rules.limit_time",
             Self::NoLinks => "site_rules.no_links",
             Self::NoEntry(_) => "site_rules.no_entry",
@@ -99,6 +102,7 @@ impl RunError {
             Self::LimitDepth(_)
                 | Self::LimitPages(_)
                 | Self::LimitLinks(_)
+                | Self::LimitSize { .. }
                 | Self::LimitTime(_)
                 | Self::ResponseTooLarge { .. }
                 | Self::Cycle { .. }
@@ -152,6 +156,10 @@ mod tests {
             RunError::LimitDepth(1),
             RunError::LimitPages(1),
             RunError::LimitLinks(1),
+            RunError::LimitSize {
+                step: 0,
+                detail: "x".into(),
+            },
             RunError::LimitTime(1),
             RunError::NoLinks,
             RunError::NoEntry(1),

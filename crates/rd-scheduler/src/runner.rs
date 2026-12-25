@@ -306,10 +306,10 @@ impl SchedulerHandle {
             .transition_download(file.id, DownloadState::Resolving)
             .await?;
         // A link a document or a page proposed is judged before its runner is handed it
-        // (RD-150-03): yt-dlp, gallery-dl and streamlink open their own sockets and cannot be
-        // held to the rule once they run, so an address that points at this machine — or,
-        // unless the person handed the document over, into their network — never reaches
-        // them. FTP and SFTP also hold every connection to it (`RunLimits::address_policy`).
+        // (RD-150-03): an address that points at this machine — or, unless the person handed
+        // the document over, into their network — never reaches it. The runner also holds every
+        // connection of the run to the rule (`RunLimits::address_policy`): FTP and SFTP their
+        // own, yt-dlp, gallery-dl and streamlink through a gateway (RD-1670-01).
         let address_policy = self.address_policy_for(file.id).await?;
         if let Some(policy) = &address_policy
             && let Err(rd_http::TargetRefusal::Refused(refused)) =

@@ -54,7 +54,7 @@ fn settings() -> Arc<RwLock<MediaSettings>> {
 async fn probe_returns_variants_for_a_single_page_and_fans_out_playlists() {
     let probe = YtDlpProbe::new(settings());
     let single = probe
-        .probe(&WATCH.parse().expect("url"), Auto)
+        .probe(&WATCH.parse().expect("url"), Auto, None)
         .await
         .expect("probe");
     assert_eq!(single.len(), 1);
@@ -67,7 +67,7 @@ async fn probe_returns_variants_for_a_single_page_and_fans_out_playlists() {
     assert_eq!(rd_db::media_file_name(info), "Idle Immortal _ Trailer.mp4");
 
     let playlist = probe
-        .probe(&PLAYLIST.parse().expect("url"), Auto)
+        .probe(&PLAYLIST.parse().expect("url"), Auto, None)
         .await
         .expect("playlist");
     assert_eq!(playlist.len(), 2);
@@ -96,7 +96,7 @@ async fn probe_returns_variants_for_a_single_page_and_fans_out_playlists() {
 async fn probe_maps_tool_errors_to_failures() {
     let probe = YtDlpProbe::new(settings_for("fake-yt-dlp-fail"));
     let failure = probe
-        .probe(&WATCH.parse().expect("url"), Auto)
+        .probe(&WATCH.parse().expect("url"), Auto, None)
         .await
         .expect_err("failure");
     assert_eq!(failure.code.as_deref(), Some("media.ytdlp_failed"));
@@ -556,7 +556,7 @@ async fn separate_stream_files_without_a_merged_target_fail_the_download() {
 async fn a_yt_dlp_below_the_supported_floor_blocks_only_media_probing() {
     let probe = YtDlpProbe::new(settings_for("fake-yt-dlp-ancient"));
     let failure = probe
-        .probe(&WATCH.parse().expect("url"), Auto)
+        .probe(&WATCH.parse().expect("url"), Auto, None)
         .await
         .expect_err("an unsupported yt-dlp must not probe");
     assert_eq!(failure.code.as_deref(), Some("media.tool_incompatible"));
@@ -582,7 +582,7 @@ async fn a_yt_dlp_below_the_supported_floor_blocks_only_media_probing() {
     let working = YtDlpProbe::new(settings());
     assert_eq!(
         working
-            .probe(&WATCH.parse().expect("url"), Auto)
+            .probe(&WATCH.parse().expect("url"), Auto, None)
             .await
             .expect("a supported yt-dlp still probes")
             .len(),

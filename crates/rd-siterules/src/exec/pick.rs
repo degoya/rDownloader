@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use url::Url;
 
 use super::{
-    Executor,
+    Executor, MAX_LISTED_BYTES,
     error::RunError,
     groups::{CrawlGroup, number_mirrors},
     run::Run,
@@ -59,7 +59,7 @@ pub struct PickEntry {
 impl Run<'_> {
     /// Lists the entries of `groups.from` with their labels and attributes. `fallback` is the
     /// rule's own package name.
-    pub(crate) fn pick_list(
+    pub(crate) async fn pick_list(
         &mut self,
         groups: &Groups,
         pick: &Pick,
@@ -67,6 +67,12 @@ impl Run<'_> {
     ) -> Result<PickList, RunError> {
         // Numbered after the rule's own steps, as a group's refusal is.
         let first = self.rule.steps.len();
+        if self.variables.bytes() > MAX_LISTED_BYTES {
+            return Err(RunError::LimitSize {
+                step: first,
+                detail: format!("{MAX_LISTED_BYTES} bytes of text in a list to choose from"),
+            });
+        }
         let texts: Vec<String> = self
             .read(first, "groups", &groups.from)?
             .iter()
@@ -94,9 +100,14 @@ impl Run<'_> {
         let saved = self.variables.get(entry_name).cloned();
         let mut entries = Vec::with_capacity(texts.len());
         for text in texts {
+            // Up to a thousand entries, each read by several patterns: within the budget, and
+            // with a turn for everything else between two of them.
+            self.check_time()?;
+            tokio::task::yield_now().await;
             self.variables.set(entry_name, text.clone());
             let label = self
                 .package_from(&groups.package)
+                .await
                 .or_else(|| fallback.map(str::to_owned));
             let attributes = patterns
                 .iter()
@@ -163,6 +174,7 @@ impl Executor<'_> {
         let links = run.links()?;
         let name = run
             .package_from(&groups.package)
+            .await
             .or_else(|| entry.label.clone());
         Ok(CrawlGroup {
             name,

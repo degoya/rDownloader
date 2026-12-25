@@ -662,6 +662,12 @@ exists exactly once and at the right place, that the other folder is gone, and t
 seed is registered again; RD-1100-10 adds them behind the feature, so the `rd-torrent` count is
 measured with the next run. Both sessions in the cases are offline.
 
+While a drive of the move is missing the journal stays (RD-1670-03, `relocate_drives.rs`): it names
+the mount points of both folders, and an unmounted drive would look like a folder without copies.
+The cases in `relocate_drives_crash_tests.rs` stop a move at the same two points, take a drive away
+before the start and bring it back: the copy or the originals on it go then, and files that are
+only there come back.
+
 `plugin_transfer.before_checkpoint_saved` is a plugin transfer that stopped with bytes on disk
 before the runner saved the backend's checkpoint (RD-180-12, `rd_plugin_transfer::runner`). The
 part file is the resume state; the pin saved before the first byte binds it to the backend version

@@ -36,13 +36,14 @@ pub(crate) async fn prepare(
     file: &NzbFileStatus,
     part_path: &Path,
 ) -> Result<ResumeState> {
-    let mut output = tokio::fs::OpenOptions::new()
-        .create(true)
-        .read(true)
-        .write(true)
-        .truncate(false)
-        .open(part_path)
-        .await?;
+    let path = part_path.to_path_buf();
+    let output = tokio::task::spawn_blocking(move || {
+        let mut options = std::fs::OpenOptions::new();
+        options.create(true).read(true).write(true).truncate(false);
+        rd_files::open_in_staging(&path, || options.open(&path))
+    })
+    .await??;
+    let mut output = File::from_std(output);
     let disk_length = output.metadata().await?.len();
     let mut segments = file.segments.clone();
     segments.sort_by_key(|segment| segment.number);

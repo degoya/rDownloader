@@ -29,6 +29,7 @@ mod shutdown_signal;
 mod sort_name;
 mod sort_plan;
 mod sort_template;
+mod staging;
 mod storage;
 mod system_search;
 mod template;
@@ -98,6 +99,7 @@ pub use sort_template::{
     SORT_COMPANION_RESERVE, SortTarget, SortTemplateError, expand_sort_template, sort_fields,
     validate_sort_template,
 };
+pub use staging::{create_staging, open_in_staging};
 pub use storage::{StorageRoot, StorageRootProblem, ensure_usable};
 pub use system_search::{search_dlls_in_system32_only, system_program};
 pub use template::{

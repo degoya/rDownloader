@@ -109,6 +109,7 @@ impl Harness {
             .probe(
                 &"https://www.youtube.com/watch?v=abc".parse().expect("url"),
                 Auto,
+                None,
             )
             .await
     }

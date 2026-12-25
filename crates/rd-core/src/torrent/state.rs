@@ -216,6 +216,9 @@ pub struct TorrentJobState {
     pub recheck: Option<TorrentRecheck>,
     /// The move of the torrent's files that is under way; `None` when none is.
     pub relocation: Option<TorrentRelocation>,
+    /// The mount points of its old and its new folder when it began: while one of them is missing, the
+    /// move can neither be finished nor taken back (RD-1670-03).
+    pub relocation_drives: [Option<String>; 2],
     /// Why the last move was taken back; cleared when the next one starts.
     pub relocation_error: Option<String>,
 }
@@ -232,6 +235,7 @@ impl Default for TorrentJobState {
             seed: SeedAccounting::default(),
             recheck: None,
             relocation: None,
+            relocation_drives: [None, None],
             relocation_error: None,
         }
     }

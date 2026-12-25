@@ -19,6 +19,8 @@ mod capacity_probe;
 mod capacity_probe_tests;
 mod collision;
 #[cfg(test)]
+mod collision_skip_tests;
+#[cfg(test)]
 mod collision_tests;
 // The fixtures the unit tests share with the integration binaries, written once (RD-1560-35);
 // the file names the crate `rd_scheduler`, as an integration binary sees it.
@@ -98,6 +100,7 @@ mod settings;
 mod start;
 mod stop_mark;
 mod tool_network;
+mod tool_proxy;
 mod transfer_network;
 mod worker;
 
@@ -137,9 +140,8 @@ pub use holds::HoldSource;
 pub use queue_pause::{PauseReason, QueuePause, pausable};
 pub use rates::estimate_seconds;
 pub use runner::{ExternalRunner, HTTP_REUSE, RunLimits, RunOutcome};
-pub use tool_network::{
-    ToolNetwork, ToolNetworkSource, ToolProxy, proxy_auth_failed, unsupported_by_tool,
-};
+pub use tool_network::{ToolNetwork, ToolNetworkSource, proxy_auth_failed, unsupported_by_tool};
+pub use tool_proxy::ToolProxy;
 pub use transfer_network::TransferNetwork;
 
 /// Runtime defaults for queue execution.

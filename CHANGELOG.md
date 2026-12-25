@@ -5,6 +5,70 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.67.0] - 2026-12-25
+
+### Before you update
+
+- **A video, gallery or livestream that may not reach the own network can now be refused later than before
+  (RD-1670-01).** This concerns proposed links and subscriptions whose entries may not point there, when the site
+  sends yt-dlp, gallery-dl or streamlink on to an address in the own network. Allow it for the subscription if you
+  need it.
+- **A proxy in a program's own configuration file still comes first (RD-1670-01).** Such a run goes past the
+  check; set the proxy in rDownloader instead.
+- **Site rules of your own have limits now (RD-1670-06).** A run that goes past one of them ends with a message.
+  The limits are far above what a page of links needs; `docs/site-rules.md` lists them.
+- **Some galleries write `_` for a `$` in a name (RD-1670-06).** This concerns galleries fetched through a proxy
+  with a sign-in or under the address rule. Your own `path-restrict` for gallery-dl does not count there.
+
+### Changed
+
+- **The address rule holds inside yt-dlp, gallery-dl and streamlink (RD-1670-01).** A link that may not reach
+  the own network or this machine is now checked at every connection these programs and their ffmpeg open: at
+  a redirect, in a manifest and when a name answers differently. Until now only the first address was checked.
+  The refusal is the one other links get (`mirror.internal_address`, in the LinkGrabber
+  `collector.check_internal_address`). Links without the rule run as before, and a proxy profile stays in use.
+  For a link under the rule yt-dlp leaves out RTMP, RTSP and MMS formats, and a proxy in a program's own
+  configuration file still comes first (`docs/external-tools.md`).
+
+- **A site rule has limits for sizes too (RD-1670-06).** An address a rule builds holds at most 64 KiB, a
+  variable at most 50,000 values, one run at most 128 MiB of text and a list to choose from 16 MiB; past that
+  it ends with `site_rules.limit_size`. The 90 seconds of a run count during a `regex` step as well. A
+  `${name}` inside a value a page returned stays text.
+
+- **The release chain runs a job GitHub gave no runner again by itself (RD-1670-04).** Once the job's run has
+  ended, only the missing jobs run again, up to five times with growing pauses (`RD_PUBLIC_CI_RERUNS`, `0`
+  switches it off; `RD_PUBLIC_CI_RERUN_PAUSE`). A failed job is never run again. Without a runner in any
+  attempt the chain ends with exit 69 and says so instead of calling the candidate red.
+
+- **Dependencies brought up to date (RD-1670-05).** Rust: `wasm-bindgen` 0.2.131 with `js-sys` and `web-sys`
+  0.3.108 and `wasm-bindgen-futures` 0.4.81. Container: `markdown` 3.11.5. GitHub Actions:
+  `softprops/action-gh-release` 3.1.1.
+
+- **Plugin versions.** The versions this release raises: `torbox-jobs` 0.2.25.
+
+### Fixed
+
+- **A job TorBox has given up ends, and content the account already holds is followed (RD-1670-02).** The states
+  `failed (<reason>)`, `missing`, `expired` and `reported missing` counted as unknown, so the job was polled for
+  ever; they now end it with a message, without TorBox's own text. An unknown word and `stalled` still wait. A
+  create call refused because TorBox has the content already looks for that job, in the list and in the queue,
+  and follows it. A job that has ended is not taken over and does not hide one that is parked. `torbox-jobs`
+  0.2.25.
+
+- **Three gaps in how files are handled (RD-1670-03).** A file that begins while another one of its package
+  ends no longer fails because the empty `.rdownloader` folder was removed in between: the folder is made again,
+  as long as the folder above it is still the same one, so nothing is created below a drive that went away. A torrent
+  move that was stopped waits for a drive that is missing, instead of counting as settled with a copy left behind;
+  the torrent seeds on where its files are complete, and another move of it is refused until then. A file left out
+  by the collision rule *Skip* leaves no empty `.rdownloader` folder.
+
+- **A `$` in a title or a folder name stays as it is (RD-1670-06).** yt-dlp and gallery-dl replace variables in
+  the path they are given, so a video or gallery called "Cost $HOME" landed under another name and
+  post-processing did not find it. For a gallery fetched through a proxy with a sign-in, or under the address
+  rule, a `$` becomes `_`, and gallery-dl's own `path-restrict` does not count there. A package folder it cannot
+  use then is refused with `gallery.folder_unusable`. The cookie files for these programs and streamlink are now
+  in the folder `tool-cookies` of the data directory, which each start empties.
+
 ## [1.66.0] - 2026-12-24
 
 ### Before you update

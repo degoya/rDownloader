@@ -38,7 +38,7 @@ impl LinkCheckService {
         match self
             .inner
             .media_probe
-            .probe(&candidate.url, candidate.auth_profile)
+            .probe(&candidate.url, candidate.auth_profile, guard)
             .await
         {
             Ok(mut entries) if !entries.is_empty() => {
@@ -90,7 +90,8 @@ impl LinkCheckService {
                 .await;
             }
             Err(failure) => {
-                self.record(&candidate, None, Some((&failure).into())).await;
+                let message = media_message(&failure);
+                self.record(&candidate, None, Some(message)).await;
             }
         }
     }
@@ -312,5 +313,38 @@ impl LinkCheckService {
             },
             None,
         ))
+    }
+}
+
+/// What the check of a media page says about its failure. A page that led yt-dlp to an address its
+/// link may not reach (RD-1670-01) is told as one that points there itself.
+fn media_message(failure: &rd_core::Failure) -> rd_core::CandidateMessage {
+    if failure.code.as_deref() == Some(rd_core::CODE_INTERNAL_ADDRESS) {
+        super::process::refused_address()
+    } else {
+        failure.into()
+    }
+}
+
+#[cfg(test)]
+mod media_message_tests {
+    use rd_core::{Failure, FailureKind};
+
+    #[test]
+    fn a_refusal_inside_yt_dlp_is_told_as_the_links_own() {
+        let refused = Failure::coded(
+            FailureKind::Permanent,
+            rd_core::CODE_INTERNAL_ADDRESS,
+            "refused",
+        );
+        assert_eq!(
+            super::media_message(&refused).code.as_deref(),
+            Some("collector.check_internal_address")
+        );
+        let other = Failure::coded(FailureKind::Permanent, "media.ytdlp_failed", "broken");
+        assert_eq!(
+            super::media_message(&other).code.as_deref(),
+            Some("media.ytdlp_failed")
+        );
     }
 }

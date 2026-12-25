@@ -16,7 +16,7 @@ pub const NOT_A_JOB: (&str, &str) = (
     "This is not a magnet, a torrent file, an NZB or a web address",
 );
 
-/// `error`, and any other end TorBox reports without a reason of its own.
+/// `error`, `failed` and `failed (<reason>)`; the reason is TorBox's text and is not shown.
 pub const JOB_FAILED: (&str, &str) = (
     "torbox_jobs.job_failed",
     "TorBox ended this job with an error",
@@ -34,11 +34,12 @@ pub const JOB_UNAVAILABLE: (&str, &str) = (
     "TorBox reports this job as unavailable",
 );
 
-/// The job is not in the account any more, or never was.
+/// The job is not in the account any more, or never was; or it is listed as `missing`,
+/// `expired` or `reported missing`.
 pub const JOB_GONE: (&str, &str) = ("torbox_jobs.job_gone", "TorBox no longer holds this job");
 
-/// `DUPLICATE_ITEM`: the account already has this job. Not shown on the adoption path, which
-/// turns it into a handle; kept because a submit that races itself can still end here.
+/// `DUPLICATE_ITEM`: the account already has this job. Shown only when the look at the account
+/// found none to follow, because it has ended or is further back than the look goes.
 pub const JOB_EXISTS: (&str, &str) = (
     "torbox_jobs.job_exists",
     "TorBox already holds a job for this content",

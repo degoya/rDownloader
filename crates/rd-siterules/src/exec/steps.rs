@@ -7,21 +7,22 @@
 //! is a hint rather than a result — a rule that found its links but not its title yields the
 //! links and no name.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
-use regex::Regex;
 use url::Url;
 
 use super::{
+    MAX_ADDRESS_BYTES,
     error::RunError,
     guard::{is_public, literal_address},
+    matching::search,
     ports::Method,
-    run::Run,
+    run::{Run, check_count},
     value::{ExpandError, Expansion, PAGE_URL_VARIABLE, Value},
 };
 use crate::{
     format::PackageSource,
-    step::{LINKS_VARIABLE, PAGE_VARIABLE, Step, compile_pattern},
+    step::{LINKS_VARIABLE, PAGE_VARIABLE, Step},
 };
 
 #[path = "step_kinds.rs"]
@@ -30,6 +31,9 @@ mod kinds;
 /// The longest package name a run yields, in characters -- the length a package name may have
 /// in the queue.
 pub(crate) const MAX_PACKAGE_NAME_CHARS: usize = 200;
+
+/// The title of a page.
+const TITLE_PATTERN: &str = "(?is)<title[^>]*>(.*?)</title>";
 
 impl Run<'_> {
     /// Runs one step of the rule.
@@ -45,7 +49,7 @@ impl Run<'_> {
                 from,
                 into,
                 all,
-            } => self.regex_step(index, pattern, from, into, *all),
+            } => self.regex_step(index, pattern, from, into, *all).await,
             Step::Decode {
                 encoding,
                 from,
@@ -95,6 +99,7 @@ impl Run<'_> {
             .current_page(0)
             .unwrap_or_else(|_| self.address.clone());
         let mut links: Vec<String> = Vec::new();
+        let mut seen = HashSet::new();
         for text in value.iter() {
             let trimmed = text.trim();
             if trimmed.is_empty() {
@@ -113,7 +118,7 @@ impl Run<'_> {
                 continue;
             }
             let link = url.to_string();
-            if !links.contains(&link) {
+            if seen.insert(link.clone()) {
                 links.push(link);
             }
         }
@@ -121,30 +126,24 @@ impl Run<'_> {
     }
 
     /// The package name, or `None` when the source found nothing.
-    pub(crate) fn package_name(&self) -> Option<String> {
-        self.package_from(&self.rule.package)
+    pub(crate) async fn package_name(&self) -> Option<String> {
+        self.package_from(&self.rule.package).await
     }
 
     /// What `source` reads from the variables in hand, whitespace collapsed; `None` when it
     /// finds nothing. A group (RD-1170-02) reads its own source the same way.
-    pub(crate) fn package_from(&self, source: &PackageSource) -> Option<String> {
+    pub(crate) async fn package_from(&self, source: &PackageSource) -> Option<String> {
         let found = match source {
             PackageSource::Title => {
-                let page = self.variables.get(PAGE_VARIABLE)?.first()?;
-                let title = Regex::new("(?is)<title[^>]*>(.*?)</title>").ok()?;
-                title
-                    .captures(page)?
-                    .get(1)
-                    .map(|group| group.as_str().to_owned())?
+                let page = self.variables.get(PAGE_VARIABLE)?.first()?.to_owned();
+                self.first_match(TITLE_PATTERN, Value::One(page)).await?
             }
             PackageSource::Regex { pattern, source } => {
                 let value = self
                     .variables
-                    .get(source.as_deref().unwrap_or(PAGE_VARIABLE))?;
-                let regex = compile_pattern(pattern).ok()?;
-                value
-                    .iter()
-                    .find_map(|text| regex.captures(text).and_then(first_capture))?
+                    .get(source.as_deref().unwrap_or(PAGE_VARIABLE))?
+                    .clone();
+                self.first_match(pattern, value).await?
             }
             PackageSource::Variable { name } => self.variables.get(name)?.first()?.to_owned(),
         };
@@ -161,17 +160,31 @@ impl Run<'_> {
         (!cleaned.is_empty()).then(|| cleaned.to_owned())
     }
 
-    fn expand(&self, index: usize, kind: &'static str, template: &str) -> Result<String, RunError> {
-        self.variables
-            .expand(template)
-            .map_err(|missing| RunError::Structure {
-                step: index,
-                kind,
-                detail: format!("nothing has written the variable {:?}", missing.0),
-            })
+    /// The first capture of `pattern` in the first text that has one. `None` when the time ran
+    /// out too: the name is a hint, and the run's own check says so next.
+    async fn first_match(&self, pattern: &str, value: Value) -> Option<String> {
+        search(pattern, value, false, || self.check_time().is_err())
+            .await
+            .ok()?
+            .into_iter()
+            .next()
     }
 
-    /// [`Self::expand`] for the two steps that run once per entry of a list (RD-180-18).
+    fn expand(
+        &self,
+        index: usize,
+        kind: &'static str,
+        template: &str,
+        max_bytes: usize,
+    ) -> Result<String, RunError> {
+        self.variables
+            .expand(template, max_bytes)
+            .map_err(|error| expand_refused(index, kind, error))
+    }
+
+    /// An address for each entry of a list, for the two steps that run once per entry
+    /// (RD-180-18): one more than the run may ask, so a longer list still ends as over the page
+    /// limit, and no address is built that could never be asked.
     fn expand_each(
         &self,
         index: usize,
@@ -179,20 +192,12 @@ impl Run<'_> {
         template: &str,
     ) -> Result<Expansion, RunError> {
         self.variables
-            .expand_each(template)
-            .map_err(|error| RunError::Structure {
-                step: index,
-                kind,
-                detail: match error {
-                    ExpandError::Missing(missing) => {
-                        format!("nothing has written the variable {:?}", missing.0)
-                    }
-                    ExpandError::SeveralLists(names) => format!(
-                        "the variables {names:?} are all lists; an address runs over one list, \
-                         not several"
-                    ),
-                },
-            })
+            .expand_each(
+                template,
+                MAX_ADDRESS_BYTES,
+                (self.limits.max_pages as usize).saturating_add(1),
+            )
+            .map_err(|error| expand_refused(index, kind, error))
     }
 
     /// One GET per entry of a list placeholder (RD-180-18), with what `parse` makes of each
@@ -224,6 +229,7 @@ impl Run<'_> {
                 .await?;
             deepest = deepest.max(self.depth);
             found.extend(parse(response.body)?.iter().map(str::to_owned));
+            check_count(index, found.len())?;
         }
         self.depth = deepest;
         Ok(Value::list(found))
@@ -257,6 +263,13 @@ impl Run<'_> {
     /// An address from a rule, absolute or relative to the page in hand.
     fn target(&self, index: usize, kind: &'static str, text: &str) -> Result<Url, RunError> {
         let trimmed = text.trim();
+        if trimmed.len() > MAX_ADDRESS_BYTES {
+            return Err(expand_refused(
+                index,
+                kind,
+                ExpandError::TooLong(MAX_ADDRESS_BYTES),
+            ));
+        }
         if let Ok(url) = Url::parse(trimmed) {
             return Ok(url);
         }
@@ -281,6 +294,23 @@ impl Run<'_> {
             detail: format!("the current page address is unusable: {error}"),
         })
     }
+}
+
+/// What a template that could not be expanded means for the run.
+fn expand_refused(step: usize, kind: &'static str, error: ExpandError) -> RunError {
+    let detail = match error {
+        ExpandError::Missing(name) => format!("nothing has written the variable {name:?}"),
+        ExpandError::SeveralLists(names) => format!(
+            "the variables {names:?} are all lists; an address runs over one list, not several"
+        ),
+        ExpandError::TooLong(limit) => {
+            return RunError::LimitSize {
+                step,
+                detail: format!("{limit} bytes in one {kind} value"),
+            };
+        }
+    };
+    RunError::Structure { step, kind, detail }
 }
 
 /// The first capture group of a match, or the whole match when the pattern has no group.
@@ -309,6 +339,7 @@ fn json_at(index: usize, body: &str, pointer: &str) -> Result<Value, RunError> {
     };
     match value {
         serde_json::Value::Array(items) => {
+            check_count(index, items.len())?;
             let mut strings = Vec::with_capacity(items.len());
             for item in items {
                 strings.push(scalar(item).ok_or_else(|| {

@@ -166,6 +166,15 @@ pub(super) async fn resolve_format(
     Ok(resolution.format_expression)
 }
 
+/// `format` without the formats yt-dlp cannot fetch through an HTTP proxy (RD-1670-01).
+///
+/// It hands RTMP, RTSP and MMS to rtmpdump, mplayer or ffmpeg, which open their own connection
+/// past the gateway a run under an address rule goes through. Every alternative is filtered, so
+/// the best one left is taken; a page with nothing else fails as one without that format.
+pub(super) fn proxied_formats(format: &str) -> String {
+    format!("({format})[protocol!^=rtmp][protocol!^=rtsp][protocol!^=mms]")
+}
+
 /// Drops the merge alternatives when the tools cannot merge.
 ///
 /// Without ffmpeg a merged format leaves two unusable stream files behind, so ask for a

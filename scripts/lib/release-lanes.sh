@@ -56,7 +56,9 @@ lane_record() {
     } >> "$LOG"
     rm -f "$part" "$part.status"
     echo "==> [$id] exit $status, $bytes bytes of output ($started → $ended)"
-    if [[ "$status" -ne 0 ]]; then
+    if step_without_runner "$id" "$status"; then
+        echo "!! [$id] got no runner at GitHub (exit $status)" >&2
+    elif [[ "$status" -ne 0 ]]; then
         echo "!! [$id] failed with exit $status" >&2
     elif [[ "$bytes" -le 0 ]]; then
         echo "!! [$id] exited 0 but produced no output; that is missing evidence, not a pass." >&2
@@ -173,6 +175,10 @@ run_release_checks() {
         echo "!! the local check is red ([$local_red]): the candidate's run on GitHub is not used, and nothing is tagged." >&2
         echo "   The tag needs both green for the same tree (${tree:0:12}); a fix is another tree, for which" >&2
         echo "   --resume runs again whatever no recorded green covers — $RD_PUBLIC_CI_CANDIDATE_WORKFLOW always." >&2
+        # The exit says "no runner" only when that alone is missing.
+        [[ "$status" -ne "$RD_PUBLIC_CI_NO_RUNNER_EXIT" ]] || status=1
+    elif step_without_runner public-ci "$status"; then
+        no_runner_stop
     else
         echo "!! the candidate is red on GitHub: nothing is tagged. The local check is green for tree ${tree:0:12}," >&2
         echo "   and --resume keeps each of its steps whose inputs a fix does not touch." >&2

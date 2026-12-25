@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.25
+
+A job that TorBox reports as failed, missing or expired now ends with a message instead of waiting forever. If your TorBox account already holds the same content, rDownloader follows that job instead of reporting an error.
+
 ## 0.2.24
 
 A job that TorBox puts into its queue because every slot is taken no longer fails: it waits and carries on once TorBox starts it. An account without any jobs of a kind is no longer reported as an error when rDownloader looks for a lost one.

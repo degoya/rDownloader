@@ -23,7 +23,7 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/scripts/lib"
 cp "$ROOT/scripts/release-pipeline.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/"{lock,lanes,build-slots,machine,verified,verified-ci,jobs,public-ci,release-tag,release-evidence,release-lanes,release-refs,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/"{lock,lanes,build-slots,machine,verified,verified-ci,jobs,public-ci,public-ci-rerun,release-tag,release-evidence,release-lanes,release-refs,release-steps-build,release-steps-publish,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
 git init -q -b development "$TREE"
 # artifacts/ is gitignored in the repository, as the evidence log must not change the tree it records.
 printf 'artifacts/\n' >> "$TREE/.git/info/exclude"

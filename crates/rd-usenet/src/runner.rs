@@ -270,7 +270,7 @@ impl UsenetRunner {
         limits: &rd_scheduler::RunLimits,
     ) -> Result<ControlFlow<RunOutcome, (PathBuf, NntpPool)>> {
         let staging = root.resolve(&staging_name(import_id))?;
-        tokio::fs::create_dir_all(&staging).await?;
+        rd_files::create_staging(&staging).await?;
         // `0` is "as many as the servers allow" (RD-108-25); anything else caps one file.
         let cap = (limits.max_parallel_requests > 0).then_some(limits.max_parallel_requests);
         let pool = match self.pool(cap).await {

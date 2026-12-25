@@ -181,6 +181,17 @@ step_is_green() {
     return 0
 }
 
+# Whether step $1 with exit $2 is the candidate GitHub gave no runner: nothing failed (RD-1670-04).
+step_without_runner() { [[ "$1" == public-ci && "$2" -eq "$RD_PUBLIC_CI_NO_RUNNER_EXIT" ]]; }
+
+# Ends the chain for want of a runner, with that exit.
+no_runner_stop() {
+    echo "!! GitHub gave the candidate no runner: nothing failed there, and nothing is tagged." >&2
+    echo "   The jobs and the command that runs them again are above; evidence so far: $LOG" >&2
+    echo "   once they are green: scripts/release-pipeline.sh $VERSION --resume" >&2
+    exit "$RD_PUBLIC_CI_NO_RUNNER_EXIT"
+}
+
 run_step() {
     local id="$1"; shift
     local -a codes
@@ -219,6 +230,10 @@ run_step() {
         echo "==> [$id] halted: the chain waits for the pushes above. Leave this checkout as it is until then."
         echo "    afterwards: scripts/release-pipeline.sh $VERSION --resume — it reads every remote and goes on only when all match"
         exit "$RD_HALT"
+    fi
+    if step_without_runner "$id" "$status"; then
+        echo >&2
+        no_runner_stop
     fi
     if [[ "$status" -ne 0 ]]; then
         echo >&2

@@ -47,6 +47,30 @@ const SOCKS_LOGIN_REFUSED: u16 = 407;
 const SOCKS_NOT_ALLOWED: u16 = 403;
 const SOCKS_FAILED: u16 = 502;
 
+/// Where a tunnel leads: a checked address, or — for a profile whose proxy resolves names
+/// itself — the judged name (RD-1670-01).
+#[derive(Clone, Debug)]
+pub(crate) enum TunnelTarget {
+    Address(SocketAddr),
+    Name(String, u16),
+}
+
+impl From<SocketAddr> for TunnelTarget {
+    fn from(address: SocketAddr) -> Self {
+        Self::Address(address)
+    }
+}
+
+impl fmt::Display for TunnelTarget {
+    /// The authority of a `CONNECT`; `SocketAddr` writes an IPv6 address in brackets.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Address(address) => fmt::Display::fmt(address, formatter),
+            Self::Name(name, port) => write!(formatter, "{name}:{port}"),
+        }
+    }
+}
+
 /// The proxy a bridge opens its tunnels through.
 pub(crate) struct Upstream {
     host: Host<String>,
@@ -129,8 +153,9 @@ impl Upstream {
     /// A tunnel to `target` through the proxy, and what the proxy sent beyond its answer.
     pub(crate) async fn open_tunnel(
         &self,
-        target: SocketAddr,
+        target: impl Into<TunnelTarget>,
     ) -> io::Result<(Box<dyn Io>, Vec<u8>)> {
+        let target = target.into();
         let tcp = self.dial().await?;
         tcp.set_nodelay(true)?;
         match &self.protocol {
@@ -143,12 +168,12 @@ impl Upstream {
                     }
                     None => Box::new(tcp),
                 };
-                let leftover = http_connect(&mut stream, target, authorization.as_ref()).await?;
+                let leftover = http_connect(&mut stream, &target, authorization.as_ref()).await?;
                 Ok((stream, leftover))
             }
             Protocol::Socks5 { login } => {
                 let mut stream: Box<dyn Io> = Box::new(tcp);
-                socks_connect(&mut stream, target, login.as_ref()).await?;
+                socks_connect(&mut stream, &target, login.as_ref()).await?;
                 Ok((stream, Vec::new()))
             }
         }
@@ -200,10 +225,9 @@ fn refused(status: u16) -> io::Error {
 /// `CONNECT <target>` to an HTTP proxy; returns what it sent beyond its answer.
 async fn http_connect(
     stream: &mut Box<dyn Io>,
-    target: SocketAddr,
+    target: &TunnelTarget,
     authorization: Option<&SecretString>,
 ) -> io::Result<Vec<u8>> {
-    // `SocketAddr` writes an IPv6 address in brackets, as an authority needs it.
     let mut request = Zeroizing::new(format!(
         "CONNECT {target} HTTP/1.1\r\nHost: {target}\r\nUser-Agent: {}\r\n",
         rd_core::user_agent!()
@@ -247,10 +271,10 @@ async fn read_response_head(stream: &mut Box<dyn Io>) -> io::Result<(u16, Vec<u8
     }
 }
 
-/// A SOCKS5 `CONNECT` to the address `target`, signed in with `login` when the profile has one.
+/// A SOCKS5 `CONNECT` to `target`, signed in with `login` when the profile has one.
 async fn socks_connect(
     stream: &mut Box<dyn Io>,
-    target: SocketAddr,
+    target: &TunnelTarget,
     login: Option<&(String, SecretString)>,
 ) -> io::Result<()> {
     let method = if login.is_some() { USER_PASS } else { NO_AUTH };
@@ -291,17 +315,29 @@ async fn socks_connect(
     }
 
     let mut request = vec![SOCKS_VERSION, 1, 0];
-    match target.ip() {
-        IpAddr::V4(address) => {
-            request.push(ATYP_IPV4);
-            request.extend_from_slice(&address.octets());
+    let port = match target {
+        TunnelTarget::Address(address) => {
+            match address.ip() {
+                IpAddr::V4(address) => {
+                    request.push(ATYP_IPV4);
+                    request.extend_from_slice(&address.octets());
+                }
+                IpAddr::V6(address) => {
+                    request.push(ATYP_IPV6);
+                    request.extend_from_slice(&address.octets());
+                }
+            }
+            address.port()
         }
-        IpAddr::V6(address) => {
-            request.push(ATYP_IPV6);
-            request.extend_from_slice(&address.octets());
+        TunnelTarget::Name(name, port) => {
+            let length = u8::try_from(name.len())
+                .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+            request.extend_from_slice(&[ATYP_DOMAIN, length]);
+            request.extend_from_slice(name.as_bytes());
+            *port
         }
-    }
-    request.extend_from_slice(&target.port().to_be_bytes());
+    };
+    request.extend_from_slice(&port.to_be_bytes());
     stream.write_all(&request).await?;
 
     let mut reply = [0_u8; 4];

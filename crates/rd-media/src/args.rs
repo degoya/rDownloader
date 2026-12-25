@@ -33,7 +33,8 @@ pub(crate) const FINAL_PATH_MARKER: &str = "rdownloader-final-path:";
 pub struct DownloadPlan<'a> {
     /// The `-f` expression, already resolved.
     pub format: &'a str,
-    /// Absolute output path with a literal stem and yt-dlp's `%(ext)s` placeholder.
+    /// Absolute output path with a literal stem and yt-dlp's `%(ext)s` placeholder, or the
+    /// variable that holds it (`rd_tools::literal_argument`).
     pub output: &'a Path,
     /// Directory holding ffmpeg/ffprobe, or the ffmpeg binary itself when ffprobe lives
     /// elsewhere (see `FfmpegTools::location`); passed to yt-dlp unchanged.

@@ -25,6 +25,7 @@ impl rd_media::MediaProbe for Playlist {
         &self,
         _url: &Url,
         _auth: rd_core::AuthProfileSelection,
+        _guard: Option<&rd_http::AddressPolicy>,
     ) -> Result<Vec<MediaCandidate>, rd_core::Failure> {
         let limit = self.cut.then_some(LIMIT);
         Ok((0..self.videos)

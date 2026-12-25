@@ -18804,10 +18804,10 @@ export interface components {
              *     (RD-1660-04). `true`: an entry is checked and downloaded as a pasted link is. `false`: only
              *     addresses on the internet; an entry that points elsewhere, also through a redirect or a
              *     name that resolves there, stays in the LinkGrabber with
-             *     `collector.check_internal_address`. For what yt-dlp, gallery-dl and streamlink load, only the
-             *     entry's own address is checked, not where it redirects. Left out or `null`: on an edit the stored value stays,
-             *     for a new subscription the service decides — `true` for a script and for an address in the
-             *     own network or on this machine, else `false`.
+             *     `collector.check_internal_address`. This holds inside yt-dlp, gallery-dl and streamlink too
+             *     (RD-1670-01). Left out or `null`: on an edit the stored value stays, for a new subscription
+             *     the service decides — `true` for a script and for an address in the own network or on this
+             *     machine, else `false`.
              */
             allow_local_network?: boolean | null;
             /**

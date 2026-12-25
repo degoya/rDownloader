@@ -123,7 +123,7 @@
     "priority_hint": "Los paquetes que crea esta suscripción reciben esta prioridad; se mantiene si cambia su categoría. Sin una propia, rige la prioridad predeterminada de la categoría.",
     "priority_default": "Predeterminada de la categoría",
     "reach": "Las entradas pueden apuntar a tu propia red",
-    "reach_description": "Si está desactivado, rDownloader solo descarga las entradas que apuntan a Internet. Las demás se quedan en el LinkGrabber con un aviso. En páginas de vídeo, galerías y transmisiones en directo solo se comprueba la dirección de la entrada, no a dónde redirige.",
+    "reach_description": "Si está desactivado, rDownloader solo descarga las entradas que apuntan a Internet. Las demás se quedan en el LinkGrabber con un aviso.",
     "reach_auto_description": "rDownloader lo decide al guardar: permitido si la dirección está en tu red o en este equipo; si no, no.",
     "reach_script_description": "En un script esto está permitido, salvo que elijas otra cosa.",
     "reach_choices": {

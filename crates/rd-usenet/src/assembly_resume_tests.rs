@@ -217,3 +217,27 @@ async fn a_proven_range_behind_a_gap_is_kept() {
     );
     assert_eq!(resume.output.metadata().await.expect("metadata").len(), 4);
 }
+
+/// RD-1670-03: another file of the set ends before this one has opened its own, and takes the
+/// set's empty staging folder with it.
+#[tokio::test]
+async fn an_assembly_opens_after_its_empty_staging_folder_was_removed() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let database = Database::open(directory.path().join("staging.sqlite"))
+        .await
+        .expect("database");
+    let segments = [("one@example.test".to_owned(), 2)];
+    let file = crate::test_support::import_single_file(&database, "file.bin", &segments).await;
+    let staging = directory.path().join("staging");
+    rd_files::create_staging(&staging).await.expect("staging");
+    tokio::fs::remove_dir(&staging)
+        .await
+        .expect("the other file ends");
+
+    let part_path = staging.join(format!("{}.part", file.id));
+    let resume = prepare(&database, &file, &part_path)
+        .await
+        .expect("resume state");
+    assert_eq!(resume.remaining.len(), 1);
+    assert!(part_path.is_file());
+}
