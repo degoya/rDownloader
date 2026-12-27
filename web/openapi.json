@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.68.0"
+    "version": "1.69.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -14445,7 +14445,7 @@
           "diagnostics"
         ],
         "summary": "What a diagnostic bundle would contain, for the person to approve.",
-        "description": "The entries: `versions`, `configuration`, `system-checks`, `doctor`, `recent-errors`,\n`notifications` (targets and rules without endpoints or wording, deliveries of the last\nseven days per event and state, the newest 50 deliveries) and `queue` (packages per state\nand post-processing stage, the newest 50 package transitions, downloads per state and error\ncode, all without names). Each with its item count and redactions, plus what no bundle ever\ncontains and the digest the approval quotes back.",
+        "description": "The entries: `versions`, `configuration`, `system-checks`, `doctor`, `recent-errors`,\n`notifications` (targets and rules without endpoints or wording, deliveries of the last\nseven days per event and state, the newest 50 deliveries) and `queue` (packages per state\nand post-processing stage, the newest 50 package transitions, downloads per state and error\ncode, the connections of each hoster account by its id, all without names). Each with its item count and redactions, plus what no bundle ever\ncontains and the digest the approval quotes back.",
         "operationId": "preview_diagnostic_bundle",
         "responses": {
           "200": {

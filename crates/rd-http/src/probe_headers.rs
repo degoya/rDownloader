@@ -37,6 +37,18 @@ pub(crate) fn parse_content_range_total(value: &str) -> Option<u64> {
     value.rsplit_once('/')?.1.parse().ok()
 }
 
+/// The offset behind the last byte a `Content-Range` describes.
+pub(crate) fn parse_content_range_end(value: &str) -> Option<u64> {
+    let (range, _) = value.rsplit_once('/')?;
+    range
+        .rsplit_once('-')?
+        .1
+        .trim()
+        .parse::<u64>()
+        .ok()?
+        .checked_add(1)
+}
+
 /// First byte a `Content-Range` describes, as in `bytes 1024-2047/8192`.
 ///
 /// The header, not the status, says which part of the entity a body carries: a server may

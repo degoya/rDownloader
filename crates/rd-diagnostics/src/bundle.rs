@@ -78,6 +78,8 @@ pub struct BundleInput {
     pub notifications: rd_db::NotificationDiagnostics,
     /// Packages and downloads by state, stage and failure, without names (RD-1291-04).
     pub queue: rd_db::QueueDiagnostics,
+    /// The connections of the hoster accounts used since the start.
+    pub account_connections: Vec<rd_http::AccountConnectionsReport>,
 }
 
 /// One file the bundle may contain, as the preview shows it.

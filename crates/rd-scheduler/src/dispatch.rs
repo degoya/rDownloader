@@ -287,10 +287,17 @@ impl SchedulerHandle {
                 continue;
             }
             let host = self.host_claim(&file);
+            let places = active_limit
+                .saturating_sub(kept)
+                .saturating_sub(self.active.lock().await.counted());
+            if places == 0 && self.takes_a_counted_place(file.kind) {
+                continue;
+            }
             let Some(Slots {
                 external,
                 provider_permit,
-            }) = self.acquire_slots(&file, routes).await?
+                account_seat,
+            }) = self.acquire_slots(&file, routes, places).await?
             else {
                 continue;
             };
@@ -326,6 +333,7 @@ impl SchedulerHandle {
             let scheduler = self.clone();
             tokio::spawn(async move {
                 let _provider_permit = provider_permit;
+                let _account_seat = account_seat;
                 let _kind_permit = external.as_ref().map(|(_, permit)| permit);
                 let runner = external.as_ref().map(|(runner, _)| Arc::clone(runner));
                 scheduler.run_file(file, cancellation, runner).await;

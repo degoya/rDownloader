@@ -22,6 +22,8 @@ use rd_plugin_api::{AccountStatus, ResolveRequest, ResolvedDownload, Resolver, R
 use rd_scheduler::{FileSpec, PackageSpec, SchedulerConfig, SchedulerHandle};
 use url::Url;
 
+#[path = "account_connections/cases.rs"]
+mod cases;
 mod common;
 #[path = "account_connections/limited_server.rs"]
 mod limited_server;
@@ -94,8 +96,8 @@ impl Resolver for ProbingHoster {
         }
         Ok(ResolvedDownload {
             url: link,
-            file_name: Some("file.bin".to_owned()),
-            size: rd_core::ByteCount::new(self.server.size).ok(),
+            file_name: Some(format!("{code}.bin")),
+            size: rd_core::ByteCount::new(self.server.size_of(&code)).ok(),
             headers: Vec::new(),
             checksum: None,
             client: request.client,
@@ -189,6 +191,20 @@ async fn hoster_files_from(
     first: usize,
     count: usize,
 ) -> Vec<DownloadFile> {
+    let names: Vec<String> = (first..first + count)
+        .map(|index| format!("file{index:02}"))
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    named_files(scheduler, directory, account_id, &names).await
+}
+
+/// One package of the files with these codes at the hoster.
+async fn named_files(
+    scheduler: &SchedulerHandle,
+    directory: &Path,
+    account_id: AccountId,
+    names: &[&str],
+) -> Vec<DownloadFile> {
     let spec = PackageSpec {
         name: format!("package {}", DownloadId::new()),
         destination: directory.join("storage"),
@@ -200,12 +216,11 @@ async fn hoster_files_from(
         script: None,
         enrichment: Vec::new(),
     };
-    let files = (first..first + count)
-        .map(|index| FileSpec {
-            source: format!("https://{HOSTER}/file{index:02}")
-                .parse()
-                .expect("url"),
-            file_name: format!("file{index:02}.bin"),
+    let files = names
+        .iter()
+        .map(|name| FileSpec {
+            source: format!("https://{HOSTER}/{name}").parse().expect("url"),
+            file_name: format!("{name}.bin"),
             size: None,
             account_id: Some(account_id),
             proxy_profile_id: None,

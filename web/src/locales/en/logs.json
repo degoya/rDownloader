@@ -68,7 +68,7 @@
           "description": "notification targets and rules without endpoints or wording, deliveries of the last 7 days per event and state, and the newest 50 deliveries"
         },
         "queue": {
-          "description": "packages per state and post-processing stage, the newest 50 package state changes, downloads per state and error code"
+          "description": "packages per state and post-processing stage, the newest 50 package state changes, downloads per state and error code, the connections of each hoster account (account id and numbers)"
         }
       },
       "redaction": {

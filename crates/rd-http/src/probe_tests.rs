@@ -35,8 +35,8 @@ fn an_offer_far_over_the_announcement_is_a_contradiction() {
 use axum::{Router, routing::get};
 
 use super::{
-    ProbeResult, is_weak_etag, parse_content_range_start, parse_content_range_total, probe,
-    strip_markup,
+    ProbeResult, is_weak_etag, parse_content_range_end, parse_content_range_start,
+    parse_content_range_total, probe, strip_markup,
 };
 
 #[test]
@@ -82,6 +82,10 @@ fn parses_the_first_byte_a_content_range_describes() {
     assert_eq!(parse_content_range_start("bytes */8192"), None);
     assert_eq!(parse_content_range_start("items 0-9/50"), None);
     assert_eq!(parse_content_range_start("nonsense"), None);
+    assert_eq!(parse_content_range_end("bytes 1024-2047/8192"), Some(2048));
+    assert_eq!(parse_content_range_end("bytes 0-9/*"), Some(10));
+    assert_eq!(parse_content_range_end("bytes */8192"), None);
+    assert_eq!(parse_content_range_end("bytes 512-/8192"), None);
 }
 
 #[test]

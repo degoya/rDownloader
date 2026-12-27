@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.69.0] - 2026-12-27
+
+### Changed
+
+- **The files of an account share its connections until the last one ends (RD-1690-02).** The share was fixed
+  when a file started, so the files at the end of a list ran on one or two connections of ten. Every connection
+  now takes one of the account's seats and gives it back: to a file without a connection, then to a queued file,
+  then to the running file with the fewest. **Simultaneous downloads**, **Chunks per file** and **Connections per
+  host** stay upper bounds.
+- **An account's limit is learned from what really ran (RD-1690-02).** A burst of `503` counts once, a wrong limit
+  corrects itself within a minute, and one connection more is tried now and then with a file that runs anyway. A
+  connection the hoster still counts after its end keeps its seat for a moment.
+- **A file on a broken server does not hold up its account (RD-1690-02).** A file never served that is refused teaches
+  the account's limit only provisionally, and only once; when others are served where it was refused, the limit from before
+  is back, and after the third time its refusals count as failed attempts (`account_gate/book/doubt.rs`).
+- **Files that start together do not teach too low a limit (RD-1690-02).** The look at a link holds a connection as well;
+  a limit learned while others start or ask is therefore looked into again at once, at most three times.
+- **A `503` never costs a further link (RD-1690-02).** The file keeps the link it has for ten minutes, also when the
+  attempt is counted.
+- **The diagnostics bundle names each hoster account's connections (RD-1690-02).** `queue.json` holds the learned limit,
+  what runs and waits, and the refusals, under the account's id and without its name.
+- **Compatible dependency updates.** `async-trait` 0.1.95, `curve25519-dalek` 5.1.1, `error-code` 3.4.1 and
+  `proc-macro2` 1.0.112; the workflows use `taiki-e/install-action` 2.91.10.
+
+### Fixed
+
+- **A pause at the moment an attempt ends by itself holds (RD-1690-02).** The download went back to waiting and then
+  started again.
+
 ## [1.68.0] - 2026-12-25
 
 ### Before you update

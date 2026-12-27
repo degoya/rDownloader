@@ -40,3 +40,17 @@ fn a_link_of_an_attempt_that_ended_otherwise_goes_with_it() {
     links.ended(download);
     assert!(links.take(download).is_none());
 }
+
+#[test]
+fn a_link_kept_again_is_the_same_one_and_no_younger() {
+    let links = AccountLinks::default();
+    let download = DownloadId::new();
+    links.made(download, &link());
+    let made = links.with(|links| links[&download].made);
+    for _ in 0..3 {
+        links.keep(download);
+        links.ended(download);
+        assert!(links.take(download).is_some());
+    }
+    assert_eq!(links.with(|links| links[&download].made), made);
+}

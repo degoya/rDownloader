@@ -68,7 +68,7 @@
           "description": "Benachrichtigungsziele und -regeln ohne Endpunkte und Wortlaut, Zustellungen der letzten 7 Tage je Ereignis und Zustand und die neuesten 50 Zustellungen"
         },
         "queue": {
-          "description": "Pakete je Zustand und Nachbearbeitungsstufe, die neuesten 50 Zustandswechsel von Paketen, Downloads je Zustand und Fehlercode"
+          "description": "Pakete je Zustand und Nachbearbeitungsstufe, die neuesten 50 Zustandswechsel von Paketen, Downloads je Zustand und Fehlercode, die Verbindungen je Hoster-Konto (Konto-ID und Zahlen)"
         }
       },
       "redaction": {

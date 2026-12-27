@@ -65,6 +65,7 @@ fn input() -> BundleInput {
         },
         notifications: Default::default(),
         queue: Default::default(),
+        account_connections: Vec::new(),
     }
 }
 

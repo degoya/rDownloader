@@ -247,11 +247,6 @@ async fn plan_chunks(
             .clamp(1, MAX_CHUNKS)
     };
     let budget = scheduler.plugin_chunk_budget(file, budget).await?;
-    // The account's share of its free connections, once its limit is known (RD-1600-09).
-    let budget = match file.account_id {
-        Some(account) => scheduler.account_connections.share(account, budget),
-        None => budget,
-    };
     let align = pieces.map_or(1, |pieces| pieces.length);
     let planned = plan_aligned_chunks(total, budget, align);
     scheduler
@@ -300,12 +295,8 @@ async fn transfer(
         return record_http_error(scheduler, file, HttpDownloadError::Local(error)).await;
     }
     if let Some(account) = file.account_id {
-        let open = plan
-            .chunks
-            .iter()
-            .filter(|chunk| !chunk.is_complete())
-            .count();
-        scheduler.account_connections.opened(account, file.id, open);
+        // The mirrors are other hosts than the account's: their connections are not its own.
+        scheduler.account_gates.steps_aside(account, file.id);
     }
     // Withheld from every mirror; the provider's error answers are still read as such.
     let credential = network.provider_credential.as_ref();

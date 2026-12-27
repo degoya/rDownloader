@@ -80,11 +80,17 @@ impl AccountLinks {
         });
     }
 
-    /// The link `download` kept, while a hoster still honours it; taken once.
+    /// The link `download` kept, while a hoster still honours it; taken once, unless this
+    /// attempt keeps it again, and never older for it than it is.
     pub(crate) fn take(&self, download: DownloadId) -> Option<ResolvedDownload> {
         self.with(|links| {
-            let link = links.remove(&download)?;
-            (link.kept && link.made.elapsed() < KEPT_FOR).then_some(link.resolved)
+            let link = links.get_mut(&download)?;
+            let usable = std::mem::take(&mut link.kept) && link.made.elapsed() < KEPT_FOR;
+            if !usable {
+                links.remove(&download);
+                return None;
+            }
+            Some(link.resolved.clone())
         })
     }
 }

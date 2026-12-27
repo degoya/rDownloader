@@ -2,6 +2,7 @@
 
 #![warn(unreachable_pub)]
 
+mod account_gate;
 mod address_guard;
 mod client;
 mod client_pool;
@@ -30,6 +31,9 @@ mod wind_down;
 #[path = "pinned_proxy_test_support.rs"]
 pub mod test_support;
 
+pub use account_gate::{
+    AccountConnectionsReport, AccountGate, AccountGates, CONNECTIONS_FULL_CODE, StartingFile,
+};
 pub use address_guard::{
     AddressPolicy, AddressRefused, AddressScope, GuardedResolver, HostLookup, LookupFuture,
     SystemLookup, TargetRefusal, address_scope, check_target, connect_addresses, is_refusal,

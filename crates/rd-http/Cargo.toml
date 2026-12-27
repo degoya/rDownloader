@@ -33,6 +33,8 @@ rustls.workspace = true
 rustls-native-certs.workspace = true
 rustls-platform-verifier.workspace = true
 secrecy.workspace = true
+# What the diagnostics say of an account's connections (RD-1690-02).
+serde.workspace = true
 # The number in a provider's JSON answer (RD-1630-08, `query_credential/answer.rs`).
 serde_json.workspace = true
 subtle.workspace = true

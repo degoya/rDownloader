@@ -18,6 +18,7 @@ use crate::{
 use super::{
     CheckpointSink, DownloadOutcome, HttpDownloadError, ReplayPayload,
     failure::{network_failure, stalled},
+    write::Body,
 };
 
 #[derive(Clone)]
@@ -68,7 +69,6 @@ impl Worker {
         if self.cancellation.is_cancelled() {
             return Ok(DownloadOutcome::Paused);
         }
-        let builder = self.build_request(&chunk);
         // One slot per host, held until this body is drained. Four chunks of one file and
         // several files of one hoster would otherwise open as many connections at once as
         // the queue happens to have work, which is what makes a hoster start answering
@@ -77,10 +77,23 @@ impl Worker {
             () = self.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
             slot = self.hosts.acquire(&self.url) => slot,
         };
+        let Some((mut body, position)) = self.open(&chunk).await? else {
+            return Ok(DownloadOutcome::Paused);
+        };
+        self.write_body(&chunk, &mut body, position, false).await
+    }
+
+    /// Asks for `chunk` and checks the answer; the body and the offset it starts at, or `None`
+    /// when the transfer is stopped meanwhile. The caller holds the connection's slot.
+    pub(super) async fn open(
+        &self,
+        chunk: &ChunkSpec,
+    ) -> Result<Option<(Body, u64)>, HttpDownloadError> {
+        let builder = self.build_request(chunk);
         // A server that accepted the connection and never answers held the file and this
         // host slot for good, and a pause waited for that answer (RD-1560-04).
         let answer = tokio::select! {
-            () = self.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
+            () = self.cancellation.cancelled() => return Ok(None),
             sent = tokio::time::timeout(self.stall, send(self.query.as_deref(), builder)) => {
                 match sent {
                     Ok(sent) => sent?,
@@ -99,7 +112,7 @@ impl Worker {
         let (response, head) = match &self.query {
             Some(query) => {
                 let inspected = tokio::select! {
-                    () = self.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
+                    () = self.cancellation.cancelled() => return Ok(None),
                     inspected = query.inspect(response, from_provider, self.stall) => inspected?,
                 };
                 (inspected.response, inspected.head)
@@ -107,8 +120,8 @@ impl Worker {
             None => (response, bytes::Bytes::new()),
         };
         self.check_response(&response, &url)?;
-        let position = self.start_position(&chunk, &response)?;
-        self.write_body(&chunk, head, response, position).await
+        let position = self.start_position(chunk, &response)?;
+        Ok(Some((Body::new(head, response), position)))
     }
 
     /// What an error of the HTTP library becomes, without the credential of its address.

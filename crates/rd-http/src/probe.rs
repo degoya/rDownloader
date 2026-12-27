@@ -13,7 +13,9 @@ use crate::{
 };
 
 use headers::{header_content_length, header_string, is_weak_etag};
-pub(crate) use headers::{parse_content_range_start, parse_content_range_total};
+pub(crate) use headers::{
+    parse_content_range_end, parse_content_range_start, parse_content_range_total,
+};
 
 /// Payload size above which a text-ish content type is still accepted as a file: hoster
 /// error pages are small, real payloads are not.

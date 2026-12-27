@@ -68,7 +68,7 @@
           "description": "destinos y reglas de notificación sin puntos de conexión ni textos, entregas de los últimos 7 días por evento y estado, y las 50 entregas más recientes"
         },
         "queue": {
-          "description": "paquetes por estado y fase de posprocesado, los 50 cambios de estado de paquetes más recientes, descargas por estado y código de error"
+          "description": "paquetes por estado y fase de posprocesado, los 50 cambios de estado de paquetes más recientes, descargas por estado y código de error, las conexiones de cada cuenta de hoster (id de la cuenta y números)"
         }
       },
       "redaction": {

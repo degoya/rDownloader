@@ -110,6 +110,7 @@ pub use account_traffic::{AccountTrafficHold, TRAFFIC_CHECK_INTERVAL_MINUTES};
 pub use package_traffic::ACCOUNT_TRAFFIC_CODE;
 pub use places::{FolderTurn, LateName, LatePlace, SetFile};
 pub use profile_boundary::ProfileBoundary;
+pub use rd_http::AccountConnectionsReport;
 pub use resolve_now::ResolvedNow;
 pub use worker::{NetworkClient, ProviderCredential};
 
@@ -382,8 +383,8 @@ pub struct SchedulerHandle {
     traffic_holds: account_traffic::TrafficHolds,
     /// Packages whose start snapshot of their account's traffic is logged (RD-1591-05).
     package_traffic: package_traffic::PackageTraffic,
-    /// The connections each hoster account may hold, learned from its `503` (RD-1600-09).
-    account_connections: account_connections::AccountConnections,
+    /// The connections of each hoster account, shared by its files (RD-1690-02).
+    account_gates: rd_http::AccountGates,
     /// The link a file waits with for a free connection, for its next attempt (RD-1600-09).
     account_links: account_links::AccountLinks,
     /// Which account a hoster link starts on, the pairs of an account and a hoster held for

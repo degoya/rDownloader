@@ -329,7 +329,13 @@ pub(super) async fn probe(
             connected.query.as_deref(),
         ) => result,
     } {
-        Ok(result) => result,
+        Ok(result) => {
+            // The hoster counted this look as well.
+            if let Some(account) = file.account_id {
+                scheduler.account_gates.looked_at(account);
+            }
+            result
+        }
         Err(error) => {
             return record_http_error(scheduler, file, error)
                 .await

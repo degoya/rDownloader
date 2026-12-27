@@ -27,6 +27,8 @@ enum Behaviour {
     /// Returns an `Err` for the first host's file, the way a missing tool does, and holds every
     /// other one until cancelled.
     ErrFirstHost,
+    /// Fails for the moment just when it is stopped.
+    FailWhenStopped,
 }
 
 struct StandIn(Behaviour);
@@ -59,6 +61,15 @@ impl ExternalRunner for StandIn {
             ),
             Behaviour::ErrFirstHost if file.source.host_str() == Some("first.example") => {
                 Err(anyhow::anyhow!("the tool is not installed"))
+            }
+            Behaviour::FailWhenStopped => {
+                cancellation.cancelled().await;
+                Ok(RunOutcome::Failed(Failure::new(
+                    FailureKind::Transient {
+                        retry_after_seconds: Some(0),
+                    },
+                    "the server has no connection left",
+                )))
             }
             Behaviour::FailFirstHost | Behaviour::ErrFirstHost => {
                 cancellation.cancelled().await;
@@ -228,6 +239,28 @@ async fn a_dispatch_pass_after_the_shutdown_starts_nothing() {
         .expect("read")
         .expect("row");
     assert_eq!(row.state, DownloadState::Queued);
+}
+
+/// RD-1690-02: an attempt that ended by itself just when it was paused left the file waiting for
+/// its next start, which then came.
+#[tokio::test]
+async fn a_pause_at_the_end_of_an_attempt_holds() {
+    let directory = tempfile::tempdir().expect("temp");
+    let (scheduler, database) = scheduler_with(directory.path(), Behaviour::FailWhenStopped).await;
+    let (_, files) = scheduler
+        .enqueue_package(
+            package(directory.path(), false),
+            vec![ftp_file("ftp://first.example/release.mkv", None, false)],
+        )
+        .await
+        .expect("enqueue");
+    until(&database, &files[0], |file| file.state.is_working()).await;
+    scheduler.pause(files[0].id).await.expect("pause");
+    until(&database, &files[0], |file| {
+        file.state == DownloadState::Paused
+    })
+    .await;
+    scheduler.shutdown().await.expect("shutdown");
 }
 
 /// TR-03: a failed FTP mirror went straight to `record_failure` and never handed the turn on,

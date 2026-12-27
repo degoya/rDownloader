@@ -2,8 +2,8 @@
 //!
 //! A plugin may cap the chunks of its files in its manifest, `max_chunks_per_file`, and that
 //! number stands above the chunk setting. A hoster that limits an account's connections needs
-//! no cap: the account's book shares its free connections out between the files
-//! (`account_connections.rs`), and DDownload declares none.
+//! no cap: its files share the account's connections while they run (`rd_http::AccountGates`), and
+//! DDownload declares none.
 
 use anyhow::Result;
 use rd_core::DownloadFile;

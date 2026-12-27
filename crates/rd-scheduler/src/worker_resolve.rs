@@ -75,7 +75,6 @@ pub(super) async fn resolve_source(
         .take(file.id)
         .filter(|kept| kept.client.account_id == file.account_id)
     {
-        scheduler.account_links.made(file.id, &kept);
         return Ok(ControlFlow::Continue(Resolution {
             resolved: Some(kept),
             transform: None,
@@ -104,6 +103,10 @@ pub(super) async fn resolve_source(
                 && file.account_id.is_some()
             {
                 scheduler.account_links.made(file.id, resolved);
+                // The plugin looked at the link.
+                if let Some(account) = file.account_id {
+                    scheduler.account_gates.looked_at(account);
+                }
             }
             resolved
         }

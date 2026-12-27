@@ -23,9 +23,6 @@ impl SchedulerHandle {
         runner: Option<Arc<dyn ExternalRunner>>,
     ) {
         self.package_traffic_before(&file);
-        if let Some(account) = file.account_id {
-            self.account_connections.starting(account, file.id);
-        }
         let attempt = {
             let scheduler = self.clone();
             let file = file.clone();
@@ -89,6 +86,7 @@ impl SchedulerHandle {
                 }
             }
         }
+        self.stop_what_waits(&file).await;
         {
             let mut active = self.active.lock().await;
             active.tokens.remove(&file.id);
@@ -96,27 +94,6 @@ impl SchedulerHandle {
             active.exempt.remove(&file.id);
             active.pooled.remove(&file.id);
             active.host.finished(&file.id);
-        }
-        if let Some(account) = file.account_id {
-            // Read only for a file that ran beyond its account's learned limit (RD-1600-09).
-            let completed = self.account_connections.is_beyond(account, file.id)
-                && self
-                    .database
-                    .get_download(file.id)
-                    .await
-                    .ok()
-                    .flatten()
-                    .is_some_and(|row| {
-                        matches!(
-                            row.state,
-                            DownloadState::Verifying
-                                | DownloadState::Repairing
-                                | DownloadState::Extracting
-                                | DownloadState::Completed
-                        )
-                    });
-            self.account_connections
-                .finished(account, file.id, completed);
         }
         self.account_links.ended(file.id);
         self.package_traffic_after(&file).await;
@@ -129,6 +106,30 @@ impl SchedulerHandle {
                 %error,
                 "outstanding category move was not completed"
             );
+        }
+    }
+
+    /// A stop that came while the attempt was ending by itself found nothing left to stop, and the
+    /// attempt left the file waiting for its next start: the row gets the state that was asked
+    /// for (RD-1690-02). The file is still in the active set, so no pass starts it meanwhile.
+    async fn stop_what_waits(&self, file: &rd_core::DownloadFile) {
+        if !self.active.lock().await.reasons.contains_key(&file.id) {
+            return;
+        }
+        let stopped = async {
+            let current = self.database.get_download(file.id).await?;
+            if current.is_some_and(|current| {
+                matches!(
+                    current.state,
+                    DownloadState::Queued | DownloadState::RetryWait
+                )
+            }) {
+                worker::transition_stopped(self, file).await?;
+            }
+            anyhow::Ok(())
+        };
+        if let Err(error) = stopped.await {
+            tracing::warn!(%error, download_id = %file.id, "a stop at the end of an attempt was not recorded");
         }
     }
 

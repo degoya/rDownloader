@@ -13,6 +13,7 @@ mod failure;
 mod limit_tests;
 mod request;
 mod resume;
+mod seats;
 #[cfg(test)]
 mod stall_tests;
 #[cfg(test)]
@@ -34,7 +35,7 @@ use url::Url;
 use rd_limits::ScopedLimiter;
 
 use crate::{
-    ChunkSpec, QueryCredential,
+    AccountGate, ChunkSpec, QueryCredential,
     deadlines::STALL_TIMEOUT,
     hostlimit::HostLimits,
     transform::{StreamTransform, TransformCheckpoint, plan_resume},
@@ -184,6 +185,8 @@ pub struct DownloadEngine {
     stall: Duration,
     /// The account's credential of a provider that takes it in the address (RD-1630-08).
     query: Option<Arc<QueryCredential>>,
+    /// The seats of the download's account, where it has one (RD-1690-02).
+    account: Option<AccountGate>,
 }
 
 impl DownloadEngine {
@@ -196,6 +199,7 @@ impl DownloadEngine {
             hosts: HostLimits::default(),
             stall: STALL_TIMEOUT,
             query: None,
+            account: None,
         }
     }
 
@@ -227,6 +231,13 @@ impl DownloadEngine {
     #[must_use]
     pub fn with_query_credential(mut self, query: Option<Arc<QueryCredential>>) -> Self {
         self.query = query;
+        self
+    }
+
+    /// Lets every connection of [`Self::download`] take a seat of the download's account first.
+    #[must_use]
+    pub fn with_account(mut self, account: Option<AccountGate>) -> Self {
+        self.account = account;
         self
     }
 
@@ -311,40 +322,46 @@ impl DownloadEngine {
         // exactly the bytes this worker is responsible for.
         let single_chunk = request.chunks.len() == 1;
         let total_bytes = request.total_bytes;
-        for chunk in request
-            .chunks
-            .into_iter()
-            .filter(|chunk| !chunk.is_complete())
-        {
-            let covers_whole_file = single_chunk
-                && chunk.start == 0
-                && (chunk.end.is_none() || chunk.end == total_bytes);
-            let worker = Worker {
-                client: self.client.clone(),
-                limiter: self.limiter.clone(),
-                hosts: self.hosts.clone(),
-                covers_whole_file,
-                part: part.clone(),
-                checkpoints: Arc::clone(&checkpoints),
-                cancellation: workers.clone(),
-                url: request.url.clone(),
-                validator: request
-                    .etag
-                    .clone()
-                    .or_else(|| request.last_modified.clone()),
-                total_bytes,
-                require_range: ranged,
-                headers: Arc::clone(&headers),
-                method: request.method,
-                body: request.body.clone(),
-                approved_origins: Arc::clone(&request.approved_origins),
-                captured_user_agent: request.captured_user_agent.clone(),
-                transform: transform.clone(),
-                macs: Arc::clone(&macs),
-                stall: self.stall,
-                query: self.query.clone(),
-            };
-            spawn_worker(&mut tasks, worker, chunk);
+        let worker = |covers_whole_file| Worker {
+            client: self.client.clone(),
+            limiter: self.limiter.clone(),
+            hosts: self.hosts.clone(),
+            covers_whole_file,
+            part: part.clone(),
+            checkpoints: Arc::clone(&checkpoints),
+            cancellation: workers.clone(),
+            url: request.url.clone(),
+            validator: request
+                .etag
+                .clone()
+                .or_else(|| request.last_modified.clone()),
+            total_bytes,
+            require_range: ranged,
+            headers: Arc::clone(&headers),
+            method: request.method,
+            body: request.body.clone(),
+            approved_origins: Arc::clone(&request.approved_origins),
+            captured_user_agent: request.captured_user_agent.clone(),
+            transform: transform.clone(),
+            macs: Arc::clone(&macs),
+            stall: self.stall,
+            query: self.query.clone(),
+        };
+        let open_chunks = request.chunks.iter().filter(|chunk| !chunk.is_complete());
+        let covers = |chunk: &ChunkSpec| {
+            single_chunk && chunk.start == 0 && (chunk.end.is_none() || chunk.end == total_bytes)
+        };
+        if let Some(account) = &self.account {
+            let chunks = seats::Chunks::new(open_chunks.cloned().collect());
+            let covers = request.chunks.iter().all(covers);
+            let outcome = seats::run(&worker(covers), account, chunks).await?;
+            if outcome == DownloadOutcome::Paused {
+                return Ok(outcome);
+            }
+        } else {
+            for chunk in open_chunks {
+                spawn_worker(&mut tasks, worker(covers(chunk)), chunk.clone());
+            }
         }
 
         // Chunks a server refused with `503`, or a provider with its own number for the same,

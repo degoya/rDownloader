@@ -68,7 +68,7 @@
           "description": "cibles et règles de notification sans points de terminaison ni textes, envois des 7 derniers jours par événement et état, et les 50 envois les plus récents"
         },
         "queue": {
-          "description": "paquets par état et étape de post-traitement, les 50 derniers changements d’état de paquets, téléchargements par état et code d’erreur"
+          "description": "paquets par état et étape de post-traitement, les 50 derniers changements d’état de paquets, téléchargements par état et code d’erreur, les connexions de chaque compte d’hébergeur (id du compte et nombres)"
         }
       },
       "redaction": {

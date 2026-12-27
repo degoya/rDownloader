@@ -46,6 +46,8 @@ struct Queue<'a> {
     transition_limit: usize,
     recent_transitions: &'a [PackageTransition],
     downloads: &'a [DownloadCount],
+    /// How the hoster accounts' connections stand (RD-1690-02): numbers, and an account's id.
+    account_connections: &'a [rd_http::AccountConnectionsReport],
 }
 
 /// Every string of `value` through the text redaction; keys, numbers and booleans as they are.
@@ -118,7 +120,8 @@ pub(crate) fn entries(input: &BundleInput) -> Result<Vec<(InventoryEntry, Vec<u8
                 items: (queue.packages_by_state.len()
                     + queue.packages_by_stage.len()
                     + transitions.len()
-                    + queue.downloads.len()) as u64,
+                    + queue.downloads.len()
+                    + input.account_connections.len()) as u64,
                 redactions: redactions(notes::REDACTION_QUEUE),
             },
             redacted(&Queue {
@@ -127,6 +130,7 @@ pub(crate) fn entries(input: &BundleInput) -> Result<Vec<(InventoryEntry, Vec<u8
                 transition_limit: RECENT_TRANSITIONS_LIMIT,
                 recent_transitions: transitions,
                 downloads: &queue.downloads,
+                account_connections: &input.account_connections,
             })?,
         ),
     ])

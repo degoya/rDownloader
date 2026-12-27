@@ -131,11 +131,6 @@ pub(super) async fn plan_transfer(
     let chunks = if transfer.chunks.is_empty() || !committed {
         let budget = scheduler.chunk_budget(&probe_result.final_url);
         let budget = scheduler.plugin_chunk_budget(file, budget).await?;
-        // The account's share of its free connections, once its limit is known (RD-1600-09).
-        let budget = match file.account_id {
-            Some(account) => scheduler.account_connections.share(account, budget),
-            None => budget,
-        };
         let planned = plan_chunks(total_bytes, probe_result.accepts_ranges, budget);
         let persisted = planned.iter().map(to_persisted).collect::<Vec<_>>();
         scheduler
@@ -161,10 +156,6 @@ pub(super) async fn plan_transfer(
             })
             .collect()
     };
-    if let Some(account) = file.account_id {
-        let open = chunks.iter().filter(|chunk| !chunk.is_complete()).count();
-        scheduler.account_connections.opened(account, file.id, open);
-    }
     Ok(ControlFlow::Continue((total_bytes, chunks)))
 }
 

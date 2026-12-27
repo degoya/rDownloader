@@ -48,6 +48,10 @@ struct Inner {
     ignores_ranges: Mutex<HashSet<String>>,
 }
 
+/// Every connection the host may see is taken.
+#[derive(Debug)]
+pub(crate) struct HostBusy;
+
 impl Default for HostLimits {
     fn default() -> Self {
         Self::new(DEFAULT_CONNECTIONS_PER_HOST)
@@ -102,27 +106,42 @@ impl HostLimits {
         }
     }
 
-    /// Waits for a free slot on `url`'s host. The returned permit holds it until dropped.
-    ///
-    /// `None` means no slot was needed -- the limit is off, or the URL has no host.
-    pub async fn acquire(&self, url: &Url) -> Option<OwnedSemaphorePermit> {
+    /// The semaphore of `url`'s host; `None` when nothing is bounded.
+    fn slots_of(&self, url: &Url) -> Option<(String, Arc<Semaphore>)> {
         let limit = self.limit();
         if limit == 0 {
             return None;
         }
         let host = host_key(url)?;
-        let semaphore = {
-            let mut slots = self.inner.slots.lock().ok()?;
-            if slots.len() >= MAX_TRACKED_HOSTS {
-                // Nobody holds a permit on these, so dropping them loses no state.
-                slots.retain(|_, semaphore| Arc::strong_count(semaphore) > 1);
-            }
-            Arc::clone(
-                slots
-                    .entry(host.clone())
-                    .or_insert_with(|| Arc::new(Semaphore::new(limit))),
-            )
-        };
+        let mut slots = self.inner.slots.lock().ok()?;
+        if slots.len() >= MAX_TRACKED_HOSTS {
+            // Nobody holds a permit on these, so dropping them loses no state.
+            slots.retain(|_, semaphore| Arc::strong_count(semaphore) > 1);
+        }
+        let semaphore = Arc::clone(
+            slots
+                .entry(host.clone())
+                .or_insert_with(|| Arc::new(Semaphore::new(limit))),
+        );
+        Some((host, semaphore))
+    }
+
+    /// [`Self::acquire`] without waiting; `Ok(None)` when no slot was needed.
+    pub(crate) fn try_acquire(&self, url: &Url) -> Result<Option<OwnedSemaphorePermit>, HostBusy> {
+        match self.slots_of(url) {
+            None => Ok(None),
+            Some((_, semaphore)) => semaphore
+                .try_acquire_owned()
+                .map(Some)
+                .map_err(|_| HostBusy),
+        }
+    }
+
+    /// Waits for a free slot on `url`'s host. The returned permit holds it until dropped.
+    ///
+    /// `None` means no slot was needed -- the limit is off, or the URL has no host.
+    pub async fn acquire(&self, url: &Url) -> Option<OwnedSemaphorePermit> {
+        let (host, semaphore) = self.slots_of(url)?;
         if let Ok(permit) = Arc::clone(&semaphore).try_acquire_owned() {
             return Some(permit);
         }

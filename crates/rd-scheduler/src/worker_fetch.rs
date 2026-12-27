@@ -96,6 +96,7 @@ async fn fetch_once(
         .map(|plan| (file.id, plan.transform.fingerprint().to_owned()));
     let engine = DownloadEngine::new(client, scheduler.scoped_limiter(file).await)
         .with_host_limits(scheduler.host_limits().clone())
+        .with_account(scheduler.account_gate(file))
         .with_query_credential(query);
     // From here the chunks ask the limiter themselves; the dispatcher stops counting the
     // connections this file promised (RD-1130-02).
@@ -170,11 +171,6 @@ async fn settle_transform_layout(
             resume.chunks.iter().map(to_persisted).collect(),
         )
         .await?;
-    if let Some(account) = file.account_id {
-        scheduler
-            .account_connections
-            .opened(account, file.id, resume.chunks.len());
-    }
     request.chunks = resume.chunks;
     Ok(HashMap::new())
 }

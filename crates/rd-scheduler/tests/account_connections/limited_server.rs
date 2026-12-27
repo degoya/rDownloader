@@ -70,7 +70,19 @@ impl LimitedServer {
         self.occupied.store(0, Ordering::SeqCst);
     }
 
-    /// The link of the file with code `code`; every file is the same bytes.
+    /// The size of the file with code `code`: a `big` one is ten times as long, a `huge` one
+    /// forty times.
+    pub(crate) fn size_of(&self, code: &str) -> u64 {
+        if code.starts_with("big") {
+            self.size * 10
+        } else if code.starts_with("huge") {
+            self.size * 40
+        } else {
+            self.size
+        }
+    }
+
+    /// The link of the file with code `code`; every file begins with the same bytes.
     pub(crate) fn link(&self, code: &str) -> Url {
         format!("http://127.0.0.1:{}/d/{code}/file.bin", self.port)
             .parse()
@@ -89,7 +101,9 @@ impl LimitedServer {
         let now =
             self.open.fetch_add(1, Ordering::SeqCst) + 1 + self.occupied.load(Ordering::SeqCst);
         let _open = Open(Arc::clone(&self.open));
-        if now > self.limit {
+        // A file on a broken server, whatever the account has open.
+        let broken = String::from_utf8_lossy(&head).contains("/d/broken");
+        if broken || now > self.limit {
             self.refused.fetch_add(1, Ordering::SeqCst);
             let _ = stream
                 .write_all(
@@ -106,18 +120,14 @@ impl LimitedServer {
             name.eq_ignore_ascii_case("range")
                 .then(|| value.trim().to_owned())
         });
+        let size = self.size_of(head.split('/').nth(2).unwrap_or_default());
         let (start, end) = range
             .as_deref()
             .and_then(parse_range)
-            .map_or((0, self.size - 1), |(start, end)| {
-                (start, end.min(self.size - 1))
-            });
+            .map_or((0, size - 1), |(start, end)| (start, end.min(size - 1)));
         let length = end + 1 - start;
         let status = if range.is_some() {
-            format!(
-                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{end}/{}\r\n",
-                self.size
-            )
+            format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{end}/{size}\r\n")
         } else {
             "HTTP/1.1 200 OK\r\n".to_owned()
         };
@@ -128,18 +138,22 @@ impl LimitedServer {
         if stream.write_all(header.as_bytes()).await.is_err() || method == "HEAD" {
             return;
         }
-        let piece = vec![0x5a_u8; 64 * 1024];
         let mut position = start;
         while position <= end {
-            let take = (end + 1 - position).min(piece.len() as u64);
-            let take_bytes = usize::try_from(take).expect("piece");
-            if stream.write_all(&piece[..take_bytes]).await.is_err() {
+            let take = (end + 1 - position).min(64 * 1024);
+            let piece: Vec<u8> = (position..position + take).map(byte_at).collect();
+            if stream.write_all(&piece).await.is_err() {
                 return;
             }
             position += take;
             tokio::time::sleep(Duration::from_millis(15)).await;
         }
     }
+}
+
+/// The byte every file has at `position`.
+pub(crate) fn byte_at(position: u64) -> u8 {
+    u8::try_from((position ^ (position >> 8) ^ (position >> 16)) & 0xff).expect("masked")
 }
 
 fn parse_range(value: &str) -> Option<(u64, u64)> {

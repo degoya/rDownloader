@@ -21,6 +21,8 @@ use crate::{
 pub(super) struct Slots {
     pub(super) external: Option<(Arc<dyn ExternalRunner>, KindSlot)>,
     pub(super) provider_permit: Option<OwnedSemaphorePermit>,
+    /// The seat among its account's connections.
+    pub(super) account_seat: Option<rd_http::StartingFile>,
 }
 
 /// How a file's entry into the active set went.
@@ -156,11 +158,13 @@ impl SchedulerHandle {
     }
 
     /// The slots `file` starts with: its runner and a slot of its kind, or, for the built-in
-    /// worker, its provider's permit. `None` when one of them is not to be had now.
+    /// worker, its provider's permit and a seat of its account. `None` when one of them is not to
+    /// be had now. `places` is how many more files may run.
     pub(super) async fn acquire_slots(
         &self,
         file: &rd_core::DownloadFile,
         routes: &mut crate::account_route::RoutePass,
+        places: usize,
     ) -> Result<Option<Slots>> {
         let external = match file.kind {
             rd_core::DownloadKind::Http => None,
@@ -175,27 +179,34 @@ impl SchedulerHandle {
                 Some((runner, permit))
             }
         };
-        // An account whose connections are all held resolves nothing more: a link made now could
-        // not be used, and a hoster that bills by the link counts it anyway (RD-1600-09).
-        if external.is_none()
-            && file
-                .account_id
-                .is_some_and(|account| self.account_connections.is_full(account))
-        {
-            return Ok(None);
-        }
         let provider_permit = if external.is_some() {
             None
         } else {
             match self.try_provider_slot(file, routes).await? {
                 ProviderSlot::Unrestricted => None,
                 ProviderSlot::Acquired(permit) => Some(permit),
-                ProviderSlot::Busy => return Ok(None),
+                ProviderSlot::Busy => {
+                    if let Some(account) = file.account_id {
+                        self.account_gates.withdraw(account, file.id);
+                    }
+                    return Ok(None);
+                }
             }
+        };
+        // Last, because the answer keeps a seat: an account without a free connection resolves
+        // nothing more, since a link made now could not be used, and a hoster that bills by the
+        // link counts it anyway (RD-1600-09).
+        let account_seat = match file.account_id.filter(|_| external.is_none()) {
+            None => None,
+            Some(account) => match self.account_gates.admit(account, file.id, places) {
+                Some(seat) => Some(seat),
+                None => return Ok(None),
+            },
         };
         Ok(Some(Slots {
             external,
             provider_permit,
+            account_seat,
         }))
     }
 

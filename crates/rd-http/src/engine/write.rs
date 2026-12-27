@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use bytes::Bytes;
-use futures_util::StreamExt;
+use futures_util::{StreamExt, stream::BoxStream};
 use rd_core::{ChunkId, Failure, FailureKind};
 
 use crate::{ChunkSpec, transform::MacWalker};
@@ -14,15 +14,49 @@ use super::{
     worker::Worker,
 };
 
+/// A response's body, which may go on past the end of the chunk it was opened for.
+pub(super) struct Body {
+    bytes: BoxStream<'static, reqwest::Result<Bytes>>,
+    /// Received already and not written yet.
+    ahead: Bytes,
+    /// Where the body ends, if the server described it.
+    pub(super) described_end: Option<u64>,
+}
+
+impl Body {
+    /// `head` is what was already read of `response`.
+    pub(super) fn new(head: Bytes, response: reqwest::Response) -> Self {
+        let described_end = response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|range| range.to_str().ok())
+            .and_then(crate::probe::parse_content_range_end);
+        Self {
+            described_end,
+            bytes: response.bytes_stream().boxed(),
+            ahead: head,
+        }
+    }
+
+    async fn next(&mut self) -> Option<reqwest::Result<Bytes>> {
+        if self.ahead.is_empty() {
+            self.bytes.next().await
+        } else {
+            Some(Ok(std::mem::take(&mut self.ahead)))
+        }
+    }
+}
+
 impl Worker {
     /// Streams the body from `position` to the end of the chunk, checkpointing on the way.
-    /// `head` is what was already read of it.
+    /// With `goes_past` the body holds the chunks after this one too, and what belongs to them
+    /// is left in it.
     pub(super) async fn write_body(
         &self,
         chunk: &ChunkSpec,
-        head: Bytes,
-        response: reqwest::Response,
+        body: &mut Body,
         mut position: u64,
+        goes_past: bool,
     ) -> Result<DownloadOutcome, HttpDownloadError> {
         let mut checkpoint_position = position;
         let mut checkpoint_time = Instant::now();
@@ -32,9 +66,10 @@ impl Worker {
             .transform
             .as_ref()
             .and_then(|transform| transform.mac_walker(position));
-        let head = (!head.is_empty()).then_some(Ok(head));
-        let mut body = futures_util::stream::iter(head).chain(response.bytes_stream());
         loop {
+            if goes_past && chunk.end == Some(position) {
+                break;
+            }
             let next = tokio::select! {
                 () = self.cancellation.cancelled() => {
                     self.flush(chunk.id, position).await?;
@@ -49,13 +84,19 @@ impl Worker {
                 return Err(stalled("the server stopped sending data"));
             };
             let Some(bytes) = next else { break };
-            let bytes = match bytes {
+            let mut bytes = match bytes {
                 Ok(bytes) => bytes,
                 Err(error) => {
                     self.keep(chunk.id, position).await?;
                     return Err(self.network_failure(error));
                 }
             };
+            if goes_past && let Some(end) = chunk.end {
+                let left = usize::try_from(end.saturating_sub(position)).unwrap_or(usize::MAX);
+                if bytes.len() > left {
+                    body.ahead = bytes.split_off(left);
+                }
+            }
             position = self
                 .write_bytes(chunk, position, &bytes, walker.as_mut())
                 .await?;

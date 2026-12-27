@@ -12,9 +12,17 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.69.0
+## 1.70.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.69.0
+
+- Downloads with an account that allows only a few connections now use them until the last file is done. Before, large files at the end of a list often ran on one or two.
+- A connection that becomes free goes to a waiting file first, then to the file that has the fewest.
+- When a hoster refuses a connection, the download keeps its link instead of asking for a new one, and rDownloader asks far less often.
+- One file whose server is broken no longer slows down the other downloads of the same account.
+- Pausing a download now also holds when it was just about to try again by itself.
 
 ## 1.68.0
 

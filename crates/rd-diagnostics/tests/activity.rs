@@ -81,6 +81,20 @@ fn input() -> BundleInput {
                 count: 1,
             }],
         },
+        account_connections: vec![rd_http::AccountConnectionsReport {
+            account_id: rd_core::AccountId::new(),
+            limit: Some(10),
+            limit_per_file: None,
+            open: 9,
+            open_files: 3,
+            unanswered: 1,
+            waiting_chunks: 12,
+            waiting_files: 2,
+            most_at_once: 10,
+            refusals: 4,
+            seconds_since_refusal: Some(30),
+            settle_milliseconds: 500,
+        }],
         ..BundleInput::default()
     }
 }
@@ -127,6 +141,17 @@ fn both_entries_keep_the_newest_rows_within_their_limits_and_say_so() {
     assert_eq!(transitions[0]["package_id"], "package-0");
     assert_eq!(queue["packages_by_state"][0]["value"], "completed");
     assert_eq!(queue["downloads"][0]["error_kind"], "permanent");
+    let account = queue["account_connections"][0]
+        .as_object()
+        .expect("account");
+    assert_eq!(account["limit"], 10);
+    assert_eq!(account["open"], 9);
+    for (name, value) in account {
+        assert!(
+            name == "account_id" || value.is_number() || value.is_null(),
+            "{name} is no number: {value}"
+        );
+    }
     let code = queue["downloads"][0]["error_code"].as_str().expect("code");
     assert!(!code.contains("sk-live-4242"), "{code}");
 }
@@ -172,7 +197,7 @@ fn the_preview_and_the_manifest_name_both_entries_their_bounds_and_their_redacti
         assert_eq!(entry.redactions.len(), 2, "{}", entry.id);
     }
     assert_eq!(notifications.items, 1 + 1 + 1 + 50);
-    assert_eq!(queue.items, 1 + 50 + 1);
+    assert_eq!(queue.items, 1 + 50 + 1 + 1);
 
     let ids: Vec<String> = inventory
         .entries
