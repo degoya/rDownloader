@@ -1,3 +1,5 @@
+// Changed by rDownloader (RD-1700-01), see `PATCHES.md`.
+
 use std::{
     collections::{HashMap, hash_map::Entry},
     ffi::CStr,
@@ -269,15 +271,25 @@ impl UdpTrackerClient {
         cancel_token: CancellationToken,
         bind_device: Option<&BindDevice>,
     ) -> anyhow::Result<Self> {
-        let addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0);
-        let sock = UdpSocket::bind_udp(
-            addr,
-            librqbit_dualstack_sockets::BindOpts {
-                device: bind_device,
-                ..Default::default()
-            },
-        )
-        .with_context(|| format!("error creating UDP socket at {addr}"))?;
+        let bind = |addr: SocketAddr| {
+            UdpSocket::bind_udp(
+                addr,
+                librqbit_dualstack_sockets::BindOpts {
+                    device: bind_device,
+                    ..Default::default()
+                },
+            )
+        };
+        let mut addr = SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0);
+        let mut bound = bind(addr);
+        // A system without IPv6 has no such socket; trackers are then asked over IPv4 alone.
+        if let Err(librqbit_dualstack_sockets::Error::SocketNew(error)) = &bound
+            && crate::address_family_missing(error)
+        {
+            addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
+            bound = bind(addr);
+        }
+        let sock = bound.with_context(|| format!("error creating UDP socket at {addr}"))?;
 
         let client = Self {
             state: Arc::new(ClientShared {

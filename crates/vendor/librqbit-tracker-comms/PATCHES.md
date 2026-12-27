@@ -15,6 +15,13 @@ This is the crate `librqbit-tracker-comms` 9.1.0 as published on
   time, also when no guard is set. An interval below five seconds counts as five, as over UDP.
 - `src/lib.rs` exports the guard.
 
+## Changes (RD-1700-01, December 2026)
+
+- `src/address_family.rs` is new: it tells "the system has no such address family" from every other
+  error of a new socket. `src/lib.rs` exports it.
+- `src/tracker_comms_udp.rs`: on a system without IPv6 the socket for UDP trackers is an IPv4 one. The
+  published crate gives up there, and with it the whole session.
+
 Everything else is unchanged.
 
 ## Updating

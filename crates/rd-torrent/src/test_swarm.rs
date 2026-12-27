@@ -96,6 +96,40 @@ async fn tracker(peer: u16) -> (String, Arc<AtomicUsize>) {
     (format!("http://{address}/announce"), announces)
 }
 
+/// A UDP tracker (BEP 15) on loopback that names one peer, `peer`, and counts its announces.
+#[cfg(target_os = "linux")]
+async fn udp_tracker(peer: u16) -> (String, Arc<AtomicUsize>) {
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = socket.local_addr().expect("address");
+    let announces = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&announces);
+    tokio::spawn(async move {
+        let mut request = [0_u8; 1024];
+        while let Ok((read, from)) = socket.recv_from(&mut request).await {
+            if read < 16 {
+                continue;
+            }
+            // Action and transaction id go back as they came.
+            let mut answer = request[8..16].to_vec();
+            if answer[..4] == [0, 0, 0, 0] {
+                answer.extend_from_slice(&7_u64.to_be_bytes());
+            } else {
+                seen.fetch_add(1, Ordering::SeqCst);
+                // Interval, leechers, seeders, one peer.
+                for number in [1800_u32, 0, 1] {
+                    answer.extend_from_slice(&number.to_be_bytes());
+                }
+                answer.extend_from_slice(&[127, 0, 0, 1]);
+                answer.extend_from_slice(&peer.to_be_bytes());
+            }
+            let _ = socket.send_to(&answer, from).await;
+        }
+    });
+    (format!("udp://{address}/announce"), announces)
+}
+
 /// The seeder, the tracker, and one queue row that downloads the torrent.
 pub(crate) struct Swarm {
     /// Seeds for as long as the swarm lives.
@@ -277,6 +311,12 @@ impl Swarm {
     /// A second tracker that names the same seeder, and the announces it has answered.
     pub(crate) async fn another_tracker(&self) -> (String, Arc<AtomicUsize>) {
         tracker(self.seeder.listen_addr().expect("seeder port").port()).await
+    }
+
+    /// A tracker over UDP that names the same seeder, and the announces it has answered.
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn udp_tracker(&self) -> (String, Arc<AtomicUsize>) {
+        udp_tracker(self.seeder.listen_addr().expect("seeder port").port()).await
     }
 
     /// Replaces the row's tracker list, as the detail view's save does.

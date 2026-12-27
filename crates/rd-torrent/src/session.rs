@@ -409,6 +409,7 @@ async fn build(inner: &ServiceInner, config: SessionConfig, probe: bool) -> Resu
     }
     listen.enable_upnp_port_forwarding = crate::upnp::forwarding(inner, config.upnp);
     listen.announce_port = config.announce_port;
+    crate::ip_family::settle(inner, &mut options, &mut listen);
     if inner.loopback_only {
         options.dht = None;
         options.disable_local_service_discovery = true;

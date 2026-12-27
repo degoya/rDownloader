@@ -22,7 +22,8 @@ use std::{
 use crate::{TorrentService, session::SessionConfig};
 
 /// Whether binding `port` on either wildcard address fails because a socket already has it.
-/// Any other failure — IPv6 switched off, say — is the engine's own bind to report.
+/// Any other failure is no held port: the engine's own bind reports it, and a system without
+/// IPv6 is `ip_family.rs`'s.
 pub(crate) fn port_held(port: u16) -> bool {
     [
         SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),

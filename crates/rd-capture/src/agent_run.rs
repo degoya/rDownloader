@@ -277,6 +277,12 @@ pub(crate) async fn bind_listeners(
             addresses: attempted,
         }));
     }
+    if !bindings.no_such_family.is_empty() {
+        tracing::info!(
+            addresses = %join_addresses(&bindings.no_such_family),
+            "this system has no IPv6: Click'n'Load listens on IPv4 only"
+        );
+    }
     if !bindings.unbound.is_empty() {
         let bound: Vec<SocketAddr> = bindings
             .listeners

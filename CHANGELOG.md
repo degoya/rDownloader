@@ -5,6 +5,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.70.0] - 2026-12-27
+
+### Fixed
+
+- **Torrents start on a system without IPv6 (RD-1700-01, #61).** With `ipv6.disable=1` the session ended with
+  `Address family not supported by protocol`. It now uses IPv4 alone there: the listener, uTP, the DHT and UDP
+  trackers. Local peer discovery is off on such a system, and the log says once that IPv6 is missing. With IPv6
+  nothing changes.
+- **The desktop agent does not call a missing IPv6 a taken port (RD-1700-02).** Without IPv6 it said at every start
+  that another program holds `[::1]:9666`. A port that is really taken is reported as before.
+
+### Security
+
+- **An accepted advisory for a time: RUSTSEC-2026-0724.** `zbus` 5 can be cut off from D-Bus by a message with an unknown
+  header field. Only the Linux build has it, as a client on the user's own session bus, for notifications and the
+  keyring. The patched `zbus` 6.9.0 needs a new major version of `keyring` that is not released yet (RD-1620-01).
+
 ## [1.69.0] - 2026-12-27
 
 ### Changed

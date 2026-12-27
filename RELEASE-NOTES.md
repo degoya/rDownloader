@@ -12,9 +12,14 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.70.0
+## 1.71.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.70.0
+
+- Torrents now start on systems where IPv6 is switched off completely; they use IPv4 there.
+- On such systems the desktop agent no longer says that another program is using its port.
 
 ## 1.69.0
 

@@ -122,7 +122,29 @@ pub(crate) async fn supervised(
 pub(crate) struct Bindings {
     pub(crate) listeners: Vec<(SocketAddr, tokio::net::TcpListener)>,
     pub(crate) unbound: Vec<SocketAddr>,
+    /// Addresses this system cannot have, because it has no IPv6 at all (RD-1700-02). Nothing
+    /// was lost with them: no browser here can ask at such an address.
+    pub(crate) no_such_family: Vec<SocketAddr>,
 }
+
+impl Bindings {
+    fn failed(&mut self, address: SocketAddr, error: &std::io::Error) {
+        tracing::debug!(%address, %error, "Click'n'Load address unavailable");
+        if error.raw_os_error() == Some(FAMILY_MISSING) {
+            self.no_such_family.push(address);
+        } else {
+            self.unbound.push(address);
+        }
+    }
+}
+
+/// The system's number for "address family not supported by protocol".
+#[cfg(target_os = "linux")]
+const FAMILY_MISSING: i32 = 97;
+#[cfg(windows)]
+const FAMILY_MISSING: i32 = 10047;
+#[cfg(not(any(target_os = "linux", windows)))]
+const FAMILY_MISSING: i32 = 47;
 
 /// Binds every configured address and keeps both halves of the answer.
 ///
@@ -135,14 +157,12 @@ pub(crate) async fn bind_click_n_load(addresses: Vec<SocketAddr>) -> Bindings {
     let mut bindings = Bindings {
         listeners: Vec::new(),
         unbound: Vec::new(),
+        no_such_family: Vec::new(),
     };
     for address in addresses {
         match tokio::net::TcpListener::bind(address).await {
             Ok(listener) => bindings.listeners.push((address, listener)),
-            Err(error) => {
-                tracing::debug!(%address, %error, "Click'n'Load address unavailable");
-                bindings.unbound.push(address);
-            }
+            Err(error) => bindings.failed(address, &error),
         }
     }
     bindings
@@ -235,6 +255,28 @@ mod tests {
         );
         // Returning without a shutdown is still a notice -- the task is simply gone.
         assert!(task_end_notice("clipboard monitoring", &TaskEnd::Returned, false).is_some());
+    }
+
+    /// RD-1700-02: without IPv6 the agent said at every start that another program holds `[::1]`.
+    #[tokio::test]
+    async fn an_address_of_a_missing_family_is_not_called_taken() {
+        let address: std::net::SocketAddr = "[::1]:9666".parse().expect("address");
+        let mut bindings = bind_click_n_load(Vec::new()).await;
+        bindings.failed(
+            address,
+            &std::io::Error::from_raw_os_error(super::FAMILY_MISSING),
+        );
+        assert!(bindings.unbound.is_empty());
+        assert_eq!(bindings.no_such_family, [address]);
+        for kind in [
+            std::io::ErrorKind::AddrInUse,
+            std::io::ErrorKind::AddrNotAvailable,
+            std::io::ErrorKind::PermissionDenied,
+        ] {
+            bindings.failed(address, &kind.into());
+        }
+        assert_eq!(bindings.unbound, [address; 3]);
+        assert_eq!(bindings.no_such_family, [address]);
     }
 
     /// Another Click'n'Load listener holding v4 but not v6 used to leave the agent bound to v6

@@ -13,7 +13,9 @@ use rd_db::Database;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
-use crate::{ServiceInner, SharedTorrentSettings, TorrentService, upnp::TrustProbe};
+use crate::{
+    ServiceInner, SharedTorrentSettings, TorrentService, ip_family::Ipv6Probe, upnp::TrustProbe,
+};
 
 /// How often the bandwidth watcher compares the active profile's rates with the session's.
 const BANDWIDTH_CHECK_INTERVAL: Duration = Duration::from_secs(15);
@@ -28,6 +30,7 @@ pub struct TorrentServiceBuilder {
     secrets: Option<rd_secrets::SecretStore>,
     bandwidth: Option<rd_scheduler::BandwidthService>,
     trust_probe: TrustProbe,
+    ipv6_probe: Ipv6Probe,
     bandwidth_interval: Duration,
     loopback_only: bool,
 }
@@ -49,6 +52,7 @@ impl TorrentService {
             secrets: None,
             bandwidth: None,
             trust_probe: rd_http::platform_trust_problem,
+            ipv6_probe: crate::ip_family::ipv6_available,
             bandwidth_interval: BANDWIDTH_CHECK_INTERVAL,
             loopback_only: false,
         }
@@ -96,6 +100,13 @@ impl TorrentServiceBuilder {
         self
     }
 
+    /// Fixes the answer to whether the system has IPv6 (RD-1700-01).
+    #[cfg(test)]
+    pub(crate) fn with_ipv6_probe(mut self, ipv6_probe: Ipv6Probe) -> Self {
+        self.ipv6_probe = ipv6_probe;
+        self
+    }
+
     /// Shortens the bandwidth watcher's interval, so a test sees a profile change applied.
     #[cfg(test)]
     pub(crate) fn with_bandwidth_interval(mut self, interval: Duration) -> Self {
@@ -137,6 +148,8 @@ impl TorrentServiceBuilder {
                 bandwidth: self.bandwidth,
                 trust_probe: self.trust_probe,
                 upnp_skip_logged: std::sync::atomic::AtomicBool::new(false),
+                ipv6_probe: self.ipv6_probe,
+                ipv6_missing_logged: std::sync::atomic::AtomicBool::new(false),
                 loopback_only: self.loopback_only,
                 shutdown: CancellationToken::new(),
             }),

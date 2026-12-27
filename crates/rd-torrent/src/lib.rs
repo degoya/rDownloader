@@ -16,6 +16,7 @@ mod dropped_seeds;
 mod error;
 mod fetch;
 mod forget;
+mod ip_family;
 mod kill_switch;
 mod limits;
 mod metadata;
@@ -142,6 +143,10 @@ pub(crate) struct ServiceInner {
     pub(crate) trust_probe: upnp::TrustProbe,
     /// Whether the skipped UPnP request has been named in the log already.
     pub(crate) upnp_skip_logged: std::sync::atomic::AtomicBool,
+    /// Asks whether the system has IPv6 at all (RD-1700-01); a fixed answer in tests.
+    pub(crate) ipv6_probe: ip_family::Ipv6Probe,
+    /// Whether its absence has been named in the log already.
+    pub(crate) ipv6_missing_logged: std::sync::atomic::AtomicBool,
     /// Keeps every session on loopback, without DHT and local discovery; only a test sets it.
     pub(crate) loopback_only: bool,
     pub shutdown: CancellationToken,
