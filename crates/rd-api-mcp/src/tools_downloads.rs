@@ -108,7 +108,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search; one with a {{password}} marker only for a token with api:queue. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A hoster link takes its account at each start, not when it was added: the hoster's own account first, then the multihoster accounts in the account list's order; an account that hit its limit for that hoster (codes ending .limit_reached, .host_unavailable, .temporarily_unavailable, .host_unsupported) is skipped for that hoster until its wait ends, and a file that hit it moves to the next account at once without spending a retry; an account named by hand in add_download keeps it. A queued row with waiting_for_accounts {host, until} is held back because every account that covers its hoster is at its limit; it starts when the first is free again. A paused row with paused_for_reconnect true was stopped by a running reconnect, which resumes it by itself; pause it to keep it stopped. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each. A token without api:queue reads an address shortened to scheme, host and file name."
+        description = "List downloads with optional state/package/name filters, paginated. name_contains matches the file name or the package name, like the web UI's search; one with a {{password}} marker only for a token with api:queue. Poll this or get_status_summary to observe progress. A failed row's error says why; get_download has its stable code and params. A queued row with waiting_for_host is held back because that host has no free connection (per-host connection limit, max_connections_per_host); it takes no parallel-download place meanwhile, and a file of another host starts instead. A hoster link takes its account at each start, not when it was added: the hoster's own account first, then the multihoster accounts in the account list's order; an account that hit its limit for that hoster (codes ending .limit_reached, .host_unavailable, .temporarily_unavailable, .host_unsupported) is skipped for that hoster until its wait ends, and a file that hit it moves to the next account at once without spending a retry; an account named by hand in add_download keeps it. A queued row with waiting_for_accounts {host, until} is held back because every account that covers its hoster is at its limit; it starts when the first is free again. A paused row with paused_for_reconnect true was stopped by a running reconnect, which resumes it by itself; pause it to keep it stopped. A running Usenet row carries connections: the NNTP connections working for that file right now. Files share the servers' connections (list_usenet_servers has each server's busy_connections), so two files on a server with 10 typically hold about 5 each. A running row with slow_reason became far slower than it was: hoster means the hoster sends slowly, drive means the drive writes slowly; no slow_reason means nothing was measured, not that the file is fast. A token without api:queue reads an address shortened to scheme, host and file name."
     )]
     pub async fn list_downloads(
         &self,
@@ -134,6 +134,7 @@ impl RdMcpServer {
             let account_waits = self.state.scheduler.account_waits();
             let live = self.state.scheduler.live_connections();
             let held = self.state.scheduler.reconnect_paused().await;
+            let slow = self.state.scheduler.slow_reasons();
             let project = |file: rd_core::DownloadFile| {
                 // The last dispatch pass's word, for a row that is still queued.
                 let queued = file.state == rd_core::DownloadState::Queued;
@@ -151,6 +152,10 @@ impl RdMcpServer {
                     paused_for_reconnect: file.state == rd_core::DownloadState::Paused
                         && held.contains(&file.id),
                     connections: live.files.get(&file.id).copied(),
+                    slow_reason: (file.state == rd_core::DownloadState::Downloading)
+                        .then(|| slow.get(&file.id).copied())
+                        .flatten()
+                        .map(Into::into),
                     ..DownloadItem::from(file)
                 }
             };

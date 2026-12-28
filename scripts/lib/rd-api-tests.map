@@ -45,7 +45,7 @@
 
 # Named for the suites' sake: a row above selects every suite for these files already.
 ^crates/rd-api(-[a-z]+)?/src/setup_handlers(\.rs$|/)                                          + setup_wizard
-^crates/rd-api(-[a-z]+)?/src/config_handlers/(accounts|categories|hotfolders)\.rs$              + accounts category_rules hotfolders
+^crates/rd-api(-[a-z]+)?/src/config_handlers/(accounts|categories|hotfolders)\.rs$              + accounts category_rules hotfolders protected_roots
 
 # --- every route, every MCP tool -------------------------------------------------------------
 ^crates/rd-api(-[a-z]+)?/src/(.*_handlers\.rs|routes/)                                    + scope_matrix mcp wrong_method
@@ -123,7 +123,7 @@
 ^crates/rd-api(-[a-z]+)?/src/(idempotency|idempotency_tests)(\.rs$|/)                         idempotency_key
 ^crates/rd-api(-[a-z]+)?/src/download_handlers/create(\.rs$|/)                                + idempotency_key
 ^crates/rd-api(-[a-z]+)?/src/download_sources(\.rs$|/)                                        source_sets scope_matrix mcp
-^crates/rd-api(-[a-z]+)?/src/hotfolder_service(\.rs$|/)                                       hotfolder_poll hotfolders
+^crates/rd-api(-[a-z]+)?/src/hotfolder_service(\.rs$|/)                                       hotfolder_poll hotfolder_autostart hotfolders
 ^crates/rd-api(-[a-z]+)?/src/(media_dto|media_handlers|routes/media)(\.rs$|/)                 media_cookie_profile media_manifest indexer_search torznab_search candidate_routes
 ^crates/rd-api(-[a-z]+)?/src/(metrics|metrics_format|stats_handlers|stats_retention_service|routes/stats)(\.rs$|/)   metrics data_reset
 ^crates/rd-api(-[a-z]+)?/src/(mfa_handlers|password_handlers|step_up)(\.rs$|/)                mfa passkeys auth step_up password_reset restore_step_up
@@ -235,7 +235,7 @@
 ^crates/rd-core/src/collector_link_filter(\.rs$|/)                                            area_backup mcp
 ^crates/rd-core/src/source_set(\.rs$|/)                                                       source_sets mirrors mcp
 ^crates/rd-core/src/diagnostics(\.rs$|/)                                                      diagnostics data_reset mcp
-^crates/rd-core/src/hotfolder(\.rs$|/)                                                        hotfolder_poll hotfolders
+^crates/rd-core/src/hotfolder(\.rs$|/)                                                        hotfolder_poll hotfolder_autostart hotfolders
 ^crates/rd-core/src/media/                                                                media_cookie_profile media_manifest mcp
 ^crates/rd-core/src/mfa(\.rs$|/)                                                              mfa passkeys auth step_up
 ^crates/rd-core/src/(recording|stream|stream_schedule)(\.rs$|/)                               stream_schedules area_backup mcp

@@ -48,9 +48,8 @@ fn replacement(label: &str) -> ConfigReplacement {
                 ratio_milli: Some(2_500),
                 time: Some(rd_core::SeedTimeLimit::Unlimited),
             }),
-            // Round-tripped too: plugin steps somebody chose must not come back quieter.
+            // Round-tripped too: chosen plugin steps and a written library layout (RD-1100-08).
             plugin_steps: Some(vec!["019d0000-0000-7000-8000-000000000106".to_owned()]),
-            // Round-tripped too: a library layout somebody wrote is configuration (RD-1100-08).
             sorting: Some(rd_core::SortTemplates {
                 series: Some(
                     "{show}/Season {season:00}/{show} - S{season:00}E{episode:00}".to_owned(),
@@ -93,6 +92,7 @@ fn replacement(label: &str) -> ConfigReplacement {
             recursive: true,
             category_id: Some(category_id),
             import_mode: ImportMode::Review,
+            start_containers: true,
             processed_path: "processed".to_owned(),
             failed_path: "failed".to_owned(),
             enabled: true,

@@ -324,6 +324,7 @@ use crate::{
     dto::CreateCategoryRequest,
     dto::CreateCategoryRuleRequest,
     dto::CreateHotFolderRequest,
+    crate::config_handlers::HotFolderExample,
     dto::CreateAccountRequest,
     dto::UpdateAccountRequest,
     dto::AccountOrderRequest,

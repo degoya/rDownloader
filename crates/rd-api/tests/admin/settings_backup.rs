@@ -87,6 +87,7 @@ async fn seed_all(harness: &Harness, directory: &std::path::Path) -> SeededConfi
             recursive: true,
             category_id: Some(category.id),
             import_mode: rd_core::ImportMode::Review,
+            start_containers: false,
             processed_path: "processed".to_owned(),
             failed_path: "failed".to_owned(),
             enabled: false,

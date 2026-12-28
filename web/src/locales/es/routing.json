@@ -350,8 +350,8 @@
     "name_description": "Solo sirve para distinguir tus carpetas vigiladas.",
     "name_placeholder": "Entrada local de archivos",
     "path_label": "Carpeta vigilada",
-    "path_description": "Ruta absoluta que se examina en busca de archivos .nzb, .torrent, .dlc, .ccf y .rsdf.",
-    "path_placeholder": "/config/watch",
+    "path_description": "Ruta completa de la carpeta. No puede estar en las carpetas propias de rDownloader, por ejemplo la de datos. En Docker tiene que estar montada.",
+    "path_placeholder": "Ruta completa",
     "category_label": "Categoría",
     "category_description": "Se aplica a cada importación de esta carpeta; sin ella deciden las reglas y la categoría por defecto.",
     "category_placeholder": "Categoría",
@@ -386,7 +386,10 @@
     "poll_saved": "Intervalo de sondeo guardado",
     "poll_save": "Guardar intervalo",
     "copy_path_hint": "Una copia necesita su propia carpeta: cambia la ruta antes de crearla.",
-    "disabled_badge": "INACTIVA"
+    "disabled_badge": "INACTIVA",
+    "start_containers_label": "Iniciar los contenedores tras la comprobación",
+    "start_containers_description": "Para .dlc, .ccf, .rsdf y los enlaces de .rdlinks. Los enlaces disponibles se inician solos. Los demás esperan en el LinkGrabber con su motivo.",
+    "start_containers_badge": "Inicia contenedores"
   },
   "import": {
     "open": "Importar categorías…",

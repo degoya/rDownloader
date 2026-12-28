@@ -21,6 +21,7 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
   return {
     max_active_files: 3,
     sequential_packages: false,
+    replace_slow_connections: true,
     max_chunks_per_file: 4,
     max_connections_per_host: 6,
     nntp_connections_per_file: 0,

@@ -55,6 +55,7 @@ fn config(directory: &std::path::Path) -> HotFolderConfig {
         recursive: false,
         category_id: None,
         import_mode: ImportMode::Review,
+        start_containers: false,
         processed_path: "processed".to_owned(),
         failed_path: "failed".to_owned(),
         enabled: true,

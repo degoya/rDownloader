@@ -132,6 +132,7 @@ impl Scanner<'_> {
             content,
             mode: self.config.import_mode,
             category_id: self.config.category_id,
+            start_containers: self.config.start_containers,
         };
         let mut failure = None;
         let destination = match self.sink.submit(intake).await {

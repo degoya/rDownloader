@@ -390,6 +390,7 @@ function accountLabel(id: string | null | undefined): string | null {
                 :waiting-for-host="transfers.downloadHostWaits[row.download.id] ?? null"
                 :waiting-for-accounts="transfers.downloadAccountWaits[row.download.id] ?? null"
                 :connections="transfers.downloadConnections[row.download.id] ?? null"
+                :slow-reason="transfers.downloadSlowReasons[row.download.id] ?? null"
                 :destination="row.group.package.destination"
                 :account-label="accountLabel(row.download.account_id)"
                 :selected="selection.selectedFiles.value.has(row.download.id)"

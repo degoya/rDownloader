@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { api, responseError, resultMessage } from '@/api/client'
@@ -45,10 +45,11 @@ const deletingId = ref<string | null>(null)
 const form = reactive<CreateHotFolder>({
   name: '',
   executor: { kind: 'daemon' },
-  path: '/config/watch',
+  path: '',
   recursive: false,
   category_id: null,
   import_mode: 'review',
+  start_containers: false,
   processed_path: 'processed',
   failed_path: 'failed',
   enabled: true
@@ -63,10 +64,12 @@ const list = useEditableList<HotFolder, CreateHotFolder>({
     copyOf.value = null
     form.name = ''
     form.executor = { kind: 'daemon' }
-    form.path = '/config/watch'
+    form.path = ''
+    void suggestPath()
     form.recursive = false
     form.category_id = null
     form.import_mode = 'review'
+    form.start_containers = false
     form.processed_path = 'processed'
     form.failed_path = 'failed'
     form.enabled = true
@@ -80,6 +83,18 @@ const list = useEditableList<HotFolder, CreateHotFolder>({
   })
 })
 const { editingId, pending, error } = list
+
+/**
+ * A folder that works on this installation, asked of the service (#65): a fixed example was
+ * refused in Docker, where it lies in the data folder. It only ever fills an empty field of a new
+ * entry; without an answer the field stays empty.
+ */
+async function suggestPath(): Promise<void> {
+  const response = await api.GET('/api/v1/hotfolders/example')
+  const path = response.data?.path
+  if (path && !form.path && editingId.value === null && copyOf.value === null) form.path = path
+}
+onMounted(() => void suggestPath())
 
 /**
  * The poll interval is saved on its own, like everything else on this tab, and never through
@@ -153,6 +168,7 @@ function fill(folder: HotFolder): void {
   form.recursive = folder.recursive
   form.category_id = folder.category_id ?? null
   form.import_mode = folder.import_mode
+  form.start_containers = folder.start_containers ?? false
   form.processed_path = folder.processed_path
   form.failed_path = folder.failed_path
   form.enabled = folder.enabled
@@ -213,6 +229,9 @@ async function remove(folder: HotFolder): Promise<void> {
           <UFormField :label="t('routing.hotfolder.mode_label')" :description="t('routing.hotfolder.mode_description')">
             <USelect v-model="importMode" :items="importModeItems" value-key="value" class="w-full" />
           </UFormField>
+          <UFormField orientation="horizontal" :label="t('routing.hotfolder.start_containers_label')" :description="t('routing.hotfolder.start_containers_description')">
+            <USwitch v-model="form.start_containers" :aria-label="t('routing.hotfolder.start_containers_label')" />
+          </UFormField>
           <UFormField required :label="t('routing.hotfolder.processed_label')" :description="t('routing.hotfolder.processed_description')">
             <UInput v-model="form.processed_path" required class="w-full font-mono" :placeholder="t('routing.hotfolder.processed_placeholder')" />
           </UFormField>
@@ -256,6 +275,7 @@ async function remove(folder: HotFolder): Promise<void> {
               </div>
               <UBadge v-if="editingId === folder.id" color="primary" variant="subtle">{{ t('common.editing') }}</UBadge>
               <UBadge v-if="!folder.enabled" color="neutral" variant="subtle">{{ t('routing.hotfolder.disabled_badge') }}</UBadge>
+              <UBadge v-if="folder.start_containers" color="neutral" variant="outline">{{ t('routing.hotfolder.start_containers_badge') }}</UBadge>
               <UBadge color="neutral" variant="outline">{{ folder.import_mode === 'enqueue' ? t('routing.hotfolder.mode_enqueue') : t('routing.hotfolder.mode_review') }}</UBadge>
               <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-copy-plus" :label="t('common.actions.duplicate')" :title="t('common.duplicate_hint')" @click="duplicate(folder)" />
               <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="t('common.actions.edit')" :title="t('common.actions.edit')" @click="edit(folder)" />

@@ -103,6 +103,15 @@ impl Book {
         )
     }
 
+    /// The new connection in place of one of `download`'s was refused more than once. The old one
+    /// was served until a moment ago, so this teaches no smaller limit: nobody asks for a while,
+    /// and the next refusal is judged like any other.
+    pub(in crate::account_gate) fn not_replaced(&mut self, download: DownloadId, now: Instant) {
+        self.closed(download, now);
+        self.refusals += 1;
+        self.cool(now);
+    }
+
     /// The link of `download` was refused before the engine asked: by the plugin's look at it or
     /// the scheduler's. Answers whether the limit changed.
     pub(in crate::account_gate) fn start_refused(

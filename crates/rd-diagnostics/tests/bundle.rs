@@ -66,6 +66,7 @@ fn input() -> BundleInput {
         notifications: Default::default(),
         queue: Default::default(),
         account_connections: Vec::new(),
+        pace: rd_http::PaceReport::default(),
     }
 }
 
@@ -96,7 +97,8 @@ fn the_same_state_gives_the_same_inventory_and_digest() {
             "doctor",
             "recent-errors",
             "notifications",
-            "queue"
+            "queue",
+            "pace"
         ]
     );
     assert_eq!(first.digest.len(), 64);
@@ -122,7 +124,7 @@ fn the_same_state_and_clock_give_byte_identical_archives() {
     let second = bundle::build(&input(), &ids, now).expect("bundle");
     assert_eq!(first.bytes, second.bytes);
     assert_eq!(first.manifest, second.manifest);
-    assert_eq!(first.manifest.entries.len(), 7);
+    assert_eq!(first.manifest.entries.len(), 8);
     assert!(first.manifest.omitted.is_empty());
     assert_eq!(first.manifest.created_at, "2026-09-20T12:30:00Z");
     assert_eq!(
@@ -156,7 +158,8 @@ fn a_deselected_entry_is_left_out_and_named_in_the_manifest() {
             "system-checks",
             "recent-errors",
             "notifications",
-            "queue"
+            "queue",
+            "pace"
         ]
     );
     let mut manifest = String::new();

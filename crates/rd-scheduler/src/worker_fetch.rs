@@ -27,7 +27,7 @@ pub(in crate::worker) struct Replan<'a> {
 pub(in crate::worker) async fn fetch(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
-    client: reqwest::Client,
+    client: rd_http::TransferClient,
     query: Option<Arc<rd_http::QueryCredential>>,
     request: DownloadRequest,
     replan: Replan<'_>,
@@ -78,7 +78,7 @@ pub(in crate::worker) async fn fetch(
 async fn fetch_once(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
-    client: reqwest::Client,
+    client: rd_http::TransferClient,
     query: Option<Arc<rd_http::QueryCredential>>,
     mut request: DownloadRequest,
     cancellation: CancellationToken,
@@ -94,15 +94,17 @@ async fn fetch_once(
         .transform
         .as_ref()
         .map(|plan| (file.id, plan.transform.fingerprint().to_owned()));
+    let pace = scheduler.file_pace(file, &request.url).await;
     let engine = DownloadEngine::new(client, scheduler.scoped_limiter(file).await)
         .with_host_limits(scheduler.host_limits().clone())
         .with_account(scheduler.account_gate(file))
-        .with_query_credential(query);
+        .with_query_credential(query)
+        .with_pace(Some(pace.clone()));
     // From here the chunks ask the limiter themselves; the dispatcher stops counting the
     // connections this file promised (RD-1130-02).
     scheduler.host_handed_over(file.id).await;
     let keeper = crate::part_progress::Keeper::new(scheduler, file, &request.part_path);
-    engine
+    let outcome = engine
         .download(
             request,
             Arc::new(DatabaseCheckpoint {
@@ -113,7 +115,13 @@ async fn fetch_once(
             }),
             cancellation,
         )
-        .await
+        .await;
+    pace.ended(crate::pace::ended(&outcome));
+    if outcome.is_err() && pace.link_holds() {
+        // Only the new connection was missing: the next attempt asks for no other link.
+        scheduler.account_links.keep(file.id);
+    }
+    outcome
 }
 
 /// Brings the chunk rows to the layout a transformed file is fetched in (RD-1620-17).

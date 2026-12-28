@@ -1,6 +1,7 @@
 //! What the queue amounts to: the summary, and the moving transfer rates.
 
 use super::*;
+use rd_api_core::dto::SlowTransferReason;
 
 #[utoipa::path(get, path = "/api/v1/downloads/summary", tag = "downloads", responses((status = 200, body = DownloadSummaryResponse)))]
 pub async fn download_summary(
@@ -183,14 +184,22 @@ pub async fn download_rates(
     let rates = moving_rates(state.scheduler.transfer_rates(), &downloads);
     let queue = queue_rate(&rates, &downloads);
     let live = state.scheduler.live_connections();
+    let slow = state.scheduler.slow_reasons();
     let entries = downloads
         .iter()
         .filter_map(|download| {
             let bytes_per_second = rates.get(&download.id).copied().unwrap_or_default();
             let connections = live.files.get(&download.id).copied();
-            // Only what is moving or holds a connection. A rate of zero carries no estimate
-            // either, so a row for it would say nothing the absence does not already say.
-            (bytes_per_second > 0 || connections.is_some()).then(|| DownloadRateEntry {
+            let slow_reason = (download.state == rd_core::DownloadState::Downloading)
+                .then(|| slow.get(&download.id).copied())
+                .flatten()
+                .map(SlowTransferReason::from);
+            // Only what is moving, holds a connection or is slow for a known reason. A rate of
+            // zero carries no estimate either, so any other row for it would say nothing the
+            // absence does not already say.
+            let says_something =
+                bytes_per_second > 0 || connections.is_some() || slow_reason.is_some();
+            says_something.then(|| DownloadRateEntry {
                 id: download.id,
                 bytes_per_second,
                 eta_seconds: rd_scheduler::estimate_seconds(
@@ -198,6 +207,7 @@ pub async fn download_rates(
                     bytes_per_second,
                 ),
                 connections,
+                slow_reason,
             })
         })
         .collect();

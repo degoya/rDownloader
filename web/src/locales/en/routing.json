@@ -350,8 +350,8 @@
     "name_description": "Only used to tell your hotfolders apart.",
     "name_placeholder": "Local file inbox",
     "path_label": "Watched folder",
-    "path_description": "Absolute path that is scanned for .nzb, .torrent, .dlc, .ccf and .rsdf files.",
-    "path_placeholder": "/config/watch",
+    "path_description": "Full path of the folder. It must not lie in rDownloader’s own folders, for example the data folder. In Docker it has to be mounted.",
+    "path_placeholder": "Full path",
     "category_label": "Category",
     "category_description": "Assigned to every import from this folder; without it the rules and the default category decide.",
     "category_placeholder": "Category",
@@ -386,7 +386,10 @@
     "poll_saved": "Poll interval saved",
     "poll_save": "Save interval",
     "copy_path_hint": "A copy needs a folder of its own: change the path before creating it.",
-    "disabled_badge": "OFF"
+    "disabled_badge": "OFF",
+    "start_containers_label": "Start containers after the check",
+    "start_containers_description": "For .dlc, .ccf, .rsdf and the links in .rdlinks. Links that are online start by themselves. All others wait in the LinkGrabber with their reason.",
+    "start_containers_badge": "Starts containers"
   },
   "import": {
     "open": "Import categories…",

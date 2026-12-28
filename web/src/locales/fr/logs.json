@@ -69,6 +69,9 @@
         },
         "queue": {
           "description": "paquets par état et étape de post-traitement, les 50 derniers changements d’état de paquets, téléchargements par état et code d’erreur, les connexions de chaque compte d’hébergeur (id du compte et nombres)"
+        },
+        "pace": {
+          "description": "les téléchargements des deux dernières heures : vitesse par minute, connexions et ce qu’elles ont attendu (hébergeur, limite de vitesse, disque), avec pauses, redémarrages et changements de fichier"
         }
       },
       "redaction": {
@@ -81,7 +84,8 @@
         "notifications": "les points de terminaison, sujets, titres, textes et dossiers de paquets ne sont pas lus ; d’un modèle, seule sa présence est indiquée",
         "queue": "les noms de paquets et de fichiers, dossiers et adresses ne sont pas lus ; les paquets apparaissent par id et id de catégorie",
         "log_allowlist": "seuls les champs d’une liste autorisée gardent leur valeur (ID, codes, états, nombres) ; tout autre champ garde son nom et affiche [removed]",
-        "log_free_text": "les noms de fichiers, de serveurs et d’abonnements, les ID de message, les URL et les chemins sont retirés par motif des messages, erreurs et sorties d’outils ; un titre écrit en mots ordinaires peut rester, décochez donc ce fichier si cela compte"
+        "log_free_text": "les noms de fichiers, de serveurs et d’abonnements, les ID de message, les URL et les chemins sont retirés par motif des messages, erreurs et sorties d’outils ; un titre écrit en mots ordinaires peut rester, décochez donc ce fichier si cela compte",
+        "pace": "les fichiers et les connexions n’apparaissent que sous forme de numéros, un hébergeur que par le nom de son plugin ; aucun nom de fichier, lien, adresse, nom de serveur ou de compte"
       },
       "exclusion": {
         "file_contents": "le contenu et les noms de fichier des téléchargements",

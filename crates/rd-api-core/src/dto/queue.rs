@@ -88,6 +88,28 @@ pub struct DownloadRateEntry {
     /// never add up to more than `usenet_servers` has busy. `None` for every other transport
     /// and for a file waiting for a free connection.
     pub connections: Option<u32>,
+    /// Why the transfer is slow, only where it is measured (RD-1710-02).
+    pub slow_reason: Option<SlowTransferReason>,
+}
+
+/// What slows a running transfer down, judged by the speed it held itself. A line that was slow
+/// from the start, a speed limit and a line shared by many files are none of these.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SlowTransferReason {
+    /// The hoster sends far less than it did for this file before.
+    Hoster,
+    /// The drive writes slower than the bytes arrive.
+    Drive,
+}
+
+impl From<rd_scheduler::SlowReason> for SlowTransferReason {
+    fn from(reason: rd_scheduler::SlowReason) -> Self {
+        match reason {
+            rd_scheduler::SlowReason::Hoster => Self::Hoster,
+            rd_scheduler::SlowReason::Drive => Self::Drive,
+        }
+    }
 }
 
 /// How far one entry is that a runner works on right now (RD-1480-18).

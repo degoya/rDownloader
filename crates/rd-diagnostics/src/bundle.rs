@@ -80,6 +80,8 @@ pub struct BundleInput {
     pub queue: rd_db::QueueDiagnostics,
     /// The connections of the hoster accounts used since the start.
     pub account_connections: Vec<rd_http::AccountConnectionsReport>,
+    /// The transfers' speed by the minute and their connections, by numbers (RD-1710-02).
+    pub pace: rd_http::PaceReport,
 }
 
 /// One file the bundle may contain, as the preview shows it.

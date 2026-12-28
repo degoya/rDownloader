@@ -350,8 +350,8 @@
     "name_description": "Dient nur dazu, deine Hotfolder auseinanderzuhalten.",
     "name_placeholder": "Lokaler Datei-Eingang",
     "path_label": "Überwachter Ordner",
-    "path_description": "Absoluter Pfad, der auf .nzb-, .torrent-, .dlc-, .ccf- und .rsdf-Dateien geprüft wird.",
-    "path_placeholder": "/config/watch",
+    "path_description": "Vollständiger Pfad des Ordners. Er darf nicht in rDownloaders eigenen Ordnern liegen, etwa im Datenordner. In Docker muss er eingebunden sein.",
+    "path_placeholder": "Vollständiger Pfad",
     "category_label": "Kategorie",
     "category_description": "Gilt für jeden Import aus diesem Ordner; ohne Auswahl entscheiden die Regeln und die Standardkategorie.",
     "category_placeholder": "Kategorie",
@@ -386,7 +386,10 @@
     "poll_saved": "Abfrageintervall gespeichert",
     "poll_save": "Intervall speichern",
     "copy_path_hint": "Eine Kopie braucht einen eigenen Ordner: vor dem Anlegen den Pfad ändern.",
-    "disabled_badge": "AUS"
+    "disabled_badge": "AUS",
+    "start_containers_label": "Container nach der Prüfung starten",
+    "start_containers_description": "Gilt für .dlc, .ccf, .rsdf und die Links aus .rdlinks. Links, die online sind, starten von selbst. Alle anderen warten mit ihrem Grund im LinkGrabber.",
+    "start_containers_badge": "Startet Container"
   },
   "import": {
     "open": "Kategorien importieren…",

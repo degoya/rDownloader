@@ -28,16 +28,24 @@ vi.mock('@/api/client', () => apiClientMock({
 }))
 vi.mock('@/composables/useConfirm', () => confirmMock())
 
+/** What the service names as a folder that works here. */
+let example: string | null = '/downloads/watch'
+beforeEach(() => {
+  example = '/downloads/watch'
+  get.mockImplementation((url: string) => Promise.resolve(url === '/api/v1/hotfolders/example' ? { data: { path: example } } : {}))
+})
+
 const { default: RoutingHotfolders } = await import('./RoutingHotfolders.vue')
 
 const FOLDER: HotFolder = {
   id: 'folder-1',
   name: 'Inbox',
   executor: { kind: 'daemon' },
-  path: '/config/watch',
+  path: '/downloads/inbox',
   recursive: false,
   category_id: null,
   import_mode: 'review',
+  start_containers: false,
   processed_path: 'processed',
   failed_path: 'failed',
   enabled: true
@@ -61,7 +69,6 @@ function field(): HTMLInputElement {
 
 describe('RoutingHotfolders poll interval', () => {
   beforeEach(() => {
-    get.mockReset()
     put.mockReset()
   })
 
@@ -133,14 +140,14 @@ describe('RoutingHotfolders duplicate', () => {
     expect(screen.getByRole('button', { name: routing.hotfolder.create })).toBeTruthy()
     expect(screen.getByRole('button', { name: common.actions.cancel_edit })).toBeTruthy()
 
-    post.mockResolvedValue({ data: { ...original, id: 'folder-2', name: 'Inbox (copy)', path: '/config/watch-2' } })
-    await fireEvent.update(screen.getByPlaceholderText(routing.hotfolder.path_placeholder), '/config/watch-2')
+    post.mockResolvedValue({ data: { ...original, id: 'folder-2', name: 'Inbox (copy)', path: '/downloads/inbox-2' } })
+    await fireEvent.update(screen.getByPlaceholderText(routing.hotfolder.path_placeholder), '/downloads/inbox-2')
     await fireEvent.click(screen.getByRole('button', { name: routing.hotfolder.create }))
 
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     expect(post.mock.calls[0]?.[1]?.body).toMatchObject({
       name: 'Inbox (copy)',
-      path: '/config/watch-2',
+      path: '/downloads/inbox-2',
       recursive: true,
       import_mode: 'enqueue',
       processed_path: 'done',
@@ -165,5 +172,53 @@ describe('RoutingHotfolders state', () => {
     expect(paused.querySelector('[data-chip-dot]')).toBeNull()
     expect(active.querySelector('[data-chip-dot]')).not.toBeNull()
     for (const dot of document.querySelectorAll('[data-chip]')) expect(dot.textContent).toBe('')
+  })
+})
+
+/** #65: the form starts with a folder the service takes, never with one it refuses. */
+describe('RoutingHotfolders suggested folder', () => {
+  function pathField(): HTMLInputElement {
+    return screen.getByPlaceholderText(routing.hotfolder.path_placeholder) as HTMLInputElement
+  }
+
+  it('fills in what the service names and asks again after a folder was created', async () => {
+    mount()
+    await waitFor(() => expect(pathField().value).toBe('/downloads/watch'))
+
+    post.mockResolvedValue({ data: { ...FOLDER, id: 'folder-2', path: '/downloads/watch' } })
+    example = '/downloads/watch-2'
+    await fireEvent.update(screen.getByPlaceholderText(routing.hotfolder.name_placeholder), 'Second')
+    await fireEvent.click(screen.getByRole('button', { name: routing.hotfolder.create }))
+    await waitFor(() => expect(pathField().value).toBe('/downloads/watch-2'))
+  })
+
+  it('leaves the field empty when there is none, and never replaces the path of a folder being edited', async () => {
+    example = null
+    mount()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    expect(pathField().value).toBe('')
+
+    example = '/downloads/watch'
+    await fireEvent.click(screen.getByRole('button', { name: common.actions.edit }))
+    expect(pathField().value).toBe('/downloads/inbox')
+  })
+})
+
+/** #66: the switch is off for a new folder, is sent with it and shows on the row. */
+describe('RoutingHotfolders start after the check', () => {
+  it('sends the switch and marks a folder that has it on', async () => {
+    post.mockReset()
+    mount()
+    await waitFor(() => expect(get).toHaveBeenCalled())
+    expect(screen.queryByText(routing.hotfolder.start_containers_badge)).toBeNull()
+    post.mockResolvedValue({ data: { ...FOLDER, id: 'folder-2', name: 'Second', start_containers: true } })
+
+    await fireEvent.update(screen.getByPlaceholderText(routing.hotfolder.name_placeholder), 'Second')
+    await fireEvent.click(screen.getByLabelText(routing.hotfolder.start_containers_label))
+    await fireEvent.click(screen.getByRole('button', { name: routing.hotfolder.create }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post.mock.calls[0]?.[1]?.body).toMatchObject({ start_containers: true })
+    await waitFor(() => expect(screen.getByText(routing.hotfolder.start_containers_badge)).toBeTruthy())
   })
 })

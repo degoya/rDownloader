@@ -67,7 +67,11 @@ fn only_the_online_links_of_the_hand_over_are_taken() {
     // Somebody else's link, online, in the package this hand-over shares.
     candidates.push(candidate(earlier, first, "online", None));
 
-    let taken = online_links(&candidates, &HashSet::from([ours]));
+    let taken = online_links(
+        &candidates,
+        &HashSet::from([ours]),
+        LinkCandidate::goes_unasked,
+    );
 
     assert_eq!(
         taken,
@@ -83,7 +87,14 @@ fn a_hand_over_with_nothing_online_takes_nothing() {
         candidate(ours, package, "offline", None),
         candidate(ours, package, "duplicate", None),
     ];
-    assert!(online_links(&candidates, &HashSet::from([ours])).is_empty());
+    assert!(
+        online_links(
+            &candidates,
+            &HashSet::from([ours]),
+            LinkCandidate::goes_unasked
+        )
+        .is_empty()
+    );
 }
 
 /// RD-1640-02: a check that came to no conclusion says nothing against the link, so it goes along
@@ -107,7 +118,11 @@ fn a_link_nobody_could_check_is_taken_along() {
     })
     .collect();
 
-    let taken = online_links(&candidates, &HashSet::from([ours]));
+    let taken = online_links(
+        &candidates,
+        &HashSet::from([ours]),
+        LinkCandidate::goes_unasked,
+    );
 
     let ids = candidates.iter().map(|candidate| candidate.id).collect();
     assert_eq!(taken, vec![(package, ids)]);

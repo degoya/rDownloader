@@ -69,6 +69,9 @@
         },
         "queue": {
           "description": "packages per state and post-processing stage, the newest 50 package state changes, downloads per state and error code, the connections of each hoster account (account id and numbers)"
+        },
+        "pace": {
+          "description": "the downloads of the last two hours: speed by the minute, connections and what they waited for (hoster, speed limit, drive), with pauses, restarts and file changes"
         }
       },
       "redaction": {
@@ -81,7 +84,8 @@
         "notifications": "endpoints, topics, titles, texts and package folders are not read; a template shows only whether it is set",
         "queue": "package and file names, folders and addresses are not read; packages appear by id and category id",
         "log_allowlist": "only fields on an allowlist keep their value (ids, codes, states, numbers); every other field keeps its name and shows [removed]",
-        "log_free_text": "file, server and subscription names, message IDs, URLs and paths are taken out of messages, errors and tool output by pattern; a title written as plain words can remain, so untick this file if that matters"
+        "log_free_text": "file, server and subscription names, message IDs, URLs and paths are taken out of messages, errors and tool output by pattern; a title written as plain words can remain, so untick this file if that matters",
+        "pace": "files and connections appear as numbers only, a hoster only by its plugin's name; no file names, links, addresses, server or account names"
       },
       "exclusion": {
         "file_contents": "file contents and file names of downloads",

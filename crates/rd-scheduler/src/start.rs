@@ -152,6 +152,7 @@ impl SchedulerHandle {
             free_slots: Arc::new(Mutex::new(HashMap::new())),
             runners: Arc::new(runner::RunnerRegistry::new(runners)),
             rates: Arc::new(rates::RateSampler::default()),
+            pace: rd_http::PaceBook::default(),
             move_turns: Arc::default(),
             places: Arc::default(),
             silent_folders: Arc::default(),
@@ -197,6 +198,7 @@ impl SchedulerHandle {
             });
         }
         // A category move post-processing held back follows once the pipeline ends (RD-1290-01).
+        handle.restore_pace().await;
         let events = handle.database.subscribe();
         tokio::spawn(handle.clone().relocate_after_postprocess(events));
         // And one that waits for a drive once that is back, or failed (RD-1630-04, RD-1640-06).
@@ -231,6 +233,7 @@ impl SchedulerHandle {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        self.keep_pace().await;
         self.database.checkpoint_wal().await
     }
 }

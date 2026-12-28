@@ -219,22 +219,25 @@ async fn a_mirror_that_ignores_rest_is_not_asked_inside_the_file_without_a_hash(
     ];
     let part_path = harness.destination.join("mirror.part");
 
-    let outcome = DownloadEngine::new(Default::default(), rd_limits::ScopedLimiter::unlimited())
-        .download_from_sources(
-            MultiSourceRequest {
-                part_path: part_path.clone(),
-                total_bytes: total,
-                chunks,
-                sources: vec![source],
-                parallel_sources: 1,
-                pieces: None,
-                unverified: HashMap::new(),
-                whole_file_hash: false,
-            },
-            Arc::new(Ledger),
-            CancellationToken::new(),
-        )
-        .await;
+    let outcome = DownloadEngine::new(
+        rd_http::TransferClient::default(),
+        rd_limits::ScopedLimiter::unlimited(),
+    )
+    .download_from_sources(
+        MultiSourceRequest {
+            part_path: part_path.clone(),
+            total_bytes: total,
+            chunks,
+            sources: vec![source],
+            parallel_sources: 1,
+            pieces: None,
+            unverified: HashMap::new(),
+            whole_file_hash: false,
+        },
+        Arc::new(Ledger),
+        CancellationToken::new(),
+    )
+    .await;
 
     match outcome {
         Err(HttpDownloadError::Failure(failure)) => {

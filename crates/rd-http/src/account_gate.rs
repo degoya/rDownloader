@@ -431,6 +431,14 @@ impl Seat {
         }
     }
 
+    /// Its connection was given up for a new one, and the server had no place for that.
+    pub(crate) fn not_replaced(mut self) {
+        self.state = SeatState::Settled;
+        let download = self.download;
+        self.account
+            .change(|book| book.not_replaced(download, Instant::now()));
+    }
+
     /// Nothing was sent.
     pub(crate) fn unused(mut self) {
         self.state = SeatState::Settled;

@@ -168,7 +168,8 @@ async fn the_preview_inventory_is_deterministic() {
             "doctor",
             "recent-errors",
             "notifications",
-            "queue"
+            "queue",
+            "pace"
         ]
     );
     assert!(
@@ -259,7 +260,7 @@ async fn a_bundle_is_only_written_after_its_preview_was_approved() {
     assert_eq!(created["manifest"]["inventory_digest"], preview["digest"]);
     assert_eq!(
         created["manifest"]["entries"].as_array().map(Vec::len),
-        Some(7)
+        Some(8)
     );
 
     let response = router
@@ -308,6 +309,7 @@ async fn a_bundle_is_only_written_after_its_preview_was_approved() {
             "doctor.txt",
             "manifest.json",
             "notifications.json",
+            "pace.json",
             "queue.json",
             "recent-errors.json",
             "system-checks.json",

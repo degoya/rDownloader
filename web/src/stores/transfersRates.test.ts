@@ -152,6 +152,20 @@ describe('transfers store: rates and remaining time from the server', () => {
     expect(store.downloadHostWaits).toEqual({})
   })
 
+  /** RD-1710-02: the reason a file became slow, gone with the next read that names none. */
+  it('takes the reason a file is slow and drops it once it is over', async () => {
+    const rates = { bytes_per_second: 9, transferring_remaining_bytes: null, eta_seconds: null }
+    const entry = { id: 'a', bytes_per_second: 9, eta_seconds: null, connections: null }
+    serve([file('a', 'downloading', '0', null)], { ...rates, downloads: [{ ...entry, slow_reason: 'hoster' }] })
+    const store = useTransfersStore()
+    await store.refresh()
+    expect(store.downloadSlowReasons).toEqual({ a: 'hoster' })
+
+    serve([file('a', 'downloading', '0', null)], { ...rates, downloads: [{ ...entry, slow_reason: null }] })
+    await store.refresh()
+    expect(store.downloadSlowReasons).toEqual({})
+  })
+
   /** RD-1640-08: a file only the reconnect has paused goes on by itself; there is nothing to resume. */
   it('offers no resume while only the reconnect has files paused', async () => {
     const rates = { bytes_per_second: 0, transferring_remaining_bytes: null, eta_seconds: null, downloads: [] }

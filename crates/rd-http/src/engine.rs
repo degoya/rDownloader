@@ -11,6 +11,8 @@ mod encoding_tests;
 mod failure;
 #[cfg(test)]
 mod limit_tests;
+#[cfg(test)]
+mod replace_tests;
 mod request;
 mod resume;
 mod seats;
@@ -26,7 +28,6 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use async_trait::async_trait;
 use rd_core::{ChunkId, Failure};
 use rd_files::PartFile;
-use reqwest::Client;
 use thiserror::Error;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -35,7 +36,7 @@ use url::Url;
 use rd_limits::ScopedLimiter;
 
 use crate::{
-    AccountGate, ChunkSpec, QueryCredential,
+    AccountGate, ChunkSpec, FilePace, QueryCredential, TransferClient,
     deadlines::STALL_TIMEOUT,
     hostlimit::HostLimits,
     transform::{StreamTransform, TransformCheckpoint, plan_resume},
@@ -178,7 +179,7 @@ pub const LOCAL_IO_CODE: &str = "download.local_io";
 /// Concurrent range download executor.
 #[derive(Clone)]
 pub struct DownloadEngine {
-    client: Client,
+    client: TransferClient,
     limiter: ScopedLimiter,
     hosts: HostLimits,
     /// [`STALL_TIMEOUT`], shorter only in a test.
@@ -187,20 +188,30 @@ pub struct DownloadEngine {
     query: Option<Arc<QueryCredential>>,
     /// The seats of the download's account, where it has one (RD-1690-02).
     account: Option<AccountGate>,
+    /// Where the pace of the download is noted (RD-1710-02).
+    pace: Option<FilePace>,
 }
 
 impl DownloadEngine {
     /// Creates an engine around an isolated client and shared limiter.
     #[must_use]
-    pub fn new(client: Client, limiter: ScopedLimiter) -> Self {
+    pub fn new(client: impl Into<TransferClient>, limiter: ScopedLimiter) -> Self {
         Self {
-            client,
+            client: client.into(),
             limiter,
             hosts: HostLimits::default(),
             stall: STALL_TIMEOUT,
             query: None,
             account: None,
+            pace: None,
         }
+    }
+
+    /// Notes the pace of every connection of the download.
+    #[must_use]
+    pub fn with_pace(mut self, pace: Option<FilePace>) -> Self {
+        self.pace = pace;
+        self
     }
 
     /// The same engine with a stall deadline a test can wait for.
@@ -346,6 +357,7 @@ impl DownloadEngine {
             macs: Arc::clone(&macs),
             stall: self.stall,
             query: self.query.clone(),
+            pace: self.pace.clone(),
         };
         let open_chunks = request.chunks.iter().filter(|chunk| !chunk.is_complete());
         let covers = |chunk: &ChunkSpec| {
@@ -431,11 +443,11 @@ fn spawn_worker(
         Result<DownloadOutcome, HttpDownloadError>,
     )>,
     worker: Worker,
-    chunk: ChunkSpec,
+    mut chunk: ChunkSpec,
 ) {
     tasks.spawn(async move {
         let again = worker.clone();
-        let result = worker.run(chunk.clone()).await;
+        let result = worker.run(&mut chunk).await;
         (again, chunk, result)
     });
 }
@@ -453,7 +465,7 @@ impl DownloadEngine {
         part: PartFile,
         checkpoints: Arc<dyn CheckpointSink>,
         cancellation: CancellationToken,
-        chunk: ChunkSpec,
+        mut chunk: ChunkSpec,
         covers_whole_file: bool,
         total_bytes: u64,
     ) -> Result<DownloadOutcome, HttpDownloadError> {
@@ -478,8 +490,9 @@ impl DownloadEngine {
             macs: Arc::new(std::sync::Mutex::new(std::collections::BTreeMap::new())),
             stall: self.stall,
             query: self.query.clone(),
+            pace: self.pace.clone(),
         }
-        .run(chunk)
+        .run(&mut chunk)
         .await
     }
 }

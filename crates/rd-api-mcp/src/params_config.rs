@@ -344,6 +344,8 @@ pub(crate) struct CreateHotfolderParams {
     /// Whether subdirectories are watched too.
     pub recursive: Option<bool>,
     pub import_mode: ImportModeParam,
+    /// Start a container's links once the check found them online; off when omitted.
+    pub start_containers: Option<bool>,
     /// Subfolder for files that imported cleanly, relative to `path`.
     pub processed_path: String,
     /// Subfolder for files that failed, relative to `path`.
@@ -361,6 +363,7 @@ pub(crate) struct UpdateHotfolderParams {
     pub path: Option<String>,
     pub recursive: Option<bool>,
     pub import_mode: Option<ImportModeParam>,
+    pub start_containers: Option<bool>,
     pub processed_path: Option<String>,
     pub failed_path: Option<String>,
     pub category_id: Option<String>,

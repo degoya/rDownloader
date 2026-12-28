@@ -134,6 +134,31 @@ pub(crate) fn status_failure(status: StatusCode, headers: &header::HeaderMap) ->
 }
 
 impl HttpDownloadError {
+    /// Whether the server, or the provider in its place, answered, and not with the part of the
+    /// file it was asked for.
+    pub(super) fn is_an_answer(&self) -> bool {
+        match self {
+            Self::RangeIgnored | Self::RemoteChanged => true,
+            Self::Failure(failure) => failure.code.as_deref().is_some_and(|code| {
+                matches!(
+                    code,
+                    "download.http_status"
+                        | "download.not_a_file"
+                        | "download.redirect_not_allowed"
+                ) || code.starts_with("download.provider.")
+            }),
+            Self::Internal(_) | Self::Local(_) => false,
+        }
+    }
+
+    /// Whether the address does not work a second time. A busy server, a full account and a
+    /// connection that broke are no such refusal and say themselves when to ask again.
+    pub(super) fn refuses_the_link(&self) -> bool {
+        self.refuses_continuation()
+            || self.is_an_answer()
+                && matches!(self, Self::Failure(failure) if failure.category == FailureKind::Offline)
+    }
+
     /// Whether the server answered and would not hand out the rest of the file, where it might
     /// still send it from the start: another version, no parts, a page or a refusal in their
     /// place. A connection that broke and a server that is busy say nothing of the kind.

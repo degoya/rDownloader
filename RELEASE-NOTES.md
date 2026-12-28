@@ -12,9 +12,17 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.71.0
+## 1.72.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.71.0
+
+- A download that became much slower now says why, if this can be measured: the hoster sends slowly, or the drive writes slowly.
+- When a connection becomes very slow, a new one takes over once. We saw such a drop only on a test server, not at a real hoster. You can switch this off.
+- The diagnostic bundle now shows the speed of the last two hours, without file names, links or addresses.
+- A hotfolder can start links from containers such as .dlc by itself once the check has found them online. The switch is off at first.
+- The form for a new hotfolder suggests a folder that works, also in Docker. If a folder is refused, the message names one that works.
 
 ## 1.70.0
 

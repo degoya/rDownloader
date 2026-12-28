@@ -195,16 +195,13 @@ async fn assemble_client(
     let by_query = provider_credential
         .as_ref()
         .is_some_and(|held| rd_plugin_host::provider_transfers_by_query(&held.provider));
-    let client = if by_query {
-        scheduler
-            .clients
-            .get_or_create_transfer_without_cookies(context)
-            .await?
-    } else {
-        scheduler.clients.get_or_create_transfer(context).await?
-    };
+    let (client, renewal) = scheduler
+        .clients
+        .transfer_client(context, !by_query)
+        .await?;
     Ok(NetworkClient {
         client,
+        renewal,
         headers,
         profile_boundary,
         provider_credential,

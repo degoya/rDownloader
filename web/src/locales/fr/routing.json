@@ -350,8 +350,8 @@
     "name_description": "Sert uniquement à distinguer vos dossiers surveillés.",
     "name_placeholder": "Réception de fichiers locale",
     "path_label": "Dossier surveillé",
-    "path_description": "Chemin absolu analysé à la recherche de fichiers .nzb, .torrent, .dlc, .ccf et .rsdf.",
-    "path_placeholder": "/config/watch",
+    "path_description": "Chemin complet du dossier. Il ne doit pas se trouver dans les dossiers de rDownloader, par exemple celui des données. Dans Docker, il doit être monté.",
+    "path_placeholder": "Chemin complet",
     "category_label": "Catégorie",
     "category_description": "Appliquée à chaque import de ce dossier ; sans elle, les règles et la catégorie par défaut décident.",
     "category_placeholder": "Catégorie",
@@ -386,7 +386,10 @@
     "poll_saved": "Intervalle d’interrogation enregistré",
     "poll_save": "Enregistrer l’intervalle",
     "copy_path_hint": "Une copie a besoin de son propre dossier : modifiez le chemin avant de la créer.",
-    "disabled_badge": "INACTIF"
+    "disabled_badge": "INACTIF",
+    "start_containers_label": "Démarrer les conteneurs après la vérification",
+    "start_containers_description": "Pour .dlc, .ccf, .rsdf et les liens des .rdlinks. Les liens en ligne démarrent d’eux-mêmes. Tous les autres attendent dans le LinkGrabber avec leur motif.",
+    "start_containers_badge": "Démarre les conteneurs"
   },
   "import": {
     "open": "Importer des catégories…",

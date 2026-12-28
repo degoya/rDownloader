@@ -77,18 +77,28 @@ pub(crate) fn refuse_protected(
 /// S9). A hot folder is created when it does not exist, takes the files that land in it and
 /// moves them into its processed and failed folders: on the data or the plugin directory it
 /// would carry away the service's own files.
+///
+/// The refusal names `example`, a path that works here (#65). Without one the interface shows the
+/// English text, whose translation has a place for it.
 pub(crate) fn refuse_protected_hotfolder(
     path: &Path,
     protected: &[ProtectedDirectory],
+    example: Option<&Path>,
 ) -> Result<(), ApiError> {
-    match rd_files::protected_collision(path, protected) {
-        None => Ok(()),
-        Some(directory) => Err(ApiError::bad_request(
+    let Some(directory) = rd_files::protected_collision(path, protected) else {
+        return Ok(());
+    };
+    let refusal = "A hotfolder may not be, contain or lie inside a directory the service runs \
+                   programs, scripts or plugins from or keeps its data in";
+    let error = match example {
+        Some(example) => ApiError::bad_request(
             "hotfolder.protected_directory",
-            "A hotfolder may not be, contain or lie inside a directory the service runs \
-             programs, scripts or plugins from or keeps its data in",
+            format!("{refusal}. This one works: {}", example.display()),
         )
+        .with_param("example", example.display()),
+        None => ApiError::bad_request("hotfolder.protected_directory", refusal),
+    };
+    Err(error
         .with_param("path", path.display())
-        .with_param("directory", directory.kind)),
-    }
+        .with_param("directory", directory.kind))
 }

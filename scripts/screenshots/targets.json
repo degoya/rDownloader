@@ -24,9 +24,7 @@
       "scale": 2,
       "views": {
         "05-downloads": "05-downloads",
-        "08-linkgrabber": "08-linkgrabber",
-        "17-automation": "17-automation",
-        "42-settings-plugins": "42-settings-plugins"
+        "08-linkgrabber": "08-linkgrabber"
       }
     },
     "readme": {
@@ -41,14 +39,14 @@
   },
   "by_hand": {
     "50-grafana-dashboard": "Grafana, not rDownloader; the website's 50-grafana-dashboard.webp is the same view at scale 2",
-    "51-prometheus-targets": "Prometheus, not rDownloader; also the website's 51-prometheus-targets.webp",
-    "52-prometheus-graph": "Prometheus, not rDownloader; also the website's 52-prometheus-graph.webp",
+    "51-prometheus-targets": "Prometheus, not rDownloader",
+    "52-prometheus-graph": "Prometheus, not rDownloader",
     "53-jellyfin-api-key": "Jellyfin, not rDownloader",
     "54-notification-target-jellyfin": "needs a reachable Jellyfin server for the destination",
     "55-notification-deliveries-media": "needs deliveries to real media servers",
     "56-jellyfin-library-new-item": "Jellyfin, not rDownloader",
     "57-jellyfin-big-buck-bunny": "Jellyfin, not rDownloader",
-    "58-color-palettes": "a grid composed from every colour theme; the website's 58-color-themes.webp is the same grid at scale 2",
+    "58-color-palettes": "a grid composed from every colour theme",
     "59-palette-ocean-dark": "a colour theme switched by hand",
     "60-palette-rose-light": "a colour theme switched by hand",
     "61-palette-forest-dark": "a colour theme switched by hand",

@@ -74,6 +74,24 @@ describe('SettingsGeneralTab package by package', () => {
   })
 })
 
+/** RD-1710-03: replacing a slow connection is on unless somebody switches it off. */
+describe('SettingsGeneralTab slow connections', () => {
+  it('is on and can be switched off', async () => {
+    const settings: Record<string, unknown> = { ...defaultSettings() }
+    mountComponent(SettingsGeneralTab, {
+      messages: { settings: settingsMessages },
+      props: { modelValue: settings as never }
+    })
+    const toggle = screen.getByRole('switch', { name: settingsMessages.replace_slow_connections.label })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+
+    await fireEvent.click(toggle)
+    await settle()
+
+    expect(settings.replace_slow_connections).toBe(false)
+  })
+})
+
 /** RD-1340-01: the retries' middle stage and long wait beside the retry count. */
 describe('SettingsGeneralTab retry stages', () => {
   it('shows the middle stage as a count and the long wait in minutes', () => {

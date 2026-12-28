@@ -149,8 +149,8 @@ pub(super) async fn insert_hotfolders(
     for value in values {
         sqlx::query(
             "INSERT INTO hotfolders (id, name, executor_json, path, recursive, category_id, \
-             import_mode, processed_path, failed_path, enabled, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             import_mode, start_containers, processed_path, failed_path, enabled, created_at, \
+             updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(value.id.to_string())
         .bind(value.name)
@@ -159,6 +159,7 @@ pub(super) async fn insert_hotfolders(
         .bind(value.recursive)
         .bind(value.category_id.map(|id| id.to_string()))
         .bind(enum_string(value.import_mode)?)
+        .bind(value.start_containers)
         .bind(value.processed_path)
         .bind(value.failed_path)
         .bind(value.enabled)

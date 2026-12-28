@@ -1156,7 +1156,7 @@
     "torrent.move_failed": "Das Verschieben konnte nicht gestartet werden",
     "torrent.move_started": "Die Dateien des Torrents werden verschoben",
     "sftp.no_username": "Der gespeicherte SFTP-Zugang nennt keinen Benutzernamen; trage einen ein",
-    "hotfolder.protected_directory": "Ein Hotfolder darf kein Verzeichnis sein, enthalten oder in einem liegen, aus dem der Dienst Programme, Skripte oder Plugins startet oder in dem er seine Daten hält ({directory}).",
+    "hotfolder.protected_directory": "Ein Hotfolder darf kein Verzeichnis sein, enthalten oder in einem liegen, aus dem der Dienst Programme, Skripte oder Plugins startet oder in dem er seine Daten hält ({directory}). Dieser Ordner geht: {example}",
     "usenet.declared_size_implausible": "Die Artikel kündigen eine Datei mit {declared} Bytes an, weit mehr als die {listed} Bytes, die die NZB nennt; die Datei wurde nicht zusammengesetzt",
     "usenet.gap_fill_no_space": "Nicht genug freier Speicher, um die Lücken der fehlenden Artikel zu füllen ({required} Bytes samt Reserve nötig, {free} frei); es wird später erneut versucht",
     "api.token_expiry_range": "Ein Token läuft nach 1 bis {max} Tagen ab oder nie",
@@ -1462,7 +1462,8 @@
     "torrent.move_busy": "Der Torrent wird gerade geprüft oder aufgenommen; versuch es gleich noch einmal",
     "site_rules.limit_size": "Die Seite liefert mehr Daten, als eine Regel verarbeiten darf.",
     "gallery.folder_unusable": "gallery-dl kann diesen Paketordner mit den Proxy-Einstellungen des Downloads nicht verwenden. Gib dem Paket einen anderen Ordner.",
-    "remote_job.queue_stayed_full": "Auch einen Tag nach dem Hinzufügen ist die Warteschlange des Anbieters noch voll, deshalb wird nichts mehr gesendet. Entferne diese Zeile und übergib den Inhalt später erneut."
+    "remote_job.queue_stayed_full": "Auch einen Tag nach dem Hinzufügen ist die Warteschlange des Anbieters noch voll, deshalb wird nichts mehr gesendet. Entferne diese Zeile und übergib den Inhalt später erneut.",
+    "hotfolder.path_not_creatable": "Der Ordner {path} lässt sich nicht anlegen ({detail}). In Docker muss er eingebunden sein. Dieser Ordner geht: {example}"
   },
   "capabilities": {
     "media_download": "Mediendownloads",

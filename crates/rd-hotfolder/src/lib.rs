@@ -34,6 +34,8 @@ pub struct HotFolderIntake {
     pub content: Vec<u8>,
     pub mode: ImportMode,
     pub category_id: Option<rd_core::CategoryId>,
+    /// The folder's switch: a container's links start once their check found them online.
+    pub start_containers: bool,
 }
 
 /// A drop the sink refused, with the reason, so somebody can find it again.

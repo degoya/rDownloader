@@ -98,6 +98,7 @@ pub async fn import_settings(
     for root in &bundle.storage_roots {
         crate::protected_roots::refuse_protected(std::path::Path::new(&root.path), &protected)?;
     }
+    let example = crate::config_handlers::working_example(&state, &protected).await?;
     for path in bundle
         .hotfolders
         .iter()
@@ -112,7 +113,7 @@ pub async fn import_settings(
         .map(std::path::Path::new)
         .filter(|path| path.is_absolute())
     {
-        crate::protected_roots::refuse_protected_hotfolder(path, &protected)?;
+        crate::protected_roots::refuse_protected_hotfolder(path, &protected, example.as_deref())?;
     }
 
     let secrets_included = bundle.secrets.is_some();

@@ -33,6 +33,7 @@ fn input() -> BundleInput {
         notifications: Default::default(),
         queue: Default::default(),
         account_connections: Vec::new(),
+        pace: rd_http::PaceReport::default(),
     }
 }
 
@@ -212,7 +213,7 @@ fn the_replaced_note_appears_only_when_something_was_replaced_and_carries_the_na
 fn the_digest_is_the_identity_of_the_entries_and_not_their_language() {
     assert_eq!(
         bundle::inventory(&input()).expect("inventory").digest,
-        "fffa43744e5c879e511cfecc4b61d0e52e5ab01dd9b946d255c7c008c2ddfdae"
+        "2d841ccfa1e105497f5b14ab0dcebfda2796e2a95784366163ccf5708db88462"
     );
 }
 

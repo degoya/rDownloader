@@ -23,7 +23,7 @@ pub enum ResolvedNow {
     /// this client. A link a stranger's document or page proposed is held to the address rule
     /// its sources were written with (RD-150-03): refused here when it points where it may not
     /// reach, and the client is the guarded one.
-    Direct(NetworkClient),
+    Direct(Box<NetworkClient>),
 }
 
 impl SchedulerHandle {
@@ -78,18 +78,18 @@ impl SchedulerHandle {
     /// The client a direct link is probed with, after the address rule its sources keep to.
     async fn direct_probe(&self, file: &DownloadFile) -> Result<Result<ResolvedNow, Failure>> {
         let Some(policy) = self.address_policy_for(file.id).await? else {
-            return Ok(Ok(ResolvedNow::Direct(
+            return Ok(Ok(ResolvedNow::Direct(Box::new(
                 self.direct_client(&file.source, file.auth_profile).await?,
-            )));
+            ))));
         };
         if let Err(rd_http::TargetRefusal::Refused(_)) =
             rd_http::check_target(&policy, &rd_http::SystemLookup, &file.source).await
         {
             return Ok(Err(crate::worker::internal_address()));
         }
-        Ok(Ok(ResolvedNow::Direct(
+        Ok(Ok(ResolvedNow::Direct(Box::new(
             self.guarded_client(&file.source, file.auth_profile, policy)
                 .await?,
-        )))
+        ))))
     }
 }

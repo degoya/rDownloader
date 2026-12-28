@@ -76,6 +76,10 @@ impl SchedulerHandle {
                     {
                         tracing::error!(%error, "transfer rate sampling failed");
                     }
+                    // Every five minutes: what a restart may lose of it.
+                    if capacity_tick.is_multiple_of(600) {
+                        self.keep_pace().await;
+                    }
                     // Once a minute: its intervals are counted in hours (RD-191-12).
                     if capacity_tick.is_multiple_of(120)
                         && let Err(error) = self.supervise_auto_retry().await
@@ -135,6 +139,7 @@ impl SchedulerHandle {
                 .collect()
         };
         self.rates.observe(std::time::Instant::now(), &observations);
+        self.look_at_pace().await;
         Ok(())
     }
 

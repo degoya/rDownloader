@@ -228,6 +228,10 @@ pub struct CreateHotFolderRequest {
     pub recursive: bool,
     pub category_id: Option<rd_core::CategoryId>,
     pub import_mode: rd_core::ImportMode,
+    /// Starts the links of a dropped `.dlc`, `.ccf`, `.rsdf` or `.rdlinks` file once their check
+    /// found them online; the others stay in the LinkGrabber. Off when left out.
+    #[serde(default)]
+    pub start_containers: bool,
     pub processed_path: String,
     pub failed_path: String,
     pub enabled: bool,

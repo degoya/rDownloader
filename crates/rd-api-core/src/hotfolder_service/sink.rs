@@ -15,6 +15,7 @@ pub(super) struct DatabaseSink {
     pub(super) link_check: crate::link_check_service::LinkCheckService,
     pub(super) media_settings: rd_media::SharedMediaSettings,
     pub(super) gallery_settings: rd_gallery::SharedGallerySettings,
+    pub(super) starts: ContainerStarts,
 }
 
 #[async_trait]
@@ -163,9 +164,8 @@ impl DatabaseSink {
     /// Imports a container into the LinkGrabber.
     ///
     /// Unlike an NZB or a torrent this always stops at the LinkGrabber, even in `Enqueue`
-    /// mode: starting the links means resolving them through plugins, captchas and accounts,
-    /// which only the request path can do. The links are checked automatically, so an
-    /// `Enqueue` folder still surfaces them ready to start with one click.
+    /// mode, where the links are checked automatically. The folder's own switch
+    /// (`start_containers`, #66) lets those the check found online go on from there.
     pub(super) async fn submit_container(
         &self,
         intake: HotFolderIntake,
@@ -206,7 +206,7 @@ impl DatabaseSink {
             let stem = rd_files::sanitize_file_name(base.trim());
             (!stem.is_empty()).then_some(stem)
         };
-        if intake.mode == rd_core::ImportMode::Enqueue {
+        if intake.mode == rd_core::ImportMode::Enqueue && !intake.start_containers {
             tracing::info!(
                 path = %rd_files::loggable_path(&intake.source_path),
                 format = format.as_str(),
@@ -220,7 +220,8 @@ impl DatabaseSink {
             media: self.media_settings.read().await.clone(),
             gallery: self.gallery_settings.read().await.clone(),
         };
-        crate::dlc_import::import_document(
+        let completed = self.followed(intake.start_containers);
+        let outcome = crate::dlc_import::import_document(
             &sink,
             document,
             crate::dlc_import::DlcImportOptions {
@@ -235,6 +236,7 @@ impl DatabaseSink {
         )
         .await
         .map_err(|error| anyhow::anyhow!(error.message().to_owned()))?;
+        self.starts.after_check(completed, &outcome.candidates);
         Ok(())
     }
 
@@ -260,7 +262,8 @@ impl DatabaseSink {
             media: self.media_settings.read().await.clone(),
             gallery: self.gallery_settings.read().await.clone(),
         };
-        crate::dlc_import::import_links(
+        let completed = self.followed(intake.start_containers);
+        let outcome = crate::dlc_import::import_links(
             &sink,
             document,
             crate::dlc_import::DlcImportOptions {
@@ -280,7 +283,14 @@ impl DatabaseSink {
         )
         .await
         .map_err(|error| anyhow::anyhow!(error.message().to_owned()))?;
+        self.starts.after_check(completed, &outcome.candidates);
         Ok(())
+    }
+
+    /// The finished checks from now on, when the folder starts its containers' links. Asked for
+    /// before the import begins the check.
+    fn followed(&self, start: bool) -> Option<crate::link_check_service::CompletedBatches> {
+        start.then(|| self.link_check.follow_completed())
     }
 
     pub(super) async fn submit_torrent(&self, intake: HotFolderIntake) -> Result<()> {

@@ -102,6 +102,17 @@ impl ResolverService {
             .map(|resolver| resolver.metadata().plugin_id)
     }
 
+    /// The provider name of [`Self::free_resolver_plugin`].
+    #[must_use]
+    pub fn free_resolver_slug(&self, url: &Url) -> Option<String> {
+        let plugin = self.free_resolver_plugin(url)?;
+        let chain = self.chain();
+        let mut resolvers = chain.resolvers.iter();
+        resolvers
+            .find(|resolver| resolver.metadata().plugin_id == plugin)
+            .map(|resolver| resolver.metadata().provider_slug.clone())
+    }
+
     /// Whether some installed resolver can serve this link without an account.
     #[must_use]
     pub fn has_free_resolver(&self, url: &Url) -> bool {

@@ -27,6 +27,8 @@ mod cases;
 mod common;
 #[path = "account_connections/limited_server.rs"]
 mod limited_server;
+#[path = "account_connections/pace.rs"]
+mod pace;
 use common::row;
 use limited_server::LimitedServer;
 

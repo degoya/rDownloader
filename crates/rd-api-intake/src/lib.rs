@@ -20,6 +20,7 @@ pub mod collector_source_sets;
 mod container_enqueue;
 pub mod container_handlers;
 pub mod history_readd_handlers;
+pub mod hotfolder_autostart;
 pub mod indexer_handlers;
 pub mod indexer_search;
 pub mod link_filter_handlers;

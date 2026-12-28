@@ -65,6 +65,7 @@ mod move_holds;
 mod move_turns;
 mod naming;
 mod network;
+mod pace;
 mod package_traffic;
 mod part_progress;
 #[cfg(test)]
@@ -111,6 +112,7 @@ pub use package_traffic::ACCOUNT_TRAFFIC_CODE;
 pub use places::{FolderTurn, LateName, LatePlace, SetFile};
 pub use profile_boundary::ProfileBoundary;
 pub use rd_http::AccountConnectionsReport;
+pub use rd_http::SlowReason;
 pub use resolve_now::ResolvedNow;
 pub use worker::{NetworkClient, ProviderCredential};
 
@@ -229,6 +231,8 @@ pub struct RuntimeSettings {
     /// Package by package (RD-1410-01): a file that takes a counted place starts only while no
     /// package ahead of its own still has a waiting file.
     pub sequential_packages: bool,
+    /// Replace a connection once that became far slower than it was (RD-1710-03).
+    pub replace_slow_connections: bool,
     /// Put failed downloads whose failure may pass later back into the queue (RD-191-12).
     pub auto_retry_failed: bool,
     /// Hours between a failure and its automatic retry, [`MIN_AUTO_RETRY_INTERVAL_HOURS`] to
@@ -285,6 +289,7 @@ impl Default for RuntimeSettings {
             custom_ca_pem: None,
             pause_during_postprocess: true,
             sequential_packages: false,
+            replace_slow_connections: true,
             auto_retry_failed: false,
             auto_retry_interval_hours: DEFAULT_AUTO_RETRY_INTERVAL_HOURS,
             auto_retry_max_rounds: DEFAULT_AUTO_RETRY_MAX_ROUNDS,
@@ -401,6 +406,8 @@ pub struct SchedulerHandle {
     runners: Arc<runner::RunnerRegistry>,
     /// Smoothed transfer rates, sampled by the supervise loop. In memory only.
     rates: Arc<rates::RateSampler>,
+    /// What holds the transfers up, and the slow connections replaced (RD-1710-02).
+    pace: rd_http::PaceBook,
     /// One package move at a time between the same drives (RD-1640-06). The start carries on
     /// unfinished moves in the background (`recover_storage_work`) while a category change or a
     /// completed file can start one for the same package.

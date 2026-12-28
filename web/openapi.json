@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.70.0"
+    "version": "1.71.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -14445,7 +14445,7 @@
           "diagnostics"
         ],
         "summary": "What a diagnostic bundle would contain, for the person to approve.",
-        "description": "The entries: `versions`, `configuration`, `system-checks`, `doctor`, `recent-errors`,\n`notifications` (targets and rules without endpoints or wording, deliveries of the last\nseven days per event and state, the newest 50 deliveries) and `queue` (packages per state\nand post-processing stage, the newest 50 package transitions, downloads per state and error\ncode, the connections of each hoster account by its id, all without names). Each with its item count and redactions, plus what no bundle ever\ncontains and the digest the approval quotes back.",
+        "description": "The entries: `versions`, `configuration`, `system-checks`, `doctor`, `recent-errors`,\n`notifications` (targets and rules without endpoints or wording, deliveries of the last\nseven days per event and state, the newest 50 deliveries), `queue` (packages per state\nand post-processing stage, the newest 50 package transitions, downloads per state and error\ncode, the connections of each hoster account by its id, all without names) and `pace` (the\ntransfers of the last two hours: speed by the minute, connections, and what they waited for;\nfiles and connections as numbers, a hoster by its plugin's name). Each with its item count and\nredactions, plus what no bundle ever contains and the digest the approval quotes back.",
         "operationId": "preview_diagnostic_bundle",
         "responses": {
           "200": {
@@ -18522,6 +18522,49 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:config"
+            ]
+          },
+          {
+            "session": [
+              "api:config"
+            ]
+          }
+        ],
+        "x-required-scope": "api:config"
+      }
+    },
+    "/api/v1/hotfolders/example": {
+      "get": {
+        "tags": [
+          "configuration"
+        ],
+        "summary": "A path that works for a new watched folder on this installation: `watch` in the default storage\nroot, or in the first place that has room for it. Outside the service's own folders, not yet\nwatched, and in a container preferably on a mount that outlives it.",
+        "operationId": "hotfolder_example",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HotFolderExample"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -45895,6 +45938,10 @@
           },
           "recursive": {
             "type": "boolean"
+          },
+          "start_containers": {
+            "type": "boolean",
+            "description": "Starts the links of a dropped `.dlc`, `.ccf`, `.rsdf` or `.rdlinks` file once their check\nfound them online; the others stay in the LinkGrabber. Off when left out."
           }
         }
       },
@@ -47175,6 +47222,17 @@
           },
           "id": {
             "$ref": "#/components/schemas/DownloadId"
+          },
+          "slow_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlowTransferReason",
+                "description": "Why the transfer is slow, only where it is measured (RD-1710-02)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -48691,6 +48749,22 @@
           },
           "recursive": {
             "type": "boolean"
+          },
+          "start_containers": {
+            "type": "boolean",
+            "description": "Whether the links of a dropped container start once their check found them online (#66)."
+          }
+        }
+      },
+      "HotFolderExample": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The full path of a folder the service can watch; it need not exist yet. `null` when no\nstorage root and no download folder is there to put one in."
           }
         }
       },
@@ -60957,6 +61031,11 @@
             "default": 60,
             "minimum": 0
           },
+          "replace_slow_connections": {
+            "type": "boolean",
+            "description": "Replace a slow connection once (RD-1710-03): when a connection stays below a tenth of the\nspeed it held itself for a minute, and neither a speed limit nor the drive is the reason,\nit is closed and the file goes on over a new one, at the same address and from where it\nwas. On by default.",
+            "default": true
+          },
           "restart_when_needed": {
             "type": "boolean",
             "description": "Whether a pending restart happens by itself (RD-1240-32): a plugin installed or updated\nthat runs only from the next start, once nothing has run for five minutes, inside\n`update_auto_install_window`. Off by default.",
@@ -61813,6 +61892,14 @@
             }
           }
         }
+      },
+      "SlowTransferReason": {
+        "type": "string",
+        "description": "What slows a running transfer down, judged by the speed it held itself. A line that was slow\nfrom the start, a speed limit and a line shared by many files are none of these.",
+        "enum": [
+          "hoster",
+          "drive"
+        ]
       },
       "SolveCaptchaRequest": {
         "type": "object",

@@ -1,5 +1,5 @@
-//! `notifications.json` and `queue.json`: what became of the notifications and the packages
-//! (RD-1291-04).
+//! `notifications.json`, `queue.json` and `pace.json`: what became of the notifications and the
+//! packages (RD-1291-04), and how fast the transfers were (RD-1710-02).
 //!
 //! A report like "the package-finished message never arrives" needs three answers the other
 //! entries cannot give: which rules exist and what they listen for, what happened to the
@@ -79,7 +79,7 @@ fn redactions(code: &str) -> Vec<Note> {
     ]
 }
 
-/// The two entries, rendered, in archive order.
+/// The three entries, rendered, in archive order.
 pub(crate) fn entries(input: &BundleInput) -> Result<Vec<(InventoryEntry, Vec<u8>)>> {
     let notifications = &input.notifications;
     let deliveries = &notifications.recent_deliveries[..notifications
@@ -132,6 +132,19 @@ pub(crate) fn entries(input: &BundleInput) -> Result<Vec<(InventoryEntry, Vec<u8
                 downloads: &queue.downloads,
                 account_connections: &input.account_connections,
             })?,
+        ),
+        (
+            InventoryEntry {
+                id: "pace".to_owned(),
+                path: "pace.json".to_owned(),
+                kind: "json".to_owned(),
+                description: Note::new(notes::ENTRY_PACE),
+                items: (input.pace.minutes.len()
+                    + input.pace.connections.len()
+                    + input.pace.events.len()) as u64,
+                redactions: vec![Note::new(notes::REDACTION_PACE)],
+            },
+            redacted(&input.pace)?,
         ),
     ])
 }

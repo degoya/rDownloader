@@ -504,6 +504,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/history/{id}/readd", Method::POST, INTAKE),
     entry("/api/v1/hotfolders", Method::GET, CONFIG),
     entry("/api/v1/hotfolders", Method::POST, CONFIG),
+    entry("/api/v1/hotfolders/example", Method::GET, CONFIG),
     entry("/api/v1/hotfolders/{id}", Method::DELETE, CONFIG),
     entry("/api/v1/hotfolders/{id}", Method::GET, CONFIG),
     entry("/api/v1/hotfolders/{id}", Method::PUT, CONFIG),

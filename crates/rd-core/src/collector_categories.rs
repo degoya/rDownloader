@@ -171,6 +171,9 @@ pub struct HotFolderConfig {
     pub recursive: bool,
     pub category_id: Option<CategoryId>,
     pub import_mode: ImportMode,
+    /// Whether the links of a dropped container start once their check found them online (#66).
+    #[serde(default)]
+    pub start_containers: bool,
     pub processed_path: String,
     pub failed_path: String,
     pub enabled: bool,

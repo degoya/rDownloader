@@ -55,6 +55,7 @@ async fn a_recursive_pass_does_not_list_what_was_handled_before() {
             recursive: true,
             category_id: None,
             import_mode: ImportMode::Review,
+            start_containers: false,
             processed_path: "processed".to_owned(),
             failed_path: "failed".to_owned(),
             enabled: true,

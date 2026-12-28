@@ -205,6 +205,7 @@ async fn collect_input(state: &AppState) -> Result<BundleInput, ApiError> {
         notifications,
         queue,
         account_connections: state.scheduler.account_connections(),
+        pace: state.scheduler.pace_report(),
     })
 }
 
@@ -212,10 +213,12 @@ async fn collect_input(state: &AppState) -> Result<BundleInput, ApiError> {
 ///
 /// The entries: `versions`, `configuration`, `system-checks`, `doctor`, `recent-errors`,
 /// `notifications` (targets and rules without endpoints or wording, deliveries of the last
-/// seven days per event and state, the newest 50 deliveries) and `queue` (packages per state
+/// seven days per event and state, the newest 50 deliveries), `queue` (packages per state
 /// and post-processing stage, the newest 50 package transitions, downloads per state and error
-/// code, the connections of each hoster account by its id, all without names). Each with its item count and redactions, plus what no bundle ever
-/// contains and the digest the approval quotes back.
+/// code, the connections of each hoster account by its id, all without names) and `pace` (the
+/// transfers of the last two hours: speed by the minute, connections, and what they waited for;
+/// files and connections as numbers, a hoster by its plugin's name). Each with its item count and
+/// redactions, plus what no bundle ever contains and the digest the approval quotes back.
 #[utoipa::path(
     get,
     path = "/api/v1/diagnostics/bundle/preview",

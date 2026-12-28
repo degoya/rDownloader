@@ -10,8 +10,11 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 mod sink;
+mod starts;
 
 use sink::*;
+pub use starts::ContainerStart;
+use starts::ContainerStarts;
 
 /// Owns daemon-side watchers and restores them from SQLite on startup.
 #[derive(Clone)]
@@ -30,6 +33,9 @@ pub struct HotFolderService {
     /// The reconciliation interval every watcher follows; a saved setting lands here
     /// (RD-110-31).
     poll_interval: PollInterval,
+    /// The containers whose links start after their check, for the follower that has the whole
+    /// application (#66).
+    starts: ContainerStarts,
 }
 
 impl HotFolderService {
@@ -54,7 +60,17 @@ impl HotFolderService {
             cancellation: CancellationToken::new(),
             tasks: Arc::new(Mutex::new(HashMap::new())),
             poll_interval: PollInterval::default(),
+            starts: ContainerStarts::default(),
         }
+    }
+
+    /// The containers to start once checked, for the one task that follows them; `None` when
+    /// somebody follows them already.
+    #[must_use]
+    pub fn follow_container_starts(
+        &self,
+    ) -> Option<tokio::sync::mpsc::UnboundedReceiver<ContainerStart>> {
+        self.starts.follow()
     }
 
     /// Starts all enabled daemon configurations after recovery, at the interval the settings
@@ -89,6 +105,7 @@ impl HotFolderService {
                 link_check: self.link_check.clone(),
                 media_settings: self.media_settings.clone(),
                 gallery_settings: self.gallery_settings.clone(),
+                starts: self.starts.clone(),
             }),
             self.cancellation.child_token(),
             WatchOptions {

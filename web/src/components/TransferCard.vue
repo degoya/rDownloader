@@ -23,12 +23,13 @@ import { useUpcoming } from '@/composables/useUpcoming'
 import { useTorrentsStore } from '@/stores/torrents'
 import { STOP_MARK_DONE_STATES, useStopMark } from '@/composables/useStopMark'
 import { RESETTABLE_STATES, type AccountWait } from '@/stores/transfers'
+import type { SlowReason } from '@/stores/transfersRates'
 import { translateServerMessage } from '@/i18n/server'
 import { formatByteProgress, formatDuration, formatPauseEnd, formatPercent, formatRate, formatRatio, progressOf, stateColor, stateLabel } from '@/utils/format'
 import { sourcePageUrl } from '@/utils/sourcePage'
 
 /** `connections`: the NNTP connections working for a running Usenet file (RD-1270-21). */
-const props = defineProps<{ download: Download, bytesPerSecond?: number, etaSeconds?: number | null, destination?: string, accountLabel?: string | null, selected?: boolean, waitingForHost?: string | null, waitingForAccounts?: AccountWait | null, connections?: number | null }>()
+const props = defineProps<{ download: Download, bytesPerSecond?: number, etaSeconds?: number | null, destination?: string, accountLabel?: string | null, selected?: boolean, waitingForHost?: string | null, waitingForAccounts?: AccountWait | null, connections?: number | null, slowReason?: SlowReason | null }>()
 const emit = defineEmits<{
   pause: [id: string]
   resume: [id: string]
@@ -104,6 +105,8 @@ const hostWait = computed(() => props.download.state === 'queued' ? props.waitin
 const accountWait = computed(() => props.download.state === 'queued' && props.waitingForAccounts
   ? { host: props.waitingForAccounts.host, time: formatPauseEnd(props.waitingForAccounts.until) }
   : null)
+/** What slows a running file down (RD-1710-02); without a measured reason nothing is said. */
+const slowReason = computed(() => props.download.state === 'downloading' ? props.slowReason ?? null : null)
 const pausable = computed(() => ['downloading', 'resolving', 'queued', 'retry_wait'].includes(props.download.state))
 const resumable = computed(() => ['paused', 'failed', 'blocked', 'cancelled', 'skipped'].includes(props.download.state))
 const cancelled = computed(() => props.download.state === 'cancelled')
@@ -325,6 +328,10 @@ const dragTitle = computed(() => `${t('downloads.transfer.drag_title')} — ${t(
     <p v-if="accountWait" class="flex items-center gap-1 px-11 pb-1.5 text-xs text-muted" data-testid="account-wait">
       <UIcon name="i-lucide-hourglass" class="size-3.5 shrink-0" />
       <span class="min-w-0 truncate">{{ t('downloads.transfer.waiting_for_accounts', accountWait) }}</span>
+    </p>
+    <p v-if="slowReason" class="flex items-center gap-1 px-11 pb-1.5 text-xs text-muted" data-testid="slow-reason">
+      <UIcon :name="slowReason === 'drive' ? 'i-lucide-hard-drive' : 'i-lucide-gauge'" class="size-3.5 shrink-0" />
+      <span class="min-w-0 truncate">{{ t(`downloads.transfer.slow.${slowReason}`) }}</span>
     </p>
     <div v-if="expanded" class="grid gap-1 border-t border-muted px-11 py-2 text-xs text-muted">
       <div class="flex items-center gap-2 md:hidden">

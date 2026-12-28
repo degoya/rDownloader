@@ -1458,5 +1458,9 @@
   "check_at_hoster": {
     "label": "Vérifier les liens chez l’hébergeur sans compte",
     "description": "Si aucun de vos comptes ne peut vérifier un lien, par exemple parce que le multihébergeur ne le propose pas, l’hébergeur lui-même est interrogé pour savoir si le fichier est toujours là. L’hébergeur voit votre adresse IP, mais aucun compte. Le téléchargement passe toujours par votre compte. Désactivé, aucune requête n’est envoyée à l’hébergeur et le lien reste inconnu jusqu’au téléchargement."
+  },
+  "replace_slow_connections": {
+    "label": "Remplacer une connexion devenue lente",
+    "description": "Si une connexion reste une minute sous un dixième de sa propre vitesse, rDownloader continue une fois par une nouvelle au même endroit. Si cela n’aide pas ou si le serveur est surchargé, cet hébergeur est laissé tranquille pendant une heure. S’il n’accepte pas le lien une seconde fois, il en faut un nouveau pour le fichier, avec premium un lien premium de plus ; ensuite, il est laissé tranquille pendant 30 jours."
   }
 }

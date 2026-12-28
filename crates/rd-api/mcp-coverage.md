@@ -14,7 +14,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 
 <!-- BEGIN generated: scripts/mcp-coverage.sh -->
 
-**126 capabilities, 95 covered by a tool, 31 deliberately out (16 of them on the owner's line of 2026-09-23).** 534 REST operations, 276 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
+**127 capabilities, 95 covered by a tool, 32 deliberately out (16 of them on the owner's line of 2026-09-23).** 535 REST operations, 276 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
 
 ### Covered
 
@@ -120,6 +120,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 
 | Capability | Surface | REST ops | Why not |
 | --- | --- | --: | --- |
+| A path that works for a new watched folder | Settings > Intake | 1 | Fills in the form of a new watched folder. create_hotfolder needs no such step: a path that does not work is refused with one that does. |
 | Taking over the accounts of another program's account file | Settings > Accounts > Import accounts | 1 | Owner's decision, 2026-12-15 (RD-1590-01): the preview only. The take-over runs in the interface alone, so the file with the passwords never passes through a model; the preview answers without any of them. |
 | Importing Usenet servers from SABnzbd or NZBGet | Settings > Usenet > Import servers | 1 | Owner's decision, 2026-12-15 (RD-1590-02): preview only. The file carries the servers' passwords; the takeover happens in the interface, so such a file never has to go through a model to be used. |
 | Turning push on in this browser | Settings > Interface | 2 | A push subscription is made by a browser's own push service for that very browser; an agent has no browser to subscribe. list_web_push_subscriptions and delete_web_push_subscription manage the ones there are. |

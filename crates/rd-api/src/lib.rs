@@ -108,6 +108,8 @@ pub fn router(state: AppState) -> Router {
     // queue once their online check finishes. Started here so it exists for every way the
     // application is assembled, tests included.
     subscription_autoqueue::start(state.clone());
+    // The same for the containers of a watched folder that starts them (#66).
+    rd_api_intake::hotfolder_autostart::start(state.clone());
     // Removes finished packages on a delay, for the same reason and in the same place.
     auto_remove_service::start(state.clone());
     // Watches for free downloads stuck behind an address limit.

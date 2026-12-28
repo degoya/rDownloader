@@ -2927,10 +2927,12 @@ export interface paths {
          * What a diagnostic bundle would contain, for the person to approve.
          * @description The entries: `versions`, `configuration`, `system-checks`, `doctor`, `recent-errors`,
          *     `notifications` (targets and rules without endpoints or wording, deliveries of the last
-         *     seven days per event and state, the newest 50 deliveries) and `queue` (packages per state
+         *     seven days per event and state, the newest 50 deliveries), `queue` (packages per state
          *     and post-processing stage, the newest 50 package transitions, downloads per state and error
-         *     code, the connections of each hoster account by its id, all without names). Each with its item count and redactions, plus what no bundle ever
-         *     contains and the digest the approval quotes back.
+         *     code, the connections of each hoster account by its id, all without names) and `pace` (the
+         *     transfers of the last two hours: speed by the minute, connections, and what they waited for;
+         *     files and connections as numbers, a hoster by its plugin's name). Each with its item count and
+         *     redactions, plus what no bundle ever contains and the digest the approval quotes back.
          */
         get: operations["preview_diagnostic_bundle"];
         put?: never;
@@ -3772,6 +3774,27 @@ export interface paths {
         get: operations["list_hotfolders"];
         put?: never;
         post: operations["create_hotfolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hotfolders/example": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A path that works for a new watched folder on this installation: `watch` in the default storage
+         *     root, or in the first place that has room for it. Outside the service's own folders, not yet
+         *     watched, and in a container preferably on a mount that outlives it.
+         */
+        get: operations["hotfolder_example"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10976,6 +10999,11 @@ export interface components {
             path: string;
             processed_path: string;
             recursive: boolean;
+            /**
+             * @description Starts the links of a dropped `.dlc`, `.ccf`, `.rsdf` or `.rdlinks` file once their check
+             *     found them online; the others stay in the LinkGrabber. Off when left out.
+             */
+            start_containers?: boolean;
         };
         /** @description A new object storage profile. The key fields are write-only. */
         CreateObjectStorageProfileRequest: {
@@ -11517,6 +11545,7 @@ export interface components {
              */
             eta_seconds?: number | null;
             id: components["schemas"]["DownloadId"];
+            slow_reason?: components["schemas"]["SlowTransferReason"] | null;
         };
         /**
          * @description Live transfer rates: the queue as a whole, every entry that is moving, how far every entry
@@ -12105,6 +12134,15 @@ export interface components {
             path: string;
             processed_path: string;
             recursive: boolean;
+            /** @description Whether the links of a dropped container start once their check found them online (#66). */
+            start_containers?: boolean;
+        };
+        HotFolderExample: {
+            /**
+             * @description The full path of a folder the service can watch; it need not exist yet. `null` when no
+             *     storage root and no download folder is there to put one in.
+             */
+            path?: string | null;
         };
         /** @description Location responsible for watching a hotfolder. */
         HotFolderExecutor: {
@@ -17509,6 +17547,14 @@ export interface components {
              */
             remote_timeout_seconds: number;
             /**
+             * @description Replace a slow connection once (RD-1710-03): when a connection stays below a tenth of the
+             *     speed it held itself for a minute, and neither a speed limit nor the drive is the reason,
+             *     it is closed and the file goes on over a new one, at the same address and from where it
+             *     was. On by default.
+             * @default true
+             */
+            replace_slow_connections: boolean;
+            /**
              * @description Whether a pending restart happens by itself (RD-1240-32): a plugin installed or updated
              *     that runs only from the next start, once nothing has run for five minutes, inside
              *     `update_auto_install_window`. Off by default.
@@ -18049,6 +18095,12 @@ export interface components {
             groups: components["schemas"]["SiteRuleGroupResponse"][];
             rules: components["schemas"]["SiteRuleResponse"][];
         };
+        /**
+         * @description What slows a running transfer down, judged by the speed it held itself. A line that was slow
+         *     from the start, a speed limit and a line shared by many files are none of these.
+         * @enum {string}
+         */
+        SlowTransferReason: "hoster" | "drive";
         /** @description The answer to one waiting captcha. */
         SolveCaptchaRequest: {
             token: string;
@@ -30723,6 +30775,29 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    hotfolder_example: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotFolderExample"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
         };
     };

@@ -54,15 +54,18 @@ pub fn protected_collision<'a>(
     candidate: &Path,
     protected: &'a [ProtectedDirectory],
 ) -> Option<&'a ProtectedDirectory> {
-    let candidate = resolved(candidate);
+    let candidate = resolved_place(candidate);
     protected.iter().find(|directory| {
-        let reserved = resolved(&directory.path);
+        let reserved = resolved_place(&directory.path);
         reserved.starts_with(&candidate) || (directory.subtree && candidate.starts_with(&reserved))
     })
 }
 
-/// `path` made absolute, `.` and `..` removed, and the longest existing prefix canonicalised.
-fn resolved(path: &Path) -> PathBuf {
+/// `path` made absolute, `.` and `..` removed, and the longest existing prefix canonicalised; on
+/// Windows in lower case. For comparing two spellings of a folder that need not exist yet, among
+/// them the short names of Windows (`RUNNER~1`); not for showing or opening it.
+#[must_use]
+pub fn resolved_place(path: &Path) -> PathBuf {
     let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let mut lexical = PathBuf::new();
     for component in absolute.components() {

@@ -243,6 +243,8 @@ pub(crate) async fn transition_stopped(
 /// leaves reqwest free to strip the header on a cross-origin redirect.
 pub struct NetworkClient {
     pub client: reqwest::Client,
+    /// What replacing the client by one with new connections takes (RD-1710-03).
+    pub renewal: rd_http::ClientRenewal,
     pub headers: Vec<(String, String)>,
     /// The scope `headers` are confined to, when a profile contributed any.
     ///

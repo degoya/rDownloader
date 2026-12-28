@@ -43,6 +43,8 @@ pub(crate) const ENTRY_RECENT_ERRORS: &str = "diagnostics.bundle.entry.recent_er
 pub(crate) const ENTRY_NOTIFICATIONS: &str = "diagnostics.bundle.entry.notifications.description";
 /// What `queue.json` holds (RD-1291-04).
 pub(crate) const ENTRY_QUEUE: &str = "diagnostics.bundle.entry.queue.description";
+/// What `pace.json` holds (RD-1710-02).
+pub(crate) const ENTRY_PACE: &str = "diagnostics.bundle.entry.pace.description";
 
 /// Credential-named fields of the configuration are replaced.
 pub(crate) const REDACTION_CONFIGURATION_CREDENTIALS: &str =
@@ -73,6 +75,8 @@ pub const REMOVED_VALUE_PREFIX: &str = "diagnostics.bundle.removed.";
 pub(crate) const REDACTION_NOTIFICATIONS: &str = "diagnostics.bundle.redaction.notifications";
 /// Package and file names, folders and addresses are never read.
 pub(crate) const REDACTION_QUEUE: &str = "diagnostics.bundle.redaction.queue";
+/// Files and connections are numbers, a hoster is its plugin.
+pub(crate) const REDACTION_PACE: &str = "diagnostics.bundle.redaction.pace";
 
 /// Download file contents and names never go in.
 pub(crate) const EXCLUSION_FILE_CONTENTS: &str = "diagnostics.bundle.exclusion.file_contents";
@@ -102,6 +106,7 @@ pub const ALL_CODES: &[&str] = &[
     ENTRY_RECENT_ERRORS,
     ENTRY_NOTIFICATIONS,
     ENTRY_QUEUE,
+    ENTRY_PACE,
     REDACTION_CONFIGURATION_CREDENTIALS,
     REDACTION_CONFIGURATION_PEM,
     REDACTION_CONFIGURATION_TEXT,
@@ -120,6 +125,7 @@ pub const ALL_CODES: &[&str] = &[
     "diagnostics.bundle.removed.media_id",
     REDACTION_NOTIFICATIONS,
     REDACTION_QUEUE,
+    REDACTION_PACE,
     EXCLUSION_FILE_CONTENTS,
     EXCLUSION_URLS,
     EXCLUSION_SECRETS,

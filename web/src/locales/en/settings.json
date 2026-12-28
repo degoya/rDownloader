@@ -1458,5 +1458,9 @@
   "check_at_hoster": {
     "label": "Check links at the hoster without an account",
     "description": "When none of your accounts can check a link, for example because the multihoster does not offer it, the hoster itself is asked whether the file is still there. The hoster sees your IP address, but no account. The download still goes through your account. Switched off, no request goes to the hoster, and the link stays unknown until its download."
+  },
+  "replace_slow_connections": {
+    "label": "Replace a connection that became slow",
+    "description": "When a connection stays below a tenth of its own speed for a minute, rDownloader continues once over a new one from the same place. If that does not help or the server is overloaded, this hoster is left alone for an hour. If it does not accept the link a second time, the file needs a new one, with premium one more premium link; the hoster is then left alone for 30 days."
   }
 }

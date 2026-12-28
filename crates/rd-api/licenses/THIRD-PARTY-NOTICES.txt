@@ -737,8 +737,8 @@ email-encoding 0.4.4 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [51fc8333] LICENSE-MIT
 
-email_address 0.2.10 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/email_address/0.2.10
+email_address 0.3.1 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/email_address/0.3.1
     text:   [0ffddef9] LICENSE-APACHE
     text:   [ed73d70d] LICENSE-MIT
 
@@ -1239,9 +1239,9 @@ leb128fmt 0.1.0 (MIT OR Apache-2.0)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-lettre 0.11.26 (MIT)
-    source: https://crates.io/crates/lettre/0.11.26
-    text:   [40843416] LICENSE
+lettre 0.11.27 (MIT)
+    source: https://crates.io/crates/lettre/0.11.27
+    text:   [8621b7d9] LICENSE
 
 libbz2-rs-sys 0.2.8 (bzip2-1.0.6)
     source: https://crates.io/crates/libbz2-rs-sys/0.2.8
@@ -1858,8 +1858,8 @@ primeorder 0.14.0 (Apache-2.0 OR MIT)
     text:   [0ffddef9] LICENSE-APACHE
     text:   [95df82be] LICENSE-MIT
 
-proc-macro2 1.0.112 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/proc-macro2/1.0.112
+proc-macro2 1.0.113 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/proc-macro2/1.0.113
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -2421,8 +2421,8 @@ suppaftp 13.1.0 (MIT OR Apache-2.0)
     text:   [c9638796] MIT
     text:   [0ffddef9] Apache-2.0
 
-syn 3.0.10 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/syn/3.0.10
+syn 3.0.11 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/syn/3.0.11
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -2500,8 +2500,8 @@ tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT)
     text:   [fe2a9817] LICENSE-MIT.md
     text:   [7ab00508] LICENSE-ZLIB.md
 
-tokio 1.55.0 (MIT)
-    source: https://crates.io/crates/tokio/1.55.0
+tokio 1.55.1 (MIT)
+    source: https://crates.io/crates/tokio/1.55.1
     text:   [1635eef3] LICENSE
 
 tokio-rustls 0.26.6 (MIT OR Apache-2.0)
@@ -4596,8 +4596,8 @@ local-pkg 2.0.0 (MIT)
     source: https://www.npmjs.com/package/local-pkg/v/2.0.0
     text:   [696baf31] LICENSE
 
-lru-cache 11.6.6 (BlueOak-1.0.0)
-    source: https://www.npmjs.com/package/lru-cache/v/11.6.6
+lru-cache 11.6.8 (BlueOak-1.0.0)
+    source: https://www.npmjs.com/package/lru-cache/v/11.6.8
     text:   [61c644f1] LICENSE.md
 
 magic-regexp 0.11.3 (MIT)
@@ -4964,8 +4964,8 @@ vue 3.5.48 (MIT)
     source: https://www.npmjs.com/package/vue/v/3.5.48
     text:   [1df85c3c] LICENSE
 
-vue-component-type-helpers 3.4.4 (MIT)
-    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.4.4
+vue-component-type-helpers 3.4.5 (MIT)
+    source: https://www.npmjs.com/package/vue-component-type-helpers/v/3.4.5
     text:   [a38ad637] LICENSE
 
 vue-demi 0.14.10 (MIT)
@@ -13642,38 +13642,6 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
---------------------------------------------------------------------------------------------------
-[40843416] LICENSE of lettre
---------------------------------------------------------------------------------------------------
-
-Copyright (c) 2014-2024 Alexis Mousset <contact@amousset.me>
-Copyright (c) 2019-2025 Paolo Barbolini <paolo@paolo565.org>
-Copyright (c) 2018 K. <kayo@illumium.org>
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------------------------
 [4185c7e3] LICENSE-LIBM-MIT of dpi
@@ -24085,6 +24053,38 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------------------------
+[8621b7d9] LICENSE of lettre
+--------------------------------------------------------------------------------------------------
+
+Copyright (c) 2014-2024 Alexis Mousset <contact@amousset.me>
+Copyright (c) 2019-2026 Paolo Barbolini <paolo@paolobarbolini.it>
+Copyright (c) 2018 K. <kayo@illumium.org>
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------------------------
 [86776a89] LICENSE of quanta

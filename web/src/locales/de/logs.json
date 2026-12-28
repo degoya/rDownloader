@@ -69,6 +69,9 @@
         },
         "queue": {
           "description": "Pakete je Zustand und Nachbearbeitungsstufe, die neuesten 50 Zustandswechsel von Paketen, Downloads je Zustand und Fehlercode, die Verbindungen je Hoster-Konto (Konto-ID und Zahlen)"
+        },
+        "pace": {
+          "description": "Downloads der letzten zwei Stunden: Tempo je Minute, Verbindungen und worauf sie gewartet haben (Hoster, Tempolimit, Laufwerk), dazu Pausen, Neustarts und Dateiwechsel"
         }
       },
       "redaction": {
@@ -81,7 +84,8 @@
         "notifications": "Endpunkte, Topics, Titel, Texte und Paketordner werden nicht gelesen; eine Vorlage zeigt nur, ob sie gesetzt ist",
         "queue": "Paket- und Dateinamen, Ordner und Adressen werden nicht gelesen; Pakete erscheinen mit ID und Kategorie-ID",
         "log_allowlist": "nur Felder einer Positivliste behalten ihren Wert (IDs, Codes, Zustände, Zahlen); jedes andere Feld behält seinen Namen und zeigt [removed]",
-        "log_free_text": "Datei-, Server- und Abo-Namen, Message-IDs, URLs und Pfade werden nach Muster aus Meldungen, Fehlern und Werkzeugausgaben entfernt; ein Titel aus gewöhnlichen Wörtern kann stehen bleiben – wähle diese Datei ab, wenn das zählt"
+        "log_free_text": "Datei-, Server- und Abo-Namen, Message-IDs, URLs und Pfade werden nach Muster aus Meldungen, Fehlern und Werkzeugausgaben entfernt; ein Titel aus gewöhnlichen Wörtern kann stehen bleiben – wähle diese Datei ab, wenn das zählt",
+        "pace": "Dateien und Verbindungen erscheinen nur als Nummern, ein Hoster nur mit dem Namen seines Plugins; keine Dateinamen, Links, Adressen, Server- oder Kontonamen"
       },
       "exclusion": {
         "file_contents": "Dateiinhalte und Dateinamen von Downloads",

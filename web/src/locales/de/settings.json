@@ -1458,5 +1458,9 @@
   "check_at_hoster": {
     "label": "Links ohne Konto beim Hoster prüfen",
     "description": "Kann keines deiner Konten einen Link prüfen, etwa weil der Multihoster das nicht anbietet, wird der Hoster selbst gefragt, ob die Datei noch da ist. Der Hoster sieht dabei deine IP-Adresse, aber kein Konto. Geladen wird weiter über dein Konto. Ausgeschaltet geht keine Anfrage an den Hoster, und der Link bleibt bis zum Download unbekannt."
+  },
+  "replace_slow_connections": {
+    "label": "Langsam gewordene Verbindung ersetzen",
+    "description": "Bleibt eine Verbindung eine Minute lang unter einem Zehntel ihres eigenen Tempos, lädt rDownloader einmal über eine neue an derselben Stelle weiter. Hilft das nicht oder ist der Server überlastet, ruht das bei diesem Hoster eine Stunde. Nimmt er den Link kein zweites Mal an, braucht die Datei einen neuen, bei Premium also einen weiteren Premium-Link; danach ruht es dort 30 Tage."
   }
 }

@@ -12,9 +12,9 @@ impl Worker {
     /// The method, body, agent, bound headers and range of this chunk's request.
     pub(super) fn build_request(&self, chunk: &ChunkSpec) -> reqwest::RequestBuilder {
         let mut builder = match self.method {
-            rd_core::ReplayMethod::Get => self.client.get(self.url.clone()),
+            rd_core::ReplayMethod::Get => self.client.current().get(self.url.clone()),
             rd_core::ReplayMethod::Post => {
-                let mut post = self.client.post(self.url.clone());
+                let mut post = self.client.current().post(self.url.clone());
                 if let Some(payload) = &self.body {
                     post = post
                         .header(header::CONTENT_TYPE, payload.content_type.as_str())

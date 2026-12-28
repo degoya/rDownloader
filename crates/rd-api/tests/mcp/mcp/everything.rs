@@ -444,6 +444,8 @@ mod notify_executable;
 #[path = "everything_superseded.rs"]
 mod superseded;
 
+#[path = "everything_hotfolder_start.rs"]
+mod hotfolder_start;
 #[path = "everything_password_marker.rs"]
 mod password_marker;
 #[path = "everything_shortened_addresses.rs"]

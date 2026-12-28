@@ -1,22 +1,20 @@
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, PoisonError},
-    time::Duration,
+    time::Instant,
 };
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use rd_core::{AccountId, AuthProfileId, ProxyProfile, ProxyProfileId};
-use reqwest::{
-    Certificate, Client, Identity,
-    cookie::Jar,
-    redirect::{Attempt, Policy},
-};
-use secrecy::{ExposeSecret, SecretString};
+use reqwest::{Client, cookie::Jar};
+use secrecy::SecretString;
 use tokio::sync::RwLock;
-use url::Url;
 
-/// Redirect budget shared by the default and the scope-bounded policy.
-const MAX_REDIRECTS: usize = 10;
+use crate::ClientRenewal;
+
+mod build;
+
+use build::build_client;
 
 /// Clients built for one consented replay or one stranger's mirror that the pool keeps at
 /// most; the oldest goes first. Each such key is new with every replay scope and every
@@ -62,7 +60,8 @@ pub struct ClientKey {
     pub address_policy: Option<crate::AddressPolicy>,
 }
 
-/// Decrypted proxy credentials held only while a client is built.
+/// Decrypted proxy credentials, held while a client is built and as long as a transfer may still
+/// need another one like it ([`ClientRenewal`]).
 pub struct ProxyCredentials {
     pub username: String,
     pub password: SecretString,
@@ -107,7 +106,7 @@ pub struct ClientPool {
 
 /// What a pooled client does with a compressed response body.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum BodyEncoding {
+pub(crate) enum BodyEncoding {
     /// Decoded, for a plugin's request: a page or an API answer is read as text.
     Decoded,
     /// Handed over as the server sent it, for a transfer (RD-1560-04). A range is a slice of
@@ -124,13 +123,21 @@ enum BodyEncoding {
 /// jar, so a session a plugin opened is the download's too.
 #[derive(Clone, Default)]
 struct Pooled {
-    decoded: Option<Client>,
-    as_sent: Option<Client>,
-    without_cookies: Option<Client>,
+    decoded: Option<Made>,
+    as_sent: Option<Made>,
+    without_cookies: Option<Made>,
+}
+
+/// A client and when it was made.
+#[derive(Clone)]
+struct Made {
+    client: Client,
+    jar: Arc<Jar>,
+    at: Instant,
 }
 
 impl Pooled {
-    fn slot(&mut self, encoding: BodyEncoding) -> &mut Option<Client> {
+    fn slot(&mut self, encoding: BodyEncoding) -> &mut Option<Made> {
         match encoding {
             BodyEncoding::Decoded => &mut self.decoded,
             BodyEncoding::AsSent => &mut self.as_sent,
@@ -138,11 +145,11 @@ impl Pooled {
         }
     }
 
-    fn get(&self, encoding: BodyEncoding) -> Option<Client> {
+    fn made(&self, encoding: BodyEncoding) -> Option<&Made> {
         match encoding {
-            BodyEncoding::Decoded => self.decoded.clone(),
-            BodyEncoding::AsSent => self.as_sent.clone(),
-            BodyEncoding::AsSentWithoutCookies => self.without_cookies.clone(),
+            BodyEncoding::Decoded => self.decoded.as_ref(),
+            BodyEncoding::AsSent => self.as_sent.as_ref(),
+            BodyEncoding::AsSentWithoutCookies => self.without_cookies.as_ref(),
         }
     }
 }
@@ -193,14 +200,18 @@ impl ClientPool {
         context: ClientContext,
         encoding: BodyEncoding,
     ) -> Result<Client> {
-        if let Some(client) = self
+        Ok(self.shared(&context, encoding).await?.client)
+    }
+
+    async fn shared(&self, context: &ClientContext, encoding: BodyEncoding) -> Result<Made> {
+        if let Some(made) = self
             .clients
             .read()
             .await
             .get(&context.key)
-            .and_then(|pooled| pooled.get(encoding))
+            .and_then(|pooled| pooled.made(encoding).cloned())
         {
-            return Ok(client);
+            return Ok(made);
         }
 
         // The jar a client of the same session already has, or this context's own, which then
@@ -214,7 +225,7 @@ impl ClientPool {
                 .entry(context.key.jar_key())
                 .or_insert_with(|| Arc::clone(&context.cookie_jar)),
         );
-        let client = build_client(&context, jar, encoding)?;
+        let client = build_client(context, Arc::clone(&jar), encoding)?;
         let mut clients = self.clients.write().await;
         // Drop the account's previous client (stale cookies) instead of keeping it around.
         clients.retain(|key, _| {
@@ -242,11 +253,15 @@ impl ClientPool {
                 }
             }
         }
-        let client = clients
-            .entry(context.key)
+        let made = clients
+            .entry(context.key.clone())
             .or_default()
             .slot(encoding)
-            .get_or_insert(client)
+            .get_or_insert_with(|| Made {
+                client,
+                jar,
+                at: Instant::now(),
+            })
             .clone();
         // A jar outlives its last client by nothing: a changed cookie reference or an evicted
         // scope starts a session of its own, as a new client always did.
@@ -254,6 +269,59 @@ impl ClientPool {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|jar_key, _| clients.keys().any(|key| key.jar_key() == *jar_key));
+        Ok(made)
+    }
+
+    /// A transfer's client and what it takes to replace it by one with new connections only
+    /// (RD-1710-03). `with_cookies` as in [`Self::get_or_create_transfer`] and
+    /// [`Self::get_or_create_transfer_without_cookies`].
+    pub async fn transfer_client(
+        &self,
+        context: ClientContext,
+        with_cookies: bool,
+    ) -> Result<(Client, ClientRenewal)> {
+        let encoding = if with_cookies {
+            BodyEncoding::AsSent
+        } else {
+            BodyEncoding::AsSentWithoutCookies
+        };
+        let context = Arc::new(context);
+        let made = self.shared(&context, encoding).await?;
+        let renewal = ClientRenewal {
+            pool: self.clone(),
+            context,
+            jar: made.jar,
+            encoding,
+        };
+        Ok((made.client, renewal))
+    }
+
+    /// The pool's client of the transfer's key when it was made after `asked`, else a new one in
+    /// its place. It goes on with the cookies of the transfer's own session: a pool cleared
+    /// meanwhile, or a session begun since, does not have them, and is left as it is.
+    pub(crate) async fn renewed(&self, renewal: &ClientRenewal, asked: Instant) -> Result<Client> {
+        let mut clients = self.clients.write().await;
+        let pooled = clients
+            .get_mut(&renewal.context.key)
+            .map(|pooled| pooled.slot(renewal.encoding))
+            .filter(|slot| {
+                slot.as_ref()
+                    .is_some_and(|made| Arc::ptr_eq(&made.jar, &renewal.jar))
+            });
+        if let Some(Some(made)) = &pooled
+            && made.at > asked
+        {
+            return Ok(made.client.clone());
+        }
+        let jar = Arc::clone(&renewal.jar);
+        let client = build_client(&renewal.context, Arc::clone(&jar), renewal.encoding)?;
+        if let Some(slot) = pooled {
+            *slot = Some(Made {
+                client: client.clone(),
+                jar,
+                at: Instant::now(),
+            });
+        }
         Ok(client)
     }
 
@@ -271,198 +339,6 @@ impl ClientPool {
             .clear();
     }
 }
-
-fn build_client(
-    context: &ClientContext,
-    cookie_jar: Arc<Jar>,
-    encoding: BodyEncoding,
-) -> Result<Client> {
-    let builder = crate::client_builder(crate::ClientPurpose::Direct);
-    // Without gzip the client also stops offering it, so a server that keeps to the request
-    // sends the file as stored (reqwest 0.13 decodes in a `tower_http` layer that judges the
-    // answer's `Content-Encoding` only, whatever the request asked for).
-    let builder = match encoding {
-        BodyEncoding::Decoded => builder.cookie_provider(cookie_jar),
-        BodyEncoding::AsSent => builder.no_gzip().cookie_provider(cookie_jar),
-        BodyEncoding::AsSentWithoutCookies => builder.no_gzip(),
-    };
-    let mut builder = builder
-        .connect_timeout(Duration::from_secs(20))
-        .pool_idle_timeout(Duration::from_secs(90))
-        .redirect(redirect_policy(
-            context.auth.as_ref(),
-            context.replay_scope.clone(),
-            context.key.address_policy.clone(),
-        ));
-
-    for pem in &context.custom_ca_pem {
-        let certificate = Certificate::from_pem(pem).context("parse custom CA certificate")?;
-        builder = builder.add_root_certificate(certificate);
-    }
-
-    if let Some(auth) = &context.auth {
-        let identity = Identity::from_pem(auth.identity_pem.expose_secret().as_bytes())
-            .context("parse client certificate")?;
-        builder = builder.identity(identity);
-    }
-
-    // A guarded client resolves and checks every target itself, when the connection is made;
-    // behind a proxy the proxy is then handed the checked address, not the name, which it
-    // would resolve again — unless the profile says it resolves names itself (RD-1320-07); then
-    // each connection's target, a redirect hop's too, is judged before the proxy is asked for
-    // it (RD-1420-01). The target is also judged before the request (`check_target`), and every
-    // redirect hop is.
-    let guard = context.key.address_policy.as_ref();
-    builder = match (&context.proxy, guard) {
-        (Some(profile), _) => crate::with_proxy(
-            builder,
-            &profile.endpoint,
-            context.proxy_credentials.as_ref(),
-            guard,
-            crate::NameResolution::of(Some(profile)),
-            &context.custom_ca_pem,
-        )?,
-        // A port refused on this machine alone is checked where the addresses are known.
-        (None, Some(policy)) => crate::connect_target::refusing_this_machine(
-            builder.dns_resolver(crate::GuardedResolver::system(policy.clone())),
-            policy,
-        ),
-        (None, None) => builder,
-    };
-
-    builder.build().context("build HTTP client")
-}
-
-/// Redirects are only confined when a client certificate is attached.
-///
-/// Cookies and `Authorization` contain themselves: the jar refuses to emit for a foreign
-/// host, and reqwest strips `Authorization` on every host/port/scheme change. A client
-/// certificate has no such protection — it is a property of the client and is offered
-/// during the handshake with whatever host a redirect points at, before any of this code
-/// runs again. Confining every profile instead would break ordinary downloads, because
-/// hosters routinely hand the payload off to a foreign CDN.
-///
-/// The bar is the request's own origin rather than the profile scope: a scope may cover
-/// subdomains, and presenting a client certificate to a sibling host is exactly the leak
-/// this prevents. It is also the definition of "cross-origin" reqwest itself uses when it
-/// strips credential headers.
-///
-/// A client with an address rule refuses, on top of all that, a hop to a scheme other than
-/// HTTP(S) or to a literal address the rule does not permit: a literal never reaches the
-/// resolver that judges names.
-fn redirect_policy(
-    auth: Option<&AuthMaterial>,
-    replay: Option<Arc<crate::ReplayScope>>,
-    guard: Option<crate::AddressPolicy>,
-) -> Policy {
-    // A consented replay is confined to the origins a person approved, which is narrower
-    // and more explicit than the same-origin rule a client certificate gets.
-    if let Some(scope) = replay {
-        return Policy::custom(move |attempt: Attempt| {
-            if attempt.previous().len() >= MAX_REDIRECTS {
-                return attempt.error(RedirectRefused::TooMany);
-            }
-            if let Some(refused) = hop_refusal(guard.as_ref(), attempt.url()) {
-                return attempt.error(refused);
-            }
-            if !crate::redirect::gate_allows(attempt.url()) {
-                return attempt.stop();
-            }
-            if crate::redirect::is_approved(&scope.approved_origins, attempt.url()) {
-                return crate::redirect::follow(attempt);
-            }
-            // The address of a held hop may repeat the credential it was asked with; whoever
-            // holds it reports the refusal (RD-1630-08).
-            if !crate::redirect::is_held() {
-                tracing::warn!(
-                    target = %rd_core::Redacted(attempt.url()),
-                    "refused a replay redirect outside the approved origins"
-                );
-            }
-            // `stop()` rather than `error()`: the engine's post-condition turns the
-            // resulting 3xx into `download.redirect_not_allowed`, which is a permanent,
-            // translatable failure instead of a retried transport error.
-            attempt.stop()
-        });
-    }
-    // Every policy asks the request's redirect gate first, if its sender set one
-    // (`with_redirect_gate`, RD-130-24): a plugin request may be narrowed to hosts no client
-    // can know about. Stopping hands the redirect back as the response, unfollowed; the
-    // sender refuses it by its own rules. Without a gate this is `Policy::limited`.
-    if auth.is_none() {
-        return Policy::custom(move |attempt: Attempt| {
-            if attempt.previous().len() >= MAX_REDIRECTS {
-                return attempt.error(RedirectRefused::TooMany);
-            }
-            if let Some(refused) = hop_refusal(guard.as_ref(), attempt.url()) {
-                return attempt.error(refused);
-            }
-            if !crate::redirect::gate_allows(attempt.url()) {
-                return attempt.stop();
-            }
-            crate::redirect::follow(attempt)
-        });
-    }
-    Policy::custom(move |attempt: Attempt| {
-        // A custom policy inherits no loop or limit handling, so the budget is explicit.
-        if attempt.previous().len() >= MAX_REDIRECTS {
-            return attempt.error(RedirectRefused::TooMany);
-        }
-        if let Some(refused) = hop_refusal(guard.as_ref(), attempt.url()) {
-            return attempt.error(refused);
-        }
-        if !crate::redirect::gate_allows(attempt.url()) {
-            return attempt.stop();
-        }
-        let origin = attempt.previous().first().map(origin_of);
-        if origin == Some(origin_of(attempt.url())) {
-            crate::redirect::follow(attempt)
-        } else {
-            // An error, not `stop()`: stopping would surface the 30x as a successful
-            // response and the engine would report a puzzling bad status instead.
-            attempt.error(RedirectRefused::OutOfScope)
-        }
-    })
-}
-
-/// Why a guarded client may not follow a hop; `None` without a guard. An error rather than
-/// `stop()`, so the refusal travels in the error chain and the engine reports it by its code.
-fn hop_refusal(
-    guard: Option<&crate::AddressPolicy>,
-    target: &Url,
-) -> Option<crate::AddressRefused> {
-    guard.and_then(|policy| policy.hop_refusal(target))
-}
-
-/// Scheme, host and effective port — the triple reqwest treats as one origin.
-fn origin_of(url: &Url) -> (String, Option<String>, Option<u16>) {
-    (
-        url.scheme().to_owned(),
-        url.host_str().map(str::to_ascii_lowercase),
-        url.port_or_known_default(),
-    )
-}
-
-/// Why a redirect was not followed.
-#[derive(Debug)]
-enum RedirectRefused {
-    OutOfScope,
-    TooMany,
-}
-
-impl std::fmt::Display for RedirectRefused {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let text = match self {
-            Self::OutOfScope => {
-                "redirect leaves the request origin while a client certificate is attached"
-            }
-            Self::TooMany => "too many redirects",
-        };
-        formatter.write_str(text)
-    }
-}
-
-impl std::error::Error for RedirectRefused {}
 
 #[cfg(test)]
 #[path = "client_pool_tests.rs"]

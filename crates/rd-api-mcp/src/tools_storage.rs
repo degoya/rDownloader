@@ -130,7 +130,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Create a watched folder. `import_mode` decides whether its files wait in the LinkGrabber or go straight into the queue. Name and folder are each unique: one another watched folder has is refused with hotfolder.name_or_path_taken."
+        description = "Create a watched folder. `import_mode` decides whether its files wait in the LinkGrabber or go straight into the queue; the links of a `.dlc`, `.ccf`, `.rsdf` or `.rdlinks` file always wait there, unless `start_containers` lets those the check found online start. A path inside the service's own folders is refused, and the refusal names one that works. Name and folder are each unique: one another watched folder has is refused with hotfolder.name_or_path_taken."
     )]
     pub async fn create_hotfolder(
         &self,
@@ -149,6 +149,7 @@ impl RdMcpServer {
                 recursive: params.recursive.unwrap_or(false),
                 category_id: params.category_id.as_deref().map(parse_id).transpose()?,
                 import_mode: params.import_mode.into(),
+                start_containers: params.start_containers.unwrap_or(false),
                 processed_path: params.processed_path,
                 failed_path: params.failed_path,
                 enabled: params.enabled.unwrap_or(true),
@@ -209,6 +210,7 @@ impl RdMcpServer {
                     current.category_id,
                 ),
                 import_mode: params.import_mode.map_or(current.import_mode, Into::into),
+                start_containers: params.start_containers.unwrap_or(current.start_containers),
                 processed_path: params.processed_path.unwrap_or(current.processed_path),
                 failed_path: params.failed_path.unwrap_or(current.failed_path),
                 enabled: params.enabled.unwrap_or(current.enabled),

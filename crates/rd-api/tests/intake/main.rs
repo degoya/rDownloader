@@ -31,6 +31,7 @@ mod dlc;
 mod dlc_link_counts;
 mod enqueue_cancellation;
 mod event_resume;
+mod hotfolder_autostart;
 mod hotfolder_poll;
 mod indexer_grabs;
 mod input_limits;

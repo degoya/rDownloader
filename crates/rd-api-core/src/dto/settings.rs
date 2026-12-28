@@ -18,6 +18,12 @@ pub struct SettingsResponse {
     /// first package that waits (a hoster's limit, used-up traffic) holds the whole list.
     #[serde(default)]
     pub sequential_packages: bool,
+    /// Replace a slow connection once (RD-1710-03): when a connection stays below a tenth of the
+    /// speed it held itself for a minute, and neither a speed limit nor the drive is the reason,
+    /// it is closed and the file goes on over a new one, at the same address and from where it
+    /// was. On by default.
+    #[serde(default = "default_true")]
+    pub replace_slow_connections: bool,
     pub max_chunks_per_file: u32,
     /// Simultaneous connections one host may see across all running transfers; `0` lifts
     /// the limit entirely.

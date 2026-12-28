@@ -1156,7 +1156,7 @@
     "torrent.move_failed": "No se pudo iniciar el traslado",
     "torrent.move_started": "Moviendo los archivos del torrent",
     "sftp.no_username": "El acceso SFTP guardado no indica ningún usuario; introduce un nombre de usuario",
-    "hotfolder.protected_directory": "Una carpeta vigilada no puede ser, contener ni estar dentro de un directorio desde el que el servicio ejecuta programas, scripts o plugins o en el que guarda sus datos ({directory}).",
+    "hotfolder.protected_directory": "Una carpeta vigilada no puede ser, contener ni estar dentro de un directorio desde el que el servicio ejecuta programas, scripts o plugins o en el que guarda sus datos ({directory}). Esta carpeta funciona: {example}",
     "usenet.declared_size_implausible": "Los artículos anuncian un archivo de {declared} bytes, mucho más que los {listed} bytes que indica el NZB; el archivo no se ensambló",
     "usenet.gap_fill_no_space": "No hay espacio libre suficiente para rellenar los huecos de los artículos que faltan (se necesitan {required} bytes incluida la reserva, {free} libres); se reintentará más tarde",
     "api.token_expiry_range": "Un token caduca tras 1 a {max} días, o nunca",
@@ -1462,7 +1462,8 @@
     "torrent.move_busy": "El torrent se está comprobando o añadiendo ahora mismo; inténtalo de nuevo en un momento",
     "site_rules.limit_size": "La página devuelve más datos de los que una regla puede procesar.",
     "gallery.folder_unusable": "gallery-dl no puede usar esta carpeta del paquete con la configuración de proxy de la descarga. Asigna otra carpeta al paquete.",
-    "remote_job.queue_stayed_full": "Un día después de añadir el trabajo, la cola del proveedor sigue llena, así que no se envía nada más. Quita esta fila y vuelve a entregar el contenido más tarde."
+    "remote_job.queue_stayed_full": "Un día después de añadir el trabajo, la cola del proveedor sigue llena, así que no se envía nada más. Quita esta fila y vuelve a entregar el contenido más tarde.",
+    "hotfolder.path_not_creatable": "No se puede crear la carpeta {path} ({detail}). En Docker tiene que estar montada. Esta carpeta funciona: {example}"
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

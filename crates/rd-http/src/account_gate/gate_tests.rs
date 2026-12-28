@@ -143,3 +143,23 @@ async fn two_accounts_know_nothing_of_each_other() {
     assert!(desk.gates.admit(desk.account, other, 5).is_none());
     assert!(desk.gates.admit(AccountId::new(), other, 5).is_some());
 }
+
+/// The new connection in place of a slow one found no place: its seat is free, no limit is
+/// learned from it, and nobody asks for a while.
+#[tokio::test]
+async fn a_connection_that_was_not_replaced_teaches_no_limit() {
+    let desk = Desk::new(0);
+    let (slow, fast) = (DownloadId::new(), DownloadId::new());
+    let mut gone = desk.seat(slow).await;
+    gone.accepted();
+    let mut stays = desk.seat(fast).await;
+    stays.accepted();
+    assert_eq!(desk.counted(), (2, 0, 0));
+
+    gone.not_replaced();
+    assert_eq!(desk.counted(), (1, 0, 0));
+    assert_eq!(desk.gates.report()[0].limit, None);
+    let again = tokio::time::timeout(Duration::from_millis(600), desk.seat(slow)).await;
+    assert!(again.is_err(), "asked again at once");
+    drop(stays);
+}

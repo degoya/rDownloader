@@ -3,13 +3,12 @@ import { computed, ref, shallowRef } from 'vue'
 
 import { api, responseError, resultMessage } from '@/api/client'
 import { clearWhenReconnected } from '@/composables/serviceConnection'
-import type { Download, DownloadBulkAction, DownloadBulkFilter, DownloadPackage, DownloadRates, DownloadState } from '@/api/types'
+import type { Download, DownloadBulkAction, DownloadBulkFilter, DownloadPackage, DownloadState } from '@/api/types'
 import { useNotifications } from '@/composables/useNotifications'
 import { serverMessageFrom } from '@/i18n/server'
 import { batchError, combinedMessage, inBatches } from '@/utils/bulkBatches'
 import { leavingMirrors } from '@/utils/leavingMirrors'
 import { titleStatus } from '@/utils/titleStatus'
-import type { UsenetServerLoad } from '@/utils/usenetConnections'
 import { appendTransferRateHistory, type TransferRateHistoryPoint } from '@/utils/transferRates'
 
 import { useClearList } from './transfersClear'
@@ -17,6 +16,7 @@ import { applyPostprocessProgress, applyTorrentStats, createQueueAnnouncer } fro
 import { useTransferFigures } from './transfersFigures'
 import { usePackageActions } from './transfersPackages'
 import { createQueueFollower, patchProgress, type DownloadProgress } from './transfersProgress'
+import { useTransferRates } from './transfersRates'
 import {
   PAUSABLE_STATES,
   RESUMABLE_STATES,
@@ -27,17 +27,12 @@ import {
 } from './transfersShared'
 import { useSpeedLimit } from './transfersSpeedLimit'
 
-/** Why a queued file waits for an account of its hoster (RD-1540-01). */
-export interface AccountWait {
-  host: string
-  until: string
-}
-
 // The store is split over `transfersShared`, `transfersFigures`, `transfersEvents`,
-// `transfersPackages` (RD-140-27), `transfersClear` and `transfersSpeedLimit` (WEB-13); these
+// `transfersPackages` (RD-140-27), `transfersClear`, `transfersSpeedLimit` (WEB-13) and `transfersRates`; these
 // stay importable from here, where callers look for them.
 export { PAUSABLE_STATES, PENDING_STATES, RESETTABLE_STATES, RESUMABLE_STATES } from './transfersShared'
 export type { ClearScope, PackageChange } from './transfersShared'
+export type { AccountWait } from './transfersRates'
 
 export const useTransfersStore = defineStore('transfers', () => {
   // Shallow: both lists are replaced, never changed in place. A deep one wraps every row of the
@@ -58,21 +53,10 @@ export const useTransfersStore = defineStore('transfers', () => {
   const notice = ref<string | null>(null)
   /** What was left untouched or refused; the view keeps it until it is closed (RD-1220-03). */
   const warning = ref<string | null>(null)
-  const downloadRates = ref<Record<string, number>>({})
-  /** Seconds left per file, as the server measured them. Absent means "nothing to say". */
-  const downloadEtas = ref<Record<string, number>>({})
-  /** Queued files the service holds back for a connection to their host, with that host (RD-1130-02). */
-  const downloadHostWaits = ref<Record<string, string>>({})
-  /** Queued files every account of their hoster is held for, with the hoster and when one is free (RD-1540-01). */
-  const downloadAccountWaits = ref<Record<string, AccountWait>>({})
-  /** NNTP connections working for each running Usenet file, and each server's busy ones (RD-1270-21). */
-  const downloadConnections = ref<Record<string, number>>({})
-  const usenetServers = ref<UsenetServerLoad[]>([])
-  /** Files a running reconnect has paused and resumes itself (RD-1640-08). */
-  const reconnectPaused = ref<string[]>([])
-  const globalRate = ref(0)
-  /** Seconds until the queue is through at the current rate; `null` when no honest figure exists. */
-  const queueEta = ref<number | null>(null)
+  const {
+    downloadRates, downloadEtas, downloadHostWaits, downloadAccountWaits, downloadConnections, downloadSlowReasons,
+    usenetServers, reconnectPaused, globalRate, queueEta, applyRates
+  } = useTransferRates()
   const speedHistory = ref<TransferRateHistoryPoint[]>([])
   /** Monotonic ticket so only the newest read may apply its result (see `refresh`). */
   let refreshTicket = 0
@@ -96,35 +80,6 @@ export const useTransfersStore = defineStore('transfers', () => {
   const activeCount = computed(() => workingSeen.value ?? active.value.length)
   const announce = createQueueAnnouncer()
   const notifications = useNotifications()
-
-  /**
-   * Takes the rates the server measured. A refusal or a shape we do not recognise leaves the
-   * last known figures standing rather than blanking the display for one bad read.
-   */
-  function applyRates(payload: DownloadRates & { paused_for_reconnect?: string[] } | undefined): void {
-    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.downloads)) return
-    const rates: Record<string, number> = {}
-    const etas: Record<string, number> = {}
-    const connections: Record<string, number> = {}
-    for (const entry of payload.downloads) {
-      rates[entry.id] = entry.bytes_per_second
-      if (entry.eta_seconds !== null && entry.eta_seconds !== undefined) etas[entry.id] = entry.eta_seconds
-      if (entry.connections) connections[entry.id] = entry.connections
-    }
-    const hostWaits: Record<string, string> = {}
-    for (const wait of payload.waiting_for_host ?? []) hostWaits[wait.id] = wait.host
-    const accountWaits: Record<string, AccountWait> = {}
-    for (const wait of payload.waiting_for_accounts ?? []) accountWaits[wait.id] = { host: wait.host, until: wait.until }
-    downloadRates.value = rates
-    downloadEtas.value = etas
-    downloadHostWaits.value = hostWaits
-    downloadAccountWaits.value = accountWaits
-    downloadConnections.value = connections
-    reconnectPaused.value = payload.paused_for_reconnect ?? []
-    usenetServers.value = payload.usenet_servers ?? []
-    globalRate.value = payload.bytes_per_second ?? 0
-    queueEta.value = payload.eta_seconds ?? null
-  }
 
   async function refresh(): Promise<void> {
     // Refreshes are triggered from several places at once (events, user actions, the history
@@ -476,6 +431,7 @@ export const useTransfersStore = defineStore('transfers', () => {
     downloadHostWaits,
     downloadAccountWaits,
     downloadConnections,
+    downloadSlowReasons,
     usenetServers,
     downloads,
     error,

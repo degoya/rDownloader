@@ -189,6 +189,7 @@ pub(crate) static COVERAGE: &[Capability] = &[
     // accounts held for their traffic are read with get_queue_pause.
     // RD-1410-01: `sequential_packages` (package by package) the same way, named in
     // get_settings' description.
+    // RD-1710-03: `replace_slow_connections` the same way, named there too.
     // RD-1420-02: `accept_local_network_names` (the host check's local names) the same way,
     // named with `allowed_hosts` in update_settings' description.
     // RD-1420-03: `refuse_unknown_archive_tool_version` the same way, named in update_settings'
@@ -257,6 +258,13 @@ pub(crate) static COVERAGE: &[Capability] = &[
         "Watched folders",
         "Settings > Intake",
         &[any("/api/v1/hotfolders")],
+    ),
+    omitted(
+        "A path that works for a new watched folder",
+        "Settings > Intake",
+        &[any("/api/v1/hotfolders/example")],
+        "Fills in the form of a new watched folder. create_hotfolder needs no such step: a path \
+         that does not work is refused with one that does.",
     ),
     covered(
         "Provider accounts",

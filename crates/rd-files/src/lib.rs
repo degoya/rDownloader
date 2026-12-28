@@ -87,7 +87,7 @@ pub use private_dir::{
     unix_exposure, windows_exposure,
 };
 pub use process_tree::ProcessTree;
-pub use protected::{ProtectedDirectory, protected_collision};
+pub use protected::{ProtectedDirectory, protected_collision, resolved_place};
 pub use same_place::{folders_overlap, holds_folder, leads_to, same_entry, same_folder};
 pub use shutdown_signal::wait_for_shutdown_signal;
 pub use sort_name::{

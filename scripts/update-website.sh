@@ -10,11 +10,11 @@
 # placeholder of a version prepared before its tag and is filled), the number of bundled plugins
 # (counted as doc-facts.py counts them) and the repository, which stays. Then it
 # checks that every public wiki page the site links to exists in the exported wiki, runs the
-# site's tests, generates it, checks the generated download page links this version's assets,
-# and commits "Release <version>" in the site repository.
+# site's tests, generates it, checks that the download page of every language links this version's
+# assets, and commits "Release <version>" in the site repository.
 #
-# The site's feature text is not touched: where the release's CHANGELOG section changes what the
-# site describes, that is written by hand, like the wiki.
+# The site's text is not touched. New features go into the wiki; the site changes, by hand, only
+# where one of its statements is no longer true, and its tests hold every page to a word budget.
 #
 # A pre-release (`X.Y.Z-beta.N`) is refused: the site offers the stable release, and a beta
 # reaches it only as the stable release it leads to (owner, 2026-09-30).
@@ -118,8 +118,13 @@ echo "==> the site's tests"
 pnpm test
 echo "==> generating the site"
 pnpm run generate
-grep -q "releases/download/v$VERSION/" .output/public/download/index.html \
-    || { echo "!! the generated download page does not link the v$VERSION assets" >&2; exit 1; }
+for locale in i18n/locales/*/; do
+    locale="$(basename "$locale")"
+    page=".output/public/$locale/download/index.html"
+    [[ "$locale" != en ]] || page=".output/public/download/index.html"
+    grep -qs "releases/download/v$VERSION/" "$page" \
+        || { echo "!! the generated download page $page does not link the v$VERSION assets" >&2; exit 1; }
+done
 
 if git diff --quiet -- "$DATA"; then
     echo "==> the site already names $VERSION; nothing to commit"

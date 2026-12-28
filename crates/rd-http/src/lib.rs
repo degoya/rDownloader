@@ -6,12 +6,14 @@ mod account_gate;
 mod address_guard;
 mod client;
 mod client_pool;
+mod client_renewal;
 mod connect_target;
 mod cookies;
 mod deadlines;
 mod engine;
 mod hostlimit;
 mod multisource;
+mod pace;
 mod peek;
 mod pinned_proxy;
 mod plan;
@@ -44,6 +46,7 @@ pub use client_pool::{
     AuthMaterial, ClientContext, ClientKey, ClientPool, NetworkDefaults, ProxyCredentials,
     SharedNetworkDefaults,
 };
+pub use client_renewal::{ClientRenewal, TransferClient};
 pub use cookies::{
     CookieDomainRefused, CookieScope, earliest_expiry, import_cookie_jar, import_into,
 };
@@ -53,6 +56,10 @@ pub use engine::{
 };
 pub use hostlimit::{DEFAULT_CONNECTIONS_PER_HOST, HostLimits, MAX_CONNECTIONS_PER_HOST};
 pub use multisource::{MultiSourceRequest, SourceEndpoint, SourceLedger};
+pub use pace::{
+    FilePace, PaceBook, PaceConnection, PaceEvent, PaceEventKind, PaceHoster, PaceMinute,
+    PaceReport, PaceRules, SlowReason,
+};
 pub use peek::peek_body_text;
 pub use pinned_proxy::{
     CODE_NAME_UNRESOLVED, EnvironmentProxy, EnvironmentRoute, GatewayRoute, NameResolution,

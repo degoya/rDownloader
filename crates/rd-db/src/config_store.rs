@@ -120,6 +120,7 @@ pub struct NewHotFolder {
     pub recursive: bool,
     pub category_id: Option<CategoryId>,
     pub import_mode: ImportMode,
+    pub start_containers: bool,
     pub processed_path: String,
     pub failed_path: String,
     pub enabled: bool,

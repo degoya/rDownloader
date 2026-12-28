@@ -7,7 +7,7 @@ use sqlx::{Connection, FromRow, SqliteConnection, SqlitePool};
 use super::{HOTFOLDER_TAKEN, NewHotFolder, config_event};
 use crate::{enum_string, error::StoreError, parse_enum, parse_id, writer::insert_event};
 
-const HOTFOLDER_COLUMNS: &str = "id, name, executor_json, path, recursive, category_id, import_mode, processed_path, failed_path, enabled";
+const HOTFOLDER_COLUMNS: &str = "id, name, executor_json, path, recursive, category_id, import_mode, start_containers, processed_path, failed_path, enabled";
 
 pub(crate) async fn create_hotfolder(
     connection: &mut SqliteConnection,
@@ -21,6 +21,7 @@ pub(crate) async fn create_hotfolder(
         recursive: input.recursive,
         category_id: input.category_id,
         import_mode: input.import_mode,
+        start_containers: input.start_containers,
         processed_path: input.processed_path,
         failed_path: input.failed_path,
         enabled: input.enabled,
@@ -28,7 +29,7 @@ pub(crate) async fn create_hotfolder(
     let now = Timestamp::now();
     let event = config_event(EventKind::HotFolderChanged, "hotfolder", value.id);
     let mut tx = connection.begin().await?;
-    sqlx::query("INSERT INTO hotfolders (id, name, executor_json, path, recursive, category_id, import_mode, processed_path, failed_path, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO hotfolders (id, name, executor_json, path, recursive, category_id, import_mode, start_containers, processed_path, failed_path, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(value.id.to_string())
         .bind(&value.name)
         .bind(serde_json::to_string(&value.executor)?)
@@ -36,6 +37,7 @@ pub(crate) async fn create_hotfolder(
         .bind(value.recursive)
         .bind(value.category_id.map(|id| id.to_string()))
         .bind(enum_string(value.import_mode)?)
+        .bind(value.start_containers)
         .bind(&value.processed_path)
         .bind(&value.failed_path)
         .bind(value.enabled)
@@ -73,6 +75,7 @@ pub(crate) async fn update_hotfolder(
         recursive: input.recursive,
         category_id: input.category_id,
         import_mode: input.import_mode,
+        start_containers: input.start_containers,
         processed_path: input.processed_path,
         failed_path: input.failed_path,
         enabled: input.enabled,
@@ -81,7 +84,7 @@ pub(crate) async fn update_hotfolder(
     let mut tx = connection.begin().await?;
     let updated = sqlx::query(
         "UPDATE hotfolders SET name = ?, executor_json = ?, path = ?, recursive = ?, \
-         category_id = ?, import_mode = ?, processed_path = ?, failed_path = ?, enabled = ?, \
+         category_id = ?, import_mode = ?, start_containers = ?, processed_path = ?, failed_path = ?, enabled = ?, \
          updated_at = ? WHERE id = ?",
     )
     .bind(&value.name)
@@ -90,6 +93,7 @@ pub(crate) async fn update_hotfolder(
     .bind(value.recursive)
     .bind(value.category_id.map(|id| id.to_string()))
     .bind(enum_string(value.import_mode)?)
+    .bind(value.start_containers)
     .bind(&value.processed_path)
     .bind(&value.failed_path)
     .bind(value.enabled)
@@ -133,6 +137,7 @@ struct HotFolderRow {
     recursive: bool,
     category_id: Option<String>,
     import_mode: String,
+    start_containers: bool,
     processed_path: String,
     failed_path: String,
     enabled: bool,
@@ -148,6 +153,7 @@ impl TryFrom<HotFolderRow> for HotFolderConfig {
             recursive: row.recursive,
             category_id: row.category_id.as_deref().map(parse_id).transpose()?,
             import_mode: parse_enum(&row.import_mode)?,
+            start_containers: row.start_containers,
             processed_path: row.processed_path,
             failed_path: row.failed_path,
             enabled: row.enabled,

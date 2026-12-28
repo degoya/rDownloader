@@ -304,9 +304,12 @@ async fn transfer(
         Ok(query) => query,
         Err(failure) => return record_error(scheduler, file, failure).await,
     };
+    // Measured only: a source that is slow has the others beside it, so none is replaced here.
+    let pace = scheduler.file_pace(file, &file.source).await;
     let engine = DownloadEngine::new(network.client, scheduler.scoped_limiter(file).await)
         .with_host_limits(scheduler.host_limits().clone())
-        .with_query_credential(query);
+        .with_query_credential(query)
+        .with_pace(Some(pace.clone()));
     scheduler.host_handed_over(file.id).await;
     let outcome = engine
         .download_from_sources(
@@ -328,6 +331,7 @@ async fn transfer(
             cancellation,
         )
         .await;
+    pace.ended(crate::pace::ended(&outcome));
     match outcome {
         Ok(DownloadOutcome::Complete) => {
             phases::finish_download(scheduler, file, &root, &staging, &part_path, final_path)

@@ -291,6 +291,39 @@ describe('TransferCard host wait', () => {
   })
 })
 
+/** RD-1710-02: a running file that became slow says what slows it down, and only then. */
+describe('TransferCard slow reason', () => {
+  function card(state: DownloadState, slowReason: 'hoster' | 'drive' | null) {
+    return mountComponent(TransferCard, {
+      messages: { downloads, torrent, common },
+      props: {
+        download: {
+          id: 'd1', kind: 'http', state, file_name: 'release.rar',
+          source: 'https://cdn.example.invalid/release.rar',
+          committed_bytes: '10', total_bytes: '100'
+        } as unknown as Download,
+        slowReason
+      }
+    })
+  }
+
+  it('names the hoster or the drive', () => {
+    const hoster = card('downloading', 'hoster')
+    expect(hoster.getByTestId('slow-reason').textContent).toContain('The hoster is sending slowly')
+    hoster.unmount()
+    const drive = card('downloading', 'drive')
+    expect(drive.getByTestId('slow-reason').textContent).toContain('The drive is writing slowly')
+  })
+
+  it('says nothing without a reason, or once the file no longer runs', () => {
+    const fine = card('downloading', null)
+    expect(fine.queryByTestId('slow-reason')).toBeNull()
+    fine.unmount()
+    const paused = card('paused', 'hoster')
+    expect(paused.queryByTestId('slow-reason')).toBeNull()
+  })
+})
+
 /** RD-1540-01: a queued file every account of its hoster is held for says so, and until when. */
 describe('TransferCard account wait', () => {
   function card(state: DownloadState, waitingForAccounts: { host: string, until: string } | null) {

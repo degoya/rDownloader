@@ -154,11 +154,13 @@ mod tests {
     #[tokio::test]
     async fn different_hosts_do_not_wait_for_each_other() {
         // A slow indexer must not hold up a channel somewhere else.
-        let gate = HostGate::new(Duration::from_secs(30));
+        let pause = Duration::from_secs(30);
+        let gate = HostGate::new(pause);
         let started = Instant::now();
         drop(gate.enter(&url("https://one.test/api")).await);
         drop(gate.enter(&url("https://two.test/api")).await);
-        assert!(started.elapsed() < Duration::from_secs(1));
+        // Waiting would take the whole pause; anything shorter is a busy machine.
+        assert!(started.elapsed() < pause);
     }
 
     #[tokio::test]

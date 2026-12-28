@@ -41,6 +41,9 @@ const sequentialPackages = computed({
       <UFormField data-settings-anchor="general.connections_per_host" :label="t('settings.connections_per_host.label')" :description="t('settings.connections_per_host.description')">
         <UInputNumber v-model="settings.max_connections_per_host" required :min="0" :max="32" :format-options="WHOLE" increment decrement class="mt-2 w-full" />
       </UFormField>
+      <UFormField data-settings-anchor="general.replace_slow_connections" :label="t('settings.replace_slow_connections.label')" :description="t('settings.replace_slow_connections.description')" orientation="horizontal">
+        <USwitch v-model="settings.replace_slow_connections" data-testid="replace-slow-connections-switch" />
+      </UFormField>
       <UFormField data-settings-anchor="general.retries" :label="t('settings.retries.label')" :description="t('settings.retries.description')">
         <UInputNumber v-model="settings.max_retries" required :min="0" :max="100" :format-options="WHOLE" increment decrement class="mt-2 w-full" />
       </UFormField>

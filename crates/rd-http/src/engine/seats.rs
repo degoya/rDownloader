@@ -12,7 +12,12 @@ use tokio::task::JoinSet;
 
 use crate::{AccountGate, ChunkSpec, wind_down::wind_down};
 
-use super::{DownloadOutcome, HttpDownloadError, failure::is_connection_refused, worker::Worker};
+use super::{
+    DownloadOutcome, HttpDownloadError,
+    failure::is_connection_refused,
+    worker::Worker,
+    write::{Body, Written},
+};
 
 /// The chunks of one file that no connection has taken yet.
 #[derive(Debug, Default)]
@@ -134,6 +139,14 @@ impl Left {
     }
 }
 
+/// How far the answer goes: the server may send less than it was asked for.
+fn reach(asked: &ChunkSpec, body: &Body) -> Option<u64> {
+    match (asked.end, body.described_end) {
+        (Some(asked), Some(described)) => Some(asked.min(described)),
+        (asked, _) => asked,
+    }
+}
+
 /// Fetches `chunks`; `worker` is what every connection is made of.
 pub(super) async fn run(
     worker: &Worker,
@@ -173,7 +186,7 @@ async fn connection(
     account: &AccountGate,
     chunks: &Chunks,
 ) -> Result<DownloadOutcome, HttpDownloadError> {
-    loop {
+    'seats: loop {
         let entered = tokio::select! {
             () = worker.cancellation.cancelled() => return Ok(DownloadOutcome::Paused),
             entered = account.enter(&worker.hosts, &worker.url, || chunks.len() > 0) => entered?,
@@ -208,17 +221,37 @@ async fn connection(
         };
         seat.accepted();
         let goes_past = asked.end != chunk.end;
-        // The server may answer with less than it was asked for.
-        let reaches = match (asked.end, body.described_end) {
-            (Some(asked), Some(described)) => Some(asked.min(described)),
-            (asked, _) => asked,
-        };
+        let mut reaches = reach(&asked, &body);
         loop {
-            let written = worker
+            match worker
                 .write_body(&chunk, &mut body, position, goes_past)
-                .await?;
-            if written == DownloadOutcome::Paused {
-                return Ok(written);
+                .await?
+            {
+                Written::Complete => {}
+                Written::Paused => return Ok(DownloadOutcome::Paused),
+                // The seat stays taken: the new connection sits where the old one sat.
+                Written::Slow(recorded) => {
+                    chunk.committed = recorded;
+                    asked.start = chunk.start;
+                    asked.committed = recorded;
+                    match worker.reopen(body, recorded, &asked).await {
+                        Ok(Some(opened)) => (body, position) = opened,
+                        Ok(None) => return Ok(DownloadOutcome::Paused),
+                        // No place for the new one either: the chunk waits for a seat like any
+                        // other, from what is recorded.
+                        Err(error) if is_connection_refused(&error) => {
+                            seat.not_replaced();
+                            chunks.put_back(chunk);
+                            if account.asks_on() {
+                                continue 'seats;
+                            }
+                            return Err(error);
+                        }
+                        Err(error) => return Err(error),
+                    }
+                    reaches = reach(&asked, &body);
+                    continue;
+                }
             }
             let next = (goes_past && seat.goes_on())
                 .then(|| chunks.take_next(&chunk, reaches))

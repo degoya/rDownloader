@@ -69,6 +69,9 @@
         },
         "queue": {
           "description": "paquetes por estado y fase de posprocesado, los 50 cambios de estado de paquetes más recientes, descargas por estado y código de error, las conexiones de cada cuenta de hoster (id de la cuenta y números)"
+        },
+        "pace": {
+          "description": "las descargas de las últimas dos horas: velocidad por minuto, conexiones y a qué esperaron (hoster, límite de velocidad, unidad), con pausas, reinicios y cambios de archivo"
         }
       },
       "redaction": {
@@ -81,7 +84,8 @@
         "notifications": "no se leen puntos de conexión, temas, títulos, textos ni carpetas de paquetes; de una plantilla solo consta si está definida",
         "queue": "no se leen nombres de paquetes ni de archivos, carpetas ni direcciones; los paquetes aparecen por id y id de categoría",
         "log_allowlist": "solo los campos de una lista permitida conservan su valor (ID, códigos, estados, números); cualquier otro campo conserva su nombre y muestra [removed]",
-        "log_free_text": "los nombres de archivos, servidores y suscripciones, los ID de mensaje, las URL y las rutas se quitan por patrón de mensajes, errores y salidas de herramientas; un título escrito con palabras corrientes puede quedar, así que desmarca este archivo si te importa"
+        "log_free_text": "los nombres de archivos, servidores y suscripciones, los ID de mensaje, las URL y las rutas se quitan por patrón de mensajes, errores y salidas de herramientas; un título escrito con palabras corrientes puede quedar, así que desmarca este archivo si te importa",
+        "pace": "los archivos y las conexiones aparecen solo como números y un hoster solo con el nombre de su plugin; sin nombres de archivo, enlaces, direcciones ni nombres de servidor o cuenta"
       },
       "exclusion": {
         "file_contents": "el contenido y los nombres de archivo de las descargas",

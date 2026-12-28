@@ -360,6 +360,9 @@ pub(crate) struct DownloadItem {
     /// NNTP connections working for a running Usenet file right now (RD-1270-21).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connections: Option<u32>,
+    /// Why a running file is slow, only where it is measured (RD-1710-02).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slow_reason: Option<rd_api_core::dto::SlowTransferReason>,
 }
 
 impl From<rd_core::DownloadFile> for DownloadItem {
@@ -386,6 +389,7 @@ impl From<rd_core::DownloadFile> for DownloadItem {
             waiting_for_accounts: None,
             paused_for_reconnect: false,
             connections: None,
+            slow_reason: None,
         }
     }
 }

@@ -16,6 +16,7 @@ pub async fn list_hotfolders(
 pub(super) async fn validated_hotfolder(
     state: &AppState,
     request: CreateHotFolderRequest,
+    changed: Option<rd_core::HotFolderId>,
 ) -> Result<rd_db::NewHotFolder, ApiError> {
     validate_name(&request.name)?;
     for subfolder in [&request.processed_path, &request.failed_path] {
@@ -51,10 +52,13 @@ pub(super) async fn validated_hotfolder(
             ));
         }
         // Before the folder is created: a refused path must not be left behind as a directory.
-        refuse_protected_hotfolder(&path, &protected_directories(state, None).await)?;
-        tokio::fs::create_dir_all(path)
-            .await
-            .map_err(anyhow::Error::new)?;
+        let protected = protected_directories(state, None).await;
+        let example = working_example(state, &protected).await?;
+        refuse_protected_hotfolder(&path, &protected, example.as_deref())?;
+        refuse_watched(state, &path, changed).await?;
+        if let Err(error) = tokio::fs::create_dir_all(&path).await {
+            return Err(not_creatable(&path, &error, example.as_deref()));
+        }
     }
     if let Some(category_id) = request.category_id
         && !state
@@ -76,10 +80,52 @@ pub(super) async fn validated_hotfolder(
         recursive: request.recursive,
         category_id: request.category_id,
         import_mode: request.import_mode,
+        start_containers: request.start_containers,
         processed_path: request.processed_path,
         failed_path: request.failed_path,
         enabled: request.enabled,
     })
+}
+
+/// Refuses a folder another entry watches already, however either path is spelled: two watchers
+/// would both take the same file. The store compares the text alone. `changed` is the entry being
+/// changed; one that stays where it is passes, so a pair from before this check can still be edited.
+async fn refuse_watched(
+    state: &AppState,
+    path: &std::path::Path,
+    changed: Option<rd_core::HotFolderId>,
+) -> Result<(), ApiError> {
+    let place = rd_files::resolved_place(path);
+    let watched = watched_places(state).await?;
+    let stays = watched
+        .iter()
+        .any(|(id, at)| Some(*id) == changed && *at == place);
+    if !stays && watched.iter().any(|(_, at)| *at == place) {
+        return Err(ApiError::conflict(TAKEN, TAKEN_MESSAGE));
+    }
+    Ok(())
+}
+
+/// A folder that is not there and cannot be made: in a container a path nobody mounted, which used
+/// to answer as an internal error (#65).
+fn not_creatable(
+    path: &std::path::Path,
+    error: &std::io::Error,
+    example: Option<&std::path::Path>,
+) -> ApiError {
+    tracing::warn!(%error, path = %path.display(), "a watched folder could not be created");
+    let refusal = format!("The folder {} cannot be created: {error}", path.display());
+    let refused = match example {
+        Some(example) => ApiError::bad_request(
+            "hotfolder.path_not_creatable",
+            format!("{refusal}. This one works: {}", example.display()),
+        )
+        .with_param("example", example.display()),
+        None => ApiError::bad_request("hotfolder.path_not_creatable", refusal),
+    };
+    refused
+        .with_param("path", path.display())
+        .with_param("detail", error)
 }
 
 #[utoipa::path(post, path = "/api/v1/hotfolders", tag = "configuration", request_body = CreateHotFolderRequest, responses((status = 201, body = rd_core::HotFolderConfig), (status = 409)))]
@@ -87,7 +133,7 @@ pub async fn create_hotfolder(
     State(state): State<AppState>,
     Json(request): Json<CreateHotFolderRequest>,
 ) -> Result<(StatusCode, Json<rd_core::HotFolderConfig>), ApiError> {
-    let input = validated_hotfolder(&state, request).await?;
+    let input = validated_hotfolder(&state, request, None).await?;
     let value = state
         .database
         .create_hotfolder(input)
@@ -103,7 +149,7 @@ pub async fn update_hotfolder(
     AxumPath(id): AxumPath<rd_core::HotFolderId>,
     Json(request): Json<CreateHotFolderRequest>,
 ) -> Result<Json<rd_core::HotFolderConfig>, ApiError> {
-    let input = validated_hotfolder(&state, request).await?;
+    let input = validated_hotfolder(&state, request, Some(id)).await?;
     let value = state
         .database
         .update_hotfolder(id, input)

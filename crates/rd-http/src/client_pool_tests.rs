@@ -314,3 +314,108 @@ async fn a_transfer_client_without_cookies_sends_and_keeps_none() {
         assert_eq!(answer.text().await.expect("text"), sends);
     }
 }
+
+/// RD-1710-03: a renewed client opens connections of its own, and two that ask for one because of
+/// the same connection share it.
+#[tokio::test]
+async fn a_renewed_client_leaves_the_old_connection_and_is_shared() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let url = format!("http://{}/", listener.local_addr().expect("address"));
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&accepted);
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            counting.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                while let Ok(byte) = stream.read_u8().await {
+                    head.push(byte);
+                    if head.ends_with(b"\r\n\r\n") {
+                        head.clear();
+                        let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
+                        stream.write_all(answer).await.expect("answer");
+                    }
+                }
+            });
+        }
+    });
+    let get = async |client: &reqwest::Client| {
+        let answer = client.get(&url).send().await.expect("answer");
+        assert_eq!(answer.text().await.expect("body"), "ok");
+        accepted.load(Ordering::SeqCst)
+    };
+
+    let pool = ClientPool::default();
+    let (client, renewal) = pool
+        .transfer_client(context(key(None, 0)), true)
+        .await
+        .expect("client");
+    assert_eq!(get(&client).await, 1);
+    assert_eq!(get(&client).await, 1, "the connection is used again");
+
+    let asked = std::time::Instant::now();
+    let renewed = pool.renewed(&renewal, asked).await.expect("renewed");
+    assert_eq!(get(&renewed).await, 2, "a connection of its own");
+    let second = pool.renewed(&renewal, asked).await.expect("shared");
+    assert_eq!(get(&second).await, 2, "the one made since is taken");
+}
+
+/// A pool cleared for another account's sake, or a session begun since, does not cost a running
+/// transfer its cookies.
+#[tokio::test]
+async fn a_renewed_client_keeps_the_cookies_of_its_session() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let url: url::Url = format!("http://{}/", listener.local_addr().expect("address"))
+        .parse()
+        .expect("url");
+    // Answers whether the session's cookie was sent.
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    head.push(stream.read_u8().await.expect("head"));
+                }
+                let known = String::from_utf8_lossy(&head).contains("session=held");
+                let status = if known { "200 OK" } else { "403 Forbidden" };
+                let answer =
+                    format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+                stream.write_all(answer.as_bytes()).await.expect("answer");
+            });
+        }
+    });
+
+    let pool = ClientPool::default();
+    // The plugin that resolved the link began the session and got the cookie.
+    let session = context(key(None, 0));
+    session.cookie_jar.add_cookie_str("session=held", &url);
+    pool.get_or_create(session).await.expect("the plugin's");
+    let (client, renewal) = pool
+        .transfer_client(context(key(None, 0)), true)
+        .await
+        .expect("client");
+    let status = async |client: &reqwest::Client| {
+        let answer = client.get(url.clone()).send().await;
+        answer.expect("answer").status().as_u16()
+    };
+    assert_eq!(status(&client).await, 200);
+
+    pool.clear().await;
+    let asked = std::time::Instant::now();
+    let renewed = pool.renewed(&renewal, asked).await.expect("renewed");
+    assert_eq!(status(&renewed).await, 200, "after the pool was cleared");
+
+    let other = pool.get_or_create_transfer(context(key(None, 0))).await;
+    assert_eq!(status(&other.expect("another session")).await, 403);
+    let renewed = pool.renewed(&renewal, asked).await.expect("renewed");
+    assert_eq!(status(&renewed).await, 200, "beside another session");
+}

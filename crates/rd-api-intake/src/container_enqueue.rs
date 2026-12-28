@@ -27,7 +27,14 @@ pub(crate) enum Take {
     /// could say, and need no choice, each with the package it ended up in after the regrouping
     /// (RD-1540-04). The rest stays in the LinkGrabber for review.
     OnlineLinks { start_paused: bool },
+    /// The same, but only links the check found online: nobody looks at a watched folder, so what
+    /// could not be confirmed waits for a person (#66).
+    CheckedOnline,
 }
+
+/// How long [`Take::CheckedOnline`] waits before it asks again for a package that another
+/// hand-over's check still holds.
+const BUSY_PAUSE: Duration = Duration::from_secs(2);
 
 /// Queues an imported container's `packages` once the check of every batch they belong to has
 /// finished.
@@ -63,20 +70,47 @@ pub(crate) fn after_check(
                 return;
             }
         }
-        let Some((packages, start_paused)) = chosen(&state, take, &batches).await else {
-            return;
-        };
-        for (package_id, only) in packages {
-            if let Err(error) =
-                crate::collector_enqueue::enqueue_package(&state, package_id, start_paused, only)
-                    .await
-            {
+        // Two containers of one release share a package, and while the second is checked the
+        // first is refused. A person would click again; for a watched folder this does.
+        let patient = matches!(take, Take::CheckedOnline);
+        let deadline = tokio::time::Instant::now() + WAIT_LIMIT;
+        let mut refused = HashSet::new();
+        loop {
+            let Some((packages, start_paused)) = chosen(&state, &take, &batches).await else {
+                return;
+            };
+            let mut busy = false;
+            for (package_id, only) in packages {
+                if refused.contains(&package_id) {
+                    continue;
+                }
+                let Err(error) = crate::collector_enqueue::enqueue_package(
+                    &state,
+                    package_id,
+                    start_paused,
+                    only,
+                )
+                .await
+                else {
+                    continue;
+                };
+                if patient
+                    && error.code() == "collector.package_busy"
+                    && tokio::time::Instant::now() < deadline
+                {
+                    busy = true;
+                    continue;
+                }
+                refused.insert(package_id);
                 // One package whose links all went offline must not keep the others back.
                 tracing::warn!(
                     %package_id,
                     error = %error.message(),
                     "a handed-over package could not be queued"
                 );
+            }
+            if !busy || !rd_api_core::background::pause(&state.runtime.shutdown, BUSY_PAUSE).await {
+                return;
             }
         }
     });
@@ -86,41 +120,45 @@ pub(crate) fn after_check(
 /// and whether they start paused; `None` when the links cannot be read.
 async fn chosen(
     state: &AppState,
-    take: Take,
+    take: &Take,
     batches: &HashSet<BatchId>,
 ) -> Option<(Vec<(CollectorPackageId, Option<Vec<CandidateId>>)>, bool)> {
-    match take {
-        Take::Packages(packages) => Some((
-            packages
+    let (start_paused, wanted): (bool, fn(&LinkCandidate) -> bool) = match take {
+        Take::Packages(packages) => {
+            return Some((
+                packages.iter().map(|package| (*package, None)).collect(),
+                false,
+            ));
+        }
+        Take::OnlineLinks { start_paused } => (*start_paused, LinkCandidate::goes_unasked),
+        Take::CheckedOnline => (false, |candidate| {
+            candidate.state == rd_core::LinkCandidateState::Online
+        }),
+    };
+    match state.database.list_candidates().await {
+        Ok(candidates) => Some((
+            online_links(&candidates, batches, wanted)
                 .into_iter()
-                .map(|package| (package, None))
+                .map(|(package, links)| (package, Some(links)))
                 .collect(),
-            false,
+            start_paused,
         )),
-        Take::OnlineLinks { start_paused } => match state.database.list_candidates().await {
-            Ok(candidates) => Some((
-                online_links(&candidates, batches)
-                    .into_iter()
-                    .map(|(package, links)| (package, Some(links)))
-                    .collect(),
-                start_paused,
-            )),
-            Err(error) => {
-                tracing::warn!(%error, "a hand-over's links could not be read; they stay in the LinkGrabber");
-                None
-            }
-        },
+        Err(error) => {
+            tracing::warn!(%error, "a hand-over's links could not be read; they stay in the LinkGrabber");
+            None
+        }
     }
 }
 
 /// The links of `batches` a hand-over queues by itself, by package in the LinkGrabber's order:
-/// checked online or unknown (`LinkCandidate::goes_unasked`), not hidden by a LinkFilter rule and,
+/// those `wanted` takes by their check (`LinkCandidate::goes_unasked`: online or unknown), not hidden by a LinkFilter rule and,
 /// for a media link, with a format chosen. A duplicate, an offline link, one nothing here
 /// downloads, an error and a page that answered with markup stay, as does every link of another
 /// hand-over, whichever package it shares.
 fn online_links(
     candidates: &[LinkCandidate],
     batches: &HashSet<BatchId>,
+    wanted: fn(&LinkCandidate) -> bool,
 ) -> Vec<(CollectorPackageId, Vec<CandidateId>)> {
     let mut packages: Vec<(CollectorPackageId, Vec<CandidateId>)> = Vec::new();
     for candidate in candidates {
@@ -128,7 +166,7 @@ fn online_links(
             continue;
         };
         if !batches.contains(&candidate.batch_id)
-            || !candidate.goes_unasked()
+            || !wanted(candidate)
             || candidate.hidden_by_filter.is_some()
             || crate::collector_enqueue::lacks_media_selection(candidate)
         {

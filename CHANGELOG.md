@@ -5,6 +5,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.71.0] - 2026-12-28
+
+### Added
+
+- **A slow download says why, where it is measured (RD-1710-02).** A running HTTP download shows "The hoster is sending
+  slowly" or "The drive is writing slowly". It is judged by the speed the connection held itself: a line slow from the
+  start, a speed limit and a line shared by many files show nothing. REST and MCP carry it as `slow_reason`.
+- **The diagnostic bundle holds the transfers' speed (RD-1710-02).** `pace.json`: the last two hours by the minute, the
+  connections with age, bytes, HTTP version and reuse, and what they waited for (hoster, limit, drive), with the moments
+  of pause, restart and file change. Files and connections are numbers and a hoster is its plugin's name.
+- **A connection that became slow is replaced once (RD-1710-03).** When it stays below a tenth of its own speed for a
+  minute, and neither a limit nor the drive is the reason, it is closed and the file goes on over a new one, at the
+  same address and from what is on disk. The account's seat stays taken, and no new premium link is asked for, unless
+  the hoster refuses the old one; it is then left alone for 30 days. Once per file in ten minutes; a hoster where it
+  does not help, or that means the limit, is left alone too. `replace_slow_connections` switches it off. The drop was
+  reproduced against a test server, not proven at a real hoster.
+- **A watched folder can start containers after the check (RD-1710-04, #66).** A switch per folder, off for new and
+  existing ones. It holds for `.dlc`, `.ccf`, `.rsdf` and the links of `.rdlinks`: once the online check of the
+  container is over, its links found online start through the same enqueue as a click. Offline, unknown, duplicate,
+  filtered and refused links stay in the LinkGrabber with their reason. A check that takes longer than 30 minutes, or
+  that a restart cuts off, starts nothing. REST and MCP carry it as `start_containers`; migration `0166`.
+
+### Changed
+
+- **The time limit of a per-host pause test follows the pause (RD-1710-01).** Tests only.
+- **The website step of a release checks every language.** `update-website.sh` looks for the new version on the download
+  page of all four languages, not only the English one. Internal only.
+- **Compatible dependency updates.** `email_address` 0.3.1, `field-offset` 0.3.8, `lettre` 0.11.27, `proc-macro2` 1.0.113,
+  `syn` 3.0.11 and `tokio` 1.55.1; `pnpm` 12.31.0; the workflows use `taiki-e/install-action` 2.91.11.
+
+### Fixed
+
+- **The form for a watched folder suggests a folder that works (RD-1710-04, #65).** It suggested `/config/watch`, which
+  the service refuses in the Docker image because it lies in the data directory. `GET /api/v1/hotfolders/example` names a
+  free folder in the default storage root or beside the downloads, and the form starts with it; without one the field is
+  empty. The refusal names such a folder too, and a folder that cannot be created (in Docker: not mounted) is a `400`
+  `hotfolder.path_not_creatable` with the reason instead of an internal error.
+- **One folder is watched once, however its path is spelled (RD-1710-04).** Only the text was compared, so a link, other
+  case or a short name on Windows (`RUNNER~1`) made a second entry, and both took the same files. Creating and changing
+  a watched folder answer `409` now, and the suggested folder skips one that is watched already.
+
 ## [1.70.0] - 2026-12-27
 
 ### Fixed

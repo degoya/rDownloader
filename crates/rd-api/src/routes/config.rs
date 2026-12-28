@@ -91,6 +91,10 @@ fn configuration_routes() -> Router<AppState> {
             axum::routing::post(regex_tester::test_category_rule_regex),
         )
         .route(
+            "/api/v1/hotfolders/example",
+            get(config_handlers::hotfolder_example),
+        )
+        .route(
             "/api/v1/hotfolders/{id}",
             get(rd_api_admin::single_reads::get_hotfolder)
                 .put(config_handlers::update_hotfolder)
@@ -320,6 +324,7 @@ fn setup_and_backup_routes() -> Router<AppState> {
     config_handlers::delete_category_rule,
     regex_tester::test_category_rule_regex,
     config_handlers::list_hotfolders,
+    config_handlers::hotfolder_example,
     config_handlers::create_hotfolder,
     config_handlers::update_hotfolder,
     config_handlers::delete_hotfolder,

@@ -138,14 +138,21 @@ fn addresses(format: &str) -> [String; 2] {
 
 /// A container of `format`, named by its extension, that carries both [`addresses`].
 pub fn container_with_inner_addresses(format: &str) -> Vec<u8> {
-    let urls = addresses(format);
+    container_with(format, &addresses(format))
+}
+
+/// A container of `format` with `urls` in one package.
+pub fn container_with(format: &str, urls: &[String]) -> Vec<u8> {
     match format {
-        "dlc" | "ccf" => dlc_container(&urls),
-        "rsdf" => rsdf_container(&urls),
+        "dlc" | "ccf" => dlc_container(urls),
+        "rsdf" => rsdf_container(urls),
         "crawljob" => format!("text={}\npackageName=Release\n", urls.join(" ")).into_bytes(),
         "txt" => urls.join("\n").into_bytes(),
         "rdlinks" => serde_json::json!({ "format": "rdownloader-links/1", "packages": [
-            { "name": "Release", "links": [{ "url": urls[0] }, { "url": urls[1] }] }
+            {
+                "name": "Release",
+                "links": urls.iter().map(|url| serde_json::json!({ "url": url })).collect::<Vec<_>>(),
+            }
         ]})
         .to_string()
         .into_bytes(),
