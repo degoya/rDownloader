@@ -40,7 +40,7 @@ use std::net::SocketAddr;
 use anyhow::Result;
 use axum::{
     Router, middleware,
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use tower_http::{cors::CorsLayer, limit::RequestBodyLimitLayer, trace::TraceLayer};
 
@@ -74,7 +74,7 @@ use rd_api_admin::{
     log_level_handlers, notify_handlers, object_storage_handlers, plugin_bundled, plugin_handlers,
     plugin_lifecycle, plugin_repository_handlers, plugin_update_policy, providers_handlers,
     remote_handlers, restart_handlers, restore_handlers, restore_uploads, routing_backup,
-    settings_backup, settings_backup_crypto, settings_backup_dto, settings_handlers,
+    settings_backup, settings_backup_crypto, settings_backup_dto, settings_handlers, setup_restore,
     stats_handlers, stats_retention_service, tools_handlers, update_handlers, web_push_handlers,
 };
 use rd_api_compat as compat;
@@ -124,6 +124,25 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/health", get(handlers::health))
         .route("/api/v1/auth/status", get(login_handlers::auth_status))
         .route("/api/v1/auth/setup", post(login_handlers::setup))
+        // The assistant's other way, while nothing is set up (RD-1720-06).
+        .route(
+            "/api/v1/setup/restore",
+            post(setup_restore::open_setup_restore).delete(setup_restore::close_setup_restore),
+        )
+        .route(
+            "/api/v1/setup/restore/upload",
+            put(setup_restore::append_setup_restore).layer(container_upload::body_limit(
+                setup_restore::CHUNK_BODY_LIMIT_BYTES,
+            )),
+        )
+        .route(
+            "/api/v1/setup/restore/preview",
+            post(setup_restore::preview_setup_restore),
+        )
+        .route(
+            "/api/v1/setup/restore/start",
+            post(setup_restore::start_setup_restore),
+        )
         .route("/api/v1/auth/login", post(login_handlers::login))
         .route(
             "/api/v1/auth/passkey/challenge",

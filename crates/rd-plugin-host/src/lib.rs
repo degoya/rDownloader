@@ -51,8 +51,8 @@ pub use diagnostics::{ExecutionLog, ExecutionOutcome, Invocation};
 pub use engine::configure_compile_cache;
 pub use install::{PluginInstaller, StartedVersions};
 pub use installed::{
-    IncompatiblePlugin, RefusedInstall, ShortNameHolder, ShortNameLoser, UnloadableVersions,
-    VersionSweep,
+    BackupPackage, BackupVerdict, IncompatiblePlugin, RefusedInstall, ShortNameHolder,
+    ShortNameLoser, UnloadableVersions, VersionSweep, judge_backup_packages,
 };
 pub use locales::{
     MAX_LOCALE_BYTES, MAX_LOCALE_FILES, PluginLocale, PluginLocaleAccount, REQUIRED_LANGUAGES,

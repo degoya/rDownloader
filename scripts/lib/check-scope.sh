@@ -8,7 +8,7 @@
 # integration suites, and the triggers of the crash matrix, the web half and the extension.
 #
 # Sets, as globals for check.sh and lib/check-tests.sh: docs_only, rust_touched, packages,
-# wide_reason, lock_paths, test_packages, dependant_packages, RD_API_MAP, rd_api_all,
+# wide_reason, lock_paths, test_packages, dependant_packages, dependant_test_packages, RD_API_MAP, rd_api_all,
 # rd_api_selected, rd_api_reason, rd_api_binaries, rd_api_filter, crash_triggers, failpoints,
 # web_changed, extension_changed. Expects `changed`, `boundary`, `full`, `ROOT` and
 # `touches` as check.sh defines them, lib/scope.sh sourced, and the working directory at the
@@ -128,16 +128,20 @@ rd_check_scope_lock() {
     fi
 }
 
-# test_packages and dependant_packages.
+# test_packages, dependant_packages and dependant_test_packages.
 rd_check_scope_tests() {
     # Branch level: the touched crates in full, and one level of reverse dependencies with their
-    # library and binary tests only. rd-api is removed from both; it has a rule of its own below.
+    # library and binary tests only; the test programs of these are compiled, not run (RD-1720-01).
+    # rd-api is removed from all three; it has a rule of its own below.
     test_packages=()
     dependant_packages=()
+    dependant_test_packages=()
     if [[ -z "$wide_reason" && ${#packages[@]} -gt 0 ]]; then
         mapfile -t test_packages < <(printf '%s\n' "${packages[@]}" | sort -u | grep -vx rd-api || true)
         mapfile -t dependant_packages < <(printf '%s\n' "${packages[@]}" | rd_scope_reverse_deps \
             | sort -u | grep -vxF -f <(printf '%s\n' "${packages[@]}" rd-api) || true)
+        mapfile -t dependant_test_packages \
+            < <(printf '%s\n' "${dependant_packages[@]+"${dependant_packages[@]}"}" | rd_scope_test_program_packages)
     fi
 }
 

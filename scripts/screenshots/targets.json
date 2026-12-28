@@ -50,6 +50,7 @@
     "59-palette-ocean-dark": "a colour theme switched by hand",
     "60-palette-rose-light": "a colour theme switched by hand",
     "61-palette-forest-dark": "a colour theme switched by hand",
-    "71-settings-notifications-path-mapping": "needs the Plex destination with a reachable Plex server"
+    "71-settings-notifications-path-mapping": "needs the Plex destination with a reachable Plex server",
+    "79-setup-wizard-restore-contents": "needs a full backup of another installation on a service nobody set up"
   }
 }

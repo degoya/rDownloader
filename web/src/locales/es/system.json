@@ -110,7 +110,8 @@
         "auth_profiles": "{count} perfil de autenticación | {count} perfiles de autenticación",
         "indexers": "{count} indexador | {count} indexadores",
         "subscriptions": "{count} suscripción | {count} suscripciones"
-      }
+      },
+      "hotfolders_left_out": "Estas carpetas vigiladas no se importan, porque una entrada anterior del archivo vigila la misma carpeta: {list}."
     },
     "full": {
       "eyebrow": "Copia completa",
@@ -281,13 +282,31 @@
           "torrent_session": "Sesión de torrent",
           "torrent_file": "Archivos torrent",
           "script": "Scripts propios",
-          "password_list": "Lista de contraseñas de archivos"
+          "password_list": "Lista de contraseñas de archivos",
+          "plugin": "Archivos de plugins",
+          "credentials": "Otros accesos"
         },
         "path_kind": {
           "hotfolder": "Carpeta vigilada",
           "partial_transfer": "Transferencia sin terminar"
         },
-        "scripts": "Esta copia trae {count} script. Los scripts son programas que rDownloader ejecuta: restaura solo una copia en la que confíes. | Esta copia trae {count} scripts. Los scripts son programas que rDownloader ejecuta: restaura solo una copia en la que confíes."
+        "scripts": "Esta copia trae {count} script. Los scripts son programas que rDownloader ejecuta: restaura solo una copia en la que confíes. | Esta copia trae {count} scripts. Los scripts son programas que rDownloader ejecuta: restaura solo una copia en la que confíes.",
+        "plugins": "{count} plugin | {count} plugins",
+        "plugins_replace": "Sustituyen a los plugins instalados aquí. Cada uno se comprueba antes, como al instalarlo.",
+        "plugins_missing": "Los plugins no están incluidos; la copia es demasiado antigua. Los instalados aquí se conservan.",
+        "plugin_off": "desactivado",
+        "access": {
+          "notification_target": "Destinos de notificación",
+          "remote_credential": "Accesos FTP, SFTP y WebDAV",
+          "object_storage": "Almacenamiento de objetos",
+          "sign_in": "Inicios de sesión en servicios"
+        },
+        "not_included": {
+          "title": "No incluido en la copia",
+          "text": "Los archivos descargados, los programas auxiliares y la configuración de rclone.",
+          "second_factor": "El segundo factor del inicio de sesión. En otro equipo bastará después la contraseña; configúralo allí de nuevo."
+        },
+        "trusted_keys": "Estas claves de plugins se confirmaron en la instalación anterior. Aquí también se confiará en los plugins firmados con ellas:"
       },
       "mapping": {
         "title": "Raíces de almacenamiento",

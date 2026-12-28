@@ -51,7 +51,13 @@ const view = (group, name, route, act, extra = {}) => ({ group, name, route, act
 const settings = (name, route, act) => view('main', name, route, act)
 
 export const VIEWS = [
-  view('firstrun', '01-setup-wizard-password', '/downloads', null, { session: false }),
+  view('firstrun', '01-setup-wizard-password', '/downloads', async (page) => {
+    await page.locator('[data-testid="wizard-start-fresh"]').click()
+  }, { session: false }),
+  view('firstrun', '77-setup-wizard-start', '/downloads', null, { session: false }),
+  view('firstrun', '78-setup-wizard-restore', '/downloads', async (page) => {
+    await page.locator('[data-testid="wizard-start-restore"]').click()
+  }, { session: false }),
   view('wizard', '02-setup-wizard-pairing', '/downloads'),
   view('wizard', '03-setup-wizard-storage', '/downloads', async (page) => {
     await page.getByRole('button', { name: /^(Next|Skip)/ }).first().click()

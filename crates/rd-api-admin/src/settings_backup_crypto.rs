@@ -111,6 +111,22 @@ pub(crate) async fn decrypt_secrets(
     passphrase: &str,
     encrypted: &EncryptedSecrets,
 ) -> Result<BTreeMap<String, String>, ApiError> {
+    check_parameters(encrypted)?;
+    let salt = decode_sized(&encrypted.kdf.salt, 16, "salt")?;
+    let key = derive_key(passphrase.to_owned(), salt).await?;
+    open_with(&key, encrypted)
+}
+
+/// Opens what [`encrypt_secrets_with_key`] sealed, with the key itself.
+pub(crate) fn decrypt_secrets_with_key(
+    key: &rd_backup::BackupKey,
+    encrypted: &EncryptedSecrets,
+) -> Result<BTreeMap<String, String>, ApiError> {
+    check_parameters(encrypted)?;
+    open_with(key.key_bytes(), encrypted)
+}
+
+fn check_parameters(encrypted: &EncryptedSecrets) -> Result<(), ApiError> {
     if encrypted.kdf.algorithm != "argon2id"
         || encrypted.kdf.m_cost != M_COST
         || encrypted.kdf.t_cost != T_COST
@@ -119,13 +135,18 @@ pub(crate) async fn decrypt_secrets(
     {
         return Err(invalid_bundle("Unsupported secret encryption parameters"));
     }
-    let salt = decode_sized(&encrypted.kdf.salt, 16, "salt")?;
+    Ok(())
+}
+
+fn open_with(
+    key: &[u8; 32],
+    encrypted: &EncryptedSecrets,
+) -> Result<BTreeMap<String, String>, ApiError> {
     let nonce = decode_sized(&encrypted.nonce, 24, "nonce")?;
     let ciphertext = STANDARD
         .decode(&encrypted.ciphertext)
         .map_err(|_| invalid_bundle("Invalid encrypted secret ciphertext"))?;
-    let key = derive_key(passphrase.to_owned(), salt).await?;
-    let cipher = XChaCha20Poly1305::new_from_slice(&key)
+    let cipher = XChaCha20Poly1305::new_from_slice(key)
         .map_err(|_| anyhow::anyhow!("invalid settings backup key"))?;
     let plaintext = cipher
         .decrypt(

@@ -33,7 +33,8 @@ pub struct PathFindings {
 }
 
 impl PathFindings {
-    fn add(&mut self, location: impl Into<String>, value: &str) {
+    /// Counts one more, and keeps it as an example while there are few.
+    pub fn add(&mut self, location: impl Into<String>, value: &str) {
         self.count += 1;
         if self.examples.len() < EXAMPLES_KEPT {
             self.examples.push(PathExample {

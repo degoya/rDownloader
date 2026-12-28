@@ -1,18 +1,19 @@
-//! Which stored credentials an import removes (RD-1650-19). The import replaces every row that
-//! holds one, so a credential stays only where the bundle brings a value for the same place;
-//! the sign-in of an account stays while the bundle names that account.
+//! The preview of an import, and which stored credentials it removes (RD-1650-19). The import
+//! replaces every row that holds one, so a credential stays only where the bundle brings a value
+//! for the same place; the sign-in of an account stays while the bundle names that account.
 
 use super::*;
 use crate::settings_backup_dto::{
     PreviewSettingsImportRequest, RemovedCredentials, SettingsImportPreviewResponse,
 };
 
-/// Says which stored credentials an import of this bundle would remove
+/// Says what an import of this bundle would remove or leave out
 ///
-/// Counted per kind, as accounts, proxies and so on that lose at least one: a password, a
-/// cookie, a key or a sign-in the bundle brings no value for. A bundle exported without
-/// credentials removes all of them. Nothing is changed, no value is decrypted, and no
-/// passphrase is asked for.
+/// Stored credentials, counted per kind, as accounts, proxies and so on that lose at least one:
+/// a password, a cookie, a key or a sign-in the bundle brings no value for. A bundle exported
+/// without credentials removes all of them. `hotfolders_left_out` names the hot folders an import
+/// skips, because an earlier one of the bundle watches the same folder in another spelling.
+/// Nothing is changed, no value is decrypted, and no passphrase is asked for.
 #[utoipa::path(
     post,
     path = "/api/v1/settings/import/preview",
@@ -22,12 +23,13 @@ use crate::settings_backup_dto::{
 )]
 pub async fn preview_settings_import(
     State(state): State<AppState>,
-    Json(request): Json<PreviewSettingsImportRequest>,
+    Json(mut request): Json<PreviewSettingsImportRequest>,
 ) -> Result<Json<SettingsImportPreviewResponse>, ApiError> {
     validate_header(&request.bundle)?;
     validate_references(&request.bundle)?;
     Ok(Json(SettingsImportPreviewResponse {
         credentials_removed: removed_credentials(&state, &request.bundle).await?,
+        hotfolders_left_out: leave_out_repeated_hotfolders(&mut request.bundle).await?,
     }))
 }
 

@@ -15,7 +15,9 @@
 //!    [`finish`] removes the marker, then `restore-previous/` and what is left of the staging.
 //!
 //! The user's own scripts and the archive password list go the same way when the backup has them,
-//! with exceptions of their own (`user_files`): what they replace is kept, not removed.
+//! with exceptions of their own (`user_files`): what they replace is kept, not removed. The
+//! installed plugins follow in a way of their own (`super::plugins`), as their folder can lie
+//! outside the data directory.
 //!
 //! **The previous installation stays startable until then.** A restored database that does not
 //! open is put back by [`roll_back`] in the same start; a start that ended without reaching
@@ -29,13 +31,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use rd_core::Timestamp;
 use rd_files::durable::{exists, remove_any, sync_directory};
-use serde::{Deserialize, Serialize};
 
+pub use super::marker::{FailedRestore, PendingRestore, Phase};
 pub use super::roll_back::roll_back;
-use super::user_files;
 pub use super::user_files::USER_FILES;
+use super::{plugins, user_files};
 
 /// Below the data directory: the throwaway unpacks of previews and test restores.
 pub(crate) const WORK_DIR: &str = "restore-work";
@@ -61,6 +62,7 @@ pub(crate) const TORRENT_FOLDERS: [&str; 2] = ["torrent-session", "torrents"];
 pub struct Layout {
     data: PathBuf,
     database: PathBuf,
+    plugins: PathBuf,
 }
 
 impl Layout {
@@ -72,9 +74,22 @@ impl Layout {
             .parent()
             .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         Self {
+            plugins: data.join(crate::manifest::PLUGINS_PREFIX),
             data,
             database: database.to_path_buf(),
         }
+    }
+
+    /// With the installed plugins in `root`, where the service was told to keep them.
+    #[must_use]
+    pub fn with_plugins(mut self, root: &Path) -> Self {
+        self.plugins = root.to_path_buf();
+        self
+    }
+
+    #[must_use]
+    pub fn plugins(&self) -> &Path {
+        &self.plugins
     }
 
     #[must_use]
@@ -158,42 +173,6 @@ pub(super) struct Items {
     pub(super) folders: [Item; 2],
     /// The scripts folder and the password list, there only when the backup has them.
     pub(super) user: [Item; 2],
-}
-
-/// Where a restore stands.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Phase {
-    /// Staged; the next start switches.
-    Staged,
-    /// Switched; the start that switched has not completed yet.
-    Switched,
-}
-
-/// The marker: what is staged, and what a discard or a roll-back has to clean up.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-pub struct PendingRestore {
-    pub phase: Phase,
-    pub staged_at: Timestamp,
-    /// The archive's file name, for the interface.
-    pub archive_name: String,
-    /// When the backup was made, and by which version.
-    pub backup_created_at: Timestamp,
-    pub app_version: String,
-    /// References this restore put into the secret store; removed again if it never starts.
-    #[serde(default)]
-    pub minted_secrets: Vec<String>,
-    /// Which of [`USER_FILES`] the restore brings; [`stage`] fills it in.
-    #[serde(default)]
-    pub user_files: Vec<String>,
-}
-
-/// Why a restored state was put aside.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-pub struct FailedRestore {
-    pub failed_at: Timestamp,
-    pub reason: String,
-    pub archive_name: Option<String>,
 }
 
 /// What the start found and did.
@@ -294,6 +273,7 @@ fn clear_leftovers(layout: &Layout) -> Result<()> {
     if exists(&layout.database) {
         user_files::keep(layout)?;
         remove_any(&layout.previous())?;
+        plugins::forget(layout)?;
     }
     let failed = layout.failed();
     if exists(&failed) && !exists(&failed.join(FAILURE_FILE)) {
@@ -365,6 +345,7 @@ pub fn switch(layout: &Layout, pending: &PendingRestore) -> Result<()> {
     for item in &items.user {
         user_files::switch(item)?;
     }
+    plugins::switch(layout)?;
     sync_directory(layout.data());
     write_marker(
         layout,
@@ -475,5 +456,8 @@ fn remove_leftovers(layout: &Layout) {
         if let Err(error) = remove_any(&folder) {
             tracing::warn!(%error, "a leftover restore folder could not be removed");
         }
+    }
+    if let Err(error) = plugins::forget(layout) {
+        tracing::warn!(%error, "the plugins a restore replaced could not be removed");
     }
 }

@@ -6,6 +6,7 @@
 # nothing is run again, alone or beside one without a runner. When no attempt gets a runner, or
 # GitHub refuses the rerun, the wait ends with an exit of its own, the reason and the command.
 # RD_PUBLIC_CI_RERUNS=0 leaves what was there before. The chain's side is in release-chain.sh.
+# A run whose id is known from its start is followed from the first look, listed or not (RD-1720-04).
 #
 # `gh` is a stand-in with attempts, and the clock its counter: nothing here sleeps or calls GitHub.
 #
@@ -28,7 +29,9 @@ mkdir -p "$SCRATCH/bin"
 # no answer). An attempt that does not exist is an error, as on GitHub; with $FAKE/lag the first look
 # at a new one finds none yet. Each look at a run moves the clock 60 s on, and once it stands at
 # $FAKE/stop-at the local check is red. `run rerun` starts the next attempt of an ended run and
-# writes down when; $FAKE/refuse holds the answer that refuses it.
+# writes down when; $FAKE/refuse holds the answer that refuses it. `run list` leaves a run out while
+# $FAKE/<id>.unlisted exists, `run view` answers for it only after $FAKE/<id>.unread's number of
+# looks, and `workflow run` answers with $FAKE/dispatched.
 cat > "$SCRATCH/bin/gh" <<'EOF_GH'
 #!/usr/bin/env bash
 echo "$*" >> "$FAKE/calls"
@@ -46,9 +49,12 @@ case "$1 $2" in
         tick
         for file in "$FAKE"/*.attempt; do
             id="$(basename "$file" .attempt)"
+            [[ ! -f "$FAKE/$id.unlisted" ]] || continue
             state "$id" "$(cat "$file")"
         done ;;
+    "workflow run") cat "$FAKE/dispatched" ;;
     "run view")
+        if [[ -s "$FAKE/$3.unread" ]]; then tick; sed -i 1d "$FAKE/$3.unread"; exit 1; fi
         attempt="$(cat "$FAKE/$3.attempt")"
         if [[ "$*" == *"--json attempt "* ]]; then echo "$attempt"; exit 0; fi
         if [[ "$*" =~ --attempt\ ([0-9]+) ]]; then
@@ -107,7 +113,7 @@ SMOKE="$(job success 82 'platform (macos-15) / smoke')"
 GOING="in_progress - https://example.invalid/jobs/83 rust (macos-15)"
 wait_ci() {
     run_status bash -c "set -euo pipefail; source '$ROOT/scripts/lib/public-ci.sh'
-        rd_public_ci_wait ci/9.9.9 0123456789abcdef workflow_dispatch 0"
+        rd_public_ci_wait ci/9.9.9 0123456789abcdef workflow_dispatch 0 $*"
 }
 reruns() { if [[ -f "$FAKE/reruns" ]]; then wc -l < "$FAKE/reruns"; else echo 0; fi; }
 said() { grep -cF -- "$1" <<< "$output" || true; }
@@ -264,5 +270,79 @@ expect_output "the line of before" \
 expect_output "with the command" "    gh run rerun 8 --repo owner/repo --failed"
 expect "which is not run" 0 "$(reruns)"
 expect_true "nor the attempt asked for" '! grep -q -- "attempt" "$FAKE/calls"'
+
+# --- a run known from its start that the list lacks (RD-1720-04) -------------------------------
+# Run 8 is listed and goes on for a while; run 9 is not, and only its id is known.
+unlisted_case() {
+    new_case
+    attempt 8 1 CI "$1" "$GREEN"
+    touch "$FAKE/9.unlisted"
+}
+LONG="$(printf 'in_progress -,%.0s' {1..20})completed success"
+unlisted_case "$LONG"
+attempt 9 1 Installers "in_progress -,completed cancelled" "$(job no-runner 91 'smoke (macos-15)')"
+attempt 9 2 Installers "in_progress -,completed success" "$(job success 92 'smoke (macos-15)')"
+export RD_PUBLIC_CI_RERUN_PAUSE=60
+wait_ci 8 9
+unset RD_PUBLIC_CI_RERUN_PAUSE
+expect_status "a started run the list lacks: green with the others" 0
+expect "looked at on the first pass" 0 \
+    "$(awk '/^run view 9 / { print looks + 0; exit } /^run view 8 .*--json databaseId/ { looks++ }' "$FAKE/calls")"
+expect "its job without a runner run again" 1 "$(reruns)"
+expect_true "while the other run was still going" \
+    '[[ "$(awk "/^run rerun 9 / { exit } /^run view 8 .*--json databaseId/ { looks++ } END { print looks + 0 }" "$FAKE/calls")" -lt 20 ]]'
+expect_true "and reported as green" 'grep -q "^completed success Installers " <<< "$output"'
+
+unlisted_case "$LONG"
+attempt 9 1 Installers "in_progress -" "$(job failure 91 'smoke (macos-15)')"
+wait_ci 8 9
+expect_status "its failed job: red" 1
+expect "at once" 1 "$(wc -l < "$FAKE/9.1.looks")"
+expect_output "naming it" "the public CI is red: smoke (macos-15): failure"
+
+unlisted_case "completed success"
+attempt 9 1 Installers "completed success" "$(job success 91 'smoke (macos-15)')"
+printf 'x\n%.0s' {1..5} > "$FAKE/9.unread"
+wait_ci 8 9
+expect_status "an id GitHub does not answer for yet: waited for, not red" 0
+expect_true "not green without it either" 'grep -q "^completed success Installers " <<< "$output"'
+expect "asked until it answered" 0 "$(wc -l < "$FAKE/9.unread")"
+
+unlisted_case "completed success"
+attempt 9 1 Installers "completed success" "$(job success 91 'smoke (macos-15)')"
+printf 'x\n%.0s' {1..100} > "$FAKE/9.unread"
+export RD_PUBLIC_CI_CEILING=600
+wait_ci 8 9
+unset RD_PUBLIC_CI_CEILING
+expect_status "one it never answers for: not green" 1
+expect_output "named at the ceiling" "never answered for: run 9"
+
+new_case
+attempt 9 1 Installers "in_progress -,completed success" "$(job success 91 'smoke (macos-15)')"
+touch "$FAKE/9.unlisted"
+wait_ci 9
+expect_status "nothing listed at all, the known run green: green" 0
+expect_true "without a word of a run that is missing" '! grep -q "no run for" <<< "$output"'
+
+# The ids come from what `gh workflow run` answers; without an address in it there is none.
+new_case
+echo "https://github.com/owner/repo/actions/runs/52208363621" > "$FAKE/dispatched"
+dispatch() {
+    run_status bash -c "set -euo pipefail; source '$ROOT/scripts/lib/public-ci.sh'
+        RD_PUBLIC_CI_STARTED=()
+        rd_public_ci_dispatch ci/9.9.9 '[\"macos-15\"]'
+        rd_public_ci_dispatch_workflow ci/9.9.9 installers.yml
+        echo \"started: \${RD_PUBLIC_CI_STARTED[*]}\""
+}
+dispatch
+expect_output "the id of every started run is kept" "started: 52208363621 52208363621"
+expect_output "and gh's answer still printed" "https://github.com/owner/repo/actions/runs/52208363621"
+: > "$FAKE/dispatched"
+dispatch
+expect_status "an answer without an address is no error" 0
+expect_true "and adds no id" 'grep -qx "started: " <<< "$output"'
+rm "$FAKE/dispatched"
+dispatch
+expect_status "a refused start stays one" 1
 
 finish_tests public-ci-no-runner

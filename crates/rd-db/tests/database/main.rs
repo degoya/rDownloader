@@ -18,6 +18,7 @@ mod download_sources;
 mod event_retention;
 mod fixtures;
 mod full_backup;
+mod full_backup_coverage;
 mod history_search_cost;
 mod indexers;
 mod log_store;

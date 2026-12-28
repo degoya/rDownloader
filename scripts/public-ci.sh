@@ -122,7 +122,8 @@ for workflow in ${workflows[@]+"${workflows[@]}"}; do
     rd_public_ci_dispatch_workflow "$public_branch" "$workflow"
 done
 waited=0
-rd_public_ci_wait "$public_branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" || waited=$?
+rd_public_ci_wait "$public_branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" \
+    "${RD_PUBLIC_CI_STARTED[@]}" || waited=$?
 if [[ "$waited" -ne 0 ]]; then
     rd_public_ci_delete "$public_branch" || true
     if [[ "$waited" -eq "$RD_PUBLIC_CI_NO_RUNNER_EXIT" ]]; then

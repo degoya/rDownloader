@@ -41,7 +41,7 @@ pub(crate) async fn run(args: ServeArgs, telemetry: Telemetry) -> Result<Option<
         // Named, so it lives to the end of `serve` rather than being dropped right here.
         instance: _instance,
         log_sink,
-    } = startup::open_store(&args.paths, telemetry).await?;
+    } = startup::open_store(&args.paths, &args.plugin_root, telemetry).await?;
     // With the data directory held and before the first tool runs.
     rd_media::keep_cookie_files_in(&data_directory);
     let outcome = run_on_store(&args, data_directory, database, secrets, restore).await;
@@ -360,7 +360,7 @@ async fn serve_until_stopped(
     let restart = state.runtime.restart.clone();
     let result = match startup::prepare_state(&state).await {
         Ok(()) => {
-            startup::finish_restore(&args.paths, restore);
+            startup::finish_restore(&args.paths, &args.plugin_root, restore);
             updater_cli::confirm_when_answering(&args.paths.database, listen);
             stop_on_error(rd_api::serve_on(state, listener), &shutdown).await
         }

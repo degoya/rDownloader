@@ -12,6 +12,7 @@
 pub mod about_page;
 pub mod account_import;
 pub mod automation_handlers;
+mod backup_credentials;
 pub mod backup_delivery;
 pub mod backup_destination_handlers;
 pub mod backup_handlers;
@@ -60,6 +61,7 @@ pub mod settings_backup_dto;
 pub mod settings_backup_indexers;
 pub mod settings_backup_secrets;
 pub mod settings_handlers;
+pub mod setup_restore;
 pub mod single_reads;
 pub mod stats_handlers;
 pub mod stats_retention_service;

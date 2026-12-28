@@ -29,6 +29,7 @@ mod diagnostics;
 mod diagnostics_contents;
 mod full_backup;
 mod full_restore;
+mod full_restore_everything;
 mod hotfolders;
 mod log_level;
 mod malware_scanner;
@@ -66,6 +67,9 @@ mod service_lifecycle;
 mod settings_backup;
 mod settings_backup_usenet_quota;
 mod settings_patch;
+mod setup_restore;
+#[cfg(windows)]
+mod setup_restore_shares;
 mod site_rule_exchange;
 mod site_rule_origin;
 mod site_rules;

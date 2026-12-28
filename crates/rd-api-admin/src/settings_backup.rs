@@ -23,10 +23,13 @@ const BUNDLE_VERSION: u32 = 1;
 mod checks;
 mod export;
 mod removed;
+mod repeated_hotfolders;
 
 use checks::*;
 pub(crate) use export::*;
 pub use removed::*;
+pub use repeated_hotfolders::LeftOutHotfolder;
+use repeated_hotfolders::leave_out_repeated_hotfolders;
 
 #[utoipa::path(
     post,
@@ -56,6 +59,8 @@ pub async fn export_settings(
 ///
 /// A stored credential the bundle brings no value for is gone afterwards; `credentials_removed`
 /// says how many of each kind, and `POST /api/v1/settings/import/preview` says it before.
+/// Of hot folders that watch one folder in different spellings the first is imported; the others
+/// are named in `hotfolders_left_out`, there and here.
 ///
 /// Requires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,
 /// the hot folders and the settings the sign-in reads.
@@ -91,6 +96,7 @@ pub async fn import_settings(
     validate_header(&bundle)?;
     validate_references(&bundle)?;
     crate::settings_handlers::validate_settings(&mut bundle.settings)?;
+    let hotfolders_left_out = leave_out_repeated_hotfolders(&mut bundle).await?;
     // The bundle's roots replace the service's, so they pass the check a root created by hand
     // does — before anything is decrypted or written.
     let protected =
@@ -146,7 +152,8 @@ pub async fn import_settings(
     )
     .await?;
     let minted_for_cleanup = minted.values().cloned().map(Some).collect::<Vec<_>>();
-    let summary = ImportSummaryResponse::from_bundle(&bundle, credentials_removed);
+    let summary =
+        ImportSummaryResponse::from_bundle(&bundle, credentials_removed, hotfolders_left_out);
     let imported_account_ids = bundle
         .accounts
         .iter()

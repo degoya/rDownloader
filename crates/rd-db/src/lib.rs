@@ -17,6 +17,7 @@ mod capture_token_read;
 mod collector_media;
 mod collector_mirrors;
 mod collision_store;
+pub mod copy_references;
 mod remote_store;
 pub use collector_media::{UnfinishedMediaOutput, media_file_name};
 mod audit_store;

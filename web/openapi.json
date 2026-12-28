@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.71.0"
+    "version": "1.72.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -30710,7 +30710,7 @@
           "system"
         ],
         "summary": "Replaces all configuration tables atomically after validation. Secret-store writes made before\nthe database swap are removed on failure. A process crash after the swap but before settings\npersistence can temporarily leave new tables with old settings; the next settings save heals it.",
-        "description": "A stored credential the bundle brings no value for is gone afterwards; `credentials_removed`\nsays how many of each kind, and `POST /api/v1/settings/import/preview` says it before.\n\nRequires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,\nthe hot folders and the settings the sign-in reads.",
+        "description": "A stored credential the bundle brings no value for is gone afterwards; `credentials_removed`\nsays how many of each kind, and `POST /api/v1/settings/import/preview` says it before.\nOf hot folders that watch one folder in different spellings the first is imported; the others\nare named in `hotfolders_left_out`, there and here.\n\nRequires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,\nthe hot folders and the settings the sign-in reads.",
         "operationId": "import_settings",
         "requestBody": {
           "content": {
@@ -30796,8 +30796,8 @@
         "tags": [
           "system"
         ],
-        "summary": "Says which stored credentials an import of this bundle would remove",
-        "description": "Counted per kind, as accounts, proxies and so on that lose at least one: a password, a\ncookie, a key or a sign-in the bundle brings no value for. A bundle exported without\ncredentials removes all of them. Nothing is changed, no value is decrypted, and no\npassphrase is asked for.",
+        "summary": "Says what an import of this bundle would remove or leave out",
+        "description": "Stored credentials, counted per kind, as accounts, proxies and so on that lose at least one:\na password, a cookie, a key or a sign-in the bundle brings no value for. A bundle exported\nwithout credentials removes all of them. `hotfolders_left_out` names the hot folders an import\nskips, because an earlier one of the bundle watches the same folder in another spelling.\nNothing is changed, no value is decrypted, and no passphrase is asked for.",
         "operationId": "preview_settings_import",
         "requestBody": {
           "content": {
@@ -30947,6 +30947,373 @@
           }
         ],
         "x-required-scope": "api:admin"
+      }
+    },
+    "/api/v1/setup/restore": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Opens the restore of a full backup into an installation nobody set up yet. Refused once\nanything is set up. An earlier one that was not finished ends.",
+        "operationId": "open_setup_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRestoreOpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRestoreResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          }
+        },
+        "security": []
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Ends the restore of a new installation, with what was uploaded.",
+        "operationId": "close_setup_restore",
+        "parameters": [
+          {
+            "name": "x-setup-restore",
+            "in": "header",
+            "description": "The attempt the restore was opened with",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/setup/restore/preview": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Reads the whole archive with the passphrase and describes it; writes nothing.",
+        "operationId": "preview_setup_restore",
+        "parameters": [
+          {
+            "name": "x-setup-restore",
+            "in": "header",
+            "description": "The attempt the restore was opened with",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRestorePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRestorePreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/setup/restore/start": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Checks the archive the preview read, puts it in place of this empty installation and restarts\nthe service. Signing in afterwards takes the password from the backup.",
+        "operationId": "start_setup_restore",
+        "parameters": [
+          {
+            "name": "x-setup-restore",
+            "in": "header",
+            "description": "The attempt the restore was opened with",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRestoreResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/setup/restore/upload": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Appends a chunk to the archive of a new installation's restore.",
+        "operationId": "append_setup_restore",
+        "parameters": [
+          {
+            "name": "x-setup-restore",
+            "in": "header",
+            "description": "The attempt the restore was opened with",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupRestoreUploadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": []
       }
     },
     "/api/v1/setup/status": {
@@ -38898,6 +39265,8 @@
         "description": "Whether initial setup has been completed.",
         "required": [
           "setup_required",
+          "restore_offered",
+          "setup_restoring",
           "authenticated",
           "password_login"
         ],
@@ -38928,8 +39297,16 @@
             "type": "boolean",
             "description": "Whether the password form is offered. Off only after a proven provider sign-in, and back\non only from the machine the service runs on (D3)."
           },
+          "restore_offered": {
+            "type": "boolean",
+            "description": "Nobody has set anything up here, so a full backup can be restored instead of setting up."
+          },
           "setup_required": {
             "type": "boolean"
+          },
+          "setup_restoring": {
+            "type": "boolean",
+            "description": "A backup is being restored into this installation, up to the restart at its end."
           }
         }
       },
@@ -48964,7 +49341,8 @@
           "accounts",
           "usenet_servers",
           "indexers",
-          "credentials_removed"
+          "credentials_removed",
+          "hotfolders_left_out"
         ],
         "properties": {
           "accounts": {
@@ -48986,6 +49364,13 @@
           "hotfolders": {
             "type": "integer",
             "minimum": 0
+          },
+          "hotfolders_left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutHotfolder"
+            },
+            "description": "Hot folders of the bundle that are not imported: an earlier one watches the same folder."
           },
           "indexers": {
             "type": "integer",
@@ -49940,6 +50325,24 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "LeftOutHotfolder": {
+        "type": "object",
+        "description": "A hot folder of the bundle an import does not take, because an earlier one of the bundle\nwatches the same folder.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The hotfolder's name in the bundle."
+          },
+          "path": {
+            "type": "string",
+            "description": "As the bundle spells it."
           }
         }
       },
@@ -58480,6 +58883,27 @@
           }
         }
       },
+      "RestoreAccessResponse": {
+        "type": "object",
+        "description": "The accesses of one kind the backup brings.",
+        "required": [
+          "kind",
+          "names"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`notification_target`, `remote_credential`, `object_storage` or `sign_in`."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What each one is called in the backup; never its value."
+          }
+        }
+      },
       "RestoreCountsResponse": {
         "type": "object",
         "description": "How much the backup brings: the database copy's rows, and the files beside it.",
@@ -58493,6 +58917,7 @@
           "accounts",
           "hotfolders",
           "scripts",
+          "plugins",
           "password_list"
         ],
         "properties": {
@@ -58524,6 +58949,11 @@
           "password_list": {
             "type": "boolean",
             "description": "Whether the archive password list comes back."
+          },
+          "plugins": {
+            "type": "integer",
+            "description": "The plugin packages that passed the check of an install, each version one.",
+            "minimum": 0
           },
           "scripts": {
             "type": "integer",
@@ -58598,7 +59028,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session`,\n`torrent_file`, `script` (one of the user's own scripts) or `password_list` (the archive\npassword list)."
+            "description": "`settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session`,\n`torrent_file`, `script` (one of the user's own scripts), `password_list` (the archive\npassword list), `plugin` (one file of an installed plugin) or `credentials` (the sealed\ncredentials beside those of the settings)."
           },
           "size": {
             "type": "integer",
@@ -58625,6 +59055,34 @@
           },
           "path": {
             "type": "string"
+          }
+        }
+      },
+      "RestorePluginResponse": {
+        "type": "object",
+        "description": "An installed plugin the backup brings.",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the plugin was switched on."
+          },
+          "id": {
+            "type": "string",
+            "description": "The plugin's id from its manifest."
+          },
+          "name": {
+            "type": "string",
+            "description": "The plugin's name from its manifest."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version in the backup; a newer bundled one is used instead."
           }
         }
       },
@@ -58667,10 +59125,22 @@
           "hotfolders",
           "credentials_included",
           "plugin_trust_rows",
+          "trusted_keys",
           "partial_transfers",
+          "plugins_included",
+          "plugins",
+          "accesses",
+          "second_factor",
           "left_out"
         ],
         "properties": {
+          "accesses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreAccessResponse"
+            },
+            "description": "The accesses beside accounts, proxies and Usenet servers. Names, never values."
+          },
           "accounts": {
             "type": "integer",
             "minimum": 0
@@ -58721,7 +59191,7 @@
             "items": {
               "$ref": "#/components/schemas/RestoreLeftOutResponse"
             },
-            "description": "What the backup had to leave out of the scripts folder or the password list."
+            "description": "What the backup had to leave out: scripts, the password list, plugins, credentials."
           },
           "partial_transfers": {
             "type": "integer",
@@ -58744,9 +59214,24 @@
             "type": "integer",
             "minimum": 0
           },
+          "plugins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestorePluginResponse"
+            },
+            "description": "The installed plugins, by name."
+          },
+          "plugins_included": {
+            "type": "boolean",
+            "description": "Whether the backup knows which plugins were installed. A restore then replaces the ones\nhere; without it, from a version before 1.72, the ones here stay."
+          },
           "proxy_profiles": {
             "type": "integer",
             "minimum": 0
+          },
+          "second_factor": {
+            "type": "boolean",
+            "description": "Whether signing in asked for a second factor. No backup carries one: it has to be set up\nagain after a restore on another machine."
           },
           "storage_roots": {
             "type": "array",
@@ -58757,6 +59242,13 @@
           "subscriptions": {
             "type": "integer",
             "minimum": 0
+          },
+          "trusted_keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreTrustedKeyResponse"
+            },
+            "description": "The plugin authors' keys the old installation had confirmed; the restored one trusts them."
           },
           "usenet_servers": {
             "type": "integer",
@@ -58879,7 +59371,8 @@
           "id",
           "path",
           "native",
-          "exists_here"
+          "exists_here",
+          "not_checked"
         ],
         "properties": {
           "exists_here": {
@@ -58898,6 +59391,10 @@
           "native": {
             "type": "boolean"
           },
+          "not_checked": {
+            "type": "boolean",
+            "description": "That folder lies on another computer and was not looked at, because nobody has signed in\nyet."
+          },
           "path": {
             "type": "string"
           }
@@ -58910,9 +59407,15 @@
           "id",
           "name",
           "path",
-          "native"
+          "native",
+          "exists_here",
+          "not_checked"
         ],
         "properties": {
+          "exists_here": {
+            "type": "boolean",
+            "description": "Whether the folder is there."
+          },
           "id": {
             "type": "string"
           },
@@ -58922,6 +59425,10 @@
           "native": {
             "type": "boolean",
             "description": "Whether the path is an absolute path on this machine; a path from another system\nwants a mapping."
+          },
+          "not_checked": {
+            "type": "boolean",
+            "description": "It lies on another computer and was not looked at, because nobody has signed in yet."
           },
           "path": {
             "type": "string"
@@ -59046,6 +59553,24 @@
           "state": {
             "type": "string",
             "description": "`none`, `staged` (the next start switches), `switching` (a start is switching now) or\n`failed` (the restored state did not start; the previous one runs)."
+          }
+        }
+      },
+      "RestoreTrustedKeyResponse": {
+        "type": "object",
+        "description": "A plugin author's signing key the backup brings.",
+        "required": [
+          "id",
+          "fingerprint"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "The fingerprint of the public key, as it was confirmed on the old installation."
+          },
+          "id": {
+            "type": "string",
+            "description": "The id a package names its key by."
           }
         }
       },
@@ -60138,13 +60663,21 @@
       },
       "SettingsImportPreviewResponse": {
         "type": "object",
-        "description": "What an import would take away.",
+        "description": "What an import would take away or leave out.",
         "required": [
-          "credentials_removed"
+          "credentials_removed",
+          "hotfolders_left_out"
         ],
         "properties": {
           "credentials_removed": {
             "$ref": "#/components/schemas/RemovedCredentials"
+          },
+          "hotfolders_left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutHotfolder"
+            },
+            "description": "Hot folders of the bundle that are not imported: an earlier one watches the same folder."
           }
         }
       },
@@ -61461,6 +61994,149 @@
           }
         }
       },
+      "SetupRestoreOpenRequest": {
+        "type": "object",
+        "description": "Opens the restore of an installation nobody set up yet.",
+        "properties": {
+          "upload_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How large the archive to upload is; without it the archive lies on this machine.",
+            "minimum": 0
+          }
+        }
+      },
+      "SetupRestorePreviewRequest": {
+        "type": "object",
+        "description": "Reads the archive of a new installation's restore.",
+        "required": [
+          "passphrase"
+        ],
+        "properties": {
+          "passphrase": {
+            "type": "string",
+            "description": "The backup's passphrase.",
+            "writeOnly": true
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An archive on the machine the service runs on; without it the uploaded one."
+          }
+        }
+      },
+      "SetupRestorePreviewResponse": {
+        "type": "object",
+        "description": "What the archive of a new installation's restore holds.",
+        "required": [
+          "preview",
+          "suggested_storage_path"
+        ],
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/RestorePreviewResponse",
+            "description": "What the backup holds."
+          },
+          "suggested_storage_path": {
+            "type": "string",
+            "description": "The service's own download folder, for storage locations whose path does not exist here."
+          }
+        }
+      },
+      "SetupRestoreRequest": {
+        "type": "object",
+        "description": "Restores the archive the preview read.",
+        "required": [
+          "passphrase"
+        ],
+        "properties": {
+          "mappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RestoreMappingRequest"
+            },
+            "description": "A folder here for each storage location whose path does not exist."
+          },
+          "new_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The administrator password for a backup that has none; ignored when it has one. The start\nanswers `backup.setup_password_needed` when it is missing.",
+            "writeOnly": true
+          },
+          "passphrase": {
+            "type": "string",
+            "description": "The backup's passphrase, asked for again.",
+            "writeOnly": true
+          }
+        }
+      },
+      "SetupRestoreResponse": {
+        "type": "object",
+        "description": "An opened restore of a new installation.",
+        "required": [
+          "attempt",
+          "chunk_limit"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "string",
+            "description": "Sent as the header `x-setup-restore` with every further step. Opening another restore\nends this one."
+          },
+          "chunk_limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The largest chunk one upload request may carry.",
+            "minimum": 0
+          }
+        }
+      },
+      "SetupRestoreResultResponse": {
+        "type": "object",
+        "description": "What became of the restore of a new installation.",
+        "required": [
+          "state",
+          "report"
+        ],
+        "properties": {
+          "how": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How a restart goes: `self`, `supervisor` or `manual`."
+          },
+          "report": {
+            "$ref": "#/components/schemas/RestoreReportResponse",
+            "description": "What the check found."
+          },
+          "state": {
+            "type": "string",
+            "description": "`refused` (the report says why; nothing changed), `restarting` or `restart_needed` (the\nservice has to be started again by hand)."
+          }
+        }
+      },
+      "SetupRestoreUploadResponse": {
+        "type": "object",
+        "description": "The size an upload has reached.",
+        "required": [
+          "size"
+        ],
+        "properties": {
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many bytes of the archive have arrived.",
+            "minimum": 0
+          }
+        }
+      },
       "SetupStatus": {
         "type": "object",
         "description": "First-run wizard progress plus what the install already has configured.",
@@ -61472,7 +62148,8 @@
           "capture_agents",
           "accounts",
           "usenet_servers",
-          "suggested_storage_path"
+          "suggested_storage_path",
+          "second_factor_lost"
         ],
         "properties": {
           "accounts": {
@@ -61495,6 +62172,10 @@
             "format": "int32",
             "description": "Of those, how many sit on a path that a container restart wipes.",
             "minimum": 0
+          },
+          "second_factor_lost": {
+            "type": "boolean",
+            "description": "A restore left the second factor behind, which no backup carries: signing in takes the\npassword alone until a new one is set up."
           },
           "storage_roots": {
             "type": "integer",

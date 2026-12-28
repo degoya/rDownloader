@@ -67,7 +67,14 @@ pub(crate) async fn working_example(
 pub(super) async fn watched_places(
     state: &AppState,
 ) -> Result<Vec<(rd_core::HotFolderId, PathBuf)>, ApiError> {
-    let folders = state.database.list_hotfolders().await?;
+    places_of(state.database.list_hotfolders().await?).await
+}
+
+/// The places of those of `folders` this machine watches, in their order: what two entries are
+/// compared by. A capture agent's folder is none of this machine's paths.
+pub(crate) async fn places_of(
+    folders: Vec<rd_core::HotFolderConfig>,
+) -> Result<Vec<(rd_core::HotFolderId, PathBuf)>, ApiError> {
     // A watched folder may lie on a share that answers slowly.
     tokio::task::spawn_blocking(move || {
         folders

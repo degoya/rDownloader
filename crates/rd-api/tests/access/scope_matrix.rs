@@ -205,10 +205,12 @@ async fn the_public_routes_need_no_credential() {
     }
     // health, openapi.json, auth status/setup/login/logout, the two passkey sign-in
     // halves, the OAuth callback and the two halves of the provider sign-in (RD-190-15:
-    // `oidc/start` and `oidc/callback`, metered by the sign-in limiter). Pinned as a number so
+    // `oidc/start` and `oidc/callback`, metered by the sign-in limiter), and the five
+    // steps of restoring a backup into an installation nobody set up (RD-1720-06), each closed
+    // once it is. Pinned as a number so
     // *adding* a public route is a deliberate act: the loop above can only check the routes it
     // is given, and a new one arriving unnoticed is exactly the regression worth catching.
-    assert_eq!(checked, 11, "the set of public routes changed");
+    assert_eq!(checked, 16, "the set of public routes changed");
 }
 
 /// Clearing the notification history costs `api:admin`, like the other clears (RD-130-08), and

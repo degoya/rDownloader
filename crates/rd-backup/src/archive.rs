@@ -3,7 +3,6 @@
 //! Both halves are blocking I/O and run on the blocking pool; the async service only waits for
 //! them. Writing is the only path that produces an archive, and it takes a [`BackupKey`].
 
-use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
@@ -13,9 +12,9 @@ use sha2::{Digest, Sha256};
 
 use crate::crypto::BackupKey;
 use crate::manifest::{
-    MANIFEST_NAME, MAX_MANIFEST_BYTES, Manifest, ManifestPart, PASSWORD_LIST_PART, PartKind,
-    is_safe_member_name,
+    MANIFEST_NAME, Manifest, ManifestPart, PASSWORD_LIST_PART, PartKind, is_safe_member_name,
 };
+use crate::members::{self, ReadLimit};
 use crate::stream::{OpeningReader, SealingWriter};
 
 /// What was written: the sealed archive's size and SHA-256 as it lies on disk.
@@ -118,14 +117,25 @@ pub fn write_archive(
 ///
 /// When the key does not open the archive, it is damaged, or a member does not match.
 pub fn extract_archive(archive: &Path, key: &BackupKey, into: &Path) -> Result<Manifest> {
-    read_members(archive, key, |part, executable, entry| {
+    extract_archive_within(archive, key, into, &ReadLimit::default())
+}
+
+/// [`extract_archive`] that ends at its limit, before it writes the next piece.
+pub(crate) fn extract_archive_within(
+    archive: &Path,
+    key: &BackupKey,
+    into: &Path,
+    limit: &ReadLimit,
+) -> Result<Manifest> {
+    read_members(archive, key, limit, |part, executable, entry| {
+        limit.check()?;
         let target = into.join(&part.name);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let mut out =
             File::create_new(&target).with_context(|| format!("create {}", target.display()))?;
-        let digest = copy_digest(entry, &mut out)?;
+        let digest = copy_digest(entry, &mut out, limit)?;
         set_mode(&out, part, executable)?;
         out.sync_all()?;
         Ok(digest)
@@ -144,8 +154,9 @@ pub fn extract_archive(archive: &Path, key: &BackupKey, into: &Path) -> Result<M
 ///
 /// When the key does not open the archive, it is damaged, or a member does not match.
 pub fn verify_archive(archive: &Path, key: &BackupKey) -> Result<Manifest> {
-    read_members(archive, key, |_, _, entry| {
-        copy_digest(entry, &mut io::sink())
+    let limit = ReadLimit::default();
+    read_members(archive, key, &limit, |_, _, entry| {
+        copy_digest(entry, &mut io::sink(), &limit)
     })
 }
 
@@ -170,11 +181,16 @@ fn set_mode(file: &File, part: &ManifestPart, executable: bool) -> io::Result<()
 }
 
 /// Copies a member to `out` and returns its size and SHA-256.
-fn copy_digest(entry: &mut dyn Read, out: &mut dyn Write) -> Result<(u64, String)> {
+fn copy_digest(
+    entry: &mut dyn Read,
+    out: &mut dyn Write,
+    limit: &ReadLimit,
+) -> Result<(u64, String)> {
     let mut hasher = Sha256::new();
     let mut size = 0_u64;
     let mut buffer = vec![0_u8; 64 * 1024];
     loop {
+        limit.check()?;
         let count = entry.read(&mut buffer)?;
         if count == 0 {
             break;
@@ -193,53 +209,24 @@ fn copy_digest(entry: &mut dyn Read, out: &mut dyn Write) -> Result<(u64, String
 fn read_members(
     archive: &Path,
     key: &BackupKey,
+    limit: &ReadLimit,
     mut member: impl FnMut(&ManifestPart, bool, &mut dyn Read) -> Result<(u64, String)>,
 ) -> Result<Manifest> {
     let file = File::open(archive)
         .with_context(|| format!("open backup archive {}", archive.display()))?;
     let reader = OpeningReader::new(file, key).context("open the sealed stream")?;
     let mut tar = tar::Archive::new(reader);
-    let mut entries = tar.entries().context("read the archive")?;
+    let mut entries = tar.entries().context("read the archive")?.raw(true);
+    let manifest = members::manifest(&mut entries)?;
+    let mut expected = members::expected(&manifest);
 
-    let mut first = entries
-        .next()
-        .context("the archive is empty")?
-        .context("read the manifest")?;
-    anyhow::ensure!(
-        first.path()?.to_str() == Some(MANIFEST_NAME),
-        "the archive does not start with its manifest"
-    );
-    anyhow::ensure!(
-        first.size() <= MAX_MANIFEST_BYTES,
-        "the manifest is too large"
-    );
-    let mut manifest_bytes = Vec::new();
-    first.read_to_end(&mut manifest_bytes)?;
-    drop(first);
-    let manifest: Manifest =
-        serde_json::from_slice(&manifest_bytes).context("parse the manifest")?;
-    manifest.check()?;
-
-    let mut seen = BTreeSet::new();
-    for entry in entries {
-        let mut entry = entry.context("read an archive member")?;
-        let name = entry
-            .path()?
-            .to_str()
-            .map(str::to_owned)
-            .context("an archive member name is not UTF-8")?;
-        anyhow::ensure!(
-            entry.header().entry_type() == tar::EntryType::Regular,
-            "archive member {name} is not a plain file"
-        );
-        let part = manifest
-            .part(&name)
+    while let Some((name, mut entry)) = members::next(&mut entries)? {
+        let part = expected
+            .remove(name.as_str())
             .filter(|_| is_safe_member_name(&name))
-            .with_context(|| format!("archive member {name} is not in the manifest"))?;
-        anyhow::ensure!(
-            seen.insert(name.clone()),
-            "archive member {name} appears twice"
-        );
+            .with_context(|| {
+                format!("archive member {name} is not in the manifest, or there twice")
+            })?;
         anyhow::ensure!(
             entry.size() == part.size,
             "archive member {name} does not match its manifest entry"
@@ -252,16 +239,10 @@ fn read_members(
             "archive member {name} does not match its manifest entry"
         );
     }
-    for part in &manifest.parts {
-        anyhow::ensure!(
-            seen.contains(&part.name),
-            "archive member {} is missing",
-            part.name
-        );
+    if let Some(missing) = expected.keys().next() {
+        anyhow::bail!("archive member {missing} is missing");
     }
-    // The tar stream ends before the sealed stream does; reading on to the end is what opens
-    // the final chunk, so a cut or an appended tail cannot hide behind the end-of-archive mark.
-    io::copy(&mut tar.into_inner(), &mut io::sink()).context("read the archive to its end")?;
+    members::to_the_end(&mut tar.into_inner(), limit)?;
     Ok(manifest)
 }
 

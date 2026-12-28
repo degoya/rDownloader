@@ -6236,6 +6236,8 @@ export interface paths {
          *     persistence can temporarily leave new tables with old settings; the next settings save heals it.
          * @description A stored credential the bundle brings no value for is gone afterwards; `credentials_removed`
          *     says how many of each kind, and `POST /api/v1/settings/import/preview` says it before.
+         *     Of hot folders that watch one folder in different spellings the first is imported; the others
+         *     are named in `hotfolders_left_out`, there and here.
          *
          *     Requires a signed-in session and the password (RD-1190-19): the bundle replaces the accounts,
          *     the hot folders and the settings the sign-in reads.
@@ -6257,11 +6259,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Says which stored credentials an import of this bundle would remove
-         * @description Counted per kind, as accounts, proxies and so on that lose at least one: a password, a
-         *     cookie, a key or a sign-in the bundle brings no value for. A bundle exported without
-         *     credentials removes all of them. Nothing is changed, no value is decrypted, and no
-         *     passphrase is asked for.
+         * Says what an import of this bundle would remove or leave out
+         * @description Stored credentials, counted per kind, as accounts, proxies and so on that lose at least one:
+         *     a password, a cookie, a key or a sign-in the bundle brings no value for. A bundle exported
+         *     without credentials removes all of them. `hotfolders_left_out` names the hot folders an import
+         *     skips, because an earlier one of the bundle watches the same folder in another spelling.
+         *     Nothing is changed, no value is decrypted, and no passphrase is asked for.
          */
         post: operations["preview_settings_import"];
         delete?: never;
@@ -6297,6 +6300,81 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["complete_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Opens the restore of a full backup into an installation nobody set up yet. Refused once
+         *     anything is set up. An earlier one that was not finished ends.
+         */
+        post: operations["open_setup_restore"];
+        /** Ends the restore of a new installation, with what was uploaded. */
+        delete: operations["close_setup_restore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/restore/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads the whole archive with the passphrase and describes it; writes nothing. */
+        post: operations["preview_setup_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/restore/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checks the archive the preview read, puts it in place of this empty installation and restarts
+         *     the service. Signing in afterwards takes the password from the backup.
+         */
+        post: operations["start_setup_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/restore/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Appends a chunk to the archive of a new installation's restore. */
+        put: operations["append_setup_restore"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8362,7 +8440,11 @@ export interface components {
              *     on only from the machine the service runs on (D3).
              */
             password_login: boolean;
+            /** @description Nobody has set anything up here, so a full backup can be restored instead of setting up. */
+            restore_offered: boolean;
             setup_required: boolean;
+            /** @description A backup is being restored into this installation, up to the restart at its end. */
+            setup_restoring: boolean;
         };
         /**
          * @description A named automation. The definition lives in its versions, not here.
@@ -12213,6 +12295,8 @@ export interface components {
             /** @description The stored credentials that are gone because the bundle brought no value for them. */
             credentials_removed: components["schemas"]["RemovedCredentials"];
             hotfolders: number;
+            /** @description Hot folders of the bundle that are not imported: an earlier one watches the same folder. */
+            hotfolders_left_out: components["schemas"]["LeftOutHotfolder"][];
             indexers: number;
             proxy_profiles: number;
             settings: number;
@@ -12666,6 +12750,16 @@ export interface components {
              */
             reason: components["schemas"]["MessageResponse"];
             version: string;
+        };
+        /**
+         * @description A hot folder of the bundle an import does not take, because an earlier one of the bundle
+         *     watches the same folder.
+         */
+        LeftOutHotfolder: {
+            /** @description The hotfolder's name in the bundle. */
+            name: string;
+            /** @description As the bundle spells it. */
+            path: string;
         };
         /** @description A scope a profile can put its own limit on, next to the global one. */
         LimitScope: {
@@ -16106,6 +16200,13 @@ export interface components {
              */
             supervisor?: string | null;
         };
+        /** @description The accesses of one kind the backup brings. */
+        RestoreAccessResponse: {
+            /** @description `notification_target`, `remote_credential`, `object_storage` or `sign_in`. */
+            kind: string;
+            /** @description What each one is called in the backup; never its value. */
+            names: string[];
+        };
         /** @description How much the backup brings: the database copy's rows, and the files beside it. */
         RestoreCountsResponse: {
             /** Format: int64 */
@@ -16120,6 +16221,8 @@ export interface components {
             packages: number;
             /** @description Whether the archive password list comes back. */
             password_list: boolean;
+            /** @description The plugin packages that passed the check of an install, each version one. */
+            plugins: number;
             /** @description The user's own scripts: programs this installation runs after the restore. */
             scripts: number;
             /** Format: int64 */
@@ -16147,8 +16250,9 @@ export interface components {
             count: number;
             /**
              * @description `settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session`,
-             *     `torrent_file`, `script` (one of the user's own scripts) or `password_list` (the archive
-             *     password list).
+             *     `torrent_file`, `script` (one of the user's own scripts), `password_list` (the archive
+             *     password list), `plugin` (one file of an installed plugin) or `credentials` (the sealed
+             *     credentials beside those of the settings).
              */
             kind: string;
             /** Format: int64 */
@@ -16161,6 +16265,17 @@ export interface components {
             native: boolean;
             path: string;
         };
+        /** @description An installed plugin the backup brings. */
+        RestorePluginResponse: {
+            /** @description Whether the plugin was switched on. */
+            enabled: boolean;
+            /** @description The plugin's id from its manifest. */
+            id: string;
+            /** @description The plugin's name from its manifest. */
+            name: string;
+            /** @description The version in the backup; a newer bundled one is used instead. */
+            version: string;
+        };
         /** @description A preview: the archive and the passphrase, nothing else. */
         RestorePreviewRequest: {
             passphrase: string;
@@ -16168,6 +16283,8 @@ export interface components {
         };
         /** @description What a preview found, from the manifest and the small parts only. */
         RestorePreviewResponse: {
+            /** @description The accesses beside accounts, proxies and Usenet servers. Names, never values. */
+            accesses: components["schemas"]["RestoreAccessResponse"][];
             accounts: number;
             /** @description The version of rDownloader that wrote the backup. */
             app_version: string;
@@ -16186,16 +16303,30 @@ export interface components {
             /** @description Whether a newer version wrote the backup; its database may not open here. */
             from_newer_version: boolean;
             hotfolders: number;
-            /** @description What the backup had to leave out of the scripts folder or the password list. */
+            /** @description What the backup had to leave out: scripts, the password list, plugins, credentials. */
             left_out: components["schemas"]["RestoreLeftOutResponse"][];
             partial_transfers: number;
             parts: components["schemas"]["RestorePartGroupResponse"][];
             /** @description Hot folders and unfinished transfers' folders, the first fifty. */
             paths: components["schemas"]["RestorePathResponse"][];
             plugin_trust_rows: number;
+            /** @description The installed plugins, by name. */
+            plugins: components["schemas"]["RestorePluginResponse"][];
+            /**
+             * @description Whether the backup knows which plugins were installed. A restore then replaces the ones
+             *     here; without it, from a version before 1.72, the ones here stay.
+             */
+            plugins_included: boolean;
             proxy_profiles: number;
+            /**
+             * @description Whether signing in asked for a second factor. No backup carries one: it has to be set up
+             *     again after a restore on another machine.
+             */
+            second_factor: boolean;
             storage_roots: components["schemas"]["RestoreRootResponse"][];
             subscriptions: number;
+            /** @description The plugin authors' keys the old installation had confirmed; the restored one trusts them. */
+            trusted_keys: components["schemas"]["RestoreTrustedKeyResponse"][];
             usenet_servers: number;
         };
         /** @description A finding of a test restore or a restore. */
@@ -16238,10 +16369,17 @@ export interface components {
             id: string;
             mapped_to?: string | null;
             native: boolean;
+            /**
+             * @description That folder lies on another computer and was not looked at, because nobody has signed in
+             *     yet.
+             */
+            not_checked: boolean;
             path: string;
         };
         /** @description A storage root the backup names. */
         RestoreRootResponse: {
+            /** @description Whether the folder is there. */
+            exists_here: boolean;
             id: string;
             name: string;
             /**
@@ -16249,6 +16387,8 @@ export interface components {
              *     wants a mapping.
              */
             native: boolean;
+            /** @description It lies on another computer and was not looked at, because nobody has signed in yet. */
+            not_checked: boolean;
             path: string;
         };
         /** @description Which migrations wrote the database copy. */
@@ -16290,6 +16430,13 @@ export interface components {
              *     `failed` (the restored state did not start; the previous one runs).
              */
             state: string;
+        };
+        /** @description A plugin author's signing key the backup brings. */
+        RestoreTrustedKeyResponse: {
+            /** @description The fingerprint of the public key, as it was confirmed on the old installation. */
+            fingerprint: string;
+            /** @description The id a package names its key by. */
+            id: string;
         };
         /** @description An upload in progress. */
         RestoreUploadResponse: {
@@ -16729,9 +16876,11 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
-        /** @description What an import would take away. */
+        /** @description What an import would take away or leave out. */
         SettingsImportPreviewResponse: {
             credentials_removed: components["schemas"]["RemovedCredentials"];
+            /** @description Hot folders of the bundle that are not imported: an earlier one watches the same folder. */
+            hotfolders_left_out: components["schemas"]["LeftOutHotfolder"][];
         };
         /** @description Mutable local service settings exposed in version one. */
         SettingsResponse: {
@@ -17899,6 +18048,73 @@ export interface components {
              */
             timezone?: string | null;
         };
+        /** @description Opens the restore of an installation nobody set up yet. */
+        SetupRestoreOpenRequest: {
+            /**
+             * Format: int64
+             * @description How large the archive to upload is; without it the archive lies on this machine.
+             */
+            upload_size?: number | null;
+        };
+        /** @description Reads the archive of a new installation's restore. */
+        SetupRestorePreviewRequest: {
+            /** @description The backup's passphrase. */
+            passphrase: string;
+            /** @description An archive on the machine the service runs on; without it the uploaded one. */
+            path?: string | null;
+        };
+        /** @description What the archive of a new installation's restore holds. */
+        SetupRestorePreviewResponse: {
+            /** @description What the backup holds. */
+            preview: components["schemas"]["RestorePreviewResponse"];
+            /** @description The service's own download folder, for storage locations whose path does not exist here. */
+            suggested_storage_path: string;
+        };
+        /** @description Restores the archive the preview read. */
+        SetupRestoreRequest: {
+            /** @description A folder here for each storage location whose path does not exist. */
+            mappings?: components["schemas"]["RestoreMappingRequest"][];
+            /**
+             * @description The administrator password for a backup that has none; ignored when it has one. The start
+             *     answers `backup.setup_password_needed` when it is missing.
+             */
+            new_password?: string | null;
+            /** @description The backup's passphrase, asked for again. */
+            passphrase: string;
+        };
+        /** @description An opened restore of a new installation. */
+        SetupRestoreResponse: {
+            /**
+             * @description Sent as the header `x-setup-restore` with every further step. Opening another restore
+             *     ends this one.
+             */
+            attempt: string;
+            /**
+             * Format: int64
+             * @description The largest chunk one upload request may carry.
+             */
+            chunk_limit: number;
+        };
+        /** @description What became of the restore of a new installation. */
+        SetupRestoreResultResponse: {
+            /** @description How a restart goes: `self`, `supervisor` or `manual`. */
+            how?: string | null;
+            /** @description What the check found. */
+            report: components["schemas"]["RestoreReportResponse"];
+            /**
+             * @description `refused` (the report says why; nothing changed), `restarting` or `restart_needed` (the
+             *     service has to be started again by hand).
+             */
+            state: string;
+        };
+        /** @description The size an upload has reached. */
+        SetupRestoreUploadResponse: {
+            /**
+             * Format: int64
+             * @description How many bytes of the archive have arrived.
+             */
+            size: number;
+        };
         /** @description First-run wizard progress plus what the install already has configured. */
         SetupStatus: {
             /** Format: int32 */
@@ -17912,6 +18128,11 @@ export interface components {
              * @description Of those, how many sit on a path that a container restart wipes.
              */
             ephemeral_storage_roots: number;
+            /**
+             * @description A restore left the second factor behind, which no backup carries: signing in takes the
+             *     password alone until a new one is set up.
+             */
+            second_factor_lost: boolean;
             /** Format: int32 */
             storage_roots: number;
             /**
@@ -37478,6 +37699,269 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    open_setup_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRestoreOpenRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRestoreResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    close_setup_restore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The attempt the restore was opened with */
+                "x-setup-restore": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_setup_restore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The attempt the restore was opened with */
+                "x-setup-restore": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRestorePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRestorePreviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_setup_restore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The attempt the restore was opened with */
+                "x-setup-restore": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRestoreResultResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    append_setup_restore: {
+        parameters: {
+            query: {
+                offset: number;
+            };
+            header: {
+                /** @description The attempt the restore was opened with */
+                "x-setup-restore": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupRestoreUploadResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     setup_status: {

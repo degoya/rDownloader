@@ -272,10 +272,12 @@ pub struct PreviewSettingsImportRequest {
     pub bundle: SettingsBundle,
 }
 
-/// What an import would take away.
+/// What an import would take away or leave out.
 #[derive(Serialize, ToSchema)]
 pub struct SettingsImportPreviewResponse {
     pub credentials_removed: RemovedCredentials,
+    /// Hot folders of the bundle that are not imported: an earlier one watches the same folder.
+    pub hotfolders_left_out: Vec<crate::settings_backup::LeftOutHotfolder>,
 }
 
 /// How many entries of each kind lose a stored credential to an import, because the bundle
@@ -307,12 +309,15 @@ pub struct ImportSummaryResponse {
     pub indexers: usize,
     /// The stored credentials that are gone because the bundle brought no value for them.
     pub credentials_removed: RemovedCredentials,
+    /// Hot folders of the bundle that are not imported: an earlier one watches the same folder.
+    pub hotfolders_left_out: Vec<crate::settings_backup::LeftOutHotfolder>,
 }
 
 impl ImportSummaryResponse {
     pub(crate) fn from_bundle(
         bundle: &SettingsBundle,
         credentials_removed: RemovedCredentials,
+        hotfolders_left_out: Vec<crate::settings_backup::LeftOutHotfolder>,
     ) -> Self {
         Self {
             settings: 1,
@@ -327,6 +332,7 @@ impl ImportSummaryResponse {
             usenet_servers: bundle.usenet_servers.len(),
             indexers: bundle.indexers.len(),
             credentials_removed,
+            hotfolders_left_out,
         }
     }
 }

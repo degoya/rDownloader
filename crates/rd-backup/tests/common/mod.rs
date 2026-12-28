@@ -95,6 +95,8 @@ pub async fn windows_archive(directory: &Path, extra: &[&str]) -> Fixture {
             torrent_session: Some(session),
             torrent_files: None,
             user_files: rd_backup::UserFiles::default(),
+            plugins: None,
+            credentials: None,
             app_version: "1.6.0-windows".to_owned(),
             instance_id: "0a1b2c3d".to_owned(),
         },

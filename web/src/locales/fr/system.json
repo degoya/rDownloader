@@ -110,7 +110,8 @@
         "auth_profiles": "{count} profil d’authentification | {count} profils d’authentification",
         "indexers": "{count} indexeur | {count} indexeurs",
         "subscriptions": "{count} abonnement | {count} abonnements"
-      }
+      },
+      "hotfolders_left_out": "Ces dossiers surveillés ne sont pas importés, car une entrée précédente du fichier surveille le même dossier : {list}."
     },
     "full": {
       "eyebrow": "Sauvegarde complète",
@@ -281,13 +282,31 @@
           "torrent_session": "Session torrent",
           "torrent_file": "Fichiers torrent",
           "script": "Scripts personnels",
-          "password_list": "Liste de mots de passe d’archives"
+          "password_list": "Liste de mots de passe d’archives",
+          "plugin": "Fichiers de plugins",
+          "credentials": "Autres accès"
         },
         "path_kind": {
           "hotfolder": "Dossier surveillé",
           "partial_transfer": "Transfert inachevé"
         },
-        "scripts": "Cette sauvegarde apporte {count} script. Les scripts sont des programmes que rDownloader exécute : ne restaurez qu’une sauvegarde de confiance. | Cette sauvegarde apporte {count} scripts. Les scripts sont des programmes que rDownloader exécute : ne restaurez qu’une sauvegarde de confiance."
+        "scripts": "Cette sauvegarde apporte {count} script. Les scripts sont des programmes que rDownloader exécute : ne restaurez qu’une sauvegarde de confiance. | Cette sauvegarde apporte {count} scripts. Les scripts sont des programmes que rDownloader exécute : ne restaurez qu’une sauvegarde de confiance.",
+        "plugins": "{count} plugin | {count} plugins",
+        "plugins_replace": "Ils remplacent les plugins installés ici. Chacun est d’abord vérifié, comme à l’installation.",
+        "plugins_missing": "Les plugins ne sont pas inclus ; la sauvegarde est trop ancienne. Ceux installés ici restent.",
+        "plugin_off": "désactivé",
+        "access": {
+          "notification_target": "Cibles de notification",
+          "remote_credential": "Accès FTP, SFTP et WebDAV",
+          "object_storage": "Stockage d’objets",
+          "sign_in": "Connexions aux services"
+        },
+        "not_included": {
+          "title": "Pas dans la sauvegarde",
+          "text": "Les fichiers téléchargés, les programmes auxiliaires et la configuration de rclone.",
+          "second_factor": "Le second facteur de la connexion. Sur une autre machine, le mot de passe suffit ensuite ; reconfigurez-le là-bas."
+        },
+        "trusted_keys": "Ces clés de plugins ont été confirmées sur l’ancienne installation. Les plugins signés avec elles seront aussi approuvés ici :"
       },
       "mapping": {
         "title": "Racines de stockage",

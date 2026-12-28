@@ -9,6 +9,7 @@
 //! whole installation at the next start.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use axum::{extract::State, http::StatusCode};
 use rd_api_core::extract::Json;
@@ -18,22 +19,33 @@ use rd_backup::restore::inspect;
 use rd_core::AuditAction;
 
 use crate::audit::{AuditContext, AuditEvent};
+use crate::backup_credentials::CredentialsPart;
 use crate::restore_dto::{
-    RestoreLeftOutResponse, RestorePartGroupResponse, RestorePathResponse, RestorePreviewRequest,
-    RestorePreviewResponse, RestoreReportResponse, RestoreRequest, RestoreRootResponse,
-    RestoreSourceRequest, RestoreStagedResponse, RestoreStatusResponse,
+    RestoreAccessResponse, RestoreLeftOutResponse, RestorePartGroupResponse, RestorePathResponse,
+    RestorePluginResponse, RestorePreviewRequest, RestorePreviewResponse, RestoreReportResponse,
+    RestoreRequest, RestoreRootResponse, RestoreSourceRequest, RestoreStagedResponse,
+    RestoreStatusResponse, RestoreTrustedKeyResponse,
 };
-use crate::restore_service::{self, Busy, Mode, api_error, layout, native};
+use crate::restore_service::{self, Busy, Mode, Reach, api_error, layout, native};
 use crate::settings_backup_dto::SettingsBundle;
 use crate::{ApiError, AppState};
 
 /// How many other paths a preview lists.
 const PATHS_LISTED: usize = 50;
 
+/// The largest plugin manifest a preview reads for a name; real ones are a few kilobytes.
+const PLUGIN_MANIFEST_READ: u64 = 32 << 10;
+
 fn keep_small_parts(part: &rd_backup::ManifestPart) -> bool {
+    if part.kind == PartKind::Plugin {
+        return part.name.ends_with("/manifest.toml") && part.size <= PLUGIN_MANIFEST_READ;
+    }
     matches!(
         part.kind,
-        PartKind::Settings | PartKind::PluginTrust | PartKind::PartialTransfers
+        PartKind::Settings
+            | PartKind::PluginTrust
+            | PartKind::PartialTransfers
+            | PartKind::Credentials
     )
 }
 
@@ -49,16 +61,45 @@ fn newer(left: &str, right: &str) -> bool {
     parts(left) > parts(right)
 }
 
+/// The plugins a preview names, from the manifests it kept.
+fn plugins_of(
+    kept: &BTreeMap<String, Vec<u8>>,
+    bundle: Option<&SettingsBundle>,
+) -> Vec<RestorePluginResponse> {
+    let disabled = bundle.map(|bundle| bundle.settings.disabled_plugins.as_slice());
+    let mut plugins: Vec<RestorePluginResponse> = kept
+        .iter()
+        .filter(|(name, _)| name.starts_with(rd_backup::manifest::PLUGINS_PREFIX))
+        .filter_map(|(name, bytes)| {
+            let mut segments = name.split('/').skip(1);
+            let (id, version) = (segments.next()?.to_owned(), segments.next()?.to_owned());
+            let header = toml::from_slice::<rd_plugin_host::ManifestHeader>(bytes).ok();
+            Some(RestorePluginResponse {
+                name: header.map_or_else(|| id.clone(), |header| header.name),
+                version,
+                enabled: !disabled.is_some_and(|disabled| disabled.contains(&id)),
+                id,
+            })
+        })
+        .collect();
+    plugins.sort_by(|left, right| {
+        (left.name.to_lowercase(), &left.version).cmp(&(right.name.to_lowercase(), &right.version))
+    });
+    plugins
+}
+
 /// The preview, for the route: the archive's manifest and small parts, nothing written.
-pub async fn preview(
+pub(crate) async fn preview(
     state: &AppState,
     audit: &AuditContext,
     source: &RestoreSourceRequest,
     passphrase: &str,
+    reach: Reach,
+    limit: inspect::ReadLimit,
 ) -> Result<RestorePreviewResponse, ApiError> {
     let archive = restore_service::resolve_source(state, source).await?;
     let key = restore_service::open(state, audit, &archive, passphrase, "preview").await?;
-    let contents = inspect::read_archive(&archive, key, keep_small_parts)
+    let contents = inspect::read_archive_within(&archive, key, keep_small_parts, limit)
         .await
         .map_err(api_error)?;
     let manifest = contents.manifest;
@@ -100,6 +141,19 @@ pub async fn preview(
                 .sum::<usize>()
         })
         .unwrap_or_default();
+    let trusted_keys = trust["tables"]["plugin_trusted_keys"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            // Computed here: the fingerprint beside the key is only what the archive says.
+            let key = rd_plugin_host::decode_public_key(row["public_key"].as_str()?).ok()?;
+            Some(RestoreTrustedKeyResponse {
+                id: row["key_id"].as_str()?.to_owned(),
+                fingerprint: rd_plugin_host::key_fingerprint(&key),
+            })
+        })
+        .collect();
     let partial = json(PARTIAL_TRANSFERS_PART);
     let downloads = partial["downloads"].as_array().cloned().unwrap_or_default();
 
@@ -127,8 +181,41 @@ pub async fn preview(
     }
     paths.truncate(PATHS_LISTED);
 
+    let plugins = plugins_of(&contents.kept, bundle.as_ref());
+    let credentials: Option<CredentialsPart> = contents
+        .kept
+        .get(rd_backup::manifest::CREDENTIALS_PART)
+        .and_then(|bytes| serde_json::from_slice(bytes).ok());
+    let (accesses, second_factor) = credentials
+        .map(|part| (part.names, part.second_factor))
+        .unwrap_or_default();
+
     let current_version = env!("CARGO_PKG_VERSION").to_owned();
+    let mut storage_roots = Vec::new();
+    let roots = || bundle.iter().flat_map(|bundle| &bundle.storage_roots);
+    let here = crate::restore_service::folders_here(roots().map(|root| {
+        (native(&root.path) && reach.allows(&root.path)).then(|| PathBuf::from(&root.path))
+    }))
+    .await;
+    for (root, exists_here) in roots().zip(here) {
+        let native = native(&root.path);
+        storage_roots.push(RestoreRootResponse {
+            id: root.id.to_string(),
+            name: root.name.clone(),
+            native,
+            exists_here,
+            not_checked: native && !reach.allows(&root.path),
+            path: root.path.clone(),
+        });
+    }
     Ok(RestorePreviewResponse {
+        plugins_included: manifest.plugins_included,
+        plugins,
+        accesses: accesses
+            .into_iter()
+            .map(|(kind, names)| RestoreAccessResponse { kind, names })
+            .collect(),
+        second_factor,
         archive_name: archive
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -143,21 +230,7 @@ pub async fn preview(
             .into_iter()
             .map(|(kind, (count, size))| RestorePartGroupResponse { kind, count, size })
             .collect(),
-        storage_roots: bundle
-            .as_ref()
-            .map(|bundle| {
-                bundle
-                    .storage_roots
-                    .iter()
-                    .map(|root| RestoreRootResponse {
-                        id: root.id.to_string(),
-                        name: root.name.clone(),
-                        native: native(&root.path),
-                        path: root.path.clone(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        storage_roots,
         paths,
         categories: bundle.as_ref().map_or(0, |bundle| bundle.categories.len()),
         accounts: bundle.as_ref().map_or(0, |bundle| bundle.accounts.len()),
@@ -175,6 +248,7 @@ pub async fn preview(
             .as_ref()
             .is_some_and(|bundle| bundle.secrets.is_some()),
         plugin_trust_rows,
+        trusted_keys,
         partial_transfers: downloads.len(),
         left_out: manifest
             .left_out
@@ -207,7 +281,15 @@ pub async fn preview_restore(
 ) -> Result<Json<RestorePreviewResponse>, ApiError> {
     let _busy = Busy::take()?;
     Ok(Json(
-        preview(&state, &audit, &request.source, &request.passphrase).await?,
+        preview(
+            &state,
+            &audit,
+            &request.source,
+            &request.passphrase,
+            Reach::Everywhere,
+            inspect::ReadLimit::default(),
+        )
+        .await?,
     ))
 }
 
@@ -325,7 +407,7 @@ pub async fn start_restore(
         )
         .with_param("count", errors));
     }
-    let staged = restore_service::stage(&state, &audit, checked).await?;
+    let staged = restore_service::stage(&state, &audit, checked, false).await?;
     let report = staged.1;
     Ok((
         StatusCode::ACCEPTED,

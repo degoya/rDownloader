@@ -72,8 +72,9 @@ pub struct RestoreUploadChunkQuery {
 #[derive(Serialize, ToSchema)]
 pub struct RestorePartGroupResponse {
     /// `settings`, `database`, `plugin_trust`, `partial_transfers`, `torrent_session`,
-    /// `torrent_file`, `script` (one of the user's own scripts) or `password_list` (the archive
-    /// password list).
+    /// `torrent_file`, `script` (one of the user's own scripts), `password_list` (the archive
+    /// password list), `plugin` (one file of an installed plugin) or `credentials` (the sealed
+    /// credentials beside those of the settings).
     pub kind: String,
     pub count: usize,
     pub size: u64,
@@ -88,6 +89,10 @@ pub struct RestoreRootResponse {
     /// Whether the path is an absolute path on this machine; a path from another system
     /// wants a mapping.
     pub native: bool,
+    /// Whether the folder is there.
+    pub exists_here: bool,
+    /// It lies on another computer and was not looked at, because nobody has signed in yet.
+    pub not_checked: bool,
 }
 
 /// Another stored path the backup refers to.
@@ -133,9 +138,52 @@ pub struct RestorePreviewResponse {
     /// Whether the settings carry their credentials, sealed.
     pub credentials_included: bool,
     pub plugin_trust_rows: usize,
+    /// The plugin authors' keys the old installation had confirmed; the restored one trusts them.
+    pub trusted_keys: Vec<RestoreTrustedKeyResponse>,
     pub partial_transfers: usize,
-    /// What the backup had to leave out of the scripts folder or the password list.
+    /// Whether the backup knows which plugins were installed. A restore then replaces the ones
+    /// here; without it, from a version before 1.72, the ones here stay.
+    pub plugins_included: bool,
+    /// The installed plugins, by name.
+    pub plugins: Vec<RestorePluginResponse>,
+    /// The accesses beside accounts, proxies and Usenet servers. Names, never values.
+    pub accesses: Vec<RestoreAccessResponse>,
+    /// Whether signing in asked for a second factor. No backup carries one: it has to be set up
+    /// again after a restore on another machine.
+    pub second_factor: bool,
+    /// What the backup had to leave out: scripts, the password list, plugins, credentials.
     pub left_out: Vec<RestoreLeftOutResponse>,
+}
+
+/// An installed plugin the backup brings.
+#[derive(Serialize, ToSchema)]
+pub struct RestorePluginResponse {
+    /// The plugin's id from its manifest.
+    pub id: String,
+    /// The plugin's name from its manifest.
+    pub name: String,
+    /// The version in the backup; a newer bundled one is used instead.
+    pub version: String,
+    /// Whether the plugin was switched on.
+    pub enabled: bool,
+}
+
+/// A plugin author's signing key the backup brings.
+#[derive(Serialize, ToSchema)]
+pub struct RestoreTrustedKeyResponse {
+    /// The id a package names its key by.
+    pub id: String,
+    /// The fingerprint of the public key, as it was confirmed on the old installation.
+    pub fingerprint: String,
+}
+
+/// The accesses of one kind the backup brings.
+#[derive(Serialize, ToSchema)]
+pub struct RestoreAccessResponse {
+    /// `notification_target`, `remote_credential`, `object_storage` or `sign_in`.
+    pub kind: String,
+    /// What each one is called in the backup; never its value.
+    pub names: Vec<String>,
 }
 
 /// A finding of a test restore or a restore.
@@ -172,6 +220,8 @@ pub struct RestoreCountsResponse {
     pub hotfolders: u64,
     /// The user's own scripts: programs this installation runs after the restore.
     pub scripts: usize,
+    /// The plugin packages that passed the check of an install, each version one.
+    pub plugins: usize,
     /// Whether the archive password list comes back.
     pub password_list: bool,
 }
@@ -185,6 +235,9 @@ pub struct RestoreRootPlanResponse {
     pub mapped_to: Option<String>,
     /// Whether the folder the root ends up on exists here now.
     pub exists_here: bool,
+    /// That folder lies on another computer and was not looked at, because nobody has signed in
+    /// yet.
+    pub not_checked: bool,
 }
 
 /// What a test restore found; the same report a restore answers with.
@@ -219,5 +272,78 @@ pub struct RestoreStatusResponse {
 #[derive(Serialize, ToSchema)]
 pub struct RestoreStagedResponse {
     pub status: RestoreStatusResponse,
+    pub report: RestoreReportResponse,
+}
+
+/// Opens the restore of an installation nobody set up yet.
+#[derive(Deserialize, ToSchema)]
+pub struct SetupRestoreOpenRequest {
+    /// How large the archive to upload is; without it the archive lies on this machine.
+    #[serde(default)]
+    pub upload_size: Option<u64>,
+}
+
+/// An opened restore of a new installation.
+#[derive(Serialize, ToSchema)]
+pub struct SetupRestoreResponse {
+    /// Sent as the header `x-setup-restore` with every further step. Opening another restore
+    /// ends this one.
+    pub attempt: String,
+    /// The largest chunk one upload request may carry.
+    pub chunk_limit: u64,
+}
+
+/// What the archive of a new installation's restore holds.
+#[derive(Serialize, ToSchema)]
+pub struct SetupRestorePreviewResponse {
+    /// What the backup holds.
+    pub preview: RestorePreviewResponse,
+    /// The service's own download folder, for storage locations whose path does not exist here.
+    pub suggested_storage_path: String,
+}
+
+/// The size an upload has reached.
+#[derive(Serialize, ToSchema)]
+pub struct SetupRestoreUploadResponse {
+    /// How many bytes of the archive have arrived.
+    pub size: u64,
+}
+
+/// Reads the archive of a new installation's restore.
+#[derive(Deserialize, ToSchema)]
+pub struct SetupRestorePreviewRequest {
+    /// An archive on the machine the service runs on; without it the uploaded one.
+    #[serde(default)]
+    pub path: Option<String>,
+    /// The backup's passphrase.
+    #[schema(write_only)]
+    pub passphrase: String,
+}
+
+/// Restores the archive the preview read.
+#[derive(Deserialize, ToSchema)]
+pub struct SetupRestoreRequest {
+    /// The backup's passphrase, asked for again.
+    #[schema(write_only)]
+    pub passphrase: String,
+    /// A folder here for each storage location whose path does not exist.
+    #[serde(default)]
+    pub mappings: Vec<RestoreMappingRequest>,
+    /// The administrator password for a backup that has none; ignored when it has one. The start
+    /// answers `backup.setup_password_needed` when it is missing.
+    #[serde(default)]
+    #[schema(write_only)]
+    pub new_password: Option<String>,
+}
+
+/// What became of the restore of a new installation.
+#[derive(Serialize, ToSchema)]
+pub struct SetupRestoreResultResponse {
+    /// `refused` (the report says why; nothing changed), `restarting` or `restart_needed` (the
+    /// service has to be started again by hand).
+    pub state: String,
+    /// How a restart goes: `self`, `supervisor` or `manual`.
+    pub how: Option<String>,
+    /// What the check found.
     pub report: RestoreReportResponse,
 }

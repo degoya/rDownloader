@@ -8,13 +8,15 @@ mod roll_back_state;
 use common::{PASSPHRASE, WINDOWS_ROOT, windows_archive};
 use rd_backup::manifest::DATABASE_PART;
 use rd_backup::restore::cutover::{self, Cutover, Layout, PendingRestore, Phase};
-use rd_backup::restore::inspect::{key_for, unpack};
+use rd_backup::restore::inspect::{ReadLimit, key_for, unpack};
 use rd_db::restore_copy;
 use tempfile::TempDir;
 
 async fn prepared(archive: &std::path::Path, into: &std::path::Path) {
     let key = key_for(archive, PASSPHRASE).await.expect("key");
-    unpack(archive, key, into).await.expect("unpack");
+    unpack(archive, key, into, ReadLimit::default())
+        .await
+        .expect("unpack");
     restore_copy::migrate_copy(&into.join(DATABASE_PART))
         .await
         .expect("migrate");
@@ -49,6 +51,7 @@ async fn a_switch_stopped_between_its_renames_is_finished_by_the_next_start() {
         app_version: "1.6.0-windows".to_owned(),
         minted_secrets: Vec::new(),
         user_files: Vec::new(),
+        of_new_installation: false,
     };
     cutover::stage(&layout, &work, &pending).expect("stage");
 

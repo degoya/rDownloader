@@ -11,6 +11,10 @@ import { useSetupStatusStore } from '@/stores/sharedResources'
 export const useSessionStore = defineStore('session', () => {
   const initialized = ref(false)
   const setupRequired = ref(false)
+  /** Nobody set anything up here, so a full backup can be restored instead (RD-1720-06). */
+  const restoreOffered = ref(false)
+  /** A backup is being restored into this installation, here or in another browser. */
+  const setupRestoring = ref(false)
   const authenticated = ref(false)
   /** The password was right and a code from the authenticator app is still needed. */
   const mfaRequired = ref(false)
@@ -49,6 +53,8 @@ export const useSessionStore = defineStore('session', () => {
     initialized.value = true
     if (response.data) {
       setupRequired.value = response.data.setup_required
+      restoreOffered.value = response.data.restore_offered
+      setupRestoring.value = response.data.setup_restoring
       authenticated.value = response.data.authenticated
       loginDisabled.value = response.data.login_disabled ?? false
       passkeyOffered.value = (response.data.passkeys_available ?? false) && passkeysSupported()
@@ -57,7 +63,7 @@ export const useSessionStore = defineStore('session', () => {
         : null
       passwordLogin.value = response.data.password_login ?? true
       error.value = null
-      if (setupRequired.value) {
+      if (setupRequired.value || setupRestoring.value) {
         wizardCompleted.value = false
         wizardActive.value = true
       } else if (authenticated.value) {
@@ -230,6 +236,15 @@ export const useSessionStore = defineStore('session', () => {
     tourPending.value = startTour
   }
 
+  /**
+   * After a backup was restored: the assistant closes, and what the service says now decides
+   * between the sign-in and, for a backup without a password, the password step.
+   */
+  async function leaveRestore(): Promise<void> {
+    await initialize()
+    if (!setupRequired.value) wizardActive.value = false
+  }
+
   function consumeTourRequest(): boolean {
     if (!tourPending.value) return false
     tourPending.value = false
@@ -254,6 +269,7 @@ export const useSessionStore = defineStore('session', () => {
     finishWizard,
     initialize,
     initialized,
+    leaveRestore,
     loadSetupStatus,
     loginDisabled,
     logout,
@@ -264,7 +280,9 @@ export const useSessionStore = defineStore('session', () => {
     pending,
     providerName,
     ready,
+    restoreOffered,
     setupRequired,
+    setupRestoring,
     signInWithProvider,
     submitPasskey,
     submitPassword,

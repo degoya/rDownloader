@@ -15,7 +15,7 @@ use common::{
 };
 use rd_backup::manifest::{DATABASE_PART, PartKind, SETTINGS_PART};
 use rd_backup::restore::cutover::{self, Cutover, Layout, PendingRestore, Phase};
-use rd_backup::restore::inspect::{key_for, read_archive, unpack};
+use rd_backup::restore::inspect::{ReadLimit, key_for, read_archive, unpack};
 use rd_backup::restore::plan::{RequestedMapping, plan_paths, rewrite_session};
 use rd_db::restore_copy::{self, CopyUpdate, PATH_COLUMNS, STORAGE_ROOT_PATH};
 use tempfile::TempDir;
@@ -29,13 +29,16 @@ fn pending() -> PendingRestore {
         app_version: "1.6.0-windows".to_owned(),
         minted_secrets: vec!["vault://minted".to_owned()],
         user_files: Vec::new(),
+        of_new_installation: false,
     }
 }
 
 /// Unpacks the fixture into `into` and migrates its database copy.
 async fn prepared(archive: &Path, into: &Path) {
     let key = key_for(archive, PASSPHRASE).await.expect("key");
-    unpack(archive, key, into).await.expect("unpack");
+    unpack(archive, key, into, ReadLimit::default())
+        .await
+        .expect("unpack");
     restore_copy::migrate_copy(&into.join(DATABASE_PART))
         .await
         .expect("migrate");

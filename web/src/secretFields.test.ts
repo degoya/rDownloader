@@ -26,6 +26,8 @@ const PAGES = ['extension/src/options.html', 'extension/src/popup.html', 'extens
 const SIGN_IN: Record<string, string[]> = {
   'web/src/components/AuthGate.vue': ['password', 'confirmation'],
   'web/src/components/wizard/WizardPasswordStep.vue': ['password', 'confirmation'],
+  // A backup without a sign-in password: the first one is set here.
+  'web/src/components/wizard/WizardRestore.vue': ['newPassword', 'confirmation'],
   'web/src/components/settings/FullRestoreDialog.vue': ['password'],
   'web/src/components/settings/SettingsBackupRestore.vue': ['importPassword'],
   'web/src/components/settings/SettingsMfaCard.vue': ['password'],

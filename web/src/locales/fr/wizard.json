@@ -88,5 +88,58 @@
     "remove_action": "Supprimer",
     "remove_in_use": "{name} reste installé : un téléchargement inachevé l’utilise encore.",
     "remove_failed": "{name} n’a pas pu être supprimé : {reason}"
+  },
+  "start": {
+    "title": "Comment voulez-vous commencer ?",
+    "fresh": {
+      "title": "Configurer à neuf",
+      "description": "Définir un mot de passe, choisir un emplacement, sélectionner vos services. Quelques minutes suffisent."
+    },
+    "restore": {
+      "title": "Restaurer depuis une sauvegarde",
+      "description": "Vous avez une sauvegarde complète de rDownloader et sa phrase secrète. Tout redevient ensuite comme avant."
+    }
+  },
+  "restore": {
+    "lead": "Choisissez la sauvegarde complète et saisissez sa phrase secrète. Rien ne change ici avant votre confirmation.",
+    "source": {
+      "title": "Où se trouve la sauvegarde ?",
+      "upload": "Sur cet appareil",
+      "path": "Sur la machine où tourne rDownloader",
+      "path_label": "Chemin du fichier",
+      "path_hint": "Chemin complet. Sous Docker, un chemin dans le conteneur, donc dans un dossier monté.",
+      "chosen": "{name}, {size}",
+      "bundle": "C’est un paquet de paramètres, pas une sauvegarde complète. Configurez rDownloader à neuf, puis importez-le sous Paramètres → Sauvegarde et restauration → Configuration."
+    },
+    "passphrase": {
+      "hint": "La phrase secrète avec laquelle la sauvegarde a été créée. Sans elle, impossible de l’ouvrir."
+    },
+    "folders": {
+      "hint": "C’est ici que vont vos téléchargements sur cette machine. Les dossiers manquants sont créés.",
+      "missing": "absent de cette machine",
+      "target": "Dossier pour {name}",
+      "not_checked": "sur un autre ordinateur, non vérifié. Laissez vide pour le garder et vérifiez-le après la connexion."
+    },
+    "start": "Restaurer maintenant",
+    "other": "Autre sauvegarde",
+    "refused": "Cette sauvegarde ne peut pas être restaurée ici. Rien n’a été modifié.",
+    "running": {
+      "title": "Restauration de la sauvegarde",
+      "checking": "L’archive est vérifiée et préparée. Pour les grandes sauvegardes, cela prend quelques minutes.",
+      "restarting": "rDownloader redémarre avec les données de la sauvegarde. Laissez cette page ouverte.",
+      "manual": "Tout est prêt. Redémarrez maintenant rDownloader vous-même ; cette page continuera ensuite toute seule.",
+      "elsewhere": "Un autre navigateur restaure en ce moment une sauvegarde dans cette installation. Cette page continuera une fois terminé.",
+      "slow": "Le redémarrage prend plus de temps que d’habitude. Vérifiez que rDownloader tourne ; cette page continue d’attendre."
+    },
+    "rolled_back": "La sauvegarde n’a pas pu être ouverte. rDownloader est aussi vide qu’avant ; le journal indique la raison.",
+    "done": {
+      "title": "Sauvegarde restaurée",
+      "sign_in": "Connectez-vous avec le mot de passe de la sauvegarde.",
+      "open_items": "Il reste à faire à la main :",
+      "nothing": "Il n’y a rien d’autre à faire.",
+      "continue": "Aller à la connexion"
+    },
+    "uploading": "Envoi de la sauvegarde : {percent} %",
+    "reading": "La sauvegarde est lue et vérifiée. Pour les grandes archives, cela prend quelques minutes."
   }
 }

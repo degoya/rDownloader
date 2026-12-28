@@ -88,5 +88,58 @@
     "remove_action": "Quitar",
     "remove_in_use": "{name} sigue instalado: una descarga sin terminar todavía lo usa.",
     "remove_failed": "No se pudo quitar {name}: {reason}"
+  },
+  "start": {
+    "title": "¿Cómo quieres empezar?",
+    "fresh": {
+      "title": "Configurar desde cero",
+      "description": "Define una contraseña, elige dónde guardar y selecciona tus servicios. Lleva unos minutos."
+    },
+    "restore": {
+      "title": "Restaurar desde una copia de seguridad",
+      "description": "Tienes una copia completa de rDownloader y su frase de contraseña. Después todo queda como antes."
+    }
+  },
+  "restore": {
+    "lead": "Elige la copia completa e introduce su frase de contraseña. Aquí no cambia nada hasta que confirmes.",
+    "source": {
+      "title": "¿Dónde está la copia?",
+      "upload": "En este dispositivo",
+      "path": "En el equipo con rDownloader",
+      "path_label": "Ruta del archivo",
+      "path_hint": "Ruta completa. En Docker, una ruta dentro del contenedor, es decir, en una carpeta montada.",
+      "chosen": "{name}, {size}",
+      "bundle": "Esto es un paquete de ajustes, no una copia completa. Configura rDownloader desde cero e impórtalo después en Ajustes → Copia y restauración → Configuración."
+    },
+    "passphrase": {
+      "hint": "La frase de contraseña con la que se creó la copia. Sin ella no se puede abrir."
+    },
+    "folders": {
+      "hint": "Aquí van tus descargas en este equipo. Las carpetas que falten se crean.",
+      "missing": "no existe aquí",
+      "target": "Carpeta para {name}",
+      "not_checked": "en otro equipo, sin comprobar. Déjalo vacío para conservarla y revísala después de iniciar sesión."
+    },
+    "start": "Restaurar ahora",
+    "other": "Otra copia",
+    "refused": "Esta copia no se puede restaurar aquí. No se ha cambiado nada.",
+    "running": {
+      "title": "Restaurando la copia",
+      "checking": "El archivo se está comprobando y preparando. Con copias grandes tarda unos minutos.",
+      "restarting": "rDownloader se reinicia con los datos de la copia. Deja esta página abierta.",
+      "manual": "Todo está listo. Reinicia rDownloader tú mismo ahora; esta página continuará sola.",
+      "elsewhere": "Otro navegador está restaurando una copia en esta instalación. Esta página continuará cuando termine.",
+      "slow": "El reinicio tarda más de lo normal. Comprueba si rDownloader está en marcha; esta página sigue esperando."
+    },
+    "rolled_back": "No se pudo abrir la copia. rDownloader está tan vacío como antes; el registro indica el motivo.",
+    "done": {
+      "title": "Copia restaurada",
+      "sign_in": "Inicia sesión con la contraseña de la copia.",
+      "open_items": "Esto queda por hacer a mano:",
+      "nothing": "No hay nada más que hacer.",
+      "continue": "Ir al inicio de sesión"
+    },
+    "uploading": "Subiendo la copia: {percent} %",
+    "reading": "La copia se está leyendo y comprobando. Con archivos grandes tarda unos minutos."
   }
 }

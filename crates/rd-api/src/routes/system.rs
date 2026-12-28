@@ -10,8 +10,8 @@ use crate::{
     AppState, about, about_page, candidate_handlers, capture_agent_handlers, capture_game_mode,
     capture_linkgrabber, capture_queue, capture_server_update, capture_summary, collector_handlers,
     container_upload::upload_limit, data_reset_handlers, handlers, login_handlers, nzb_handlers,
-    package_handlers, restart_handlers, settings_handlers, system_cleanup, tools_handlers,
-    update_handlers,
+    package_handlers, restart_handlers, settings_handlers, setup_restore, system_cleanup,
+    tools_handlers, update_handlers,
 };
 
 /// Session-authenticated routes of this area.
@@ -142,6 +142,11 @@ pub(crate) fn routes() -> Router<AppState> {
     crate::event_stream::capture_events,
     login_handlers::auth_status,
     login_handlers::setup,
+    setup_restore::open_setup_restore,
+    setup_restore::append_setup_restore,
+    setup_restore::preview_setup_restore,
+    setup_restore::start_setup_restore,
+    setup_restore::close_setup_restore,
     login_handlers::login,
     login_handlers::pair_capture,
     capture_summary::capture_summary,

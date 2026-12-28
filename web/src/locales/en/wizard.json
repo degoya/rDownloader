@@ -88,5 +88,58 @@
     "remove_action": "Remove",
     "remove_in_use": "{name} stays installed: an unfinished download still uses it.",
     "remove_failed": "{name} could not be removed: {reason}"
+  },
+  "start": {
+    "title": "How do you want to begin?",
+    "fresh": {
+      "title": "Set up from scratch",
+      "description": "Set a password, choose a storage location, pick your services. Takes a few minutes."
+    },
+    "restore": {
+      "title": "Restore from a backup",
+      "description": "You have a full backup of rDownloader and its passphrase. Afterwards everything is as it was."
+    }
+  },
+  "restore": {
+    "lead": "Choose the full backup and enter its passphrase. Nothing changes here until you confirm.",
+    "source": {
+      "title": "Where is the backup?",
+      "upload": "On this device",
+      "path": "On the machine running rDownloader",
+      "path_label": "Path to the file",
+      "path_hint": "The complete path. In Docker a path inside the container, so in a mounted folder.",
+      "chosen": "{name}, {size}",
+      "bundle": "This is a settings bundle, not a full backup. Set rDownloader up from scratch and import the bundle afterwards under Settings → Backup & restore → Configuration."
+    },
+    "passphrase": {
+      "hint": "The passphrase the backup was made with. It cannot be opened without it."
+    },
+    "folders": {
+      "hint": "This is where your downloads go on this machine. Missing folders are created.",
+      "missing": "not on this machine",
+      "target": "Folder for {name}",
+      "not_checked": "on another computer, not checked. Leave this empty to keep it, and look at it after signing in."
+    },
+    "start": "Restore now",
+    "other": "Another backup",
+    "refused": "This backup cannot be restored here. Nothing was changed.",
+    "running": {
+      "title": "Restoring the backup",
+      "checking": "The archive is being checked and prepared. For large backups this takes a few minutes.",
+      "restarting": "rDownloader is restarting with the data from the backup. Keep this page open.",
+      "manual": "Everything is ready. Restart rDownloader yourself now; this page then continues on its own.",
+      "elsewhere": "Another browser is restoring a backup into this installation right now. This page continues once that is done.",
+      "slow": "The restart takes longer than usual. Check whether rDownloader is running; this page keeps waiting."
+    },
+    "rolled_back": "The backup could not be opened. rDownloader is as empty as before; the log names the reason.",
+    "done": {
+      "title": "Backup restored",
+      "sign_in": "Sign in with the password from the backup.",
+      "open_items": "This is left to do by hand:",
+      "nothing": "There is nothing else to do.",
+      "continue": "Go to sign-in"
+    },
+    "uploading": "Uploading the backup: {percent} %",
+    "reading": "The backup is being read and checked. For large archives this takes a few minutes."
   }
 }

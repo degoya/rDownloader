@@ -35,6 +35,7 @@ fn staged(directory: &TempDir) -> Layout {
         app_version: "1.65.0".to_owned(),
         minted_secrets: Vec::new(),
         user_files: Vec::new(),
+        of_new_installation: false,
     };
     cutover::stage(&layout, &work, &pending).expect("stage");
     layout

@@ -7,7 +7,7 @@
 //! 2026-09-28): a restore proves that somebody knows the passphrase, not that they hold a
 //! session.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -17,14 +17,17 @@ use sha2::{Digest, Sha256};
 use super::RestoreError;
 use crate::archive;
 use crate::crypto::BackupKey;
-use crate::manifest::{
-    MANIFEST_NAME, MAX_MANIFEST_BYTES, Manifest, ManifestPart, ManifestRefusal, is_safe_member_name,
-};
+use crate::manifest::{Manifest, ManifestPart, ManifestRefusal, is_safe_member_name};
+use crate::members::{self, Stopped};
 use crate::stream::{self, OpeningReader};
 
 /// The largest part a preview keeps in memory; the settings bundle and the two JSON lists are
 /// far below it, and anything bigger is only hashed.
 pub(crate) const MAX_KEPT_PART_BYTES: u64 = 64 << 20;
+/// The most a preview keeps of all parts together.
+const MAX_KEPT_BYTES: u64 = 256 << 20;
+
+pub use crate::members::{ReadLimit, Wanted};
 
 /// Derives the archive's key from `passphrase` and checks that it opens the first chunk.
 ///
@@ -78,8 +81,22 @@ pub async fn read_archive(
     key: BackupKey,
     keep: fn(&ManifestPart) -> bool,
 ) -> Result<ArchiveContents, RestoreError> {
+    read_archive_within(archive, key, keep, ReadLimit::default()).await
+}
+
+/// [`read_archive`] that ends at its limit.
+///
+/// # Errors
+///
+/// As [`read_archive`], and `backup.setup_too_slow` past the limit.
+pub async fn read_archive_within(
+    archive: &Path,
+    key: BackupKey,
+    keep: fn(&ManifestPart) -> bool,
+    limit: ReadLimit,
+) -> Result<ArchiveContents, RestoreError> {
     let archive = archive.to_path_buf();
-    tokio::task::spawn_blocking(move || read_blocking(&archive, &key, keep))
+    tokio::task::spawn_blocking(move || read_blocking(&archive, &key, keep, &limit))
         .await
         .map_err(|error| RestoreError::new("backup.restore_failed", error))?
         .map_err(|error| refused(&error))
@@ -87,6 +104,9 @@ pub async fn read_archive(
 
 /// The refusal of an archive: a manifest's own code, damage otherwise.
 fn refused(error: &anyhow::Error) -> RestoreError {
+    if error.downcast_ref::<Stopped>().is_some() {
+        return RestoreError::new("backup.setup_too_slow", error);
+    }
     let code = error
         .downcast_ref::<ManifestRefusal>()
         .map_or("backup.restore_damaged", |refusal| refusal.code());
@@ -104,53 +124,37 @@ fn read_blocking(
     archive: &Path,
     key: &BackupKey,
     keep: fn(&ManifestPart) -> bool,
+    limit: &ReadLimit,
 ) -> anyhow::Result<ArchiveContents> {
     let reader = OpeningReader::new(File::open(archive)?, key)?;
     let mut tar = tar::Archive::new(reader);
-    let mut entries = tar.entries()?;
-    let mut first = entries
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("the archive is empty"))??;
-    anyhow::ensure!(
-        first.path()?.to_str() == Some(MANIFEST_NAME),
-        "the archive does not start with its manifest"
-    );
-    anyhow::ensure!(
-        first.size() <= MAX_MANIFEST_BYTES,
-        "the manifest is too large"
-    );
-    let mut manifest_bytes = Vec::new();
-    first.read_to_end(&mut manifest_bytes)?;
-    let manifest: Manifest = serde_json::from_slice(&manifest_bytes)?;
-    manifest.check()?;
+    let mut entries = tar.entries()?.raw(true);
+    let manifest = members::manifest(&mut entries)?;
+    let mut expected = members::expected(&manifest);
 
     let mut kept = BTreeMap::new();
-    let mut seen = BTreeSet::new();
+    let mut kept_bytes = 0_u64;
     let mut buffer = vec![0_u8; 64 * 1024];
-    for entry in entries {
-        let mut entry = entry?;
-        let name = entry
-            .path()?
-            .to_str()
-            .map(str::to_owned)
-            .ok_or_else(|| anyhow::anyhow!("an archive member name is not UTF-8"))?;
-        anyhow::ensure!(
-            entry.header().entry_type() == tar::EntryType::Regular,
-            "archive member {name} is not a plain file"
-        );
-        let part = manifest
-            .part(&name)
+    while let Some((name, mut entry)) = members::next(&mut entries)? {
+        let part = expected
+            .remove(name.as_str())
             .filter(|_| is_safe_member_name(&name))
-            .ok_or_else(|| anyhow::anyhow!("archive member {name} is not in the manifest"))?;
-        anyhow::ensure!(
-            seen.insert(name.clone()),
-            "archive member {name} appears twice"
-        );
+            .ok_or_else(|| {
+                anyhow::anyhow!("archive member {name} is not in the manifest, or there twice")
+            })?;
         let keeping = keeps(part, keep);
+        if keeping {
+            kept_bytes = kept_bytes.saturating_add(part.size);
+            anyhow::ensure!(
+                kept_bytes <= MAX_KEPT_BYTES,
+                "the archive's lists are larger than a backup's ever are"
+            );
+        }
         let mut held = Vec::new();
         let mut hasher = Sha256::new();
         let mut size = 0_u64;
         loop {
+            limit.check()?;
             let count = entry.read(&mut buffer)?;
             if count == 0 {
                 break;
@@ -173,29 +177,43 @@ fn read_blocking(
             kept.insert(name, held);
         }
     }
-    for part in &manifest.parts {
-        anyhow::ensure!(
-            seen.contains(&part.name),
-            "archive member {} is missing",
-            part.name
-        );
+    if let Some(missing) = expected.keys().next() {
+        anyhow::bail!("archive member {missing} is missing");
     }
+    members::to_the_end(&mut tar.into_inner(), limit)?;
     Ok(ArchiveContents { manifest, kept })
 }
 
 /// Unpacks and checks the whole archive into `into`, a folder that must not exist yet.
 ///
+/// The thread that unpacks removes the folder when it does not finish. It also stops once nobody
+/// waits for it any more, so nothing is written after whoever asked has cleaned up.
+///
 /// # Errors
 ///
-/// `backup.restore_damaged` when the archive does not match its manifest.
-pub async fn unpack(archive: &Path, key: BackupKey, into: &Path) -> Result<Manifest, RestoreError> {
+/// `backup.restore_damaged` when the archive does not match its manifest, `backup.setup_too_slow`
+/// past the limit.
+pub async fn unpack(
+    archive: &Path,
+    key: BackupKey,
+    into: &Path,
+    limit: ReadLimit,
+) -> Result<Manifest, RestoreError> {
+    let _wanted = limit.while_wanted();
     let archive = archive.to_path_buf();
     let into = into.to_path_buf();
     tokio::task::spawn_blocking(move || -> anyhow::Result<Manifest> {
         std::fs::create_dir(&into)?;
         // The unpacked database is a plain copy; the owner's alone (RD-1190-22).
-        rd_files::restrict_to_owner(&into)?;
-        archive::extract_archive(&archive, &key, &into)
+        let unpacked = rd_files::restrict_to_owner(&into)
+            .map_err(anyhow::Error::from)
+            .and_then(|()| archive::extract_archive_within(&archive, &key, &into, &limit));
+        if unpacked.is_err()
+            && let Err(error) = std::fs::remove_dir_all(&into)
+        {
+            tracing::warn!(%error, "an unfinished restore folder could not be removed");
+        }
+        unpacked
     })
     .await
     .map_err(|error| RestoreError::new("backup.restore_failed", error))?
@@ -208,7 +226,7 @@ mod tests {
 
     use super::*;
     use crate::crypto::{KEY_LEN, SALT_LEN};
-    use crate::manifest::PartKind;
+    use crate::manifest::{MANIFEST_NAME, MAX_MANIFEST_BYTES, PartKind};
     use crate::stream::SealingWriter;
 
     fn key() -> BackupKey {

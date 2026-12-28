@@ -52,7 +52,19 @@ async fn size_of(path: &std::path::Path) -> Result<u64, ApiError> {
 pub async fn create_restore_upload(
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<RestoreUploadResponse>), ApiError> {
-    let folder = layout(&state).uploads();
+    Ok((
+        StatusCode::CREATED,
+        Json(RestoreUploadResponse {
+            id: new_upload(&state).await?,
+            size: 0,
+            chunk_limit: CHUNK_LIMIT,
+        }),
+    ))
+}
+
+/// Makes an empty upload and answers with its id.
+pub(crate) async fn new_upload(state: &AppState) -> Result<String, ApiError> {
+    let folder = layout(state).uploads();
     rd_backup::private_folder(&folder)
         .await
         .map_err(anyhow::Error::from)?;
@@ -77,21 +89,14 @@ pub async fn create_restore_upload(
         .with_param("max", MAX_UPLOADS));
     }
     let id = uuid::Uuid::now_v7().to_string();
-    let path = upload_path(&state, &id)?;
+    let path = upload_path(state, &id)?;
     tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&path)
         .await
         .map_err(anyhow::Error::from)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(RestoreUploadResponse {
-            id,
-            size: 0,
-            chunk_limit: CHUNK_LIMIT,
-        }),
-    ))
+    Ok(id)
 }
 
 /// Refuses a chunk past [`CHUNK_LIMIT`]; the request body limit in front of it is wider.
@@ -127,38 +132,50 @@ pub async fn append_restore_upload(
     bytes: Bytes,
 ) -> Result<Json<RestoreUploadResponse>, ApiError> {
     rd_api_core::input_checks::require_media_type(&headers, "application/octet-stream")?;
-    let path = upload_path(&state, &id)?;
+    let size = append(&state, &id, query.offset, &bytes, MAX_UPLOAD_BYTES).await?;
+    Ok(Json(RestoreUploadResponse {
+        id,
+        size,
+        chunk_limit: CHUNK_LIMIT,
+    }))
+}
+
+/// Appends one chunk to an upload that may grow to `max` bytes; answers with its size then.
+pub(crate) async fn append(
+    state: &AppState,
+    id: &str,
+    offset: u64,
+    bytes: &[u8],
+    max: u64,
+) -> Result<u64, ApiError> {
+    let path = upload_path(state, id)?;
     let length = bytes.len() as u64;
     refuse_oversized_chunk(length)?;
     let _writing = WRITING.lock().await;
     let size = size_of(&path).await?;
-    if query.offset != size {
+    if offset != size {
         return Err(ApiError::conflict(
             "backup.restore_upload_offset",
             "The chunk does not start where the upload ends",
         )
         .with_param("expected", size));
     }
-    if size.saturating_add(length) > MAX_UPLOAD_BYTES {
+    if size.saturating_add(length) > max {
         return Err(ApiError::payload_too_large(
             "backup.restore_upload_too_large",
             "The archive is larger than an upload accepts",
         )
-        .with_param("max", MAX_UPLOAD_BYTES));
+        .with_param("max", max));
     }
-    crate::restore_room::require_room(&layout(&state).uploads(), length).await?;
+    crate::restore_room::require_room(&layout(state).uploads(), length).await?;
     let mut file = tokio::fs::OpenOptions::new()
         .append(true)
         .open(&path)
         .await
         .map_err(anyhow::Error::from)?;
-    file.write_all(&bytes).await.map_err(anyhow::Error::from)?;
+    file.write_all(bytes).await.map_err(anyhow::Error::from)?;
     file.flush().await.map_err(anyhow::Error::from)?;
-    Ok(Json(RestoreUploadResponse {
-        id,
-        size: size + length,
-        chunk_limit: CHUNK_LIMIT,
-    }))
+    Ok(size + length)
 }
 
 #[utoipa::path(
@@ -172,13 +189,19 @@ pub async fn delete_restore_upload(
     State(state): State<AppState>,
     UrlPath(id): UrlPath<String>,
 ) -> Result<StatusCode, ApiError> {
-    let path = upload_path(&state, &id)?;
+    remove(&state, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Removes an upload with what arrived of it.
+pub(crate) async fn remove(state: &AppState, id: &str) -> Result<(), ApiError> {
+    let path = upload_path(state, id)?;
     let _writing = WRITING.lock().await;
     size_of(&path).await?;
     tokio::fs::remove_file(&path)
         .await
         .map_err(anyhow::Error::from)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -95,6 +95,21 @@ rd_scope_reverse_deps() {
     printf '%s\n' "${names[@]}"
 }
 
+# Those of the package names on stdin that have test programs, crates/<name>/tests/<program>.rs or
+# <program>/main.rs, in order (RD-1720-01). rd-api never: its six link the whole service, and
+# scripts/lib/rd-api-tests.map says which of them a change builds.
+rd_scope_test_program_packages() {
+    local name file
+    while read -r name; do
+        [[ -n "$name" && "$name" != rd-api ]] || continue
+        for file in "crates/$name/tests/"*.rs "crates/$name/tests/"*/main.rs; do
+            [[ -f "$file" ]] || continue
+            printf '%s\n' "$name"
+            break
+        done
+    done
+}
+
 # --- files outside crates/ that Rust tests read (RD-191-09) ---------------------------------
 #
 # The table: scripts/lib/rust-test-inputs.map, whose header states the rules. Relative to the

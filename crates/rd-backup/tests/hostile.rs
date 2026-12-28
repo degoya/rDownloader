@@ -4,9 +4,14 @@
 //! forged one is built here from the same pieces, sealed with the right key -- what an attacker
 //! who knows the passphrase could hand over.
 
+use std::io::Write as _;
+
 use rd_backup::{BackupKey, ManifestPart, PartKind, archive::extract_archive};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
+
+/// What follows the tar stream's end mark in every forged archive: several sealed chunks.
+const TAIL: usize = 4 << 20;
 
 /// One member of a forged archive: its name, its tar type and its bytes.
 struct Member<'a> {
@@ -32,26 +37,36 @@ async fn forged(
     forged_naming(directory, "settings.json", stated, members).await
 }
 
-/// The same with the manifest's one part called `part`.
+/// The same with the manifest's one part called `part`: a torrent file unless it is the settings,
+/// whose name is fixed.
 async fn forged_naming(
     directory: &TempDir,
     part: &str,
     stated: &[u8],
     members: &[Member<'_>],
 ) -> (std::path::PathBuf, BackupKey) {
+    let part = ManifestPart {
+        name: part.to_owned(),
+        kind: if part == "settings.json" {
+            PartKind::Settings
+        } else {
+            PartKind::TorrentFile
+        },
+        size: stated.len() as u64,
+        sha256: hex::encode(Sha256::digest(stated)),
+    };
+    forged_with(directory, vec![part], members).await
+}
+
+async fn forged_with(
+    directory: &TempDir,
+    parts: Vec<ManifestPart>,
+    members: &[Member<'_>],
+) -> (std::path::PathBuf, BackupKey) {
     let key = BackupKey::derive_new("correct horse battery")
         .await
         .expect("key");
-    let manifest = rd_backup::Manifest::new(
-        rd_core::Timestamp::now(),
-        "test".to_owned(),
-        vec![ManifestPart {
-            name: part.to_owned(),
-            kind: PartKind::Settings,
-            size: stated.len() as u64,
-            sha256: hex::encode(Sha256::digest(stated)),
-        }],
-    );
+    let manifest = rd_backup::Manifest::new(rd_core::Timestamp::now(), "test".to_owned(), parts);
     let archive = directory.path().join("forged.rdbackup");
     let file = std::fs::File::create(&archive).expect("create");
     let sealing = rd_backup::stream::SealingWriter::new(file, &key).expect("seal");
@@ -61,7 +76,9 @@ async fn forged_naming(
     for member in members {
         append(&mut builder, member);
     }
-    builder.into_inner().expect("tar").finish().expect("finish");
+    let mut sealing = builder.into_inner().expect("tar");
+    sealing.write_all(&vec![0; TAIL]).expect("tail");
+    sealing.finish().expect("finish");
     (archive, key)
 }
 
@@ -127,7 +144,7 @@ async fn a_member_twice_is_refused() {
         &[plain("settings.json", b"{}"), plain("settings.json", b"{}")],
     )
     .await;
-    assert!(error.contains("appears twice"), "{error}");
+    assert!(error.contains("there twice"), "{error}");
 }
 
 #[tokio::test]
@@ -168,4 +185,53 @@ async fn a_member_the_manifest_names_and_the_archive_lacks_is_refused() {
             "{error}"
         );
     }
+}
+
+/// The preview holds the lists in memory: they have one name each, so a manifest cannot bring two.
+#[tokio::test]
+async fn a_list_under_another_name_is_refused() {
+    let directory = TempDir::new().expect("temp");
+    let part = ManifestPart {
+        name: "more-settings.json".to_owned(),
+        kind: PartKind::Settings,
+        size: 2,
+        sha256: hex::encode(Sha256::digest(b"{}")),
+    };
+    let (archive, key) = forged_with(
+        &directory,
+        vec![part],
+        &[plain("more-settings.json", b"{}")],
+    )
+    .await;
+    for error in both_refuse(&directory, &archive, key).await {
+        assert!(error.contains("not what the manifest says"), "{error}");
+    }
+}
+
+/// The stream is damaged behind the last member: whoever stops at the tar's end mark misses it.
+#[tokio::test]
+async fn a_damaged_tail_is_refused_by_the_preview_too() {
+    let directory = TempDir::new().expect("temp");
+    let members = [plain("settings.json", b"{}")];
+    let (archive, key) = forged(&directory, b"{}", &members).await;
+    let mut bytes = std::fs::read(&archive).expect("read");
+    *bytes.last_mut().expect("a byte") ^= 1;
+    std::fs::write(&archive, bytes).expect("write");
+    for error in both_refuse(&directory, &archive, key).await {
+        assert!(error.contains("to its end"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn an_unpacking_past_its_limit_leaves_no_folder() {
+    let directory = TempDir::new().expect("temp");
+    let members = [plain("settings.json", b"{}")];
+    let (archive, key) = forged(&directory, b"{}", &members).await;
+    let into = directory.path().join("work");
+    let over = rd_backup::restore::inspect::ReadLimit::until(std::time::Instant::now());
+    let error = rd_backup::restore::inspect::unpack(&archive, key, &into, over)
+        .await
+        .expect_err("too late");
+    assert_eq!(error.code, "backup.setup_too_slow");
+    assert!(!into.exists());
 }

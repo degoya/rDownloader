@@ -105,6 +105,17 @@ impl WithdrawnKeys {
             .contains(&fingerprint.to_ascii_lowercase()))
     }
 
+    /// Every withdrawn fingerprint.
+    pub(crate) fn all(&self) -> Result<Vec<String>> {
+        Ok(self
+            .inner
+            .read()
+            .map_err(|_| anyhow::anyhow!("withdrawn key list is poisoned"))?
+            .iter()
+            .cloned()
+            .collect())
+    }
+
     /// Withdraws one key; returns whether it was not withdrawn before.
     pub fn insert(&self, fingerprint: &str) -> Result<bool> {
         Ok(self

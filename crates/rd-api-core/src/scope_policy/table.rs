@@ -817,6 +817,13 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/settings/import/preview", Method::POST, ADMIN),
     entry("/api/v1/settings/reset", Method::POST, ADMIN),
     entry("/api/v1/setup/complete", Method::POST, ADMIN),
+    // The setup assistant's second way (RD-1720-06): as open as the first password, and closed
+    // with it; the handlers refuse once anything is set up.
+    entry("/api/v1/setup/restore", Method::DELETE, PUBLIC),
+    entry("/api/v1/setup/restore", Method::POST, PUBLIC),
+    entry("/api/v1/setup/restore/preview", Method::POST, PUBLIC),
+    entry("/api/v1/setup/restore/start", Method::POST, PUBLIC),
+    entry("/api/v1/setup/restore/upload", Method::PUT, PUBLIC),
     entry("/api/v1/setup/status", Method::GET, CONFIG),
     entry(
         "/api/v1/site-rule-groups/{group}/enabled",

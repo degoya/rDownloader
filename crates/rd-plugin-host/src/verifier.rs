@@ -54,6 +54,22 @@ impl PluginVerifier {
         }
     }
 
+    /// A verifier of its own with this one's trust and withdrawals as they are now, for judging
+    /// packages by a trust that is not this service's (RD-1720-05).
+    pub fn detached(&self) -> Result<Self> {
+        let withdrawn_keys = WithdrawnKeys::default();
+        withdrawn_keys.replace(self.withdrawn_keys.all()?)?;
+        let revoked = RevokedDigests::new();
+        revoked.replace(self.revoked.all()?)?;
+        Ok(Self {
+            trusted_keys: self.trusted_keys.detached()?,
+            revoked,
+            withdrawn_keys,
+            development_mode: self.development_mode,
+            generation: std::sync::Arc::default(),
+        })
+    }
+
     /// How often the trust decision changed in this process; see the field.
     pub(crate) fn generation(&self) -> u64 {
         self.generation.load(std::sync::atomic::Ordering::Acquire)
@@ -82,9 +98,38 @@ impl PluginVerifier {
         self.trust_key(key_id, decode_public_key(encoded)?)
     }
 
+    /// [`Self::trust_key_base64`] for a key that comes from a stored list. An id that already
+    /// belongs to another key keeps it, and the answer is `false`: a list read from elsewhere must
+    /// not put a key of its own in place of one this program was built with.
+    pub fn add_key_base64(&self, key_id: String, encoded: &str) -> Result<bool> {
+        let key = decode_public_key(encoded)?;
+        if self
+            .trusted_keys
+            .key(&key_id)?
+            .is_some_and(|known| known != key)
+        {
+            return Ok(false);
+        }
+        self.trust_key(key_id, key).map(|()| true)
+    }
+
     /// Drops a key so newly installed packages signed with it are refused again.
     pub fn revoke_key(&self, key_id: &str) -> Result<bool> {
         self.changed(self.trusted_keys.revoke(key_id))
+    }
+
+    /// [`Self::revoke_key`] only when `key_id` stands for this very key: a stored row under the id
+    /// of another key the program trusts says nothing about that one.
+    pub fn revoke_key_base64(&self, key_id: &str, encoded: &str) -> Result<bool> {
+        let key = decode_public_key(encoded)?;
+        if self
+            .trusted_keys
+            .key(key_id)?
+            .is_none_or(|known| known != key)
+        {
+            return Ok(false);
+        }
+        self.revoke_key(key_id)
     }
 
     /// Withdraws one exact package by its content digest, leaving its signing key trusted.
@@ -143,7 +188,7 @@ impl PluginVerifier {
     /// next package signed with it to ask for trust again, while a withdrawn key is refused
     /// outright, trust prompt included. Named by fingerprint, so no other key that happens to
     /// carry the same id is touched.
-    pub(crate) fn withdraw_key(&self, fingerprint: &str) -> Result<bool> {
+    pub fn withdraw_key(&self, fingerprint: &str) -> Result<bool> {
         self.changed(self.withdrawn_keys.insert(fingerprint))
     }
 

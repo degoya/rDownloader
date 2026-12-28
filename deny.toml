@@ -43,13 +43,6 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus 5, required by the latest notify-rust and secret-service; merged into zbus 6, no flaw reported." },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus 5, required by the latest notify-rust and secret-service; merged into zbus 6, no flaw reported." },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus 5, required by the latest notify-rust and secret-service; merged into zbus 6, no flaw reported." },
-  # zbus 5 stops reading from the bus at a message with an unknown header field; patched in 6.9.0
-  # only. Accepted for a time (owner, 2026-12-27): Linux only, and we are a client on the session
-  # bus alone (notify-rust's notifications, the Secret Service of keyring), never on the system bus
-  # and with no service of our own there. A peer on that bus is a program of the same user, and what
-  # fails is a notification or a keyring call until the next start. keyring 4.2.0 (the latest stable)
-  # requires zbus 5. Remove once a stable keyring uses zbus >= 6.9.0 (RD-1620-01).
-  { id = "RUSTSEC-2026-0724", reason = "zbus 5 via notify-rust and keyring, a client on the user's session bus only; no stable keyring on the patched zbus 6.9.0 yet (RD-1620-01)." },
   # chrono, chrono-tz and humantime were declared unmaintained on 2026-11 (chronotope/chrono#1768;
   # humantime because it wraps chrono). No flaw is reported, and no safe upgrade exists: chrono
   # left the workspace in 1.44 (RD-1440-05, jiff behind rd_core::Timestamp) except at three

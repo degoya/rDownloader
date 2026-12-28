@@ -167,13 +167,21 @@ rd_public_ci_once_jobs() {
     echo "[]"
 }
 
+# `gh workflow run $@`; the id in the address gh answers with goes into RD_PUBLIC_CI_STARTED.
+rd_public_ci_start() {
+    local answer
+    answer="$(gh workflow run "$@")" || return
+    [[ -z "$answer" ]] || echo "$answer"
+    [[ ! "$answer" =~ /actions/runs/([0-9]+) ]] || RD_PUBLIC_CI_STARTED+=("${BASH_REMATCH[1]}")
+}
+
 # Starts ci.yml on branch $1 for the platforms in JSON list $2, and with JSON list $3, when given,
 # as its once-per-run `jobs`.
 rd_public_ci_dispatch() {
     local -a jobs=()
     [[ -z "${3:-}" ]] || jobs=(-f jobs="$3")
     echo "starting ci.yml on $1 for $2${3:+, once-per-run jobs $3}"
-    gh workflow run ci.yml --repo "$PUBLIC_REPO" --ref "$1" -f platforms="$2" "${jobs[@]}"
+    rd_public_ci_start ci.yml --repo "$PUBLIC_REPO" --ref "$1" -f platforms="$2" "${jobs[@]}"
 }
 
 # Waits, before the release workflows are dispatched, until ci.yml's run on branch $1 at commit $2
@@ -223,7 +231,7 @@ rd_public_ci_head_start() {
 # Starts workflow $2 (a file name of RD_PUBLIC_CI_RELEASE_WORKFLOWS) on branch $1 with its defaults.
 rd_public_ci_dispatch_workflow() {
     echo "starting $2 on $1"
-    gh workflow run "$2" --repo "$PUBLIC_REPO" --ref "$1"
+    rd_public_ci_start "$2" --repo "$PUBLIC_REPO" --ref "$1"
 }
 
 # The workflow_dispatch runs already on branch $1 at public commit $2, read before anything is
@@ -234,7 +242,7 @@ rd_public_ci_dispatch_workflow() {
 # on lies above it — and names them. When GitHub does not answer, it is 0 and every run counts.
 rd_public_ci_earlier() {
     local ids
-    RD_PUBLIC_CI_AFTER=0
+    RD_PUBLIC_CI_AFTER=0 RD_PUBLIC_CI_STARTED=()
     if ! ids="$(gh api "repos/$PUBLIC_REPO/actions/runs?branch=$1&head_sha=$2&event=workflow_dispatch&per_page=100" \
         --jq '.workflow_runs[].id' 2> /dev/null < /dev/null)"; then
         echo "  the earlier runs on $1 could not be read; every run at ${2:0:12} is waited for" >&2
@@ -374,29 +382,32 @@ rd_public_ci_note() {
 }
 
 # Waits for every run on branch $1 at commit $2 — only those of event $3 when given, and only
-# those with an id above $4 when given (rd_public_ci_earlier) — to finish, and prints them. Returns 0 when all of them succeeded (or were skipped), 1 at once when
+# those with an id above $4 when given (rd_public_ci_earlier) — and for the runs with the ids $5...
+# to finish, and prints them. Returns 0 when all of them succeeded (or were skipped), 1 at once when
 # a job or a run failed (RD-1270-10), when no run appeared within RD_PUBLIC_CI_TIMEOUT, or when one
 # was still going at RD_PUBLIC_CI_CEILING, and RD_PUBLIC_CI_NO_RUNNER_EXIT when nothing failed but
-# a job got no runner in any attempt (public-ci-rerun.sh). While it waits it prints only what changed: a job that
+# a job got no runner in any attempt (public-ci-rerun.sh). It prints only what changed: a job that
 # started, finished or failed (rd_public_ci_jobs), a run that appeared or finished.
 #
-# How it looks (RD-1120-06, audit A3). `gh run list` finds the runs; the start deadline holds only
-# until it has found one. From then on each run is asked for by its id (`gh run view`), and a
-# failed or empty answer keeps what was seen last — until 1.12 an empty list after the first look
-# counted as "no CI run appeared" once 900 s had passed, while the run was going (1.11 wave 2,
-# run 37343506422). The ceiling stays the one limit. "Every run completed" is read twice: the
-# second look lists again, so a run of another workflow that appeared meanwhile is waited for too,
-# and asks every known run again by its id.
+# How it looks (RD-1120-06, audit A3). A run started here is known by its id and followed from the
+# first look, listed or not (RD-1720-04): in 1.71.0 two the first list lacked were not looked at
+# until all others had ended. One GitHub does not answer for yet is neither green nor red and keeps
+# the wait open. `gh run list` finds the others; it is asked until it names a run, and the start
+# deadline holds until one was seen. Each run is asked for by its id (`gh run view`), and a failed
+# or empty answer keeps what was seen last. The ceiling stays the one limit. "Every run completed"
+# is read twice: the second look lists again, so a run of another workflow that appeared meanwhile
+# is waited for too, and asks every known run again by its id.
 rd_public_ci_wait() {
     local branch="$1" sha="$2" event="${3:-}" after="${4:-0}" listed line deadline ceiling id rest runs now
-    local waiting_said=0 confirming=0 seen=0 found unread missing
+    local waiting_said=0 confirming=0 seen=0 listing=1 found unread missing
     local -a filter=()
     # Read by the functions called below, which bash's dynamic scope lets see them.
     # shellcheck disable=SC2034
-    local -A RD_PUBLIC_CI_RUNS=() RD_PUBLIC_CI_JOBS=()
+    local -A RD_PUBLIC_CI_RUNS=() RD_PUBLIC_CI_JOBS=() started=()
     # shellcheck disable=SC2034
     local -A RD_PUBLIC_CI_NO_RUNNER=() RD_PUBLIC_CI_ATTEMPT=() RD_PUBLIC_CI_RERUN_DUE=() RD_PUBLIC_CI_RERUN_COUNT=()
     local RD_PUBLIC_CI_RED=""
+    for id in "${@:5}"; do started[$id]=1; done
     [[ -z "$event" ]] || filter=(--event "$event")
     echo "waiting for the CI of $PUBLIC_REPO on $branch at ${sha:0:12} (for as long as it runs)"
     now="$(rd_public_ci_now)"
@@ -407,23 +418,28 @@ rd_public_ci_wait() {
         local -A fresh=() final=()
         found=0
         unread=0
-        if [[ ${#RD_PUBLIC_CI_RUNS[@]} -eq 0 || "$confirming" -eq 1 ]]; then
+        if [[ "$listing" -eq 1 || "$confirming" -eq 1 ]]; then
             listed="$(gh run list --repo "$PUBLIC_REPO" --branch "$branch" --commit "$sha" "${filter[@]}" \
                 --json databaseId,status,conclusion,name,url --jq ".[] | $RD_PUBLIC_CI_RUN_JQ" \
                 2> /dev/null < /dev/null)" || listed=""
             while read -r id rest; do
-                [[ -n "$id" && -z "${RD_PUBLIC_CI_RUNS[$id]:-}" ]] || continue
-                (( id > after )) || continue
+                (( ${id:-0} > after )) || continue
+                listing=0
+                [[ -z "${RD_PUBLIC_CI_RUNS[$id]:-}" ]] || continue
                 rd_public_ci_note "$id $rest"
                 fresh[$id]=1
                 found=1
                 seen=1
             done <<< "$listed"
         fi
-        for id in "${!RD_PUBLIC_CI_RUNS[@]}"; do
-            [[ -z "${fresh[$id]:-}" ]] || continue
-            line="$(rd_public_ci_view "$id" databaseId,status,conclusion,name,url "$RD_PUBLIC_CI_RUN_JQ")" || line=""
-            if [[ "$line" == "$id "* ]]; then rd_public_ci_note "$line"; else unread=1; fi
+        for id in $(printf '%s\n' "${!RD_PUBLIC_CI_RUNS[@]}" "${!started[@]}" | sort -nu); do
+            if [[ -z "${fresh[$id]:-}" ]]; then
+                line="$(rd_public_ci_view "$id" databaseId,status,conclusion,name,url "$RD_PUBLIC_CI_RUN_JQ")" || line=""
+                [[ "$line" == "$id "* ]] || { unread=1; continue; }
+                rd_public_ci_note "$line"
+                seen=1
+            fi
+            unset "started[$id]" # left in it: only the ids GitHub never answered for
         done
         for id in "${!RD_PUBLIC_CI_RUNS[@]}"; do ! rd_public_ci_jobs "$id" || final[$id]=1; done
         runs="$(printf '%s\n' "${RD_PUBLIC_CI_RUNS[@]}" | sed '/^$/d' | sort -n)"
@@ -444,7 +460,7 @@ rd_public_ci_wait() {
         for id in "${!RD_PUBLIC_CI_NO_RUNNER[@]}"; do
             rd_public_ci_rerun "$id" "${final[$id]:-0}" || return "$RD_PUBLIC_CI_NO_RUNNER_EXIT"
         done
-        if [[ "$missing" == "  " && -n "$runs" ]] && ! awk '$2 != "completed" { found = 1 } END { exit !found }' <<< "$runs"; then
+        if [[ "$missing" == "  " && -n "$runs" && ${#started[@]} -eq 0 ]] && ! awk '$2 != "completed" { found = 1 } END { exit !found }' <<< "$runs"; then
             [[ "$confirming" -eq 0 || "$found" -eq 1 || "$unread" -eq 1 ]] || break
             # Every run completed for the first time: read once more, at once.
             if [[ "$confirming" -eq 0 ]]; then confirming=1; continue; fi
@@ -459,6 +475,7 @@ rd_public_ci_wait() {
         if (( now >= ceiling )); then
             echo "the public CI did not finish within ${PUBLIC_CI_CEILING}s on $branch" >&2
             [[ -z "$runs" ]] || rd_public_ci_runs_text <<< "$runs" >&2
+            [[ ${#started[@]} -eq 0 ]] || echo "never answered for: run ${!started[*]}" >&2
             return 1
         fi
         if [[ "$seen" -eq 0 && "$waiting_said" -eq 0 ]]; then

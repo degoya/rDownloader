@@ -20,8 +20,10 @@
 
 pub mod cutover;
 pub mod inspect;
+mod marker;
 pub mod paths;
 pub mod plan;
+mod plugins;
 mod roll_back;
 mod user_files;
 

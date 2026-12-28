@@ -12,11 +12,11 @@ use rd_backup::BackupKey;
 use rd_backup::manifest::TORRENT_FILES_PREFIX;
 use rd_backup::restore::plan::PathFindings;
 use rd_db::restore_copy::{
-    self, BACKUP_KEY_REF, BUNDLED_SECRET_COLUMNS, CopyUpdate, DOWNLOAD_SOURCE,
-    UNBUNDLED_SECRET_COLUMNS,
+    self, BACKUP_KEY_REF, BUNDLED_SECRET_COLUMNS, CopyColumn, CopyUpdate, DOWNLOAD_SOURCE,
 };
 
 use crate::restore_dto::RestoreProblemResponse;
+use crate::restore_service::Reach;
 use crate::settings_backup_crypto::decrypt_secrets;
 use crate::settings_backup_dto::SettingsBundle;
 use crate::{ApiError, AppState};
@@ -104,7 +104,16 @@ pub(crate) struct Credentials<'a> {
     pub(crate) key: &'a BackupKey,
     /// Put the credentials into the secret store (a restore) or only count them (a test).
     pub(crate) mint: bool,
+    /// The values the archive carries beside the bundle, by reference.
+    pub(crate) values: &'a BTreeMap<String, String>,
 }
+
+/// The material of the second factors, which no backup carries.
+const SECOND_FACTORS: CopyColumn = CopyColumn {
+    table: "mfa_credentials",
+    column: "material_ref",
+    key: "id",
+};
 
 /// The bundle's slot per row id, in the order of `BUNDLED_SECRET_COLUMNS`.
 fn bundle_slots(bundle: &SettingsBundle) -> Vec<BTreeMap<String, String>> {
@@ -234,30 +243,34 @@ pub(crate) async fn credentials(
     }
     findings.warn("backup.restore_secret_missing", missing_count, missing);
 
-    // What the bundle never carries: named, left as it is.
-    let cells = restore_copy::read_cells(input.copy, UNBUNDLED_SECRET_COLUMNS).await?;
-    let (mut unavailable, mut second_factor) = (Vec::new(), 0);
-    let mut unavailable_count = 0;
-    for (column, cells) in UNBUNDLED_SECRET_COLUMNS.iter().zip(cells) {
-        let mut count = 0;
-        for cell in cells {
-            if state.secrets.get(&cell.value).await.is_err() {
-                count += 1;
-            }
-        }
-        if column.table == "mfa_credentials" {
-            second_factor += count;
-        } else if count > 0 {
-            unavailable_count += count;
-            unavailable.push(format!("{}.{} ({count})", column.table, column.column));
+    // What the bundle does not carry, by reference.
+    crate::backup_credentials::restore(
+        state,
+        input.copy,
+        input.values,
+        input.mint,
+        minted,
+        findings,
+    )
+    .await?;
+
+    // The second factors, which no backup carries. One this vault still opens stays. One it does
+    // not could never be answered again, and would lock out everybody without a recovery code: it
+    // goes, and the sign-in with the password says so and leads to setting up a new one.
+    let mut lost = Vec::new();
+    for cell in restore_copy::read_cells(input.copy, &[SECOND_FACTORS])
+        .await?
+        .into_iter()
+        .flatten()
+    {
+        if state.secrets.get(&cell.value).await.is_err() {
+            lost.push(cell.key);
         }
     }
-    findings.warn(
-        "backup.restore_secret_unavailable",
-        unavailable_count,
-        unavailable,
-    );
-    findings.warn("backup.restore_mfa_unavailable", second_factor, Vec::new());
+    findings.warn("backup.restore_mfa_unavailable", lost.len(), Vec::new());
+    if input.mint {
+        rd_db::copy_references::drop_second_factors(input.copy, &lost).await?;
+    }
 
     // The backup schedule's key: put back when the copy was sealing under this archive's key.
     match restore_copy::backup_key_of(input.copy).await? {
@@ -291,6 +304,7 @@ pub(crate) async fn torrent_sources(
     members: &[String],
     updates: &mut Vec<CopyUpdate>,
     findings: &mut Findings,
+    reach: Reach,
 ) -> Result<(), ApiError> {
     let cells = restore_copy::read_cells(copy, &[DOWNLOAD_SOURCE]).await?;
     let directory = state.queue.torrent.torrent_file_directory();
@@ -321,7 +335,10 @@ pub(crate) async fn torrent_sources(
                     value: Some(target.to_string()),
                 });
             }
-        } else if !url.to_file_path().is_ok_and(|path| path.is_file()) {
+        } else if !url.to_file_path().is_ok_and(|path| {
+            // A `file` URL may name another computer.
+            reach.allows(&path.to_string_lossy()) && path.is_file()
+        }) {
             count += 1;
             missing.push((*name).to_owned());
         }
@@ -354,9 +371,13 @@ pub(crate) async fn references(copy: &Path, findings: &mut Findings) -> Result<(
 pub(crate) async fn partial_transfers(
     copy: &Path,
     findings: &mut Findings,
+    reach: Reach,
 ) -> Result<(), ApiError> {
     let (mut missing, mut count) = (Vec::new(), 0);
     for folder in restore_copy::unfinished_destinations(copy).await? {
+        if !reach.allows(&folder) {
+            continue;
+        }
         if !tokio::fs::metadata(&folder)
             .await
             .is_ok_and(|metadata| metadata.is_dir())

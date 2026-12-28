@@ -12,9 +12,11 @@ pub(super) async fn finish_checks(
     manifest: &rd_backup::Manifest,
     updates: &mut Vec<CopyUpdate>,
     findings: &mut Findings,
+    reach: Reach,
 ) -> Result<(), ApiError> {
     let torrent_members = torrent_members(manifest);
-    restore_checks::torrent_sources(state, copy, &torrent_members, updates, findings).await?;
+    restore_checks::torrent_sources(state, copy, &torrent_members, updates, findings, reach)
+        .await?;
     user_files::settle(&layout(state), copy, manifest, updates, findings).await?;
     restore_copy::apply_updates(copy, updates)
         .await
@@ -22,7 +24,7 @@ pub(super) async fn finish_checks(
             ApiError::unprocessable("backup.restore_apply_failed", format!("{error:#}"))
         })?;
     restore_checks::references(copy, findings).await?;
-    restore_checks::partial_transfers(copy, findings).await?;
+    restore_checks::partial_transfers(copy, findings, reach).await?;
     Ok(())
 }
 
@@ -65,6 +67,30 @@ pub(crate) async fn check(
     request: &RestoreRequest,
     mode: Mode,
 ) -> Result<Checked, ApiError> {
+    let mut minted = Vec::new();
+    check_within(
+        state,
+        audit,
+        request,
+        mode,
+        Reach::Everywhere,
+        ReadLimit::default(),
+        &mut minted,
+    )
+    .await
+}
+
+/// [`check`] whose unpacking ends at `limit`. `minted` names what went into the secret store, also
+/// for a caller that gives up on the check halfway; a finished check takes it along.
+pub(crate) async fn check_within(
+    state: &AppState,
+    audit: &AuditContext,
+    request: &RestoreRequest,
+    mode: Mode,
+    reach: Reach,
+    limit: ReadLimit,
+    minted: &mut Vec<String>,
+) -> Result<Checked, ApiError> {
     let archive = resolve_source(state, &request.source).await?;
     let step = if mode == Mode::Test {
         "test"
@@ -84,7 +110,7 @@ pub(crate) async fn check(
     let work = WorkFolder(Some(layout.work().join(uuid::Uuid::now_v7().to_string())));
     let folder = work.0.clone().unwrap_or_default();
     let unpack_key = BackupKey::from_stored(key.key_bytes(), &key.salt())?;
-    let manifest = inspect::unpack(&archive, unpack_key, &folder)
+    let manifest = inspect::unpack(&archive, unpack_key, &folder, limit)
         .await
         .map_err(api_error)?;
     let copy = folder.join(DATABASE_PART);
@@ -107,11 +133,14 @@ pub(crate) async fn check(
             .await
             .map_err(api_error)?;
 
-    let bundle = checked_bundle(state, &folder, &path_plan.roots).await?;
+    let bundle = checked_bundle(state, &folder, &path_plan.roots, reach).await?;
 
     let mut findings = Findings::default();
+    let plugins = plugins::settle(state, &folder, &manifest, &mut findings).await?;
+    let values = crate::backup_credentials::values_of(&folder, &key).await?;
     let mut updates: Vec<CopyUpdate> = path_plan.updates.clone();
-    let mut minted = Vec::new();
+    let repeated =
+        repeated_hotfolders::leave_out(&copy, &mut updates, &mut findings, reach).await?;
     let outcome = restore_checks::credentials(
         state,
         restore_checks::Credentials {
@@ -120,27 +149,33 @@ pub(crate) async fn check(
             passphrase: &request.passphrase,
             key: &key,
             mint: mode == Mode::Restore,
+            values: &values,
         },
         &mut updates,
-        &mut minted,
+        minted,
         &mut findings,
     )
     .await;
     let result = match outcome {
-        Ok(()) => finish_checks(state, &copy, &manifest, &mut updates, &mut findings).await,
+        Ok(()) => finish_checks(state, &copy, &manifest, &mut updates, &mut findings, reach).await,
         Err(error) => Err(error),
     };
+    let mut unchecked = PathFindings::default();
     let result = match result {
-        Ok(()) => protected_paths(state, &copy, &bundle, &mut findings).await,
+        Ok(()) => {
+            let protected = protected_by(state, &bundle, reach).await;
+            protected_paths(&copy, &protected, reach, &mut unchecked, &mut findings).await
+        }
         Err(error) => Err(error),
     };
     if let Err(error) = result {
-        restore_checks::forget_minted(state, &minted).await;
+        restore_checks::forget_minted(state, minted).await;
         return Err(error);
     }
 
     path_findings(&mut findings, &path_plan, &session);
-    let roots = roots_report(&path_plan, &mut findings).await;
+    let roots = roots_report(&path_plan, reach, &mut unchecked, &mut findings).await;
+    findings.warn_paths("backup.restore_path_not_checked", &unchecked);
 
     let report = RestoreReportResponse {
         ok: !findings.has_errors(),
@@ -157,8 +192,9 @@ pub(crate) async fn check(
             storage_roots: counts.storage_roots,
             categories: counts.categories,
             accounts: counts.accounts,
-            hotfolders: counts.hotfolders,
+            hotfolders: counts.hotfolders.saturating_sub(repeated),
             scripts: manifest.scripts(),
+            plugins,
             password_list: manifest.part(PASSWORD_LIST_PART).is_some(),
         },
         roots,
@@ -171,7 +207,7 @@ pub(crate) async fn check(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     if mode == Mode::Test {
-        restore_checks::forget_minted(state, &minted).await;
+        restore_checks::forget_minted(state, minted).await;
         return Ok(Checked {
             report,
             work: PathBuf::new(),
@@ -183,7 +219,7 @@ pub(crate) async fn check(
     Ok(Checked {
         report,
         work: work.keep(),
-        minted,
+        minted: std::mem::take(minted),
         manifest,
         archive_name,
     })
@@ -197,28 +233,57 @@ pub(super) fn lands_on(root: &plan::CopyRoot) -> Option<PathBuf> {
         .or_else(|| root.native.then(|| PathBuf::from(&root.path)))
 }
 
+/// How long one folder may take to answer whether it is there.
+const FOLDER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Which of `folders` are there, all asked at once. One that does not answer, on a share that is
+/// gone, counts as missing instead of holding everything up.
+pub(crate) async fn folders_here(folders: impl Iterator<Item = Option<PathBuf>>) -> Vec<bool> {
+    let asked: Vec<_> = folders
+        .map(|folder| {
+            tokio::spawn(async move {
+                let Some(folder) = folder else { return false };
+                tokio::time::timeout(FOLDER_DEADLINE, tokio::fs::metadata(folder))
+                    .await
+                    .is_ok_and(|found| found.is_ok_and(|metadata| metadata.is_dir()))
+            })
+        })
+        .collect();
+    let mut here = Vec::with_capacity(asked.len());
+    for folder in asked {
+        here.push(folder.await.unwrap_or(false));
+    }
+    here
+}
+
 pub(super) async fn roots_report(
     path_plan: &plan::PathPlan,
+    reach: Reach,
+    unchecked: &mut PathFindings,
     findings: &mut Findings,
 ) -> Vec<RestoreRootPlanResponse> {
     let mut missing = PathFindings::default();
     let mut roots = Vec::with_capacity(path_plan.roots.len());
-    for root in &path_plan.roots {
+    let allowed = |path: &PathBuf| reach.allows(&path.to_string_lossy());
+    let here = folders_here(
+        path_plan
+            .roots
+            .iter()
+            .map(|root| lands_on(root).filter(allowed)),
+    )
+    .await;
+    for (root, exists_here) in path_plan.roots.iter().zip(here) {
         let lands_on = lands_on(root);
-        let exists_here = match &lands_on {
-            Some(path) => tokio::fs::metadata(path)
-                .await
-                .is_ok_and(|metadata| metadata.is_dir()),
-            None => false,
-        };
+        let not_checked = lands_on.as_ref().is_some_and(|path| !allowed(path));
         if let Some(path) = &lands_on
             && !exists_here
         {
-            missing.count += 1;
-            missing.examples.push(plan::PathExample {
-                location: "storage_roots.path".to_owned(),
-                value: path.to_string_lossy().into_owned(),
-            });
+            let list = if not_checked {
+                &mut *unchecked
+            } else {
+                &mut missing
+            };
+            list.add("storage_roots.path", &path.to_string_lossy());
         }
         roots.push(RestoreRootPlanResponse {
             id: root.id.clone(),
@@ -229,6 +294,7 @@ pub(super) async fn roots_report(
                 .as_ref()
                 .map(|path| path.to_string_lossy().into_owned()),
             exists_here,
+            not_checked,
         });
     }
     findings.warn_paths("backup.restore_root_missing", &missing);
@@ -278,6 +344,7 @@ async fn checked_bundle(
     state: &AppState,
     folder: &Path,
     roots: &[plan::CopyRoot],
+    reach: Reach,
 ) -> Result<SettingsBundle, ApiError> {
     let bundle: SettingsBundle = serde_json::from_slice(
         &tokio::fs::read(folder.join(SETTINGS_PART))
@@ -290,12 +357,24 @@ async fn checked_bundle(
     crate::settings_backup::validate_header(&bundle)?;
     // Where the copy's roots land here passes the check a root created by hand does, against
     // the scripts and vendor directory the backup brings back as well.
-    let protected =
-        crate::protected_roots::protected_directories(state, Some(&bundle.settings)).await;
+    let protected = protected_by(state, &bundle, reach).await;
     for path in roots.iter().filter_map(lands_on) {
-        crate::protected_roots::refuse_protected(&path, &protected)?;
+        if reach.allows(&path.to_string_lossy()) {
+            crate::protected_roots::refuse_protected(&path, &protected)?;
+        }
     }
     Ok(bundle)
+}
+
+/// The directories nothing the backup brings may reach, as far as they may be looked at.
+async fn protected_by(
+    state: &AppState,
+    bundle: &SettingsBundle,
+    reach: Reach,
+) -> Vec<rd_files::ProtectedDirectory> {
+    reach.protected(
+        crate::protected_roots::protected_directories(state, Some(&bundle.settings)).await,
+    )
 }
 
 /// The columns whose folders the service writes into or takes files out of: the hot folders and
@@ -318,27 +397,26 @@ const fn written_folder(table: &'static str, column: &'static str) -> restore_co
 /// Hot folders and package destinations of the remapped copy that reach a protected directory
 /// (RD-1190-19): only the storage roots were held to them, so a crafted archive could point a
 /// hot folder at the plugin directory or a package at the scripts directory. An error finding:
-/// the restore is refused, the test restore says where.
+/// the restore is refused, the test restore says where. Hot folders beyond `reach` go into
+/// `unchecked`; a package's destination lies below a storage root, which is named there itself.
 async fn protected_paths(
-    state: &AppState,
     copy: &Path,
-    bundle: &SettingsBundle,
+    protected: &[rd_files::ProtectedDirectory],
+    reach: Reach,
+    unchecked: &mut PathFindings,
     findings: &mut Findings,
 ) -> Result<(), ApiError> {
-    let protected =
-        crate::protected_roots::protected_directories(state, Some(&bundle.settings)).await;
     let columns = restore_copy::read_cells(copy, WRITTEN_FOLDERS).await?;
     let mut reached = PathFindings::default();
     for (column, cells) in WRITTEN_FOLDERS.iter().zip(columns) {
         for cell in cells.iter().filter(|cell| native(&cell.value)) {
-            if rd_files::protected_collision(Path::new(&cell.value), &protected).is_some() {
-                reached.count += 1;
-                if reached.examples.len() < plan::EXAMPLES_KEPT {
-                    reached.examples.push(plan::PathExample {
-                        location: format!("{}.{}", column.table, column.column),
-                        value: cell.value.clone(),
-                    });
+            let location = || format!("{}.{}", column.table, column.column);
+            if !reach.allows(&cell.value) {
+                if column.column == "path" {
+                    unchecked.add(location(), &cell.value);
                 }
+            } else if rd_files::protected_collision(Path::new(&cell.value), protected).is_some() {
+                reached.add(location(), &cell.value);
             }
         }
     }

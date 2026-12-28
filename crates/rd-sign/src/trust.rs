@@ -103,6 +103,18 @@ impl TrustStore {
         Ok(self.read()?.keys.get(key_id).copied())
     }
 
+    /// A store of its own with what this one trusts and has withdrawn now: a decision made in one
+    /// of the two does not reach the other.
+    pub fn detached(&self) -> Result<Self> {
+        let state = self.read()?;
+        Ok(Self {
+            inner: Arc::new(RwLock::new(TrustState {
+                keys: state.keys.clone(),
+                revoked_digests: state.revoked_digests.clone(),
+            })),
+        })
+    }
+
     /// Whether `key_id` is currently trusted.
     pub fn is_trusted(&self, key_id: &str) -> Result<bool> {
         Ok(self.read()?.keys.contains_key(key_id))
@@ -159,6 +171,18 @@ mod tests {
         let clone = store.clone();
         store.trust("release".to_owned(), key(1)).expect("trust");
         assert!(clone.is_trusted("release").expect("read"));
+    }
+
+    /// What a restore judges a backup by must not change what the running service trusts.
+    #[test]
+    fn a_detached_store_shares_nothing_afterwards() {
+        let store = TrustStore::new();
+        store.trust("release".to_owned(), key(1)).expect("trust");
+        let detached = store.detached().expect("detach");
+        detached.trust("backup".to_owned(), key(2)).expect("trust");
+        detached.revoke("release").expect("revoke");
+        assert!(store.is_trusted("release").expect("read"));
+        assert!(!store.is_trusted("backup").expect("read"));
     }
 
     /// A key id has to name something; an empty one would silently collect keys.

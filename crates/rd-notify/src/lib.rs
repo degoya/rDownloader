@@ -27,7 +27,9 @@ pub use delivery::{
         is_push_address, push_payload, send_push,
     },
 };
-pub use executable::{EXECUTABLE_SEAL, ExecutableNeedsAdmin, check_executable, seal_executable};
+pub use executable::{
+    EXECUTABLE_SEAL, ExecutableNeedsAdmin, check_executable, reseal_executable, seal_executable,
+};
 pub use model::{
     Delivery, DeliveryState, NotificationEvent, NotificationRule, NotificationTarget, Severity,
     TargetKind,

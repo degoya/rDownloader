@@ -34,9 +34,12 @@ pub(crate) struct Store {
 ///
 /// A restore staged by the running service switches here, before the database opens
 /// (RD-160-03). A restored database that does not open is put back in the same start, and the
-/// previous installation starts instead; a roll-back that stops ends the start, and the next one
-/// goes on with it (RD-1640-12).
-pub(crate) async fn open_store(paths: &CommonPaths, telemetry: Telemetry) -> Result<Store> {
+/// previous installation starts instead; the next start finishes a stopped roll-back (RD-1640-12).
+pub(crate) async fn open_store(
+    paths: &CommonPaths,
+    plugin_root: &Path,
+    telemetry: Telemetry,
+) -> Result<Store> {
     ensure_paths(paths).await?;
     let data_directory = paths
         .database
@@ -58,7 +61,7 @@ pub(crate) async fn open_store(paths: &CommonPaths, telemetry: Telemetry) -> Res
     // Before a restore switches or anything recovers: a second service would take the first
     // one's running downloads for interrupted ones (audit 1.9.1, INTAKE-03).
     let instance = crate::instance_lock::acquire(&data_directory)?;
-    let layout = cutover::Layout::new(&paths.database);
+    let layout = cutover::Layout::new(&paths.database).with_plugins(plugin_root);
     let mut restore = cutover::apply_pending(&layout)?;
     crate::vault_start::before_open(&paths.database)?;
     let database = match start_report::open_database(&paths.database).await {
@@ -189,13 +192,12 @@ async fn take_over_archive_passwords(database: &Database, data_directory: &Path)
     }
 }
 
-/// The first start with a restored state completed: the previous installation, kept until
-/// now, goes (RD-160-03).
-pub(crate) fn finish_restore(paths: &CommonPaths, restore: &Cutover) {
-    if !matches!(restore, Cutover::Switched(_)) {
+/// The first start with a restored state completed: the previous installation goes (RD-160-03).
+pub(crate) fn finish_restore(paths: &CommonPaths, plugin_root: &Path, restore: &Cutover) {
+    let Cutover::Switched(_) = restore else {
         return;
-    }
-    match cutover::finish(&cutover::Layout::new(&paths.database)) {
+    };
+    match cutover::finish(&cutover::Layout::new(&paths.database).with_plugins(plugin_root)) {
         Ok(()) => tracing::info!("the restored installation started; the previous one is removed"),
         Err(error) => tracing::warn!(%error, "the finished restore could not be recorded"),
     }

@@ -8,8 +8,10 @@ import AppSignature from '@/components/AppSignature.vue'
 import SettingsMcpAccess from '@/components/settings/SettingsMcpAccess.vue'
 import WizardPairingStep from '@/components/wizard/WizardPairingStep.vue'
 import WizardPasswordStep from '@/components/wizard/WizardPasswordStep.vue'
+import WizardRestore from '@/components/wizard/WizardRestore.vue'
 import WizardSelectionStep from '@/components/wizard/WizardSelectionStep.vue'
 import WizardServicesStep from '@/components/wizard/WizardServicesStep.vue'
+import WizardStartStep from '@/components/wizard/WizardStartStep.vue'
 import WizardStorageStep from '@/components/wizard/WizardStorageStep.vue'
 import { useSessionStore } from '@/stores/session'
 import { useSetupStatusStore } from '@/stores/sharedResources'
@@ -19,6 +21,14 @@ type StepKey = 'password' | 'pairing' | 'storage' | 'mcp' | 'selection' | 'servi
 const { t } = useI18n()
 const session = useSessionStore()
 const endpoint = window.location.host
+
+/**
+ * The two ways in (RD-1720-06), asked only where nobody has set anything up. The steps mount after
+ * the choice, so none of them takes the focus or asks for a password before it.
+ */
+const way = ref<'choice' | 'fresh' | 'restore'>(
+  session.setupRestoring ? 'restore' : session.restoreOffered && !session.wizardRerun ? 'choice' : 'fresh'
+)
 
 // "Your services" comes right before the accounts: what it installs is what they offer (RD-160-05).
 const STEP_ORDER: StepKey[] = ['password', 'pairing', 'storage', 'mcp', 'selection', 'services']
@@ -82,6 +92,8 @@ const items = computed(() => [
 const index = computed(() => STEP_ORDER.indexOf(current.value))
 const isLast = computed(() => index.value === STEP_ORDER.length - 1)
 const isFirst = computed(() => index.value === 0)
+/** Back to the two ways, as long as nothing was set up. */
+const choiceOpen = computed(() => session.restoreOffered && session.setupRequired && !session.wizardRerun)
 
 /** The password form owns its own submit button while the password still has to be set. */
 const passwordPending = computed(() => current.value === 'password' && session.setupRequired)
@@ -130,11 +142,23 @@ function skip(): void {
 function back(): void {
   const target = STEP_ORDER[index.value - 1]
   if (target) current.value = target
+  else if (choiceOpen.value) way.value = 'choice'
 }
 
 function passwordDone(): void {
+  // The password of a restored backup that had none: everything else came with it.
+  if (!session.wizardRerun && session.wizardCompleted) {
+    session.finishWizard(false)
+    return
+  }
   void loadCounts()
   current.value = 'pairing'
+}
+
+async function restored(): Promise<void> {
+  await session.leaveRestore()
+  way.value = 'fresh'
+  current.value = 'password'
 }
 
 async function finish(startTour: boolean): Promise<void> {
@@ -168,73 +192,77 @@ async function finish(startTour: boolean): Promise<void> {
           />
         </header>
 
-        <UStepper
-          v-model="current"
-          :items="items"
-          :linear="!session.wizardRerun"
-          size="sm"
-          class="mb-8"
-        />
-
-        <div class="min-h-[18rem]">
-          <p class="mb-1 text-lg font-semibold text-highlighted">{{ items[index]?.title }}</p>
-          <p class="mb-5 text-sm leading-6 text-muted">{{ t(`wizard.steps.${current}.lead`) }}</p>
-
-          <WizardPasswordStep v-if="current === 'password'" @done="passwordDone" />
-          <WizardPairingStep v-else-if="current === 'pairing'" />
-          <WizardStorageStep v-else-if="current === 'storage'" ref="storageStep" />
-          <SettingsMcpAccess v-else-if="current === 'mcp'" embedded />
-          <WizardSelectionStep v-else-if="current === 'selection'" ref="selectionStep" />
-          <WizardServicesStep v-else :restart-required="restartRequired" @choose-services="current = 'selection'" />
-        </div>
-
-        <USeparator class="mt-8 mb-5" />
-        <footer class="flex flex-wrap items-center justify-between gap-3">
-          <!-- Not merely disabled on the first step: a "Back" with nowhere to go read as an
-               offer (RD-120-48). `ms-auto` keeps the forward actions on the right without it. -->
-          <UButton
-            v-if="!isFirst"
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            :label="t('wizard.actions.back')"
-            @click="back"
+        <WizardStartStep v-if="way === 'choice'" @fresh="way = 'fresh'" @restore="way = 'restore'" />
+        <WizardRestore v-else-if="way === 'restore'" @back="way = 'choice'" @done="restored" />
+        <template v-else>
+          <UStepper
+            v-model="current"
+            :items="items"
+            :linear="!session.wizardRerun"
+            size="sm"
+            class="mb-8"
           />
-          <div class="ms-auto flex flex-wrap items-center gap-2">
+
+          <div class="min-h-[18rem]">
+            <p class="mb-1 text-lg font-semibold text-highlighted">{{ items[index]?.title }}</p>
+            <p class="mb-5 text-sm leading-6 text-muted">{{ t(`wizard.steps.${current}.lead`) }}</p>
+
+            <WizardPasswordStep v-if="current === 'password'" @done="passwordDone" />
+            <WizardPairingStep v-else-if="current === 'pairing'" />
+            <WizardStorageStep v-else-if="current === 'storage'" ref="storageStep" />
+            <SettingsMcpAccess v-else-if="current === 'mcp'" embedded />
+            <WizardSelectionStep v-else-if="current === 'selection'" ref="selectionStep" />
+            <WizardServicesStep v-else :restart-required="restartRequired" @choose-services="current = 'selection'" />
+          </div>
+
+          <USeparator class="mt-8 mb-5" />
+          <footer class="flex flex-wrap items-center justify-between gap-3">
+            <!-- Not merely disabled on the first step: a "Back" with nowhere to go read as an
+                 offer (RD-120-48). `ms-auto` keeps the forward actions on the right without it. -->
             <UButton
-              v-if="skippable && !isLast"
+              v-if="!isFirst || choiceOpen"
+              icon="i-lucide-arrow-left"
               color="neutral"
               variant="ghost"
-              :label="t('wizard.actions.skip')"
-              :disabled="advancing"
-              @click="skip"
+              :label="t('wizard.actions.back')"
+              @click="back"
             />
-            <template v-if="isLast">
+            <div class="ms-auto flex flex-wrap items-center gap-2">
               <UButton
+                v-if="skippable && !isLast"
                 color="neutral"
-                variant="subtle"
-                :label="t('wizard.actions.finish')"
-                :loading="finishing"
-                @click="finish(false)"
+                variant="ghost"
+                :label="t('wizard.actions.skip')"
+                :disabled="advancing"
+                @click="skip"
               />
+              <template v-if="isLast">
+                <UButton
+                  color="neutral"
+                  variant="subtle"
+                  :label="t('wizard.actions.finish')"
+                  :loading="finishing"
+                  @click="finish(false)"
+                />
+                <UButton
+                  icon="i-lucide-footprints"
+                  :label="t('wizard.actions.finish_with_tour')"
+                  :loading="finishing"
+                  @click="finish(true)"
+                />
+              </template>
               <UButton
-                icon="i-lucide-footprints"
-                :label="t('wizard.actions.finish_with_tour')"
-                :loading="finishing"
-                @click="finish(true)"
+                v-else-if="!passwordPending"
+                icon="i-lucide-arrow-right"
+                trailing
+                :label="t('wizard.actions.continue')"
+                :loading="advancing"
+                :disabled="blocked"
+                @click="next"
               />
-            </template>
-            <UButton
-              v-else-if="!passwordPending"
-              icon="i-lucide-arrow-right"
-              trailing
-              :label="t('wizard.actions.continue')"
-              :loading="advancing"
-              :disabled="blocked"
-              @click="next"
-            />
-          </div>
-        </footer>
+            </div>
+          </footer>
+        </template>
       </div>
       <AppSignature />
     </section>

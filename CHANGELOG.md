@@ -5,6 +5,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.72.0] - 2026-12-28
+
+### Added
+
+- **The full backup brings everything back (RD-1720-05, #68).** It holds the installed plugin packages, which of them
+  are switched off and which bundled ones were removed, and the value of every credential its database names:
+  notification targets, FTP, SFTP and WebDAV logins, object storage profiles and provider sign-ins beside the ones it
+  had. A restore passes each package through the check of an install (signature, trusted key, withdrawn key or
+  version), leaves out what fails and names it; a newer bundled version wins. The preview lists plugins and accesses by
+  name, never a value. The archive format is 3: versions before 1.72 refuse it, older archives still restore. The second
+  factor stays out; on a machine that cannot open it, a restore removes it, so the password alone signs in, and says so.
+- **The setup assistant restores a backup (RD-1720-06).** An installation nobody set up offers two ways: setting up
+  from scratch, or a full backup by upload or path. It asks for a folder only where a storage location is missing here,
+  restarts and ends at the sign-in with the backup's password. `/api/v1/setup/restore` is open only as long as the
+  first password can be set, one attempt at a time, limited in size and time, with the passphrase behind the sign-in
+  limiter. On Windows it works with the drives of this machine only; folders on shares are named in the report as not
+  checked, to be looked at after signing in.
+
+### Changed
+
+- **The branch check compiles the test programs of dependent crates (RD-1720-01).** `scripts/check.sh` ran only the
+  library and binary tests of the crates that use a changed one, so a changed signature could leave it green although a
+  test program no longer compiled. They are now compiled, not run. Internal only.
+- **`zbus` 5.19.1 (RD-1720-07).** It contains the fix for RUSTSEC-2026-0724, so the exception for it is gone.
+- **Dependencies before the release.** Rust: `thiserror` 2.0.27, `syn` 3.0.12 and `prettyplease` 0.3.2. Web: `vue-i18n`
+  11.7. `flate2` 1.2 (RD-1720-02); the `sirocco` and `adler32furious` it adds to `Cargo.lock` are not compiled.
+
+### Fixed
+
+- **The wait for GitHub follows every run from its start (RD-1720-04).** A run the first list did not name was only
+  looked at once all others had ended, so its failed job or its job without a runner was noticed late. The ids `gh`
+  answers with when a run is started are now followed at once. Internal only.
+- **A full restore watches one folder once (RD-1720-05).** Two hotfolders that land on the same folder used to come back
+  both; the later one is left out and named.
+- **A settings import watches one folder once, too (RD-1720-03).** A file with one folder under two spellings brought
+  both hotfolders back, and both took the same files. The first entry is imported now and the later ones are left out;
+  the confirmation before the import and the message after it name them, in REST as `hotfolders_left_out`. A file is
+  never refused for it, and one without such a pair is imported as before.
+
 ## [1.71.0] - 2026-12-28
 
 ### Added

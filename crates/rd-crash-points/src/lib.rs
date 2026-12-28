@@ -215,9 +215,19 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "a switch to a restored state stopped after a live item was set aside and before the restored one took its place is finished by the next start, which then opens the restored database; the previous installation stays in restore-previous until that start completes",
     },
     CrashPoint {
+        name: "restore.after_plugins_set_aside",
+        owner: "rd-backup",
+        invariant: "a switch to a restored state stopped after the installed plugins were set aside and before the restored ones took their place is finished by the next start; the installed ones stay whole in restore-previous-plugins until the restore is over, so a roll-back from there brings every one back",
+    },
+    CrashPoint {
         name: "restore.after_previous_put_back",
         owner: "rd-backup",
         invariant: "a roll-back of a restore stopped after any item of the installation came back is finished by the next start: what is back stays, the database with its own journals and torrent folders, the rest follows, and only the restored state ends in restore-failed",
+    },
+    CrashPoint {
+        name: "restore.after_restored_plugins_removed",
+        owner: "rd-backup",
+        invariant: "a roll-back of a restore stopped after the restored plugins went and before the installation's own came back is finished by the next start: they are whole in restore-previous-plugins, and nothing in the plugin folder is taken for a restored one any more",
     },
     CrashPoint {
         name: "restore.after_restored_taken_out",

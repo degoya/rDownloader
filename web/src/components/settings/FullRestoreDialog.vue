@@ -20,10 +20,11 @@ import {
   uploadArchive,
   type RestoreMapping
 } from '@/api/fullRestore'
-import type { BackupRun, RestorePreview, RestoreProblem, RestoreReport, RestoreSource } from '@/api/types'
-import { translateServerMessage } from '@/i18n/server'
+import type { BackupRun, RestorePreview, RestoreReport, RestoreSource } from '@/api/types'
 import { useSessionStore } from '@/stores/session'
-import { formatBytes, formatMoment } from '@/utils/format'
+import { formatMoment } from '@/utils/format'
+import RestoreContents from '@/components/restore/RestoreContents.vue'
+import RestoreProblems from '@/components/restore/RestoreProblems.vue'
 import SecretField from '@/components/SecretField.vue'
 
 const props = defineProps<{ runs: BackupRun[] }>()
@@ -70,9 +71,6 @@ const mappings = computed<RestoreMapping[]>(() => (preview.value?.storage_roots 
   .map(root => ({ storage_root_id: root.id, path: (targets.value[root.id] ?? '').trim(), from: root.path }))
   .filter(mapping => mapping.path !== '' && mapping.path !== mapping.from)
   .map(({ storage_root_id, path }) => ({ storage_root_id, path })))
-
-/** The user's own scripts the archive brings: programs, so the preview says so by itself. */
-const scripts = computed(() => preview.value?.parts.find(part => part.kind === 'script')?.count ?? 0)
 
 const canPreview = computed(() => source.value !== null && passphrase.value.length > 0 && busy.value === null)
 const canRestore = computed(() => report.value?.ok === true && confirmed.value && busy.value === null
@@ -153,18 +151,6 @@ async function restore(): Promise<void> {
   }
   open.value = false
   emit('staged')
-}
-
-function problemText(problem: Pick<RestoreProblem, 'code' | 'count'>): string {
-  return translateServerMessage({
-    code: problem.code,
-    message: problem.code,
-    params: { count: String(problem.count) }
-  })
-}
-
-function kindLabel(value: string): string {
-  return t(`system.backup.full_restore.preview.kind.${value}`)
 }
 </script>
 
@@ -250,33 +236,7 @@ function kindLabel(value: string): string {
 
         <section v-if="preview" class="space-y-3" data-testid="full-restore-contents">
           <h3 class="text-sm font-semibold text-highlighted">{{ t('system.backup.full_restore.preview.title') }}</h3>
-          <p class="text-sm text-toned">
-            {{ t('system.backup.full_restore.preview.created', { date: formatMoment(preview.created_at), version: preview.app_version, size: formatBytes(String(preview.archive_size)) }) }}
-          </p>
-          <UAlert v-if="preview.from_newer_version" color="warning" :description="t('system.backup.full_restore.preview.newer', { version: preview.current_version })" />
-          <ul class="grid gap-1 text-sm text-toned sm:grid-cols-2">
-            <li v-for="part in preview.parts" :key="part.kind">
-              {{ t('common.text.labelled', { label: kindLabel(part.kind), value: t('system.backup.full_restore.preview.part', { count: part.count, size: formatBytes(String(part.size)) }) }) }}
-            </li>
-          </ul>
-          <p class="text-sm text-toned">
-            {{ t('system.backup.full_restore.preview.counts', { categories: preview.categories, accounts: preview.accounts, proxies: preview.proxy_profiles, servers: preview.usenet_servers, subscriptions: preview.subscriptions, hotfolders: preview.hotfolders }) }}
-          </p>
-          <p class="text-sm text-toned">
-            {{ t('system.backup.full_restore.preview.state', { partial: preview.partial_transfers, trust: preview.plugin_trust_rows }) }}
-            {{ preview.credentials_included ? t('system.backup.full_restore.preview.credentials_included') : t('system.backup.full_restore.preview.credentials_missing') }}
-          </p>
-
-          <UAlert
-            v-if="scripts > 0"
-            color="warning"
-            icon="i-lucide-file-terminal"
-            :description="t('system.backup.full_restore.preview.scripts', { count: scripts }, scripts)"
-            data-testid="full-restore-scripts"
-          />
-          <ul v-if="preview.left_out?.length" class="space-y-1 text-sm text-warning" data-testid="full-restore-left-out">
-            <li v-for="left in preview.left_out" :key="left.code">{{ problemText(left) }}</li>
-          </ul>
+          <RestoreContents :preview="preview" />
 
           <h3 class="pt-2 text-sm font-semibold text-highlighted">{{ t('system.backup.full_restore.mapping.title') }}</h3>
           <p class="text-xs text-muted">{{ t('system.backup.full_restore.mapping.hint') }}</p>
@@ -323,17 +283,7 @@ function kindLabel(value: string): string {
             {{ t('system.backup.full_restore.test.summary', { moved: report.moved_paths, credentials: report.restored_credentials, migrated: report.schema.migrated, packages: report.counts.packages }) }}
           </p>
           <UEmpty v-if="!report.problems.length" :description="t('system.backup.full_restore.test.none')" />
-          <ul v-else class="divide-y divide-muted border border-muted">
-            <li v-for="problem in report.problems" :key="`${problem.severity}:${problem.code}`" class="space-y-1 p-3 text-sm">
-              <div class="flex items-center gap-2">
-                <UBadge :color="problem.severity === 'error' ? 'error' : 'warning'" variant="subtle">
-                  {{ t(`system.backup.full_restore.test.severity.${problem.severity}`) }}
-                </UBadge>
-                <span class="text-toned">{{ problemText(problem) }}</span>
-              </div>
-              <p v-for="example in problem.examples" :key="example" class="truncate font-mono text-xs text-muted">{{ example }}</p>
-            </li>
-          </ul>
+          <RestoreProblems v-else :problems="report.problems" />
           <UCheckbox
             v-if="report.ok"
             v-model="confirmed"

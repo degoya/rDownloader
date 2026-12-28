@@ -32,6 +32,8 @@ pub mod destination;
 mod folders;
 pub mod ledger;
 pub mod manifest;
+mod members;
+mod plugin_files;
 pub mod pre_update;
 pub mod remote;
 pub mod restore;
@@ -43,8 +45,8 @@ mod user_files;
 pub mod verify;
 
 pub use create::{
-    ARCHIVE_PREFIX, BackupError, BackupSources, CreatedBackup, STAGING_DIR, SealedBackup,
-    archive_name, create_backup, seal_backup, staging_root, sweep_staging,
+    ARCHIVE_PREFIX, BackupError, BackupSources, CreatedBackup, STAGING_DIR, SealCredentials,
+    SealedBackup, archive_name, create_backup, seal_backup, staging_root, sweep_staging,
 };
 pub use crypto::{BackupKey, MIN_PASSPHRASE_CHARS};
 pub use deliver::{Delivery, RetryPolicy, deliver, deliver_all};

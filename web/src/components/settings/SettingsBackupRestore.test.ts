@@ -57,16 +57,17 @@ const IMPORTED = {
   proxy_profiles: 0,
   accounts: 3,
   usenet_servers: 1,
-  indexers: 2
+  indexers: 2,
+  hotfolders_left_out: [] as { name: string, path: string }[]
 }
 
 const KEPT = { accounts: 0, proxy_profiles: 0, usenet_servers: 0, auth_profiles: 0, indexers: 0, subscriptions: 0 }
 
-/** Answers the preview with the credentials the import would remove, and the import with `imported`. */
-function answerImport(imported: object = { data: IMPORTED }, removed: Partial<typeof KEPT> = {}): void {
+/** Answers the preview with what the import would remove and leave out, and the import with `imported`. */
+function answerImport(imported: object = { data: IMPORTED }, removed: Partial<typeof KEPT> = {}, leftOut = IMPORTED.hotfolders_left_out): void {
   vi.mocked(api.POST).mockImplementation((async (path: string) =>
     path === '/api/v1/settings/import/preview'
-      ? { data: { credentials_removed: { ...KEPT, ...removed } } }
+      ? { data: { credentials_removed: { ...KEPT, ...removed }, hotfolders_left_out: leftOut } }
       : imported) as never)
 }
 
@@ -208,6 +209,19 @@ describe('SettingsBackupRestore, import', () => {
     await fireEvent.update(await screen.findByLabelText(en.import.password), 'admin password')
     await fireEvent.click(button(en.import.button))
     await waitFor(() => expect(confirmed).toHaveBeenCalledWith(expect.objectContaining({ description: en.import.confirm_description })))
+  })
+
+  it('names the hotfolders the import leaves out, before it asks and after', async () => {
+    const leftOut = [{ name: 'Second', path: '/mnt/link/watch' }, { name: 'Third', path: '/mnt/x/../watch' }]
+    answerImport({ data: { ...IMPORTED, hotfolders_left_out: leftOut } }, {}, leftOut)
+    renderCard()
+    await choose(JSON.stringify(PLAIN))
+    await fireEvent.update(await screen.findByLabelText(en.import.password), 'admin password')
+    await fireEvent.click(button(en.import.button))
+    await waitFor(() => expect(toastAdd).toHaveBeenCalled())
+    const named = en.import.hotfolders_left_out.replace('{list}', 'Second (/mnt/link/watch), Third (/mnt/x/../watch)')
+    expect(confirmed).toHaveBeenCalledWith(expect.objectContaining({ description: `${named} ${en.import.confirm_description}` }))
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ description: `Imported 10 configuration entries. ${named}` }))
   })
 
   it('asks nothing and imports nothing while what goes is unknown', async () => {

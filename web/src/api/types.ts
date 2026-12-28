@@ -57,6 +57,7 @@ export type TransferStats = components['schemas']['TransferStatsResponse']
 export type TransferStatsBucket = components['schemas']['TransferStatsBucket']
 export type TransferStatsGroup = components['schemas']['TransferStatsGroup']
 export type SettingsBundle = components['schemas']['SettingsBundle']
+export type LeftOutHotfolder = components['schemas']['LeftOutHotfolder']
 export type RemovedCredentials = components['schemas']['RemovedCredentials']
 export type BackupConfig = components['schemas']['BackupConfigResponse']
 export type BackupRun = components['schemas']['BackupRunResponse']
@@ -68,10 +69,13 @@ export type BackupVerifyState = components['schemas']['BackupVerifyState']
 /** `left_out` (RD-1650-19) is spelled out until `scripts/api-contract.sh` writes it into the schema, which then makes it required. */
 interface LeftOut { left_out?: { code: string, count: number }[] }
 export type RestorePreview = components['schemas']['RestorePreviewResponse'] & LeftOut
+/** The same for a new installation, with a folder to suggest. */
+export type SetupRestorePreview = { preview: RestorePreview, suggested_storage_path: string }
 export type RestoreReport = components['schemas']['RestoreReportResponse']
 export type RestoreProblem = components['schemas']['RestoreProblemResponse']
 export type RestoreSource = components['schemas']['RestoreSourceRequest']
 export type RestoreStaged = components['schemas']['RestoreStagedResponse']
+export type SetupRestoreResult = components['schemas']['SetupRestoreResultResponse']
 export type RestoreStatus = components['schemas']['RestoreStatusResponse']
 export type RoutingBundle = components['schemas']['RoutingBundle']
 export type AreaBundle = components['schemas']['AreaBundle']

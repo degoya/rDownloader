@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 mod background_loops;
+mod data_directory_entries;
 mod file_length;
 mod flush_before_sync;
 mod french_spanish_address;

@@ -155,7 +155,9 @@ row for a point that does not exist.
 | `restore.after_earlier_failure_removed` | rd-backup | a roll-back of a restore stopped after an earlier failure's folder went and before the restored state took its place has the installation in place already; the next start keeps the restored state and moves nothing of the installation |
 | `restore.after_failed_kept` | rd-backup | a roll-back of a restore stopped after the restored state became restore-failed and before its reason was recorded has the installation in place already; the next start moves nothing, records a reason and removes the marker |
 | `restore.after_live_set_aside` | rd-backup | a switch to a restored state stopped after a live item was set aside and before the restored one took its place is finished by the next start, which then opens the restored database; the previous installation stays in restore-previous until that start completes |
+| `restore.after_plugins_set_aside` | rd-backup | a switch to a restored state stopped after the installed plugins were set aside and before the restored ones took their place is finished by the next start; the installed ones stay whole in restore-previous-plugins until the restore is over, so a roll-back from there brings every one back |
 | `restore.after_previous_put_back` | rd-backup | a roll-back of a restore stopped after any item of the installation came back is finished by the next start: what is back stays, the database with its own journals and torrent folders, the rest follows, and only the restored state ends in restore-failed |
+| `restore.after_restored_plugins_removed` | rd-backup | a roll-back of a restore stopped after the restored plugins went and before the installation's own came back is finished by the next start: they are whole in restore-previous-plugins, and nothing in the plugin folder is taken for a restored one any more |
 | `restore.after_restored_taken_out` | rd-backup | a roll-back of a restore stopped after any restored item went back into the staging is finished by the next start, which takes out the rest and brings the installation back; no journal of the restored database ends beside the installation's, nor the other way round |
 | `restore.after_rollback_committed` | rd-backup | a roll-back of a restore stopped after its marker went is over: the next start opens the installation and removes the empty folder it was set aside in |
 | `restore.before_rollback_committed` | rd-backup | a roll-back of a restore stopped before its marker went keeps the installation in place at the next start, and the reason the first pass recorded |
@@ -349,6 +351,13 @@ when the backup has them. When the restore is over its marker goes first, then t
 then the folder goes. A stop in between leaves a folder every start removes; the case asserts that
 the next start keeps the two first. `user_files_crash` also stops the switch at every item and the
 roll-back at every point with them on both sides.
+
+`restore.after_plugins_set_aside` and `restore.after_restored_plugins_removed` belong to the
+installed plugins (RD-1720-05, `rd_backup::restore::plugins`). Their folder may lie outside the data
+directory, so it is no item of the list above but a step of its own: the installed ones move to
+`restore-previous-plugins`, the restored ones take their place, and a roll-back goes the other way.
+The cases in `plugins_switch` stop between the two moves in both directions and assert that the
+next start ends with one side whole.
 
 `http.before_piece_check` belongs to the multi-source transfer (RD-150-03). A chunk fetched
 from one mirror of a Metalink file is confirmed by its checkpoints like any other, and only

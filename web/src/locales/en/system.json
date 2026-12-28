@@ -110,7 +110,8 @@
         "auth_profiles": "{count} authentication profile | {count} authentication profiles",
         "indexers": "{count} indexer | {count} indexers",
         "subscriptions": "{count} subscription | {count} subscriptions"
-      }
+      },
+      "hotfolders_left_out": "These hotfolders are not imported, because an earlier entry of the file watches the same folder: {list}."
     },
     "full": {
       "eyebrow": "Full backup",
@@ -281,13 +282,31 @@
           "torrent_session": "Torrent session",
           "torrent_file": "Torrent files",
           "script": "Own scripts",
-          "password_list": "Archive password list"
+          "password_list": "Archive password list",
+          "plugin": "Plugin files",
+          "credentials": "Other accesses"
         },
         "path_kind": {
           "hotfolder": "Hot folder",
           "partial_transfer": "Unfinished transfer"
         },
-        "scripts": "This backup brings {count} script. Scripts are programs rDownloader runs: only restore a backup you trust. | This backup brings {count} scripts. Scripts are programs rDownloader runs: only restore a backup you trust."
+        "scripts": "This backup brings {count} script. Scripts are programs rDownloader runs: only restore a backup you trust. | This backup brings {count} scripts. Scripts are programs rDownloader runs: only restore a backup you trust.",
+        "plugins": "{count} plugin | {count} plugins",
+        "plugins_replace": "They replace the plugins installed here. Each one is checked first, as when it is installed.",
+        "plugins_missing": "Plugins are not included; the backup is too old for that. The ones installed here stay.",
+        "plugin_off": "off",
+        "access": {
+          "notification_target": "Notification targets",
+          "remote_credential": "FTP, SFTP and WebDAV logins",
+          "object_storage": "Object storage",
+          "sign_in": "Provider sign-ins"
+        },
+        "not_included": {
+          "title": "Not in the backup",
+          "text": "Downloaded files, the helper programs and the rclone configuration.",
+          "second_factor": "The second factor of the sign-in. On another machine the password alone is enough afterwards; set it up again there."
+        },
+        "trusted_keys": "These plugin keys were confirmed on the old installation. Plugins signed with them are trusted here as well:"
       },
       "mapping": {
         "title": "Storage roots",

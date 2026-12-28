@@ -17,8 +17,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rd_backup::manifest::{PartKind, SETTINGS_PART, TORRENT_FILES_PREFIX};
 use rd_backup::restore::cutover::{self, Layout, PendingRestore, Phase};
+use rd_backup::restore::inspect::{self, ReadLimit};
 use rd_backup::restore::plan::{self, PathFindings, RequestedMapping};
-use rd_backup::restore::{RestoreError, inspect, paths};
+use rd_backup::restore::{RestoreError, paths};
 use rd_backup::{BackupKey, manifest::DATABASE_PART};
 use rd_core::{AuditAction, Timestamp};
 use rd_db::restore_copy::{self, CopyUpdate};
@@ -33,9 +34,13 @@ use crate::settings_backup_dto::SettingsBundle;
 use crate::{ApiError, AppState};
 
 mod copy_check;
+mod plugins;
+mod reach;
+mod repeated_hotfolders;
 mod user_files;
 
 pub(crate) use copy_check::*;
+pub(crate) use reach::Reach;
 
 /// Held while a preview, test restore or restore runs; each unpacks or reads a whole archive.
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -63,7 +68,7 @@ impl Drop for Busy {
 
 /// The installation's layout: the data directory is the database's folder.
 pub(crate) fn layout(state: &AppState) -> Layout {
-    Layout::new(state.database.path())
+    Layout::new(state.database.path()).with_plugins(state.admin.plugins.root())
 }
 
 /// A restore step's failure as an API error with its own status.
@@ -307,6 +312,7 @@ pub(crate) async fn stage(
     state: &AppState,
     audit: &AuditContext,
     checked: Checked,
+    of_new_installation: bool,
 ) -> Result<(PendingRestore, RestoreReportResponse), ApiError> {
     let layout = layout(state);
     let pending = PendingRestore {
@@ -318,6 +324,7 @@ pub(crate) async fn stage(
         minted_secrets: checked.minted.clone(),
         // `cutover::stage` reads it off the checked copy.
         user_files: Vec::new(),
+        of_new_installation,
     };
     let work = checked.work.clone();
     let staged = {
@@ -346,7 +353,8 @@ pub(crate) async fn stage(
             .detail("archive", &checked.archive_name)
             .detail("moved_paths", checked.report.moved_paths)
             .detail("credentials", checked.report.restored_credentials)
-            .detail("scripts", checked.report.counts.scripts),
+            .detail("scripts", checked.report.counts.scripts)
+            .detail("plugins", checked.report.counts.plugins),
     )
     .await;
     Ok((pending, checked.report))

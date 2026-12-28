@@ -10,6 +10,7 @@
 //! 1. The restored items go back into the staging, the journals before the database.
 //! 2. The installation's items come back from `restore-previous/`, the database before the
 //!    journals. Nothing is ever renamed over something else.
+//!    The installation's plugins come back as well (`super::plugins`).
 //! 3. The staging as a whole becomes `restore-failed/`, in one rename, and the record is written.
 //!    The installation is complete by then, so neither may stop the start: both only warn.
 //! 4. The marker goes, which ends the roll-back, then the empty `restore-previous/`.
@@ -30,7 +31,7 @@ use super::cutover::{
     FAILURE_FILE, FailedRestore, Item, Items, Layout, PendingRestore, Phase, read_failure,
     read_marker, rename, write_atomically,
 };
-use super::user_files;
+use super::{plugins, user_files};
 
 /// What the files on disk say about the live installation.
 enum Found {
@@ -81,6 +82,7 @@ pub fn roll_back(layout: &Layout, reason: &str) -> Result<Option<PendingRestore>
         sync_directory(layout.data());
         sync_directory(&layout.previous());
     }
+    plugins::roll_back(layout)?;
     anyhow::ensure!(
         exists(&items.database.live),
         "the roll-back left no database at {}",
@@ -100,6 +102,12 @@ pub fn roll_back(layout: &Layout, reason: &str) -> Result<Option<PendingRestore>
     rd_core::failpoint!("restore.after_rollback_committed", || anyhow::anyhow!(
         "crash point"
     ));
+    if pending
+        .as_ref()
+        .is_some_and(|pending| pending.of_new_installation)
+    {
+        forget_restored(layout);
+    }
     // Only ever an empty folder: whatever else is in it is not this roll-back's to delete.
     if exists(&layout.previous())
         && let Err(error) = fs::remove_dir(layout.previous())
@@ -301,6 +309,21 @@ fn keep_restored(layout: &Layout) -> Result<()> {
         "crash point"
     ));
     Ok(())
+}
+
+/// Removes what `restore-failed/` keeps beside the record. After the roll-back is over, so a stop
+/// in between leaves no more than any other roll-back does.
+fn forget_restored(layout: &Layout) {
+    let Ok(entries) = fs::read_dir(layout.failed()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name() != FAILURE_FILE
+            && let Err(error) = remove_any(&entry.path())
+        {
+            tracing::warn!(%error, "a part of the restored state that did not start could not be removed");
+        }
+    }
 }
 
 /// Writes why the restored state was put aside. A disk too full for it must not keep the

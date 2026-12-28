@@ -12,9 +12,18 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.72.0
+## 1.73.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.72.0
+
+- A full backup now brings back your plugins, which ones are switched off, and all saved sign-ins. Restore it on a new installation and everything is as before.
+- The setup assistant has a second way: restore from a backup. Choose the file, enter its passphrase, and sign in with your old password.
+- Plugins from a backup pass the same check as an installation. One that fails is left out, and you are told why.
+- The second factor of your sign-in is never in a backup. After moving to another machine, a notice leads you to setting up a new one.
+- Older versions cannot open a backup made with this version. Your older backups still work here.
+- Importing settings no longer makes two hotfolders watch the same folder.
 
 ## 1.71.0
 

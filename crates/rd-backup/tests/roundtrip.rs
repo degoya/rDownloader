@@ -74,6 +74,8 @@ fn sources(setup: &Setup) -> BackupSources {
         torrent_session: Some(setup.directory.path().join("data/torrent-session")),
         torrent_files: Some(setup.directory.path().join("data/torrents")),
         user_files: rd_backup::UserFiles::default(),
+        plugins: None,
+        credentials: None,
         app_version: "1.6.0-test".to_owned(),
         instance_id: "0a1b2c3d".to_owned(),
     }

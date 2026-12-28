@@ -28,6 +28,8 @@ pub async fn auth_status(
     if state.access.auth.disabled_for(from_this_machine) {
         return Ok(Json(AuthStatus {
             setup_required: false,
+            restore_offered: rd_api_core::auth::installation_untouched(&state).await?,
+            setup_restoring: state.access.auth.first_setup_taken(),
             authenticated: true,
             login_disabled: true,
             passkeys_available: false,
@@ -43,6 +45,8 @@ pub async fn auth_status(
     let provider = crate::oidc_handlers::offered_provider(&state).await?;
     Ok(Json(AuthStatus {
         setup_required: !configured,
+        restore_offered: rd_api_core::auth::installation_untouched(&state).await?,
+        setup_restoring: state.access.auth.first_setup_taken(),
         authenticated,
         login_disabled: false,
         // Told to an anonymous caller deliberately: the sign-in screen cannot offer a passkey

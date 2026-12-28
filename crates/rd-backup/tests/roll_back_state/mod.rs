@@ -80,6 +80,7 @@ pub fn mark(layout: &Layout, phase: Phase) {
         app_version: "1.6.0".to_owned(),
         minted_secrets: Vec::new(),
         user_files: Vec::new(),
+        of_new_installation: false,
     };
     write(
         &layout.marker(),

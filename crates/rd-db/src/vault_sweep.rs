@@ -70,6 +70,20 @@ impl Database {
 
 /// Every vault reference any text or blob cell of the database holds, read in one transaction.
 async fn named_references(connection: &mut SqliteConnection) -> Result<HashSet<String>> {
+    let mut named = HashSet::new();
+    each_reference(connection, |_, _, reference| {
+        named.insert(reference);
+    })
+    .await?;
+    Ok(named)
+}
+
+/// Calls `visit` with the table, the column and the reference of every vault reference any text or
+/// blob cell holds, read in one transaction.
+pub(crate) async fn each_reference(
+    connection: &mut SqliteConnection,
+    mut visit: impl FnMut(&str, &str, String) + Send,
+) -> Result<()> {
     let mut tx = connection.begin().await?;
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' \
@@ -78,14 +92,13 @@ async fn named_references(connection: &mut SqliteConnection) -> Result<HashSet<S
     .fetch_all(&mut *tx)
     .await
     .context("list the tables")?;
-    let mut named = HashSet::new();
     for table in tables {
-        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
+        let names: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
             .bind(&table)
             .fetch_all(&mut *tx)
             .await
             .with_context(|| format!("list the columns of {table}"))?;
-        let columns: Vec<String> = columns.iter().map(|name| quoted(name)).collect();
+        let columns: Vec<String> = names.iter().map(|name| quoted(name)).collect();
         if columns.is_empty() {
             continue;
         }
@@ -114,18 +127,20 @@ async fn named_references(connection: &mut SqliteConnection) -> Result<HashSet<S
             .await
             .with_context(|| format!("read the references of {table}"))?;
         for row in rows {
-            for index in 0..columns.len() {
+            for (index, name) in names.iter().enumerate() {
                 if let Some(bytes) = row.try_get::<Option<Vec<u8>>, _>(index)? {
-                    named.extend(rd_secrets::references_in(&String::from_utf8_lossy(&bytes)));
+                    for reference in rd_secrets::references_in(&String::from_utf8_lossy(&bytes)) {
+                        visit(&table, name, reference);
+                    }
                 }
             }
         }
     }
     tx.commit().await?;
-    Ok(named)
+    Ok(())
 }
 
 /// An identifier from the schema as SQLite quotes it.
-fn quoted(identifier: &str) -> String {
+pub(crate) fn quoted(identifier: &str) -> String {
     format!("\"{}\"", identifier.replace('"', "\"\""))
 }

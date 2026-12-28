@@ -56,8 +56,8 @@ const PREVIEW = {
   created_at: '2026-09-28T01:00:00Z',
   parts: [{ kind: 'database', count: 1, size: 1024 }],
   storage_roots: [
-    { id: 'r-windows', name: 'Main', path: 'D:\\Downloads', native: false },
-    { id: 'r-linux', name: 'Series', path: '/srv/series', native: true }
+    { id: 'r-windows', name: 'Main', path: 'D:\\Downloads', native: false, exists_here: false, not_checked: false },
+    { id: 'r-linux', name: 'Series', path: '/srv/series', native: true, exists_here: true, not_checked: false }
   ],
   paths: [],
   categories: 2,
@@ -68,7 +68,12 @@ const PREVIEW = {
   hotfolders: 0,
   credentials_included: true,
   plugin_trust_rows: 3,
+  trusted_keys: [],
   partial_transfers: 1,
+  plugins_included: false,
+  plugins: [],
+  accesses: [],
+  second_factor: false,
   left_out: []
 }
 

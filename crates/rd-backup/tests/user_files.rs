@@ -42,6 +42,8 @@ async fn sealed(directory: &Path, key: &BackupKey, user_files: UserFiles) -> Sea
             torrent_session: None,
             torrent_files: None,
             user_files,
+            plugins: None,
+            credentials: None,
             app_version: "1.65.0-test".to_owned(),
             instance_id: "0a1b2c3d".to_owned(),
         },

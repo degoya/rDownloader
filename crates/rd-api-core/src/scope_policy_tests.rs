@@ -53,6 +53,12 @@ fn exactly_the_pre_authentication_routes_are_public() {
         // the `state` it echoes is its credential (security audit 2026-09-30, finding 5).
         "/api/v1/oauth/callback",
         "/api/v1/openapi.json",
+        // The setup assistant's other way to the first password: open only while nobody set
+        // anything up, which every one of these handlers looks at first (RD-1720-06).
+        "/api/v1/setup/restore",
+        "/api/v1/setup/restore/preview",
+        "/api/v1/setup/restore/start",
+        "/api/v1/setup/restore/upload",
     ]
     .into_iter()
     .collect();

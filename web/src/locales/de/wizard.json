@@ -88,5 +88,58 @@
     "remove_action": "Entfernen",
     "remove_in_use": "{name} bleibt installiert: Ein unerledigter Download verwendet ihn noch.",
     "remove_failed": "{name} konnte nicht entfernt werden: {reason}"
+  },
+  "start": {
+    "title": "Wie möchtest du anfangen?",
+    "fresh": {
+      "title": "Neu einrichten",
+      "description": "Passwort setzen, Speicherort wählen, Dienste aussuchen. Dauert ein paar Minuten."
+    },
+    "restore": {
+      "title": "Aus einem Backup wiederherstellen",
+      "description": "Du hast ein Voll-Backup von rDownloader und seine Passphrase. Danach ist alles wie vorher."
+    }
+  },
+  "restore": {
+    "lead": "Wähle das Voll-Backup und gib seine Passphrase ein. Bis du bestätigst, ändert sich hier nichts.",
+    "source": {
+      "title": "Wo liegt das Backup?",
+      "upload": "Auf diesem Gerät",
+      "path": "Auf dem Rechner mit rDownloader",
+      "path_label": "Pfad zur Datei",
+      "path_hint": "Vollständiger Pfad. In Docker ein Pfad im Container, also in einem eingehängten Ordner.",
+      "chosen": "{name}, {size}",
+      "bundle": "Das ist ein Einstellungspaket, kein Voll-Backup. Richte rDownloader neu ein und importiere es danach unter Einstellungen → Backup & Restore → Konfiguration."
+    },
+    "passphrase": {
+      "hint": "Die Passphrase, mit der das Backup erstellt wurde. Ohne sie lässt es sich nicht öffnen."
+    },
+    "folders": {
+      "hint": "Hier landen deine Downloads auf diesem Rechner. Fehlende Ordner werden angelegt.",
+      "missing": "gibt es hier nicht",
+      "target": "Ordner für {name}",
+      "not_checked": "auf einem anderen Rechner, nicht geprüft. Leer lassen, um ihn zu behalten, und nach der Anmeldung nachsehen."
+    },
+    "start": "Jetzt wiederherstellen",
+    "other": "Anderes Backup",
+    "refused": "Dieses Backup lässt sich hier nicht wiederherstellen. Es wurde nichts geändert.",
+    "running": {
+      "title": "Backup wird zurückgespielt",
+      "checking": "Das Archiv wird geprüft und vorbereitet. Bei großen Backups dauert das einige Minuten.",
+      "restarting": "rDownloader startet mit den Daten aus dem Backup neu. Lass diese Seite offen.",
+      "manual": "Alles ist vorbereitet. Starte rDownloader jetzt selbst neu; diese Seite macht dann von allein weiter.",
+      "elsewhere": "In einem anderen Browser wird gerade ein Backup in diese Installation zurückgespielt. Die Seite macht weiter, sobald das fertig ist.",
+      "slow": "Der Neustart dauert länger als sonst. Sieh nach, ob rDownloader läuft; diese Seite wartet weiter."
+    },
+    "rolled_back": "Das Backup ließ sich nicht öffnen. rDownloader ist wieder so leer wie vorher; das Protokoll nennt den Grund.",
+    "done": {
+      "title": "Backup zurückgespielt",
+      "sign_in": "Melde dich mit dem Passwort aus dem Backup an.",
+      "open_items": "Das ist noch von Hand zu tun:",
+      "nothing": "Es ist nichts weiter zu tun.",
+      "continue": "Zur Anmeldung"
+    },
+    "uploading": "Backup wird hochgeladen: {percent} %",
+    "reading": "Das Backup wird gelesen und geprüft. Bei großen Archiven dauert das einige Minuten."
   }
 }

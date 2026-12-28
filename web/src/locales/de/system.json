@@ -110,7 +110,8 @@
         "auth_profiles": "{count} Authentifizierungsprofil | {count} Authentifizierungsprofile",
         "indexers": "{count} Indexer | {count} Indexer",
         "subscriptions": "{count} Abo | {count} Abos"
-      }
+      },
+      "hotfolders_left_out": "Diese Hotfolder werden nicht übernommen, weil ein früherer Eintrag der Datei denselben Ordner überwacht: {list}."
     },
     "full": {
       "eyebrow": "Voll-Backup",
@@ -281,13 +282,31 @@
           "torrent_session": "Torrent-Sitzung",
           "torrent_file": "Torrent-Dateien",
           "script": "Eigene Skripte",
-          "password_list": "Archiv-Passwortliste"
+          "password_list": "Archiv-Passwortliste",
+          "plugin": "Plugin-Dateien",
+          "credentials": "Weitere Zugänge"
         },
         "path_kind": {
           "hotfolder": "Hotfolder",
           "partial_transfer": "Unfertige Übertragung"
         },
-        "scripts": "Dieses Backup bringt {count} Skript mit. Skripte sind Programme, die rDownloader ausführt: Stelle nur ein Backup wieder her, dem du vertraust. | Dieses Backup bringt {count} Skripte mit. Skripte sind Programme, die rDownloader ausführt: Stelle nur ein Backup wieder her, dem du vertraust."
+        "scripts": "Dieses Backup bringt {count} Skript mit. Skripte sind Programme, die rDownloader ausführt: Stelle nur ein Backup wieder her, dem du vertraust. | Dieses Backup bringt {count} Skripte mit. Skripte sind Programme, die rDownloader ausführt: Stelle nur ein Backup wieder her, dem du vertraust.",
+        "plugins": "{count} Plugin | {count} Plugins",
+        "plugins_replace": "Diese Plugins ersetzen die hier installierten. Jedes wird vorher geprüft wie bei einer Installation.",
+        "plugins_missing": "Plugins sind nicht enthalten; dafür ist das Backup zu alt. Die hier installierten bleiben.",
+        "plugin_off": "aus",
+        "access": {
+          "notification_target": "Benachrichtigungsziele",
+          "remote_credential": "FTP-, SFTP- und WebDAV-Zugänge",
+          "object_storage": "Objektspeicher",
+          "sign_in": "Anmeldungen bei Diensten"
+        },
+        "not_included": {
+          "title": "Nicht im Backup",
+          "text": "Heruntergeladene Dateien, die Hilfsprogramme und die rclone-Konfiguration.",
+          "second_factor": "Der zweite Faktor der Anmeldung. Auf einem anderen Rechner genügt danach das Passwort; richte ihn dort neu ein."
+        },
+        "trusted_keys": "Diese Plugin-Schlüssel wurden auf der alten Installation bestätigt. Plugins, die damit signiert sind, wird auch hier vertraut:"
       },
       "mapping": {
         "title": "Speicherorte",

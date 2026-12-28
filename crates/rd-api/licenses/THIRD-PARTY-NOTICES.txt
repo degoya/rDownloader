@@ -811,8 +811,8 @@ flagset 0.4.7 (Apache-2.0)
     source: https://crates.io/crates/flagset/0.4.7
     text:   [0ffddef9] LICENSE
 
-flate2 1.1.11 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/flate2/1.1.11
+flate2 1.2.0 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/flate2/1.2.0
     text:   [0ffddef9] LICENSE-APACHE
     text:   [697ea72a] LICENSE-MIT
 
@@ -2421,8 +2421,8 @@ suppaftp 13.1.0 (MIT OR Apache-2.0)
     text:   [c9638796] MIT
     text:   [0ffddef9] Apache-2.0
 
-syn 3.0.11 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/syn/3.0.11
+syn 3.0.12 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/syn/3.0.12
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -2470,8 +2470,8 @@ thiserror 1.0.69 (MIT OR Apache-2.0)
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
-thiserror 2.0.24 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/thiserror/2.0.24
+thiserror 2.0.27 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/thiserror/2.0.27
     text:   [59d8f0ba] LICENSE-APACHE
     text:   [fe2a9817] LICENSE-MIT
 
@@ -3022,8 +3022,8 @@ yoke 0.8.4 (Unicode-3.0)
     source: https://crates.io/crates/yoke/0.8.4
     text:   [96fb22b4] LICENSE
 
-zbus 5.19.0 (MIT)
-    source: https://crates.io/crates/zbus/5.19.0
+zbus 5.19.1 (MIT)
+    source: https://crates.io/crates/zbus/5.19.1
     text:   [4e7947a1] LICENSE
 
 zbus-secret-service-keyring-store 1.0.1 (MIT OR Apache-2.0)
@@ -3943,20 +3943,20 @@ contains the part of them it uses.
     source: https://www.npmjs.com/package/@internationalized/number/v/3.6.10
     text:   [c9e2aef7] LICENSE
 
-@intlify/core-base 11.6.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/core-base/v/11.6.0
+@intlify/core-base 11.7.0 (MIT)
+    source: https://www.npmjs.com/package/@intlify/core-base/v/11.7.0
     text:   [4cba88ae] LICENSE
 
-@intlify/devtools-types 11.6.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/devtools-types/v/11.6.0
+@intlify/devtools-types 11.7.0 (MIT)
+    source: https://www.npmjs.com/package/@intlify/devtools-types/v/11.7.0
     text:   [ff1b6dc4] LICENSE
 
-@intlify/message-compiler 11.6.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/message-compiler/v/11.6.0
+@intlify/message-compiler 11.7.0 (MIT)
+    source: https://www.npmjs.com/package/@intlify/message-compiler/v/11.7.0
     text:   [4cba88ae] LICENSE
 
-@intlify/shared 11.6.0 (MIT)
-    source: https://www.npmjs.com/package/@intlify/shared/v/11.6.0
+@intlify/shared 11.7.0 (MIT)
+    source: https://www.npmjs.com/package/@intlify/shared/v/11.7.0
     text:   [4cba88ae] LICENSE
 
 @jridgewell/gen-mapping 0.3.13 (MIT)
@@ -4972,8 +4972,8 @@ vue-demi 0.14.10 (MIT)
     source: https://www.npmjs.com/package/vue-demi/v/0.14.10
     text:   [96f9070b] LICENSE
 
-vue-i18n 11.6.0 (MIT)
-    source: https://www.npmjs.com/package/vue-i18n/v/11.6.0
+vue-i18n 11.7.0 (MIT)
+    source: https://www.npmjs.com/package/vue-i18n/v/11.7.0
     text:   [4cba88ae] LICENSE
 
 vue-router 5.7.7 (MIT)

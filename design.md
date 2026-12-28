@@ -67,7 +67,12 @@ pointer events. The first element in the tab order on every page is a skip link 
 `#main-content` (WCAG 2.4.1, `docs/accessibility.md`): a plain `<a href>` styled by `.skip-link`,
 not a `ULink`, because it is an in-page jump the browser performs, focus included, and not a route.
 
-At startup, the application moves through Loading → Setup Wizard or Login → Control Room. After a
+At startup, the application moves through Loading → Setup Wizard or Login → Control Room. On an
+untouched installation the wizard begins with two ways of the same weight, *Set up from scratch* and
+*Restore from a backup* (RD-1720-06): two cards side by side, one below the other on a narrow window.
+The restore has no steps bar; each of its views replaces the one before, its heading takes the focus,
+and what the backup holds is `RestoreContents`, the same as in the settings' dialog. A second factor a
+restore had to leave behind is a notice above every page until a new one is set up. After a
 session becomes ready, transfers, the collector, and captchas connect to the event stream; streams
 and other initial data are loaded once.
 

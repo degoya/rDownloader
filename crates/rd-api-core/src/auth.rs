@@ -16,6 +16,7 @@ use rand::Rng;
 use crate::{ApiError, AppState, scope_policy};
 
 mod credential;
+mod first_setup;
 mod middleware;
 mod password;
 mod refusal_log;
@@ -24,6 +25,7 @@ mod token_rate;
 mod tokens;
 
 pub use credential::*;
+pub use first_setup::*;
 pub use middleware::*;
 pub use password::*;
 pub use tokens::*;
@@ -132,6 +134,8 @@ pub struct AuthService {
     /// A plain mutex: no caller holds it across an `.await`, and a [`LoginAttempt`] has to
     /// release its slot from `Drop`, where nothing can be awaited.
     throttle: SharedThrottle,
+    /// Who may set an installation up; see [`FirstSetupTurn`].
+    first_setup: std::sync::Arc<tokio::sync::RwLock<()>>,
 }
 
 type SharedThrottle = std::sync::Arc<std::sync::Mutex<Option<rd_authn::LoginThrottle>>>;

@@ -8,7 +8,7 @@
 # `attempt`, so a failure is listed and the run goes on.
 #
 # Expects from the caller what check.sh's scope section computes (`wide_reason`, `test_packages`,
-# `dependant_packages`, `rd_api_selected`, `rd_api_all`, `rd_api_binaries`, `rd_api_filter`,
+# `dependant_packages`, `dependant_test_packages`, `rd_api_selected`, `rd_api_all`, `rd_api_binaries`, `rd_api_filter`,
 # `rd_api_reason`, `RD_API_MAP`, `failpoints`, `crash_triggers`), `run_tests`, `step`,
 # `skip` and `attempt`, rd_crash_matrix_runs from lib/crash-matrix.sh, and the working directory
 # at the checkout root. A --full that builds on a green per crate (lib/check-reuse-crates.sh) also
@@ -23,7 +23,7 @@ rd_check_rust_tests() {
 # The named steps of rd_check_rust_tests (RD-1280-08), in its order.
 
 # The workspace but rd-api in a wide run; otherwise the touched crates and one level of reverse
-# dependencies, library and binaries.
+# dependencies, library and binaries, whose test programs are compiled only.
 rd_check_rust_tests_crates() {
     local crate
     local -a args=()
@@ -52,8 +52,26 @@ rd_check_rust_tests_crates() {
                 fi
             done
             attempt run_tests "${args[@]}"
-            skip "integration tests of ${#dependant_packages[@]} reverse dependencies" "branch level"
+            rd_check_rust_tests_dependant_programs
         fi
+    fi
+}
+
+# The test programs of the reverse dependencies, compiled and never run (RD-1720-01): a signature
+# changed in rd-http left this check green while a test program of rd-ftp no longer compiled.
+# Through clippy, which checks types and neither generates code nor links: a `--no-run` would link
+# the dependency graph into every program. With the arguments of the clippy stage on the touched
+# crates, so that what it checked is not checked again; `cargo check` shares no workspace crate
+# with it.
+rd_check_rust_tests_dependant_programs() {
+    local crate
+    local -a args=()
+    if [[ ${#dependant_test_packages[@]} -gt 0 ]]; then
+        step "test programs of the reverse dependencies, compiled only (${#dependant_test_packages[@]} crates)"
+        echo "    ${dependant_test_packages[*]}"
+        for crate in "${dependant_test_packages[@]}"; do args+=(-p "$crate"); done
+        attempt env CARGO_BUILD_JOBS="$JOBS" cargo clippy "${args[@]}" --test '*' -j "$JOBS" -- -D warnings
+        skip "running the test programs of ${#dependant_test_packages[@]} reverse dependencies" "branch level; they were compiled"
     fi
 }
 

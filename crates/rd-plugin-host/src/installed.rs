@@ -6,6 +6,7 @@ use crate::{PluginInstaller, PluginManifest, VerifiedPackage, VersionRole};
 
 mod cache;
 mod disk;
+mod from_backup;
 mod refused;
 mod reported;
 mod short_names;
@@ -16,6 +17,7 @@ use disk::{
     install_stagings, list_incompatible_sync, list_installed_sync, load_one, load_verified_sync,
     locale_bundle_sync, read_package_parts,
 };
+pub use from_backup::{BackupPackage, BackupVerdict, judge_backup_packages};
 pub use refused::RefusedInstall;
 pub(crate) use reported::ReportedRefusals;
 pub use short_names::{ShortNameHolder, ShortNameLoser};

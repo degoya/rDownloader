@@ -8,12 +8,17 @@ use rd_plugin_host::PluginVerifier;
 /// Trusts every confirmed key, so third-party plugins verify.
 pub(crate) fn trust_keys(verifier: &PluginVerifier, keys: Vec<PluginTrustedKey>) {
     for key in keys {
-        if let Err(error) = verifier.trust_key_base64(key.key_id.clone(), &key.public_key) {
-            tracing::warn!(
+        match verifier.add_key_base64(key.key_id.clone(), &key.public_key) {
+            Ok(true) => {}
+            Ok(false) => tracing::warn!(
+                key_id = %key.key_id,
+                "skipping a confirmed plugin signing key under the id of another trusted one"
+            ),
+            Err(error) => tracing::warn!(
                 key_id = %key.key_id,
                 error = %error,
                 "skipping unreadable confirmed plugin signing key"
-            );
+            ),
         }
     }
 }

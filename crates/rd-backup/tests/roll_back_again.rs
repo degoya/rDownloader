@@ -95,6 +95,7 @@ fn pending(phase: Phase) -> PendingRestore {
         app_version: "1.6.0".to_owned(),
         minted_secrets: vec!["vault://minted".to_owned()],
         user_files: Vec::new(),
+        of_new_installation: false,
     }
 }
 
@@ -347,4 +348,27 @@ fn a_state_that_shows_nothing_for_certain_is_left_alone() {
             assert_eq!(tree(&place.data()), before);
         }
     }
+}
+
+/// Nobody could sign in to look at it: of a new installation's restore only the reason stays.
+#[test]
+fn a_new_installation_keeps_nothing_of_a_restore_that_did_not_start() {
+    let place = Place::new();
+    put_files(&place.data(), &[DATABASE], ORIGINAL);
+    put_folders(&place.data(), &FOLDERS, ORIGINAL);
+    let prepared = place.data().join("prepared");
+    prepare(&prepared);
+    let marker = PendingRestore {
+        of_new_installation: true,
+        ..pending(Phase::Staged)
+    };
+    cutover::stage(&place.layout, &prepared, &marker).expect("stage");
+    cutover::apply_pending(&place.layout).expect("switch");
+    cutover::roll_back(&place.layout, "it did not open").expect("roll back");
+    place.original_is_back(&[]);
+    let left: Vec<_> = fs::read_dir(&place.failed)
+        .expect("failed")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(left, ["outcome.json"]);
 }

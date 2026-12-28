@@ -69,6 +69,16 @@ pub fn seal_executable(config: &mut Value, approved: bool, secret_ref: Option<&s
     }
 }
 
+/// Seals the path of `config` over the vault reference `after` when its seal over `before` held;
+/// answers whether it did. For a restore that has to give a target another reference.
+pub fn reseal_executable(config: &mut Value, before: &str, after: &str) -> bool {
+    let held = executable_of(config).is_some_and(|path| sealed(config, Some(before), path));
+    if held {
+        seal_executable(config, true, Some(after));
+    }
+    held
+}
+
 /// The program path delivery may start for `target`: `None` for the lookup, an error for a
 /// path no administrator sealed.
 pub(crate) fn runnable_executable<'a>(

@@ -232,7 +232,7 @@ fn what_is_left_undescribed_only_shrinks() {
     const SUMMARIES: usize = 275;
     const DESCRIPTIONS: usize = 421;
     const PARAMETERS: usize = 180;
-    const FIELDS: usize = 1_728;
+    const FIELDS: usize = 1_724;
     const DATES: usize = 18;
 
     let document = document();

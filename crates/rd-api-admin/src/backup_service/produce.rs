@@ -145,8 +145,8 @@ pub(crate) async fn load_key(
 }
 
 /// What an archive holds besides the database: the settings bundle sealed under `key`, the
-/// torrent session, the stored `.torrent` files, the user's own scripts and the archive password
-/// list. An archive is always sealed, so the list lies nowhere it could be read.
+/// torrent session, the stored `.torrent` files, the user's own scripts, the archive password
+/// list, the installed plugins and the credentials the bundle does not carry. An archive is always sealed, so the list lies nowhere it could be read.
 pub(crate) async fn backup_sources(
     state: &AppState,
     key: &BackupKey,
@@ -171,6 +171,12 @@ pub(crate) async fn backup_sources(
             scripts: Some(scripts),
             password_list: Some(password_list),
         },
+        plugins: Some(state.admin.plugins.root().to_path_buf()),
+        credentials: Some(Box::new(
+            crate::backup_credentials::Sealer::new(state, key).map_err(|error| {
+                BackupError::new("backup.key_unavailable", format!("{error:#}"))
+            })?,
+        )),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         instance_id: instance_id.to_owned(),
     })

@@ -311,7 +311,8 @@ step_public_ci() {
     for workflow in ${workflows[@]+"${workflows[@]}"}; do
         rd_public_ci_dispatch_workflow "$branch" "$workflow" || return 1
     done
-    rd_public_ci_wait "$branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" || status=$?
+    rd_public_ci_wait "$branch" "$sha" workflow_dispatch "$RD_PUBLIC_CI_AFTER" \
+        "${RD_PUBLIC_CI_STARTED[@]}" || status=$?
     if [[ "$status" -ne 0 ]]; then
         rd_public_ci_delete "$branch" || true
         echo "the tag is not made while the public CI is not green" >&2

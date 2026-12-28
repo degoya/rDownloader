@@ -133,6 +133,8 @@ declare module 'vue' {
     ResetConfirmModal: typeof import('./src/components/ResetConfirmModal.vue')['default']
     RestartNotice: typeof import('./src/components/RestartNotice.vue')['default']
     RestartPendingNotice: typeof import('./src/components/settings/RestartPendingNotice.vue')['default']
+    RestoreContents: typeof import('./src/components/restore/RestoreContents.vue')['default']
+    RestoreProblems: typeof import('./src/components/restore/RestoreProblems.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     RoutingBackupButtons: typeof import('./src/components/routing/RoutingBackupButtons.vue')['default']
@@ -148,6 +150,7 @@ declare module 'vue' {
     SchedulePauseNotice: typeof import('./src/components/SchedulePauseNotice.vue')['default']
     SearchableSelect: typeof import('./src/components/SearchableSelect.vue')['default']
     SearchPalette: typeof import('./src/components/SearchPalette.vue')['default']
+    SecondFactorNotice: typeof import('./src/components/SecondFactorNotice.vue')['default']
     SecretField: typeof import('./src/components/SecretField.vue')['default']
     SectionHeader: typeof import('./src/components/SectionHeader.vue')['default']
     SettingsAboutTab: typeof import('./src/components/settings/SettingsAboutTab.vue')['default']
@@ -330,8 +333,10 @@ declare module 'vue' {
     WeekWindowRow: typeof import('./src/components/WeekWindowRow.vue')['default']
     WizardPairingStep: typeof import('./src/components/wizard/WizardPairingStep.vue')['default']
     WizardPasswordStep: typeof import('./src/components/wizard/WizardPasswordStep.vue')['default']
+    WizardRestore: typeof import('./src/components/wizard/WizardRestore.vue')['default']
     WizardSelectionStep: typeof import('./src/components/wizard/WizardSelectionStep.vue')['default']
     WizardServicesStep: typeof import('./src/components/wizard/WizardServicesStep.vue')['default']
+    WizardStartStep: typeof import('./src/components/wizard/WizardStartStep.vue')['default']
     WizardStorageStep: typeof import('./src/components/wizard/WizardStorageStep.vue')['default']
   }
 }

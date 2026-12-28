@@ -9,7 +9,7 @@ import { useToast } from '@nuxt/ui/composables'
 import { useI18n } from 'vue-i18n'
 
 import { api, responseError } from '@/api/client'
-import type { RemovedCredentials, SettingsBundle } from '@/api/types'
+import type { LeftOutHotfolder, RemovedCredentials, SettingsBundle } from '@/api/types'
 import { useConfirm } from '@/composables/useConfirm'
 import { JsonRefusal, useJsonImport } from '@/composables/useJsonImport'
 import SecretField from '@/components/SecretField.vue'
@@ -110,14 +110,27 @@ async function selectFile(file: File | null | undefined): Promise<void> {
 
 const CREDENTIAL_KINDS = ['accounts', 'proxy_profiles', 'usenet_servers', 'auth_profiles', 'indexers', 'subscriptions'] as const
 
-/** What the confirmation says: what is replaced, and which stored credentials go with it (RD-1650-19). */
-function confirmText(removed: RemovedCredentials): string {
+/** The hotfolders an import skips, by name and path (RD-1720-03); empty when it takes them all. */
+function leftOutText(hotfolders: LeftOutHotfolder[]): string {
+  if (!hotfolders.length) return ''
+  const list = hotfolders.map(({ name, path }) => `${name} (${path})`).join(', ')
+  return t('system.backup.import.hotfolders_left_out', { list })
+}
+
+/**
+ * What the confirmation says: which stored credentials go (RD-1650-19), which hotfolders of the
+ * file stay out, and what is replaced.
+ */
+function confirmText(removed: RemovedCredentials, leftOut: LeftOutHotfolder[]): string {
   const list = CREDENTIAL_KINDS
     .filter(kind => removed[kind] > 0)
     .map(kind => t(`system.backup.import.credential_kinds.${kind}`, { count: removed[kind] }, removed[kind]))
     .join(', ')
-  const replaced = t('system.backup.import.confirm_description')
-  return list ? `${t('system.backup.import.credentials_removed', { list })} ${replaced}` : replaced
+  return [
+    list && t('system.backup.import.credentials_removed', { list }),
+    leftOutText(leftOut),
+    t('system.backup.import.confirm_description')
+  ].filter(Boolean).join(' ')
 }
 
 async function restoreBackup(): Promise<void> {
@@ -136,7 +149,7 @@ async function restoreBackup(): Promise<void> {
   }
   const accepted = await confirm({
     title: t('system.backup.import.confirm_title'),
-    description: confirmText(preview.data.credentials_removed),
+    description: confirmText(preview.data.credentials_removed, preview.data.hotfolders_left_out),
     confirmLabel: t('system.backup.import.confirm'),
     confirmIcon: 'i-lucide-database-backup',
     destructive: true
@@ -166,7 +179,10 @@ async function restoreBackup(): Promise<void> {
     + response.data.indexers
   toast.add({
     title: t('system.backup.import.success'),
-    description: t('system.backup.import.success_description', { count }),
+    description: [
+      t('system.backup.import.success_description', { count }),
+      leftOutText(response.data.hotfolders_left_out)
+    ].filter(Boolean).join(' '),
     color: 'success',
     icon: 'i-lucide-database-backup'
   })

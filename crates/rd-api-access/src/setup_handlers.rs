@@ -7,11 +7,10 @@
 //! seeing it again, without a migration.
 
 use axum::extract::State;
+use rd_api_core::auth::WIZARD_COMPLETED_SETTING;
 use rd_api_core::extract::Json;
 
 use crate::{ApiError, AppState, dto::MessageResponse, dto::SetupStatus};
-
-const WIZARD_COMPLETED_SETTING: &str = "setup.wizard_completed";
 
 /// Reads the stored "user finished the wizard" flag.
 async fn wizard_flag(state: &AppState) -> Result<bool, ApiError> {
@@ -21,6 +20,23 @@ async fn wizard_flag(state: &AppState) -> Result<bool, ApiError> {
         .await?
         .and_then(|value| value.as_bool())
         .unwrap_or(false))
+}
+
+/// Whether a restore left the second factor behind and nobody has set up a new one since.
+async fn second_factor_lost(state: &AppState) -> Result<bool, ApiError> {
+    let noted = state
+        .database
+        .get_setting(rd_db::copy_references::SECOND_FACTOR_LOST)
+        .await?
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    Ok(noted
+        && !state
+            .database
+            .list_mfa_credentials()
+            .await?
+            .iter()
+            .any(|credential| credential.confirmed_at.is_some()))
 }
 
 /// Takes the time zone the first setup sends (RD-1650-19): the one the browser named, or the one the
@@ -103,6 +119,7 @@ pub async fn setup_status(State(state): State<AppState>) -> Result<Json<SetupSta
         capture_agents,
         accounts,
         usenet_servers,
+        second_factor_lost: second_factor_lost(&state).await?,
         // Absolute, because a storage root has to be: the configured directory may be relative
         // to the working directory, and the client cannot resolve that. Falls back to the
         // unresolved path if canonicalisation fails rather than suggesting nothing.

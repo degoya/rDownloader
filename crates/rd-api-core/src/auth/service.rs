@@ -75,6 +75,8 @@ impl AuthService {
             return Err(setup_completed());
         }
         validate_password(password)?;
+        // Not beside a backup being restored, which brings its own (RD-1720-06).
+        let _turn = self.password_setup()?;
         let hash = hash_password(password).await?;
         if !state
             .database

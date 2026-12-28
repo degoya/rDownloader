@@ -5,6 +5,7 @@ use common::{Harness, post_json_strict, test_harness};
 use secrecy::ExposeSecret;
 
 mod credentials;
+mod repeated_hotfolders;
 
 /// Token seeded into an auth profile; a bundle without secrets must never contain it.
 const AUTH_PROFILE_TOKEN: &str = "auth-profile-token-must-stay-out-of-backups";

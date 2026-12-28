@@ -77,8 +77,9 @@ pub const BUNDLED_SECRET_COLUMNS: &[CopyColumn] = &[
     column("subscription_items", "password_ref", "id"),
 ];
 
-/// References the bundle deliberately does not carry (the second factor, sign-in sessions,
-/// vaulted link fragments) or that were added after it: on another machine they point nowhere.
+/// References the settings bundle does not carry. A full backup carries their values beside it, by
+/// reference (`crate::copy_references`, RD-1720-05), all but the second factor's; an archive from
+/// before 1.72 has none of them.
 pub const UNBUNDLED_SECRET_COLUMNS: &[CopyColumn] = &[
     column("notification_targets", "secret_ref", "rowid"),
     column("remote_credentials", "secret_ref", "rowid"),
@@ -96,8 +97,8 @@ pub const UNBUNDLED_SECRET_COLUMNS: &[CopyColumn] = &[
     column("downloads", "secret_fragment_ref", "rowid"),
     column("downloads", "transform_key_ref", "rowid"),
     column("download_request_templates", "body_ref", "rowid"),
-    // RD-1240-13: the VAPID key. On another machine the service makes a new one, and the
-    // browsers turn push on again.
+    // RD-1240-13: the VAPID key. After a restore from before 1.72 on another machine the service
+    // makes a new one, and the browsers turn push on again.
     column("web_push_keys", "private_key_ref", "rowid"),
 ];
 
@@ -154,7 +155,7 @@ pub struct CopyUpdate {
 }
 
 /// Read-only, like the snapshot reader: no journal mode is asked for, which would be a write.
-async fn open_read_only(copy: &Path) -> Result<SqliteConnection> {
+pub(crate) async fn open_read_only(copy: &Path) -> Result<SqliteConnection> {
     let options = SqliteConnectOptions::new()
         .filename(copy)
         .read_only(true)
@@ -172,7 +173,7 @@ fn writable_options(copy: &Path) -> SqliteConnectOptions {
         .journal_mode(SqliteJournalMode::Delete)
 }
 
-async fn open_writable(copy: &Path) -> Result<SqliteConnection> {
+pub(crate) async fn open_writable(copy: &Path) -> Result<SqliteConnection> {
     SqliteConnection::connect_with(&writable_options(copy))
         .await
         .with_context(|| format!("open database copy {}", copy.display()))
@@ -460,6 +461,11 @@ pub async fn unfinished_destinations(copy: &Path) -> Result<Vec<String>> {
 mod schema;
 
 pub use schema::foreign_schema_objects;
+
+#[path = "restore_copy_hotfolders.rs"]
+mod hotfolders;
+
+pub use hotfolders::{WatchedFolder, delete_hotfolders, watched_folders};
 
 #[cfg(test)]
 #[path = "restore_copy_tests.rs"]

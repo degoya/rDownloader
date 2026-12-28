@@ -6,6 +6,10 @@ use super::*;
 #[derive(Serialize, ToSchema)]
 pub struct AuthStatus {
     pub setup_required: bool,
+    /// Nobody has set anything up here, so a full backup can be restored instead of setting up.
+    pub restore_offered: bool,
+    /// A backup is being restored into this installation, up to the restart at its end.
+    pub setup_restoring: bool,
     pub authenticated: bool,
     /// The administrator login is switched off in the settings; every request is trusted.
     #[serde(default)]
@@ -44,6 +48,9 @@ pub struct SetupStatus {
     /// user, so accepting the suggestion produced a failure. Suggesting the directory the service
     /// actually writes to means the offered value is one it has already created.
     pub suggested_storage_path: String,
+    /// A restore left the second factor behind, which no backup carries: signing in takes the
+    /// password alone until a new one is set up.
+    pub second_factor_lost: bool,
 }
 
 /// Initial administrator password.

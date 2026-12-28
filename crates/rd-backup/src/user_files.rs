@@ -189,7 +189,7 @@ fn list(folder: &Path) -> io::Result<Option<Listing>> {
 
 const TOO_LARGE: &str = "larger than a backup holds";
 
-enum Copied {
+pub(crate) enum Copied {
     Whole(u64),
     Missing,
     Refused(String),
@@ -197,7 +197,7 @@ enum Copied {
 
 /// Copies one plain file of at most `limit` bytes with its executable bit. What is wrong with the
 /// source is [`Copied::Refused`]; only the target's own trouble is an error.
-fn copy_file(from: &Path, to: &Path, limit: u64) -> anyhow::Result<Copied> {
+pub(crate) fn copy_file(from: &Path, to: &Path, limit: u64) -> anyhow::Result<Copied> {
     // Asked before it is opened: opening a pipe waits for whoever writes into it.
     let metadata = match std::fs::metadata(from) {
         Ok(metadata) => metadata,

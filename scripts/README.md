@@ -109,7 +109,7 @@ and taken WSL down more than once.
 
 | Mode | What it runs | What it records | Who runs it |
 | --- | --- | --- | --- |
-| *(none)* | Branch level (RD-120-58): clippy and tests of the touched crates, lib/bin tests of one level of reverse dependencies, `rd-api --lib`, the `rd-api` suites `lib/rd-api-tests.map` selects; web and extension when touched | a branch green for HEAD (`.rd-verified/`) | one per branch, at its end; never on an integration branch |
+| *(none)* | Branch level (RD-120-58): clippy and tests of the touched crates, lib/bin tests of one level of reverse dependencies, whose test programs are only compiled (RD-1720-01), `rd-api --lib`, the `rd-api` suites `lib/rd-api-tests.map` selects; web and extension when touched | a branch green for HEAD (`.rd-verified/`) | one per branch, at its end; never on an integration branch |
 | `--full` | Everything: workspace, every `rd-api` suite, crash matrix, web, extension; clippy only over what changed since the closest recorded `clippy` green (a member's own targets for its test code, the reverse hull of a changed library; none when that reaches rd-api or a manifest), recorded as `clippy` for the tree (RD-1410-04); out of reach, the whole workspace as `--clippy-all` lints it when `Cargo.lock` or a manifest changed since the newest `clippy` green, otherwise a skip named again above the closing line (RD-1590-09); ends before the lock when a `--full` green covers the content up to documentation (RD-160-06), per crate when one covers it in part (RD-1150-06); over a tree a preflight green covers it also skips the file checks, `cargo fmt`, both maps and gitleaks, while job layout and version copies still run (RD-1280-13) | each half (`rust`, `web`, `clippy`, `preflight`) by tree in `.rd-verified-full/`, a red run the green halves too (RD-1270-22) | once per wave on `development` / the integration branch, the release chain |
 | `--again` | With `--full`, `--windows` or `--preflight`: runs even what a green already covers | as the mode it goes with | after a suspected bad record |
 | `--defer` | `git diff --check`, locale parity and the typecheck as the diff demands; only text, translations and appearance, anything else refused by name | nothing — the next ordinary run takes the commits along | a triviality |
@@ -220,8 +220,9 @@ and `pnpm` commands; the scripts need no help.
 **Two levels (RD-120-58).** Without `--full`, `check.sh` runs at **branch level**. It derives the
 change set once — everything since the OLDER of the branch point and the last green run of this
 checkout — and runs what that demands: clippy (all targets) and every test of the touched crates
-under `crates/`; the library and binary tests of **one level** of reverse dependencies; `rd-api
---lib`; and only the `rd-api` integration suites the change needs. A suite is one module of the
+under `crates/`; the library and binary tests of **one level** of reverse dependencies, whose
+test programs are compiled by Clippy and not run (RD-1720-01; not `rd-api`'s six, which the map
+decides, nor crash programs, empty without their feature); `rd-api --lib`; and only the `rd-api` integration suites the change needs. A suite is one module of the
 six integration binaries, one per subject (`crates/rd-api/tests/<subject>/main.rs`, RD-150-10);
 the run builds the binaries holding the selected suites, in batches of four, and with nextest
 filters them to those suites (`-E 'test(/^(mfa|auth)::/)'`). Which suites is
@@ -258,7 +259,7 @@ scope rules, the exports' link guard, the job archive, the scope boundary, and `
 `run_step`, `export-wiki.sh`'s private markers, `integrate.sh`'s merge half, merge drivers, gate
 and run order (with stand-ins for what compiles), `public-ci.sh` with its job-level reporting and
 `ci-log.sh` against scratch repositories and a stub `gh`, `check.sh`'s failure list and its
-collecting script tests (`check-stages.sh`), its preflight (`check-preflight.sh`), its gate (`check-gate.sh`), its web half beside the Rust half
+collecting script tests (`check-stages.sh`), its preflight (`check-preflight.sh`), its gate (`check-gate.sh`), the reverse dependencies' test programs it compiles (`check-dependant-tests.sh`), its web half beside the Rust half
 (`check-web-beside.sh`), the halves a red `--full` records and the next reuses (`check-record.sh`), the `--full` lint from the gate's `clippy` green to the release's `step_clippy` (`release-clippy-reuse.sh`) and its workspace lint after a dependency change (`full-lint-dependencies.sh`), the parallelism defaults of `lib/jobs.sh` (`jobs.sh`) on a stand-in `nproc` and `watch-run.sh` against stand-in runs, the `rd-api` suite selection
 (`rd-api-suites.sh`) on a scratch tree, the documentation's release facts
 (`doc-facts.sh`) on a fixture tree, the contract reference and the template check
@@ -756,7 +757,9 @@ waited for, named with their ids (`rd_public_ci_earlier`, RD-1550-01). ci.yml is
 and the release workflows only once its `rust (<image>)` jobs are on their runners, or after
 `RD_PUBLIC_CI_HEAD_START` seconds (600; `rd_public_ci_head_start`, RD-1560-30): dispatched
 together, they took the account's runners while `rust (windows-2025)` waited for `web`, and it
-started at +11 min in 1.55.0. `public-ci.sh --release-workflows` orders them the same way. There is no fixed
+started at +11 min in 1.55.0. `public-ci.sh --release-workflows` orders them the same way. The ids
+`gh workflow run` answers with are followed from the first look, whether GitHub lists the runs yet or not; one it does
+not answer for is neither green nor red and is waited for (RD-1720-04). There is no fixed
 deadline for a run that is going (RD-150-10; every job carries
 its own `timeout-minutes`): only a run that has not appeared after 15 minutes
 (`RD_PUBLIC_CI_TIMEOUT`) or is still going after six hours (`RD_PUBLIC_CI_CEILING`) fails it. The branch is deleted when
