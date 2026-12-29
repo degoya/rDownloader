@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.73.0"
+    "version": "1.74.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -8129,7 +8129,7 @@
           "capture"
         ],
         "summary": "Takes a page's Click'n'Load request from the browser extension.",
-        "description": "The links go to the LinkGrabber and are checked. With the setting `click_and_load_autostart`\nthe ones found online start afterwards, if the token holds `capture:queue`; without that right\nthey wait, and the answer says so with `start_withheld`.",
+        "description": "The links go to the LinkGrabber and are checked. With the setting `click_and_load_autostart`\nthe ones found online start afterwards, if the token holds `capture:queue`, and the answer has\n`starts_when_online`; without that right they wait, and it has `start_withheld`.",
         "operationId": "capture_click_and_load",
         "requestBody": {
           "content": {
@@ -45066,7 +45066,8 @@
           "crawled_found",
           "crawled_dropped",
           "crawled_left_out",
-          "start_withheld"
+          "start_withheld",
+          "starts_when_online"
         ],
         "properties": {
           "batch": {
@@ -45117,6 +45118,10 @@
           "start_withheld": {
             "type": "boolean",
             "description": "Click'n'Load links that would have started by themselves (`click_and_load_autostart`), but\nthe device that handed them over was paired without `capture:queue`. They wait in the\nLinkGrabber."
+          },
+          "starts_when_online": {
+            "type": "boolean",
+            "description": "Click'n'Load links that start by themselves (`click_and_load_autostart`): the ones the check\nfinds online. The check runs after this answer, so which they are is not known yet."
           }
         }
       },

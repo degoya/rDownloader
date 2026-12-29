@@ -199,6 +199,7 @@ export function sessionRules(hosts) {
 export function handoverOutcome(result) {
   if (result?.ok && result.code === PICK_WAITING) return { key: 'pickWaiting', substitutions: [String(result.entries ?? 0)] }
   if (result?.ok && result.startWithheld) return { key: 'cnlStartWithheld', substitutions: [String(result.links ?? 0)] }
+  if (result?.ok && result.startsWhenOnline) return { key: 'cnlStarting', substitutions: [String(result.links ?? 0)] }
   if (result?.ok) return { key: 'cnlSent', substitutions: [String(result.links ?? 0)] }
   if (result?.status === 401) return { key: 'cnlFailed', reasonKey: 'errorUnauthorized' }
   const reasonKey = REFUSAL_MESSAGES[result?.code]

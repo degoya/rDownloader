@@ -32,9 +32,11 @@ impl Deadlines {
 pub(crate) enum DirectProbe {
     /// Nothing was asked: there was no client. The reclassification probes for itself.
     Unasked,
-    /// The address answered with an error, could not be reached or did not answer within the
-    /// probe's deadline. Asking it again would only wait as long a second time (RD-1490-13).
+    /// The address answered with an error.
     Failed,
+    /// The address could not be reached or did not answer within the probe's deadline. The rest of
+    /// the same try does not ask it again (RD-1490-13); a later try does (RD-1740-07).
+    Unanswered,
     /// The address, one it redirected to or what its name resolved to at the connection is one the
     /// link's address rule refuses (RD-1660-04).
     Refused,
@@ -138,7 +140,16 @@ pub(crate) async fn probe_direct_within(
         {
             DirectProbe::Refused
         }
-        Ok(Err(_)) | Err(_) => DirectProbe::Failed,
+        Ok(Err(HttpDownloadError::Failure(failure)))
+            if !matches!(
+                failure.code.as_deref(),
+                Some("download.network_failed" | rd_http::CODE_NAME_UNRESOLVED)
+            ) =>
+        {
+            DirectProbe::Failed
+        }
+        Ok(Err(HttpDownloadError::Failure(_))) | Err(_) => DirectProbe::Unanswered,
+        Ok(Err(_)) => DirectProbe::Failed,
     };
     (result, probe)
 }

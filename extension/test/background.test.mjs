@@ -87,7 +87,7 @@ test('the worker registers the events it has to be woken for', () => {
   ]) {
     assert.ok(atLoad.includes(name), `${name} is never registered`)
   }
-  assert.equal(atLoad.filter((name) => name === 'permissions.onAdded').length, 1, 'a new grant records a site and does nothing else')
+  assert.equal(atLoad.filter((name) => name === 'permissions.onAdded').length, 1, 'a new grant is heard once')
 })
 
 test('no registration waits on a promise in the source either', () => {

@@ -27,6 +27,9 @@ __pycache__/
 playwright-report/
 test-results/
 /dist/plugins/*.rdplug
+# The last release's packages (scripts/released-plugins.sh).
+/dist/released-plugins/
+/dist/.released-plugins.*/
 # The prebuilt Linux binaries the container image copies (docker/Dockerfile, target `prebuilt`).
 /dist/docker/
 # The browser extension is built into /artifacts/browser-extensions, which the line above

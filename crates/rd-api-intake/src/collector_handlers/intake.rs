@@ -184,6 +184,7 @@ async fn intake(
         crawled_dropped: crawled.dropped,
         crawled_left_out: left_out,
         start_withheld: start == Start::Withheld,
+        starts_when_online: start == Start::Checked,
     })
 }
 

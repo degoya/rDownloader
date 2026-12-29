@@ -175,12 +175,11 @@ rd_public_ci_start() {
     [[ ! "$answer" =~ /actions/runs/([0-9]+) ]] || RD_PUBLIC_CI_STARTED+=("${BASH_REMATCH[1]}")
 }
 
-# Starts ci.yml on branch $1 for the platforms in JSON list $2, and with JSON list $3, when given,
-# as its once-per-run `jobs`.
+# Starts ci.yml on branch $1 for the platforms in JSON list $2; $3, when given, is its JSON list of
+# once-per-run `jobs`, $4 the coming release its tests are told (public-ci-version.sh).
 rd_public_ci_dispatch() {
-    local -a jobs=()
-    [[ -z "${3:-}" ]] || jobs=(-f jobs="$3")
-    echo "starting ci.yml on $1 for $2${3:+, once-per-run jobs $3}"
+    local -a jobs=(${3:+-f "jobs=$3"} ${4:+-f "release_version=$4"})
+    echo "starting ci.yml on $1 for $2${3:+, once-per-run jobs $3}${4:+, its tests as release $4}"
     rd_public_ci_start ci.yml --repo "$PUBLIC_REPO" --ref "$1" -f platforms="$2" "${jobs[@]}"
 }
 

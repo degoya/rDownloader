@@ -91,7 +91,7 @@ rd_component_gates() {
     if [[ "$unbumped_scope" != "every plugin"* && ${#unbumped_names[@]} -eq 0 ]]; then
         echo "    no plugin in the change set"
     else
-        unbumped="$(scripts/build-plugins.sh --list-unbumped "${unbumped_names[@]+"${unbumped_names[@]}"}")"
+        unbumped="$(scripts/build-plugins.sh --list-unbumped "${unbumped_names[@]+"${unbumped_names[@]}"}")" || exit 1
         if [[ -n "$unbumped" ]]; then
             echo "!! these plugins changed but kept a version that is already signed:" >&2
             echo >&2

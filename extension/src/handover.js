@@ -19,6 +19,7 @@
 // - The grant is given back afterwards: `cookies` unless a site allowed to hand files over
 //   stands on it (RD-130-16), the origin unless it was already held before this consent.
 
+import { createAfterGrant } from './after-grant.js'
 import { fromOwnPage as isOwnPage } from './sender.js'
 import { declineHandover, deliverHandover, listHandovers } from './handover-api.js'
 import { holdsCookieConsent, releasedGrant } from './files.js'
@@ -54,6 +55,9 @@ export const POLL_MESSAGE = 'rdownloader:handover-poll'
 
 export const MESSAGE_TYPES = [CONSENT_MESSAGE, DELIVER_MESSAGE, DECLINE_MESSAGE, POLL_MESSAGE]
 
+/** The name of this flow's questions in `after-grant.js`. */
+const FLOW = 'handover'
+
 /** The session-state keys this module owns. */
 const STATE_KEYS = ['handoverConsents', 'handoverAnnounced', 'handoverNotifications']
 
@@ -76,6 +80,9 @@ export function scopeHost(scope) {
     return ''
   }
 }
+
+/** The host of a pattern `scopeOrigin` produced. */
+const hostOfPattern = (origin) => scopeHost(origin.slice(0, -1))
 
 /**
  * Whether a cookie may leave the browser for a scope's host: set on the host itself or on a
@@ -123,7 +130,8 @@ export function createHandover({
   deliver = deliverHandover,
   decline = declineHandover,
   read = readScopeCookies,
-  send = (payload) => api.runtime.sendMessage(payload)
+  send = (payload) => api.runtime.sendMessage(payload),
+  afterGrant = createAfterGrant({ api })
 }) {
   const [CONSENTS_KEY, ANNOUNCED_KEY, NOTIFICATIONS_KEY] = STATE_KEYS
   const memory = new Map()
@@ -252,7 +260,10 @@ export function createHandover({
   async function finishConsent(handover, recorded, request) {
     const granted = await request.catch(() => false)
     await recorded
-    if (!granted) return { ok: false, code: 'denied' }
+    if (!granted) {
+      await send({ type: CONSENT_MESSAGE, id: handover.id, origin: null }).catch(() => null)
+      return { ok: false, code: 'denied' }
+    }
     try {
       return (await send({ type: DELIVER_MESSAGE, id: handover.id })) ?? { ok: false, code: 'background' }
     } catch {
@@ -269,9 +280,10 @@ export function createHandover({
 
   /**
    * The background's half: reads the scope the *service* names for this request, checks the
-   * grant, reads that host's cookies and hands them over. The consent is taken once.
+   * grant, reads that host's cookies and hands them over. The consent is taken once. `telling`
+   * is called once a notification of its own says how it ended.
    */
-  async function complete(id) {
+  async function complete(id, telling = () => {}) {
     const config = await loadConfig()
     if (!config?.token) return { ok: false, code: 'unconfigured' }
     const consented = (await load(CONSENTS_KEY, {}))[id]
@@ -299,6 +311,7 @@ export function createHandover({
     if (!taken) return { ok: false, code: 'consent' }
 
     const host = scopeHost(handover.scope)
+    telling()
     let result
     try {
       const content = toNetscape(await read(api, handover.scope), host)
@@ -314,6 +327,20 @@ export function createHandover({
     else await notify?.(failureNotice(result, host))
     return { ok: result.ok, code: result.code }
   }
+
+  /** The grant came: goes on without the popup, so what it would have shown is a notification. */
+  async function onGranted(id, origin) {
+    let told = false
+    const result = await complete(id, () => { told = true })
+    if (!result.ok && !told) {
+      const code = result.code === 'not_waiting' ? 'browser_session.not_waiting' : result.code
+      await notify?.(failureNotice({ ...result, code }, hostOfPattern(origin)))
+      // Gives back the grant of a request that stopped waiting.
+      void poll()
+    }
+    return result
+  }
+  afterGrant.on(FLOW, onGranted)
 
   async function refuse(id) {
     const config = await loadConfig()
@@ -339,13 +366,20 @@ export function createHandover({
     }
     if (!id) return { ok: false, code: 'id' }
     if (request.type === CONSENT_MESSAGE) {
+      if (request.origin === null) {
+        await afterGrant.withdraw(FLOW, id)
+        await mutate(CONSENTS_KEY, {}, (consents) => { delete consents[id] })
+        return { ok: true }
+      }
       // Only the shape `scopeOrigin` produces; `complete` still compares it with the service's.
       const origin = typeof request.origin === 'string' && /^https:\/\/[^/*\s]+\/\*$/.test(request.origin) ? request.origin : null
       if (!origin) return { ok: false, code: 'scope' }
+      const asked = afterGrant.ask(FLOW, id, origin)
       await recordConsent(id, origin, request.hadOrigin)
+      await asked
       return { ok: true }
     }
-    if (request.type === DELIVER_MESSAGE) return complete(id)
+    if (request.type === DELIVER_MESSAGE) return afterGrant.run(FLOW, id, () => complete(id))
     return refuse(id)
   }
 

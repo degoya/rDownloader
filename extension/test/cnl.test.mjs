@@ -158,7 +158,11 @@ test('links that wait for want of the right are told apart from links that were 
   const answering = (payload) => async () => ({ ok: true, status: 201, json: async () => ({ candidates: [{}, {}], ...payload }) })
   const withheld = await submitClickAndLoad(CONFIG, { urls: 'https://a.test/x' }, answering({ start_withheld: true }))
   assert.deepEqual(handoverOutcome(withheld), { key: 'cnlStartWithheld', substitutions: ['2'] })
-  for (const payload of [{ start_withheld: false }, {}]) {
+  // RD-1740-02: the ones found online start; how many is known only after their check.
+  const starting = await submitClickAndLoad(CONFIG, { urls: 'https://a.test/x' }, answering({ start_withheld: false, starts_when_online: true }))
+  assert.deepEqual(handoverOutcome(starting), { key: 'cnlStarting', substitutions: ['2'] })
+  // The last one is a service older than both fields.
+  for (const payload of [{ start_withheld: false, starts_when_online: false }, { start_withheld: false }, {}]) {
     const taken = await submitClickAndLoad(CONFIG, { urls: 'https://a.test/x' }, answering(payload))
     assert.deepEqual(handoverOutcome(taken), { key: 'cnlSent', substitutions: ['2'] })
   }

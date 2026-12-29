@@ -79,6 +79,7 @@ async fn with_the_setting_the_online_links_start_and_the_rest_waits() {
         let links = [good.clone(), gone.clone(), unsure.clone(), own.clone()];
         let answer = hand_over(&harness, door, &bearer, &links).await;
         assert_eq!(answer["start_withheld"], false, "{answer}");
+        assert_eq!(answer["starts_when_online"], true, "{answer}");
         started.push(good.clone());
         queued(&harness, &started).await;
         waits(&harness, &gone, "offline").await;
@@ -110,6 +111,7 @@ async fn without_the_setting_nothing_starts() {
     for (door, name) in [(EXTENSION, "extension"), (AGENT, "agent")] {
         let answer = hand_over(&harness, door, &bearer, &[link(name)]).await;
         assert_eq!(answer["start_withheld"], false, "{answer}");
+        assert_eq!(answer["starts_when_online"], false, "{answer}");
         waits(&harness, &link(name), "online").await;
     }
     tokio::time::sleep(NOTHING_STARTS).await;
@@ -126,6 +128,7 @@ async fn a_device_without_the_right_starts_nothing_and_is_told_so() {
     for (door, name) in [(EXTENSION, "extension"), (AGENT, "agent")] {
         let answer = hand_over(&harness, door, CAPTURE_BEARER, &[link(name)]).await;
         assert_eq!(answer["start_withheld"], true, "{answer}");
+        assert_eq!(answer["starts_when_online"], false, "{answer}");
         waits(&harness, &link(name), "online").await;
     }
     tokio::time::sleep(NOTHING_STARTS).await;
@@ -188,6 +191,7 @@ async fn a_scheme_link_waits_with_the_setting_on() {
         assert_eq!(status, StatusCode::CREATED, "{answer}");
         assert_eq!(answer["batch"]["source"], "click_and_load", "{answer}");
         assert_eq!(answer["start_withheld"], false, "{answer}");
+        assert_eq!(answer["starts_when_online"], false, "{answer}");
         waits(&harness, &link(name), "online").await;
     }
     tokio::time::sleep(NOTHING_STARTS).await;

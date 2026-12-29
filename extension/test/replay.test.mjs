@@ -75,8 +75,11 @@ test('webRequest is used for observation only', () => {
   assert.match(background, /onBeforeRequest\.addListener\(interceptor\.onBeforeRequest, REQUEST_FILTER\)/)
   // The gate that used to wait for a hand-granted wildcard is gone with the path it guarded.
   assert.ok(!/registerBodyListener/.test(background), 'the body listener must not come back')
-  // A new grant records the site the popup asked for (`site-consent.js`) and registers nothing.
-  assert.deepEqual(background.match(/permissions\?\.onAdded.*/g), ["permissions?.onAdded?.addListener((added) => dispatch('siteConsent.onAdded', () => siteConsent.onAdded(added)))"])
+  // A new grant goes on with what the popup asked for (`site-consent.js`, `after-grant.js`) and
+  // registers nothing.
+  const [added] = background.match(/permissions\?\.onAdded[\s\S]*?\n\}\)/)
+  assert.deepEqual(added.match(/dispatch\('[\w.]+'/g), ["dispatch('siteConsent.onAdded'", "dispatch('afterGrant.onAdded'"])
+  assert.equal(background.match(/permissions\?\.onAdded/g).length, 1)
 })
 
 test('the header allowlist carries what a download needs and no credential', () => {

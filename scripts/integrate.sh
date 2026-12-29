@@ -227,7 +227,7 @@ fi
 # lock-file update changed 60 components, the question before the build found none, and --windows,
 # --full and public-ci.sh started on them. Asked once, here: for components that were current the
 # build above built nothing, so a question before it would only save a build that is a no-op.
-unbumped="$(scripts/build-plugins.sh --list-unbumped)"
+unbumped="$(scripts/build-plugins.sh --list-unbumped)" || exit 1
 if [[ -n "$unbumped" ]]; then
     echo "!! these plugins changed under a version already signed — raise it on their branch:" >&2
     while read -r name version member package; do

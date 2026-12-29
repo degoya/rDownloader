@@ -34,6 +34,9 @@
 # the once-per-run jobs passed with them (RD-1120-07). The plan, the export, the wait, the record and the deletion
 # are the ones the release pipeline's `public-ci` step uses (scripts/lib/public-ci.sh).
 #
+# A tree whose migration baselines are already at the coming release, its version not yet: the tests
+# are told that release (RD-1740-04, scripts/lib/public-ci-version.sh).
+#
 # Outward: the branch's tree becomes public while the run lasts, minus what
 # scripts/public-exclude.txt leaves out. The export refuses anything gitleaks finds.
 #
@@ -42,6 +45,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/public-ci.sh
 source "$ROOT/scripts/lib/public-ci.sh"
+# shellcheck source=lib/public-ci-version.sh
+source "$ROOT/scripts/lib/public-ci-version.sh"
 # shellcheck source=lib/workspace-version.sh
 source "$ROOT/scripts/lib/workspace-version.sh"
 cd "$ROOT"
@@ -55,7 +60,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --platforms) platforms="${2:?--platforms needs a list}"; shift 2 ;;
         --release-workflows) release_workflows=1; shift ;;
-        -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
         -*) echo "unknown argument: $1" >&2; usage ;;
         *) [[ -z "$branch" ]] || usage; branch="$1"; shift ;;
     esac
@@ -75,6 +80,7 @@ public_branch="ci/${branch//\//-}"
 version="$(git show "$commit:Cargo.toml" | rd_workspace_version)"
 version="${version%%[-+]*}"
 [[ -n "$version" ]] || { echo "no workspace version in $branch:Cargo.toml" >&2; exit 1; }
+coming="$(rd_public_ci_coming_version "$ROOT" "$commit" "$version")" || exit 1
 
 rd_public_ci_log_opening "$branch" "$commit" "$tree"
 checked=("${images[@]}")
@@ -114,7 +120,11 @@ if [[ ${#RD_PUBLIC_CI_MISSING[@]} -gt 0 ]]; then
     platforms_json="$(rd_public_ci_platforms "$(IFS=,; echo "${RD_PUBLIC_CI_MISSING[*]}")")"
 fi
 if [[ -n "$platforms_json" ]]; then
-    rd_public_ci_dispatch "$public_branch" "$platforms_json" "$(rd_public_ci_once_jobs "$ROOT" "$tree")"
+    rd_public_ci_dispatch "$public_branch" "$platforms_json" "$(rd_public_ci_once_jobs "$ROOT" "$tree")" "$coming" || {
+        rd_public_ci_delete "$public_branch" || true
+        echo "!! GitHub did not start ci.yml for $branch; nothing was run." >&2
+        exit 1
+    }
     # ci.yml first, its platform jobs on their runners, then the release workflows (RD-1560-30).
     [[ ${#workflows[@]} -eq 0 ]] || rd_public_ci_head_start "$public_branch" "$sha" "$RD_PUBLIC_CI_AFTER"
 fi

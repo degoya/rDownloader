@@ -152,7 +152,9 @@ impl LinkCheckService {
         };
         let probed = match probed {
             DirectProbe::Answered(probed) => *probed,
-            DirectProbe::Failed | DirectProbe::Refused => return Rerouted::No,
+            DirectProbe::Failed | DirectProbe::Unanswered | DirectProbe::Refused => {
+                return Rerouted::No;
+            }
             DirectProbe::Unasked => match crate::link_check_probe::probe_sniffed(
                 &network.client,
                 &network.headers,

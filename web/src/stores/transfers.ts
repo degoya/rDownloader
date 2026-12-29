@@ -34,6 +34,9 @@ export { PAUSABLE_STATES, PENDING_STATES, RESETTABLE_STATES, RESUMABLE_STATES } 
 export type { ClearScope, PackageChange } from './transfersShared'
 export type { AccountWait } from './transfersRates'
 
+/** Whether a row's file is being fetched right now: not looked up, checked or unpacked. */
+const isFetched = (row: { state: DownloadState }): boolean => row.state === 'downloading'
+
 export const useTransfersStore = defineStore('transfers', () => {
   // Shallow: both lists are replaced, never changed in place. A deep one wraps every row of the
   // queue, and its figures read thirty times as long (RD-1480-18).
@@ -68,6 +71,8 @@ export const useTransfersStore = defineStore('transfers', () => {
    * list says it. A hidden tab reads no list, and its title counts them (RD-106-07).
    */
   const workingSeen = ref<number | null>(null)
+  /** Whether one of them was being fetched, for the graph's average (RD-1740-08). */
+  let fetching = false
   /**
    * The error the last failed `refresh()` put up, the only one a later successful refresh may
    * take down. Refreshes follow every queue event, so clearing whatever `error` held wiped an
@@ -101,6 +106,7 @@ export const useTransfersStore = defineStore('transfers', () => {
         downloads.value = downloadResponse.data
         packages.value = packageResponse.data
         workingSeen.value = null
+        fetching = downloadResponse.data.some(isFetched)
         if (error.value === loadError) error.value = null
         loadError = null
       } else {
@@ -139,6 +145,7 @@ export const useTransfersStore = defineStore('transfers', () => {
       const progress = (data as { progress?: DownloadProgress[] }).progress
       if (!progress) return true
       workingSeen.value = progress.length
+      fetching = progress.some(isFetched)
       const patched = patchProgress(downloads.value, progress)
       if (patched.rows) downloads.value = patched.rows
       return patched.stale
@@ -351,6 +358,7 @@ export const useTransfersStore = defineStore('transfers', () => {
     speedHistory.value = appendTransferRateHistory(speedHistory.value, {
       measuredAt: Date.now(),
       bytesPerSecond: globalRate.value,
+      active: fetching,
       limitBytesPerSecond: rateLimit.value
     })
   }

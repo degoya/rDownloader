@@ -21,6 +21,16 @@ pub(crate) fn most_tries(hoster: &str) -> Option<u32> {
         .map(|(_, most)| *most)
 }
 
+/// Whether [`tries_spent`] ended a download at a request the hoster never answered, which 1.73
+/// counted as a refusal.
+pub(crate) fn spent_without_an_answer(failure: &Failure) -> bool {
+    failure.code.as_deref() == Some(HOSTER_TRIES_SPENT_CODE)
+        && failure
+            .params
+            .get("reason_code")
+            .is_some_and(|code| rd_core::is_unanswered(code))
+}
+
 /// The failure that ends the download after `tries` refusals: the class is kept, and the last
 /// refusal stands in `reason` and `reason_code`.
 pub(crate) fn tries_spent(original: Failure, tries: u32) -> Failure {

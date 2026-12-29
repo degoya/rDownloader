@@ -50,6 +50,9 @@ pub(crate) async fn record_error(
     } else {
         failure
     };
+    if retry_at.is_none() && failure.category.is_retryable() {
+        crate::resolve_log::failed_after_last_try(file, &failure, counted.attempts + 1);
+    }
     // Used-up traffic is a property of the account in the same way (RD-1190-14).
     scheduler
         .note_account_traffic(file, &failure, retry_at)

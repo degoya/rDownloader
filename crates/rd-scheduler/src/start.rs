@@ -171,6 +171,9 @@ impl SchedulerHandle {
         if let Err(error) = handle.recover_stalled_mirror_groups().await {
             tracing::warn!(%error, "stalled mirror groups could not be restarted");
         }
+        if let Err(error) = handle.resume_stopped_without_an_answer().await {
+            tracing::warn!(%error, "downloads stopped without an answer could not be queued again");
+        }
         if let Err(error) = handle.restore_capacity().await {
             tracing::warn!(%error, "storage capacity state could not be restored");
         }

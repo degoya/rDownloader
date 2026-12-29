@@ -12,9 +12,17 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.74.0
+## 1.75.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.74.0
+
+- A Rapidgator file no longer stops when your connection or VPN was down for a while. Only real refusals count, and files 1.73 stopped at a missing answer go on by themselves.
+- When a link check gets no answer, it is tried two more times before the link is shown as unknown.
+- In Firefox, sending a website's login or solving a captcha now goes on after you allow the website. Before, it stopped when Firefox closed the small window.
+- When links from Click'n'Load are set to start by themselves, the browser's notice now says so, instead of telling you to start them.
+- The average in the speed graph now counts only the time in which something was downloading.
 
 ## 1.73.0
 

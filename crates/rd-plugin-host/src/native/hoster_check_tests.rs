@@ -34,16 +34,16 @@ const USERNAME: &str = "person@example.com";
 const COOKIE: &str = "the-account-cookie";
 
 /// The answer of a hoster that keeps the connection open and says nothing.
-const SILENT: u16 = 0;
+pub(super) const SILENT: u16 = 0;
 
 /// A hoster that keeps every request and answers with the status `answer` gives for its number.
-struct Hoster {
+pub(super) struct Hoster {
     port: u16,
     requests: Arc<Mutex<Vec<String>>>,
 }
 
 impl Hoster {
-    async fn start(answer: fn(usize) -> Option<u16>) -> Self {
+    pub(super) async fn start(answer: fn(usize) -> Option<u16>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let port = listener.local_addr().expect("address").port();
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -81,32 +81,32 @@ impl Hoster {
     }
 
     /// A hoster nobody can connect to: nothing ever listens on port 0.
-    fn unreachable() -> Self {
+    pub(super) fn unreachable() -> Self {
         Self {
             port: 0,
             requests: Arc::default(),
         }
     }
 
-    fn requests(&self) -> Vec<String> {
+    pub(super) fn requests(&self) -> Vec<String> {
         self.requests.lock().expect("lock").clone()
     }
 }
 
 /// The hoster's plugin: one request a link, 200 is online, 404 gone, everything else unknown.
-struct Plugin {
-    metadata: ResolverMetadata,
+pub(super) struct Plugin {
+    pub(super) metadata: ResolverMetadata,
     host: Arc<dyn ResolverHost>,
     port: u16,
     /// What the plugin puts into the address's query, for one that tries a credential.
     query: Vec<HostRequestValue>,
-    calls: AtomicUsize,
+    pub(super) calls: AtomicUsize,
     /// The code of every request that failed, in order.
     failures: Mutex<Vec<String>>,
 }
 
 impl Plugin {
-    fn failures(&self) -> Vec<String> {
+    pub(super) fn failures(&self) -> Vec<String> {
         self.failures.lock().expect("lock").clone()
     }
 }
@@ -168,7 +168,7 @@ impl Resolver for Plugin {
 }
 
 /// A service with a Rapidgator account that has a password and a cookie, and `hoster`'s plugin.
-async fn service(
+pub(super) async fn service(
     directory: &std::path::Path,
     hoster: &Hoster,
     query: Vec<HostRequestValue>,
@@ -231,7 +231,7 @@ async fn service(
     (service, plugin)
 }
 
-fn links(count: usize) -> Vec<Url> {
+pub(super) fn links(count: usize) -> Vec<Url> {
     (0..count)
         .map(|number| {
             format!("https://rapidgator.net/file/{number}")
@@ -241,7 +241,7 @@ fn links(count: usize) -> Vec<Url> {
         .collect()
 }
 
-fn count(results: &[rd_core::LinkCheckResult], status: LinkStatus) -> usize {
+pub(super) fn count(results: &[rd_core::LinkCheckResult], status: LinkStatus) -> usize {
     results
         .iter()
         .filter(|result| result.status == status)
@@ -358,6 +358,7 @@ async fn a_hoster_that_never_answers_ends_the_run_with_the_first_timeout() {
     // Every later request would be answered, so a run that goes on shows as online links.
     let hoster = Hoster::start(|number| Some(if number == 1 { SILENT } else { 200 })).await;
     let (service, plugin) = service(directory.path(), &hoster, Vec::new()).await;
+    service.set_check_pauses(&[]);
 
     let results = with_send_timeout(
         Duration::from_millis(500),
@@ -373,6 +374,7 @@ async fn a_hoster_nobody_can_connect_to_ends_the_run() {
     let directory = tempfile::tempdir().expect("tempdir");
     let hoster = Hoster::unreachable();
     let (service, plugin) = service(directory.path(), &hoster, Vec::new()).await;
+    service.set_check_pauses(&[]);
 
     let results = service
         .check_without_account(plugin.metadata.plugin_id, links(40))

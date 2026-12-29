@@ -139,6 +139,8 @@ async fn checked(
 async fn a_host_that_does_not_answer_holds_no_other_link() {
     let directory = tempfile::tempdir().expect("tempdir");
     let harness = common::test_harness(directory.path()).await;
+    // Each try has the same deadline; this is about the first one.
+    harness.scheduler.resolvers().set_check_pauses(&[]);
     let database = &harness.database;
     let silent = format!("http://{}/file/SilentHost", raw_host(answers_nothing).await);
     let stalling = format!(

@@ -40,7 +40,8 @@ const WATCHED_KEYS = ['token', 'server', 'clickAndLoad', SITES_KEY]
 /**
  * Posts one hand-over. Result shape: { ok, status, code, message, links, entries }, and
  * `startWithheld` when the service would have started the links by itself but this pairing may not
- * download directly (RD-1730-04); they wait in the LinkGrabber.
+ * download directly (RD-1730-04); they wait in the LinkGrabber. `startsWhenOnline` when the ones it
+ * finds online start (RD-1740-02); an older service says neither.
  */
 export async function submitClickAndLoad(config, body, fetchImpl = fetch) {
   const result = await request(config, '/api/v1/capture/click-and-load', { method: 'POST', body: JSON.stringify(body) }, fetchImpl)
@@ -49,7 +50,8 @@ export async function submitClickAndLoad(config, body, fetchImpl = fetch) {
   }
   if (!result.ok) return { ok: false, status: result.status, code: result.code, message: result.message, links: 0 }
   const taken = { ok: true, status: result.status, code: null, message: null, links: result.payload?.candidates?.length ?? 0 }
-  return result.payload?.start_withheld === true ? { ...taken, startWithheld: true } : taken
+  if (result.payload?.start_withheld === true) return { ...taken, startWithheld: true }
+  return result.payload?.starts_when_online === true ? { ...taken, startsWhenOnline: true } : taken
 }
 
 /** Whether something already answers the agent's port. Any answer counts; silence does not. */

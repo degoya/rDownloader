@@ -133,6 +133,38 @@ describe('transfers store: following the queue', () => {
     expect(store.speedHistory.at(-1)?.limitBytesPerSecond).toBe(1_048_576)
   })
 
+  // RD-1740-08: the graph's average counts the time in which a file was being fetched.
+  it('samples whether a file is being fetched, not whether bytes arrive', async () => {
+    rows = [file('a')]
+    store = await following()
+    const rates = answer('/api/v1/downloads/rates').data as object
+    get.mockImplementation(async (path: string) =>
+      path === '/api/v1/downloads/rates' ? { data: { ...rates, bytes_per_second: 0, downloads: [] } } : answer(path))
+    progress('a')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(store.speedHistory.at(-1)).toMatchObject({ bytesPerSecond: 0, active: true })
+
+    get.mockImplementation(async (path: string) => answer(path))
+    for (const at of ['extracting', 'paused']) {
+      rows = [file('a', at)]
+      state('a')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(store.speedHistory.at(-1)?.active, at).toBe(false)
+    }
+  })
+
+  it('knows in a hidden tab, which reads no list, that a file is being fetched', async () => {
+    rows = [file('a', 'queued')]
+    store = await following()
+    expect(store.speedHistory.at(-1)?.active).toBe(false)
+    show('hidden')
+    rows = [file('a')]
+    progress('a')
+    await vi.advanceTimersByTimeAsync(2 * HIDDEN_SPACING_MS)
+    expect(queueReads()).toBe(0)
+    expect(store.speedHistory.at(-1)?.active).toBe(true)
+  })
+
   it('reads the figures alone for a Usenet transfer', async () => {
     rows = [file('a', 'downloading', '0', { nzb_file_id: 'nzb-1' })]
     store = await following()

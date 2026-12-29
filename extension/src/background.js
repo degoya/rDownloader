@@ -1,3 +1,4 @@
+import { createAfterGrant } from './after-grant.js'
 import { PICK_WAITING, ping, submitCapture, submitLinks } from './api.js'
 import { api, loadConfig, message, openSendFilePage } from './browser.js'
 import { MESSAGE_TYPES as CAPTCHA_MESSAGES, POLL_ALARM, createCaptchaAnswerer } from './captcha.js'
@@ -199,8 +200,10 @@ const interceptor = createInterceptor({
 // service-worker restart does not stop it; the tab map lives in session storage for the same
 // reason. The popup only asks for the permission (the prompt needs its click); this side
 // opens the hoster page, injects the reader, takes the token back and declines on a closed tab.
+const afterGrant = createAfterGrant({ api })
 const captchas = createCaptchaAnswerer({
   api,
+  afterGrant,
   loadConfig,
   message,
   notify: (body) => notify(message('extName'), body)
@@ -210,6 +213,7 @@ const captchas = createCaptchaAnswerer({
 // captcha alarm, which runs exactly while the extension is paired; the popup asks for consent.
 const handovers = createHandover({
   api,
+  afterGrant,
   loadConfig,
   message,
   notify: (body) => notify(message('extName'), body)
@@ -240,8 +244,11 @@ api.tabs?.onRemoved?.addListener((tabId) => dispatch('captchas.onTabRemoved', ()
 // Pairing or unpairing in the options page starts or stops the polling.
 api.runtime.onInstalled.addListener(() => dispatch('pageFiles.sync', () => pageFiles.sync()))
 api.runtime.onStartup?.addListener(() => dispatch('pageFiles.sync', () => pageFiles.sync()))
-// A site allowed in a popup the browser closed under the prompt is recorded from here.
-api.permissions?.onAdded?.addListener((added) => dispatch('siteConsent.onAdded', () => siteConsent.onAdded(added)))
+// What the popup asked a grant for goes on from here: the browser may have closed it under the prompt.
+api.permissions?.onAdded?.addListener((added) => {
+  dispatch('siteConsent.onAdded', () => siteConsent.onAdded(added))
+  dispatch('afterGrant.onAdded', () => afterGrant.onAdded(added))
+})
 // A grant taken back in the browser's own settings ends the page scripts there as well.
 api.permissions?.onRemoved?.addListener(() => dispatch('pageFiles.sync', () => pageFiles.sync()))
 api.storage?.onChanged?.addListener((changes, area) => {

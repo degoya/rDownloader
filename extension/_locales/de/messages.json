@@ -284,6 +284,14 @@
       }
     }
   },
+  "captchaNotWaiting": {
+    "message": "Das Captcha für $HOST$ wartet nicht mehr, deshalb wurde keine Seite geöffnet. Es wurde anderswo beantwortet oder ist abgelaufen.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
   "captchaSkipFailed": {
     "message": "rDownloader hat nicht erfahren, dass das Captcha für $HOST$ abgelehnt wurde: $REASON$ Der wartende Download läuft nun in einen Timeout.",
     "placeholders": {
@@ -521,6 +529,15 @@
   },
   "cnlSentMany": {
     "message": "Click'n'Load: $1 Pakete an den LinkGrabber gesendet. Links insgesamt: $2."
+  },
+  "cnlStarting": {
+    "message": "Click'n'Load: $1 Links an rDownloader gesendet. Was online ist, startet von selbst."
+  },
+  "cnlStartingOne": {
+    "message": "Click'n'Load: $1 Link an rDownloader gesendet. Ist er online, startet er von selbst."
+  },
+  "cnlStartingMany": {
+    "message": "Click'n'Load: $1 Pakete an rDownloader gesendet. Links insgesamt: $2. Was online ist, startet von selbst."
   },
   "cnlStartWithheld": {
     "message": "Click'n'Load: $1 Links warten im LinkGrabber. Diese Kopplung darf nicht direkt herunterladen. Kopple die Erweiterung neu mit „Darf direkt herunterladen“, damit sie von selbst starten."

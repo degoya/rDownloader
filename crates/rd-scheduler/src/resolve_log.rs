@@ -30,6 +30,18 @@ pub(crate) fn resolve_failed(file: &DownloadFile, failure: &Failure) {
     );
 }
 
+/// Logs that `file` has had its last try and why it failed, after `tries` of them: the code of the last failure alone,
+/// because its text may name a file or an address (RD-1740-06).
+pub(crate) fn failed_after_last_try(file: &DownloadFile, failure: &Failure, tries: u32) {
+    tracing::warn!(
+        reason = failure.code.as_deref().unwrap_or("unknown"),
+        kind = kind_name(&failure.category),
+        tries,
+        download_id = %file.id,
+        "the download failed after its last try"
+    );
+}
+
 /// `kind`'s name as the REST answer spells it.
 pub(crate) const fn kind_name(kind: &FailureKind) -> &'static str {
     match kind {

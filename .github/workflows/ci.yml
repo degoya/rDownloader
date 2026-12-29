@@ -26,6 +26,10 @@ on:
         description: JSON list of the once-per-run jobs to run; empty runs all of them
         required: false
         default: ""
+      release_version:
+        description: The release (X.Y.Z) the tree is on its way to, for the tests that read it; empty is none
+        required: false
+        default: ""
 
 # Nothing by default; every job names what it needs, which today is reading the tree. A job that
 # needs more says so where it is written, not by widening the whole workflow (RD-140-25).
@@ -185,6 +189,7 @@ jobs:
         shell: bash
         env:
           CARGO_BUILD_JOBS: ${{ runner.os == 'Windows' && 4 || 2 }}
+          RD_RELEASE_VERSION: ${{ inputs.release_version }}
         run: scripts/ci-rust-tests.sh
       # The JUnit reports of every group, failing or not: the slow and flaky tests of a green
       # run are in there too.

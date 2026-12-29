@@ -58,7 +58,7 @@ pub(crate) async fn intake_starting(
 /// are taken all the same, wait in the LinkGrabber, and the answer has `start_withheld`.
 #[utoipa::path(post, path = "/api/v1/capture/batches", tag = "capture", request_body = CollectorIntakeRequest, responses((status = 201, body = CollectorIntakeResponse), (status = 400, description = "Invalid links or request metadata"), (status = 401, description = "Capture token missing or revoked"), (status = 403, description = "`enqueue` without `capture:queue` (`auth.scope_insufficient`)")))]
 pub async fn capture_intake(
-    state: State<AppState>,
+    State(state): State<AppState>,
     audit: crate::audit::AuditContext,
     granted: Option<Extension<Granted>>,
     Json(mut request): Json<CollectorIntakeRequest>,
@@ -79,7 +79,7 @@ pub async fn capture_intake(
     } else {
         crate::click_and_load_autostart::of_capture(&state, &request, may_queue).await?
     };
-    crate::capture_notice::intake(state, audit, request, start).await
+    crate::capture_notice::intake(&state, audit, request, start).await
 }
 
 fn message(code: &str, text: &str) -> Json<MessageResponse> {

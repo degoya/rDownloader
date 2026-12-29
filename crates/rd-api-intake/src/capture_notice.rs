@@ -14,10 +14,7 @@
 //! - `capture/file` unless the agent sent it: the agent names itself in its `User-Agent`
 //!   (`rd_core::CAPTURE_AGENT_PRODUCT`), and its file associations keep its own notice.
 
-use axum::{
-    extract::State,
-    http::{HeaderMap, StatusCode},
-};
+use axum::http::{HeaderMap, StatusCode};
 use rd_api_core::extract::Json;
 use rd_core::IngressSource;
 
@@ -30,13 +27,13 @@ use crate::{
 /// A LinkGrabber intake through the capture door, announced by the extension when its source
 /// says it came from there.
 pub(crate) async fn intake(
-    state: State<AppState>,
+    state: &AppState,
     audit: crate::audit::AuditContext,
     request: CollectorIntakeRequest,
     start: Start,
 ) -> Result<(StatusCode, Json<CollectorIntakeResponse>), ApiError> {
     let by_extension = from_extension(request.source);
-    let intake = crate::collector_handlers::intake_starting(&state, &audit, request, start);
+    let intake = crate::collector_handlers::intake_starting(state, &audit, request, start);
     if by_extension {
         rd_db::intake_notice::announced_by_extension(intake).await
     } else {

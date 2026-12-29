@@ -81,9 +81,11 @@ fi
 TARGET_DIR="$CARGO_TARGET_DIR"
 # The signed packages a plugin's content is compared against (RD-120-47): the ones in the main
 # checkout, where the coordinator signs and the packaging scripts collect — a feature worktree's
-# own dist/ is empty. RD_PLUGIN_PACKAGES points elsewhere, which the tests use. A directory that
-# does not exist, as in a fresh clone, simply holds nothing to compare against.
+# own dist/ is empty — and the ones scripts/released-plugins.sh fetched beside them.
+# RD_PLUGIN_PACKAGES points elsewhere instead, or says with `none` that nothing is compared
+# (compare_ready, lib/plugin-drift.sh).
 PACKAGES="${RD_PLUGIN_PACKAGES:-$MAIN_ROOT/dist/plugins}"
+RELEASED="${RD_PLUGIN_PACKAGES:-$MAIN_ROOT/dist/released-plugins}"
 # Sourced before the `cd`; taken further down, after the --list-* queries have had their say,
 # because those only stat files and must stay answerable while a build is running.
 # shellcheck source=lib/lock.sh
@@ -120,7 +122,7 @@ done
 
 # manifest_version, completed_manifest, package_drift and list_unbumped: the manifest a package
 # carries and the comparison --list-unbumped and the packaging share. Functions only; what they
-# read (PACKAGES, component_path) is looked up when they run.
+# read (PACKAGES, RELEASED, component_path) is looked up when they run.
 # shellcheck source=lib/plugin-drift.sh
 source "$ROOT/scripts/lib/plugin-drift.sh"
 
@@ -213,6 +215,7 @@ fi
 
 # --list-unbumped (list_unbumped, lib/plugin-drift.sh).
 if [[ "$unbumped_only" -eq 1 ]]; then
+    compare_ready || exit 1
     list_unbumped "${selected[@]}"
     exit 0
 fi
@@ -284,6 +287,8 @@ if [[ "$development" -eq 0 && ! -f "$KEY" ]]; then
     echo "set RDOWNLOADER_PLUGIN_KEY, or pass --development for an unsigned build" >&2
     exit 1
 fi
+# Signing refuses a plugin that changed under a released version, so it needs those packages too.
+[[ "$development" -eq 1 ]] || compare_ready || exit 1
 
 # Only directories carrying a manifest are plugins; the others (common, guest, xfs-common) are
 # shared libraries the plugins depend on and have nothing to package.
@@ -346,7 +351,7 @@ for name in "${buildable[@]}"; do
     # rest of a routine re-sign undone; the run still fails at the end.
     if [[ "$development" -eq 0 ]]; then
         drift=""
-        for reference in "$output" "$PACKAGES/${output##*/}"; do
+        for reference in "$output" "$PACKAGES/${output##*/}" "$RELEASED/${output##*/}"; do
             [[ -f "$reference" ]] || continue
             member="$(package_drift "$reference" "$name" "$component")"
             if [[ -n "$member" ]]; then

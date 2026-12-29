@@ -1601,8 +1601,8 @@ export interface paths {
         /**
          * Takes a page's Click'n'Load request from the browser extension.
          * @description The links go to the LinkGrabber and are checked. With the setting `click_and_load_autostart`
-         *     the ones found online start afterwards, if the token holds `capture:queue`; without that right
-         *     they wait, and the answer says so with `start_withheld`.
+         *     the ones found online start afterwards, if the token holds `capture:queue`, and the answer has
+         *     `starts_when_online`; without that right they wait, and it has `start_withheld`.
          */
         post: operations["capture_click_and_load"];
         delete?: never;
@@ -10657,6 +10657,11 @@ export interface components {
              *     LinkGrabber.
              */
             start_withheld: boolean;
+            /**
+             * @description Click'n'Load links that start by themselves (`click_and_load_autostart`): the ones the check
+             *     finds online. The check runs after this answer, so which they are is not known yet.
+             */
+            starts_when_online: boolean;
         };
         /** @description A group of links in the LinkGrabber that becomes one download package. */
         CollectorPackage: {

@@ -114,8 +114,8 @@ impl<S: Send + Sync> FromRequestParts<S> for Counted {
 /// Takes a page's Click'n'Load request from the browser extension.
 ///
 /// The links go to the LinkGrabber and are checked. With the setting `click_and_load_autostart`
-/// the ones found online start afterwards, if the token holds `capture:queue`; without that right
-/// they wait, and the answer says so with `start_withheld`.
+/// the ones found online start afterwards, if the token holds `capture:queue`, and the answer has
+/// `starts_when_online`; without that right they wait, and it has `start_withheld`.
 #[utoipa::path(
     post,
     path = "/api/v1/capture/click-and-load",
@@ -131,7 +131,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Counted {
 )]
 pub async fn capture_click_and_load(
     _counted: Counted,
-    state: State<AppState>,
+    State(state): State<AppState>,
     audit: crate::audit::AuditContext,
     granted: Option<Extension<Granted>>,
     Json(request): Json<ClickAndLoadRequest>,
@@ -140,7 +140,7 @@ pub async fn capture_click_and_load(
     // The extension's route: it tells the person itself (RD-1270-05).
     // Whether the links start is the setting's and the token's `capture:queue` (RD-1730-04).
     rd_db::intake_notice::announced_by_extension(crate::collector_handlers::capture_intake(
-        state,
+        State(state),
         audit,
         granted,
         Json(intake),

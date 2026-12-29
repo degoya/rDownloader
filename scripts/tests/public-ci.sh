@@ -87,7 +87,7 @@ export PATH="$SCRATCH/bin:$PATH"
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/scripts/lib"
 cp "$ROOT/scripts/public-ci.sh" "$TREE/scripts/"
-cp "$ROOT/scripts/lib/"{public-ci,public-ci-rerun,verified,verified-ci,lanes,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
+cp "$ROOT/scripts/lib/"{public-ci,public-ci-rerun,public-ci-version,release-tag,verified,verified-ci,lanes,workspace-version,inert-paths}.sh "$TREE/scripts/lib/"
 cat > "$TREE/scripts/export-public.sh" <<'EOF'
 #!/usr/bin/env bash
 # Stub: records its arguments, commits onto --branch in the public clone and pushes it.
@@ -476,5 +476,17 @@ RD_PUBLIC_CI_CLOCK="$FAKE/clock" RD_PUBLIC_CI_TIMEOUT=2 public_ci integration/1.
 expect_status "nor within a deadline that is waited for" 1
 expect "after more than one look, and none past the deadline" "2" "$(grep -c "^run list" "$FAKE/gh.calls")"
 expect_output "saying so" "no CI run appeared within 2s"
+
+# --- a tree on its way to a release (RD-1740-04) ---------------------------------------------------
+echo "1 completed success https://example.invalid/runs/1 CI" > "$FAKE/runs"
+BASELINES_FILE="$TREE/crates/rd-db/tests/database/migration_forward.rs"
+mkdir -p "$(dirname "$BASELINES_FILE")"
+echo 'const BASELINES: &[(&str, i64)] = &[("1.3.0", 5), ("1.4.0", 7)];' > "$BASELINES_FILE"
+printf '[workspace.package]\nversion = "1.3.0"\n' > "$TREE/Cargo.toml"
+git -C "$TREE" checkout -q -b coming && git -C "$TREE" add -A && git -C "$TREE" commit -qm coming
+public_ci coming --platforms windows
+expect_status "baselines ahead of the version: green" 0
+expect_true "and the tests are told the coming release" \
+    'grep -qF "platforms=[\"windows-2025\"] -f release_version=1.4.0" "$FAKE/gh.calls"'
 
 finish_tests public-ci

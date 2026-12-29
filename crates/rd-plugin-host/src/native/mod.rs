@@ -10,6 +10,7 @@ use url::Url;
 
 #[cfg(test)]
 mod bundled_headers_tests;
+mod check_again;
 mod check_gate;
 #[cfg(test)]
 mod check_pause_tests;
@@ -54,6 +55,9 @@ pub struct ResolverService {
     /// their provider is told the plugin runs after a restart, not that there is none.
     waiting: Arc<RwLock<HashSet<rd_core::PluginId>>>,
     host: Arc<dyn ResolverHost>,
+    /// What a test waits between the tries of a link check instead of the real pauses.
+    #[cfg(any(test, feature = "test-support"))]
+    check_pauses: Arc<std::sync::Mutex<Option<Vec<std::time::Duration>>>>,
 }
 
 /// The loaded resolvers, and which of them only a pinned job may use.
@@ -119,6 +123,8 @@ impl ResolverService {
             chain: Arc::default(),
             waiting: Arc::default(),
             host,
+            #[cfg(any(test, feature = "test-support"))]
+            check_pauses: Arc::default(),
         }
     }
 

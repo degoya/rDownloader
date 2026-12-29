@@ -19,7 +19,11 @@ const TOP = 8
 const BOTTOM = 96
 
 const peakRate = computed(() => Math.max(props.currentRate, ...props.points.map(point => point.bytesPerSecond), 0))
-const averageRate = computed(() => averageTransferRate(props.points))
+/** An em dash while nothing ran in the shown time: there is no average then, and 0 would be one. */
+const averageRate = computed(() => {
+  const average = averageTransferRate(props.points)
+  return average === null ? '—' : formatRate(average)
+})
 /** The limit in force now, which the label names; the line keeps what held at each moment. */
 const currentLimit = computed(() => props.points.at(-1)?.limitBytesPerSecond ?? null)
 /** The status bar's small chart draws no limit, so none may flatten its curve. */
@@ -68,7 +72,7 @@ const areaPath = computed(() => {
 const accessibleLabel = computed(() => {
   const figures = {
     current: formatRate(props.currentRate),
-    average: formatRate(averageRate.value),
+    average: averageRate.value,
     peak: formatRate(peakRate.value)
   }
   return currentLimit.value === null
@@ -93,7 +97,7 @@ const accessibleLabel = computed(() => {
           <svg viewBox="0 0 16 4" class="h-1 w-4 shrink-0 text-warning" aria-hidden="true"><line x1="0" y1="2" x2="16" y2="2" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" /></svg>
           <span>{{ t('common.chart.limit') }} <span class="numeric text-toned">{{ formatRate(currentLimit) }}</span></span>
         </span>
-        <span class="text-xs text-muted" data-testid="chart-average">{{ t('common.chart.average') }} <span class="numeric text-toned">{{ formatRate(averageRate) }}</span></span>
+        <span class="text-xs text-muted" data-testid="chart-average">{{ t('common.chart.average') }} <span class="numeric text-toned">{{ averageRate }}</span></span>
         <span class="text-xs text-muted">{{ t('common.chart.peak') }} <span class="numeric text-toned">{{ formatRate(peakRate) }}</span></span>
         <span class="numeric text-lg font-semibold text-highlighted">{{ formatRate(props.currentRate) }}</span>
       </div>

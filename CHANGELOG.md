@@ -5,6 +5,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.74.0] - 2026-12-29
+
+### Changed
+
+- **The extension says when Click'n'Load links start by themselves (RD-1740-02).** With *Start Click'n'Load links by
+  themselves* on and a pairing that may download directly, the notice says that the links found online start, for one
+  link, several, and several packages at once; until now it only said that they were sent to the LinkGrabber. The
+  answer of `POST /api/v1/capture/click-and-load` and `/api/v1/capture/batches` has the new field `starts_when_online`
+  for it. With an older rDownloader the notice stays as it was.
+
+- **The GitHub run before a release knows the coming version (RD-1740-04).** The migration baselines are committed before
+  the version bump, and the test that compares them needs to be told the release until then. `scripts/public-ci.sh` reads
+  it off the branch before the export and passes it to `ci.yml` as `release_version`; 1.73.0's Windows run ended red
+  after two hours for want of it. A run GitHub does not start ends the script at once.
+
+- **The plugin version comparison fails when it has nothing to compare with (RD-1740-01).** `scripts/build-plugins.sh
+  --list-unbumped` and `scripts/plugin-bump.sh --cascade` need the signed packages of the last release; without them they
+  used to find nothing to raise, which hid 40 changed plugins in 1.73. `scripts/released-plugins.sh` fetches them from
+  the public release and checks checksums and signatures. A clone that compares nothing on purpose sets
+  `RD_PLUGIN_PACKAGES=none`.
+
+- **The capture handlers unwrap the application state in their signature (RD-1740-05).** Three of them handed it on
+  wrapped, which the code scan takes for request input. Nothing behaves differently.
+
+### Fixed
+
+- **The speed graph's average leaves out the time when nothing ran (RD-1740-08, #79).** Shortly after a start it stood
+  far below the speed of the download, because the idle time before it counted. It now covers the time in which at least
+  one file was being fetched, one that hangs included, and shows a dash when there was none.
+- **A link check without an answer is asked again (RD-1740-07, #78).** One dropped connection was enough for a link to
+  stand as unknown or as a failed check. A check that got no answer is now made again after 5 and after 15 seconds,
+  through an account, at the hoster without one and for direct links, before anything is recorded. An answer is never
+  asked for twice, also one that says nothing about the file; the limits of the check without an account hold for all
+  tries together, and a link that stays unknown starts nothing by itself.
+- **A request Rapidgator never answered is no refused try (RD-1740-06, #77).** 1.73.0 counted a plugin's request without
+  an answer like a refusal, so a file stopped for good after three of them while the line or a VPN was down, also across a
+  restart. Now only an answer counts, and without one the usual attempts go on. The start queues the files again whose
+  last counted try had no answer. The last try of every download is a line in the log with the reason's code, without the
+  file's name, its link or the error's text.
+- **A session or a captcha allowed in the extension's window goes on at the first click in Firefox (RD-1740-03).** Firefox
+  closes that window at the click on its permission prompt, and the step after the answer was the window's: the session
+  was not handed over, the captcha's page did not open, and the permission stayed. The background does the step now, once
+  the browser reports the grant, and exactly once when the window stays open. Only the question asked last counts, for at
+  most five minutes and only for its own address, so a declined session is not sent by a captcha allowed later. A request
+  that stopped waiting is said in a notification, and its permission is given back at once.
+
 ## [1.73.0] - 2026-12-29
 
 ### Added

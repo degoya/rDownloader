@@ -17,6 +17,7 @@ function history(rates: number[], limits: (number | null)[] = []): TransferRateH
   return rates.map((rate, index) => ({
     measuredAt: 1_000_000 + index * 1_000,
     bytesPerSecond: rate * MIB,
+    active: true,
     limitBytesPerSecond: limits[index] ? limits[index]! * MIB : null
   }))
 }
@@ -34,6 +35,12 @@ describe('SpeedHistoryChart', () => {
     mount(history([10, 20, 30]))
     expect(screen.getByTestId('chart-average').textContent).toBe('Average 20.0 MiB/s')
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Download speed over the last two minutes. Currently 30.0 MiB/s, average 20.0 MiB/s, peak 30.0 MiB/s.')
+  })
+
+  it('names no average while nothing ran in the shown time', () => {
+    mount(history([0, 0, 0]).map(point => ({ ...point, active: false })))
+    expect(screen.getByTestId('chart-average').textContent).toBe('Average —')
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('average —')
   })
 
   it('draws and names the limit in force, inside the chart even while nothing comes near it', () => {

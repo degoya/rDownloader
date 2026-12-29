@@ -179,7 +179,7 @@ impl SchedulerHandle {
 
     /// Whether another member of the file's mirror group holds the turn or has finished: a
     /// retry of this one would download a second copy.
-    async fn group_moved_on(&self, file: &DownloadFile) -> Result<bool> {
+    pub(crate) async fn group_moved_on(&self, file: &DownloadFile) -> Result<bool> {
         if file.mirror_group.is_none() {
             return Ok(false);
         }

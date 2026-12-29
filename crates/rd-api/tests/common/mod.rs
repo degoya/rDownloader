@@ -263,6 +263,10 @@ pub async fn harness(directory: &std::path::Path, options: Options) -> Harness {
             std::sync::Arc::new(OfflineFetcher),
             None,
         );
+    // A link check without an answer is tried again at once instead of seconds later (RD-1740-07).
+    scheduler
+        .resolvers()
+        .set_check_pauses(&[std::time::Duration::ZERO; 2]);
     // Capture intake authenticates with its own token; reading candidates back is a session
     // route, so the default stands in for an installation without an admin password.
     state.access.auth.set_disabled(!options.login);

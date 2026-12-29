@@ -2,18 +2,24 @@
 
 use crate::{Failure, FailureKind, is_account_traffic_exhausted};
 
-/// Codes of a request the hoster did not answer as asked, whoever sent it: an HTTP error status,
-/// and a request of the hoster's plugin that failed or got no answer in time.
-const REQUEST_CODES: [&str; 3] = [
-    "download.http_status",
-    "plugin.http_error",
-    "plugin.http_timeout",
-];
+/// The code of a request the hoster answered with an HTTP error status, whoever sent it.
+const ANSWERED_CODE: &str = "download.http_status";
 
-/// Whether `failure` is a request `hoster` (a provider slug) refused or failed to answer.
+/// Codes of a plugin's request that got no answer at all: no connection, a broken one, or silence
+/// until the time limit.
+const UNANSWERED_CODES: [&str; 2] = ["plugin.http_error", "plugin.http_timeout"];
+
+/// Whether `code` says that a plugin's request got no answer. That says nothing about the hoster:
+/// the line, a VPN or a proxy of this side may be down.
+#[must_use]
+pub fn is_unanswered(code: &str) -> bool {
+    UNANSWERED_CODES.contains(&code)
+}
+
+/// Whether `failure` is `hoster` (a provider slug) answering a request with a refusal.
 ///
-/// A connection that broke while the file was coming in is none (`download.network_failed`), nor
-/// is anything that went wrong on this machine. Nor is a used-up allowance: the hoster answered,
+/// A request without an answer is none (RD-1740-06), nor is a connection that broke while the file
+/// was coming in (`download.network_failed`), nor anything that went wrong on this machine. Nor is a used-up allowance: the hoster answered,
 /// and the account is not asked again before the wait ends.
 #[must_use]
 pub fn refused_by_hoster(hoster: &str, failure: &Failure) -> bool {
@@ -21,7 +27,7 @@ pub fn refused_by_hoster(hoster: &str, failure: &Failure) -> bool {
         return false;
     };
     !is_used_up(failure)
-        && (REQUEST_CODES.contains(&code)
+        && (code == ANSWERED_CODE
             || code
                 .strip_prefix(hoster)
                 .is_some_and(|rest| rest.starts_with('.')))
@@ -58,12 +64,14 @@ mod tests {
     fn only_the_hosters_own_refusals_count() {
         for code in [
             "strict.server_error",
+            "strict.http_error",
             "download.http_status",
-            "plugin.http_timeout",
         ] {
             assert!(refused_by_hoster("strict", &transient(code)), "{code}");
         }
         for code in [
+            "plugin.http_error",
+            "plugin.http_timeout",
             "download.network_failed",
             "download.local_io",
             "strictly.server_error",

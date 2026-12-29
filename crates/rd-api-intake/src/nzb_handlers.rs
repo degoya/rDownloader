@@ -233,12 +233,12 @@ pub async fn store_nzb_import(
 /// did not change when the interface's route learned JSON (RD-120-31).
 #[utoipa::path(post, path = "/api/v1/capture/nzb", tag = "capture", request_body(content = Vec<u8>, content_type = "multipart/form-data"), responses((status = 201, body = rd_core::NzbImport), (status = 400, description = "The form or the NZB cannot be read, or a field is invalid")))]
 pub async fn capture_nzb(
-    state: State<AppState>,
+    State(state): State<AppState>,
     granted: Option<Extension<Granted>>,
     multipart: Multipart,
 ) -> Result<(StatusCode, Json<rd_core::NzbImport>), ApiError> {
     import_nzb(
-        state,
+        State(state),
         granted,
         crate::container_upload::UploadBody::Multipart(multipart),
     )

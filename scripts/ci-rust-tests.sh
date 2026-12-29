@@ -29,6 +29,9 @@
 # The list is brought up when the pull request is taken over privately, where the tests run.
 # Only there: GITHUB_HEAD_REF, which GitHub sets for a pull request, names its branch.
 #
+# RD_RELEASE_VERSION, ci.yml's `release_version` input, is the release a tree is on its way to
+# (RD-1740-04); empty is none, and anything but a version is refused before a test is built.
+#
 #   scripts/ci-rust-tests.sh            # -P ci, JUnit per group into $RUNNER_TEMP/junit
 #   scripts/ci-rust-tests.sh --no-run   # build every group's executables, run none
 set -euo pipefail
@@ -42,6 +45,15 @@ case "${1:-}" in
     "") ;;
     *) echo "usage: scripts/ci-rust-tests.sh [--no-run]" >&2; exit 2 ;;
 esac
+
+# shellcheck source=lib/release-tag.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/release-tag.sh"
+if [[ -z "${RD_RELEASE_VERSION:-}" ]]; then
+    unset RD_RELEASE_VERSION
+elif ! rd_release_version "$RD_RELEASE_VERSION"; then
+    echo "release_version is no version (X.Y.Z)" >&2
+    exit 2
+fi
 
 temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 stamp="${temp}/rd-tests.stamp"

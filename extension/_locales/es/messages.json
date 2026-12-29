@@ -284,6 +284,14 @@
       }
     }
   },
+  "captchaNotWaiting": {
+    "message": "El captcha de $HOST$ ya no está esperando, por eso no se abrió ninguna página. Se respondió en otro sitio o caducó.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
   "captchaSkipFailed": {
     "message": "rDownloader no se enteró de que el captcha de $HOST$ fue rechazado: $REASON$ La descarga en espera se agotará por tiempo.",
     "placeholders": {
@@ -521,6 +529,15 @@
   },
   "cnlSentMany": {
     "message": "Click'n'Load: $1 paquetes enviados al LinkGrabber. Enlaces en total: $2."
+  },
+  "cnlStarting": {
+    "message": "Click'n'Load: $1 enlaces enviados a rDownloader. Los que estén en línea empiezan solos."
+  },
+  "cnlStartingOne": {
+    "message": "Click'n'Load: $1 enlace enviado a rDownloader. Si está en línea, empieza solo."
+  },
+  "cnlStartingMany": {
+    "message": "Click'n'Load: $1 paquetes enviados a rDownloader. Enlaces en total: $2. Los que estén en línea empiezan solos."
   },
   "cnlStartWithheld": {
     "message": "Click'n'Load: $1 enlaces esperan en el LinkGrabber. Este vínculo no puede descargar directamente. Vincula de nuevo la extensión con «Puede descargar directamente» para que empiecen solos."

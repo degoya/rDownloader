@@ -7,9 +7,7 @@
 use std::sync::{Arc, PoisonError};
 
 use rd_core::{AccountId, Failure, FailureKind, LinkCheckResult, ProxyProfileId, ResolverPin};
-use rd_plugin_api::{
-    AccountStatus, CheckRequest, ClientIdentity, ResolveRequest, ResolvedDownload, Resolver,
-};
+use rd_plugin_api::{AccountStatus, ClientIdentity, ResolveRequest, ResolvedDownload, Resolver};
 use url::Url;
 
 use super::{ResolverService, account_provider, account_required};
@@ -153,7 +151,8 @@ impl ResolverService {
     }
 
     /// Probes links through the account's provider resolver (no download, no domain filter:
-    /// multihosters check foreign hosters).
+    /// multihosters check foreign hosters). A request without an answer is made again
+    /// (`check_again`).
     pub async fn check(
         &self,
         account_id: AccountId,
@@ -165,16 +164,9 @@ impl ResolverService {
         }
         let provider = account_provider(&self.database, account_id).await?;
         let resolver = self.provider_resolver(&provider)?;
-        let mut checked = resolver
-            .check(CheckRequest {
-                urls,
-                client: ClientIdentity {
-                    account_id: Some(account_id),
-                    proxy_profile_id: None,
-                    tls_revision: 0,
-                },
-            })
-            .await?;
+        let mut checked =
+            super::check_again::by_account(&*resolver, account_id, urls, self.check_pauses())
+                .await?;
         checked.append(&mut unknown);
         Ok(checked.into_iter().map(LinkCheckResult::from).collect())
     }

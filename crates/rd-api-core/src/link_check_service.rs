@@ -18,6 +18,7 @@ pub use completed::CompletedBatches;
 
 mod account_routes;
 mod completed;
+mod direct;
 mod documents;
 mod kept_nzbs;
 mod process;
@@ -47,6 +48,8 @@ struct Inner {
     kept_nzbs: kept_nzbs::KeptNzbs,
     /// Whose turn it is at each hoster that is asked without an account (RD-1640-02).
     hoster_turns: without_account::HosterTurns,
+    /// How many jobs ask silent servers of direct links again at once (RD-1740-07).
+    direct_again: tokio::sync::Semaphore,
     jobs: mpsc::Sender<CheckJob>,
     /// Announces a finished batch check. Lets a caller act on the outcome — the subscription
     /// auto-queue does — without the check service having to know who is waiting.
@@ -101,6 +104,7 @@ impl LinkCheckService {
                 torrent,
                 kept_nzbs: kept_nzbs::KeptNzbs::default(),
                 hoster_turns: without_account::HosterTurns::default(),
+                direct_again: tokio::sync::Semaphore::new(CONCURRENT_JOBS),
                 jobs: sender,
                 completed: completed::Completed::new(),
                 cancellation: CancellationToken::new(),

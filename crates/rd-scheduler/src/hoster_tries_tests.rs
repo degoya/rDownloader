@@ -15,7 +15,7 @@ use crate::{
     retry::per_hoster::HOSTER_TRIES_SPENT_CODE,
 };
 
-const RAPIDGATOR: &str = "https://rapidgator.net/file/abc/part1.rar.html";
+pub(super) const RAPIDGATOR: &str = "https://rapidgator.net/file/abc/part1.rar.html";
 const ELSEWHERE: &str = "https://hoster.example.invalid/file.bin";
 
 /// Rapidgator as its plugin's manifest makes it known; without it no failure is a refusal.
@@ -49,7 +49,7 @@ fn register() {
     assert!(rejected.is_empty(), "{rejected:?}");
 }
 
-async fn installation(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
+pub(super) async fn installation(directory: &Path) -> (SchedulerHandle, rd_db::Database) {
     register();
     let database = rd_db::Database::open(directory.join("tries.sqlite3"))
         .await
@@ -74,7 +74,7 @@ async fn account(database: &rd_db::Database) -> AccountId {
         .id
 }
 
-async fn file(
+pub(super) async fn file(
     scheduler: &SchedulerHandle,
     source: &str,
     account: Option<AccountId>,
@@ -92,7 +92,7 @@ async fn file(
         .expect("enqueue")
 }
 
-fn refused(code: &str) -> Failure {
+pub(super) fn refused(code: &str) -> Failure {
     Failure::coded(
         FailureKind::Transient {
             retry_after_seconds: Some(1_200),
@@ -134,7 +134,7 @@ fn free_wait() -> Failure {
     )
 }
 
-async fn after(
+pub(super) async fn after(
     scheduler: &SchedulerHandle,
     database: &rd_db::Database,
     file: &DownloadFile,
@@ -150,7 +150,7 @@ async fn after(
         .expect("the file")
 }
 
-fn code(file: &DownloadFile) -> Option<&str> {
+pub(super) fn code(file: &DownloadFile) -> Option<&str> {
     file.last_error
         .as_ref()
         .and_then(|failure| failure.code.as_deref())
@@ -168,14 +168,20 @@ async fn the_third_refusal_in_a_row_ends_it_and_a_restart_counts_anew() {
         let row = after(&scheduler, &database, &file, failure).await;
         assert_eq!(row.state, DownloadState::RetryWait);
     }
-    let row = after(&scheduler, &database, &file, refused("plugin.http_timeout")).await;
+    let row = after(
+        &scheduler,
+        &database,
+        &file,
+        refused("rapidgator.http_error"),
+    )
+    .await;
     assert_eq!(row.state, DownloadState::Failed);
     assert_eq!(code(&row), Some(HOSTER_TRIES_SPENT_CODE));
     assert_eq!(row.next_retry_at, None);
     let params = row.last_error.expect("a failure").params;
     assert_eq!(params["tries"], "3");
     assert_eq!(params["reason"], "the server is busy");
-    assert_eq!(params["reason_code"], "plugin.http_timeout");
+    assert_eq!(params["reason_code"], "rapidgator.http_error");
 
     // Not even the automatic retry of failed downloads asks the hoster again.
     scheduler.auto_retry_failed.store(true, Ordering::Release);

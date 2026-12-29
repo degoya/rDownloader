@@ -3,8 +3,8 @@
 // The first of a kind is told at once, in its own words. Further ones of the same kind from the
 // same site are counted, and one notice with their number takes the first one's place: when
 // nothing more came for `NOTICE_QUIET_MS`, or after `NOTICE_REPEAT_MS` while they keep coming. The
-// kinds — taken, taken but not allowed to start, waiting for a choice, refused for one reason — and the sites are counted apart,
-// so none stands in another's notice.
+// kinds — taken, starting by themselves, taken but not allowed to start, waiting for a choice,
+// refused for one reason — and the sites are counted apart, so none stands in another's notice.
 //
 // The counts live in memory. Both browsers let an idle background run about 30 seconds after its
 // last event, longer than the wait here. One stopped before that says nothing more: the first
@@ -17,7 +17,7 @@ export const NOTICE_QUIET_MS = 10_000
 export const NOTICE_REPEAT_MS = 60_000
 
 /** The message for several, by the message for one: `$1` packages, `$2` their links or the reason. */
-const SEVERAL = { cnlSent: 'cnlSentMany', cnlStartWithheld: 'cnlStartWithheldMany', pickWaiting: 'pickWaitingMany', cnlFailed: 'cnlFailedMany' }
+const SEVERAL = { cnlSent: 'cnlSentMany', cnlStartWithheld: 'cnlStartWithheldMany', cnlStarting: 'cnlStartingMany', pickWaiting: 'pickWaitingMany', cnlFailed: 'cnlFailedMany' }
 
 /**
  * `notify(text, id)` shows a notice and answers its id; with an id it replaces that notice.

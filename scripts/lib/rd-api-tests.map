@@ -200,7 +200,7 @@
 ^crates/rd-api(-[a-z]+)?/src/link_check_[a-z_]+(\.rs$|/)                                      link_check_deadline
 ^crates/rd-api(-[a-z]+)?/src/(link_check_service/account_routes|hosters)\.rs$                  multihoster_check
 ^crates/rd-api(-[a-z]+)?/src/(link_check_service(\.rs$|/)|hosters\.rs$|container_enqueue\.rs$) + check_without_account
-^crates/rd-plugin-host/src/native/(dispatch|check_gate|hoster_check)\.rs$                       + check_without_account
+^crates/rd-plugin-host/src/native/(dispatch|check_again|check_gate|hoster_check)\.rs$                       + check_without_account
 ^crates/rd-scheduler/src/(account_route|account_choice|host_holds|hoster_catalogue)\.rs$        + multihoster_check
 ^crates/rd-api(-[a-z]+)?/src/notify_notice(\.rs$|/)                                           notifications updates plugin_repositories full_backup update_auto_install notification_templates
 ^crates/rd-api(-[a-z]+)?/src/postprocess_handlers(\.rs$|/)                                    api_tokens candidate_routes

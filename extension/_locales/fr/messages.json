@@ -284,6 +284,14 @@
       }
     }
   },
+  "captchaNotWaiting": {
+    "message": "Le captcha pour $HOST$ n’attend plus, aucune page n’a donc été ouverte. Il a été résolu ailleurs ou il a expiré.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
   "captchaSkipFailed": {
     "message": "rDownloader n’a pas appris que le captcha pour $HOST$ avait été refusé : $REASON$ Le téléchargement en attente va expirer.",
     "placeholders": {
@@ -521,6 +529,15 @@
   },
   "cnlSentMany": {
     "message": "Click’n’Load : $1 paquets envoyés au LinkGrabber. Liens au total : $2."
+  },
+  "cnlStarting": {
+    "message": "Click’n’Load : $1 liens envoyés à rDownloader. Ceux qui sont en ligne démarrent d’eux-mêmes."
+  },
+  "cnlStartingOne": {
+    "message": "Click’n’Load : $1 lien envoyé à rDownloader. S’il est en ligne, il démarre de lui-même."
+  },
+  "cnlStartingMany": {
+    "message": "Click’n’Load : $1 paquets envoyés à rDownloader. Liens au total : $2. Ceux qui sont en ligne démarrent d’eux-mêmes."
   },
   "cnlStartWithheld": {
     "message": "Click’n’Load : $1 liens attendent dans le LinkGrabber. Cette association ne permet pas de télécharger directement. Associez de nouveau l’extension avec « Peut télécharger directement » pour qu’ils démarrent d’eux-mêmes."

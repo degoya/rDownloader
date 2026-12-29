@@ -4,8 +4,11 @@
 # version a plugin declares, and which member of a signed package differs from what the plugin
 # would be packaged from now. --list-unbumped and the packaging refusal both ask it.
 #
-# Expects from scripts/build-plugins.sh, which sources it: PACKAGES and component_path
+# Expects from scripts/build-plugins.sh, which sources it: PACKAGES, RELEASED and component_path
 # (lib/plugin-stamp.sh), and the working directory at the checkout root.
+
+# shellcheck source=release-tag.sh
+source "$(dirname "${BASH_SOURCE[0]}")/release-tag.sh"
 
 # The version plugin $1 declares in its own manifest.
 manifest_version() {
@@ -149,6 +152,34 @@ package_drift() {
     done <<< "$packaged"
 }
 
+# Whether there is something to compare with (RD-1740-01): the packages of the newest release tagged
+# here, or, with RD_PLUGIN_PACKAGES, any in that folder. Otherwise it says what is missing and which
+# command fetches it, and returns 1: an empty folder used to pass as "nothing changed".
+# RD_PLUGIN_PACKAGES=none compares nothing, on purpose, and says so.
+compare_ready() {
+    local newest held=""
+    if [[ "${RD_PLUGIN_PACKAGES:-}" == none ]]; then
+        echo "RD_PLUGIN_PACKAGES=none: the plugins are compared with no released package" >&2
+        return 0
+    fi
+    if [[ -n "${RD_PLUGIN_PACKAGES:-}" ]]; then
+        compgen -G "$PACKAGES/*.rdplug" > /dev/null && return 0
+        echo "no signed plugin package in RD_PLUGIN_PACKAGES=$PACKAGES: there is nothing to compare with" >&2
+    else
+        newest="$(rd_release_tag_at_most "")"
+        newest="${newest#v}"
+        [[ ! -f "$RELEASED/RELEASE" ]] || held="$(< "$RELEASED/RELEASE")"
+        if [[ -n "$held" && ( -z "$newest" || "$held" == "$newest" ) ]] \
+            && compgen -G "$RELEASED/*.rdplug" > /dev/null; then
+            return 0
+        fi
+        echo "the signed plugins of ${newest:-the last release} are not in $RELEASED${held:+ (it holds $held)}" >&2
+    fi
+    echo "   fetch them, signatures checked: scripts/released-plugins.sh${newest:+ $newest}" >&2
+    echo "   or compare nothing, on purpose: RD_PLUGIN_PACKAGES=none" >&2
+    return 1
+}
+
 # The plugins whose built component, manifest or locales differ from a signed package that
 # already carries their current version: `<name> <version> <member> <package>`, one per line.
 # Without names every plugin; with names only those, which is how check.sh keeps it to the
@@ -156,7 +187,7 @@ package_drift() {
 # compare and is not named — the latter is --list-missing's question.
 list_unbumped() {
     local -a names=("$@")
-    local manifest name version package component member
+    local manifest name version folder package component member
     if [[ ${#names[@]} -eq 0 ]]; then
         for manifest in plugins/*/manifest.toml; do
             names+=("$(basename "$(dirname "$manifest")")")
@@ -165,10 +196,13 @@ list_unbumped() {
     for name in "${names[@]}"; do
         [[ -f "plugins/$name/manifest.toml" ]] || continue
         version="$(manifest_version "$name")"
-        package="$PACKAGES/$name-$version.rdplug"
         component="$(component_path "$name")"
-        [[ -n "$version" && -f "$package" && -f "$component" ]] || continue
-        member="$(package_drift "$package" "$name" "$component")"
-        [[ -z "$member" ]] || echo "$name $version $member $package"
+        [[ -n "$version" && -f "$component" ]] || continue
+        for folder in "$PACKAGES" "$RELEASED"; do
+            package="$folder/$name-$version.rdplug"
+            [[ -f "$package" ]] || continue
+            member="$(package_drift "$package" "$name" "$component")"
+            [[ -z "$member" ]] || { echo "$name $version $member $package"; break; }
+        done
     done
 }

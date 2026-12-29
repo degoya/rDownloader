@@ -12,8 +12,8 @@
 #
 # `--cascade` raises exactly the plugins `scripts/build-plugins.sh --list-unbumped` names: built
 # components that differ from the signed package of the version they still declare. It needs the
-# components built (`build-plugins.sh --components-only`) and the signed packages beside the main
-# checkout (`dist/plugins`); with neither it names nothing and raises nothing. Named plugins are
+# components built (`build-plugins.sh --components-only`) and the signed packages of the last
+# release (`scripts/released-plugins.sh`); without those it fails and names that command. Named plugins are
 # raised as asked, drift or not — the way to raise one whose behaviour changed, with its `--note`.
 #
 # The patch number rises by one (0.1.13 becomes 0.1.14) on the first `version = "…"` line of

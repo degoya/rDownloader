@@ -75,7 +75,7 @@ pub use multihoster::{
     canonical_host_with, host_hold_seconds, hoster_slug, is_host_hold, is_host_unsupported,
     is_login_throttled,
 };
-pub use refusal::refused_by_hoster;
+pub use refusal::{is_unanswered, refused_by_hoster};
 pub use retired_hosts::support_ended;
 // The plugin contract's vocabulary lives in `rd-plugin-types` since RD-1190-08 (CORE-06), so a
 // change to the service's own types here rebuilds no plugin; re-exported so every service path

@@ -126,4 +126,13 @@ done
 tests_on Linux --bogus
 expect_status "an unknown argument is refused" 2
 
+# --- the coming release (RD-1740-04) ----------------------------------------------------------------
+RD_RELEASE_VERSION='1.4.0; id' tests_on Windows
+expect_status "anything but a version is refused" 2
+expect_true "before a test is built" '[[ ! -s "$FAKE/cargo.calls" ]]'
+RD_RELEASE_VERSION=1.4.0 tests_on Windows
+expect_status "a version is taken" 0
+RD_RELEASE_VERSION='' tests_on Windows
+expect_status "empty is none" 0
+
 finish_tests "ci-rust-tests"

@@ -93,6 +93,16 @@ test('links that may not start by themselves are told once and then counted', as
   assert.deepEqual(notices.slice(1), [['cnlStartWithheldMany:3,6', 'n1']])
 })
 
+test('links that start by themselves are told so, one package and many', async (t) => {
+  const { notices, send, pass } = setup(t)
+  const starting = { ok: true, status: 201, json: async () => ({ candidates: [{}, {}], start_withheld: false, starts_when_online: true }) }
+  for (let round = 0; round < 3; round += 1) await send(starting)
+  await send(links(2))
+  assert.deepEqual(notices, [['cnlStarting:2', undefined], ['cnlSent:2', undefined]])
+  await pass(10_000)
+  assert.deepEqual(notices.slice(2), [['cnlStartingMany:3,6', 'n1']])
+})
+
 test('packages taken, refused and waiting for a choice each have their own notice and number', async (t) => {
   const { notices, send, pass } = setup(t)
   for (let round = 0; round < 3; round += 1) {

@@ -187,6 +187,7 @@ pub(super) fn header_forbids_credentials(name: &str) -> bool {
 }
 
 pub(in crate::native) fn http_failure(error: reqwest::Error) -> Failure {
+    crate::native::check_gate::note_unanswered();
     // `reqwest::Error`'s `Display` appends " for url (...)" with the fully expanded URL,
     // which for several plugins carries the account password or premium key in the query
     // string. Strip it before it reaches the persisted, redaction-safe failure message.

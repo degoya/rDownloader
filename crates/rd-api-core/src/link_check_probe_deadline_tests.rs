@@ -45,7 +45,7 @@ async fn a_host_that_never_answers_ends_within_the_probe_deadline() {
     assert!(started.elapsed() >= SHORT.probe, "{:?}", started.elapsed());
     assert_eq!(result.status, rd_core::LinkStatus::Unknown);
     // Not `Unasked`: the reclassification would ask the silent host a second time.
-    assert!(matches!(probed, DirectProbe::Failed));
+    assert!(matches!(probed, DirectProbe::Unanswered));
 }
 
 /// Refuses the `HEAD` like an indexer proxy, then answers the GET with its headers and stalls

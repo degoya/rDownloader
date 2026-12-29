@@ -75,6 +75,9 @@ pub struct CollectorIntakeResponse {
     /// the device that handed them over was paired without `capture:queue`. They wait in the
     /// LinkGrabber.
     pub start_withheld: bool,
+    /// Click'n'Load links that start by themselves (`click_and_load_autostart`): the ones the check
+    /// finds online. The check runs after this answer, so which they are is not known yet.
+    pub starts_when_online: bool,
 }
 
 /// Editable LinkGrabber package fields.

@@ -138,15 +138,19 @@ impl Tree {
 
     /// Runs the query for this plugin and returns its standard output.
     fn unbumped(&self) -> String {
-        let output = Command::new("bash")
+        let output = self.query(&self.packages());
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).expect("UTF-8 output")
+    }
+
+    fn query(&self, packages: &Path) -> std::process::Output {
+        Command::new("bash")
             .arg(workspace_root().join("scripts/build-plugins.sh"))
             .args(["--list-unbumped", &self.name])
             .env("CARGO_TARGET_DIR", self.root.path().join("target"))
-            .env("RD_PLUGIN_PACKAGES", self.packages())
+            .env("RD_PLUGIN_PACKAGES", packages)
             .output()
-            .expect("run build-plugins.sh");
-        assert!(output.status.success(), "{output:?}");
-        String::from_utf8(output.stdout).expect("UTF-8 output")
+            .expect("run build-plugins.sh")
     }
 
     fn named(&self, member: &str) -> String {
@@ -224,10 +228,17 @@ fn a_raised_version_has_nothing_to_compare_against() {
 }
 
 #[test]
-fn an_absent_signed_set_is_not_an_error() {
+fn an_absent_signed_set_is_refused_unless_nothing_is_to_be_compared() {
     let tree = Tree::new(BUILT);
     assert!(!tree.packages().exists());
-    assert_eq!(tree.unbumped(), "");
+    let refused = tree.query(&tree.packages());
+    assert!(!refused.status.success(), "{refused:?}");
+    let said = String::from_utf8(refused.stderr).expect("UTF-8 output");
+    assert!(said.contains("released-plugins.sh"), "{said}");
+
+    let on_purpose = tree.query(Path::new("none"));
+    assert!(on_purpose.status.success(), "{on_purpose:?}");
+    assert!(on_purpose.stdout.is_empty(), "{on_purpose:?}");
 }
 
 #[test]

@@ -26,6 +26,7 @@ use url::Url;
 
 use crate::common;
 
+mod again;
 mod waiting;
 
 const LINK: &str = "https://rapidgator.net/file/0123456789abcdef/part1.rar.html";
@@ -40,6 +41,8 @@ enum Answer {
     Status(LinkStatus),
     Refused(&'static str),
     Failed,
+    /// No answer to the first checks, as many as it says, then online.
+    SilentFor(usize),
 }
 
 struct StandIn {
@@ -145,7 +148,11 @@ impl Resolver for StandIn {
         if let Some(hold) = &self.hold {
             hold.acquire().await.expect("never closed").forget();
         }
-        match self.answer {
+        let answer = match self.answer {
+            Answer::SilentFor(tries) if self.checks() > tries => Answer::Status(LinkStatus::Online),
+            answer => answer,
+        };
+        match answer {
             Answer::Status(status) => Ok(request
                 .urls
                 .into_iter()
@@ -157,6 +164,13 @@ impl Resolver for StandIn {
                         .then(|| ByteCount::new(4096).expect("size")),
                 })
                 .collect()),
+            Answer::SilentFor(_) => Err(Failure::coded(
+                FailureKind::Transient {
+                    retry_after_seconds: None,
+                },
+                "plugin.http_timeout",
+                "Resolver HTTP request timed out",
+            )),
             Answer::Refused(code) => Err(Failure::coded(
                 FailureKind::Unsupported,
                 code,
@@ -360,6 +374,7 @@ async fn a_check_that_failed_stays_an_error() {
 
     assert_eq!(found.state, LinkCandidateState::Error, "{found:?}");
     assert_eq!(found.error_code.as_deref(), Some("testdebrid.api_error"));
+    assert_eq!(multihoster.checks(), 1, "a real failure is not asked again");
     assert_eq!(hoster.checks(), 0);
 }
 

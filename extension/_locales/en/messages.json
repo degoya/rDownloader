@@ -284,6 +284,14 @@
       }
     }
   },
+  "captchaNotWaiting": {
+    "message": "The captcha for $HOST$ is no longer waiting, so no page was opened. It was answered elsewhere or it expired.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
   "captchaSkipFailed": {
     "message": "rDownloader was not told that the captcha for $HOST$ was declined: $REASON$ The waiting download will now run into a timeout.",
     "placeholders": {
@@ -521,6 +529,15 @@
   },
   "cnlSentMany": {
     "message": "Click'n'Load: $1 packages sent to the LinkGrabber. Links in all: $2."
+  },
+  "cnlStarting": {
+    "message": "Click'n'Load: $1 links sent to rDownloader. The ones found online start by themselves."
+  },
+  "cnlStartingOne": {
+    "message": "Click'n'Load: $1 link sent to rDownloader. It starts by itself if it is online."
+  },
+  "cnlStartingMany": {
+    "message": "Click'n'Load: $1 packages sent to rDownloader. Links in all: $2. The ones found online start by themselves."
   },
   "cnlStartWithheld": {
     "message": "Click'n'Load: $1 links wait in the LinkGrabber. This pairing may not download directly. Pair the extension again with “May download directly” to let them start by themselves."

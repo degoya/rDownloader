@@ -13,6 +13,7 @@
 //   objects and markup are not touched (RD-107-20 measured what happens when they are).
 // - The token goes to the server and nowhere else: not into a notification, not into storage.
 
+import { createAfterGrant } from './after-grant.js'
 import { fromOwnPage as isOwnPage } from './sender.js'
 import { answerWidget, listWidgets, reportPageWithoutWidget, skipWidget } from './captcha-api.js'
 import {
@@ -46,6 +47,9 @@ export { ANSWER_FIELDS, HARVEST_DEADLINE_MS, NO_WIDGET_AFTER_MS, WIDGET_MARKERS,
 export { DECLINE_MESSAGE, GRANT_MESSAGE, MESSAGE_TYPES, NO_WIDGET_MESSAGE, OPEN_MESSAGE, POLL_ALARM, POLL_MESSAGE, POLL_PERIOD_MINUTES, TOKEN_MESSAGE }
 export { STATE_KEYS }
 
+/** The name of this flow's questions in `after-grant.js`. */
+const FLOW = 'captcha'
+
 /**
  * Builds the answerer. Everything browser-specific is injected, so the flow can be driven by
  * a fake in tests. `open` runs in the popup and does one thing there: the permission request,
@@ -64,7 +68,8 @@ export function createCaptchaAnswerer({
   skip = skipWidget,
   reportMissing = reportPageWithoutWidget,
   harvest = harvestAnswer,
-  send = (payload) => api.runtime.sendMessage(payload)
+  send = (payload) => api.runtime.sendMessage(payload),
+  afterGrant = createAfterGrant({ api })
 }) {
   const [TABS_KEY, GRANTS_KEY, ANNOUNCED_KEY, NOTIFICATIONS_KEY] = STATE_KEYS
   const { read, write, mutate, badge, setSendFailure, discardPersistedState } = createCaptchaState(api)
@@ -219,6 +224,26 @@ export function createCaptchaAnswerer({
     return { ok: true, code: null, tabId: tab.id }
   }
 
+  /**
+   * The grant came: opens the page without the popup, for the widget the server names. With the
+   * popup gone nobody else says why no page opens.
+   */
+  async function onGranted(id, origin) {
+    const config = await loadConfig()
+    const listed = config?.token ? await list(config) : { ok: false, code: 'unconfigured' }
+    const widget = listed.ok ? listed.widgets.find((candidate) => candidate.id === id) : null
+    const host = hostOf(widget?.page_url ?? origin.slice(0, -1))
+    let result = listed.ok ? { ok: false, code: 'not_waiting' } : listed
+    if (widget && pageOriginPattern(widget.page_url, manifestOf(api)) === origin) result = await openTab(widget)
+    if (!result.ok) {
+      await notify?.(result.code === 'not_waiting' ? message('captchaNotWaiting', [host]) : message('captchaListFailed', [reasonOf(result)]))
+      // Gives back the grant of a captcha that stopped waiting.
+      void poll()
+    }
+    return result
+  }
+  afterGrant.on(FLOW, onGranted)
+
   /** Brings a tab to the front; false when the browser no longer has it. */
   async function activate(tabId) {
     try {
@@ -268,13 +293,19 @@ export function createCaptchaAnswerer({
   async function onMessage(request, sender) {
     if (request?.type === GRANT_MESSAGE) {
       if (!fromOwnPage(sender)) return false
-      if (request.origin) await recordGrant(request.id, request.origin)
-      else await dropGrant(request.id)
+      if (request.origin) {
+        const asked = afterGrant.ask(FLOW, request.id, request.origin)
+        await recordGrant(request.id, request.origin)
+        await asked
+      } else {
+        await afterGrant.withdraw(FLOW, request.id)
+        await dropGrant(request.id)
+      }
       return { ok: true }
     }
     if (request?.type === OPEN_MESSAGE) {
       if (!fromOwnPage(sender)) return false
-      return openTab(request.widget)
+      return afterGrant.run(FLOW, request.widget?.id, () => openTab(request.widget))
     }
     if (request?.type === POLL_MESSAGE) {
       if (!fromOwnPage(sender)) return false
