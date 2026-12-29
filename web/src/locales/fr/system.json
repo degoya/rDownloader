@@ -468,7 +468,9 @@
       "description": "{count} autre session sera terminée. Celle-ci reste connectée. | {count} autres sessions seront terminées. Celle-ci reste connectée.",
       "confirm": "Terminer",
       "done": "Autres sessions terminées"
-    }
+    },
+    "stays": "Reste connecté",
+    "detail_stays": "{address} · dernière utilisation {lastUsed} · jusqu’à la déconnexion"
   },
   "proxy": {
     "eyebrow": "Accessibilité",
@@ -633,7 +635,9 @@
     "idle_label": "Sans activité",
     "idle_description": "Heures sans requête avant de devoir se reconnecter. De 1 à 720 (30 jours).",
     "max_label": "Durée maximale",
-    "max_description": "Heures après la connexion au bout desquelles elle prend fin, même en plein travail. De 1 à 2160 (90 jours)."
+    "max_description": "Heures après la connexion au bout desquelles elle prend fin, même en plein travail. De 1 à 2160 (90 jours).",
+    "stay_label": "Proposer de rester connecté",
+    "stay_description": "Les deux limites ci-dessus ne s’appliquent pas à qui coche « Rester connecté sur cet appareil » en se connectant. Si vous désactivez cette option, elles s’appliquent aussi à ces connexions : les anciennes se terminent aussitôt, peut-être aussi la vôtre."
   },
   "extension": {
     "connected_title": "Extension du navigateur connectée",
@@ -863,5 +867,13 @@
       "other": "Un changement dans les plugins",
       "unnamed": "Un plugin"
     }
+  },
+  "new_access": {
+    "password": "Mot de passe administrateur",
+    "hint": "Le nouvel accès continue de fonctionner après votre déconnexion ; le mot de passe est donc redemandé.",
+    "hint_fresh": "Le nouvel accès continue de fonctionner après votre déconnexion. Saisissez le mot de passe ou reconnectez-vous ; cela suffit pendant dix minutes.",
+    "passkey": "Se reconnecter avec une clé d’accès",
+    "provider": "Se reconnecter avec {name}",
+    "done": "Reconnecté. Vous pouvez continuer."
   }
 }

@@ -3,13 +3,17 @@
  * Signing in switched off for this computer (RD-1120-21, from *General*), beside the password it
  * switches off; the page's warning about doing so behind a reverse proxy follows the same switch.
  */
+import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Settings } from '@/api/types'
 import SectionHeader from '@/components/SectionHeader.vue'
+import NewAccessConfirmation from '@/components/settings/NewAccessConfirmation.vue'
+import { settingsPassword, signInStoredOff } from '@/composables/settingsPassword'
 
 const settings = defineModel<Settings>({ required: true })
 const { t } = useI18n()
+watch(() => settings.value.admin_login_disabled, () => { settingsPassword.value = '' })
 </script>
 
 <template>
@@ -22,5 +26,11 @@ const { t } = useI18n()
       </template>
       <USwitch v-model="settings.admin_login_disabled" />
     </UFormField>
+    <NewAccessConfirmation
+      v-if="settings.admin_login_disabled && !signInStoredOff"
+      v-model="settingsPassword"
+      :hint="t('settings.admin_login.confirm_hint')"
+      :hint-fresh="t('settings.admin_login.confirm_hint_fresh')"
+    />
   </UCard>
 </template>

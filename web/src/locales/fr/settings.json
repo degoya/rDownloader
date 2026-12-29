@@ -163,7 +163,9 @@
     "description": "Quiconque ouvre l’interface sur cet ordinateur peut tout contrôler sans se connecter. Toute autre machine — sur le LAN, via une redirection de port, un conteneur ou un proxy inverse — doit toujours se connecter avec le mot de passe. Prend effet immédiatement après l’enregistrement.",
     "warning": "La protection par mot de passe est désactivée.",
     "eyebrow": "Accès local",
-    "title": "Connexion sur cet ordinateur"
+    "title": "Connexion sur cet ordinateur",
+    "confirm_hint": "Ensuite, toute personne sur cet ordinateur entre sans se connecter. Saisissez donc le mot de passe, puis enregistrez.",
+    "confirm_hint_fresh": "Ensuite, toute personne sur cet ordinateur entre sans se connecter. Saisissez le mot de passe ou reconnectez-vous, puis enregistrez dans les dix minutes."
   },
   "proxy": {
     "eyebrow": "Route de sortie",
@@ -380,9 +382,9 @@
   "appearance": {
     "eyebrow": "Ce navigateur uniquement",
     "title": "Apparence",
-    "description": "La langue, le thème et les notifications du navigateur sont enregistrés uniquement dans ce navigateur et s’appliquent immédiatement.",
+    "description": "La langue, le thème, la couleur d’accent et les notifications du navigateur sont enregistrés uniquement dans ce navigateur et s’appliquent immédiatement.",
     "language_description": "Prend effet immédiatement, sans enregistrer.",
-    "theme_description": "« Système » suit le réglage du système d’exploitation.",
+    "theme_description": "Les couleurs de l’interface dans ce navigateur. « Comme le serveur » reprend ce qu’Affichage définit pour tous les appareils.",
     "byte_display": {
       "label": "Tailles de données",
       "description": "Détermine l’affichage des tailles et des débits dans toute l’interface.",
@@ -405,18 +407,32 @@
       "description": "Tant que quelque chose est en cours, l’onglet affiche le débit global et le nombre de transferts actifs, sinon seulement la vue et le nom de l’application. À désactiver si un titre qui change sans cesse vous dérange."
     },
     "palette": {
-      "label": "Thème de couleurs",
-      "description": "Les tons d’accent et de gris de l’interface, dans ce navigateur seulement ; clair et sombre se règlent au-dessus.",
-      "signal": "Signal (par défaut)",
+      "label": "Couleur d’accent",
+      "description": "La couleur d’accent de l’interface dans ce navigateur. Chaque thème apporte la sienne ; les autres s’accordent avec tous.",
+      "signal": "Signal",
       "ocean": "Océan",
       "violet": "Violet",
       "forest": "Forêt",
       "rose": "Rose",
-      "amber": "Ambre"
+      "amber": "Ambre",
+      "design": "La couleur du thème"
     },
     "shortcuts": {
       "label": "Raccourcis clavier",
       "description": "Des touches seules lancent des actions, par exemple P pour mettre en pause, dans ce navigateur seulement. Le point d’interrogation les affiche toutes. Désactivé si la saisie vocale ou un appui involontaire peut déclencher quelque chose."
+    },
+    "shared_theme": {
+      "label": "Thème pour tous les appareils",
+      "description": "S’applique partout où un navigateur n’a pas choisi son propre thème, y compris sur la page de connexion."
+    },
+    "shared_palette": {
+      "label": "Couleur d’accent pour tous les appareils",
+      "description": "S’applique partout où un navigateur n’a pas choisi sa propre couleur d’accent."
+    },
+    "brightness_description": "« Système » passe du clair au sombre avec votre système d’exploitation. Midnight, Noir OLED, Sable et Contraste élevé n’existent qu’en une seule luminosité.",
+    "shared_brightness": {
+      "label": "Luminosité pour tous les appareils",
+      "description": "Va avec le thème pour tous les appareils. « Système » suit le système d’exploitation de chaque appareil."
     }
   },
   "messages": {

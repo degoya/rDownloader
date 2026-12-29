@@ -163,7 +163,9 @@
     "description": "Quien abra la interfaz en este equipo puede controlarlo todo sin iniciar sesión. Cualquier otro equipo — en la LAN, a través de una redirección de puertos, un contenedor o un proxy inverso — sigue teniendo que iniciar sesión con la contraseña. Surte efecto inmediatamente tras guardar.",
     "warning": "La protección por contraseña está desactivada.",
     "eyebrow": "Acceso local",
-    "title": "Inicio de sesión en este equipo"
+    "title": "Inicio de sesión en este equipo",
+    "confirm_hint": "Después, cualquiera en este ordenador entra sin iniciar sesión. Por eso, introduce la contraseña y guarda.",
+    "confirm_hint_fresh": "Después, cualquiera en este ordenador entra sin iniciar sesión. Introduce la contraseña o vuelve a iniciar sesión y guarda en los diez minutos siguientes."
   },
   "proxy": {
     "eyebrow": "Ruta de salida",
@@ -380,9 +382,9 @@
   "appearance": {
     "eyebrow": "Solo este navegador",
     "title": "Apariencia",
-    "description": "El idioma, el tema y las notificaciones del navegador se guardan solo en este navegador y se aplican de inmediato.",
+    "description": "El idioma, el tema, el color de acento y las notificaciones del navegador se guardan solo en este navegador y se aplican de inmediato.",
     "language_description": "Se aplica de inmediato, sin necesidad de guardar.",
-    "theme_description": "«Sistema» sigue la configuración del sistema operativo.",
+    "theme_description": "Los colores de la interfaz en este navegador. «Como el servidor» toma lo que Visualización fija para todos los dispositivos.",
     "byte_display": {
       "label": "Tamaños de datos",
       "description": "Define cómo se muestran los tamaños y las velocidades en toda la interfaz.",
@@ -405,18 +407,32 @@
       "description": "Mientras algo está en curso, la pestaña muestra la velocidad total y el número de transferencias activas; en reposo, solo la vista y el nombre de la aplicación. Desactívalo si un título que cambia constantemente te molesta."
     },
     "palette": {
-      "label": "Tema de color",
-      "description": "Los tonos de acento y grises de la interfaz, solo en este navegador; claro y oscuro se eligen arriba.",
-      "signal": "Signal (predeterminado)",
+      "label": "Color de acento",
+      "description": "El color de acento de la interfaz en este navegador. Cada tema trae el suyo; los demás combinan con todos.",
+      "signal": "Signal",
       "ocean": "Océano",
       "violet": "Violeta",
       "forest": "Bosque",
       "rose": "Rosa",
-      "amber": "Ámbar"
+      "amber": "Ámbar",
+      "design": "El color del tema"
     },
     "shortcuts": {
       "label": "Atajos de teclado",
       "description": "Teclas sueltas ejecutan acciones, por ejemplo P para pausar, solo en este navegador; ? las muestra todas. Desactivado si la entrada por voz o una pulsación accidental pudiera ejecutar algo."
+    },
+    "shared_theme": {
+      "label": "Tema para todos los dispositivos",
+      "description": "Se aplica donde un navegador no ha elegido un tema propio, también en la página de inicio de sesión."
+    },
+    "shared_palette": {
+      "label": "Color de acento para todos los dispositivos",
+      "description": "Se aplica donde un navegador no ha elegido un color de acento propio."
+    },
+    "brightness_description": "«Sistema» cambia entre claro y oscuro con tu sistema operativo. Midnight, Negro OLED, Arena y Alto contraste solo existen en un brillo.",
+    "shared_brightness": {
+      "label": "Brillo para todos los dispositivos",
+      "description": "Acompaña al tema para todos los dispositivos. «Sistema» sigue el sistema operativo de cada dispositivo."
     }
   },
   "messages": {

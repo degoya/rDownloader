@@ -60,7 +60,7 @@
 ^crates/rd-api(-[a-z]+)?/src/(about|about_page|build_info)(\.rs$|/)                           about_notices api_tokens scope_matrix mcp
 ^crates/rd-api(-[a-z]+)?/src/account_import(\.rs$|/)                                         account_import accounts scope_matrix mcp wrong_method
 ^crates/rd-api/licenses/                                                                  api_tokens
-^crates/rd-api(-[a-z]+)?/src/api_tokens(\.rs$|/)                                              api_tokens grant_ceiling audit token_expiry token_limits
+^crates/rd-api(-[a-z]+)?/src/api_tokens(\.rs$|/)                                              api_tokens grant_ceiling audit token_expiry token_limits new_access
 ^crates/rd-api(-[a-z]+)?/src/area_backup(\.rs$|/)                                             area_backup automation_schedule
 ^crates/rd-api(-[a-z]+)?/src/(audit|audit_dto|audit_handlers|routes/audit)(\.rs$|/)           audit data_reset api_tokens token_limits mcp
 ^crates/rd-api(-[a-z]+)?/src/(auth_flow_handlers|auth_flow_service|auth_flow_guard|auth_profile_handlers)(\.rs$|/)   auth_profiles media_cookie_profile browser_session capture_intake oauth_callback sign_in_probes
@@ -128,14 +128,16 @@
 ^crates/rd-api(-[a-z]+)?/src/hotfolder_service(\.rs$|/)                                       hotfolder_poll hotfolder_autostart hotfolders
 ^crates/rd-api(-[a-z]+)?/src/(media_dto|media_handlers|routes/media)(\.rs$|/)                 media_cookie_profile media_manifest indexer_search torznab_search candidate_routes
 ^crates/rd-api(-[a-z]+)?/src/(metrics|metrics_format|stats_handlers|stats_retention_service|routes/stats)(\.rs$|/)   metrics data_reset
-^crates/rd-api(-[a-z]+)?/src/(mfa_handlers|password_handlers|step_up)(\.rs$|/)                mfa passkeys auth step_up password_reset restore_step_up
+# The speed per hoster (RD-1750-02).
+^crates/(rd-api-admin/src/(hoster_speed_handlers|stats_handlers)|rd-db/src/(hoster_speed_store|facade_hoster_speed))(\.rs$|/)   + hoster_speed
+^crates/rd-api(-[a-z]+)?/src/(mfa_handlers|password_handlers|step_up)(\.rs$|/)                mfa passkeys auth step_up password_reset restore_step_up new_access stay_signed_in
 ^crates/rd-api(-[a-z]+)?/src/(notify_handlers|notify_service|routes/notify)(\.rs$|/)          notifications notifications_executable notification_activity notification_language notification_package_path notification_counts automations web_push notification_templates notification_burst_templates queue_moments plugin_lazy_executions
 # Web Push for the installed app (RD-1240-13).
 ^crates/rd-api(-[a-z]+)?/src/(web_push|web_push_tests|web_push_handlers)(\.rs$|/)             web_push
 # What the queue's actions on a long list read (RD-1630-01).
 ^crates/(rd-api-queue/src/(package_clear|package_handlers|download_handlers|capture_queue)|rd-scheduler/src/(control(_removal|_scratch|_batches)?|collision)|rd-torrent/src/seeding|rd-db/src/facade_row_context)(\.rs$|/)   + queue_list_reads
 # Signing in through an identity provider (RD-190-15).
-^crates/rd-api(-[a-z]+)?/src/(oidc_handlers|oidc_settings_handlers|oidc_client|password_login_handlers)(\.rs$|/)   oidc auth step_up
+^crates/rd-api(-[a-z]+)?/src/(oidc_handlers|oidc_settings_handlers|oidc_client|password_login_handlers)(\.rs$|/)   oidc auth step_up stay_signed_in
 ^crates/rd-authn/src/(oidc|oidc_token|oidc_testing)(\.rs$|/)                                   + oidc
 ^crates/rd-api(-[a-z]+)?/src/(package_clear|package_handlers)(\.rs$|/)                        auto_remove category_move_and_reset clear_list reorder download_list package_start_after package_download_window package_reset package_extract package_delete input_limits
 ^crates/rd-api(-[a-z]+)?/src/passkey_handlers(\.rs$|/)                                        passkeys step_up
@@ -143,7 +145,9 @@
 ^crates/rd-api(-[a-z]+)?/src/(login_handlers|password_handlers|step_up|passkey_handlers|oidc_handlers|qbittorrent/mod)(\.rs$|/)   + sign_in_doors
 # The password reset on the host (RD-190-24): its route, and the steps it shares with the command.
 ^crates/rd-api(-[a-z]+)?/src/(password_reset_handlers|password_reset)(\.rs$|/)                password_reset auth
-^crates/rd-api(-[a-z]+)?/src/(plugin_handlers|plugin_lifecycle|plugin_update_policy|providers_handlers|routes/plugins)(\.rs$|/)   plugin_enabled plugin_bundled plugin_bundled_removal plugin_bundled_repository plugin_versions plugin_superseded plugin_repositories plugin_auto_updates audit restart settings_patch plugin_lazy_executions
+^crates/rd-api(-[a-z]+)?/src/(plugin_handlers|plugin_lifecycle|plugin_update_policy|providers_handlers|routes/plugins)(\.rs$|/)   plugin_enabled plugin_bundled plugin_bundled_removal plugin_bundled_repository plugin_versions plugin_superseded plugin_auto_removal plugin_repositories plugin_auto_updates audit restart settings_patch plugin_lazy_executions
+# The service's own removal of replaced versions (RD-1750-04).
+^crates/rd-api(-[a-z]+)?/src/plugin_auto_removal(\.rs$|/)                                      plugin_auto_removal plugin_superseded
 # The order of a key revocation, row before live verifier (audit 1.9.1, API-13; RD-1120-19).
 ^crates/rd-api(-[a-z]+)?/src/plugin_handlers(\.rs$|/)                                        + plugin_trust
 ^crates/rd-api(-[a-z]+)?/src/plugin_bundled(\.rs$|/)                                        plugin_bundled plugin_bundled_removal plugin_bundled_repository audit
@@ -154,15 +158,16 @@
 ^crates/rd-api(-[a-z]+)?/src/(replay_dto|replay_handlers)(\.rs$|/)                            replay_consent replay_restart
 ^crates/rd-api(-[a-z]+)?/src/(restore_[a-z_]+|routes/restore)(\.rs$|/)                    full_restore full_restore_everything setup_restore setup_restore_shares backup_remote protected_roots mcp archive_password_backup restore_step_up restore_user_files
 ^crates/rd-api(-[a-z]+)?/src/routing_backup(\.rs$|/)                                          routing_backup category_import
-^crates/rd-api(-[a-z]+)?/src/routes/security(\.rs$|/)                                         auth mfa passkeys sessions api_tokens reverse_proxy oidc token_limits
+^crates/rd-api(-[a-z]+)?/src/routes/security(\.rs$|/)                                         auth mfa passkeys sessions api_tokens reverse_proxy oidc token_limits stay_signed_in new_access
 # The host allowlist and the proxy contract it lives in (security review 2026-09-28, finding 3).
 ^crates/rd-authn/src/(host|proxy)(\.rs$|/)                                                     + host_check reverse_proxy
 # Whether a state-changing request came from another site's page (audit 1.9.1, API-01).
 ^crates/rd-authn/src/origin(\.rs$|/)                                                          + cross_site
-^crates/rd-api(-[a-z]+)?/src/session_handlers(\.rs$|/)                                        sessions auth reverse_proxy oidc
+^crates/rd-api(-[a-z]+)?/src/session_handlers(\.rs$|/)                                        sessions auth reverse_proxy oidc stay_signed_in
 ^crates/rd-api(-[a-z]+)?/src/stream_standing(\.rs$|/)                                         stream_revocation event_resume
 ^crates/rd-db/src/(session_store|capture_store)(\.rs$|/)                                      + stream_revocation token_expiry token_limits capture_agents
-^crates/rd-api(-[a-z]+)?/src/settings_backup[a-z_]*(\.rs$|/)                             settings_backup settings_backup_usenet_quota full_backup backup_destinations protected_roots archive_password_backup restore_step_up
+^crates/rd-api(-[a-z]+)?/src/settings_backup[a-z_]*(\.rs$|/)                             settings_backup settings_backup_usenet_quota full_backup backup_destinations protected_roots archive_password_backup restore_step_up interface_appearance
+^crates/rd-api-core/src/interface_appearance\.rs$                                          interface_appearance full_restore_everything
 ^crates/rd-api(-[a-z]+)?/src/protected_roots(\.rs$|/)                                         storage_roots protected_roots mcp
 ^crates/rd-api(-[a-z]+)?/src/(site_rules_[a-z_]+|routes/site_rules)(\.rs$|/)                  site_rules collector_picks site_rule_origin site_rule_exchange
 # The pick board of a two-stage rule (RD-1170-03): its routes, and the tools that drive them.
@@ -229,7 +234,7 @@
 ^crates/rd-core/tests/                                                                    -
 ^crates/rd-core/src/audit(_channel|_tests)?(\.rs$|/)                                           audit data_reset api_tokens public_surface step_up mcp token_limits
 ^crates/rd-core/src/(auth_flow|auth_profile|cookie_file)(\.rs$|/)                             auth_profiles media_cookie_profile browser_session capture_intake mcp
-^crates/rd-core/src/session(\.rs$|/)                                                          sessions auth mfa passkeys browser_session
+^crates/rd-core/src/session(\.rs$|/)                                                          sessions auth mfa passkeys browser_session stay_signed_in
 ^crates/rd-core/src/backup(\.rs$|/)                                                           full_backup backup_destinations mcp
 ^crates/rd-core/src/bandwidth(\.rs$|/)                                                        bandwidth mcp
 ^crates/rd-core/src/capture(\.rs$|/)                                                          capture_intake capture_boundary captcha event_resume browser_session auth_profiles capture_queue scope_matrix event_scopes

@@ -10,6 +10,7 @@ fn request(scopes: &[&str]) -> ApiTokenRequest {
         scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
         expires_in_days: None,
         calls_per_minute: None,
+        password: None,
     }
 }
 
@@ -82,6 +83,7 @@ fn re_scoping_resolves_by_exactly_the_same_rules_as_minting() {
                 scopes: named.clone(),
                 expires_in_days: None,
                 calls_per_minute: None,
+                password: None,
             })
             .expect("real areas"),
             "{named:?}"

@@ -104,6 +104,15 @@ pub fn hoster_slug(url: &url::Url) -> Option<String> {
     rd_provider_registry::provider_for_url(url).map(|spec| spec.slug)
 }
 
+/// The slug of `provider` as its plugin writes it, when that provider fetches other hosters'
+/// links for an account; `None` for a hoster and for a provider no plugin declares.
+#[must_use]
+pub fn multihoster_slug(provider: &str) -> Option<String> {
+    rd_provider_registry::by_slug(provider)
+        .filter(|spec| spec.kind == rd_provider_registry::ProviderKind::Multihoster)
+        .map(|spec| spec.slug)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

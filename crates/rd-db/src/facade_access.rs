@@ -1,11 +1,11 @@
 //! Database facade for capture tokens, sign-in sessions, MFA credentials and recovery codes.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::{
-    Database, capture_store,
+    Database, NewSession, capture_store,
     commands::{MaintenanceCommand, SessionsCommand},
-    mfa_store, session_store, writer,
+    mfa_store, session_marks, session_store, writer,
 };
 
 impl Database {
@@ -116,7 +116,7 @@ impl Database {
         capture_store::list_tokens(&self.readers, scopes).await
     }
 
-    /// Opens a session, storing only the digest of its bearer.
+    /// Opens an ordinary session, storing only the digest of its bearer.
     pub async fn create_session(
         &self,
         id: rd_core::SessionId,
@@ -125,31 +125,98 @@ impl Database {
         client_ip: Option<String>,
         lifetime_hours: i64,
     ) -> Result<rd_core::Session> {
-        writer::request(&self.writer, |reply| SessionsCommand::CreateSession {
+        self.open_session(NewSession {
             id,
             token_sha256,
             user_agent,
             client_ip,
             lifetime_hours,
+            stays: false,
+            signed_in_with: rd_core::SignInMethod::Password,
+            password: None,
+        })
+        .await?
+        .context("a session without a password to compare is always opened")
+    }
+
+    /// Opens a session. `None` when the password it was opened with is no longer the stored one.
+    pub async fn open_session(&self, new: NewSession) -> Result<Option<rd_core::Session>> {
+        writer::request(&self.writer, |reply| SessionsCommand::CreateSession {
+            new,
             reply,
         })
         .await
     }
 
-    /// The live session behind a bearer digest under `limits`, read without touching the
-    /// writer.
+    /// The live session a bearer digest opens under `limits`, read without touching the writer.
     pub async fn session_for_digest(
         &self,
         token_sha256: &str,
         limits: rd_core::SessionLimits,
     ) -> Result<Option<rd_core::Session>> {
-        session_store::session_for_digest(&self.readers, token_sha256, limits).await
+        Ok(self
+            .session_mark(token_sha256, limits)
+            .await?
+            .filter(|mark| mark.state.opens())
+            .map(|mark| mark.session))
+    }
+
+    /// The live session a digest belongs to, with where that mark stands: also one that was
+    /// replaced and opens nothing any more (RD-1750-05).
+    pub async fn session_mark(
+        &self,
+        token_sha256: &str,
+        limits: rd_core::SessionLimits,
+    ) -> Result<Option<rd_core::SessionMark>> {
+        session_marks::session_mark(&self.readers, token_sha256, limits).await
+    }
+
+    /// Hands out the mark with the digest `fresh` to the session `current` is in force for.
+    pub async fn issue_session_mark(
+        &self,
+        current: String,
+        fresh: String,
+    ) -> Result<rd_core::MarkIssue> {
+        writer::request(&self.writer, |reply| SessionsCommand::IssueSessionMark {
+            current,
+            fresh,
+            reply,
+        })
+        .await
+    }
+
+    /// Puts a handed-out mark in force, on its first use.
+    pub async fn use_session_mark(&self, used: String) -> Result<bool> {
+        writer::request(&self.writer, |reply| SessionsCommand::UseSessionMark {
+            used,
+            reply,
+        })
+        .await
+    }
+
+    /// Applies the session limits to every session that stayed signed in, for good.
+    pub async fn end_staying_sessions(&self) -> Result<u64> {
+        writer::request(&self.writer, |reply| SessionsCommand::EndStayingSessions {
+            reply,
+        })
+        .await
+    }
+
+    /// Stores the administrator password's hash under `key` and ends every session, both or
+    /// neither. Returns how many ended.
+    pub async fn change_password(&self, key: &'static str, password_hash: String) -> Result<u64> {
+        writer::request(&self.writer, |reply| SessionsCommand::ChangePassword {
+            key,
+            password_hash,
+            reply,
+        })
+        .await
     }
 
     /// Advances a session's last-used time. Reports whether it was still live.
-    pub async fn touch_session(&self, token_sha256: String) -> Result<bool> {
+    pub async fn touch_session(&self, id: rd_core::SessionId) -> Result<bool> {
         writer::request(&self.writer, |reply| SessionsCommand::TouchSession {
-            token_sha256,
+            id,
             reply,
         })
         .await
@@ -179,7 +246,11 @@ impl Database {
     pub async fn session_limits(&self) -> Result<rd_core::SessionLimits> {
         let idle = self.service_setting_field("session_idle_hours").await?;
         let max = self.service_setting_field("session_max_hours").await?;
-        Ok(rd_core::SessionLimits::clamped(idle, max))
+        let stay = self.service_setting_field("session_stay_signed_in").await?;
+        Ok(rd_core::SessionLimits {
+            stay_signed_in: stay.unwrap_or(true),
+            ..rd_core::SessionLimits::clamped(idle, max)
+        })
     }
 
     /// Ends one session.
@@ -192,9 +263,9 @@ impl Database {
     }
 
     /// Ends every session but the caller's own.
-    pub async fn revoke_other_sessions(&self, keep_digest: String) -> Result<u64> {
+    pub async fn revoke_other_sessions(&self, keep: Option<rd_core::SessionId>) -> Result<u64> {
         writer::request(&self.writer, |reply| SessionsCommand::RevokeOtherSessions {
-            keep_digest,
+            keep,
             reply,
         })
         .await

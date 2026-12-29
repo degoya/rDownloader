@@ -17,7 +17,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use common::{auth_harness, send_with_cookie, sign_in};
+use common::{auth_harness, get_with_cookie, send_with_cookie, sign_in};
 use webauthn_authenticator_rs::{AuthenticatorBackend, softtoken::SoftToken};
 
 const PASSWORD: &str = "correct-horse-battery";
@@ -27,7 +27,11 @@ const PASSWORD: &str = "correct-horse-battery";
 const ORIGIN: &str = "http://localhost:8710";
 
 /// A POST carrying the browser's `Origin`, which is what binds a ceremony to this service.
-fn from_origin(uri: &str, token: Option<&str>, body: &serde_json::Value) -> Request<Body> {
+pub(crate) fn from_origin(
+    uri: &str,
+    token: Option<&str>,
+    body: &serde_json::Value,
+) -> Request<Body> {
     let mut request = Request::builder()
         .method("POST")
         .uri(uri)
@@ -199,14 +203,20 @@ async fn an_assertion_cannot_be_replayed() {
     let payload = serde_json::json!({
         "ceremony_id": challenge["ceremony_id"],
         "credential": serde_json::to_value(assertion).expect("assertion"),
+        "stay_signed_in": true,
     });
 
-    let (first, body, _) = send_with_cookie(
+    let (first, body, cookie) = send_with_cookie(
         &harness.router,
         from_origin("/api/v1/auth/passkey/login", None, &payload),
     )
     .await;
     assert_eq!(first, StatusCode::OK, "{body}");
+    // The choice to stay signed in counts for a passkey too (RD-1750-05).
+    let cookie = cookie.expect("a session");
+    let (_, status) = get_with_cookie(&harness.router, "/api/v1/auth/status", &cookie).await;
+    assert_eq!(status["stays_signed_in"], true, "{status}");
+    assert_eq!(status["signed_in_with"], "passkey", "{status}");
     let (second, body, cookie) = send_with_cookie(
         &harness.router,
         from_origin("/api/v1/auth/passkey/login", None, &payload),

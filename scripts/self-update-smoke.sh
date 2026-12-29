@@ -222,7 +222,7 @@ PASSWORD="self-update-smoke-password"
 curl -fsS -c "$JAR" -H 'Content-Type: application/json' -d "{\"password\":\"$PASSWORD\"}" \
     "$BASE/api/v1/auth/setup" > /dev/null || fail "the setup was refused"
 sign_in
-bearer="$(curl -fsS -b "$JAR" -H 'Content-Type: application/json' -d '{"label":"self-update smoke"}' \
+bearer="$(curl -fsS -b "$JAR" -H 'Content-Type: application/json' -d "{\"label\":\"self-update smoke\",\"password\":\"$PASSWORD\"}" \
     "$BASE/api/v1/capture/pair" | "$PY" -c 'import json, sys; print(json.load(sys.stdin)["bearer"])')" \
     || fail "the capture pairing was refused"
 curl -sN -b "$JAR" "$BASE/api/v1/events" > "$LOGS/events.log" 2>&1 &

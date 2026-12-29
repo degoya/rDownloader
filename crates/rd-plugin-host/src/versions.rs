@@ -102,7 +102,8 @@ pub(crate) fn roles_by_id(
 }
 
 /// SemVer ascending; a version that does not parse sorts below every one that does.
-fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
+#[must_use]
+pub fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
     semver::Version::parse(left)
         .ok()
         .cmp(&semver::Version::parse(right).ok())

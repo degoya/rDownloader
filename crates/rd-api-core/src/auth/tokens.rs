@@ -19,14 +19,34 @@ pub struct OpenedSession {
     pub cookie: header::HeaderValue,
 }
 
+/// What a sign-in brings to the session it opens, beside the browser it comes from.
+#[derive(Default)]
+pub struct SignIn {
+    /// Whether to stay signed in past the session limits (RD-1750-05); the settings decide too.
+    pub stay: bool,
+    /// The stored hash the password was checked against, for a sign-in with one.
+    pub password_hash: Option<String>,
+    pub method: rd_core::SignInMethod,
+    /// The digest of the session cookie the browser came with: that session ends.
+    pub replaces: Option<String>,
+}
+
+impl SignIn {
+    /// A sign-in from the browser that sent `headers`.
+    #[must_use]
+    pub fn from_browser(headers: &HeaderMap, stay: bool, method: rd_core::SignInMethod) -> Self {
+        Self {
+            stay,
+            password_hash: None,
+            method,
+            replaces: cookie_digest(headers),
+        }
+    }
+}
+
 /// The stored form of a bearer: hex SHA-256, never the value itself.
 pub fn digest_of(token: &str) -> String {
     rd_authn::sha256_hex(token)
-}
-
-/// The stored digest of this request's session credential, if it carries one.
-pub fn session_digest(headers: &HeaderMap) -> Option<String> {
-    session_token(headers).map(digest_of)
 }
 
 /// The session credential, from the bearer header or the cookie.

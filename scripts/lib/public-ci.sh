@@ -405,6 +405,7 @@ rd_public_ci_wait() {
     local -A RD_PUBLIC_CI_RUNS=() RD_PUBLIC_CI_JOBS=() started=()
     # shellcheck disable=SC2034
     local -A RD_PUBLIC_CI_NO_RUNNER=() RD_PUBLIC_CI_ATTEMPT=() RD_PUBLIC_CI_RERUN_DUE=() RD_PUBLIC_CI_RERUN_COUNT=()
+    local -A RD_PUBLIC_CI_RERUN_SINCE=()
     local RD_PUBLIC_CI_RED=""
     for id in "${@:5}"; do started[$id]=1; done
     [[ -z "$event" ]] || filter=(--event "$event")

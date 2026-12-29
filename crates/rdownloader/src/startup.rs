@@ -492,9 +492,9 @@ pub(crate) async fn prepare_state(state: &AppState) -> Result<()> {
     // The automatic restart (RD-1240-32): remembers what this start found pending already, then
     // a look a minute, which does nothing while `restart_when_needed` is off or nothing waits.
     rd_api::restart_auto::start(state);
-    // Old update backups and compiled plugin code nothing uses (RD-1240-34): ten minutes on, once
-    // the start's compiles are recorded and an update the updater proves is proven.
+    // Minutes on: old update backups and compiled plugin code (RD-1240-34), replaced versions.
     rd_api::system_cleanup::start(state);
+    rd_api::plugin_auto_removal::start(state);
     state.intake.hotfolders.start_existing().await?;
     Ok(())
 }

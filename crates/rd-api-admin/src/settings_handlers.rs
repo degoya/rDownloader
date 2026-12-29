@@ -40,15 +40,17 @@ pub async fn get_settings(State(state): State<AppState>) -> Result<TaggedSetting
 /// Replaces the settings document.
 ///
 /// A field left out of the body falls back to its default; `PATCH` changes single fields.
+/// Switching `admin_login_disabled` on takes the password, which only `PATCH` accepts.
 #[utoipa::path(put, path = "/api/v1/settings", tag = "system", params(("If-Match" = Option<String>, Header, description = "The `ETag` the document was read with; another one is answered `412`")), request_body = SettingsResponse, responses((status = 200, body = SettingsResponse, headers(("etag" = String, description = "The tag of the document as saved"))), (status = 409, description = "Saved, but the torrent engine kept its previous settings (`torrent.session_rebuild_failed`; `torrent.port_in_use` when another program holds the fixed listen port)"), (status = 412, body = ErrorBody, description = "`settings.document_changed`: the stored document is not the one `If-Match` names; nothing was saved")))]
 pub async fn put_settings(
     State(state): State<AppState>,
     audit: crate::audit::AuditContext,
     granted: Option<axum::Extension<crate::auth::Granted>>,
+    client: crate::client::ClientAddress,
     headers: HeaderMap,
     Json(settings): Json<SettingsResponse>,
 ) -> Result<TaggedSettings, ApiError> {
-    let edit = SettingsEdit::begin(&state).await?;
+    let edit = SettingsEdit::begin(&state).await?.asked_by(client.0, None);
     edit.require_match(&headers)?;
     tagged(
         edit.save_settings(&audit, crate::auth::holds_admin(granted), settings)
@@ -60,15 +62,26 @@ pub async fn put_settings(
 ///
 /// A field named is replaced whole, an object or a list in it included; `null` empties a field
 /// that can be empty and is refused for any other.
-#[utoipa::path(patch, path = "/api/v1/settings", tag = "system", params(("If-Match" = Option<String>, Header, description = "The `ETag` the document was read with; another one is answered `412`")), request_body = SettingsResponse, responses((status = 200, body = SettingsResponse, headers(("etag" = String, description = "The tag of the document as saved"))), (status = 400, body = ErrorBody, description = "`settings.patch_empty`, `settings.unknown_key` or `settings.invalid`, the last two with the field in `key`, or the code of a value that is out of its range"), (status = 403, body = ErrorBody, description = "`auth.scope_insufficient`: the field in `setting` takes `api:admin`"), (status = 409, body = ErrorBody, description = "Saved, but the torrent engine kept its previous settings (`torrent.session_rebuild_failed`, `torrent.port_in_use`)"), (status = 412, body = ErrorBody, description = "`settings.document_changed`: the stored document is not the one `If-Match` names; nothing was saved")))]
+///
+/// Switching `admin_login_disabled` on takes the administrator password from a signed-in session, in
+/// `password` beside the fields; it is not stored. A session signed in to with a passkey or through
+/// the identity provider within the last ten minutes needs none.
+#[utoipa::path(patch, path = "/api/v1/settings", tag = "system", params(("If-Match" = Option<String>, Header, description = "The `ETag` the document was read with; another one is answered `412`")), request_body = SettingsResponse, responses((status = 200, body = SettingsResponse, headers(("etag" = String, description = "The tag of the document as saved"))), (status = 400, body = ErrorBody, description = "`settings.patch_empty`, `settings.unknown_key` or `settings.invalid`, the last two with the field in `key`, or the code of a value that is out of its range"), (status = 403, body = ErrorBody, description = "`auth.scope_insufficient`: the field in `setting` takes `api:admin`; `auth.confirmation_required`: the change takes `password`"), (status = 409, body = ErrorBody, description = "Saved, but the torrent engine kept its previous settings (`torrent.session_rebuild_failed`, `torrent.port_in_use`)"), (status = 412, body = ErrorBody, description = "`settings.document_changed`: the stored document is not the one `If-Match` names; nothing was saved")))]
 pub async fn patch_settings(
     State(state): State<AppState>,
     audit: crate::audit::AuditContext,
     granted: Option<axum::Extension<crate::auth::Granted>>,
+    client: crate::client::ClientAddress,
     headers: HeaderMap,
-    Json(patch): Json<serde_json::Map<String, serde_json::Value>>,
+    Json(mut patch): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> Result<TaggedSettings, ApiError> {
-    let edit = SettingsEdit::begin(&state).await?;
+    // No setting: the proof for one that takes it, and never stored.
+    let password = patch
+        .remove("password")
+        .and_then(|value| value.as_str().map(str::to_owned));
+    let edit = SettingsEdit::begin(&state)
+        .await?
+        .asked_by(client.0, password);
     edit.require_match(&headers)?;
     let settings = edit.patched(patch)?;
     tagged(
@@ -173,10 +186,15 @@ async fn apply_holding_turn(
     state
         .access
         .auth
-        .set_session_limits(rd_core::SessionLimits {
-            idle_hours: settings.session_idle_hours,
-            max_hours: settings.session_max_hours,
-        });
+        .apply_session_limits(
+            state,
+            rd_core::SessionLimits {
+                idle_hours: settings.session_idle_hours,
+                max_hours: settings.session_max_hours,
+                stay_signed_in: settings.session_stay_signed_in,
+            },
+        )
+        .await?;
     // Validated above, so this cannot fail; falling back to the safe default rather than
     // unwrapping keeps a future refactor of the validator from turning into a panic.
     *state.access.proxy.write().await =

@@ -53,6 +53,7 @@ pub(super) fn id_free_reads() -> Vec<(&'static str, serde_json::Value)> {
         ("list_site_rules", serde_json::json!({})),
         ("get_transfer_stats", serde_json::json!({})),
         ("get_usenet_server_traffic", serde_json::json!({})),
+        ("get_hoster_speed", serde_json::json!({ "range": "month" })),
         ("list_log_records", serde_json::json!({ "limit": 500 })),
         ("export_log_records", serde_json::json!({ "limit": 1000 })),
         ("list_audit_records", serde_json::json!({ "limit": 500 })),

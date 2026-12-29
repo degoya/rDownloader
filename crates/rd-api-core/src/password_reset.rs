@@ -24,7 +24,7 @@
 use crate::{ApiError, audit, auth, oidc_client};
 
 // The command line judges a password before it travels, and its tests seed and read one back.
-pub use crate::auth::{admin_password_matches, store_admin_password, validate_password};
+pub use crate::auth::{admin_password_matches, change_admin_password, validate_password};
 
 /// What one reset did, for the audit record and the command's report.
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -84,8 +84,7 @@ pub async fn reset(
             "No administrator password is set yet; finish the setup in the web interface",
         ));
     }
-    auth::store_admin_password(database, password).await?;
-    let sessions_ended = database.revoke_all_sessions().await?;
+    let (_, sessions_ended) = change_admin_password(database, password).await?;
     let removed_material = if disable_totp {
         database.clear_mfa(rd_core::MfaKind::Totp).await?
     } else {

@@ -163,6 +163,7 @@ pub(crate) async fn follow_update(
     id: &str,
     version: &str,
 ) -> Result<(), ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
     let (choice, installed) = current(state, id).await?;
     match followed(choice, &installed, version) {
         Some(choice) => save(state, choice).await,

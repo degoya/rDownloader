@@ -93,6 +93,12 @@ const proxyWikiActions = computed(() => [{
             <UFormField :label="t('system.session_limits.max_label')" :description="t('system.session_limits.max_description')">
               <NumberWithUnit v-model="settings.session_max_hours" unit="h" required :min="1" :max="2160" :format-options="WHOLE" class="w-full" />
             </UFormField>
+            <USwitch
+              v-model="settings.session_stay_signed_in"
+              :label="t('system.session_limits.stay_label')"
+              :description="t('system.session_limits.stay_description')"
+              data-testid="session-stay-signed-in"
+            />
           </div>
         </UCard>
         <SettingsSessions />

@@ -468,7 +468,9 @@
       "description": "{count} other session will be ended. This one stays signed in. | {count} other sessions will be ended. This one stays signed in.",
       "confirm": "End them",
       "done": "Other sessions ended"
-    }
+    },
+    "stays": "Stays signed in",
+    "detail_stays": "{address} · last used {lastUsed} · until signed out"
   },
   "proxy": {
     "eyebrow": "Reachability",
@@ -633,7 +635,9 @@
     "idle_label": "Without activity",
     "idle_description": "Hours without a request before you have to sign in again. 1 to 720 (30 days).",
     "max_label": "Maximum lifetime",
-    "max_description": "Hours from signing in after which it ends, even in the middle of work. 1 to 2160 (90 days)."
+    "max_description": "Hours from signing in after which it ends, even in the middle of work. 1 to 2160 (90 days).",
+    "stay_label": "Offer to stay signed in",
+    "stay_description": "The two limits above do not apply to somebody who ticks “Stay signed in on this device” when signing in. If you switch this off, they apply to those sign-ins as well: old ones end at once, perhaps your own too."
   },
   "extension": {
     "connected_title": "Browser extension connected",
@@ -863,5 +867,13 @@
       "other": "A change to the plugins",
       "unnamed": "A plugin"
     }
+  },
+  "new_access": {
+    "password": "Administrator password",
+    "hint": "The new access goes on working after you sign out, so the password is asked for again.",
+    "hint_fresh": "The new access goes on working after you sign out. Enter the password, or sign in once more; that is enough for ten minutes.",
+    "passkey": "Sign in again with a passkey",
+    "provider": "Sign in again with {name}",
+    "done": "Signed in again. You can go on."
   }
 }

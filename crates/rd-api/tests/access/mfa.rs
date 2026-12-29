@@ -86,14 +86,22 @@ async fn a_confirmed_factor_is_required_at_the_next_sign_in() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     assert_eq!(body["code"], "auth.mfa_required", "{body}");
 
-    // With the code it goes through.
-    let (status, body) = post_json(
+    // With the code it goes through, and the choice to stay signed in comes along (RD-1750-05).
+    let (status, body, cookie) = common::send_with_cookie(
         &harness.router,
-        "/api/v1/auth/login",
-        serde_json::json!({ "password": PASSWORD, "code": current_code(&secret) }),
+        crate::passkeys::from_origin(
+            "/api/v1/auth/login",
+            None,
+            &serde_json::json!({
+                "password": PASSWORD, "code": current_code(&secret), "stay_signed_in": true,
+            }),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let cookie = cookie.expect("a session");
+    let (_, status) = get_with_cookie(&harness.router, "/api/v1/auth/status", &cookie).await;
+    assert_eq!(status["stays_signed_in"], true, "{status}");
 }
 
 /// A wrong password must not be told that the account uses a second factor.

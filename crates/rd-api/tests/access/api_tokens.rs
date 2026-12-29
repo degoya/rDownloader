@@ -223,7 +223,7 @@ async fn a_token_minted_for_one_area_reaches_that_area_and_no_further() {
         &harness.router,
         "/api/v1/api-tokens",
         &session,
-        serde_json::json!({ "label": "Dashboard", "scopes": ["api:queue"] }),
+        serde_json::json!({ "password": ADMIN_PASSWORD, "label": "Dashboard", "scopes": ["api:queue"] }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{minted}");

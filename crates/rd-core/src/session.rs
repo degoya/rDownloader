@@ -15,6 +15,8 @@ pub const DEFAULT_SESSION_MAX_HOURS: u32 = 720;
 /// The floor sits far above the minute at which `last_used_at` is written, so the idle check
 /// can never be decided by that resolution. There is no "never" (RD-130-09).
 pub const SESSION_IDLE_HOURS_RANGE: std::ops::RangeInclusive<u32> = 1..=720;
+/// How long a session that stays signed in may lie unused: the longest a browser keeps a cookie.
+pub const STAY_UNUSED: SignedDuration = SignedDuration::from_hours(24 * 400);
 /// The maximum lifetime the owner may choose, in hours: one hour to ninety days.
 pub const SESSION_MAX_HOURS_RANGE: std::ops::RangeInclusive<u32> = 1..=2160;
 
@@ -33,6 +35,9 @@ pub const SESSION_MAX_HOURS_RANGE: std::ops::RangeInclusive<u32> = 1..=2160;
 pub struct SessionLimits {
     pub idle_hours: u32,
     pub max_hours: u32,
+    /// Whether a session may stay signed in past both, when that was chosen at its sign-in
+    /// (RD-1750-05). Off, both apply to every session.
+    pub stay_signed_in: bool,
 }
 
 impl Default for SessionLimits {
@@ -40,6 +45,7 @@ impl Default for SessionLimits {
         Self {
             idle_hours: DEFAULT_SESSION_IDLE_HOURS,
             max_hours: DEFAULT_SESSION_MAX_HOURS,
+            stay_signed_in: true,
         }
     }
 }
@@ -65,6 +71,7 @@ impl SessionLimits {
                 max_hours.unwrap_or(DEFAULT_SESSION_MAX_HOURS),
                 &SESSION_MAX_HOURS_RANGE,
             ),
+            ..Self::default()
         }
     }
 
@@ -85,9 +92,13 @@ impl SessionLimits {
     /// The earliest of three: the expiry stored at sign-in, which a *longer* setting leaves
     /// alone (the browser's cookie was issued for the old maximum, so extending the row would
     /// outlive the cookie anyway); the maximum lifetime counted from sign-in; and the idle
-    /// limit counted from the last recorded use.
+    /// limit counted from the last recorded use. None of the three holds for a session that
+    /// stays signed in; it ends when its browser has let go of the cookie.
     #[must_use]
     pub fn ends_at(&self, session: &Session) -> Timestamp {
+        if session.stays && self.stay_signed_in {
+            return session.last_used_at + STAY_UNUSED;
+        }
         session
             .expires_at
             .min(session.created_at + self.max())
@@ -110,6 +121,12 @@ pub struct Session {
     /// When the session ends if it is not used again: the earliest of the expiry fixed at
     /// sign-in and the two limits in force now (see [`SessionLimits::ends_at`]).
     pub expires_at: Timestamp,
+    /// Whether the browser was asked to stay signed in: the limits do not end this session, only
+    /// signing out, ending it here, a new password, or 400 days without use.
+    pub stays: bool,
+    /// How it was signed in to; absent for a session from before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_in_with: Option<SignInMethod>,
     /// The client's user agent, truncated, or `None` if it sent none.
     pub user_agent: Option<String>,
     /// Where the session was created from, as the proxy rules resolved it.
@@ -121,6 +138,102 @@ pub struct Session {
     /// caller having to work out which row is its own — and what stops that action from
     /// signing the caller out too.
     pub current: bool,
+}
+
+/// A new mark is due once the one in force is this old (RD-1750-05).
+pub const MARK_RENEW_AFTER: SignedDuration = SignedDuration::from_hours(24);
+/// The least time between two marks handed out, so that two tabs asking at once get one.
+pub const MARK_ISSUE_PAUSE: SignedDuration = SignedDuration::from_mins(5);
+/// How many marks are handed out without one of them being used before the session ends.
+pub const MARK_ISSUE_LIMIT: i64 = 10;
+/// How long a replaced mark still opens the session, for requests that were on their way.
+const MARK_PASSING: SignedDuration = SignedDuration::from_mins(5);
+/// How long after that a replaced mark is refused without a conclusion: a tab that slept, a slow
+/// network.
+const MARK_LATE: SignedDuration = SignedDuration::from_hours(1);
+
+/// What a session was signed in to with (RD-1750-06).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SignInMethod {
+    #[default]
+    Password,
+    Passkey,
+    /// Through the identity provider.
+    Provider,
+}
+
+impl SignInMethod {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+            Self::Passkey => "passkey",
+            Self::Provider => "provider",
+        }
+    }
+
+    /// The method a stored word names.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        [Self::Password, Self::Passkey, Self::Provider]
+            .into_iter()
+            .find(|method| method.as_str() == word)
+    }
+}
+
+/// Where the mark a request carries stands with its session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MarkState {
+    /// The one in force.
+    InForce,
+    /// Handed out and used now for the first time.
+    Issued,
+    /// Replaced a moment ago; it still opens the session.
+    Passing,
+    /// Replaced within the last hour, or by a clock that stood ahead: refused, nothing more.
+    Late,
+    /// Replaced long ago: somebody else holds a copy.
+    Copied,
+}
+
+impl MarkState {
+    /// The state of a mark replaced at `spent_at`.
+    #[must_use]
+    pub fn spent(spent_at: Timestamp, now: Timestamp) -> Self {
+        if spent_at > now {
+            return Self::Late;
+        }
+        match now - spent_at {
+            passed if passed <= MARK_PASSING => Self::Passing,
+            passed if passed <= MARK_LATE => Self::Late,
+            _ => Self::Copied,
+        }
+    }
+
+    /// Whether the mark opens its session.
+    #[must_use]
+    pub const fn opens(self) -> bool {
+        matches!(self, Self::InForce | Self::Issued | Self::Passing)
+    }
+}
+
+/// A live session and the state of the mark it was found by.
+#[derive(Clone, Debug)]
+pub struct SessionMark {
+    pub session: Session,
+    pub state: MarkState,
+}
+
+/// What asking for a new mark led to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MarkIssue {
+    /// None is due, or the mark asked with is not the one in force.
+    NotDue,
+    /// The new mark is known and waits for its first use.
+    Issued,
+    /// Too many were handed out and never used: the session is over.
+    Ended(SessionId),
 }
 
 /// Shortens a user agent to what the inventory keeps.
@@ -161,6 +274,8 @@ mod tests {
             created_at: created,
             last_used_at: last_used,
             expires_at: expires,
+            stays: false,
+            signed_in_with: None,
             user_agent: None,
             client_ip: None,
             current: false,
@@ -171,6 +286,7 @@ mod tests {
     #[test]
     fn a_session_ends_at_the_earliest_of_its_three_bounds() {
         let limits = SessionLimits {
+            stay_signed_in: true,
             idle_hours: 2,
             max_hours: 10,
         };

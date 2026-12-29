@@ -15,7 +15,7 @@ import { apiClientMock } from '@/test/mocks'
 vi.mock('@/api/client', () => apiClientMock({ GET: vi.fn(async () => ({ data: undefined })), responseError: vi.fn() }))
 
 import PreferencesFooter from './PreferencesFooter.vue'
-import { useTheme } from '@/composables/useTheme'
+import { useAppearance } from '@/composables/appearance'
 import { i18n, languageItems, REQUIRED_LOCALES } from '@/i18n'
 import { loadEveryLocale } from '@/test/locales'
 import { mountComponent } from '@/test/mount'
@@ -28,7 +28,7 @@ const stubs = {
     props: ['items'],
     template: `<div><slot />
       <div v-for="(group, index) in items" :key="index" data-testid="menu-group">
-        <button v-for="item in group" :key="item.label" type="button" :data-checked="String(item.checked)" @click="item.onSelect()">{{ item.label }}</button>
+        <button v-for="item in group.flatMap(entry => entry.children ?? [entry])" :key="item.label" type="button" :disabled="item.disabled" :data-checked="String(item.checked)" @click="item.onSelect()"><slot v-if="item.slot" :name="item.slot + '-leading'" :item="item" />{{ item.label }}</button>
       </div>
     </div>`
   },
@@ -46,7 +46,7 @@ async function violations(container: Element): Promise<string> {
     .join('\n')
 }
 
-const { theme } = useTheme()
+const { theme } = useAppearance()
 
 beforeEach(() => {
   i18n.global.locale.value = 'en'
@@ -59,11 +59,12 @@ afterEach(() => {
 })
 
 describe('expanded', () => {
-  it('offers language and theme as two named selects and no gear', async () => {
+  it('offers language, theme and brightness as named selects and no gear', async () => {
     const { container } = mount(false)
 
     expect(screen.getByRole('combobox', { name: 'Language' })).toBeTruthy()
     expect(screen.getByRole('combobox', { name: 'Theme' })).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Brightness' })).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
     expect(await violations(container)).toBe('')
   })
@@ -91,18 +92,23 @@ describe('collapsed', () => {
     expect(names.size).toBe(REQUIRED_LOCALES.length)
   })
 
-  it('keeps every language and every theme selectable behind the gear', async () => {
+  it('keeps every language, theme and brightness selectable behind the gear', async () => {
     mount(true)
 
     const groups = screen.getAllByTestId('menu-group')
-    expect(groups).toHaveLength(2)
+    expect(groups).toHaveLength(3)
     const labels = (group: HTMLElement) => Array.from(group.querySelectorAll('button')).map(button => button.textContent?.trim())
     // Each language under its own name, from the language list rather than a catalogue.
     expect(labels(groups[0]!)).toEqual(languageItems(i18n.global.t).map(item => item.label))
-    expect(labels(groups[1]!)).toEqual(['System', 'Light', 'Dark'])
+    expect(labels(groups[1]!)).toEqual([
+      'Server (System)', 'Standard', 'Midnight', 'OLED black', 'Sand', 'High contrast', 'Solarized', 'Nord', 'Gruvbox', 'Dracula',
+      'Catppuccin', 'Tokyo Night', 'Everforest', 'Rosé Pine', 'Kanagawa', 'Ayu', 'Slate'
+    ])
+    expect(labels(groups[2]!)).toEqual(['System', 'Light', 'Dark'])
 
-    // The current choice is the checked one: English and the system theme to begin with.
+    // The current choice is the checked one: English, the standard theme and System to begin with.
     expect(screen.getByRole('button', { name: 'English' }).dataset.checked).toBe('true')
+    expect(screen.getByRole('button', { name: 'Standard' }).dataset.checked).toBe('true')
     expect(screen.getByRole('button', { name: 'System' }).dataset.checked).toBe('true')
 
     await fireEvent.click(screen.getByRole('button', { name: 'Deutsch' }))
@@ -113,5 +119,37 @@ describe('collapsed', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Dunkel' }))
     expect(theme.value).toBe('dark')
     expect(screen.getByRole('button', { name: 'Dunkel' }).dataset.checked).toBe('true')
+  })
+
+  it('keeps the brightness from one theme to the next and locks it where there is no other', async () => {
+    mount(true)
+    const choose = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    const locked = () => (screen.getByRole('button', { name: 'Light' }) as HTMLButtonElement).disabled
+
+    await choose('Nord')
+    expect(theme.value).toBe('nord')
+    await choose('Dark')
+    expect(theme.value).toBe('nord-dark')
+    await choose('Rosé Pine')
+    expect(theme.value).toBe('rose-pine-dark')
+    expect(locked()).toBe(false)
+
+    await choose('Sand')
+    expect(theme.value).toBe('sand')
+    expect(locked()).toBe(true)
+    expect(screen.getByRole('button', { name: 'Light' }).dataset.checked).toBe('true')
+    // Sand is light because it has no other side; nobody chose that.
+    await choose('Ayu')
+    expect(theme.value).toBe('ayu')
+
+    await choose('Server (System)')
+    expect(theme.value).toBe('server')
+    expect(locked()).toBe(true)
+  })
+
+  it('shows each theme with its own colours', () => {
+    mount(true)
+    const parts = [...screen.getByRole('button', { name: 'Midnight' }).querySelectorAll<HTMLElement>('span span')].map(part => part.style.background)
+    expect(parts).toEqual(['rgb(12, 18, 49)', 'rgb(24, 34, 76)', 'rgb(208, 215, 242)', 'rgb(32, 222, 212)'])
   })
 })

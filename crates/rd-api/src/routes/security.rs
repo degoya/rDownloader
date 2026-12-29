@@ -116,6 +116,10 @@ fn account_security_routes() -> Router<AppState> {
             post(session_handlers::revoke_other_sessions),
         )
         .route(
+            "/api/v1/sessions/copied",
+            delete(session_handlers::dismiss_copied_session),
+        )
+        .route(
             "/api/v1/sessions/{id}",
             delete(session_handlers::revoke_session),
         )
@@ -216,6 +220,7 @@ fn credential_routes() -> Router<AppState> {
     passkey_handlers::passkey_challenge,
     passkey_handlers::passkey_login,
     oidc_handlers::oidc_start,
+    oidc_handlers::oidc_start_from_sign_in,
     oidc_handlers::oidc_callback,
     oidc_settings_handlers::get_oidc_settings,
     oidc_settings_handlers::put_oidc_settings,
@@ -229,6 +234,8 @@ fn credential_routes() -> Router<AppState> {
     session_handlers::list_sessions,
     session_handlers::revoke_session,
     session_handlers::revoke_other_sessions,
+    session_handlers::dismiss_copied_session,
+    session_handlers::renew_session,
     session_handlers::logout,
     replay_handlers::replay_preview,
     replay_handlers::grant_replay_consent,

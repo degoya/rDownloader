@@ -5,6 +5,74 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.75.0] - 2026-12-30
+
+### Added
+
+- **The statistics show how fast each hoster is (RD-1750-02, issue #72).** For the chosen range the page lists average
+  speed, highest speed (over ten seconds) and volume per hoster, the service that fetched the files where it was not the
+  hoster itself, and what probably holds a slow one back: a speed limit of rDownloader, the other end, or a connection
+  that is full, or that too little was measured. Only time in which something was downloading counts, once however many
+  files ran. A server no plugin and no account's catalogue knows appears as *Other addresses*; its name is not stored.
+  Torrents and recordings are in no figure, Usenet only in the total. `GET /api/v1/stats/hosters`, the MCP tool
+  `get_hoster_speed`, migration `0168`; retention, clearing the statistics and the full backup include it.
+
+- **Fifteen more themes, and the choice for every device (RD-1750-01, issue #80).** Beside Light and Dark there are
+  Midnight, OLED black, Sand and High contrast, and eleven colour families, each light and dark: Solarized, Nord,
+  Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rosé Pine, Kanagawa, Ayu and Slate. A family stands once in the
+  list with a strip of its colours; the brightness beside it is System, Light or Dark. The accent is the theme's own by
+  default (Signal for the first six), and each of the six accent colours goes with every theme. The settings document
+  has `interface_theme` and `interface_palette`: they apply in every browser without a choice of its own, the sign-in
+  page and the set-up assistant included, and travel with the settings and the full backup. A browser may choose its own
+  and go back to *Same as the server*; a theme or accent chosen in a browser before stays, a stored *System* or
+  *Signal*, which the interface also wrote by itself, follows the service. The service names its choice in the start
+  page and `theme-boot.js` sets it before the first paint, so no page flashes in another theme. All colours stand in
+  `web/src/assets/designs.json`, from which `designs.css` is generated. The contrast test measures all 196 combinations,
+  High contrast at 7:1. The colours of ten families come from the projects they are named after, all under the MIT
+  License, some made lighter or darker to be readable; `NOTICE` names each project with its copyright. Slate comes from
+  none.
+
+- **Replaced plugin versions are removed by themselves (RD-1750-04, issue #81).** On by default; the switch is in
+  Settings → Plugins, *Installed* (`plugin_superseded_auto_remove`, `api:admin`). The service looks a quarter of an hour
+  after a start and then every hour, by the rules of the removal by hand, which stays: what runs, is under test, is
+  chosen for the next start or is needed by an unfinished download is kept. The version replaced last also stays until
+  the running one has answered a real call without an error; so does a newer one put aside by a rollback, and one
+  installed since the start. Each removal is in the audit log as the service's own (`superseded_automatic`). Choosing
+  and removing versions now wait for each other, so a version chosen at that moment is not lost.
+
+- **Staying signed in on a device (RD-1750-05, issue #82).** The sign-in has a box *Stay signed in on this device*,
+  never ticked beforehand, for the password, a passkey and the identity provider. Such a session is not ended by the
+  idle limit or the longest session; it ends by signing out, in the session list, by a new password, a reset or after
+  400 days without use. Once a day its browser gets a new cookie (`POST /api/v1/auth/session/renew`). A cookie
+  replaced long ago that turns up again ends the session, with an audit entry and a notice after the next sign-in. An
+  administrator can switch the choice off (`session_stay_signed_in`), which ends such sessions at the ordinary limits.
+  The way to the identity provider also starts with `POST /api/v1/auth/oidc/start`. Migration `0169`.
+
+### Changed
+
+- **The release asks GitHub for a missing runner every ten minutes (RD-1750-03).** A job GitHub gave no runner is run
+  again first after five minutes, then every ten, for up to twelve hours and at most 48 times, the reruns GitHub allows
+  a run. Until now there were five tries with pauses that grew to 80 minutes. `RD_PUBLIC_CI_RERUN_FOR` sets the time.
+
+- **Creating an API token and pairing a device ask for the password (RD-1750-06).** So does giving a token more areas.
+  Somebody who signed in with a passkey or through the identity provider signs in afresh instead, at most ten minutes
+  before. The requests take `password`; without it a signed-in session gets `403 auth.confirmation_required`. Tokens
+  and paired devices that exist go on working, a token that creates tokens is not asked, and nothing changes while the
+  sign-in is switched off. Migration `0170`. Switching the sign-in off for this computer takes the same proof:
+  `PATCH /api/v1/settings` accepts `password` beside the fields, never stored; `PUT` refuses the change.
+
+- **Signing in replaces the session of the same browser (RD-1750-05).** The one its cookie belonged to ends instead of
+  staying in the list until it lapses. A new password and the end of every session are now one step in the database. A
+  full restore comes back without the sessions that were open when the backup was made. Switching the password form off
+  needs a sign-in through the provider at most 24 hours old.
+
+### Fixed
+
+- **Click'n'Load answers `/flash/` as well as `/flash` (RD-1690-01).** The published guide names the address with a slash
+  at the end for checking by hand; the desktop agent and the extension answered it with nothing. The extension's
+  README said that a page sending with `fetch()` and a header of its own needs the desktop agent: it does not, in Chromium
+  and in Firefox.
+
 ## [1.74.0] - 2026-12-29
 
 ### Changed

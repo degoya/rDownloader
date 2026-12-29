@@ -122,6 +122,7 @@ pub const TOOL_POLICY: &[ToolPolicy] = &[
     tool("get_download", "/api/v1/downloads/{id}", Method::GET),
     tool("get_download_duplicates", "/api/v1/downloads/{id}/duplicates", Method::GET),
     tool("get_download_sources", "/api/v1/downloads/{id}/sources", Method::GET),
+    tool("get_hoster_speed", "/api/v1/stats/hosters", Method::GET),
     tool("get_link_support", "/api/v1/storage/link-support", Method::GET),
     tool("get_log_level", "/api/v1/diagnostics/log-level", Method::GET),
     tool("get_metrics", "/api/v1/metrics", Method::GET),

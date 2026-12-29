@@ -19,14 +19,19 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use rd_api_core::extract::Query;
+use rd_api_core::auth::SignIn;
+use rd_api_core::extract::{Json, Query};
 use rd_api_core::oidc_client::{self, ProviderConfig, ProviderFailure};
 use rd_authn::oidc::{self, Flow, FlowPurpose};
+use rd_core::SignInMethod;
 use secrecy::ExposeSecret;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
-use crate::{ApiError, AppState};
+use crate::{
+    ApiError, AppState,
+    dto::{OidcStartRequest, OidcStartResponse},
+};
 
 mod callback;
 
@@ -75,11 +80,23 @@ pub struct OidcCallbackQuery {
 pub async fn oidc_start(
     State(state): State<AppState>,
     client: crate::client::ClientAddress,
+    headers: HeaderMap,
     Query(query): Query<OidcStartQuery>,
 ) -> Response {
     let base = state.access.proxy.read().await.base_path().to_owned();
     let return_to = oidc::safe_return_path(query.return_to.as_deref());
-    match begin(&state, client.0, FlowPurpose::SignIn, &return_to).await {
+    // A link on another site can lead here, and a provider that asks nothing would sign in over the
+    // session this browser has, whose `Strict` cookie did not come along to be replaced. Such a
+    // link gets the page itself. The way in is `POST`; this one never leads to a session that stays.
+    let from_elsewhere = headers
+        .get("sec-fetch-site")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|site| matches!(site.trim(), "cross-site" | "same-site"));
+    if from_elsewhere {
+        return redirect(StatusCode::SEE_OTHER, &format!("{base}{return_to}"), &base);
+    }
+    let sign_in = SignIn::from_browser(&headers, false, SignInMethod::Provider);
+    match begin(&state, client.0, FlowPurpose::SignIn, &return_to, sign_in).await {
         Ok(started) => {
             let mut response = redirect(StatusCode::FOUND, &started.authorization_url, &base);
             append_cookie(&mut response, &started.cookie);
@@ -91,6 +108,46 @@ pub async fn oidc_start(
             &base,
         ),
     }
+}
+
+/// Starts signing in through the provider from the sign-in screen, where staying signed in on this
+/// device can be chosen: answers with the address to go to.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/oidc/start",
+    tag = "auth",
+    request_body = OidcStartRequest,
+    responses(
+        (status = 200, description = "The provider's address, with the `rd_oidc` cookie", body = OidcStartResponse),
+        (status = 403, description = "Sent by a page of another site", body = crate::error::ErrorBody),
+        (status = 409, description = "No provider is set up or linked", body = crate::error::ErrorBody),
+        (status = 429, description = "Too many failed attempts from this address", body = crate::error::ErrorBody),
+        (status = 502, description = "The provider could not be used", body = crate::error::ErrorBody),
+    )
+)]
+pub async fn oidc_start_from_sign_in(
+    State(state): State<AppState>,
+    client: crate::client::ClientAddress,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
+    Json(request): Json<OidcStartRequest>,
+) -> Result<Response, ApiError> {
+    let host = rd_api_core::auth::request_host(&uri, &headers);
+    rd_api_core::auth::refuse_foreign_cookie_request(&state, host.as_deref(), &headers).await?;
+    let started = begin(
+        &state,
+        client.0,
+        FlowPurpose::SignIn,
+        &oidc::safe_return_path(request.return_to.as_deref()),
+        SignIn::from_browser(&headers, request.stay_signed_in, SignInMethod::Provider),
+    )
+    .await?;
+    let mut response = Json(OidcStartResponse {
+        authorization_url: started.authorization_url,
+    })
+    .into_response();
+    append_cookie(&mut response, &started.cookie);
+    Ok(response)
 }
 
 /// A flow filed and the way to the provider.
@@ -109,6 +166,7 @@ pub(crate) async fn begin(
     client: std::net::IpAddr,
     purpose: FlowPurpose,
     return_to: &str,
+    sign_in: SignIn,
 ) -> Result<Started, ApiError> {
     let _attempt = state.access.auth.gate(client).await?;
     let Some(config) = oidc_client::config(state).await? else {
@@ -130,13 +188,15 @@ pub(crate) async fn begin(
         .await
         .map_err(provider_error)?;
 
-    let (flow, binding) = Flow::start(
+    let (mut flow, binding) = Flow::start(
         purpose,
         &config.issuer,
         &config.client_id,
         Some(return_to),
         rd_core::Timestamp::now().unix_seconds(),
     );
+    flow.stay_signed_in = sign_in.stay;
+    flow.replaces = sign_in.replaces;
     let request = flow.clone();
     let flow_state = state.access.oidc.flows.insert(client, flow);
     let Some(authorization_url) = oidc::authorization_url(

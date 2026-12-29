@@ -109,15 +109,23 @@ pub async fn change_password(
         ));
     }
 
-    state
+    // The browser it is changed in keeps the choice made at its sign-in.
+    let stay = match audit.session_id() {
+        Some(id) => state
+            .database
+            .session_by_id(id, state.access.auth.session_limits())
+            .await?
+            .is_some_and(|session| session.stays),
+        None => false,
+    };
+
+    // Every session ends with it, the caller's own included. Anything opened with the old
+    // password is exactly what the change is meant to end.
+    let (password_hash, ended) = state
         .access
         .auth
-        .store_password(&state, &request.new_password)
+        .change_password(&state, &request.new_password)
         .await?;
-
-    // Every session, the caller's own included. Anything opened with the old password is
-    // exactly what the change is meant to end.
-    let ended = state.database.revoke_all_sessions().await?;
 
     // ...and then straight back in, for the caller only, if they came with a session at all.
     // A machine token that called this has none, and is not handed one: asked by the actor the
@@ -129,7 +137,17 @@ pub async fn change_password(
             state
                 .access
                 .auth
-                .open_session(&state, client.0, &headers)
+                .open_session(
+                    &state,
+                    client.0,
+                    &headers,
+                    crate::auth::SignIn {
+                        stay,
+                        password_hash: Some(password_hash),
+                        method: rd_core::SignInMethod::Password,
+                        replaces: None,
+                    },
+                )
                 .await?,
         )
     } else {

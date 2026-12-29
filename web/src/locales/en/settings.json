@@ -163,7 +163,9 @@
     "description": "Whoever opens the interface on this computer may control everything without signing in. Every other machine — on the LAN, through a port mapping, a container or a reverse proxy — still has to sign in with the password. Takes effect immediately after saving.",
     "warning": "Password protection is switched off.",
     "eyebrow": "Local access",
-    "title": "Sign-in on this computer"
+    "title": "Sign-in on this computer",
+    "confirm_hint": "Afterwards anyone at this computer gets in without signing in. So enter the password, then save.",
+    "confirm_hint_fresh": "Afterwards anyone at this computer gets in without signing in. Enter the password or sign in again, then save within ten minutes."
   },
   "proxy": {
     "eyebrow": "Egress route",
@@ -380,9 +382,9 @@
   "appearance": {
     "eyebrow": "This browser only",
     "title": "Appearance",
-    "description": "Language, theme and browser notifications are stored in this browser only and take effect immediately.",
+    "description": "Language, theme, accent colour and browser notifications are stored in this browser only and take effect immediately.",
     "language_description": "Applies immediately, no saving needed.",
-    "theme_description": "“System” follows your operating system setting.",
+    "theme_description": "The colours of the interface in this browser. “Same as the server” takes what Display sets for every device.",
     "byte_display": {
       "label": "Data sizes",
       "description": "Decides how sizes and speeds are shown everywhere in the interface.",
@@ -405,18 +407,32 @@
       "description": "While something is running the tab shows the overall rate and the number of active transfers, and only the view and the application name otherwise. Off if a title that keeps changing is a distraction."
     },
     "palette": {
-      "label": "Colour theme",
-      "description": "The interface's accent and greys, in this browser only; light and dark are set above.",
-      "signal": "Signal (default)",
+      "label": "Accent colour",
+      "description": "The interface's accent colour in this browser. Each theme brings its own; the others go with every theme.",
+      "signal": "Signal",
       "ocean": "Ocean",
       "violet": "Violet",
       "forest": "Forest",
       "rose": "Rose",
-      "amber": "Amber"
+      "amber": "Amber",
+      "design": "The theme’s own colour"
     },
     "shortcuts": {
       "label": "Keyboard shortcuts",
       "description": "Single keys run actions, P for pause for example, in this browser only; ? lists them all. Off if voice input or a stray key press could trigger something."
+    },
+    "shared_theme": {
+      "label": "Theme for every device",
+      "description": "Applies wherever a browser has not chosen a theme of its own, on the sign-in page too."
+    },
+    "shared_palette": {
+      "label": "Accent colour for every device",
+      "description": "Applies wherever a browser has not chosen an accent colour of its own."
+    },
+    "brightness_description": "“System” switches between light and dark with your operating system. Midnight, OLED black, Sand and High contrast come in one brightness only.",
+    "shared_brightness": {
+      "label": "Brightness for every device",
+      "description": "Goes with the theme for every device. “System” follows the operating system of each device."
     }
   },
   "messages": {

@@ -116,7 +116,7 @@ async fn minting_takes_an_expiry_in_days_and_lists_it() {
         &harness.router,
         "/api/v1/api-tokens",
         &session,
-        serde_json::json!({ "label": "Forever", "scopes": ["api:read"] }),
+        serde_json::json!({ "password": ADMIN_PASSWORD, "label": "Forever", "scopes": ["api:read"] }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{never}");
@@ -126,7 +126,7 @@ async fn minting_takes_an_expiry_in_days_and_lists_it() {
         &harness.router,
         "/api/v1/api-tokens",
         &session,
-        serde_json::json!({ "label": "Monthly", "scopes": ["api:read"], "expires_in_days": 30 }),
+        serde_json::json!({ "password": ADMIN_PASSWORD, "label": "Monthly", "scopes": ["api:read"], "expires_in_days": 30 }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{monthly}");
@@ -158,7 +158,7 @@ async fn minting_takes_an_expiry_in_days_and_lists_it() {
         &harness.router,
         "/api/v1/capture/pair",
         &session,
-        serde_json::json!({ "label": "Laptop", "expires_in_days": 7 }),
+        serde_json::json!({ "password": ADMIN_PASSWORD, "label": "Laptop", "expires_in_days": 7 }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{paired}");

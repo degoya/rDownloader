@@ -112,9 +112,10 @@ fn call_limit(calls_per_minute: Option<u32>) -> Result<Option<u32>, ApiError> {
     }
 }
 
-#[utoipa::path(post, path = "/api/v1/api-tokens", tag = "api-tokens", request_body = ApiTokenRequest, responses((status = 201, body = CapturePairResponse)))]
+#[utoipa::path(post, path = "/api/v1/api-tokens", tag = "api-tokens", request_body = ApiTokenRequest, responses((status = 201, body = CapturePairResponse), (status = 401, description = "The password did not match", body = crate::error::ErrorBody), (status = 403, description = "`auth.confirmation_required`: a signed-in session has to send the password", body = crate::error::ErrorBody)))]
 pub async fn pair_api_token(
     State(state): State<AppState>,
+    client: crate::client::ClientAddress,
     audit: crate::audit::AuditContext,
     granted: Option<Extension<Granted>>,
     Json(request): Json<ApiTokenRequest>,
@@ -126,6 +127,14 @@ pub async fn pair_api_token(
     // A token's successor lives no longer and calls no more often than it (RD-1560-02).
     let issuer = ceiling::acting_token(&state, &audit.actor).await?;
     ceiling::within_issuer(issuer.as_ref(), calls_per_minute, expires_at)?;
+    crate::step_up::require_new_access(
+        &state,
+        &audit,
+        client.0,
+        request.password.as_deref(),
+        rd_core::AuditAction::TokenCreated,
+    )
+    .await?;
     let response = pair_with_scopes(
         &state,
         &request.label,
@@ -293,10 +302,11 @@ fn api_token_scopes() -> Vec<&'static str> {
     tag = "api-tokens",
     request_body = ApiTokenScopesRequest,
     params(("id" = rd_core::CaptureTokenId, Path)),
-    responses((status = 200, body = rd_core::CaptureToken), (status = 400), (status = 404))
+    responses((status = 200, body = rd_core::CaptureToken), (status = 400), (status = 401, description = "The password did not match", body = crate::error::ErrorBody), (status = 403, description = "`auth.confirmation_required`: a signed-in session that adds an area has to send the password", body = crate::error::ErrorBody), (status = 404))
 )]
 pub async fn update_api_token_scopes(
     State(state): State<AppState>,
+    client: crate::client::ClientAddress,
     audit: crate::audit::AuditContext,
     granted: Option<Extension<Granted>>,
     Path(id): Path<rd_core::CaptureTokenId>,
@@ -325,6 +335,21 @@ pub async fn update_api_token_scopes(
             "API token not found",
         ));
     };
+    // Fewer areas are nothing to confirm; one more is a new way in.
+    let held = rd_core::granted_scopes(previous.scopes.iter().map(String::as_str));
+    if rd_core::granted_scopes(scopes.iter().map(String::as_str))
+        .iter()
+        .any(|scope| !held.contains(scope))
+    {
+        crate::step_up::require_new_access(
+            &state,
+            &audit,
+            client.0,
+            request.password.as_deref(),
+            rd_core::AuditAction::TokenRescoped,
+        )
+        .await?;
+    }
     let previous = previous.scopes.join(" ");
     let token = state
         .database

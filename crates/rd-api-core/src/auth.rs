@@ -21,6 +21,7 @@ mod middleware;
 mod password;
 mod refusal_log;
 mod service;
+mod stay;
 mod token_rate;
 mod tokens;
 
@@ -28,6 +29,7 @@ pub use credential::*;
 pub use first_setup::*;
 pub use middleware::*;
 pub use password::*;
+pub use stay::*;
 pub use tokens::*;
 
 const PASSWORD_SETTING: &str = "auth.admin_password_hash";
@@ -97,12 +99,13 @@ const SESSION_COOKIE: &str = "rd_session";
 
 /// The session limits in force, readable on every request without a lock (RD-130-09).
 ///
-/// Two atomics rather than one value behind a lock: a request reads both on its way through
-/// the middleware, and a settings save that lands between the two reads costs one request
+/// Atomics rather than one value behind a lock: a request reads them on its way through
+/// the middleware, and a settings save that lands between two reads costs one request
 /// the old value of one limit, which the next request corrects.
 struct LiveLimits {
     idle_hours: AtomicU32,
     max_hours: AtomicU32,
+    stay_signed_in: AtomicBool,
 }
 
 impl Default for LiveLimits {
@@ -111,6 +114,7 @@ impl Default for LiveLimits {
         Self {
             idle_hours: AtomicU32::new(limits.idle_hours),
             max_hours: AtomicU32::new(limits.max_hours),
+            stay_signed_in: AtomicBool::new(limits.stay_signed_in),
         }
     }
 }

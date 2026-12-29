@@ -42,10 +42,10 @@ describe('SettingsInterfaceTab layout', () => {
     expect(sideBySideClasses(container)).toEqual([])
   })
 
-  it('still renders all five appearance selects, one per row', () => {
+  it('still renders all nine appearance selects, one per row', () => {
     const { container } = mount()
 
-    expect(container.querySelectorAll('select')).toHaveLength(5)
+    expect(container.querySelectorAll('select')).toHaveLength(9)
   })
 })
 
@@ -66,7 +66,7 @@ describe('SettingsInterfaceTab browser and display', () => {
     expect(appearance.textContent).toContain(settings.appearance.eyebrow)
     // The page header no longer claims the whole page for this browser.
     expect(settings.headers.interface.eyebrow).not.toBe(settings.appearance.eyebrow)
-    for (const anchor of ['interface.language', 'interface.theme', 'interface.browser_notifications']) {
+    for (const anchor of ['interface.language', 'interface.theme', 'interface.brightness', 'interface.browser_notifications']) {
       expect(appearance.querySelector(`[data-settings-anchor="${anchor}"]`), anchor).not.toBeNull()
     }
     expect(appearance.querySelector('[data-settings-anchor="interface.byte_display"]')).toBeNull()
@@ -77,7 +77,7 @@ describe('SettingsInterfaceTab browser and display', () => {
 
     const display = card('interface.display')
     expect(display.textContent).toContain(settings.display.title)
-    for (const anchor of ['interface.byte_display', 'interface.title_status', 'interface.indexer_images', 'interface.nzb_hand_over', 'interface.package_groups']) {
+    for (const anchor of ['interface.shared_theme', 'interface.shared_brightness', 'interface.shared_palette', 'interface.byte_display', 'interface.title_status', 'interface.indexer_images', 'interface.nzb_hand_over', 'interface.package_groups']) {
       expect(display.querySelector(`[data-settings-anchor="${anchor}"]`), anchor).not.toBeNull()
     }
     expect(display.textContent).toContain(settings.collector.nzb_hand_over.linkgrabber.label)
@@ -115,7 +115,7 @@ describe('SettingsInterfaceTab tabs', () => {
     const { container } = mount()
 
     const entries = SETTINGS_SEARCH_ENTRIES.filter(entry => entry.section === 'interface')
-    expect(entries).toHaveLength(13)
+    expect(entries).toHaveLength(17)
     for (const entry of entries) {
       expect(panel(container, entry.tab ?? '').querySelector(`[data-settings-anchor="${entry.id}"]`), entry.id).not.toBeNull()
     }

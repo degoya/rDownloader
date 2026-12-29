@@ -46,6 +46,9 @@ fn exactly_the_pre_authentication_routes_are_public() {
         // ceremony store is bounded rather than merely expiring.
         "/api/v1/auth/passkey/challenge",
         "/api/v1/auth/passkey/login",
+        // A new cookie for the session the request's own cookie opens: it answers nothing to
+        // anybody else, and no bearer counts (RD-1750-05).
+        "/api/v1/auth/session/renew",
         "/api/v1/auth/setup",
         "/api/v1/auth/status",
         "/api/v1/health",

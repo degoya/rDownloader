@@ -106,12 +106,12 @@ async fn signing_out_everywhere_else_keeps_the_caller_signed_in() {
     let directory = tempfile::tempdir().expect("tempdir");
     let database = rd_testkit::temp_database(directory.path()).await;
 
-    open(&database, "mine", Some("This laptop")).await;
+    let mine = open(&database, "mine", Some("This laptop")).await;
     open(&database, "other-1", Some("A phone")).await;
     open(&database, "other-2", Some("Something else")).await;
 
     let ended = database
-        .revoke_other_sessions("mine".to_owned())
+        .revoke_other_sessions(Some(mine.id))
         .await
         .expect("revoke others");
     assert_eq!(ended, 2);
@@ -143,15 +143,10 @@ async fn the_inventory_lists_live_sessions_by_most_recent_use() {
     let directory = tempfile::tempdir().expect("tempdir");
     let database = rd_testkit::temp_database(directory.path()).await;
 
-    open(&database, "older", Some("A")).await;
+    let older = open(&database, "older", Some("A")).await;
     open(&database, "newer", Some("B")).await;
     // Touching moves it to the front, which is what makes the list readable.
-    assert!(
-        database
-            .touch_session("older".to_owned())
-            .await
-            .expect("touch")
-    );
+    assert!(database.touch_session(older.id).await.expect("touch"));
 
     let sessions = database.list_sessions(limits()).await.expect("list");
     assert_eq!(sessions.len(), 2);
@@ -167,12 +162,7 @@ async fn touching_a_revoked_session_reports_that_it_is_gone() {
 
     let session = open(&database, "digest-a", None).await;
     database.revoke_session(session.id).await.expect("revoke");
-    assert!(
-        !database
-            .touch_session("digest-a".to_owned())
-            .await
-            .expect("touch")
-    );
+    assert!(!database.touch_session(session.id).await.expect("touch"));
 }
 
 /// The expiry fixed at sign-in still ends a session, whatever the limits say: a longer setting
@@ -259,6 +249,7 @@ async fn a_session_unused_for_longer_than_the_idle_limit_ends() {
     let directory = tempfile::tempdir().expect("tempdir");
     let database = rd_testkit::temp_database(directory.path()).await;
     let limits = SessionLimits {
+        stay_signed_in: true,
         idle_hours: 2,
         max_hours: 720,
     };
@@ -297,10 +288,12 @@ async fn a_shorter_maximum_ends_sessions_that_are_already_past_it() {
     age(directory.path(), "session", 5, 0).await;
 
     let before = SessionLimits {
+        stay_signed_in: true,
         idle_hours: 12,
         max_hours: 6,
     };
     let after = SessionLimits {
+        stay_signed_in: true,
         idle_hours: 12,
         max_hours: 4,
     };
@@ -336,6 +329,7 @@ async fn a_session_that_idled_out_long_ago_is_purged() {
 
     let purged = database
         .purge_expired_sessions(SessionLimits {
+            stay_signed_in: true,
             idle_hours: 12,
             max_hours: 24 * 90,
         })

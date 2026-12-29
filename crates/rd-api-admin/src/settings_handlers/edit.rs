@@ -13,6 +13,8 @@ use crate::{ApiError, AppState, dto::SettingsResponse, settings_store::read_sett
 pub struct SettingsEdit<'a> {
     state: &'a AppState,
     current: SettingsResponse,
+    client: std::net::IpAddr,
+    password: Option<String>,
     _turn: OwnedMutexGuard<()>,
 }
 
@@ -23,8 +25,18 @@ impl<'a> SettingsEdit<'a> {
         Ok(Self {
             state,
             current: read_settings(state).await?,
+            client: std::net::Ipv4Addr::UNSPECIFIED.into(),
+            password: None,
             _turn: turn,
         })
+    }
+
+    /// Names who asks, and the administrator password they sent along for a change that takes it.
+    #[must_use]
+    pub fn asked_by(mut self, client: std::net::IpAddr, password: Option<String>) -> Self {
+        self.client = client;
+        self.password = password;
+        self
     }
 
     /// The stored document this change starts from.
@@ -80,6 +92,18 @@ impl<'a> SettingsEdit<'a> {
             )
             .with_param("scope", rd_core::Scope::Admin.as_str())
             .with_param("setting", field));
+        }
+        // Whoever opens the service on this machine is the administrator afterwards, for good: as
+        // much a way in as a token, so a session types the password for it (RD-1750-06).
+        if settings.admin_login_disabled && !current.admin_login_disabled {
+            rd_api_core::step_up::require_new_access(
+                state,
+                audit,
+                self.client,
+                self.password.as_deref(),
+                rd_core::AuditAction::SettingsChanged,
+            )
+            .await?;
         }
         // Only a changed target: a stored one whose profile went since must not hold up every
         // other setting on the page (RD-1190-20).

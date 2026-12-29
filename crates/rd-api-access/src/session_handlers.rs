@@ -9,7 +9,10 @@
 use axum::{extract::State, http::HeaderMap};
 use rd_api_core::extract::{Json, Path};
 
-use crate::{ApiError, AppState, dto::MessageResponse};
+use crate::{
+    ApiError, AppState,
+    dto::{MessageResponse, SessionRenewal},
+};
 
 /// Marks the caller's own row so the interface can label it and refuse to end it by accident.
 fn mark_current(sessions: &mut [rd_core::Session], current: Option<rd_core::SessionId>) {
@@ -84,12 +87,13 @@ pub async fn revoke_session(
 pub async fn revoke_other_sessions(
     State(state): State<AppState>,
     audit: crate::audit::AuditContext,
-    headers: HeaderMap,
 ) -> Result<Json<MessageResponse>, ApiError> {
     // Without a session of its own — a machine token calling this — every session ends, which
     // is the correct reading of "everywhere else" for a caller that has none.
-    let keep = crate::auth::session_digest(&headers).unwrap_or_default();
-    let ended = state.database.revoke_other_sessions(keep).await?;
+    let ended = state
+        .database
+        .revoke_other_sessions(audit.session_id())
+        .await?;
     // One record for the sweep, with how many it ended (RD-1560-16).
     crate::audit::record(
         &state,
@@ -103,6 +107,70 @@ pub async fn revoke_other_sessions(
         MessageResponse::new("session.others_revoked", "Other sessions ended")
             .with_param("count", ended.to_string()),
     ))
+}
+
+/// Dismisses the notice that a session was ended because its cookie was used in two places.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/sessions/copied",
+    tag = "security",
+    responses((status = 200, body = MessageResponse))
+)]
+pub async fn dismiss_copied_session(
+    State(state): State<AppState>,
+) -> Result<Json<MessageResponse>, ApiError> {
+    state.access.auth.dismiss_copied(&state).await?;
+    Ok(Json(MessageResponse::new(
+        "session.notice_dismissed",
+        "Notice dismissed",
+    )))
+}
+
+/// Hands the browser a new cookie for a session that stays signed in, once a day.
+///
+/// The old cookie holds until the new one is used, so an answer that got lost costs nothing. A
+/// cookie that comes back long after it was replaced ends the session. Only a cookie counts here,
+/// never a bearer token.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/session/renew",
+    tag = "auth",
+    responses(
+        (status = 200, body = SessionRenewal),
+        (status = 401, description = "The cookie opens no session", body = crate::error::ErrorBody),
+        (status = 403, description = "Sent by a page of another site", body = crate::error::ErrorBody),
+    )
+)]
+pub async fn renew_session(
+    State(state): State<AppState>,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::response::IntoResponse;
+
+    let host = rd_api_core::auth::request_host(&uri, &headers);
+    rd_api_core::auth::refuse_foreign_cookie_request(&state, host.as_deref(), &headers).await?;
+    let Some(renewed) = state.access.auth.renew_session(&state, &headers).await? else {
+        return Err(ApiError::unauthorized(
+            "auth.session_required",
+            "Sign in to continue",
+        ));
+    };
+    let mut response = Json(SessionRenewal {
+        stays_signed_in: renewed.stays,
+        renewed: renewed.cookie.is_some(),
+    })
+    .into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    if let Some(cookie) = renewed.cookie {
+        response
+            .headers_mut()
+            .insert(axum::http::header::SET_COOKIE, cookie);
+    }
+    Ok(response)
 }
 
 /// What a sign-out answers.
@@ -134,14 +202,7 @@ pub async fn logout(
 ) -> Result<axum::response::Response, ApiError> {
     use axum::response::IntoResponse;
 
-    // Read before the session is closed; afterwards there is nothing left to name.
-    let session = state
-        .access
-        .auth
-        .current_session(&state, &headers)
-        .await
-        .map(|session| session.id);
-    state.access.auth.logout(&state, &headers).await?;
+    let session = state.access.auth.logout(&state, &headers).await?;
     // Only for a caller that had a session: an anonymous request to this public route learns
     // nothing about the provider from it.
     let provider_logout_url = match session {

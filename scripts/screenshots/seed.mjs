@@ -27,7 +27,7 @@
 //                            the settings and the tunnel as before; exits 1 naming what failed
 import fs from 'node:fs'
 import path from 'node:path'
-import { api, login, sleep, DEMO, MOCK, WORK } from './lib.mjs'
+import { api, login, password, sleep, DEMO, MOCK, WORK } from './lib.mjs'
 import { seedRemoteJobs } from './seed_remote.mjs'
 
 const DATA = DEMO
@@ -133,7 +133,7 @@ if (phase === 'base') {
 
   for (const [label, ro] of [['Home dashboard (read-only)', true], ['Media server integration', false]]) {
     const tokens = await api('GET', '/api/v1/api-tokens')
-    if (!(tokens.items ?? tokens).some?.(t => t.label === label)) await api('POST', '/api/v1/api-tokens', { label, read_only: ro }).catch(e => console.log(e.message))
+    if (!(tokens.items ?? tokens).some?.(t => t.label === label)) await api('POST', '/api/v1/api-tokens', { label, read_only: ro, password: password() }).catch(e => console.log(e.message))
   }
 
   const ch1 = await ensure('/api/v1/streams/channels', { name: 'Open News Live', url: 'https://live.example.org/open-news', enabled: true, quality: 'best' }).catch(e => console.log(e.message))

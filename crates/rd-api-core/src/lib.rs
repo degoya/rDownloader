@@ -49,6 +49,7 @@ pub mod hotfolder_service;
 pub mod idempotency;
 pub mod import_upload;
 pub mod input_checks;
+pub mod interface_appearance;
 pub mod link_check_cache;
 pub mod link_check_probe;
 pub mod link_check_service;

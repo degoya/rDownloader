@@ -1,7 +1,10 @@
 //! Validation of a settings document before it is stored.
 
 use super::*;
-use rd_api_core::input_checks::optional_text;
+use rd_api_core::{
+    input_checks::optional_text,
+    interface_appearance::{INTERFACE_PALETTES, INTERFACE_THEMES},
+};
 
 pub(crate) fn validate_settings(
     settings: &mut SettingsResponse,
@@ -80,6 +83,18 @@ fn validate_access(settings: &SettingsResponse) -> Result<(), ApiError> {
 
 /// How sizes are shown, how long logs and the audit trail are kept, and the trace export.
 fn validate_display_and_telemetry(settings: &mut SettingsResponse) -> Result<(), ApiError> {
+    if !INTERFACE_THEMES.contains(&settings.interface_theme.as_str()) {
+        return Err(ApiError::bad_request(
+            "settings.interface_theme_invalid",
+            "The interface theme must be one of the themes the interface has",
+        ));
+    }
+    if !INTERFACE_PALETTES.contains(&settings.interface_palette.as_str()) {
+        return Err(ApiError::bad_request(
+            "settings.interface_palette_invalid",
+            "The accent colour must be one of those the interface has",
+        ));
+    }
     if !matches!(settings.byte_display.as_str(), "binary" | "decimal") {
         return Err(ApiError::bad_request(
             "settings.byte_display_invalid",

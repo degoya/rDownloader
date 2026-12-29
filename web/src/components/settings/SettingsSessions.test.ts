@@ -91,6 +91,14 @@ describe('SettingsSessions', () => {
     expect(await screen.findByText(en.unknown_device)).toBeTruthy()
   })
 
+  it('marks a session that stays signed in and names no end for it (RD-1750-05)', async () => {
+    renderList([HERE, { ...LAPTOP, stays: true }])
+    const row = await waitFor(() => rowOf('Edge — Windows'))
+    expect(within(row).getByText(en.stays)).toBeTruthy()
+    expect(within(row).getByText(/until signed out/)).toBeTruthy()
+    expect(within(rowOf('Firefox — Linux')).queryByText(en.stays)).toBeNull()
+  })
+
   it('ends another session after the confirmation and drops it from the list', async () => {
     vi.mocked(api.DELETE).mockResolvedValue({ data: {} } as never)
     renderList()

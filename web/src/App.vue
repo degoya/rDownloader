@@ -6,6 +6,7 @@ import { onSessionLost } from '@/api/client'
 import AuthGate from '@/components/AuthGate.vue'
 import ControlRoomLayout from '@/components/ControlRoomLayout.vue'
 import { useDocumentTitle } from '@/composables/useDocumentTitle'
+import { useSessionRenewal } from '@/composables/useSessionRenewal'
 import { resumeEventStream, suspendEventStream } from '@/composables/useEventStream'
 import { uiLocaleOf } from '@/i18n/uiLocales'
 import { useCaptchasStore } from '@/stores/captchas'
@@ -29,6 +30,7 @@ const queuePause = useQueuePauseStore()
 const { t, locale } = useI18n()
 // The one place the browser tab is written; every view leaves it alone (RD-106-07).
 useDocumentTitle()
+useSessionRenewal()
 const uiLocale = computed(() => uiLocaleOf(locale.value))
 // Seen once per installation, so it is not part of what every visit loads (RD-1480-18).
 const SetupWizard = defineAsyncComponent(() => import('@/components/wizard/SetupWizard.vue'))
@@ -36,7 +38,7 @@ const SetupWizard = defineAsyncComponent(() => import('@/components/wizard/Setup
 onMounted(() => void session.initialize())
 // Any request refused for want of a session sends the whole interface back to the sign-in,
 // with the reason, rather than leaving each view to fail on its own (RD-130-09).
-const stopListening = onSessionLost(() => session.expire())
+const stopListening = onSessionLost(() => void session.lost())
 onBeforeUnmount(() => {
   stopListening()
   transfers.disconnectEvents()

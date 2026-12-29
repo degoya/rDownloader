@@ -45,6 +45,7 @@ pub async fn link_oidc_identity(
         client.0,
         FlowPurpose::Link { session },
         crate::oidc_handlers::SECURITY_PAGE,
+        crate::auth::SignIn::default(),
     )
     .await?;
     let mut response = Json(OidcLinkStart {

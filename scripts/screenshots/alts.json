@@ -27,7 +27,7 @@
   "55-notification-deliveries-media": "Settings → Notifications → History: the deliveries for a test package — most of them Delivered, one Failed with Jellyfin answering that it was unauthorized, one Retrying with a No route to host error",
   "56-jellyfin-library-new-item": "Jellyfin's home page: the Movies library with Big Buck Bunny as its picture, and under Recently Added in Movies the film Big Buck Bunny, downloaded by rDownloader as a torrent a moment before",
   "57-jellyfin-big-buck-bunny": "Jellyfin's page for Big Buck Bunny: the Big Buck Bunny logo over a still of the film, its year and length, the plot summary, the English subtitles that came with the torrent, director Sacha Goedegebure and the studio Blender Foundation",
-  "58-color-palettes": "The Downloads view in a grid of every colour theme — Signal, Ocean, Violet, Forest, Rose and Amber, each in light and in dark — with the same packages: a finished one, a running download, a paused and a failed one",
+  "58-color-palettes": "The Downloads view in a grid of every accent colour — Signal, Ocean, Violet, Forest, Rose and Amber, each in light and in dark — with the same packages: a finished one, a running download, a paused and a failed one",
   "62-downloads-download-window": "The Download window dialog of a package: Own download window switched on with a night-time span on every day, past midnight into the next day, Add time span, and Ignore the schedule's pause switched off",
   "63-settings-routing-category-window": "The category editor for Podcasts at its end: Download window switched on with a night-time span on every day, Ignore the schedule's pause switched off, and Save",
   "65-downloads-schedule-pause": "The Downloads view while the schedule pauses downloads: Paused by schedule until the end of the window in the toolbar beside Switch profile, the same calendar clock on the transfer rail, and packages with a download-window icon",
@@ -41,5 +41,6 @@
   "75-settings-security-reverse-proxy": "Settings → Security on its Reachability & reverse proxy tab, beside Sign-in and Sessions: the web interface port with its restart note, the external URL, the allowed host names and the switch that accepts local network names",
   "76-settings-notifications-rule-wording": "A notification rule in its own words: the events above, Own title filled with the package and time placeholders, Own text left empty, the placeholders the chosen events fill, and the preview with sample data above Save",
   "77-setup-wizard-start": "Setup assistant, its first screen: How do you want to begin, with two equally large choices, Set up from scratch and Restore from a backup",
-  "78-setup-wizard-restore": "Setup assistant, restoring a backup: whether the file is on this device or on the machine running rDownloader, the button to choose it, the passphrase of the backup, and Show contents"
+  "78-setup-wizard-restore": "Setup assistant, restoring a backup: whether the file is on this device or on the machine running rDownloader, the button to choose it, the passphrase of the backup, and Show contents",
+  "80-themes": "The Downloads view in a grid of every theme: Standard, Midnight, OLED black, Sand, High contrast and the eleven colour families, those in light and in dark, each with the same packages"
 }

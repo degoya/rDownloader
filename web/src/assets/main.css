@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "./themes.css";
+@import "./designs.css";
 
 @theme static {
   --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
@@ -54,8 +56,8 @@
  * `.dark` is, so a bare `:root` painted the light shades in dark mode as well, down to 2.43:1
  * (RD-1480-17). Dark mode keeps Nuxt UI's own choice, shade 400: 10.59:1 for `signal`.
  *
- * The shades of the palette in use, not of `signal` by name: a colour theme (RD-1240-05) sets
- * `--ui-color-primary-*` on `<html>`. `contrast.test.ts` reads this sheet and works every one of
+ * The shades of the palette in use, not of `signal` by name: an accent (`themes.css`) sets
+ * `--ui-color-primary-*`. `contrast.test.ts` reads this sheet and works every one of
  * these ratios out, in both modes and every theme.
  */
 :root:not(.dark) {

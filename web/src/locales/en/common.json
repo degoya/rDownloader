@@ -79,7 +79,15 @@
     "theme_light": "Light",
     "theme_dark": "Dark",
     "language_and_theme": "Language and theme",
-    "language_in_progress": "{name} (in progress)"
+    "language_in_progress": "{name} (in progress)",
+    "theme_midnight": "Midnight",
+    "theme_oled": "OLED black",
+    "theme_sand": "Sand",
+    "theme_contrast": "High contrast",
+    "follow_server": "Same as the server ({name})",
+    "follow_server_short": "Server ({name})",
+    "brightness": "Brightness",
+    "theme_standard": "Standard"
   },
   "footer": {
     "made_with": "Made with",

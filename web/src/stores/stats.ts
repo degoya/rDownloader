@@ -3,8 +3,9 @@ import { ref } from 'vue'
 
 import { api, responseError } from '@/api/client'
 import { clearWhenReconnected } from '@/composables/serviceConnection'
+import { readHosterSpeed, type HosterSpeed } from '@/api/hosterSpeed'
 import { debouncedEventRefresh } from '@/composables/useDebouncedEventRefresh'
-import { useLatestFetch } from '@/composables/useLatestFetch'
+import { useLatestFetch, useLatestTicket } from '@/composables/useLatestFetch'
 import type { StatsRange, TransferStats, UsenetServerTraffic } from '@/api/types'
 import { isUsenetTransfer, payloadOf } from '@/utils/eventPayload'
 import { whileVisible } from '@/utils/visiblePoll'
@@ -23,12 +24,16 @@ const POLL_MS = 60_000
  * The traffic per Usenet server (RD-1100-05) is read beside it: fixed ranges, independent of the
  * chosen one, and refreshed on `usenet.changed` too, which is what a used-up quota announces; a
  * running transfer's checkpoints wait for the minute's read (RD-1480-18).
+ *
+ * The speed per hoster (RD-1750-02) follows the chosen range.
  */
 export const useStatsStore = defineStore('stats', () => {
   const range = ref<StatsRange>('day')
   const stats = ref<TransferStats | null>(null)
   /** Every configured Usenet server with what it delivered; empty without servers. */
   const servers = ref<UsenetServerTraffic[]>([])
+  /** How fast each hoster delivered in the range; `null` until it was read. */
+  const hosterSpeed = ref<HosterSpeed | null>(null)
   const error = ref<string | null>(null)
   // A "service could not be reached" alert ends with the outage.
   clearWhenReconnected(error)
@@ -43,8 +48,18 @@ export const useStatsStore = defineStore('stats', () => {
     if (response.data) servers.value = response.data.servers
   }
 
+  const hosterSpeedReads = useLatestTicket()
+
+  async function refreshHosterSpeed(): Promise<void> {
+    const newest = hosterSpeedReads.begin()
+    const read = await readHosterSpeed(range.value)
+    // Like the servers: a failure keeps the last figures.
+    if (read && newest()) hosterSpeed.value = read
+  }
+
   async function refresh(): Promise<void> {
     void refreshServers()
+    void refreshHosterSpeed()
     // The ticket in `run` keeps a slower answer — for a range the reader has already left, or an
     // older read of the same one from the poll — from overwriting the one they are looking at.
     await run(() => api.GET('/api/v1/stats/transfers', { params: { query: { range: range.value } } }), (response) => {
@@ -80,5 +95,5 @@ export const useStatsStore = defineStore('stats', () => {
     pollTimer = null
   }
 
-  return { range, stats, servers, error, fetching, settled, loading, refresh, setRange, start, stop }
+  return { range, stats, servers, hosterSpeed, error, fetching, settled, loading, refresh, setRange, start, stop }
 })

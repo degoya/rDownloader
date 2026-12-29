@@ -287,3 +287,34 @@ async fn a_plain_link_resolves_to_nothing_even_though_multihosters_match_every_h
         .expect_err("a hoster link needs a resolver");
     assert_eq!(failure.category, rd_core::FailureKind::AuthRequired);
 }
+
+/// RD-1750-02: a hoster is named by the entry of its plugin's manifest, never by the host of the
+/// link, and a multihoster's `*` names nobody.
+#[tokio::test]
+async fn a_hoster_is_named_by_its_manifest_and_an_unknown_server_not_at_all() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let service = service(directory.path()).await;
+    service.replace_chain(super::Chain {
+        resolvers: vec![
+            Claims::resolver(MULTIHOSTER, "premiumize", vec!["*"], true),
+            Claims::resolver(
+                FREE_HOSTER,
+                "files",
+                vec!["files.example", "*.shares.example"],
+                true,
+            ),
+        ],
+        pin_only: std::collections::HashSet::new(),
+    });
+    let named = |url: &str| service.claimed_domain(&url.parse().expect("URL"));
+    assert_eq!(
+        named("https://FILES.example/a").as_deref(),
+        Some("files.example")
+    );
+    assert_eq!(
+        named("https://some-company.shares.example/a").as_deref(),
+        Some("shares.example")
+    );
+    assert_eq!(named("https://notfiles.example/a"), None);
+    assert_eq!(named("https://my-server.example.test/a"), None);
+}

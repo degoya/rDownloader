@@ -6,7 +6,16 @@ use axum::{
     response::Response,
 };
 
-use super::{WebAssets, serve_with_base};
+use super::{Look, WebAssets, serve_page};
+
+fn serve_with_base(
+    method: &Method,
+    uri: &axum::http::Uri,
+    headers: &HeaderMap,
+    base: &str,
+) -> Response {
+    serve_page(method, uri, headers, base, Look::default())
+}
 
 fn get(path: &str, base: &str, headers: &HeaderMap) -> Response {
     serve_with_base(&Method::GET, &path.parse().expect("URI"), headers, base)
@@ -108,6 +117,7 @@ async fn a_missing_manifest_or_worker_is_not_answered_with_the_app_shell() {
     for path in [
         "/manifest.webmanifest",
         "/sw.js",
+        "/theme-boot.js",
         "/icons/icon-192.png",
         "/assets/does-not-exist.js",
     ] {
@@ -251,4 +261,47 @@ async fn spa_routes_are_served_as_html() {
         response.headers().get(header::CONTENT_TYPE),
         Some(&"text/html".parse().expect("content type"))
     );
+}
+
+/// The theme and accent every browser takes stand in the shell, so the sign-in page is painted in
+/// them at once; another choice is another tag, and no other file carries them (RD-1750-01).
+#[tokio::test]
+async fn the_shell_names_the_look_of_the_service() {
+    let mut settings = crate::dto::SettingsResponse::default();
+    let page = |look: Look, path: &'static str, base: &'static str| async move {
+        let headers = with(header::ACCEPT_ENCODING, "gzip");
+        let uri = path.parse().expect("URI");
+        let response = serve_page(&Method::GET, &uri, &headers, base, look);
+        let tag = text(&response, header::ETAG).expect("tag");
+        let packed = text(&response, header::CONTENT_ENCODING).is_some();
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        (tag, packed, body)
+    };
+    let (default_tag, _, _) = page(Look::of(&settings), "/", "").await;
+    assert_eq!(page(Look::default(), "/", "").await.0, default_tag);
+
+    settings.interface_theme = "midnight".to_owned();
+    settings.interface_palette = "rose".to_owned();
+    let look = Look::of(&settings);
+    for base in ["", "/rd"] {
+        let (tag, packed, body) = page(look, "/queue", base).await;
+        let html = String::from_utf8(body.to_vec()).expect("plain text");
+        assert!(!packed, "the compressed copy does not know the look");
+        assert!(
+            html.contains(r#"<html data-server-theme="midnight" data-server-palette="rose""#),
+            "{html}"
+        );
+        assert_ne!(tag, default_tag);
+    }
+    assert_eq!(
+        page(look, "/favicon.svg", "").await.0,
+        page(Look::default(), "/favicon.svg", "").await.0
+    );
+
+    // What no list names is never written into the page.
+    settings.interface_theme = "\"><script>".to_owned();
+    settings.interface_palette = "neon".to_owned();
+    assert_eq!(page(Look::of(&settings), "/", "").await.0, default_tag);
 }

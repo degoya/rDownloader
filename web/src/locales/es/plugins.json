@@ -14,7 +14,11 @@
     "eyebrow": "Versiones instaladas",
     "title": "Inventario local",
     "empty": "Todavía no hay plugins instalados. Los enlaces de hosters necesitan un plugin resolver: instala un servicio en la pestaña «Catálogo».",
-    "filter_label": "Filtrar por grupo de plugins"
+    "filter_label": "Filtrar por grupo de plugins",
+    "auto_removal": {
+      "label": "Eliminar automáticamente las versiones sustituidas",
+      "description": "La última versión sustituida se conserva hasta que la nueva haya funcionado una vez sin errores. Lo que está en uso, en prueba, elegido para el próximo inicio o pertenece a descargas sin terminar se conserva siempre."
+    }
   },
   "card": {
     "author": "por {author}",

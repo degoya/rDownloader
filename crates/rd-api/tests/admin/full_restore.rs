@@ -315,6 +315,18 @@ async fn a_staged_restore_can_be_discarded_with_the_credentials_it_stored() {
 async fn a_staged_restore_becomes_the_installation_at_the_next_start() {
     let directory = tempfile::tempdir().expect("tempdir");
     let harness = common::test_harness(directory.path()).await;
+    // Signed in when the backup is made, and nobody after it is restored (RD-1750-05).
+    harness
+        .database
+        .create_session(
+            rd_core::SessionId::new(),
+            "digest".to_owned(),
+            None,
+            None,
+            24,
+        )
+        .await
+        .expect("session");
     let (run_id, _, _) = backed_up(&harness, directory.path()).await;
     // Changed after the backup: the restore takes it back.
     harness
@@ -362,6 +374,12 @@ async fn a_staged_restore_becomes_the_installation_at_the_next_start() {
         .await
         .expect("proxies");
     assert_eq!(proxies.len(), 1);
+    let sessions = harness
+        .database
+        .list_sessions(rd_core::SessionLimits::default())
+        .await
+        .expect("sessions");
+    assert!(sessions.is_empty(), "the backup brought a session back");
     let reference = proxies[0].secret_ref.clone().expect("credential");
     let value = harness.secrets.get(&reference).await.expect("credential");
     assert_eq!(secrecy::ExposeSecret::expose_secret(&value), CANARY);

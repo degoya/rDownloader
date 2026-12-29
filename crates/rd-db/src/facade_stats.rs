@@ -32,8 +32,8 @@ impl Database {
         stats_store::count_rows(&self.readers).await
     }
 
-    /// Empties the statistics tables, the traffic per Usenet server with them, and reports how
-    /// many rows went (RD-120-34, RD-1100-05).
+    /// Empties the statistics tables, the traffic per Usenet server and the speed per hoster with
+    /// them, and reports how many rows went (RD-120-34, RD-1100-05, RD-1750-02).
     pub async fn clear_transfer_stats(&self) -> Result<u64> {
         writer::request(&self.writer, |reply| {
             MaintenanceCommand::ClearTransferStats { reply }

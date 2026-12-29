@@ -79,7 +79,15 @@
     "theme_light": "Clair",
     "theme_dark": "Sombre",
     "language_and_theme": "Langue et thème",
-    "language_in_progress": "{name} (en cours)"
+    "language_in_progress": "{name} (en cours)",
+    "theme_midnight": "Midnight",
+    "theme_oled": "Noir OLED",
+    "theme_sand": "Sable",
+    "theme_contrast": "Contraste élevé",
+    "follow_server": "Comme le serveur ({name})",
+    "follow_server_short": "Serveur ({name})",
+    "brightness": "Luminosité",
+    "theme_standard": "Standard"
   },
   "footer": {
     "made_with": "Made with",

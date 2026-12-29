@@ -86,6 +86,60 @@ pub async fn require_confirmed(
     confirm_password(state, audit, client, password.unwrap_or_default(), action).await
 }
 
+/// For how long signing in with a passkey or through the provider stands in for the password.
+const FRESH_SIGN_IN: rd_core::SignedDuration = rd_core::SignedDuration::from_mins(10);
+
+/// Asks a signed-in session for the password before it hands out a way in that outlives it: an API
+/// token, more areas for one, a paired device (RD-1750-06, owner, 2026-12-29).
+///
+/// A copied session cookie could otherwise make itself a token, and the token stays when the
+/// session is ended. Somebody who never types a password — a passkey, the identity provider — may
+/// have signed in within the last ten minutes instead. A token is no session and is not asked: it
+/// hands out no more than it holds, and has no password to type.
+///
+/// # Errors
+///
+/// `403 auth.confirmation_required` without a password, which counts as no failed attempt;
+/// otherwise those of a sign-in.
+pub async fn require_new_access(
+    state: &AppState,
+    audit: &AuditContext,
+    client: std::net::IpAddr,
+    password: Option<&str>,
+    action: rd_core::AuditAction,
+) -> Result<(), ApiError> {
+    let Some(id) = audit.session_id() else {
+        return Ok(());
+    };
+    if let Some(password) = password.filter(|password| !password.is_empty()) {
+        return confirm_password(state, audit, client, password, action).await;
+    }
+    let session = state
+        .database
+        .session_by_id(id, state.access.auth.session_limits())
+        .await?;
+    if session.is_some_and(|session| signed_in_afresh(&session, rd_core::Timestamp::now())) {
+        return Ok(());
+    }
+    note_refusal(state, audit, client, action, "confirmation").await;
+    Err(ApiError::forbidden(
+        "auth.confirmation_required",
+        "Send the administrator password with this, or sign in again first with a passkey or \
+         through the identity provider",
+    )
+    .with_param("minutes", FRESH_SIGN_IN.as_mins()))
+}
+
+/// Whether a session was opened a moment ago without a password. One dated ahead by a wrong clock
+/// is not.
+fn signed_in_afresh(session: &rd_core::Session, now: rd_core::Timestamp) -> bool {
+    let without_password = matches!(
+        session.signed_in_with,
+        Some(rd_core::SignInMethod::Passkey | rd_core::SignInMethod::Provider)
+    );
+    without_password && session.created_at <= now && now - session.created_at <= FRESH_SIGN_IN
+}
+
 /// The password, checked like a sign-in: the limiter first, a miss counted against it.
 async fn confirm_password(
     state: &AppState,

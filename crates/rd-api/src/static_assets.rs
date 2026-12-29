@@ -5,6 +5,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
+use rd_api_core::interface_appearance::{INTERFACE_PALETTES, INTERFACE_THEMES};
 use rust_embed::{EmbeddedFile, RustEmbed};
 
 #[derive(RustEmbed)]
@@ -17,7 +18,7 @@ struct WebAssets;
 /// for a client-side route and wrong for these: a browser asking for the manifest or the
 /// service worker would receive an HTML page with a 200 and either silently refuse to
 /// install the app or, worse, register the page as a service worker script.
-const MUST_EXIST: &[&str] = &["manifest.webmanifest", "sw.js"];
+const MUST_EXIST: &[&str] = &["manifest.webmanifest", "sw.js", "theme-boot.js"];
 
 /// Prefixes the service's own endpoints live under; an address below one that no route answered is
 /// a client looking for an endpoint, never a page (RD-1480-08).
@@ -36,6 +37,62 @@ const MUST_EXIST_PREFIXES: &[&str] = &["icons/", "assets/", ".well-known/"];
 
 /// The documents that carry absolute references and are rewritten under a base path.
 const REWRITTEN: &[&str] = &["index.html", "manifest.webmanifest"];
+
+/// The theme and accent the shell is served with (RD-1750-01).
+///
+/// Named on `<html>` as `data-server-theme` and `data-server-palette`, where `theme-boot.js` reads
+/// them before the first paint: the sign-in page and the set-up assistant cannot ask for the
+/// settings. Only names from the service's own lists get this far, never a stored string as it
+/// is, so nothing in the settings can write into the page. The two defaults add nothing, and the
+/// shell stays the file the build made, compressed copy included.
+#[derive(Clone, Copy, Default)]
+struct Look {
+    theme: Option<&'static str>,
+    palette: Option<&'static str>,
+}
+
+impl Look {
+    fn of(settings: &crate::dto::SettingsResponse) -> Self {
+        let known = |names: &'static [&'static str], stored: &str| {
+            names.iter().skip(1).copied().find(|name| *name == stored)
+        };
+        Self {
+            theme: known(INTERFACE_THEMES, &settings.interface_theme),
+            palette: known(INTERFACE_PALETTES, &settings.interface_palette),
+        }
+    }
+
+    fn is_default(self) -> bool {
+        self.theme.is_none() && self.palette.is_none()
+    }
+
+    /// What it adds to the tag of the shell.
+    fn tag(self) -> String {
+        [self.theme, self.palette]
+            .iter()
+            .map(|name| format!("-{}", name.unwrap_or_default()))
+            .collect()
+    }
+
+    /// The page with both named on `<html>`; a default look leaves it alone.
+    fn applied(self, page: Vec<u8>) -> Vec<u8> {
+        let attributes: String = [("theme", self.theme), ("palette", self.palette)]
+            .iter()
+            .filter_map(|(name, value)| {
+                value.map(|value| format!(" data-server-{name}=\"{value}\""))
+            })
+            .collect();
+        if attributes.is_empty() {
+            return page;
+        }
+        match String::from_utf8(page) {
+            Ok(html) => html
+                .replacen("<html", &format!("<html{attributes}"), 1)
+                .into_bytes(),
+            Err(error) => error.into_bytes(),
+        }
+    }
+}
 
 /// Serves the built web application, rewritten for the configured mount point.
 ///
@@ -72,10 +129,24 @@ pub(crate) async fn serve(
     headers: HeaderMap,
 ) -> Response {
     let base = state.access.proxy.read().await.base_path().to_owned();
-    serve_with_base(&method, &uri, &headers, &base)
+    // Asked for the shell only; the files it names come one after another and need no settings.
+    // A document that cannot be read leaves the defaults: the page must open to say so.
+    let look = if is_shell(uri.path().trim_start_matches('/')) {
+        rd_api_core::settings_store::read_settings(&state)
+            .await
+            .map_or_else(|_| Look::default(), |settings| Look::of(&settings))
+    } else {
+        Look::default()
+    };
+    serve_page(&method, &uri, &headers, &base, look)
 }
 
-fn serve_with_base(method: &Method, uri: &Uri, headers: &HeaderMap, base: &str) -> Response {
+/// Whether a path is answered with `index.html`.
+fn is_shell(requested: &str) -> bool {
+    requested == "index.html" || (!must_exist(requested) && WebAssets::get(requested).is_none())
+}
+
+fn serve_page(method: &Method, uri: &Uri, headers: &HeaderMap, base: &str, look: Look) -> Response {
     let requested = uri.path().trim_start_matches('/');
     let endpoint = ENDPOINT_PREFIXES
         .iter()
@@ -115,7 +186,12 @@ fn serve_with_base(method: &Method, uri: &Uri, headers: &HeaderMap, base: &str) 
     } else {
         requested
     };
-    let rewritten = !base.is_empty() && REWRITTEN.contains(&served_as);
+    let look = if served_as == "index.html" {
+        look
+    } else {
+        Look::default()
+    };
+    let rewritten = (!base.is_empty() && REWRITTEN.contains(&served_as)) || !look.is_default();
     // The build's own compressed copy (`web/src/precompress.ts`); a document that is rewritten for
     // the mount point has none that is right.
     let packed = (!rewritten)
@@ -123,7 +199,7 @@ fn serve_with_base(method: &Method, uri: &Uri, headers: &HeaderMap, base: &str) 
         .flatten();
     let varies = packed.is_some();
     let packed = packed.filter(|_| crate::conditional::accepts_gzip(headers));
-    let etag = entity_tag(&asset, rewritten.then_some(base), packed.is_some());
+    let etag = entity_tag(&asset, rewritten.then_some((base, look)), packed.is_some());
     let encoded = packed.is_some();
     let current = crate::conditional::has_current(headers, &etag);
     let mut response = if current {
@@ -131,7 +207,8 @@ fn serve_with_base(method: &Method, uri: &Uri, headers: &HeaderMap, base: &str) 
     } else {
         let data = packed.map_or(asset.data, |packed| packed.data);
         let body = if rewritten {
-            Bytes::from(rewrite_for_base(served_as, data.into_owned(), base))
+            let page = rewrite_for_base(served_as, data.into_owned(), base);
+            Bytes::from(look.applied(page))
         } else {
             // Served out of the binary itself, without a copy per request.
             match data {
@@ -166,12 +243,15 @@ fn serve_with_base(method: &Method, uri: &Uri, headers: &HeaderMap, base: &str) 
 }
 
 /// The tag of one representation: the hash the build took of the file, the mount point its
-/// references were rewritten for, and whether the body is the compressed copy.
-fn entity_tag(asset: &EmbeddedFile, base: Option<&str>, packed: bool) -> String {
+/// references were rewritten for with the look written into it, and whether the body is the
+/// compressed copy.
+fn entity_tag(asset: &EmbeddedFile, rewritten: Option<(&str, Look)>, packed: bool) -> String {
     let hash = hex::encode(&asset.metadata.sha256_hash()[..16]);
-    let base = base.map_or_else(String::new, |base| format!("-{}", hex::encode(base)));
+    let rewritten = rewritten.map_or_else(String::new, |(base, look)| {
+        format!("-{}{}", hex::encode(base), look.tag())
+    });
     let packed = if packed { "-gz" } else { "" };
-    format!("\"{hash}{base}{packed}\"")
+    format!("\"{hash}{rewritten}{packed}\"")
 }
 
 /// How long a browser or proxy may keep what was served as `served_as` (RD-1120-16).

@@ -8,6 +8,7 @@ import type { CaptureToken } from '@/api/types'
 import type { components } from '@/api/schema'
 import CopyField from '@/components/CopyField.vue'
 import DataState from '@/components/DataState.vue'
+import NewAccessConfirmation from '@/components/settings/NewAccessConfirmation.vue'
 import FormActions from '@/components/FormActions.vue'
 import FormListLayout from '@/components/FormListLayout.vue'
 import NumberWithUnit from '@/components/NumberWithUnit.vue'
@@ -38,6 +39,8 @@ const expiryDays = ref(0)
 const expiryItems = computed(() => tokenExpiryItems(t))
 /// Calls per minute of the new token, REST and MCP together; empty is no limit (RD-1200-04).
 const rateLimit = ref<number | null>(null)
+/// The administrator password a session confirms new access with (RD-1750-06).
+const password = ref('')
 const bearer = ref<string | null>(null)
 const bearerTokenId = ref<string | null>(null)
 /// Areas of the token currently shown, so the hint describes what was actually minted rather
@@ -53,6 +56,7 @@ const editingId = ref<string | null>(null)
 const editScopes = ref<string[]>([])
 /// The call limit in that editor, saved beside the areas when it changed.
 const editRate = ref<number | null>(null)
+const editPassword = ref('')
 const savingId = ref<string | null>(null)
 const editError = ref<string | null>(null)
 const confirm = useConfirm()
@@ -138,12 +142,14 @@ async function pair(): Promise<void> {
       label: pairLabel.value,
       scopes: chosen.value,
       expires_in_days: expiresInDays(expiryDays.value),
-      calls_per_minute: orNull(rateLimit.value)
+      calls_per_minute: orNull(rateLimit.value),
+      ...(password.value ? { password: password.value } : {})
     }
   })
   pairing.value = false
   if (response.data) {
     bearer.value = response.data.bearer
+    password.value = ''
     bearerScopes.value = [...chosen.value]
     bearerTokenId.value = response.data.token.id
     tokens.value = [response.data.token, ...tokens.value]
@@ -163,9 +169,18 @@ function startEdit(token: CaptureToken): void {
   editError.value = null
 }
 
+/// Whether the edited token would reach something it does not reach now; only then is the password
+/// asked for. An area brings the ones it implies.
+function widens(token: CaptureToken): boolean {
+  if (token.scopes.includes('api:*')) return false
+  const held = new Set(token.scopes.flatMap(scope => [scope, ...(areas.value.find(area => area.scope === scope)?.implies ?? [])]))
+  return editScopes.value.some(scope => !held.has(scope))
+}
+
 function cancelEdit(): void {
   editingId.value = null
   editScopes.value = []
+  editPassword.value = ''
   editRate.value = null
   editError.value = null
 }
@@ -175,7 +190,7 @@ async function saveScopes(token: CaptureToken): Promise<void> {
   editError.value = null
   const response = await api.PATCH('/api/v1/api-tokens/{id}', {
     params: { path: { id: token.id } },
-    body: { scopes: editScopes.value }
+    body: { scopes: editScopes.value, ...(editPassword.value ? { password: editPassword.value } : {}) }
   })
   if (!response.data) {
     savingId.value = null
@@ -260,7 +275,6 @@ function scopeLabel(token: CaptureToken): string {
             </i18n-t>
           </template>
         </SectionHeader>
-        <UAlert v-if="pairError" class="mt-4" color="error" role="alert" :description="pairError" />
         <form class="mt-4 space-y-3" @submit.prevent="pair">
           <UFormField :label="t('system.mcp.label_label')" required>
             <UInput v-model="pairLabel" required maxlength="100" icon="i-lucide-monitor-cog" class="w-full" :placeholder="t('system.mcp.label_placeholder')" />
@@ -306,6 +320,8 @@ function scopeLabel(token: CaptureToken): string {
               data-testid="token-rate"
             />
           </UFormField>
+          <NewAccessConfirmation v-model="password" />
+          <UAlert v-if="pairError" color="error" role="alert" :description="pairError" />
           <FormActions :create-label="t('system.mcp.submit')" create-icon="i-lucide-key-round" :loading="pairing" :disabled="!chosen.length" />
         </form>
         <UAlert v-if="bearer" class="mt-3" color="warning" :title="t('system.mcp.copy_hint')">
@@ -398,6 +414,7 @@ function scopeLabel(token: CaptureToken): string {
                   data-testid="token-edit-rate"
                 />
               </UFormField>
+              <NewAccessConfirmation v-if="widens(token)" v-model="editPassword" class="mt-3" />
               <UAlert v-if="editError" class="mt-2" color="error" role="alert" :description="editError" />
               <FormActions
                 class="mt-3"

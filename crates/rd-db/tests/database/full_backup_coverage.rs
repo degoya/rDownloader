@@ -47,6 +47,7 @@ const CARRIED: &[&str] = &[
     "download_sources",
     "downloads",
     "events",
+    "hoster_speed",
     "hotfolders",
     "indexers",
     "link_candidates",
@@ -80,6 +81,7 @@ const CARRIED: &[&str] = &[
     "queue_stop_mark",
     "remote_credentials",
     "remote_jobs",
+    "session_marks",
     "sessions",
     "settings",
     "site_rule_checks",
@@ -135,6 +137,7 @@ const NO_SECRET: &[(&str, &str)] = &[
     // The salt of the backup key; the archive's header has it in the clear as well.
     ("capture_tokens", "token_sha256"),
     ("object_storage_profiles", "credential_source"),
+    ("session_marks", "token_sha256"),
     ("sessions", "token_sha256"),
     ("downloads", "remote_credential_id"),
     ("link_candidates", "remote_credential_id"),

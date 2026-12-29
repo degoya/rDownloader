@@ -14,6 +14,7 @@ import SearchPalette from '@/components/SearchPalette.vue'
 import SidebarVersion from '@/components/SidebarVersion.vue'
 import TransferRail from '@/components/TransferRail.vue'
 import SecondFactorNotice from '@/components/SecondFactorNotice.vue'
+import CopiedSessionNotice from '@/components/CopiedSessionNotice.vue'
 import UpdateNotice from '@/components/UpdateNotice.vue'
 import { useAppShortcuts } from '@/composables/useAppShortcuts'
 import { useAppTour } from '@/composables/useAppTour'
@@ -292,6 +293,7 @@ const items = computed<NavigationMenuItem[][]>(() => [[
          bottom 44px (the rail's height) to the clip. -->
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
       <main id="main-content" tabindex="-1" class="flex min-h-0 flex-1 flex-col [&>[data-slot=root]]:min-h-0">
+        <CopiedSessionNotice />
         <SecondFactorNotice />
         <RouterView />
       </main>

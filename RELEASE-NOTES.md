@@ -12,9 +12,19 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.75.0
+## 1.76.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.75.0
+
+- Many new themes: Midnight, OLED black, Sand, High contrast, and eleven colour families such as Nord, Dracula and Solarized, each light and dark.
+- Theme and accent colour can now be set for every device at once, sign-in page included, and a backup keeps them. A browser can still have its own.
+- The statistics now show the average and highest speed per hoster, and whether the hoster or your own connection is probably the limit.
+- Replaced plugin versions are removed by themselves once the new one has worked. A switch on the plugins page keeps them.
+- You can stay signed in on your own devices: tick the box when you sign in. The session list shows them and ends them.
+- Creating an API token, pairing a device and switching off the sign-in now ask for your password. Existing tokens and devices keep working.
+- After a full restore you now sign in again on every device.
 
 ## 1.74.0
 

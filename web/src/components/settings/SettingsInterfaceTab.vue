@@ -10,10 +10,11 @@ import { useI18n } from 'vue-i18n'
 import type { IndexerHandOverSettings } from '@/api/subscriptionHandOver'
 import type { Settings } from '@/api/types'
 import SectionHeader from '@/components/SectionHeader.vue'
-import { paletteSwatch, useColorPalette } from '@/composables/useColorPalette'
+import ThemeFamilySelect from '@/components/ThemeFamilySelect.vue'
+import { useAppearance } from '@/composables/appearance'
+import { useAppearanceItems, useThemeChoice } from '@/composables/appearanceItems'
 import { shortcutsEnabled } from '@/composables/shortcutsEnabled'
 import { useNotifications } from '@/composables/useNotifications'
-import { useTheme, type ThemeMode } from '@/composables/useTheme'
 import { languageItems, setLocale, type AppLocale } from '@/i18n'
 import { BYTE_UNIT_STEPS } from '@/utils/byteDisplay'
 import SettingsCrossLink from '@/components/settings/SettingsCrossLink.vue'
@@ -43,14 +44,14 @@ const byteUnitItems = computed(() => ['auto', ...BYTE_UNIT_STEPS].map(value => (
   label: t(`settings.appearance.byte_unit.${value}`)
 })))
 const { t, locale } = useI18n()
-const { theme } = useTheme()
-const { palette, palettes } = useColorPalette()
-/** The colour themes, each with its accent as a swatch; light/dark stays the field above (RD-1240-05). */
-const paletteItems = computed(() => palettes.map(value => ({
-  label: t(`settings.appearance.palette.${value}`),
-  value,
-  swatch: paletteSwatch(value)
-})))
+const { theme, palette } = useAppearance()
+const { familyItems, sharedFamilyItems, brightnessItems, paletteItems, sharedPaletteItems } = useAppearanceItems()
+// Destructured, so the template unwraps them; the shared theme is the document's, saved or not.
+const { family, brightness, brightnessFixed, ownAccent } = useThemeChoice(theme)
+const { family: sharedFamily, brightness: sharedBrightness, brightnessFixed: sharedBrightnessFixed, ownAccent: sharedOwnAccent } = useThemeChoice(computed({
+  get: () => settings.value.interface_theme,
+  set: (value) => { settings.value.interface_theme = value }
+}))
 const notifications = useNotifications()
 const notificationsDenied = ref(false)
 
@@ -64,10 +65,6 @@ const indexerHandOver = computed({
 })
 
 const localeItems = computed(() => languageItems(t))
-const themeItems = computed(() => (['system', 'light', 'dark'] as ThemeMode[]).map(value => ({
-  label: t(`common.preferences.theme_${value}`),
-  value
-})))
 const localeModel = computed({
   get: () => locale.value as AppLocale,
   set: (value: AppLocale) => setLocale(value)
@@ -103,10 +100,13 @@ async function toggleNotifications(value: boolean): Promise<void> {
             <USelect v-model="localeModel" :items="localeItems" value-key="value" icon="i-lucide-languages" class="w-full" />
           </UFormField>
           <UFormField data-settings-anchor="interface.theme" :label="t('common.preferences.theme')" :description="t('settings.appearance.theme_description')">
-            <USelect v-model="theme" :items="themeItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" />
+            <ThemeFamilySelect v-model="family" :items="familyItems" class="w-full" data-testid="interface-theme" />
+          </UFormField>
+          <UFormField data-settings-anchor="interface.brightness" :label="t('common.preferences.brightness')" :description="t('settings.appearance.brightness_description')">
+            <USelect v-model="brightness" :items="brightnessItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" :disabled="brightnessFixed" data-testid="interface-brightness" />
           </UFormField>
           <UFormField data-settings-anchor="interface.palette" :label="t('settings.appearance.palette.label')" :description="t('settings.appearance.palette.description')">
-            <USelect v-model="palette" :items="paletteItems" value-key="value" icon="i-lucide-palette" class="w-full" data-testid="interface-palette">
+            <USelect v-model="palette" :items="paletteItems(ownAccent)" value-key="value" icon="i-lucide-palette" class="w-full" data-testid="interface-palette">
               <template #item-leading="{ item }">
                 <span class="size-3 shrink-0 rounded-full" :style="{ background: item.swatch }" aria-hidden="true" />
               </template>
@@ -139,6 +139,19 @@ async function toggleNotifications(value: boolean): Promise<void> {
           level="sub"
         />
         <div class="mt-4 grid gap-3">
+          <UFormField data-settings-anchor="interface.shared_theme" :label="t('settings.appearance.shared_theme.label')" :description="t('settings.appearance.shared_theme.description')">
+            <ThemeFamilySelect v-model="sharedFamily" :items="sharedFamilyItems" class="w-full" data-testid="interface-shared-theme" />
+          </UFormField>
+          <UFormField data-settings-anchor="interface.shared_brightness" :label="t('settings.appearance.shared_brightness.label')" :description="t('settings.appearance.shared_brightness.description')">
+            <USelect v-model="sharedBrightness" :items="brightnessItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" :disabled="sharedBrightnessFixed" data-testid="interface-shared-brightness" />
+          </UFormField>
+          <UFormField data-settings-anchor="interface.shared_palette" :label="t('settings.appearance.shared_palette.label')" :description="t('settings.appearance.shared_palette.description')">
+            <USelect v-model="settings.interface_palette" :items="sharedPaletteItems(sharedOwnAccent)" value-key="value" icon="i-lucide-palette" class="w-full" data-testid="interface-shared-palette">
+              <template #item-leading="{ item }">
+                <span class="size-3 shrink-0 rounded-full" :style="{ background: item.swatch }" aria-hidden="true" />
+              </template>
+            </USelect>
+          </UFormField>
           <UFormField data-settings-anchor="interface.byte_display" :label="t('settings.appearance.byte_display.label')" :description="t('settings.appearance.byte_display.description')">
             <USelect v-model="settings.byte_display" :items="byteDisplayItems" value-key="value" icon="i-lucide-hard-drive" class="w-full" />
           </UFormField>

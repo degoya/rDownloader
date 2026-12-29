@@ -1,3 +1,4 @@
+import { setServerAppearance } from '@/composables/appearance'
 import { useSettingsStore } from '@/stores/settings'
 import { setByteDisplay, setByteUnit } from '@/utils/byteDisplay'
 import { setShowItemImages } from '@/utils/itemImages'
@@ -18,6 +19,7 @@ import { setTitleStatus } from '@/utils/titleStatus'
 export async function loadDisplaySettings(): Promise<void> {
   const response = await useSettingsStore().fetchSettings()
   if (!response.data) return
+  setServerAppearance(response.data)
   setByteDisplay(response.data.byte_display)
   setByteUnit(response.data.byte_unit)
   setShowItemImages(response.data.subscription_item_images_enabled)

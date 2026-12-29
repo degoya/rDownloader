@@ -468,7 +468,9 @@
       "description": "{count} andere Sitzung wird beendet. Diese hier bleibt bestehen. | {count} andere Sitzungen werden beendet. Diese hier bleibt bestehen.",
       "confirm": "Beenden",
       "done": "Andere Sitzungen beendet"
-    }
+    },
+    "stays": "Bleibt angemeldet",
+    "detail_stays": "{address} · zuletzt benutzt {lastUsed} · bis zur Abmeldung"
   },
   "proxy": {
     "eyebrow": "Erreichbarkeit",
@@ -633,7 +635,9 @@
     "idle_label": "Ohne Aktivität",
     "idle_description": "Stunden ohne Anfrage, nach denen man sich neu anmelden muss. 1 bis 720 (30 Tage).",
     "max_label": "Höchstdauer",
-    "max_description": "Stunden ab der Anmeldung, nach denen sie endet, auch mitten in der Arbeit. 1 bis 2160 (90 Tage)."
+    "max_description": "Stunden ab der Anmeldung, nach denen sie endet, auch mitten in der Arbeit. 1 bis 2160 (90 Tage).",
+    "stay_label": "„Angemeldet bleiben“ anbieten",
+    "stay_description": "Wer bei der Anmeldung „Auf diesem Gerät angemeldet bleiben“ ankreuzt, für den gelten die beiden Grenzen oben nicht. Schaltest du das ab, gelten sie auch für diese Anmeldungen: Alte enden sofort, vielleicht auch deine eigene."
   },
   "extension": {
     "connected_title": "Browser-Erweiterung verbunden",
@@ -863,5 +867,13 @@
       "other": "Eine Änderung an den Plugins",
       "unnamed": "Ein Plugin"
     }
+  },
+  "new_access": {
+    "password": "Administrator-Passwort",
+    "hint": "Der neue Zugang gilt auch nach deiner Abmeldung weiter. Darum wird noch einmal nach dem Passwort gefragt.",
+    "hint_fresh": "Der neue Zugang gilt auch nach deiner Abmeldung weiter. Gib das Passwort ein oder melde dich noch einmal an; das reicht dann zehn Minuten lang.",
+    "passkey": "Noch einmal mit Passkey anmelden",
+    "provider": "Noch einmal mit {name} anmelden",
+    "done": "Neu angemeldet. Du kannst fortfahren."
   }
 }

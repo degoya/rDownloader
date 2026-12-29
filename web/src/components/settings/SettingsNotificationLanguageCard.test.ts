@@ -44,7 +44,7 @@ describe('SettingsNotificationLanguageCard', () => {
 
   it('shows English while the document names no language', () => {
     const { notification_language: _, ...document } = defaultSettings()
-    const { container } = mount(document as Document)
+    const { container } = mount(document as unknown as Document)
 
     expect(select(container).value).toBe('en')
   })

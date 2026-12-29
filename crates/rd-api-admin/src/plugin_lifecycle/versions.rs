@@ -45,7 +45,7 @@ pub(crate) fn effective(versions: &[String], choice: Option<&VersionChoice>) -> 
 /// it began (RD-160-09), and a first install that joined the running service (RD-170-12). Any
 /// other version installed since lies on disk and runs from the next start. Without a record of
 /// the start every loadable version counts, as it did before.
-pub(super) fn loaded_at_start(
+pub(crate) fn loaded_at_start(
     started: Option<&StartedVersions>,
     id: &str,
     versions: &[String],

@@ -210,12 +210,12 @@ pub(crate) async fn list_totals(pool: &SqlitePool) -> Result<Vec<TransferTotal>>
 ///
 /// Both tables, because both are what a person means by "the statistics": leaving
 /// `transfer_totals` behind would empty every chart and still show an all-time figure nobody
-/// could account for. The traffic per Usenet server counts too (RD-1100-05); the quota figures
-/// on the servers do not, they are the servers' own.
+/// could account for. The traffic per Usenet server (RD-1100-05) and the speed per hoster
+/// (RD-1750-02) count too; the quota figures on the servers do not, they are the servers' own.
 pub(crate) async fn count_rows(pool: &SqlitePool) -> Result<u64> {
     let count: i64 = sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM transfer_stats) + (SELECT COUNT(*) FROM transfer_totals) \
-         + (SELECT COUNT(*) FROM usenet_server_traffic)",
+         + (SELECT COUNT(*) FROM usenet_server_traffic) + (SELECT COUNT(*) FROM hoster_speed)",
     )
     .fetch_one(pool)
     .await
@@ -245,14 +245,20 @@ pub(crate) async fn clear(connection: &mut SqliteConnection) -> Result<u64> {
         .await
         .context("clear usenet server traffic")?
         .rows_affected();
+    let speeds = sqlx::query("DELETE FROM hoster_speed")
+        .execute(&mut *transaction)
+        .await
+        .context("clear hoster speed")?
+        .rows_affected();
     transaction.commit().await?;
-    Ok(buckets + totals + servers)
+    Ok(buckets + totals + servers + speeds)
 }
 
 /// One bounded pass of the retention sweep.
 ///
 /// Folds at most [`PRUNE_BATCH`] hourly rows older than `hourly_days` into their day's row,
-/// then deletes rows older than `retention_days` with whatever is left of the batch. The
+/// then deletes rows older than `retention_days` with whatever is left of the batch, the speed
+/// per hoster last. The
 /// caller repeats while `more` is set; between two calls every other writer command gets its
 /// turn, which is the whole reason the batch is bounded.
 pub(crate) async fn prune(
@@ -300,7 +306,7 @@ pub(crate) async fn prune(
     .context("remove downsampled buckets")?
     .rows_affected();
     let budget = u64::from(PRUNE_BATCH).saturating_sub(downsampled);
-    let deleted = if budget == 0 {
+    let mut deleted = if budget == 0 {
         0
     } else {
         sqlx::query(
@@ -314,6 +320,12 @@ pub(crate) async fn prune(
         .context("delete expired buckets")?
         .rows_affected()
     };
+    let budget = budget.saturating_sub(deleted);
+    if budget > 0 {
+        // `YYYY-MM-DD`, the head of the cutoff's `YYYY-MM-DDT00:00:00Z`.
+        let day = retention_cutoff.get(..10).unwrap_or(&retention_cutoff);
+        deleted += crate::hoster_speed_store::prune(&mut transaction, day, budget).await?;
+    }
     transaction.commit().await?;
     Ok(StatsPruneReport {
         downsampled,

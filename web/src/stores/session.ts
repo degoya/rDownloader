@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
+import { until } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 
 import { api, responseError } from '@/api/client'
+import type { components } from '@/api/schema'
 import { currentLocale } from '@/i18n'
 import { loadPluginMessages, setPluginMessagesAvailable } from '@/i18n/plugins'
-import { leaveFor, startUrl } from '@/utils/identityProvider'
+import { leaveFor } from '@/utils/identityProvider'
 import { PasskeyAbort, getAssertion, passkeysSupported, publicKeyOptions } from '@/webauthn'
 import { useSetupStatusStore } from '@/stores/sharedResources'
 
@@ -28,6 +30,12 @@ export const useSessionStore = defineStore('session', () => {
   const providerName = ref<string | null>(null)
   /** The password form is offered; off only after a proven sign-in through the provider (D3). */
   const passwordLogin = ref(true)
+  /** The choice to stay signed in is offered (RD-1750-05), and this session was opened with it. */
+  const stayOffered = ref(false)
+  const staysSignedIn = ref(false)
+  const signedInWith = ref<components['schemas']['SignInMethod'] | null>(null)
+  /** When a session was ended because its cookie was used in two places, until dismissed. */
+  const copiedSessionAt = ref<string | null>(null)
   const pending = ref(false)
   const error = ref<string | null>(null)
   /**
@@ -45,6 +53,24 @@ export const useSessionStore = defineStore('session', () => {
   const tourPending = ref(false)
 
   const ready = computed(() => initialized.value && authenticated.value)
+  /**
+   * New access is confirmed by a session only (RD-1750-06): with the sign-in switched off for this
+   * computer there is none, unless this browser signed in all the same.
+   */
+  const confirmsNewAccess = computed(() => signedInWith.value !== null || !loginDisabled.value)
+
+  function takeSession(status: components['schemas']['AuthStatus']): void {
+    stayOffered.value = status.stay_offered ?? false
+    staysSignedIn.value = status.stays_signed_in ?? false
+    signedInWith.value = status.signed_in_with ?? null
+    copiedSessionAt.value = status.copied_session_at ?? null
+  }
+
+  /** What a sign-in opened: how, whether it stays, and whether another one was ended for a copy. */
+  async function readSession(): Promise<void> {
+    const response = await api.GET('/api/v1/auth/status')
+    if (response.data) takeSession(response.data)
+  }
 
   async function initialize(): Promise<void> {
     pending.value = true
@@ -62,6 +88,7 @@ export const useSessionStore = defineStore('session', () => {
         ? (response.data.oidc_display_name ?? null)
         : null
       passwordLogin.value = response.data.password_login ?? true
+      takeSession(response.data)
       error.value = null
       if (setupRequired.value || setupRestoring.value) {
         wizardCompleted.value = false
@@ -86,7 +113,7 @@ export const useSessionStore = defineStore('session', () => {
    * Signs in; on an installation without a password it sets this one first. `timezone` goes with
    * that first password alone (RD-1650-19).
    */
-  async function submitPassword(password: string, code?: string, timezone?: string): Promise<boolean> {
+  async function submitPassword(password: string, code?: string, timezone?: string, stay = false): Promise<boolean> {
     pending.value = true
     error.value = null
     if (setupRequired.value) {
@@ -103,7 +130,7 @@ export const useSessionStore = defineStore('session', () => {
       return submitPassword(password)
     }
     const response = await api.POST('/api/v1/auth/login', {
-      body: { password, code: code || null }
+      body: { password, code: code || null, stay_signed_in: stay }
     })
 
     if (!response.data) {
@@ -121,8 +148,8 @@ export const useSessionStore = defineStore('session', () => {
     expired.value = false
     authenticated.value = true
     pending.value = false
-    // Covers the resume path: password was set in an earlier, abandoned wizard run.
-    await loadSetupStatus()
+    // The second covers the resume path: password was set in an earlier, abandoned wizard run.
+    await Promise.all([readSession(), loadSetupStatus()])
     return true
   }
 
@@ -133,7 +160,7 @@ export const useSessionStore = defineStore('session', () => {
    * will sign, so this single step carries both factors. Asking for the password as well
    * would add nothing and cost the reason passkeys are worth having.
    */
-  async function submitPasskey(): Promise<boolean> {
+  async function submitPasskey(stay = false): Promise<boolean> {
     pending.value = true
     error.value = null
     const started = await api.POST('/api/v1/auth/passkey/challenge')
@@ -155,7 +182,8 @@ export const useSessionStore = defineStore('session', () => {
     const response = await api.POST('/api/v1/auth/passkey/login', {
       body: {
         ceremony_id: started.data.ceremony_id,
-        credential: assertion as Record<string, never>
+        credential: assertion as Record<string, never>,
+        stay_signed_in: stay
       }
     })
     pending.value = false
@@ -166,7 +194,7 @@ export const useSessionStore = defineStore('session', () => {
     mfaRequired.value = false
     expired.value = false
     authenticated.value = true
-    await loadSetupStatus()
+    await Promise.all([readSession(), loadSetupStatus()])
     return true
   }
 
@@ -174,9 +202,22 @@ export const useSessionStore = defineStore('session', () => {
    * Signs in through the identity provider: the page goes there and comes back signed in, to the
    * page the sign-in screen covered. Nothing is checked here — the service does all of it.
    */
-  function signInWithProvider(returnTo: string): void {
+  async function signInWithProvider(returnTo: string, stay = false): Promise<void> {
     pending.value = true
-    leaveFor(startUrl(returnTo))
+    error.value = null
+    const response = await api.POST('/api/v1/auth/oidc/start', { body: { return_to: returnTo, stay_signed_in: stay } })
+    if (response.data) {
+      leaveFor(response.data.authorization_url)
+      return
+    }
+    pending.value = false
+    error.value = responseError(response)
+  }
+
+  /** Closes the notice of a copied session, here and in every browser. */
+  async function dismissCopied(): Promise<void> {
+    const response = await api.DELETE('/api/v1/sessions/copied')
+    if (!response.error) copiedSessionAt.value = null
   }
 
   /**
@@ -196,6 +237,8 @@ export const useSessionStore = defineStore('session', () => {
     wizardRerun.value = false
     tourPending.value = false
     expired.value = false
+    staysSignedIn.value = false
+    signedInWith.value = null
     error.value = response.error ? responseError(response) : null
     // Signing out at the provider too, when that is switched on (D5). The session here is
     // already over; the provider may ask before it ends its own.
@@ -219,8 +262,27 @@ export const useSessionStore = defineStore('session', () => {
     wizardActive.value = false
     wizardRerun.value = false
     tourPending.value = false
+    staysSignedIn.value = false
+    signedInWith.value = null
     error.value = null
     expired.value = true
+  }
+
+  let asking = false
+  /**
+   * A request was refused for want of a session. Signing in once more replaces the session, so a
+   * request of any tab that was on its way with the old cookie is refused although this browser is
+   * signed in (RD-1750-05): the service is asked before the page and what is typed in it go.
+   */
+  async function lost(): Promise<void> {
+    if (!authenticated.value || asking) return
+    asking = true
+    await until(pending).toBe(false)
+    const response = await api.GET('/api/v1/auth/status')
+    asking = false
+    if (!response.data) return
+    if (response.data.authenticated) takeSession(response.data)
+    else expire()
   }
 
   /** Reopens the wizard from the settings; every step is optional in this mode. */
@@ -262,6 +324,9 @@ export const useSessionStore = defineStore('session', () => {
 
   return {
     authenticated,
+    confirmsNewAccess,
+    copiedSessionAt,
+    dismissCopied,
     consumeTourRequest,
     error,
     expire,
@@ -273,6 +338,7 @@ export const useSessionStore = defineStore('session', () => {
     loadSetupStatus,
     loginDisabled,
     logout,
+    lost,
     mfaRequired,
     openWizard,
     passkeyOffered,
@@ -283,7 +349,10 @@ export const useSessionStore = defineStore('session', () => {
     restoreOffered,
     setupRequired,
     setupRestoring,
+    signedInWith,
     signInWithProvider,
+    stayOffered,
+    staysSignedIn,
     submitPasskey,
     submitPassword,
     tourPending,

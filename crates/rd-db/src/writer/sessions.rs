@@ -8,47 +8,65 @@ impl Writer {
     /// Applies the commands this module owns; see the module documentation for which.
     pub(super) async fn handle_sessions(&mut self, command: SessionsCommand) {
         match command {
-            SessionsCommand::CreateSession {
-                id,
-                token_sha256,
-                user_agent,
-                client_ip,
-                lifetime_hours,
-                reply,
-            } => {
+            SessionsCommand::CreateSession { new, reply } => {
                 send(
                     reply,
-                    crate::session_store::create_session(
-                        &mut self.connection,
-                        id,
-                        token_sha256,
-                        user_agent,
-                        client_ip,
-                        lifetime_hours,
-                    )
-                    .await,
+                    crate::session_store::create_session(&mut self.connection, new).await,
                 );
             }
-            SessionsCommand::TouchSession {
-                token_sha256,
+            SessionsCommand::TouchSession { id, reply } => {
+                send(
+                    reply,
+                    crate::session_store::touch_session(&mut self.connection, id).await,
+                );
+            }
+            SessionsCommand::IssueSessionMark {
+                current,
+                fresh,
                 reply,
             } => {
                 send(
                     reply,
-                    crate::session_store::touch_session(&mut self.connection, &token_sha256).await,
+                    crate::session_marks::issue(&mut self.connection, &current, &fresh).await,
+                );
+            }
+            SessionsCommand::UseSessionMark { used, reply } => {
+                send(
+                    reply,
+                    crate::session_marks::take_into_use(&mut self.connection, &used).await,
+                );
+            }
+            SessionsCommand::EndStayingSessions { reply } => {
+                send(
+                    reply,
+                    crate::session_marks::end_staying(&mut self.connection).await,
+                );
+            }
+            SessionsCommand::ChangePassword {
+                key,
+                password_hash,
+                reply,
+            } => {
+                send(
+                    reply,
+                    crate::session_marks::change_password(
+                        &mut self.connection,
+                        key,
+                        &password_hash,
+                    )
+                    .await,
                 );
             }
             SessionsCommand::RevokeSession { id, reply } => {
                 send(
                     reply,
-                    crate::session_store::revoke_session(&mut self.connection, id).await,
+                    crate::session_marks::end_session(&mut self.connection, id).await,
                 );
             }
-            SessionsCommand::RevokeOtherSessions { keep_digest, reply } => {
+            SessionsCommand::RevokeOtherSessions { keep, reply } => {
                 send(
                     reply,
-                    crate::session_store::revoke_other_sessions(&mut self.connection, &keep_digest)
-                        .await,
+                    crate::session_marks::end_others(&mut self.connection, keep).await,
                 );
             }
             SessionsCommand::RevokeAllSessions { reply } => {

@@ -102,7 +102,7 @@ pub async fn identify(
     match state
         .access
         .auth
-        .session_by_digest(state, digest, reading == Reading::Use)
+        .session_by_digest(state, &digest, reading)
         .await
     {
         Some(session) => Credential::Session(session.id),

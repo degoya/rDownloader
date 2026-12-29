@@ -285,6 +285,11 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         invariant: "a failed download whose automatic retry came due before it was put back into the queue stays failed with its due time and its round uncounted; the pass after the next start puts it back exactly once and counts one round, with its attempts and limit waits starting from zero",
     },
     CrashPoint {
+        name: "scheduler.before_hoster_speed_flushed",
+        owner: "rd-scheduler",
+        invariant: "speeds per hoster a flush had not yet written when the process stopped are lost, at most one flush interval of measurement, and nothing else: every flush committed before stays, and measuring after the next start adds to it without counting anything twice",
+    },
+    CrashPoint {
         name: "scheduler.before_mirror_promoted",
         owner: "rd-scheduler",
         invariant: "a mirror group whose active member has failed before its successor was promoted is given its next mirror by the start that follows, never left waiting for a link that is not coming",
@@ -318,6 +323,16 @@ pub const CRASH_POINTS: &[CrashPoint] = &[
         name: "scheduler.before_promote",
         owner: "rd-scheduler",
         invariant: "a payload already in its final place is adopted by the next pass, never fetched a second time",
+    },
+    CrashPoint {
+        name: "sessions.before_mark_committed",
+        owner: "rd-db",
+        invariant: "a new session mark whose first use stopped before the transaction committed leaves the old mark in force and the new one waiting, never both and never neither; used again it takes over, and the old one is then known as replaced",
+    },
+    CrashPoint {
+        name: "sessions.before_password_change_committed",
+        owner: "rd-db",
+        invariant: "a password change stopped after the new password was written and before the sessions ended and the transaction committed leaves the old password with its sessions, never the new password beside sessions the old one opened; done again, the new password holds and every session is over",
     },
     CrashPoint {
         name: "subscription.after_items_archived",

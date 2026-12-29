@@ -3,9 +3,10 @@
 #
 # What the wait for the public CI does about a job GitHub gave no runner (RD-1670-04): nothing
 # failed, so once the job's run has ended the wait has `gh run rerun --failed` run the missing jobs
-# again, a bounded number of times with growing pauses, and watches the new attempt. In 1.66.0
+# again, every ten minutes for up to twelve hours, and watches the new attempt. In 1.66.0
 # `platform (macos-15) / smoke` took six attempts and an hour and three quarters, each started by
-# hand (RD-1580-04 only named the command).
+# hand (RD-1580-04 only named the command); in 1.74.0 seven, with pauses of up to 80 minutes in which
+# nobody asked for a runner (RD-1750-03).
 #
 # `--failed` runs every failed and cancelled job of the run again, so it is ordered only from an
 # answer that shows all jobs of the ended run finished and none of them failed: a real failure ends
@@ -17,11 +18,14 @@
 # Sourced by public-ci.sh, never run.
 #
 # Environment:
-#   RD_PUBLIC_CI_RERUNS       how often one run's missing jobs are run again (5); 0 switches it off:
-#                             the wait then ends red at the first job without a runner, as before
-#   RD_PUBLIC_CI_RERUN_PAUSE  seconds before the first rerun (300); doubled before each further
-#                             one until a pause is an hour or longer
-PUBLIC_CI_RERUNS="${RD_PUBLIC_CI_RERUNS:-5}"
+#   RD_PUBLIC_CI_RERUN_FOR    seconds after a run first ended without a runner in which its missing
+#                             jobs are run again (43200, twelve hours)
+#   RD_PUBLIC_CI_RERUNS       how often at most (48: GitHub runs one run again fifty times); 0 switches
+#                             it off: the wait then ends red at the first job without a runner
+#   RD_PUBLIC_CI_RERUN_PAUSE  seconds before the first rerun (300); doubled before the next ones, up
+#                             to ten minutes, or to this pause when it is longer
+PUBLIC_CI_RERUN_FOR="${RD_PUBLIC_CI_RERUN_FOR:-43200}"
+PUBLIC_CI_RERUNS="${RD_PUBLIC_CI_RERUNS:-48}"
 PUBLIC_CI_RERUN_PAUSE="${RD_PUBLIC_CI_RERUN_PAUSE:-300}"
 # The exit of a wait, of the release's `public-ci` step and of its chain that ended for want of a
 # runner alone.
@@ -59,7 +63,7 @@ rd_public_ci_no_runner_end() {
 # read all its jobs as finished. Waits out the pause over as many looks as it takes, then has the
 # missing jobs run again. Returns 1 when the wait is to end, which it has said.
 rd_public_ci_rerun() {
-    local run="$1" final="$2" status now attempt answer pause count="${RD_PUBLIC_CI_RERUN_COUNT[$1]:-0}" i
+    local run="$1" final="$2" status now since attempt answer pause count="${RD_PUBLIC_CI_RERUN_COUNT[$1]:-0}" i
     read -r _ status _ <<< "${RD_PUBLIC_CI_RUNS[$run]}"
     if [[ "$status" != completed ]]; then
         # Also a run somebody started again during the pause.
@@ -69,12 +73,15 @@ rd_public_ci_rerun() {
     [[ "$final" -eq 1 ]] || return 0
     now="$(rd_public_ci_now)"
     if [[ -z "${RD_PUBLIC_CI_RERUN_DUE[$run]:-}" ]]; then
-        if (( count >= PUBLIC_CI_RERUNS )); then
-            rd_public_ci_no_runner_end "no runner after $count more tries"
+        : "${RD_PUBLIC_CI_RERUN_SINCE[$run]:=$now}"
+        since="${RD_PUBLIC_CI_RERUN_SINCE[$run]}"
+        pause="$PUBLIC_CI_RERUN_PAUSE"
+        for (( i = 0; i < count && pause < 600; i++ )); do pause=$(( pause * 2 )); done
+        (( pause <= 600 || pause == PUBLIC_CI_RERUN_PAUSE )) || pause=600
+        if (( count >= PUBLIC_CI_RERUNS || now + pause - since > PUBLIC_CI_RERUN_FOR )); then
+            rd_public_ci_no_runner_end "no runner after $count more tries in $(( (now - since + 1800) / 3600 )) h"
             return 1
         fi
-        pause="$PUBLIC_CI_RERUN_PAUSE"
-        for (( i = 0; i < count && pause < 3600; i++ )); do pause=$(( pause * 2 )); done
         RD_PUBLIC_CI_RERUN_DUE[$run]=$(( now + pause ))
         # The ceiling is one attempt's, not that of all of them.
         (( ceiling >= now + pause + PUBLIC_CI_CEILING )) || ceiling=$(( now + pause + PUBLIC_CI_CEILING ))

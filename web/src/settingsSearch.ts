@@ -1,4 +1,5 @@
 import type { SettingsSectionValue, SettingsSubTabValue } from './settingsSections'
+import { PAIRED_FAMILIES, properName } from './themes'
 
 /**
  * What the search (Ctrl+K, RD-170-15) finds in the settings: every page, and on the pages the
@@ -38,6 +39,8 @@ export interface SettingsSearchPage {
 }
 
 const K = 'nav.search.keywords'
+/** The themes with a name of their own. */
+const THEME_TERMS = ['Midnight', 'OLED', ...PAIRED_FAMILIES.map(family => properName(family)!)]
 
 /** One row per settings page; the type makes a missing page a compile error, the test a red run. */
 export const SETTINGS_SEARCH_PAGES: Record<SettingsSectionValue, SettingsSearchPage> = {
@@ -99,9 +102,13 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   // Interface
   card('interface.appearance', 'interface', 'settings.appearance.title', { tab: 'browser', descriptionKey: 'settings.appearance.description' }),
   field('interface.language', 'interface', 'common.preferences.language', { tab: 'browser', descriptionKey: 'settings.appearance.language_description', terms: ['Deutsch', 'English', 'Español', 'Français'] }),
-  field('interface.theme', 'interface', 'common.preferences.theme', { tab: 'browser', descriptionKey: 'settings.appearance.theme_description', keywordsKey: `${K}.theme` }),
+  field('interface.theme', 'interface', 'common.preferences.theme', { tab: 'browser', descriptionKey: 'settings.appearance.theme_description', keywordsKey: `${K}.theme`, terms: THEME_TERMS }),
+  field('interface.brightness', 'interface', 'common.preferences.brightness', { tab: 'browser', descriptionKey: 'settings.appearance.brightness_description', keywordsKey: `${K}.theme` }),
   field('interface.palette', 'interface', 'settings.appearance.palette.label', { tab: 'browser', descriptionKey: 'settings.appearance.palette.description' }),
   field('interface.shortcuts', 'interface', 'settings.appearance.shortcuts.label', { tab: 'browser', descriptionKey: 'settings.appearance.shortcuts.description' }),
+  field('interface.shared_theme', 'interface', 'settings.appearance.shared_theme.label', { tab: 'display', descriptionKey: 'settings.appearance.shared_theme.description', keywordsKey: `${K}.theme`, terms: THEME_TERMS }),
+  field('interface.shared_brightness', 'interface', 'settings.appearance.shared_brightness.label', { tab: 'display', descriptionKey: 'settings.appearance.shared_brightness.description', keywordsKey: `${K}.theme` }),
+  field('interface.shared_palette', 'interface', 'settings.appearance.shared_palette.label', { tab: 'display', descriptionKey: 'settings.appearance.shared_palette.description' }),
   field('interface.byte_display', 'interface', 'settings.appearance.byte_display.label', { tab: 'display', descriptionKey: 'settings.appearance.byte_display.description' }),
   field('interface.title_status', 'interface', 'settings.appearance.title_status.label', { tab: 'display', descriptionKey: 'settings.appearance.title_status.description' }),
   field('interface.browser_notifications', 'interface', 'settings.notifications.label', { tab: 'browser', descriptionKey: 'settings.notifications.description' }),
@@ -205,6 +212,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   // Plugins
   field('plugins.install', 'plugins', 'plugins.install.label', { tab: 'catalogue', descriptionKey: 'plugins.install.hint' }),
   card('plugins.installed', 'plugins', 'plugins.installed.title', { tab: 'installed' }),
+  field('plugins.auto_removal', 'plugins', 'plugins.installed.auto_removal.label', { tab: 'installed', descriptionKey: 'plugins.installed.auto_removal.description' }),
   card('plugins.catalogue', 'plugins', 'plugins.catalogue.title', { tab: 'catalogue', descriptionKey: 'plugins.catalogue.description' }),
   card('plugins.repositories', 'plugins', 'plugins.repositories.title', { tab: 'repositories', descriptionKey: 'plugins.repositories.description' }),
   card('plugins.withdrawn', 'plugins', 'plugins.withdrawn.title', { tab: 'trust', descriptionKey: 'plugins.withdrawn.description' }),

@@ -2,12 +2,13 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { BASE_PATH, LOGO_URL } from '@/basePath'
+import { LOGO_URL } from '@/basePath'
 import AppSignature from '@/components/AppSignature.vue'
 import SecretField from '@/components/SecretField.vue'
+import StaySignedInChoice from '@/components/StaySignedInChoice.vue'
 import { translateServerMessage } from '@/i18n/server'
 import { useSessionStore } from '@/stores/session'
-import { readProviderReturn, withoutProviderReturn } from '@/utils/identityProvider'
+import { currentPage, readProviderReturn, withoutProviderReturn } from '@/utils/identityProvider'
 
 const { t } = useI18n()
 const session = useSessionStore()
@@ -21,17 +22,15 @@ const providerError = providerReturn.error
 if (providerReturn.error || providerReturn.linked) {
   window.history.replaceState(window.history.state, '', withoutProviderReturn(window.location.href))
 }
-/** Where a sign-in through the provider comes back to: the page this screen covers. */
-function here(): string {
-  const path = window.location.pathname.slice(BASE_PATH.length) || '/'
-  return `${path}${window.location.search}`
-}
 const passwordOffered = computed(() => session.setupRequired || session.passwordLogin)
 // The listen port is configurable, so it has to come from the actual connection.
 const endpoint = window.location.host
 const password = ref('')
 const confirmation = ref('')
 const code = ref('')
+const stay = ref(false)
+/** Another way in stands above the form, and the choice above them all. */
+const otherWays = computed(() => !session.setupRequired && (session.providerName !== null || session.passkeyOffered))
 
 const mismatch = computed(() => session.setupRequired
   && confirmation.value.length > 0
@@ -41,15 +40,15 @@ const canSubmit = computed(() => password.value.length >= 10
 
 async function submit(): Promise<void> {
   if (!canSubmit.value) return
-  await session.submitPassword(password.value, code.value)
+  await session.submitPassword(password.value, code.value, undefined, stay.value)
 }
 
 async function signInWithPasskey(): Promise<void> {
-  await session.submitPasskey()
+  await session.submitPasskey(stay.value)
 }
 
 function signInWithProvider(): void {
-  session.signInWithProvider(here())
+  void session.signInWithProvider(currentPage(), stay.value)
 }
 </script>
 
@@ -88,6 +87,8 @@ function signInWithProvider(): void {
           :title="providerError"
           :description="providerReturn.name ? t('auth.provider_account', { name: providerReturn.name }) : undefined"
         />
+
+        <StaySignedInChoice v-if="session.stayOffered && otherWays" v-model="stay" class="mb-6" />
 
         <div v-if="session.providerName && !session.setupRequired" class="mb-6">
           <UButton
@@ -160,6 +161,7 @@ function signInWithProvider(): void {
               class="w-full"
             />
           </UFormField>
+          <StaySignedInChoice v-if="session.stayOffered && !session.setupRequired && !otherWays" v-model="stay" />
           <UButton
             type="submit"
             block

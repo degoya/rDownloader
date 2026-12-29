@@ -14,7 +14,11 @@
     "eyebrow": "Installierte Versionen",
     "title": "Lokaler Bestand",
     "empty": "Noch keine Plugins installiert. Hoster-Links brauchen ein Resolver-Plugin: Installiere einen Dienst im Reiter „Katalog“.",
-    "filter_label": "Nach Plugin-Gruppe filtern"
+    "filter_label": "Nach Plugin-Gruppe filtern",
+    "auto_removal": {
+      "label": "Ersetzte Versionen von selbst entfernen",
+      "description": "Die zuletzt ersetzte Version bleibt, bis die neue einmal fehlerfrei gearbeitet hat. Was läuft, getestet wird, für den nächsten Start gewählt ist oder zu unfertigen Downloads gehört, bleibt immer."
+    }
   },
   "card": {
     "author": "von {author}",

@@ -231,6 +231,10 @@ async fn a_configuration_token_cannot_patch_a_privileged_field() {
         ),
         ("external_url", json!({ "external_url": null })),
         (
+            "plugin_superseded_auto_remove",
+            json!({ "plugin_superseded_auto_remove": false }),
+        ),
+        (
             "allowed_hosts",
             json!({ "max_retries": 3, "allowed_hosts": ["attacker.example"] }),
         ),

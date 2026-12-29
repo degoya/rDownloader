@@ -8,8 +8,8 @@ import { createApp } from 'vue'
 
 import App from './App.vue'
 import { withBase } from './basePath'
+import { applyAppearance } from './composables/appearance'
 import { BUILD_VERSION } from './composables/serviceVersion'
-import { applyColorPalette } from './composables/useColorPalette'
 import { i18n, setLocale, detectLocale } from './i18n'
 import { router } from './router'
 
@@ -32,8 +32,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   })
 }
 
-// Before the first paint, so a chosen palette never flashes the default (RD-1240-05).
-applyColorPalette()
+// `theme-boot.js` painted the first frame; from here on every change is followed (RD-1750-01).
+applyAppearance()
 
 const app = createApp(App)
 

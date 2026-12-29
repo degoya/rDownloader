@@ -119,6 +119,17 @@ impl PluginInstaller {
         }
     }
 
+    /// Takes a removed version out of what this start loaded (RD-1750-04). Installed again before
+    /// the next start, it is one that waits for that start, not a leftover of an update. Never
+    /// for the version that runs: that one keeps running until the stop.
+    pub fn forget_started_version(&self, id: &str, version: &str) {
+        if let Ok(mut started) = self.started.write()
+            && let Some(versions) = started.as_mut().and_then(|started| started.get_mut(id))
+        {
+            versions.retain(|known| known != version);
+        }
+    }
+
     /// The versions installed when this start loaded its plugins; `None` when the start did not
     /// record them, as in a test that builds the service without starting it.
     #[must_use]

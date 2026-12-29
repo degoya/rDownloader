@@ -1,6 +1,6 @@
 {
   "name": "rdownloader-web",
-  "version": "1.74.0",
+  "version": "1.75.0",
   "author": "Alexander Herling / DEGOYA.digital",
   "license": "GPL-3.0-or-later",
   "private": true,
@@ -16,7 +16,8 @@
     "typecheck:full": "vue-tsc --build --force && pnpm run lint",
     "lint": "oxlint --deny-warnings src",
     "test": "vitest run",
-    "generate:api": "openapi-typescript openapi.json -o src/api/schema.d.ts"
+    "generate:api": "openapi-typescript openapi.json -o src/api/schema.d.ts",
+    "generate:designs": "node scripts/designs-css.mjs"
   },
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",

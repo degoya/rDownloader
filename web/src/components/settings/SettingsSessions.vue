@@ -145,9 +145,12 @@ function deviceLabel(session: Session): string {
             <UBadge v-if="session.current" color="success" variant="subtle" size="sm">
               {{ t('system.sessions.current') }}
             </UBadge>
+            <UBadge v-if="session.stays" color="info" variant="subtle" size="sm">
+              {{ t('system.sessions.stays') }}
+            </UBadge>
           </p>
           <p class="mt-1 text-xs text-muted">
-            {{ t('system.sessions.detail', {
+            {{ t(session.stays ? 'system.sessions.detail_stays' : 'system.sessions.detail', {
               address: session.client_ip ?? t('system.sessions.unknown_address'),
               lastUsed: formatMoment(session.last_used_at),
               expires: formatMoment(session.expires_at)

@@ -146,6 +146,12 @@ pub struct SettingsResponse {
     /// the next sign-in, because the browser keeps the cookie only as long as it was told.
     #[serde(default = "default_session_max_hours")]
     pub session_max_hours: u32,
+    /// Whether the sign-in offers to stay signed in on the device, past both limits.
+    ///
+    /// Switching it off applies the limits to every session that stayed signed in, for good:
+    /// those already past them end at once. Switching it on again brings none back.
+    #[serde(default = "default_true")]
+    pub session_stay_signed_in: bool,
     /// Post-processing level for packages without an explicit or category level.
     pub default_level: Option<rd_core::PostprocessLevel>,
     /// Hold new downloads while a package is post-processing.
@@ -550,6 +556,18 @@ pub struct SettingsResponse {
     /// Port the web UI listens on; applied on the next start. `--listen`/`RDOWNLOADER_LISTEN`
     /// override it.
     pub ui_port: Option<u16>,
+    /// The theme of the web interface in every browser that has not chosen its own: `system`
+    /// (light or dark, as the operating system says), `light`, `dark`, `midnight`, `oled`, `sand`,
+    /// `contrast`, or a family with both sides -- `solarized`, `nord`, `gruvbox`, `dracula`,
+    /// `catppuccin`, `tokyo-night`, `everforest`, `rose-pine`, `kanagawa`, `ayu`, `slate` -- which
+    /// follows the operating system by its bare name and stays on one side with `-light` or
+    /// `-dark` (RD-1750-01). The sign-in page shows it too.
+    #[serde(default = "crate::interface_appearance::default_interface_theme")]
+    pub interface_theme: String,
+    /// The accent colour beside it: `design` (the theme's own), `signal`, `ocean`, `violet`,
+    /// `forest`, `rose` or `amber`.
+    #[serde(default = "crate::interface_appearance::default_interface_palette")]
+    pub interface_palette: String,
     /// How byte counts are rendered in the interface: `binary` (KiB/MiB/GiB, 1024) or
     /// `decimal` (kB/MB/GB, 1000). Purely a display choice — nothing computes with it.
     #[serde(default = "default_byte_display")]
@@ -574,6 +592,12 @@ pub struct SettingsResponse {
     /// not be switched back on — but are not loaded, compiled or executed.
     #[serde(default)]
     pub disabled_plugins: Vec<String>,
+    /// Whether replaced plugin versions are removed by themselves (RD-1750-04). On by default. The
+    /// last one before the running version stays until that one has worked once without an error;
+    /// what runs, is under test, is chosen for the next start or belongs to unfinished downloads
+    /// stays in any case.
+    #[serde(default = "default_true")]
+    pub plugin_superseded_auto_remove: bool,
     /// Days the transfer statistics keep hourly buckets before folding them into daily ones
     /// (RD-110-01); 1 to the retention.
     #[serde(default = "default_stats_hourly_days")]

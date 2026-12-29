@@ -70,5 +70,24 @@
     "quota_used": "{used} von {limit}",
     "used_up_backup": "Verbraucht · nur Backup",
     "used_up_pause": "Verbraucht · pausiert"
+  },
+  "hosters": {
+    "title": "Geschwindigkeit je Hoster",
+    "description": "Mittel und Höchstwert, solange etwas geladen wurde, und eine Vermutung, was einen Hoster bremst. Das ist ein Hinweis, kein Beweis. Gezählt wird je Tag (UTC): 24 Stunden sind hier gestern und heute.",
+    "overall": "Alles zusammen: im Mittel {average}, höchstens {peak}.",
+    "hoster": "Hoster",
+    "average": "Mittel",
+    "peak": "Höchstwert",
+    "bytes": "Daten",
+    "verdict": "Einschätzung",
+    "other": "Andere Adressen",
+    "via": "über {service}",
+    "verdicts": {
+      "too_little": "Noch zu wenig gemessen (unter einer Minute).",
+      "own_limit": "Dein Tempolimit in rDownloader bremst.",
+      "nothing_to_compare": "Noch nichts anderes zum Vergleichen gemessen.",
+      "line_full": "Vermutlich ist deine Leitung ausgelastet.",
+      "hoster_slower": "Vermutlich bremst die Gegenseite: Deine Leitung war schon deutlich schneller."
+    }
   }
 }

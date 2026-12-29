@@ -1486,7 +1486,11 @@
     "backup.setup_folder_elsewhere": "{path} no está en una unidad de este equipo. Elige aquí una carpeta con letra de unidad. Puedes configurar una carpeta en otro equipo después de iniciar sesión.",
     "backup.restore_path_not_checked": "{count} carpeta está en otro equipo y no se ha comprobado. Después de iniciar sesión, mira en las ubicaciones de almacenamiento y los hotfolders si se puede acceder a ella. | {count} carpetas están en otro equipo y no se han comprobado. Después de iniciar sesión, mira en las ubicaciones de almacenamiento y los hotfolders si se puede acceder a ellas.",
     "download.hoster_tries_spent": "Detenido tras {tries} intentos rechazados, porque el hoster lo exige. Vuelve a iniciar la descarga para intentarlo de nuevo. Último motivo: {reason}",
-    "download.hoster_support_ended": "rDownloader ya no admite {host} desde la versión 1.73. El enlace sigue en tu lista, pero ya no se puede descargar."
+    "download.hoster_support_ended": "rDownloader ya no admite {host} desde la versión 1.73. El enlace sigue en tu lista, pero ya no se puede descargar.",
+    "settings.interface_theme_invalid": "Ese tema no existe.",
+    "settings.interface_palette_invalid": "Ese color de acento no existe.",
+    "auth.confirmation_required": "Escribe para ello la contraseña de administrador o vuelve a iniciar sesión antes con una clave de acceso o a través del proveedor de identidad.",
+    "session.notice_dismissed": "Aviso cerrado"
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

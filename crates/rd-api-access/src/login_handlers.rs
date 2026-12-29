@@ -36,10 +36,24 @@ pub async fn auth_status(
             oidc_available: false,
             oidc_display_name: None,
             password_login: true,
+            stay_offered: false,
+            stays_signed_in: false,
+            signed_in_with: None,
+            copied_session_at: None,
         }));
     }
     let configured = state.access.auth.is_configured(&state).await?;
-    let authenticated = configured && state.access.auth.authenticated(&state, &headers).await;
+    let session = if configured {
+        state.access.auth.current_session(&state, &headers).await
+    } else {
+        None
+    };
+    let authenticated = session.is_some();
+    let copied_session_at = if authenticated {
+        state.access.auth.copied_session_at(&state).await?
+    } else {
+        None
+    };
     // The same reasoning as for the passkey below: the button has to be known to be drawn, and
     // the start route would tell anybody who asked that a provider is configured.
     let provider = crate::oidc_handlers::offered_provider(&state).await?;
@@ -57,6 +71,10 @@ pub async fn auth_status(
         oidc_available: provider.is_some(),
         oidc_display_name: provider,
         password_login: !rd_api_core::oidc_client::password_login_off(&state).await?,
+        stay_offered: state.access.auth.session_limits().stay_signed_in,
+        stays_signed_in: session.as_ref().is_some_and(|session| session.stays),
+        signed_in_with: session.and_then(|session| session.signed_in_with),
+        copied_session_at,
     }))
 }
 
@@ -149,11 +167,9 @@ pub async fn login(
     // The password is checked first and its result held, so a wrong password and a wrong code
     // take the same path and the same time. Refusing early on the password would make the two
     // distinguishable, and an attacker who can tell which half failed has halved the problem.
-    let password_ok = state
-        .access
-        .auth
-        .password_matches(&state, &request.password)
-        .await?;
+    let password_hash =
+        rd_api_core::auth::checked_admin_password(&state.database, &request.password).await?;
+    let password_ok = password_hash.is_some();
     // Only the authenticator app gates this path. A passkey is an alternative way in, not an
     // extra step in front of the password — it already carries its own user verification — and
     // counting one here would demand a code from somebody who has no authenticator app at all.
@@ -211,7 +227,19 @@ pub async fn login(
     let opened = state
         .access
         .auth
-        .open_session(&state, client.0, &headers)
+        .open_session(
+            &state,
+            client.0,
+            &headers,
+            crate::auth::SignIn {
+                password_hash,
+                ..crate::auth::SignIn::from_browser(
+                    &headers,
+                    request.stay_signed_in,
+                    rd_core::SignInMethod::Password,
+                )
+            },
+        )
         .await?;
     crate::audit::record(
         &state,
@@ -236,14 +264,23 @@ pub async fn login(
     Ok(response)
 }
 
-#[utoipa::path(post, path = "/api/v1/capture/pair", tag = "capture", request_body = CapturePairRequest, responses((status = 201, body = CapturePairResponse)))]
+#[utoipa::path(post, path = "/api/v1/capture/pair", tag = "capture", request_body = CapturePairRequest, responses((status = 201, body = CapturePairResponse), (status = 401, description = "The password did not match", body = crate::error::ErrorBody), (status = 403, description = "`auth.confirmation_required`: a signed-in session has to send the password", body = crate::error::ErrorBody)))]
 pub async fn pair_capture(
     State(state): State<AppState>,
+    client: crate::client::ClientAddress,
     audit: crate::audit::AuditContext,
     granted: Option<Extension<Granted>>,
     Json(request): Json<CapturePairRequest>,
 ) -> Result<(StatusCode, Json<CapturePairResponse>), ApiError> {
     within_capture_grant(granted.as_ref().map(|Extension(granted)| granted), &request)?;
+    crate::step_up::require_new_access(
+        &state,
+        &audit,
+        client.0,
+        request.password.as_deref(),
+        rd_core::AuditAction::TokenCreated,
+    )
+    .await?;
     let mut scopes = vec![rd_core::CAPTURE_SCOPE.to_owned()];
     if request.queue_control {
         scopes.push(rd_core::CAPTURE_QUEUE_SCOPE.to_owned());

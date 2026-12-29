@@ -28,23 +28,36 @@ pub(crate) enum SessionsCommand {
         reply: Reply<()>,
     },
     CreateSession {
-        id: rd_core::SessionId,
-        token_sha256: String,
-        user_agent: Option<String>,
-        client_ip: Option<String>,
-        lifetime_hours: i64,
-        reply: Reply<rd_core::Session>,
+        new: crate::NewSession,
+        reply: Reply<Option<rd_core::Session>>,
     },
     TouchSession {
-        token_sha256: String,
+        id: rd_core::SessionId,
         reply: Reply<bool>,
+    },
+    IssueSessionMark {
+        current: String,
+        fresh: String,
+        reply: Reply<rd_core::MarkIssue>,
+    },
+    UseSessionMark {
+        used: String,
+        reply: Reply<bool>,
+    },
+    EndStayingSessions {
+        reply: Reply<u64>,
+    },
+    ChangePassword {
+        key: &'static str,
+        password_hash: String,
+        reply: Reply<u64>,
     },
     RevokeSession {
         id: rd_core::SessionId,
         reply: Reply<bool>,
     },
     RevokeOtherSessions {
-        keep_digest: String,
+        keep: Option<rd_core::SessionId>,
         reply: Reply<u64>,
     },
     RevokeAllSessions {

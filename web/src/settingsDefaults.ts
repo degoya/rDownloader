@@ -14,8 +14,8 @@ import { isNumber } from '@/utils/numberInput'
  * `RestartSettings` names `restart_when_needed` (RD-1240-32), and the return type
  * `sequential_packages` (RD-1410-01), `PackageHandOverSettings` the LinkGrabber package's
  * hand-over switches (RD-1440-07), `IndexerHandOverSettings` the indexer hit's (RD-1460-03),
- * `NotificationLanguageSettings` the notifications' language (RD-1480-11) and
- * `LinkCheckSettings` the check at the hoster (RD-1640-02), until the schema is regenerated.
+ * `NotificationLanguageSettings` the notifications' language (RD-1480-11) and `LinkCheckSettings`
+ * the check at the hoster (RD-1640-02), until the schema is regenerated.
  */
 export function defaultSettings(): RestartSettings & PackageHandOverSettings & IndexerHandOverSettings & NotificationLanguageSettings & LinkCheckSettings & { sequential_packages: boolean } {
   return {
@@ -181,10 +181,13 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
   storage_auto_resume: true,
   storage_unknown_size_headroom: 4,
   storage_collision_policy: 'rename',
+  interface_theme: 'system',
+  interface_palette: 'design',
   byte_display: 'binary',
   byte_unit: 'auto',
   title_status_enabled: true,
   disabled_plugins: [],
+  plugin_superseded_auto_remove: true,
   stats_hourly_days: 30,
   stats_retention_days: 365,
   trusted_proxies: [],
@@ -194,6 +197,7 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
   cookie_security: 'auto',
   session_idle_hours: 12,
   session_max_hours: 720,
+  session_stay_signed_in: true,
   log_retention_records: 20_000,
   log_retention_days: 14,
   log_level: 'info',

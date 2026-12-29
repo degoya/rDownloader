@@ -155,6 +155,28 @@ describe('SettingsMcpAccess areas as a group', () => {
     await fireEvent.click(screen.getByRole('button', { name: common.actions.cancel_edit }))
     expect(screen.getAllByRole('group', { name: en.mcp.scopes_label })).toHaveLength(1)
   })
+
+  /** RD-1750-06: fewer areas are nothing to confirm, one more is a new way in. */
+  it('asks for the password only while the edited token would gain an area', async () => {
+    const { api } = await import('@/api/client')
+    vi.mocked(api.GET).mockImplementation(async (path: string) => ({
+      data: path.endsWith('/scopes')
+        ? AREAS
+        : [{ id: 't1', label: 'Claude', scopes: ['api:read'], created_at: '2026-09-18T10:00:00Z' }]
+    }) as never)
+    mount()
+    await fireEvent.click(await screen.findByRole('button', { name: en.mcp.edit.label }))
+    const editor = screen.getAllByRole('group', { name: en.mcp.scopes_label })[1]?.closest('form') as HTMLFormElement
+    expect(editor.querySelector('input[type="password"]')).toBeNull()
+    await fireEvent.click(within(editor).getAllByRole('checkbox')[1] as HTMLElement)
+    const field = editor.querySelector('input[type="password"]') as HTMLInputElement
+    await fireEvent.update(field, 'correct-horse-battery')
+    await fireEvent.submit(editor)
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith('/api/v1/api-tokens/{id}', {
+      params: { path: { id: 't1' } },
+      body: { scopes: ['api:read', 'api:config'], password: 'correct-horse-battery' }
+    }))
+  })
 })
 
 /** RD-1200-04: a token's limit is shown on its row and changed in its editor. */

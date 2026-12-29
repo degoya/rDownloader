@@ -142,7 +142,13 @@ pub(super) async fn finish(
             if bound.is_none_or(|bound| bound.subject != identity.subject) {
                 return Err(not_the_administrator(deny("oidc_account", "").await, label));
             }
-            open_session(state, client, headers).await
+            let sign_in = SignIn {
+                stay: flow.stay_signed_in,
+                password_hash: None,
+                method: SignInMethod::Provider,
+                replaces: flow.replaces,
+            };
+            open_session(state, client, headers, sign_in).await
         }
     }
 }
@@ -234,6 +240,7 @@ pub(super) async fn open_session(
     state: &AppState,
     client: std::net::IpAddr,
     headers: &HeaderMap,
+    sign_in: SignIn,
 ) -> Result<Finished, Refusal> {
     let failed = || Refusal {
         code: "auth.session_create_failed",
@@ -242,7 +249,7 @@ pub(super) async fn open_session(
     let opened = state
         .access
         .auth
-        .open_session(state, client, headers)
+        .open_session(state, client, headers, sign_in)
         .await
         .map_err(|_| failed())?;
     // The session that may switch the password sign-in off (D3): the latest one the provider

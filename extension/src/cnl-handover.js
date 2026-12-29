@@ -122,7 +122,8 @@ export function createClickAndLoad({
   async function accepted(details) {
     const route = cnlRoute(details?.url)
     if (!route) return null
-    // A preflight cannot be answered from here; anything but GET and POST is the agent's or nobody's.
+    // A preflight cannot be answered from here, and need not be: the browser shows this the POST
+    // first. Anything but GET and POST is the agent's or nobody's.
     if (!['GET', 'POST'].includes(String(details.method ?? 'GET').toUpperCase())) return null
     const page = initiatorOf(details)
     if (!enabled(await loadConfig()) || !(await siteConsented(api, page))) return null

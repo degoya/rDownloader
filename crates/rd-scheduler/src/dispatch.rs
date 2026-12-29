@@ -10,7 +10,7 @@ use anyhow::Result;
 use rd_core::{DownloadId, DownloadState, PackageId, Timestamp};
 use tokio_util::sync::CancellationToken;
 
-use crate::{BlockReason, SchedulerHandle, rates};
+use crate::{BlockReason, SchedulerHandle, hoster_speed::Look, rates};
 
 #[path = "dispatch_admission.rs"]
 mod admission;
@@ -76,6 +76,10 @@ impl SchedulerHandle {
                     {
                         tracing::error!(%error, "transfer rate sampling failed");
                     }
+                    // Every ten seconds: what a crash may lose of the speed per hoster.
+                    if capacity_tick.is_multiple_of(20) {
+                        self.keep_hoster_speeds().await;
+                    }
                     // Every five minutes: what a restart may lose of it.
                     if capacity_tick.is_multiple_of(600) {
                         self.keep_pace().await;
@@ -113,7 +117,8 @@ impl SchedulerHandle {
     ///
     /// Only the files that hold a slot are read, state and bytes in one query: only those move
     /// bytes, and the whole table once a second was most of what an idle queue cost (audit
-    /// 1.9.1, TR-08); a row each was one query per running file (RD-1560-20).
+    /// 1.9.1, TR-08); a row each was one query per running file (RD-1560-20). The files that
+    /// ended since the last look come along in the same query, for their last bytes.
     pub(crate) async fn supervise_rates(&self) -> Result<()> {
         let running = self
             .active
@@ -122,23 +127,35 @@ impl SchedulerHandle {
             .tokens
             .keys()
             .copied()
-            .collect::<Vec<_>>();
-        let observations: Vec<rates::RateObservation> = if running.is_empty() {
+            .collect::<HashSet<_>>();
+        let mut asked = running.iter().copied().collect::<Vec<_>>();
+        asked.extend(self.hoster_speeds.ended(&running));
+        let figures = if asked.is_empty() {
             Vec::new()
         } else {
-            self.running_figures(&running)
-                .await?
-                .into_iter()
-                .map(|figures| rates::RateObservation {
-                    id: figures.id,
-                    committed_bytes: figures.committed_bytes.get(),
-                    // Only a running transfer moves bytes. Verifying, repairing, extracting and
-                    // seeding do not, and neither does anything that is waiting.
-                    transferring: figures.state == DownloadState::Downloading,
-                })
-                .collect()
+            self.running_figures(&asked).await?
         };
-        self.rates.observe(std::time::Instant::now(), &observations);
+        let observations: Vec<rates::RateObservation> = figures
+            .iter()
+            .filter(|figures| running.contains(&figures.id))
+            .map(|figures| rates::RateObservation {
+                id: figures.id,
+                committed_bytes: figures.committed_bytes.get(),
+                // Only a running transfer moves bytes. Verifying, repairing, extracting and
+                // seeding do not, and neither does anything that is waiting.
+                transferring: figures.state == DownloadState::Downloading,
+            })
+            .collect();
+        let now = std::time::Instant::now();
+        self.rates.observe(now, &observations);
+        let look = Look {
+            now,
+            running: &running,
+            figures: &figures,
+            rates: &self.rates.rates(),
+        };
+        self.hoster_speeds
+            .look(&look, |scope| self.config.bandwidth.binding_limit(scope));
         self.look_at_pace().await;
         Ok(())
     }

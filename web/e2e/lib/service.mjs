@@ -176,11 +176,13 @@ export class Session {
   async signIn(password) {
     await this.expect(200, 'POST', '/api/v1/auth/setup', { password })
     await this.expect(200, 'POST', '/api/v1/auth/login', { password })
+    // Pairing asks for it again.
+    this.password = password
   }
 
   /** A capture token, as Settings → Desktop client creates one. */
   async pairCapture(label) {
-    const paired = await this.expect(201, 'POST', '/api/v1/capture/pair', { label })
+    const paired = await this.expect(201, 'POST', '/api/v1/capture/pair', { label, password: this.password })
     if (!paired?.bearer) throw new Error('the pairing answered without a bearer token')
     return paired.bearer
   }

@@ -121,23 +121,43 @@ that only an event can change is announced by one and never polled.
   sign-in and setup-wizard panels, which float over the signal grid with their own shadow.
 - **Motif:** A subtle 28 px signal grid for loading and introductory surfaces; transfer stripes
   indicate activity without replacing text.
-- **Themes:** Light, dark, and system. Components use semantic Nuxt UI tokens so that contrast and
-  state meaning survive across themes.
-- **Colour themes** (RD-1240-05, owner 2026-10-10): beside light/dark, never instead of it, a
-  browser picks the accent and the greys — Signal (the default above), Ocean (blue/slate), Violet
-  (violet/zinc), Forest (emerald/stone), Rose (rose/zinc), Amber (amber/stone). A palette is a
-  pair of Tailwind scales written over `--ui-color-primary-*` and `--ui-color-neutral-*` on
-  `<html>` (`useColorPalette.ts`); the default writes nothing. Light mode takes shade 800 of
-  whichever primary is in use, dark mode Nuxt UI's 400 (Violet: 300). Warning and error keep their
-  colours in every palette.
+- **Themes:** Light and Dark, four with grounds of their own (RD-1750-01) — Midnight (deep blue), OLED
+  black (unlit pixels, cards a step above), Sand (warm paper, brown greys) and High contrast (white
+  on black, strong lines, 7:1) — and eleven families with a light and a dark side: Solarized, Nord,
+  Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rosé Pine, Kanagawa, Ayu and Slate.
+  Components use semantic Nuxt UI tokens so that contrast and state meaning survive across themes;
+  a colour written into a component would not. `web/src/themes.ts` names each theme with the base,
+  light or dark, it builds on. The colours stand in one file, `web/src/assets/designs.json`, whose
+  format other programs share; `pnpm --dir web run generate:designs` writes `designs.css` from it and
+  works out what the file does not name: the ground above a card, the greys between, a field's
+  border. `web/src/assets/themes.css` says what a new theme needs.
+- **Choosing a theme** (RD-1750-01): a family stands once in the list, with a strip of its ground,
+  cards, text and accent beside its name (`ThemeSwatch.vue`); its brightness — System, Light or
+  Dark — is a choice of its own below, kept from one family to the next and locked where a theme has
+  one side only or the browser follows the service. System follows the operating system in every
+  family. The strip shows the side this machine would take. On the collapsed rail the themes are a
+  submenu.
+- **Accents** (RD-1240-05, owner 2026-10-10): beside the theme, never instead of it — the theme's own
+  (the default; Signal for Light, Dark and the four), Signal, Ocean (blue/slate), Violet
+  (violet/zinc), Forest (emerald/stone), Rose (rose/zinc), Amber (amber/stone). An accent is a pair
+  of Tailwind scales under `:root[data-palette]`. Light and Dark take both; a theme with its own
+  grounds keeps its own greys, so every theme goes with every accent. Light themes take shade 800 of
+  whichever primary is in use, dark themes Nuxt UI's 400 (Violet: 300), High contrast 300; a family
+  on whose cards that cannot be read takes the next shade that can. Warning and error keep their
+  colours with every accent. A family's own accent is painted in the shade that reads as text, on
+  solid buttons too; its original colour is in the strip of the list.
+- **Where the choice is kept** (RD-1750-01): the service keeps one theme and one accent for every
+  browser; a browser may take its own, and *Same as the server* is the first entry of both pickers
+  and names what that is. Nothing flashes: `public/theme-boot.js` names both on `<html>` before the
+  first paint, the sign-in page and the set-up assistant included.
 - **Every colour that carries text passes 4.5:1** (RD-1480-17), on the page, on a card and on a tenth
-  of itself — the ground of a `soft` or `subtle` badge, button and notice — in both modes and every
-  palette; a solid button's label on it as well, and the focus ring, drawn in the full accent, passes
+  of itself — the ground of a `soft` or `subtle` badge, button and notice — in every theme with every
+  accent, 7:1 in High contrast; a solid button's label on it as well, and the focus ring, drawn in the full accent, passes
   3:1. The light shades stand in `main.css` under `:root:not(.dark)`, never a bare `:root`, which
   would paint them in dark mode too. A field's border (`border-accented`, grey 500) passes 3:1 and
-  its placeholder (`text-dimmed`, the shade of `text-muted`) 4.5:1 on every ground, in both modes
+  its placeholder (`text-dimmed`, the shade of `text-muted`) 4.5:1 on every ground, in every theme
   (RD-1490-09). `contrast.test.ts` works the ratios out from the style sheets,
-  so a new palette or a changed shade joins only when it passes.
+  so a new theme, accent or shade joins only when it passes.
 
 Queue rows and the LinkGrabber's link rows share one responsive grid of nine named cells. Below
 560 px the row is two lines, with the name on the first and the state on the second; from 560 px
@@ -441,8 +461,8 @@ person in their own browser through the extension.
   the global storage capacity beside the storage roots, the NNTP limits under the Usenet servers,
   the speed and upload limits on *Bandwidth* before the profiles that overlay them — and its
   search anchor stays an alias, so an old link still lands on it. A heading that says where a value
-  is kept stands only over what is kept there: *This browser only* covers language, theme, colour
-  theme, browser notifications and *Push on this device* (RD-1240-13), not the display settings
+  is kept stands only over what is kept there: *This browser only* covers language, theme, accent
+  colour, browser notifications and *Push on this device* (RD-1240-13), not the display settings
   every browser shares, which are a card of their own. A per-browser switch that this browser
   cannot honour — push off a secure context, or in a browser without it — stays visible, off and
   disabled, and says why in its description (*open rDownloader over https*): the reader learns
@@ -931,12 +951,18 @@ which browsers do not honour on password fields, is filled with the stored rDown
 
 | `purpose` | For | What happens |
 | --- | --- | --- |
-| `sign-in` | the sign-in password as it is now: the sign-in, the password change, and wherever a change asks for it again (second factor, passkeys, single sign-on, restore) | the password manager fills it |
+| `sign-in` | the sign-in password as it is now: the sign-in, the password change, and wherever a change asks for it again (second factor, passkeys, single sign-on, restore, new access) | the password manager fills it |
 | `new-sign-in` | the sign-in password being chosen, and its repetition: setup, password change | the password manager offers a new one and stores it |
 | `foreign` | every other secret, a backup passphrase included: it is not the sign-in password, however personal it is | nothing fills it; a browser that stores it keeps it beside the sign-in |
 
 `multiline` makes it a text area, for cookies and private keys. A visible user name beside a foreign secret carries no `autocomplete="username"`: the component
 brings its own, a hidden `<input>` before the field, or a browser stores the secret in place of the sign-in password. The sign-in has none (RD-1650-01).
+
+**New access is confirmed** (RD-1750-06). A form that hands out something which outlives the session — an
+API token, one more area for it, a paired device — carries `NewAccessConfirmation` as its last field: the
+password, and for somebody who signed in with a passkey or through the provider a button to sign in once
+more. It shows nothing while the sign-in is switched off for this computer. Switching it off asks the same,
+under the switch and only until it is saved.
 
 **A stored secret belongs to its address** (RD-1650-08). While an edit names the address the secret
 was entered for, the empty field says that it is kept. As soon as another host, port, scheme, provider

@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.74.0"
+    "version": "1.75.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -1350,10 +1350,24 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "The password did not match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "`auth.confirmation_required`: a signed-in session has to send the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -1608,10 +1622,24 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "The password did not match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "`auth.confirmation_required`: a signed-in session that adds an area has to send the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found",
@@ -3378,6 +3406,88 @@
           }
         },
         "security": []
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Starts signing in through the provider from the sign-in screen, where staying signed in on this\ndevice can be chosen: answers with the address to go to.",
+        "operationId": "oidc_start_from_sign_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OidcStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The provider's address, with the `rd_oidc` cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OidcStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "Sent by a page of another site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No provider is set up or linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "description": "Too many failed attempts from this address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider could not be used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": []
       }
     },
     "/api/v1/auth/passkey/challenge": {
@@ -3787,6 +3897,49 @@
           }
         ],
         "x-required-scope": "api:admin"
+      }
+    },
+    "/api/v1/auth/session/renew": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Hands the browser a new cookie for a session that stays signed in, once a day.",
+        "description": "The old cookie holds until the new one is used, so an answer that got lost costs nothing. A\ncookie that comes back long after it was replaced ends the session. Only a cookie counts here,\nnever a bearer token.",
+        "operationId": "renew_session",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRenewal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The cookie opens no session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sent by a page of another site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": []
       }
     },
     "/api/v1/auth/setup": {
@@ -8855,10 +9008,24 @@
             "$ref": "#/components/responses/BadRequest"
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "The password did not match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "`auth.confirmation_required`: a signed-in session has to send the password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -27582,7 +27749,7 @@
           "plugins"
         ],
         "summary": "Removes one installed plugin version.",
-        "description": "The manager offers this for a package this build refuses, so an outdated third-party\nresolver can be cleared out by hand, and for the older of two installed versions, which\ninstalling never removes. Nothing removes such a package on its own: it is the user's\nartefact, and a plugin that vanishes without a word explains nothing.\n\nWork that is still bound to the version refuses the removal instead. The whole reason an\nolder version survives an upgrade is that a job already under way keeps the version that\nstarted it; taking it away by hand would break exactly what keeping it protects.",
+        "description": "The manager offers this for a package this build refuses, so an outdated third-party\nresolver can be cleared out by hand, and for the older of two installed versions, which\ninstalling never removes. The service takes a superseded version away by itself once the new\none has worked (RD-1750-04, `plugin_auto_removal`); a refused package it never does: a plugin\nthat vanishes without a word explains nothing.\n\nWork that is still bound to the version refuses the removal instead. The whole reason an\nolder version survives an upgrade is that a job already under way keeps the version that\nstarted it; taking it away by hand would break exactly what keeping it protects.",
         "operationId": "remove_plugin_version",
         "parameters": [
           {
@@ -30295,6 +30462,49 @@
         "x-required-scope": "api:secrets"
       }
     },
+    "/api/v1/sessions/copied": {
+      "delete": {
+        "tags": [
+          "security"
+        ],
+        "summary": "Dismisses the notice that a session was ended because its cookie was used in two places.",
+        "operationId": "dismiss_copied_session",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:secrets"
+            ]
+          },
+          {
+            "session": [
+              "api:secrets"
+            ]
+          }
+        ],
+        "x-required-scope": "api:secrets"
+      }
+    },
     "/api/v1/sessions/revoke-others": {
       "post": {
         "tags": [
@@ -30456,7 +30666,7 @@
           "system"
         ],
         "summary": "Replaces the settings document.",
-        "description": "A field left out of the body falls back to its default; `PATCH` changes single fields.",
+        "description": "A field left out of the body falls back to its default; `PATCH` changes single fields.\nSwitching `admin_login_disabled` on takes the password, which only `PATCH` accepts.",
         "operationId": "put_settings",
         "parameters": [
           {
@@ -30562,7 +30772,7 @@
           "system"
         ],
         "summary": "Changes the fields the body names and leaves every other one as stored.",
-        "description": "A field named is replaced whole, an object or a list in it included; `null` empties a field\nthat can be empty and is refused for any other.",
+        "description": "A field named is replaced whole, an object or a list in it included; `null` empties a field\nthat can be empty and is refused for any other.\n\nSwitching `admin_login_disabled` on takes the administrator password from a signed-in session, in\n`password` beside the fields; it is not stored. A session signed in to with a passkey or through\nthe identity provider within the last ten minutes needs none.",
         "operationId": "patch_settings",
         "parameters": [
           {
@@ -30621,7 +30831,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "`auth.scope_insufficient`: the field in `setting` takes `api:admin`",
+            "description": "`auth.scope_insufficient`: the field in `setting` takes `api:admin`; `auth.confirmation_required`: the change takes `password`",
             "content": {
               "application/json": {
                 "schema": {
@@ -32321,6 +32531,64 @@
           }
         ],
         "x-required-scope": "api:config"
+      }
+    },
+    "/api/v1/stats/hosters": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Speed per hoster over a range, with a careful guess at what holds a slow one back.",
+        "description": "Average, highest speed and volume of every hoster downloads came from, and of all downloads\ntogether. Only time in which something was downloading counts. `verdict` compares a hoster\nwith the highest speed seen in the range; it is an indication, not a measurement of the\nhoster or of the internet connection.",
+        "operationId": "hoster_speed",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "description": "`day` (hourly buckets), `week`, `month` or `year` (daily buckets); `day` by default.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StatsRange"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HosterSpeedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:read"
+            ]
+          },
+          {
+            "session": [
+              "api:read"
+            ]
+          }
+        ],
+        "x-required-scope": "api:read"
       }
     },
     "/api/v1/stats/transfers": {
@@ -38690,6 +38958,14 @@
           "label": {
             "type": "string"
           },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The administrator password, asked of a signed-in session. It may be left out within ten\nminutes of signing in with a passkey or through the identity provider. A token that calls\nthis needs none.",
+            "writeOnly": true
+          },
           "scopes": {
             "type": "array",
             "items": {
@@ -38706,6 +38982,14 @@
           "scopes"
         ],
         "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The administrator password, asked of a signed-in session that adds an area. It may be left out within ten\nminutes of signing in with a passkey or through the identity provider. A token that calls\nthis needs none.",
+            "writeOnly": true
+          },
           "scopes": {
             "type": "array",
             "items": {
@@ -39426,11 +39710,21 @@
           "restore_offered",
           "setup_restoring",
           "authenticated",
-          "password_login"
+          "password_login",
+          "stay_offered",
+          "stays_signed_in"
         ],
         "properties": {
           "authenticated": {
             "type": "boolean"
+          },
+          "copied_session_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a session was ended because its cookie was used in two places, until the notice is\ndismissed. Only told to a caller that is signed in."
           },
           "login_disabled": {
             "type": "boolean",
@@ -39465,6 +39759,25 @@
           "setup_restoring": {
             "type": "boolean",
             "description": "A backup is being restored into this installation, up to the restart at its end."
+          },
+          "signed_in_with": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignInMethod",
+                "description": "How the session of this request was signed in to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stay_offered": {
+            "type": "boolean",
+            "description": "Whether the sign-in may offer to stay signed in on the device."
+          },
+          "stays_signed_in": {
+            "type": "boolean",
+            "description": "Whether the session of this request stays signed in; its cookie is then to be renewed at\n`POST /auth/session/renew` now and then."
           }
         }
       },
@@ -43236,6 +43549,14 @@
           },
           "label": {
             "type": "string"
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The administrator password, asked of a signed-in session. It may be left out within ten\nminutes of signing in with a passkey or through the identity provider. A token that calls\nthis needs none.",
+            "writeOnly": true
           },
           "queue_control": {
             "type": "boolean",
@@ -49256,6 +49577,131 @@
           "failed"
         ]
       },
+      "HosterSpeedEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HosterSpeedValues"
+          },
+          {
+            "type": "object",
+            "required": [
+              "verdict"
+            ],
+            "properties": {
+              "hoster": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The hoster's domain as a plugin or an account's catalogue names it; `null` for all other\naddresses together, whose names are not kept."
+              },
+              "verdict": {
+                "$ref": "#/components/schemas/HosterSpeedVerdict",
+                "description": "What the figures suggest about this hoster; an indication, never proof."
+              },
+              "via": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The provider slug of the service whose account fetched the files, when it was not the\nhoster itself."
+              }
+            }
+          }
+        ]
+      },
+      "HosterSpeedResponse": {
+        "type": "object",
+        "required": [
+          "range",
+          "since",
+          "overall",
+          "hosters"
+        ],
+        "properties": {
+          "hosters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HosterSpeedEntry"
+            },
+            "description": "Most bytes first."
+          },
+          "overall": {
+            "$ref": "#/components/schemas/HosterSpeedValues",
+            "description": "All downloads together, Usenet with them, torrents and recordings without."
+          },
+          "range": {
+            "$ref": "#/components/schemas/StatsRange",
+            "description": "The range asked for."
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day counted (UTC). Figures are kept per day, so the range `day` is yesterday\nand today."
+          }
+        }
+      },
+      "HosterSpeedValues": {
+        "type": "object",
+        "description": "The figures of one hoster, or of all downloads together.",
+        "required": [
+          "bytes",
+          "seconds",
+          "average_bytes_per_second",
+          "peak_bytes_per_second",
+          "limited_seconds",
+          "braked_seconds"
+        ],
+        "properties": {
+          "average_bytes_per_second": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mean speed over those seconds.",
+            "minimum": 0
+          },
+          "braked_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `seconds` in which at least three quarters of that limit were used.",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes received.",
+            "minimum": 0
+          },
+          "limited_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `seconds` in which a speed limit of rDownloader applied.",
+            "minimum": 0
+          },
+          "peak_bytes_per_second": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Highest speed over ten seconds.",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds in which at least one file was downloading, once however many there were.",
+            "minimum": 0
+          }
+        }
+      },
+      "HosterSpeedVerdict": {
+        "type": "string",
+        "description": "What the figures suggest about a hoster. An indication, never proof: rDownloader sees what\narrived here and runs no speed test.",
+        "enum": [
+          "too_little",
+          "own_limit",
+          "nothing_to_compare",
+          "line_full",
+          "hoster_slower"
+        ]
+      },
       "HotFolderConfig": {
         "type": "object",
         "description": "Persisted hotfolder configuration.",
@@ -51552,6 +51998,10 @@
           "password": {
             "type": "string",
             "writeOnly": true
+          },
+          "stay_signed_in": {
+            "type": "boolean",
+            "description": "Stay signed in on this device: the session limits do not end this session, only signing\nout, ending it in the settings, a new password, or 400 days without use. Without effect\nwhile the settings do not allow it."
           }
         }
       },
@@ -54391,6 +54841,36 @@
           }
         }
       },
+      "OidcStartRequest": {
+        "type": "object",
+        "description": "How to start signing in through the identity provider.",
+        "properties": {
+          "return_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to land after signing in, inside this application. Anything else lands on `/`."
+          },
+          "stay_signed_in": {
+            "type": "boolean",
+            "description": "Stay signed in on this device; see the sign-in with the password."
+          }
+        }
+      },
+      "OidcStartResponse": {
+        "type": "object",
+        "description": "Where the browser goes to sign in.",
+        "required": [
+          "authorization_url"
+        ],
+        "properties": {
+          "authorization_url": {
+            "type": "string",
+            "description": "The identity provider's sign-in address, with this sign-in's state and challenge in it."
+          }
+        }
+      },
       "OidcStepUpRequest": {
         "type": "object",
         "description": "The password, again, for a change that needs nothing else.",
@@ -55128,6 +55608,10 @@
           "credential": {
             "type": "object",
             "description": "The browser's `navigator.credentials.get()` result, serialised."
+          },
+          "stay_signed_in": {
+            "type": "boolean",
+            "description": "Stay signed in on this device; see the sign-in with the password."
           }
         }
       },
@@ -60613,6 +61097,7 @@
           "created_at",
           "last_used_at",
           "expires_at",
+          "stays",
           "current"
         ],
         "properties": {
@@ -60643,6 +61128,21 @@
             "type": "string",
             "format": "date-time"
           },
+          "signed_in_with": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SignInMethod",
+                "description": "How it was signed in to; absent for a session from before this was kept."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stays": {
+            "type": "boolean",
+            "description": "Whether the browser was asked to stay signed in: the limits do not end this session, only\nsigning out, ending it here, a new password, or 400 days without use."
+          },
           "user_agent": {
             "type": [
               "string",
@@ -60655,6 +61155,24 @@
       "SessionId": {
         "type": "string",
         "format": "uuid"
+      },
+      "SessionRenewal": {
+        "type": "object",
+        "description": "What came of asking for a new session cookie.",
+        "required": [
+          "stays_signed_in",
+          "renewed"
+        ],
+        "properties": {
+          "renewed": {
+            "type": "boolean",
+            "description": "Whether the answer carries a new cookie. Its next use puts it in force."
+          },
+          "stays_signed_in": {
+            "type": "boolean",
+            "description": "Whether the session stays signed in; only then is there anything to renew."
+          }
+        }
       },
       "SetBackupPassphraseRequest": {
         "type": "object",
@@ -61229,6 +61747,16 @@
             "description": "Delete sample files after unpacking and skip sample archives.",
             "default": true
           },
+          "interface_palette": {
+            "type": "string",
+            "description": "The accent colour beside it: `design` (the theme's own), `signal`, `ocean`, `violet`,\n`forest`, `rose` or `amber`.",
+            "default": "design"
+          },
+          "interface_theme": {
+            "type": "string",
+            "description": "The theme of the web interface in every browser that has not chosen its own: `system`\n(light or dark, as the operating system says), `light`, `dark`, `midnight`, `oled`, `sand`,\n`contrast`, or a family with both sides -- `solarized`, `nord`, `gruvbox`, `dracula`,\n`catppuccin`, `tokyo-night`, `everforest`, `rose-pine`, `kanagawa`, `ayu`, `slate` -- which\nfollows the operating system by its bare name and stays on one side with `-light` or\n`-dark` (RD-1750-01). The sign-in page shows it too.",
+            "default": "system"
+          },
           "keep_import_history": {
             "type": "boolean",
             "description": "Keep NZB import entries and stored .torrent files after the download finishes;\noff removes them automatically on completion.",
@@ -61593,6 +62121,11 @@
             "description": "Post-processing plugin steps enabled by default, by plugin id and in the order they\nrun. A category may override the list, including with an empty one.",
             "default": []
           },
+          "plugin_superseded_auto_remove": {
+            "type": "boolean",
+            "description": "Whether replaced plugin versions are removed by themselves (RD-1750-04). On by default. The\nlast one before the running version stays until that one has worked once without an error;\nwhat runs, is under test, is chosen for the next start or belongs to unfinished downloads\nstays in any case.",
+            "default": true
+          },
           "power_actions_allowed": {
             "type": "boolean",
             "description": "Local approval for standby and shutdown; without it they are never executed.",
@@ -61824,6 +62357,11 @@
             "description": "Hours from sign-in after which a session ends however busy it is; 1 to 2160.\n\nA shorter value ends the sessions already past it at once; a longer one applies from\nthe next sign-in, because the browser keeps the cookie only as long as it was told.",
             "default": 720,
             "minimum": 0
+          },
+          "session_stay_signed_in": {
+            "type": "boolean",
+            "description": "Whether the sign-in offers to stay signed in on the device, past both limits.\n\nSwitching it off applies the limits to every session that stayed signed in, for good:\nthose already past them end at once. Switching it on again brings none back.",
+            "default": true
           },
           "sfv_verify": {
             "type": "boolean",
@@ -62467,6 +63005,15 @@
           "not_offered",
           "unsupported",
           "failed"
+        ]
+      },
+      "SignInMethod": {
+        "type": "string",
+        "description": "What a session was signed in to with (RD-1750-06).",
+        "enum": [
+          "password",
+          "passkey",
+          "provider"
         ]
       },
       "SiteRuleCheckResponse": {

@@ -2,6 +2,7 @@ import { onUnmounted, reactive, ref, shallowRef, toRaw } from 'vue'
 
 import { documentTag, isDocumentChanged, patchSettings, storedHere, type SettingsAnswer } from '@/api/settingsDocument'
 import type { Settings } from '@/api/types'
+import { settingsPassword, signInStoredOff } from '@/composables/settingsPassword'
 import { debouncedEventRefresh } from '@/composables/useDebouncedEventRefresh'
 import { defaultSettings } from '@/settingsDefaults'
 import { useSettingsStore } from '@/stores/settings'
@@ -68,6 +69,7 @@ export function useSettingsDraft(options: SettingsDraftOptions) {
     speedMiB.value = limit ? Number(limit) / MIB : null
     base.value = copied(fields)
     tag.value = storedTag
+    signInStoredOff.value = stored.admin_login_disabled === true
     options.onStored(stored)
     return result
   }
@@ -118,9 +120,12 @@ export function useSettingsDraft(options: SettingsDraftOptions) {
     }
     if (Object.keys(patch).length === 0) return null
     writes += 1
-    const answer = await patchSettings(patch, tag.value)
+    const proof = patch.admin_login_disabled === true && settingsPassword.value ? { password: settingsPassword.value } : {}
+    const answer = await patchSettings({ ...patch, ...proof }, tag.value)
     // What was typed while the request was on its way is an edit against what was sent.
     if (answer.data) adopt(answer.data, documentTag(answer), form)
+    // Kept for the second try alone: a refused one is typed again, a used one is not needed.
+    if (!isDocumentChanged(answer)) settingsPassword.value = ''
     return answer
   }
 
@@ -144,6 +149,8 @@ export function useSettingsDraft(options: SettingsDraftOptions) {
   const stream = debouncedEventRefresh(['settings.changed'], refresh, { busy: options.busy })
   stream.connect()
   onUnmounted(stream.disconnect)
+  // With the page and not with its tab: the unsaved switch survives a change of tab, so does its proof.
+  onUnmounted(() => { settingsPassword.value = '' })
 
   return { settings, speedMiB, foreign, dirty, replace, takeForeign, save }
 }

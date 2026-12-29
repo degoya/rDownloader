@@ -1,8 +1,8 @@
 /**
  * The colours the application is really painted with, worked out from the style sheets it ships:
- * `main.css`, Nuxt UI's `index.css`, the sheet Nuxt UI's colour plugin writes into the page, and
- * what `useColorPalette` sets on `<html>`. jsdom knows neither cascade layers nor `color-mix`, so
- * the cascade of custom properties on `<html>` is walked here: inline style, then rules outside
+ * `main.css` with `themes.css` and `designs.css`, Tailwind's colours, Nuxt UI's `index.css` and
+ * the sheet Nuxt UI's colour plugin writes into the page. jsdom knows neither cascade layers nor
+ * `color-mix`, so the cascade of custom properties on `<html>` is walked here: inline style, then rules outside
  * any layer, then the layers, each by specificity and order.
  *
  * Until RD-1480-17 the contrast test held copies of the values `main.css` was meant to bind, and
@@ -98,11 +98,14 @@ async function nuxtUiColours(): Promise<string> {
 }
 
 export const MAIN_CSS = readFileSync('src/assets/main.css', 'utf8')
+const THEMES_CSS = readFileSync('src/assets/themes.css', 'utf8') + readFileSync('src/assets/designs.css', 'utf8')
 
-/** Every rule of the three sheets, in the order the page loads them. */
+/** Every rule of these sheets, in the order the page loads them. */
 export async function loadRules(): Promise<Rule[]> {
   const nuxtUi = createRequire(import.meta.url).resolve('@nuxt/ui/runtime/index.css')
-  return [await nuxtUiColours(), readFileSync(nuxtUi, 'utf8'), MAIN_CSS]
+  const tailwind = createRequire(import.meta.url).resolve('tailwindcss/theme.css')
+  // `main.css` imports `themes.css` and `designs.css` at its head.
+  return [readFileSync(tailwind, 'utf8'), await nuxtUiColours(), readFileSync(nuxtUi, 'utf8'), THEMES_CSS, MAIN_CSS]
     .flatMap(sheet => rulesOf(sheet))
     .map((rule, order) => ({ ...rule, order }))
 }

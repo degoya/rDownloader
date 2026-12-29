@@ -14,6 +14,30 @@ use rd_api_core::oidc_client;
 
 use crate::{ApiError, AppState, audit::AuditContext, dto::MessageResponse};
 
+/// Whether the request comes from the session the latest provider sign-in opened, within a day of
+/// it: one that stays signed in may be a year old, and what it proved then says nothing about the
+/// provider now (RD-1750-05).
+pub(crate) async fn fresh_provider_session(
+    state: &AppState,
+    audit: &AuditContext,
+) -> Result<bool, ApiError> {
+    let Some(id) = audit.session_id() else {
+        return Ok(false);
+    };
+    if oidc_client::proven_session(state).await? != Some(id.to_string()) {
+        return Ok(false);
+    }
+    let session = state
+        .database
+        .session_by_id(id, state.access.auth.session_limits())
+        .await?;
+    Ok(session.is_some_and(|session| {
+        let now = rd_core::Timestamp::now();
+        session.created_at <= now
+            && now - session.created_at <= rd_core::SignedDuration::from_hours(24)
+    }))
+}
+
 /// Switches the password sign-in off (D3). Requires the session the latest provider sign-in
 /// opened, and the password; only `rdownloader auth password-login on` turns it back on.
 #[utoipa::path(
@@ -48,10 +72,8 @@ pub async fn switch_password_login_off(
         Some(config) => oidc_client::identity(&state, &config).await?,
         None => None,
     };
-    let current = audit.session_id().map(|id| id.to_string());
-    let proven = oidc_client::proven_session(&state).await?;
     // Proof that the round trip works: this very session came back from the provider.
-    if linked.is_none() || current.is_none() || current != proven {
+    if linked.is_none() || !fresh_provider_session(&state, &audit).await? {
         return Err(ApiError::conflict(
             "auth.password_login_needs_provider_session",
             "Sign in through the identity provider first; the password sign-in can only be \

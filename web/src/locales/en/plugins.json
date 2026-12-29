@@ -14,7 +14,11 @@
     "eyebrow": "Installed versions",
     "title": "Local inventory",
     "empty": "No plugins installed yet. Hoster links need a resolver plugin: install a service in the “Catalogue” tab.",
-    "filter_label": "Filter by plugin group"
+    "filter_label": "Filter by plugin group",
+    "auto_removal": {
+      "label": "Remove superseded versions automatically",
+      "description": "The version replaced last stays until the new one has worked once without an error. What runs, is under test, is chosen for the next start or belongs to unfinished downloads always stays."
+    }
   },
   "card": {
     "author": "by {author}",

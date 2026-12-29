@@ -27,7 +27,7 @@ pub(super) fn privileged_change(
 }
 
 /// Who may talk to the service, from where, and for how long a session lasts.
-fn access_fields(current: &SettingsResponse, next: &SettingsResponse) -> [(&'static str, bool); 8] {
+fn access_fields(current: &SettingsResponse, next: &SettingsResponse) -> [(&'static str, bool); 9] {
     [
         (
             "admin_login_disabled",
@@ -61,6 +61,10 @@ fn access_fields(current: &SettingsResponse, next: &SettingsResponse) -> [(&'sta
         (
             "session_max_hours",
             current.session_max_hours != next.session_max_hours,
+        ),
+        (
+            "session_stay_signed_in",
+            current.session_stay_signed_in != next.session_stay_signed_in,
         ),
     ]
 }
@@ -183,7 +187,7 @@ fn outbound_fields(
 fn self_management_fields(
     current: &SettingsResponse,
     next: &SettingsResponse,
-) -> [(&'static str, bool); 5] {
+) -> [(&'static str, bool); 6] {
     [
         // Installing a new version of the program by itself (RD-1240-27): what the service runs
         // next, the same decision the install route keeps to the interface.
@@ -209,6 +213,12 @@ fn self_management_fields(
         (
             "subscription_item_retention_days",
             current.subscription_item_retention_days != next.subscription_item_retention_days,
+        ),
+        // Removing replaced plugin versions by itself (RD-1750-04): removing one costs
+        // `api:admin`, and so does deciding that the service does it.
+        (
+            "plugin_superseded_auto_remove",
+            current.plugin_superseded_auto_remove != next.plugin_superseded_auto_remove,
         ),
         // Whether MCP tools may name a script (RD-1190-21): what an agent may make this service
         // run, so as privileged as the script fields it opens. MCP refuses it outright.

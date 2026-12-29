@@ -14,7 +14,11 @@
     "eyebrow": "Versions installées",
     "title": "Inventaire local",
     "empty": "Aucun plugin installé pour le moment. Les liens d’hébergeurs ont besoin d’un plugin résolveur : installez un service dans l’onglet « Catalogue ».",
-    "filter_label": "Filtrer par groupe de plugins"
+    "filter_label": "Filtrer par groupe de plugins",
+    "auto_removal": {
+      "label": "Supprimer automatiquement les versions remplacées",
+      "description": "La dernière version remplacée reste jusqu’à ce que la nouvelle ait fonctionné une fois sans erreur. Ce qui est en service, en test, choisi pour le prochain démarrage ou lié à des téléchargements inachevés reste toujours."
+    }
   },
   "card": {
     "author": "par {author}",

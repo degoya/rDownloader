@@ -224,7 +224,8 @@ pub async fn set_setting(copy: &Path, key: &str, value: &serde_json::Value) -> R
     Ok(())
 }
 
-/// Signs everybody out of the copy: a session of the backed-up installation is none here.
+/// Signs everybody out of the copy: a session of the backed-up installation is none here. The
+/// notice of a copied session goes with them.
 ///
 /// # Errors
 ///
@@ -235,6 +236,10 @@ pub async fn drop_sessions(copy: &Path) -> Result<()> {
         .execute(&mut connection)
         .await
         .context("remove the sessions of the copy")?;
+    sqlx::query("DELETE FROM settings WHERE key = 'auth.copied_session'")
+        .execute(&mut connection)
+        .await
+        .context("remove the session notice of the copy")?;
     crate::helpers::close_quietly(connection).await;
     Ok(())
 }

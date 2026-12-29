@@ -168,13 +168,15 @@ fn router(state: CnlState) -> Router {
     // Every route carries the limit that belongs to it, rather than all of them sharing the
     // 65 MiB the largest one needs (RD-109-02). `RequestBodyLimitLayer` refuses on the declared
     // length before the extractor sees the body, so the check happens before the decoding.
+    let probe = || {
+        get(check)
+            .options(preflight)
+            .layer(RequestBodyLimitLayer::new(MAX_PROBE_BODY_BYTES))
+    };
     let flash = Router::new()
-        .route(
-            "/flash",
-            get(check)
-                .options(preflight)
-                .layer(RequestBodyLimitLayer::new(MAX_PROBE_BODY_BYTES)),
-        )
+        .route("/flash", probe())
+        // As the published Click'n'Load guide writes the address to look at (RD-1690-01).
+        .route("/flash/", probe())
         .route(
             "/jdcheck.js",
             get(check_script)

@@ -45,3 +45,15 @@ plugins/linksnappy/src/api.rs | ResolveURL | linksnappy.py | GPL-3.0-or-later
 crates/rd-collector/src/dlc.rs | pyLoad | DLC.py | AGPL-3.0-or-later
 crates/rd-collector/src/rsdf.rs | pyLoad | RSDF.py | AGPL-3.0-or-later
 crates/rd-api-admin/src/account_import/file.rs | JDownloader | AccountSettings.java | GPL-3.0
+
+# The colours of the themes named after them (RD-1750-01); the project's address stands for the file.
+web/src/assets/designs.json | Solarized | https://ethanschoonover.com/solarized/ | MIT
+web/src/assets/designs.json | Nord | https://www.nordtheme.com/ | MIT
+web/src/assets/designs.json | Gruvbox | https://github.com/morhetz/gruvbox | MIT
+web/src/assets/designs.json | Dracula | https://draculatheme.com/ | MIT
+web/src/assets/designs.json | Catppuccin | https://github.com/catppuccin/palette | MIT
+web/src/assets/designs.json | Tokyo Night | https://github.com/tokyo-night/tokyo-night-vscode-theme | MIT
+web/src/assets/designs.json | Everforest | https://github.com/sainnhe/everforest | MIT
+web/src/assets/designs.json | Rosé Pine | https://github.com/rose-pine/neovim | MIT
+web/src/assets/designs.json | Kanagawa | https://github.com/rebelot/kanagawa.nvim | MIT
+web/src/assets/designs.json | Ayu | https://github.com/ayu-theme/ayu-colors | MIT

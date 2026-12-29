@@ -2,21 +2,22 @@
 
 use super::*;
 
-/// Writes `password` as the administrator password into `database`, judged by the policy and
-/// hashed as every other one; the body of [`AuthService::store_password`].
+/// Writes `password` as the administrator password into `database` and ends every session, both
+/// or neither; judged by the policy and hashed as every other one. Answers with the stored hash
+/// and how many sessions ended.
 ///
 /// A free function because the password reset on the host (RD-190-24) writes the database of a
 /// stopped service, where there is no `AppState` to go through.
-pub async fn store_admin_password(
+pub async fn change_admin_password(
     database: &rd_db::Database,
     password: &str,
-) -> Result<(), ApiError> {
+) -> Result<(String, u64), ApiError> {
     validate_password(password)?;
     let hash = hash_password(password).await?;
-    database
-        .set_setting(PASSWORD_SETTING.to_owned(), serde_json::Value::String(hash))
+    let ended = database
+        .change_password(PASSWORD_SETTING, hash.clone())
         .await?;
-    Ok(())
+    Ok((hash, ended))
 }
 
 /// Whether an administrator password is stored in `database` at all.
@@ -32,19 +33,30 @@ pub async fn admin_password_matches(
     database: &rd_db::Database,
     password: &str,
 ) -> Result<bool, ApiError> {
+    Ok(checked_admin_password(database, password).await?.is_some())
+}
+
+/// The stored hash `password` was found to match, for a sign-in: the session is only opened
+/// while that hash is still the stored one.
+pub async fn checked_admin_password(
+    database: &rd_db::Database,
+    password: &str,
+) -> Result<Option<String>, ApiError> {
     let Some(value) = database.get_setting(PASSWORD_SETTING).await? else {
-        return Ok(false);
+        return Ok(None);
     };
     let Some(encoded) = value.as_str().map(str::to_owned) else {
-        return Ok(false);
+        return Ok(None);
     };
     let password = password.to_owned();
     on_argon2_pool(move || {
-        PasswordHash::new(&encoded).is_ok_and(|parsed| {
-            Argon2::default()
-                .verify_password(password.as_bytes(), &parsed)
-                .is_ok()
-        })
+        PasswordHash::new(&encoded)
+            .is_ok_and(|parsed| {
+                Argon2::default()
+                    .verify_password(password.as_bytes(), &parsed)
+                    .is_ok()
+            })
+            .then_some(encoded)
     })
     .await
 }

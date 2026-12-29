@@ -70,5 +70,24 @@
     "quota_used": "{used} sur {limit}",
     "used_up_backup": "Épuisé · secours uniquement",
     "used_up_pause": "Épuisé · en pause"
+  },
+  "hosters": {
+    "title": "Vitesse par hébergeur",
+    "description": "Moyenne et maximum pendant qu’un téléchargement était en cours, et une supposition sur ce qui freine un hébergeur. C’est un indice, pas une preuve. Compté par jour (UTC) : ici, 24 heures désignent hier et aujourd’hui.",
+    "overall": "Tout ensemble : {average} en moyenne, {peak} au maximum.",
+    "hoster": "Hébergeur",
+    "average": "Moyenne",
+    "peak": "Maximum",
+    "bytes": "Données",
+    "verdict": "Évaluation",
+    "other": "Autres adresses",
+    "via": "via {service}",
+    "verdicts": {
+      "too_little": "Encore trop peu de mesures (moins d’une minute).",
+      "own_limit": "Votre limite de vitesse dans rDownloader le freine.",
+      "nothing_to_compare": "Rien d’autre n’a encore été mesuré pour comparer.",
+      "line_full": "Votre connexion est probablement saturée.",
+      "hoster_slower": "Le frein est probablement à l’autre bout : votre connexion a déjà été nettement plus rapide."
+    }
   }
 }

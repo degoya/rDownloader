@@ -116,6 +116,7 @@ const OTHER: &[(&str, &str)] = &[
         "opened to sign in or out",
     ),
     ("OidcSettings.redirect_uri", "opened to sign in or out"),
+    ("OidcStartResponse.authorization_url", "opened to sign in"),
     (
         "PluginRepositoryResponse.url",
         "a stored entry, edited as it is read",

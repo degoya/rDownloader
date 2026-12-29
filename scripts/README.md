@@ -769,9 +769,9 @@ the wait ends, green or red — the public repository keeps no branch but `main`
 read by its id (`scripts/ci-log.sh`). A job GitHub cancelled because no runner took it is named
 apart from a failed one (RD-1580-04): it still holds the tag, but nothing needs fixing. Once its
 run has ended, the wait runs only the missing jobs again by itself (`gh run rerun <id> --failed`,
-`lib/public-ci-rerun.sh`, RD-1670-04): `RD_PUBLIC_CI_RERUNS` times for a run (5), the first after
-`RD_PUBLIC_CI_RERUN_PAUSE` seconds (300), each further pause twice the one before until one is an
-hour or longer. The other runs are watched meanwhile, and the branch stays. A job that failed ends the
+`lib/public-ci-rerun.sh`, RD-1670-04, RD-1750-03): the first time after `RD_PUBLIC_CI_RERUN_PAUSE`
+seconds (300), then every ten minutes, for twelve hours (`RD_PUBLIC_CI_RERUN_FOR`) and at most
+`RD_PUBLIC_CI_RERUNS` times (48; GitHub allows fifty). The other runs are watched meanwhile, and the branch stays. A job that failed ends the
 wait at once and is never run again, nor is anything beside it. Without a runner in any attempt, or when
 GitHub refuses the rerun, the chain ends with exit 69 and says so instead of calling the
 candidate red; it prints the command, which also works with the branch gone, and `--resume` then

@@ -13,7 +13,7 @@ use crate::restore_dto::{RestoreMappingRequest, RestoreReportResponse};
 use crate::restore_service::{Checked, Reach};
 use crate::{ApiError, AppState, restore_checks};
 
-/// The copy has a password and nobody signed in, the assistant is finished, and the storage
+/// The copy has a password, the assistant is finished, and the storage
 /// locations are there. `made` gets the folders that were not there before.
 pub(super) async fn prepare(
     checked: &mut Checked,
@@ -22,7 +22,6 @@ pub(super) async fn prepare(
 ) -> Result<(), ApiError> {
     let copy = checked.work.join(DATABASE_PART);
     password_into_copy(&copy, new_password).await?;
-    copy_references::drop_sessions(&copy).await?;
     copy_references::set_setting(&copy, WIZARD_COMPLETED_SETTING, &true.into()).await?;
     make_folders(&mut checked.report, made).await
 }

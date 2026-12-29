@@ -27,7 +27,7 @@ pub enum StatsRange {
 }
 
 impl StatsRange {
-    fn since(self, now: Timestamp) -> Timestamp {
+    pub(crate) fn since(self, now: Timestamp) -> Timestamp {
         match self {
             Self::Day => now - SignedDuration::from_hours(24),
             Self::Week => now - SignedDuration::from_hours(24 * 7),

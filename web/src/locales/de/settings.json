@@ -163,7 +163,9 @@
     "description": "Wer die Oberfläche von diesem Rechner aus öffnet, darf alles steuern, ohne sich anzumelden. Jeder andere Rechner – im LAN, über eine Portweiterleitung, einen Container oder einen Reverse Proxy – muss sich weiter mit dem Passwort anmelden. Wirkt sofort nach dem Speichern.",
     "warning": "Der Passwortschutz ist ausgeschaltet.",
     "eyebrow": "Lokaler Zugang",
-    "title": "Anmeldung auf diesem Rechner"
+    "title": "Anmeldung auf diesem Rechner",
+    "confirm_hint": "Danach kommt an diesem Computer jeder ohne Anmeldung hinein. Gib deshalb das Passwort ein und speichere.",
+    "confirm_hint_fresh": "Danach kommt an diesem Computer jeder ohne Anmeldung hinein. Gib das Passwort ein oder melde dich erneut an und speichere dann innerhalb von zehn Minuten."
   },
   "proxy": {
     "eyebrow": "Ausgangsroute",
@@ -380,9 +382,9 @@
   "appearance": {
     "eyebrow": "Nur dieser Browser",
     "title": "Darstellung",
-    "description": "Sprache, Design und Browser-Benachrichtigungen werden nur in diesem Browser gespeichert und wirken sofort.",
+    "description": "Sprache, Design, Akzentfarbe und Browser-Benachrichtigungen werden nur in diesem Browser gespeichert und wirken sofort.",
     "language_description": "Wirkt sofort, ohne zu speichern.",
-    "theme_description": "„System“ folgt der Einstellung des Betriebssystems.",
+    "theme_description": "Die Farben der Oberfläche in diesem Browser. „Wie der Server“ nimmt, was unter Anzeige für alle Geräte eingestellt ist.",
     "byte_display": {
       "label": "Datengrößen",
       "description": "Bestimmt, wie Größen und Geschwindigkeiten überall in der Oberfläche angezeigt werden.",
@@ -405,18 +407,32 @@
       "description": "Der Tab zeigt die Gesamtrate und die Anzahl laufender Übertragungen, solange etwas läuft, und sonst nur die Ansicht und den Anwendungsnamen. Aus, wenn ein sich ständig ändernder Titel stört."
     },
     "palette": {
-      "label": "Farbschema",
-      "description": "Akzent- und Grautöne der Oberfläche, nur in diesem Browser; Hell und Dunkel stellst du oben ein.",
-      "signal": "Signal (Standard)",
+      "label": "Akzentfarbe",
+      "description": "Die Akzentfarbe der Oberfläche in diesem Browser. Jedes Design bringt seine eigene mit; die anderen passen zu jedem.",
+      "signal": "Signal",
       "rose": "Rosé",
       "ocean": "Ozean",
       "violet": "Violett",
       "forest": "Wald",
-      "amber": "Bernstein"
+      "amber": "Bernstein",
+      "design": "Farbe des Designs"
     },
     "shortcuts": {
       "label": "Tastenkürzel",
       "description": "Einzelne Tasten lösen Aktionen aus, zum Beispiel P für Pause, nur in diesem Browser; ? zeigt sie alle. Aus, wenn eine Spracheingabe oder ein versehentlicher Tastendruck etwas auslösen könnte."
+    },
+    "shared_theme": {
+      "label": "Design für alle Geräte",
+      "description": "Gilt überall, wo ein Browser kein eigenes Design gewählt hat, auch auf der Anmeldeseite."
+    },
+    "shared_palette": {
+      "label": "Akzentfarbe für alle Geräte",
+      "description": "Gilt überall, wo ein Browser keine eigene Akzentfarbe gewählt hat."
+    },
+    "brightness_description": "„System“ wechselt mit deinem Betriebssystem zwischen Hell und Dunkel. Midnight, OLED-Schwarz, Sand und Hoher Kontrast gibt es nur in einer Helligkeit.",
+    "shared_brightness": {
+      "label": "Helligkeit für alle Geräte",
+      "description": "Gehört zum Design für alle Geräte. „System“ richtet sich auf jedem Gerät nach dessen Betriebssystem."
     }
   },
   "messages": {

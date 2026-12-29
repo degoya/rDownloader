@@ -64,7 +64,8 @@ crate has no count recorded yet. RD-191-12 added one `rd-scheduler` case
 the next run. RD-1100-04 added one `rd-db` case in a binary of its own
 (`tests/download_history_crash.rs`, the history entry written with the package's outcome); its
 count is measured with the next run. RD-1280-01 added a third (`tests/automation_reset_crash.rs`,
-the automation version reset), one case; its count is measured with the next run. RD-1640-13 added
+the automation version reset), one case; its count is measured with the next run. RD-1750-05 added a fourth
+(`tests/session_crash.rs`), two cases; its count is measured with the next run. RD-1640-13 added
 two `rd-update` cases (`update.after_database_set_aside`, `update.before_database_copy_synced`, in `tests/install_crash.rs`), RD-1650-26 a third
 (`update.after_restore_recorded`).
 RD-1650-18 added one case each to `rd-http` (`http.after_part_sync`) and `rd-transfer-file`
@@ -72,7 +73,9 @@ RD-1650-18 added one case each to `rd-http` (`http.after_part_sync`) and `rd-tra
 connection, where what arrived is recorded before the error goes on. It also added one
 `rd-scheduler` case (`scheduler.after_kept_note`), behind the feature: the note `<id>.kept` is
 written before that record, and the staging half's case covers the same window for
-`rd-transfer-file`. The counts are measured with the next run.
+`rd-transfer-file`. The counts are measured with the next run. RD-1750-02 added one `rd-scheduler`
+case (`scheduler.before_hoster_speed_flushed`) behind the feature; the count with it is measured
+with the next run.
 
 the next run. RD-1100-05 added one `rd-usenet` case (`usenet.before_traffic_flushed`, in
 `src/traffic_crash_tests.rs`) behind the feature and four ordinary ones without it; both counts
@@ -169,6 +172,7 @@ row for a point that does not exist.
 | `scheduler.after_stop_mark_paused` | rd-scheduler | a stop mark acted on before it was cleared stays set with its pause recorded and the waiting files paused; the next start holds the queue before its first dispatch, acts on the mark once more without changing the pause, clears it and reports it reached once, and nothing new starts in between |
 | `scheduler.after_torrent_selection` | rd-scheduler | a torrent row whose reviewed file selection was written before it joined the queue stays paused with that selection after the next start, never queued and never started with the default selection; resuming it starts the reviewed one |
 | `scheduler.before_auto_retry_requeued` | rd-scheduler | a failed download whose automatic retry came due before it was put back into the queue stays failed with its due time and its round uncounted; the pass after the next start puts it back exactly once and counts one round, with its attempts and limit waits starting from zero |
+| `scheduler.before_hoster_speed_flushed` | rd-scheduler | speeds per hoster a flush had not yet written when the process stopped are lost, at most one flush interval of measurement, and nothing else: every flush committed before stays, and measuring after the next start adds to it without counting anything twice |
 | `scheduler.before_mirror_promoted` | rd-scheduler | a mirror group whose active member has failed before its successor was promoted is given its next mirror by the start that follows, never left waiting for a link that is not coming |
 | `scheduler.before_move_copy_placed` | rd-scheduler | a move to another drive stopped after its copy was proven and before the copy got its name leaves the original as it was and nothing under the final name; the next pass drops the temporary copy, copies again and ends with exactly one file or folder, at the new place |
 | `scheduler.before_move_source_removed` | rd-scheduler | a move stopped between its verified copy and the removal of the original ends on the next pass with exactly one copy, at the new place, never a second one beside it |
@@ -176,6 +180,8 @@ row for a point that does not exist.
 | `scheduler.before_package_move_settled` | rd-scheduler | a package move stopped after its data arrived and before its record was settled keeps the record; the next pass finds the data in the new folder, moves nothing a second time and clears the record |
 | `scheduler.before_package_reset_rows` | rd-scheduler | a package reset stopped after the package's data was deleted and before its rows were written back keeps every row as it was, knowing less data than it says, and leaves no data that no row knows; the package still reads as failed, the same reset asked again after the next start deletes nothing it should keep and puts every file back to queued |
 | `scheduler.before_promote` | rd-scheduler | a payload already in its final place is adopted by the next pass, never fetched a second time |
+| `sessions.before_mark_committed` | rd-db | a new session mark whose first use stopped before the transaction committed leaves the old mark in force and the new one waiting, never both and never neither; used again it takes over, and the old one is then known as replaced |
+| `sessions.before_password_change_committed` | rd-db | a password change stopped after the new password was written and before the sessions ended and the transaction committed leaves the old password with its sessions, never the new password beside sessions the old one opened; done again, the new password holds and every session is over |
 | `subscription.after_items_archived` | rd-api-core | release files a poll archived before handing them to the LinkGrabber stay pending in the archive after a restart: the next poll neither hands them over a second time nor loses them, and the review list still offers them |
 | `torrent.after_relocation_commit` | rd-torrent | a torrent move stopped after its package was pointed at the new folder and before the originals were released is finished by the next start: every file is at the new place exactly once, the old folder is left empty, the journal is cleared and a seed seeds again from the new place |
 | `torrent.before_relocation_commit` | rd-torrent | a torrent move stopped after its files were placed in the new folder and before its package was pointed there is taken back by the next start: every file is at the old place exactly once, nothing is left in the new folder, the journal is cleared and a seed seeds again from the old place |
@@ -409,6 +415,12 @@ stays whole, the lost counts are not invented after the restart, and counting af
 what was written. The quota is counted in the same transaction, so a crash can delay its
 notification by one interval and never fire it twice.
 
+`scheduler.before_hoster_speed_flushed` is the speed per hoster (RD-1750-02), built like the
+traffic above: the supervise loop measures once a second in memory and writes every ten seconds in
+one transaction, and once more after the queue stopped. Its case
+(`crates/rd-scheduler/src/hoster_speed_tests.rs`) asserts the same bound: the committed flush
+stays, what the stopped one held is gone, and measuring afterwards adds to what was written.
+
 `scheduler.after_kept_note` is the way out of a broken connection (RD-1650-18). What arrived is
 synced, the note `<id>.kept` beside the partial file says up to where it is only that, and then the
 chunk's row counts it. In this order a stop leaves a note about bytes no row counts; the other way
@@ -640,6 +652,13 @@ no version. The case stops it just before the commit, asserts after a restart th
 versions with their numbers, all three runs and the automation's number are still there, resets
 again and asserts that exactly the version in force is left, as version 1, with its one run, after
 another restart. It runs with `rd-db/failpoints` in `crates/rd-db/tests/automation_reset_crash.rs`.
+
+`sessions.before_mark_committed` and `sessions.before_password_change_committed` are the two writes
+that decide who is signed in (RD-1750-05, `rd-db/src/session_marks.rs`). Taking a new mark into use
+moves the old one to the replaced ones in the same transaction; changing the password ends every
+session in the same transaction. The cases stop each just before the commit, assert after a restart
+that everything is as before, do it again and assert the end state. They run with
+`rd-db/failpoints` in `crates/rd-db/tests/session_crash.rs`.
 
 `subscription.after_items_archived` is a subscription poll between archiving its accepted items
 and handing them to the LinkGrabber (RD-190-13, `rd_api_core::subscription_service`). An accepted

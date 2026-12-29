@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { api, responseError } from '@/api/client'
 import type { CaptureToken } from '@/api/types'
 import CopyField from '@/components/CopyField.vue'
+import NewAccessConfirmation from '@/components/settings/NewAccessConfirmation.vue'
 import DataState from '@/components/DataState.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { serviceUrl } from '@/basePath'
@@ -45,6 +46,8 @@ const serverUpdate = ref(false)
 /// Days until the new token expires; `0`, never, is the default (RD-1110-07).
 const expiryDays = ref(0)
 const expiryItems = computed(() => tokenExpiryItems(t))
+/// The administrator password a session confirms new access with (RD-1750-06).
+const password = ref('')
 const bearer = ref<string | null>(null)
 const bearerTokenId = ref<string | null>(null)
 const pairError = ref<string | null>(null)
@@ -73,12 +76,14 @@ async function pair(): Promise<void> {
       label: pairLabel.value,
       queue_control: queueControl.value,
       server_update: !props.extension && serverUpdate.value,
-      expires_in_days: expiresInDays(expiryDays.value)
+      expires_in_days: expiresInDays(expiryDays.value),
+      ...(password.value ? { password: password.value } : {})
     }
   })
   pairing.value = false
   if (response.data) {
     bearer.value = response.data.bearer
+    password.value = ''
     bearerTokenId.value = response.data.token.id
     agents.value = [response.data.token, ...agents.value]
   } else {
@@ -141,7 +146,6 @@ async function revokeAgent(agent: CaptureToken): Promise<void> {
           </i18n-t>
         </template>
       </SectionHeader>
-      <UAlert v-if="pairError" class="mt-4" color="error" role="alert" :description="pairError" />
       <form class="mt-4 space-y-3" @submit.prevent="pair">
         <UFormField :label="t('system.pairing.label')" required>
           <UInput v-model="pairLabel" required maxlength="100" icon="i-lucide-monitor" class="w-full" />
@@ -162,6 +166,8 @@ async function revokeAgent(agent: CaptureToken): Promise<void> {
         <UFormField :label="t('system.token_expiry.label')" :description="t('system.token_expiry.hint')">
           <USelect v-model="expiryDays" :items="expiryItems" icon="i-lucide-calendar-clock" class="w-full" data-testid="pairing-expiry" />
         </UFormField>
+        <NewAccessConfirmation v-model="password" />
+        <UAlert v-if="pairError" color="error" role="alert" :description="pairError" />
         <FormActions :create-label="t('system.pairing.submit')" create-icon="i-lucide-link" :loading="pairing" />
       </form>
       <UAlert v-if="bearer" class="mt-3" color="warning" :title="t('system.pairing.copy_hint')">

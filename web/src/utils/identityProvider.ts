@@ -1,22 +1,21 @@
 /**
  * Signing in through an identity provider (RD-190-15): the browser navigations the flow is made of.
  *
- * The start and the callback are not API calls but page loads — the service answers them with
- * redirects to the provider and back — so this module only builds their addresses and leaves the
- * page. A refused sign-in comes back as `?oidc_error=<code>` (and `?oidc_name=` for an account
+ * The service names the provider's address and answers the callback with a redirect back, so this
+ * module only leaves the page and reads what came back. A refused sign-in comes back as `?oidc_error=<code>` (and `?oidc_name=` for an account
  * that is not the administrator); a link as `?oidc=linked`.
  */
-import { withBase } from '@/basePath'
+import { BASE_PATH } from '@/basePath'
 
 /** Leaves the application for `url`. A function of its own so tests can stand in for it. */
 export function leaveFor(url: string): void {
   window.location.assign(url)
 }
 
-/** The start of a sign-in that comes back to `returnTo`, a path inside the application. */
-export function startUrl(returnTo: string): string {
-  const query = returnTo && returnTo !== '/' ? `?return_to=${encodeURIComponent(returnTo)}` : ''
-  return withBase(`/api/v1/auth/oidc/start${query}`)
+/** The page on screen as a path inside the application, for a sign-in that comes back to it. */
+export function currentPage(): string {
+  const path = window.location.pathname.slice(BASE_PATH.length) || '/'
+  return `${path}${window.location.search}`
 }
 
 /** What the provider's redirect back left in the address, if anything. */

@@ -291,7 +291,7 @@ async fn a_token_mints_no_successor_beyond_its_own_limits() {
         &harness.router,
         "/api/v1/api-tokens",
         &session,
-        serde_json::json!({ "label": "admin's", "scopes": ["api:secrets"] }),
+        serde_json::json!({ "password": ADMIN_PASSWORD, "label": "admin's", "scopes": ["api:secrets"] }),
     )
     .await;
     assert_eq!(

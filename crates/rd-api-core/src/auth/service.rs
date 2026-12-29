@@ -29,17 +29,21 @@ impl AuthService {
         rd_core::SessionLimits {
             idle_hours: self.limits.idle_hours.load(Ordering::Relaxed),
             max_hours: self.limits.max_hours.load(Ordering::Relaxed),
+            stay_signed_in: self.limits.stay_signed_in.load(Ordering::Relaxed),
         }
     }
 
-    /// Applies new session limits to every following request, existing sessions included.
-    pub fn set_session_limits(&self, limits: rd_core::SessionLimits) {
+    /// Sets the limits in force; [`Self::apply_session_limits`] is the way in.
+    pub(super) fn set_session_limits(&self, limits: rd_core::SessionLimits) {
         self.limits
             .idle_hours
             .store(limits.idle_hours, Ordering::Relaxed);
         self.limits
             .max_hours
             .store(limits.max_hours, Ordering::Relaxed);
+        self.limits
+            .stay_signed_in
+            .store(limits.stay_signed_in, Ordering::Relaxed);
     }
 
     /// Loads the persisted login switch and session limits from the stored service settings.
@@ -54,7 +58,12 @@ impl AuthService {
             .await?
             .unwrap_or(false);
         self.set_disabled(disabled);
-        self.set_session_limits(state.database.session_limits().await?);
+        let limits = state.database.session_limits().await?;
+        self.set_session_limits(limits);
+        if !limits.stay_signed_in {
+            // Finishes a change of the setting that a stop cut short.
+            state.database.end_staying_sessions().await?;
+        }
         Ok(())
     }
 
@@ -88,14 +97,17 @@ impl AuthService {
         Ok(())
     }
 
-    /// Writes `password` as the administrator password, whatever is there now.
+    /// Writes `password` as the administrator password, whatever is there now, and ends every
+    /// session with it. Answers with the stored hash and how many sessions ended.
     ///
-    /// The one place that hashes, shared by [`Self::setup`] and the password change
-    /// (RD-120-22) so the two cannot drift apart on the policy or on the hash parameters.
     /// It deliberately checks *no* credential: who may call it is the caller's question, and
     /// a function that both authorised and wrote would let the two disagree.
-    pub async fn store_password(&self, state: &AppState, password: &str) -> Result<(), ApiError> {
-        store_admin_password(&state.database, password).await
+    pub async fn change_password(
+        &self,
+        state: &AppState,
+        password: &str,
+    ) -> Result<(String, u64), ApiError> {
+        change_admin_password(&state.database, password).await
     }
 
     /// Runs `apply` on the limiter, created on first use.
@@ -191,51 +203,79 @@ impl AuthService {
     /// passkey, the identity provider and the password change each spelled out the user agent,
     /// the cookie under the proxy lock and the refusal again.
     ///
+    /// It ends the session the browser came with, whatever became of its mark (RD-1750-05).
+    ///
     /// # Errors
     ///
     /// The store's error when the row cannot be written; `400 auth.session_create_failed` when
-    /// the cookie is no valid header value.
+    /// the cookie is no valid header value; the refusal of a wrong password when the one that
+    /// was checked has been changed since.
     pub async fn open_session(
         &self,
         state: &AppState,
         client: std::net::IpAddr,
         headers: &HeaderMap,
+        sign_in: SignIn,
     ) -> Result<OpenedSession, ApiError> {
         self.record_login_success(client).await;
         let user_agent = headers
             .get(header::USER_AGENT)
             .and_then(|value| value.to_str().ok())
             .and_then(rd_core::truncate_user_agent);
-        let mut bytes = [0_u8; 32];
-        rand::rng().fill_bytes(&mut bytes);
-        let token = URL_SAFE_NO_PAD.encode(bytes);
-        let id = rd_core::SessionId::new();
+        let token = new_token();
         // The row's own expiry is the maximum in force at sign-in; the limits are applied
         // again on every read, which is what lets a shorter setting reach this session later.
         let max_hours = self.session_limits().max_hours;
-        state
+        let opened = state
             .database
-            .create_session(
-                id,
-                digest_of(&token),
+            .open_session(rd_db::NewSession {
+                id: rd_core::SessionId::new(),
+                token_sha256: digest_of(&token),
                 user_agent,
-                Some(client.to_string()),
-                i64::from(max_hours),
-            )
+                client_ip: Some(client.to_string()),
+                lifetime_hours: i64::from(max_hours),
+                stays: sign_in.stay && self.session_limits().stay_signed_in,
+                signed_in_with: sign_in.method,
+                password: sign_in
+                    .password_hash
+                    .map(|hash| (PASSWORD_SETTING, serde_json::Value::String(hash))),
+            })
             .await?;
-        let cookie = {
-            let proxy = state.access.proxy.read().await;
-            Self::cookie(
-                &token,
-                proxy.cookie_is_secure(),
-                proxy.base_path(),
-                u64::from(max_hours) * 60 * 60,
-            )
+        let Some(session) = opened else {
+            return Err(crate::error_codes::invalid_credentials());
         };
-        let cookie = header::HeaderValue::from_str(&cookie).map_err(|_| {
-            ApiError::bad_request("auth.session_create_failed", "Session could not be created")
-        })?;
+        // Only now: a request of another tab on its way with the old cookie meets a session as long
+        // as possible, and a refused sign-in ends nothing.
+        if let Some(before) = &sign_in.replaces {
+            self.end_behind(state, before).await?;
+        }
+        let id = session.id;
+        let kept = if session.stays {
+            stay_seconds()
+        } else {
+            u64::from(max_hours) * 60 * 60
+        };
+        let cookie = self.cookie_header(state, &token, kept).await?;
         Ok(OpenedSession { id, cookie })
+    }
+
+    /// The `Set-Cookie` header for `token`, as the proxy contract in force wants it.
+    pub(super) async fn cookie_header(
+        &self,
+        state: &AppState,
+        token: &str,
+        max_age_seconds: u64,
+    ) -> Result<header::HeaderValue, ApiError> {
+        let proxy = state.access.proxy.read().await;
+        let cookie = Self::cookie(
+            token,
+            proxy.cookie_is_secure(),
+            proxy.base_path(),
+            max_age_seconds,
+        );
+        header::HeaderValue::from_str(&cookie).map_err(|_| {
+            ApiError::bad_request("auth.session_create_failed", "Session could not be created")
+        })
     }
 
     /// Whether `password` is the administrator password.
@@ -252,20 +292,16 @@ impl AuthService {
         admin_password_matches(&state.database, password).await
     }
 
-    /// Ends the session behind this request's credential, if it has one.
-    pub async fn logout(&self, state: &AppState, headers: &HeaderMap) -> Result<(), ApiError> {
-        let Some(token) = session_token(headers) else {
-            return Ok(());
-        };
-        let digest = digest_of(token);
-        if let Some(session) = state
-            .database
-            .session_for_digest(&digest, self.session_limits())
-            .await?
-        {
-            state.database.revoke_session(session.id).await?;
+    /// Ends the session behind this request's credential, if it has one, and names it.
+    pub async fn logout(
+        &self,
+        state: &AppState,
+        headers: &HeaderMap,
+    ) -> Result<Option<rd_core::SessionId>, ApiError> {
+        match session_token(headers) {
+            Some(token) => self.end_behind(state, &digest_of(token)).await,
+            None => Ok(None),
         }
-        Ok(())
     }
 
     /// Checks a cookie or bearer token against the stored sessions and the limits in force.
@@ -284,40 +320,23 @@ impl AuthService {
         headers: &HeaderMap,
     ) -> Option<rd_core::Session> {
         let digest = digest_of(session_token(headers)?);
-        self.session_by_digest(state, digest, true).await
+        self.session_by_digest(state, &digest, Reading::Use).await
     }
 
     /// The live session behind a credential's digest, if there is one.
     ///
-    /// `touch` advances `last_used_at` once it is a minute old; an event stream's re-check
-    /// passes `false`, because a tab left open must not keep a session alive by being open. A
-    /// store that cannot be read answers "no session".
+    /// A use advances `last_used_at` once it is a minute old; an event stream's re-check does
+    /// not, because a tab left open must not keep a session alive by being open. A store that
+    /// cannot be read answers "no session".
     pub(super) async fn session_by_digest(
         &self,
         state: &AppState,
-        digest: String,
-        touch: bool,
+        digest: &str,
+        reading: Reading,
     ) -> Option<rd_core::Session> {
-        let session = match state
-            .database
-            .session_for_digest(&digest, self.session_limits())
-            .await
-        {
-            Ok(session) => session?,
-            Err(error) => {
-                tracing::warn!(error = %error, "could not read the session store");
-                return None;
-            }
-        };
-        let stale = rd_core::Timestamp::now() - session.last_used_at
-            > rd_core::SignedDuration::from_secs(rd_db::SESSION_TOUCH_INTERVAL_SECONDS);
-        if touch
-            && stale
-            && let Err(error) = state.database.touch_session(digest).await
-        {
-            // Losing the timestamp costs accuracy in the inventory and nothing else, so it
-            // must not cost the request its authentication.
-            tracing::warn!(error = %error, "could not record session use");
+        let session = self.opened_by(state, digest, reading).await?.session;
+        if reading == Reading::Use {
+            self.touch(state, &session).await;
         }
         Some(session)
     }

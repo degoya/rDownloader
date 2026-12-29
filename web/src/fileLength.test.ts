@@ -25,7 +25,7 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', 'dist'])
 const SOURCE = /\.(?:ts|vue|js|mjs|cjs|css|html)$/
 
 /** Written by a generator, never by hand. */
-const GENERATED = new Set(['web/src/api/schema.d.ts', 'web/components.d.ts', 'web/auto-imports.d.ts'])
+const GENERATED = new Set(['web/src/api/schema.d.ts', 'web/components.d.ts', 'web/auto-imports.d.ts', 'web/src/assets/designs.css'])
 
 /** Test files above the limit on 2026-10-08 and their line counts then; may only go down. */
 const BASELINE: Record<string, number> = {

@@ -73,7 +73,7 @@ pub use address_name::AddressNames;
 pub use multihoster::{
     DEFAULT_HOST_HOLD_SECONDS, HOST_HOLD_SUFFIXES, HOST_UNSUPPORTED_SUFFIX, canonical_host,
     canonical_host_with, host_hold_seconds, hoster_slug, is_host_hold, is_host_unsupported,
-    is_login_throttled,
+    is_login_throttled, multihoster_slug,
 };
 pub use refusal::{is_unanswered, refused_by_hoster};
 pub use retired_hosts::support_ended;
@@ -243,8 +243,10 @@ pub use request_template::{
     credential_categories, derive_approved_origins, needs_consent, origin_of, stable_hash,
 };
 pub use session::{
-    DEFAULT_SESSION_IDLE_HOURS, DEFAULT_SESSION_MAX_HOURS, MAX_USER_AGENT,
-    SESSION_IDLE_HOURS_RANGE, SESSION_MAX_HOURS_RANGE, Session, SessionLimits, truncate_user_agent,
+    DEFAULT_SESSION_IDLE_HOURS, DEFAULT_SESSION_MAX_HOURS, MARK_ISSUE_LIMIT, MARK_ISSUE_PAUSE,
+    MARK_RENEW_AFTER, MAX_USER_AGENT, MarkIssue, MarkState, SESSION_IDLE_HOURS_RANGE,
+    SESSION_MAX_HOURS_RANGE, STAY_UNUSED, Session, SessionLimits, SessionMark, SignInMethod,
+    truncate_user_agent,
 };
 pub use settings::{
     DEFAULT_CLAMD_ADDRESS, DEFAULT_MALWARE_SCAN_MAX_BYTES, DEFAULT_MALWARE_SCAN_TIMEOUT_SECONDS,

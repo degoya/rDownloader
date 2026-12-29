@@ -66,7 +66,7 @@ fn control_file(data: &Path, address: SocketAddr, token: &str) {
 async fn installation(data: &Path) -> PathBuf {
     let path = data.join("rdownloader.sqlite3");
     let database = rd_db::Database::open(&path).await.expect("database");
-    password_reset::store_admin_password(&database, OLD)
+    password_reset::change_admin_password(&database, OLD)
         .await
         .map_err(refusal)
         .expect("password");

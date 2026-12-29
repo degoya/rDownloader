@@ -439,12 +439,15 @@ impl SchedulerHandle {
         .in_package(file.package_id)
     }
 
-    /// A limiter bound to one file's scope, handed to the transport that runs it.
+    /// A limiter bound to one file's scope, handed to the transport that runs it. Every attempt
+    /// asks for it right before it transfers, so whose bytes follow is noted here too
+    /// (RD-1750-02).
     pub(crate) async fn scoped_limiter(
         &self,
         file: &rd_core::DownloadFile,
     ) -> rd_limits::ScopedLimiter {
         let scope = self.transfer_scope(file).await;
+        self.note_speed_source(file, scope.clone()).await;
         self.config.bandwidth.limits().scoped(scope)
     }
 

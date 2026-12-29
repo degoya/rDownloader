@@ -18,6 +18,7 @@ import DataState from '@/components/DataState.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import StatTiles from '@/components/StatTiles.vue'
 import TransferStatsChart from '@/components/TransferStatsChart.vue'
+import HosterSpeedCard from './HosterSpeedCard.vue'
 import { useStatsStore } from '@/stores/stats'
 import { formatBytes, formatDuration } from '@/utils/format'
 
@@ -127,6 +128,8 @@ const endpoint = computed(() => serviceUrl('/api/v1/metrics'))
         </UTable>
       </UCard>
     </div>
+
+    <HosterSpeedCard v-if="store.hosterSpeed?.hosters.length" :speed="store.hosterSpeed" />
 
     <UCard v-if="store.servers.length" as="section" data-stats="usenet-servers">
       <SectionHeader :eyebrow="t('stats.eyebrow')" :title="t('stats.servers.title')" :description="t('stats.servers.description')" />

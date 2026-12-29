@@ -347,6 +347,7 @@ pub async fn remove_bundled_services(
 ) -> Result<Json<BundledRemoveResponse>, ApiError> {
     let catalogue = state.admin.plugins.bundled_services();
     let chosen = chosen_services(&catalogue, &request.services)?;
+    let _turn = state.admin.plugin_versions_turn.take().await;
     let installed = state.admin.plugins.list_installed().await?;
     let mut response = BundledRemoveResponse {
         code: String::new(),

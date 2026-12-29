@@ -81,6 +81,9 @@ pub struct PasskeyLoginRequest {
     /// The browser's `navigator.credentials.get()` result, serialised.
     #[schema(value_type = Object)]
     pub credential: serde_json::Value,
+    /// Stay signed in on this device; see the sign-in with the password.
+    #[serde(default)]
+    pub stay_signed_in: bool,
 }
 
 /// Starts enrolling a passkey. Requires a signed-in session and the password.
@@ -378,7 +381,16 @@ pub async fn passkey_login(
     let opened = state
         .access
         .auth
-        .open_session(&state, client.0, &headers)
+        .open_session(
+            &state,
+            client.0,
+            &headers,
+            crate::auth::SignIn::from_browser(
+                &headers,
+                request.stay_signed_in,
+                rd_core::SignInMethod::Passkey,
+            ),
+        )
         .await?;
     crate::audit::record(
         &state,

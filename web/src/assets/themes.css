@@ -1,0 +1,188 @@
+/*
+ * The accents of the interface (RD-1240-05) and what its themes share (RD-1750-01), in the sheet
+ * rather than set by a script, so that the first paint has them: `public/theme-boot.js` names both
+ * on `<html>` before anything is drawn, `appearance.ts` keeps them there.
+ *
+ * An accent sets the two scales Nuxt UI paints from, `primary` and `neutral`. *Light* and *Dark*
+ * take both; `design`, the theme's own accent, is Signal for them. Every other theme has its
+ * colours from `designs.json` by way of the generated `designs.css`, which `main.css` loads after
+ * this sheet. To add a theme: its colours there, `pnpm run generate:designs`, its line in
+ * `themes.ts` and in `theme-boot.js` and its names in `INTERFACE_THEMES` (`rd-api-core`);
+ * `contrast.test.ts` then measures it with every accent by itself.
+ */
+
+:root[data-palette="design"],
+:root[data-palette="signal"] {
+  --ui-color-primary-50: var(--color-signal-50);
+  --ui-color-primary-100: var(--color-signal-100);
+  --ui-color-primary-200: var(--color-signal-200);
+  --ui-color-primary-300: var(--color-signal-300);
+  --ui-color-primary-400: var(--color-signal-400);
+  --ui-color-primary-500: var(--color-signal-500);
+  --ui-color-primary-600: var(--color-signal-600);
+  --ui-color-primary-700: var(--color-signal-700);
+  --ui-color-primary-800: var(--color-signal-800);
+  --ui-color-primary-900: var(--color-signal-900);
+  --ui-color-primary-950: var(--color-signal-950);
+  --ui-color-neutral-50: var(--color-slate-50);
+  --ui-color-neutral-100: var(--color-slate-100);
+  --ui-color-neutral-200: var(--color-slate-200);
+  --ui-color-neutral-300: var(--color-slate-300);
+  --ui-color-neutral-400: var(--color-slate-400);
+  --ui-color-neutral-500: var(--color-slate-500);
+  --ui-color-neutral-600: var(--color-slate-600);
+  --ui-color-neutral-700: var(--color-slate-700);
+  --ui-color-neutral-800: var(--color-slate-800);
+  --ui-color-neutral-900: var(--color-slate-900);
+  --ui-color-neutral-950: var(--color-slate-950);
+}
+
+:root[data-palette="ocean"] {
+  --ui-color-primary-50: var(--color-blue-50);
+  --ui-color-primary-100: var(--color-blue-100);
+  --ui-color-primary-200: var(--color-blue-200);
+  --ui-color-primary-300: var(--color-blue-300);
+  --ui-color-primary-400: var(--color-blue-400);
+  --ui-color-primary-500: var(--color-blue-500);
+  --ui-color-primary-600: var(--color-blue-600);
+  --ui-color-primary-700: var(--color-blue-700);
+  --ui-color-primary-800: var(--color-blue-800);
+  --ui-color-primary-900: var(--color-blue-900);
+  --ui-color-primary-950: var(--color-blue-950);
+  --ui-color-neutral-50: var(--color-slate-50);
+  --ui-color-neutral-100: var(--color-slate-100);
+  --ui-color-neutral-200: var(--color-slate-200);
+  --ui-color-neutral-300: var(--color-slate-300);
+  --ui-color-neutral-400: var(--color-slate-400);
+  --ui-color-neutral-500: var(--color-slate-500);
+  --ui-color-neutral-600: var(--color-slate-600);
+  --ui-color-neutral-700: var(--color-slate-700);
+  --ui-color-neutral-800: var(--color-slate-800);
+  --ui-color-neutral-900: var(--color-slate-900);
+  --ui-color-neutral-950: var(--color-slate-950);
+}
+
+:root[data-palette="violet"] {
+  --ui-color-primary-50: var(--color-violet-50);
+  --ui-color-primary-100: var(--color-violet-100);
+  --ui-color-primary-200: var(--color-violet-200);
+  --ui-color-primary-300: var(--color-violet-300);
+  --ui-color-primary-400: var(--color-violet-400);
+  --ui-color-primary-500: var(--color-violet-500);
+  --ui-color-primary-600: var(--color-violet-600);
+  --ui-color-primary-700: var(--color-violet-700);
+  --ui-color-primary-800: var(--color-violet-800);
+  --ui-color-primary-900: var(--color-violet-900);
+  --ui-color-primary-950: var(--color-violet-950);
+  --ui-color-neutral-50: var(--color-zinc-50);
+  --ui-color-neutral-100: var(--color-zinc-100);
+  --ui-color-neutral-200: var(--color-zinc-200);
+  --ui-color-neutral-300: var(--color-zinc-300);
+  --ui-color-neutral-400: var(--color-zinc-400);
+  --ui-color-neutral-500: var(--color-zinc-500);
+  --ui-color-neutral-600: var(--color-zinc-600);
+  --ui-color-neutral-700: var(--color-zinc-700);
+  --ui-color-neutral-800: var(--color-zinc-800);
+  --ui-color-neutral-900: var(--color-zinc-900);
+  --ui-color-neutral-950: var(--color-zinc-950);
+}
+
+:root[data-palette="forest"] {
+  --ui-color-primary-50: var(--color-emerald-50);
+  --ui-color-primary-100: var(--color-emerald-100);
+  --ui-color-primary-200: var(--color-emerald-200);
+  --ui-color-primary-300: var(--color-emerald-300);
+  --ui-color-primary-400: var(--color-emerald-400);
+  --ui-color-primary-500: var(--color-emerald-500);
+  --ui-color-primary-600: var(--color-emerald-600);
+  --ui-color-primary-700: var(--color-emerald-700);
+  --ui-color-primary-800: var(--color-emerald-800);
+  --ui-color-primary-900: var(--color-emerald-900);
+  --ui-color-primary-950: var(--color-emerald-950);
+  --ui-color-neutral-50: var(--color-stone-50);
+  --ui-color-neutral-100: var(--color-stone-100);
+  --ui-color-neutral-200: var(--color-stone-200);
+  --ui-color-neutral-300: var(--color-stone-300);
+  --ui-color-neutral-400: var(--color-stone-400);
+  --ui-color-neutral-500: var(--color-stone-500);
+  --ui-color-neutral-600: var(--color-stone-600);
+  --ui-color-neutral-700: var(--color-stone-700);
+  --ui-color-neutral-800: var(--color-stone-800);
+  --ui-color-neutral-900: var(--color-stone-900);
+  --ui-color-neutral-950: var(--color-stone-950);
+}
+
+:root[data-palette="rose"] {
+  --ui-color-primary-50: var(--color-rose-50);
+  --ui-color-primary-100: var(--color-rose-100);
+  --ui-color-primary-200: var(--color-rose-200);
+  --ui-color-primary-300: var(--color-rose-300);
+  --ui-color-primary-400: var(--color-rose-400);
+  --ui-color-primary-500: var(--color-rose-500);
+  --ui-color-primary-600: var(--color-rose-600);
+  --ui-color-primary-700: var(--color-rose-700);
+  --ui-color-primary-800: var(--color-rose-800);
+  --ui-color-primary-900: var(--color-rose-900);
+  --ui-color-primary-950: var(--color-rose-950);
+  --ui-color-neutral-50: var(--color-zinc-50);
+  --ui-color-neutral-100: var(--color-zinc-100);
+  --ui-color-neutral-200: var(--color-zinc-200);
+  --ui-color-neutral-300: var(--color-zinc-300);
+  --ui-color-neutral-400: var(--color-zinc-400);
+  --ui-color-neutral-500: var(--color-zinc-500);
+  --ui-color-neutral-600: var(--color-zinc-600);
+  --ui-color-neutral-700: var(--color-zinc-700);
+  --ui-color-neutral-800: var(--color-zinc-800);
+  --ui-color-neutral-900: var(--color-zinc-900);
+  --ui-color-neutral-950: var(--color-zinc-950);
+}
+
+:root[data-palette="amber"] {
+  --ui-color-primary-50: var(--color-amber-50);
+  --ui-color-primary-100: var(--color-amber-100);
+  --ui-color-primary-200: var(--color-amber-200);
+  --ui-color-primary-300: var(--color-amber-300);
+  --ui-color-primary-400: var(--color-amber-400);
+  --ui-color-primary-500: var(--color-amber-500);
+  --ui-color-primary-600: var(--color-amber-600);
+  --ui-color-primary-700: var(--color-amber-700);
+  --ui-color-primary-800: var(--color-amber-800);
+  --ui-color-primary-900: var(--color-amber-900);
+  --ui-color-primary-950: var(--color-amber-950);
+  --ui-color-neutral-50: var(--color-stone-50);
+  --ui-color-neutral-100: var(--color-stone-100);
+  --ui-color-neutral-200: var(--color-stone-200);
+  --ui-color-neutral-300: var(--color-stone-300);
+  --ui-color-neutral-400: var(--color-stone-400);
+  --ui-color-neutral-500: var(--color-stone-500);
+  --ui-color-neutral-600: var(--color-stone-600);
+  --ui-color-neutral-700: var(--color-stone-700);
+  --ui-color-neutral-800: var(--color-stone-800);
+  --ui-color-neutral-900: var(--color-stone-900);
+  --ui-color-neutral-950: var(--color-stone-950);
+}
+
+/* The browser's own parts — scroll bars, the canvas behind a short page — follow the ground. */
+:root[data-theme] {
+  background-color: var(--ui-bg);
+  color-scheme: light;
+}
+
+:root.dark[data-theme] {
+  color-scheme: dark;
+}
+
+/*
+ * High contrast, beside its greys: white on black, text at least 7:1 (WCAG 2.2, 1.4.6) — the
+ * accents too, on their own tint as well, hence shade 300 — and lines that stand out by themselves.
+ */
+:root.dark[data-theme="contrast"][data-palette] {
+  --ui-text: #ffffff;
+  --ui-border: var(--ui-color-neutral-600);
+  --ui-border-muted: var(--ui-color-neutral-600);
+  --ui-primary: var(--ui-color-primary-300);
+  --ui-success: var(--ui-color-success-300);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: var(--ui-color-warning-300);
+  --ui-error: var(--ui-color-error-300);
+}

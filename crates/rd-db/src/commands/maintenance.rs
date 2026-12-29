@@ -36,7 +36,13 @@ pub(crate) enum MaintenanceCommand {
         retention: crate::StatsRetention,
         reply: Reply<crate::StatsPruneReport>,
     },
-    /// Empties both statistics tables and reports how many rows went.
+    /// Adds one flush of the speed per hoster to today's rows (RD-1750-02).
+    RecordHosterSpeed {
+        figures: Vec<crate::HosterSpeedFigures>,
+        now: rd_core::Timestamp,
+        reply: Reply<()>,
+    },
+    /// Empties the statistics tables and reports how many rows went.
     ClearTransferStats {
         reply: Reply<u64>,
     },

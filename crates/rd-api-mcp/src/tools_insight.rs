@@ -62,6 +62,25 @@ impl RdMcpServer {
     }
 
     #[tool(
+        description = "Speed per hoster over a range (day, week, month, year; counted per UTC day, so day is yesterday and today): average and highest speed (over ten seconds) and volume per hoster and for all downloads together (`overall`). Only time in which something was downloading counts, once however many files ran. `hoster` null is all addresses no plugin knows, `via` the service whose account fetched the files. `verdict` is an indication, not proof: too_little (under a minute measured), own_limit (a speed limit of rDownloader was nearly used up at least half the time), nothing_to_compare (nothing else was measured for a minute), line_full (it, or everything loaded beside it, reached three quarters of the highest speed seen), hoster_slower (below that). Torrents and recordings are in no figure. Written every few seconds."
+    )]
+    pub async fn get_hoster_speed(
+        &self,
+        Parameters(params): Parameters<TransferStatsParams>,
+    ) -> McpToolResult {
+        respond(
+            crate::hoster_speed_handlers::hoster_speed(
+                State(self.state.clone()),
+                Query(crate::stats_handlers::TransferStatsParams {
+                    range: params.range.unwrap_or_default().into(),
+                }),
+            )
+            .await
+            .map(|response| response.0),
+        )
+    }
+
+    #[tool(
         description = "Read the service log. Every argument is a filter and all are optional: level (this one and more severe), component prefix, exact stable code, correlation_id, a case-insensitive search in the message, since/until as RFC 3339, and limit (1-500). `full_page` true means there are older records; page back with before_id."
     )]
     pub async fn list_log_records(

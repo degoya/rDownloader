@@ -203,6 +203,7 @@ impl AppStateBuilder {
                 ),
                 capture_agents,
                 settings_turn: crate::SettingsTurn::default(),
+                plugin_versions_turn: crate::SettingsTurn::default(),
             },
             runtime: RuntimeState::new(),
         }

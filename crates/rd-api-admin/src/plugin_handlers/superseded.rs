@@ -5,6 +5,9 @@
 //! take all of them — of every plugin, or of one — by the rules of removing one: the version that
 //! runs never goes, a version unfinished work is bound to stays, and every version that stays is
 //! named with the reason, as a stable code.
+//!
+//! The service's own removal (RD-1750-04, `plugin_auto_removal`) goes through the same function:
+//! it names the versions it may take, and every rule here still decides about each of them.
 
 use std::collections::HashMap;
 
@@ -93,6 +96,38 @@ pub async fn remove_superseded(
     audit: &crate::audit::AuditContext,
     only: Option<&str>,
 ) -> Result<SupersededRemovalResponse, ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
+    let asked = |manifest: &rd_plugin_host::PluginManifest| {
+        only.is_none_or(|id| manifest.id.to_string() == id)
+    };
+    if only.is_some()
+        && !state
+            .admin
+            .plugins
+            .list_installed()
+            .await?
+            .iter()
+            .any(asked)
+    {
+        return Err(ApiError::not_found(
+            "plugin.not_installed",
+            "This plugin is not installed",
+        ));
+    }
+    remove_among(state, audit, "superseded", asked).await
+}
+
+/// Removes the superseded versions among those `wanted` lets through, recorded with `source`.
+///
+/// `wanted` only narrows: what runs, what the next start loads, what is under test and what
+/// unfinished work is bound to stays whoever asks. The caller holds `plugin_versions_turn`, so
+/// no version is chosen between the look at the choices and the removal.
+pub(crate) async fn remove_among(
+    state: &AppState,
+    audit: &crate::audit::AuditContext,
+    source: &str,
+    wanted: impl Fn(&rd_plugin_host::PluginManifest) -> bool,
+) -> Result<SupersededRemovalResponse, ApiError> {
     let versions = crate::plugin_lifecycle::loadable_versions(state).await?;
     let lifecycle: HashMap<String, PluginLifecycleResponse> =
         crate::plugin_lifecycle::lifecycles(state, &versions)
@@ -107,14 +142,8 @@ pub async fn remove_superseded(
         .list_installed()
         .await?
         .into_iter()
-        .filter(|manifest| only.is_none_or(|id| manifest.id.to_string() == id))
+        .filter(|manifest| wanted(manifest))
         .collect();
-    if only.is_some() && installed.is_empty() {
-        return Err(ApiError::not_found(
-            "plugin.not_installed",
-            "This plugin is not installed",
-        ));
-    }
     let mut removed = Vec::new();
     let mut kept = Vec::new();
     for manifest in &installed {
@@ -139,7 +168,7 @@ pub async fn remove_superseded(
             .and_then(|choice| choice.staged.as_deref());
         let outcome = match chosen(entry, running_staged, &manifest.version) {
             Some(reason) => Err(reason),
-            None => remove_one(state, audit, manifest).await,
+            None => remove_one(state, audit, manifest, source).await,
         };
         let named = PluginVersionEntry {
             plugin_id: manifest.id,
@@ -223,8 +252,15 @@ async fn remove_one(
     state: &AppState,
     audit: &crate::audit::AuditContext,
     manifest: &rd_plugin_host::PluginManifest,
+    source: &str,
 ) -> Result<(), ApiError> {
-    refuse_version_in_use(state, &manifest.id.to_string(), &manifest.version).await?;
-    remove_installed_version(state, audit, manifest, "superseded").await?;
+    let id = manifest.id.to_string();
+    refuse_version_in_use(state, &id, &manifest.version).await?;
+    remove_installed_version(state, audit, manifest, source).await?;
+    // Installed again before the next start, it is a new package that waits for that start.
+    state
+        .admin
+        .plugins
+        .forget_started_version(&id, &manifest.version);
     Ok(())
 }

@@ -1,0 +1,126 @@
+{
+  "format": "rcubes-designs",
+  "version": 1,
+  "sources": {
+    "solarized": { "name": "Solarized", "copyright": "Copyright (c) 2011 Ethan Schoonover", "licence": "MIT", "url": "https://ethanschoonover.com/solarized/" },
+    "nord": { "name": "Nord", "copyright": "Copyright (c) 2016-present Sven Greb", "licence": "MIT", "url": "https://www.nordtheme.com/" },
+    "gruvbox": { "name": "Gruvbox", "copyright": "Copyright (c) 2018 Pavel Pertsev", "licence": "MIT", "url": "https://github.com/morhetz/gruvbox" },
+    "dracula": { "name": "Dracula", "copyright": "Copyright (c) 2023 Dracula Theme", "licence": "MIT", "url": "https://draculatheme.com/" },
+    "catppuccin": { "name": "Catppuccin", "copyright": "Copyright (c) 2021 Catppuccin", "licence": "MIT", "url": "https://github.com/catppuccin/palette" },
+    "tokyo-night": { "name": "Tokyo Night", "copyright": "Copyright (c) 2018-present Enkia", "licence": "MIT", "url": "https://github.com/tokyo-night/tokyo-night-vscode-theme" },
+    "everforest": { "name": "Everforest", "copyright": "Copyright (c) 2019 sainnhe", "licence": "MIT", "url": "https://github.com/sainnhe/everforest" },
+    "rose-pine": { "name": "Rosé Pine", "copyright": "Copyright (c) 2023 Rosé Pine", "licence": "MIT", "url": "https://github.com/rose-pine/neovim" },
+    "kanagawa": { "name": "Kanagawa", "copyright": "Copyright (c) 2021 Tommaso Laurenzi", "licence": "MIT", "url": "https://github.com/rebelot/kanagawa.nvim" },
+    "ayu": { "name": "Ayu", "copyright": "Copyright (c) Konstantin Pschera <me@kons.ch> (kons.ch)", "licence": "MIT", "url": "https://github.com/ayu-theme/ayu-colors" }
+  },
+  "designs": [
+    {
+      "id": "midnight-dark", "family": "midnight", "name": "Midnight", "dark": true,
+      "colors": { "background": "#0c1231", "surface": "#18224c", "text": "#d0d7f2", "text-muted": "#98a4d3", "border": "#2c3a72", "accent": "#20ded4", "accent-text": "#20ded4", "selection": "#103b52", "success": "#05df72", "warning": "#ffb900", "danger": "#fa746d", "info": "#51a2ff" },
+      "neutral": { "50": "#f4f6ff", "100": "#e6eafb", "200": "#d0d7f2", "300": "#b3bde3", "400": "#98a4d3", "500": "#7583b8", "600": "#52609a", "700": "#2c3a72", "800": "#18224c", "900": "#0c1231", "950": "#070b20" }
+    },
+    {
+      "id": "oled-dark", "family": "oled", "name": "OLED black", "dark": true,
+      "colors": { "background": "#000000", "surface": "#181818", "text": "#dedede", "text-muted": "#a6a6a6", "border": "#303030", "accent": "#20ded4", "accent-text": "#20ded4", "selection": "#083835", "success": "#05df72", "warning": "#ffb900", "danger": "#fa746d", "info": "#51a2ff" },
+      "neutral": { "50": "#fafafa", "100": "#f0f0f0", "200": "#dedede", "300": "#c4c4c4", "400": "#a6a6a6", "500": "#7a7a7a", "600": "#565656", "700": "#303030", "800": "#181818", "900": "#000000", "950": "#000000" }
+    },
+    {
+      "id": "sand-light", "family": "sand", "name": "Sand", "dark": false,
+      "colors": { "background": "#fcf8ef", "surface": "#f1e7d3", "text": "#463823", "text-muted": "#5b4a32", "border": "#e2d3b6", "accent": "#135d5c", "accent-text": "#135d5c", "selection": "#cdd9d2", "success": "#016630", "warning": "#973c00", "danger": "#ae2c27", "info": "#1447e6" },
+      "neutral": { "50": "#f7f0e2", "100": "#f1e7d3", "200": "#e2d3b6", "300": "#cdb992", "400": "#a8916a", "500": "#7d6a4a", "600": "#5b4a32", "700": "#463823", "800": "#33281a", "900": "#231b11", "950": "#150f08" }
+    },
+    {
+      "id": "high-contrast-dark", "family": "high-contrast", "name": "High contrast", "dark": true,
+      "colors": { "background": "#000000", "surface": "#141414", "text": "#ffffff", "text-muted": "#e0e0e0", "border": "#8c8c8c", "accent": "#50f7ea", "accent-text": "#50f7ea", "selection": "#10312f", "success": "#7bf1a8", "warning": "#ffd230", "danger": "#ffa39e", "info": "#8ec5ff" },
+      "neutral": { "50": "#ffffff", "100": "#ffffff", "200": "#ffffff", "300": "#f2f2f2", "400": "#e0e0e0", "500": "#c8c8c8", "600": "#8c8c8c", "700": "#5c5c5c", "800": "#141414", "900": "#000000", "950": "#000000" }
+    },
+    {
+      "id": "solarized-light", "family": "solarized", "name": "Solarized", "dark": false, "source": "solarized",
+      "colors": { "background": "#eee8d5", "surface": "#fdf6e3", "text": "#073642", "text-muted": "#54686f", "border": "#d9d2be", "accent": "#268bd2", "accent-text": "#1b6193", "selection": "#f6e9d0", "success": "#0e6f0e", "warning": "#854f00", "danger": "#b02719", "info": "#1d5ab5" }
+    },
+    {
+      "id": "solarized-dark", "family": "solarized", "name": "Solarized", "dark": true, "source": "solarized",
+      "colors": { "background": "#00252e", "surface": "#002b36", "text": "#9eaaaa", "text-muted": "#9ca9ab", "border": "#0e4a59", "accent": "#268bd2", "accent-text": "#51a2db", "selection": "#08404f", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "nord-light", "family": "nord", "name": "Nord", "dark": false, "source": "nord",
+      "colors": { "background": "#d8dee9", "surface": "#eceff4", "text": "#2e3440", "text-muted": "#4c566a", "border": "#cdd3de", "accent": "#5e81ac", "accent-text": "#425a78", "selection": "#c9d5e6", "success": "#0c620c", "warning": "#7e4a00", "danger": "#a72518", "info": "#1c56ac" }
+    },
+    {
+      "id": "nord-dark", "family": "nord", "name": "Nord", "dark": true, "source": "nord",
+      "colors": { "background": "#242933", "surface": "#2e3440", "text": "#eceff4", "text-muted": "#d8dee9", "border": "#434c5e", "accent": "#88c0d0", "accent-text": "#88c0d0", "selection": "#4c566a", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "gruvbox-light", "family": "gruvbox", "name": "Gruvbox", "dark": false, "source": "gruvbox",
+      "colors": { "background": "#ebdbb2", "surface": "#fbf1c7", "text": "#3c3836", "text-muted": "#665c54", "border": "#d5c4a1", "accent": "#af3a03", "accent-text": "#953103", "selection": "#f2e5bc", "success": "#0c620c", "warning": "#7e4a00", "danger": "#a72518", "info": "#1a51a2" }
+    },
+    {
+      "id": "gruvbox-dark", "family": "gruvbox", "name": "Gruvbox", "dark": true, "source": "gruvbox",
+      "colors": { "background": "#1d2021", "surface": "#282828", "text": "#ebdbb2", "text-muted": "#bdae93", "border": "#504945", "accent": "#fe8019", "accent-text": "#fe8019", "selection": "#343230", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "dracula-light", "family": "dracula", "name": "Dracula", "dark": false, "source": "dracula",
+      "colors": { "background": "#f0ecdb", "surface": "#fffbeb", "text": "#1f1f1f", "text-muted": "#6c664b", "border": "#dfdac8", "accent": "#644ac9", "accent-text": "#644ac9", "selection": "#f1eee7", "success": "#0e6f0e", "warning": "#8d5400", "danger": "#b02719", "info": "#1d5ab5" }
+    },
+    {
+      "id": "dracula-dark", "family": "dracula", "name": "Dracula", "dark": true, "source": "dracula",
+      "colors": { "background": "#21222c", "surface": "#282a36", "text": "#f8f8f2", "text-muted": "#cbd0db", "border": "#44475a", "accent": "#bd93f9", "accent-text": "#bd93f9", "selection": "#44475a", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "catppuccin-light", "family": "catppuccin", "name": "Catppuccin", "dark": false, "source": "catppuccin",
+      "colors": { "background": "#dce0e8", "surface": "#eff1f5", "text": "#4c4f69", "text-muted": "#5c5f77", "border": "#ccd0da", "accent": "#8839ef", "accent-text": "#7430cb", "selection": "#e1e4ea", "success": "#0d690d", "warning": "#7e4a00", "danger": "#a72518", "info": "#1c56ac" }
+    },
+    {
+      "id": "catppuccin-dark", "family": "catppuccin", "name": "Catppuccin", "dark": true, "source": "catppuccin",
+      "colors": { "background": "#11111b", "surface": "#1e1e2e", "text": "#cdd6f4", "text-muted": "#a6adc8", "border": "#45475a", "accent": "#cba6f7", "accent-text": "#cba6f7", "selection": "#262637", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "tokyo-night-light", "family": "tokyo-night", "name": "Tokyo Night", "dark": false, "source": "tokyo-night",
+      "colors": { "background": "#d6d8df", "surface": "#e6e7ed", "text": "#343b58", "text-muted": "#4e5579", "border": "#c1c2c7", "accent": "#2959aa", "accent-text": "#255099", "selection": "#e1e2e8", "success": "#0c620c", "warning": "#764600", "danger": "#9d2216", "info": "#1a51a2" }
+    },
+    {
+      "id": "tokyo-night-dark", "family": "tokyo-night", "name": "Tokyo Night", "dark": true, "source": "tokyo-night",
+      "colors": { "background": "#16161e", "surface": "#1a1b26", "text": "#a9b1d6", "text-muted": "#8289ae", "border": "#363b54", "accent": "#7aa2f7", "accent-text": "#7aa2f7", "selection": "#1e202e", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "everforest-light", "family": "everforest", "name": "Everforest", "dark": false, "source": "everforest",
+      "colors": { "background": "#efebd4", "surface": "#fdf6e3", "text": "#5c6a72", "text-muted": "#5b686f", "border": "#e0dcc7", "accent": "#8da101", "accent-text": "#556101", "selection": "#f4f0d9", "success": "#0e6f0e", "warning": "#8d5400", "danger": "#b02719", "info": "#1d5ab5" }
+    },
+    {
+      "id": "everforest-dark", "family": "everforest", "name": "Everforest", "dark": true, "source": "everforest",
+      "colors": { "background": "#232a2e", "surface": "#2d353b", "text": "#d3c6aa", "text-muted": "#a0aca3", "border": "#475258", "accent": "#a7c080", "accent-text": "#a7c080", "selection": "#343f44", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "rose-pine-light", "family": "rose-pine", "name": "Rosé Pine", "dark": false, "source": "rose-pine",
+      "colors": { "background": "#f2e9e1", "surface": "#faf4ed", "text": "#464261", "text-muted": "#66637b", "border": "#dfdad9", "accent": "#d7827e", "accent-text": "#814e4c", "selection": "#f4ede8", "success": "#0e6f0e", "warning": "#8d5400", "danger": "#b02719", "info": "#1d5ab5" }
+    },
+    {
+      "id": "rose-pine-dark", "family": "rose-pine", "name": "Rosé Pine", "dark": true, "source": "rose-pine",
+      "colors": { "background": "#16141f", "surface": "#191724", "text": "#e0def4", "text-muted": "#908caa", "border": "#403d52", "accent": "#ebbcba", "accent-text": "#ebbcba", "selection": "#21202e", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "kanagawa-light", "family": "kanagawa", "name": "Kanagawa", "dark": false, "source": "kanagawa",
+      "colors": { "background": "#dcd5ac", "surface": "#f2ecbc", "text": "#545464", "text-muted": "#5d5b51", "border": "#d5cea3", "accent": "#4d699b", "accent-text": "#3a4f74", "selection": "#e5ddb0", "success": "#0b5c0b", "warning": "#764600", "danger": "#9d2216", "info": "#194c99" }
+    },
+    {
+      "id": "kanagawa-dark", "family": "kanagawa", "name": "Kanagawa", "dark": true, "source": "kanagawa",
+      "colors": { "background": "#181820", "surface": "#1f1f28", "text": "#dcd7ba", "text-muted": "#c8c093", "border": "#363646", "accent": "#7e9cd8", "accent-text": "#7e9cd8", "selection": "#2d4f67", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "ayu-light", "family": "ayu", "name": "Ayu", "dark": false, "source": "ayu",
+      "colors": { "background": "#ebeef0", "surface": "#fcfcfc", "text": "#5c6166", "text-muted": "#606874", "border": "#eaedef", "accent": "#f29718", "accent-text": "#85530d", "selection": "#f0f1f3", "success": "#0e6f0e", "warning": "#8d5400", "danger": "#ba291b", "info": "#1f5fbf" }
+    },
+    {
+      "id": "ayu-dark", "family": "ayu", "name": "Ayu", "dark": true, "source": "ayu",
+      "colors": { "background": "#0d1017", "surface": "#10141c", "text": "#bfbdb6", "text-muted": "#7c8393", "border": "#1b1f29", "accent": "#e6b450", "accent-text": "#e6b450", "selection": "#161a24", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    },
+    {
+      "id": "slate-light", "family": "slate", "name": "Slate", "dark": false,
+      "colors": { "background": "#e3e7ec", "surface": "#fafbfc", "text": "#20272f", "text-muted": "#434e5c", "border": "#c3cad4", "accent": "#0f4191", "accent-text": "#0f4191", "selection": "#96c1fc", "success": "#0d690d", "warning": "#854f00", "danger": "#b02719", "info": "#1d5ab5" }
+    },
+    {
+      "id": "slate-dark", "family": "slate", "name": "Slate", "dark": true,
+      "colors": { "background": "#1f242a", "surface": "#2b323b", "text": "#e9edf2", "text-muted": "#cad2dd", "border": "#4d5866", "accent": "#b2d2ff", "accent-text": "#b2d2ff", "selection": "#1650b0", "success": "#6ccb5f", "warning": "#fce100", "danger": "#ff99a4", "info": "#8ab4f8" }
+    }
+  ]
+}

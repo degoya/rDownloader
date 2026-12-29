@@ -22,6 +22,7 @@ const JK = "function f(){ globalThis.__cnlRan = true; return 'ababababababababab
 test('only the agent\'s four paths on its two addresses are Click\'n\'Load', () => {
   assert.equal(cnlRoute('http://127.0.0.1:9666/jdcheck.js'), 'check')
   assert.equal(cnlRoute('http://localhost:9666/flash'), 'flash')
+  assert.equal(cnlRoute('http://127.0.0.1:9666/flash/'), 'flash')
   assert.equal(cnlRoute('http://127.0.0.1:9666/flash/add?urls=x'), 'add')
   assert.equal(cnlRoute('http://localhost:9666/flash/addcrypted2'), 'addcrypted2')
   for (const other of [
@@ -117,6 +118,7 @@ test('Chrome\'s rules exist only for allowed sites and answer with the extension
   assert.ok(!matches(rules[0], 'http://127.0.0.1:9667/jdcheck.js'))
   assert.ok(!matches(rules[0], 'http://127x0x0x1:9666/jdcheck.js'))
   assert.ok(matches(rules[1], 'http://127.0.0.1:9666/flash'))
+  assert.ok(matches(rules[1], 'http://127.0.0.1:9666/flash/'))
   assert.ok(!matches(rules[1], 'http://127.0.0.1:9666/flash/add'))
   assert.ok(matches(rules[2], 'http://127.0.0.1:9666/flash/add'))
   assert.ok(matches(rules[2], 'http://127.0.0.1:9666/flash/addcrypted2'))

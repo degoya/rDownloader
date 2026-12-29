@@ -10,11 +10,12 @@ export type SettingsFields = Record<string, unknown>
 
 /**
  * Fields written by a card with a button of its own, each with its own request: the hot folders'
- * interval, the switched-off plugins, the bandwidth schedule. The form never sends them and takes
- * the stored value as it is, and their change is nobody else's doing that a notice should name.
+ * interval, the switched-off plugins and the removal of replaced versions, the bandwidth schedule.
+ * The form never sends them and takes the stored value as it is, and their change is nobody else's doing that a notice should name.
  */
 const SAVED_ELSEWHERE = new Set([
-  'hotfolder_poll_seconds', 'disabled_plugins', 'bandwidth_timezone', 'bandwidth_default_profile_id'
+  'hotfolder_poll_seconds', 'disabled_plugins', 'plugin_superseded_auto_remove',
+  'bandwidth_timezone', 'bandwidth_default_profile_id'
 ])
 
 /** A copy that shares nothing with the form, whose cards change lists and objects in place. */

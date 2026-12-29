@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { api, responseError } from '@/api/client'
+import { isPasswordRefusal } from '@/api/settingsDocument'
 import type { Settings } from '@/api/types'
 import DataState from '@/components/DataState.vue'
+import { setServerAppearance } from '@/composables/appearance'
 import { clearWhenReconnected, onServiceReconnected } from '@/composables/serviceConnection'
 import { useConfirm } from '@/composables/useConfirm'
 import { useFetchState } from '@/composables/useFetchState'
@@ -27,6 +29,7 @@ import { setPackagesClosedByDefault } from '@/utils/packageGroups'
 import { setTitleStatus } from '@/utils/titleStatus'
 
 const { t } = useI18n()
+const router = useRouter()
 /** One chunk per page: the URL shows one of them, and together they were 654 KB (RD-1480-18). */
 const lazySection = useLazySection()
 const SettingsAboutTab = lazySection(() => import('@/components/settings/SettingsAboutTab.vue'))
@@ -184,6 +187,7 @@ async function load(): Promise<void> {
 function applyLoadedSettings(value: Settings): void {
   // Every view formats sizes through the same module, so applying it here makes a saved change
   // visible everywhere at once instead of after a reload.
+  setServerAppearance(value)
   setByteDisplay(value.byte_display)
   setByteUnit(value.byte_unit)
   setShowItemImages(value.subscription_item_images_enabled)
@@ -224,8 +228,12 @@ async function save(): Promise<void> {
   ])
   pending.value = false
   // A conflict is the notice above the save bar, which names the fields.
-  if ('refused' in outcome) error.value = responseError(outcome.refused)
-  else if ('saved' in outcome && captchaSaved) message.value = t('settings.messages.saved')
+  if ('refused' in outcome) {
+    error.value = responseError(outcome.refused)
+    // The field for it stands beside the switch, which may be on a page left since.
+    if (isPasswordRefusal(outcome.refused) && activeSection.value !== 'security') await router.push('/settings/security')
+  }
+  if ('saved' in outcome && captchaSaved) message.value = t('settings.messages.saved')
 }
 
 async function resetSettings(): Promise<void> {

@@ -131,6 +131,7 @@ pub async fn activate_plugin_version(
     Path(id): Path<String>,
     Json(request): Json<PluginVersionRequest>,
 ) -> Result<Json<MessageResponse>, ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
     let (mut choice, versions) = current(&state, &id).await?;
     let manifest = healthy(&state, &id, &request.version).await?;
     let replaced = effective(&versions, Some(&pointer(&choice)));
@@ -185,6 +186,7 @@ pub async fn stage_plugin_version(
     Path(id): Path<String>,
     Json(request): Json<PluginVersionRequest>,
 ) -> Result<Json<MessageResponse>, ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
     let (mut choice, versions) = current(&state, &id).await?;
     let manifest = healthy(&state, &id, &request.version).await?;
     // The version the next start would run. When that is the very version being staged -- a
@@ -241,6 +243,7 @@ pub async fn discard_staged_plugin_version(
     audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<Json<MessageResponse>, ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
     let (mut choice, _) = current(&state, &id).await?;
     let Some(version) = choice.staged_version.take() else {
         return Err(ApiError::not_found(
@@ -281,6 +284,7 @@ pub async fn roll_back_plugin_version(
     audit: AuditContext,
     Path(id): Path<String>,
 ) -> Result<Json<MessageResponse>, ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
     let (mut choice, versions) = current(&state, &id).await?;
     let Some(target) = choice
         .previous_version
@@ -332,6 +336,7 @@ pub async fn set_plugin_update_policy(
     Path(id): Path<String>,
     Json(request): Json<PluginUpdatePolicyRequest>,
 ) -> Result<Json<MessageResponse>, ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
     let (mut choice, _) = current(&state, &id).await?;
     choice.update_policy = request.policy.as_str().to_owned();
     save(&state, choice).await?;

@@ -113,8 +113,9 @@ pub async fn list_plugin_executions(
 ///
 /// The manager offers this for a package this build refuses, so an outdated third-party
 /// resolver can be cleared out by hand, and for the older of two installed versions, which
-/// installing never removes. Nothing removes such a package on its own: it is the user's
-/// artefact, and a plugin that vanishes without a word explains nothing.
+/// installing never removes. The service takes a superseded version away by itself once the new
+/// one has worked (RD-1750-04, `plugin_auto_removal`); a refused package it never does: a plugin
+/// that vanishes without a word explains nothing.
 ///
 /// Work that is still bound to the version refuses the removal instead. The whole reason an
 /// older version survives an upgrade is that a job already under way keeps the version that
@@ -138,6 +139,7 @@ pub async fn remove_plugin_version(
     audit: crate::audit::AuditContext,
     Path((id, version)): Path<(String, String)>,
 ) -> Result<Json<MessageResponse>, ApiError> {
+    let _turn = state.admin.plugin_versions_turn.take().await;
     refuse_version_in_use(&state, &id, &version).await?;
     // Named before it goes: the last version removed takes the name with it.
     let name = crate::restart_service::plugin_name(&state, &id).await;
@@ -230,10 +232,10 @@ pub(crate) async fn refuse_version_in_use(
 /// Removes one installed version as `remove_plugin_version` does, audited with its `source`.
 ///
 /// Shared by the removals that take several versions at once — a bundled service (RD-180-14)
-/// and every superseded version (RD-1140-04) — which refresh the provider rows once at the end
-/// rather than per version. The caller has already asked `refuse_version_in_use`. Answers
-/// whether the version was still there: gone in between, by another request, there is nothing
-/// left to forget or to record.
+/// and every superseded version (RD-1140-04, RD-1750-04) — which refresh the provider rows once
+/// at the end rather than per version. The caller has already asked `refuse_version_in_use` and
+/// holds `plugin_versions_turn`. Answers whether the version was still there: gone in between,
+/// there is nothing left to forget or to record.
 pub(crate) async fn remove_installed_version(
     state: &AppState,
     audit: &crate::audit::AuditContext,

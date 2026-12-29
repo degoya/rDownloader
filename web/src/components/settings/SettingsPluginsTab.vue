@@ -17,6 +17,7 @@ import { useDebouncedEventRefresh } from '@/composables/useDebouncedEventRefresh
 import { useSettingsStore } from '@/stores/settings'
 import SectionHeader from '@/components/SectionHeader.vue'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
+import PluginAutoRemovalSwitch from './PluginAutoRemovalSwitch.vue'
 import PluginCard from './PluginCard.vue'
 import PluginCatalogue from './PluginCatalogue.vue'
 import PluginIncompatibleList from './PluginIncompatibleList.vue'
@@ -267,6 +268,7 @@ async function revokeKey(keyId: string): Promise<void> {
             </UButton>
             <UBadge color="neutral" variant="outline" :class="supersededCount ? '' : 'ml-auto'">{{ pluginGroups.length }}</UBadge>
           </div>
+          <PluginAutoRemovalSwitch class="mb-4" />
           <URadioGroup
             v-if="pluginGroups.length"
             v-model="typeTab"

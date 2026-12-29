@@ -79,7 +79,15 @@
     "theme_light": "Claro",
     "theme_dark": "Oscuro",
     "language_and_theme": "Idioma y tema",
-    "language_in_progress": "{name} (en curso)"
+    "language_in_progress": "{name} (en curso)",
+    "theme_midnight": "Midnight",
+    "theme_oled": "Negro OLED",
+    "theme_sand": "Arena",
+    "theme_contrast": "Alto contraste",
+    "follow_server": "Como el servidor ({name})",
+    "follow_server_short": "Servidor ({name})",
+    "brightness": "Brillo",
+    "theme_standard": "Estándar"
   },
   "footer": {
     "made_with": "Made with",

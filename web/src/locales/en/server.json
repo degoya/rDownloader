@@ -1486,7 +1486,11 @@
     "backup.setup_folder_elsewhere": "{path} is not on a drive of this machine. Choose a folder with a drive letter here. You can set up a folder on another computer after signing in.",
     "backup.restore_path_not_checked": "{count} folder is on another computer and was not checked. After signing in, look under storage locations and hotfolders whether it can be reached. | {count} folders are on another computer and were not checked. After signing in, look under storage locations and hotfolders whether they can be reached.",
     "download.hoster_tries_spent": "Stopped after {tries} refused tries, because the hoster asks for it. Start the download again to try once more. Last reason: {reason}",
-    "download.hoster_support_ended": "rDownloader no longer supports {host} since version 1.73. The link stays in your list but can no longer be loaded."
+    "download.hoster_support_ended": "rDownloader no longer supports {host} since version 1.73. The link stays in your list but can no longer be loaded.",
+    "settings.interface_theme_invalid": "There is no such theme.",
+    "settings.interface_palette_invalid": "There is no such accent colour.",
+    "auth.confirmation_required": "Enter the administrator password for this, or sign in once more first with a passkey or through the identity provider.",
+    "session.notice_dismissed": "Notice dismissed"
   },
   "capabilities": {
     "media_download": "media downloads",

@@ -54,6 +54,7 @@ mod host_holds;
 mod host_wait;
 mod hostblock;
 pub mod hoster_catalogue;
+mod hoster_speed;
 mod hoster_tries;
 #[cfg(test)]
 mod kept_progress_tests;
@@ -407,6 +408,8 @@ pub struct SchedulerHandle {
     runners: Arc<runner::RunnerRegistry>,
     /// Smoothed transfer rates, sampled by the supervise loop. In memory only.
     rates: Arc<rates::RateSampler>,
+    /// How fast each hoster delivers, until the next flush (RD-1750-02).
+    hoster_speeds: Arc<hoster_speed::HosterSpeeds>,
     /// What holds the transfers up, and the slow connections replaced (RD-1710-02).
     pace: rd_http::PaceBook,
     /// One package move at a time between the same drives (RD-1640-06). The start carries on

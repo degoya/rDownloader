@@ -70,5 +70,24 @@
     "quota_used": "{used} of {limit}",
     "used_up_backup": "Used up · backup only",
     "used_up_pause": "Used up · paused"
+  },
+  "hosters": {
+    "title": "Speed per hoster",
+    "description": "Average and highest speed while something was downloading, and a guess at what holds a hoster back. It is a hint, not proof. Counted per day (UTC): 24 hours here means yesterday and today.",
+    "overall": "Everything together: {average} on average, {peak} at most.",
+    "hoster": "Hoster",
+    "average": "Average",
+    "peak": "Highest",
+    "bytes": "Data",
+    "verdict": "Assessment",
+    "other": "Other addresses",
+    "via": "via {service}",
+    "verdicts": {
+      "too_little": "Too little measured so far (under a minute).",
+      "own_limit": "Your speed limit in rDownloader is holding it back.",
+      "nothing_to_compare": "Nothing else measured yet to compare it with.",
+      "line_full": "Your connection is probably full.",
+      "hoster_slower": "Probably slow at the other end: your connection has been clearly faster."
+    }
   }
 }

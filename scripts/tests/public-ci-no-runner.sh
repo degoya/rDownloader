@@ -20,7 +20,7 @@ trap 'rm -rf "${SCRATCH:?}"' EXIT
 source "$ROOT/scripts/tests/lib/expect.sh"
 
 export RD_PUBLIC_DIR="$SCRATCH/none" RD_PUBLIC_REPO=owner/repo RD_PUBLIC_CI_POLL=0
-unset RD_PUBLIC_CI_STOP RD_PUBLIC_CI_RERUNS RD_PUBLIC_CI_RERUN_PAUSE RD_PUBLIC_CI_TIMEOUT RD_PUBLIC_CI_CEILING
+unset RD_PUBLIC_CI_STOP RD_PUBLIC_CI_RERUNS RD_PUBLIC_CI_RERUN_PAUSE RD_PUBLIC_CI_RERUN_FOR RD_PUBLIC_CI_TIMEOUT RD_PUBLIC_CI_CEILING
 mkdir -p "$SCRATCH/bin"
 
 # gh: run <id> stands at the attempt in $FAKE/<id>.attempt. $FAKE/<id>.<attempt>.run holds one
@@ -128,7 +128,7 @@ expect_status "no runner, then one: green without anybody" 0
 expect "one rerun" 1 "$(reruns)"
 expect_true "of the missing jobs alone, and only once the run had ended" \
     'grep -qx "run rerun 8 --repo owner/repo --failed" "$FAKE/calls"'
-expect_output "said beforehand, with try and pause" "try 1 of 5 follows in 300s"
+expect_output "said beforehand, with try and pause" "try 1 of 48 follows in 300s"
 expect "the job without a runner is reported once" 1 "$(said 'smoke: cancelled by GitHub, no runner took it')"
 expect "and its green of the new attempt too" 1 "$(said 'platform (macos-15) / smoke: success')"
 expect "a job green in the first attempt is not reported again" 1 "$(said 'rust (macos-15): success')"
@@ -137,20 +137,29 @@ expect_true "nothing is called red" '! grep -q "is red" <<< "$output"'
 
 # --- never a runner -----------------------------------------------------------------------------
 new_case
-for n in 1 2 3 4 5 6; do attempt 8 "$n" CI "in_progress -,completed cancelled" "$GREEN" "$NONE"; done
+for n in {1..80}; do attempt 8 "$n" CI "in_progress -,completed cancelled" "$GREEN" "$NONE"; done
+export RD_PUBLIC_CI_RERUN_FOR=7200
 wait_ci
 expect_status "no runner in any attempt: an exit of its own" 69
-expect "five reruns, no more" 5 "$(reruns)"
+unset RD_PUBLIC_CI_RERUN_FOR
+expect_true "tried to the end of the time" '(( $(awk "END { print \$2 }" "$FAKE/reruns") > 7200 - 1200 ))'
+expect_true "and not beyond it" '(( $(awk "END { print \$2 }" "$FAKE/reruns") <= 7200 + 300 ))'
 expect_true "the first after the first pause" '[[ "$(awk "NR == 1 { print \$2 }" "$FAKE/reruns")" -ge 300 ]]'
-expect "each pause twice the one before" "600 1200 2400 4800" \
-    "$(sed -n 's/.* try [2-5] of 5 follows in \([0-9]*\)s.*/\1/p' <<< "$output" | paste -sd' ')"
+expect "every further one after ten minutes" "600" \
+    "$(sed -n 's/.* try \([2-9]\|[1-9][0-9]\) of 48 follows in \([0-9]*\)s.*/\2/p' <<< "$output" | sort -u | paste -sd' ')"
 expect "and kept" "" \
-    "$(awk 'BEGIN { pause = 300 } { if ($2 - last < pause) print "try " NR " too early"; last = $2; pause *= 2 }' "$FAKE/reruns")"
+    "$(awk 'BEGIN { pause = 300 } { if ($2 - last < pause) print "try " NR " too early"; last = $2; pause = 600 }' "$FAKE/reruns")"
 expect_output "naming the reason and the job" \
     "GitHub gave a job no runner, and nothing failed: platform (macos-15) / smoke (https://example.invalid/jobs/81)"
-expect_output "that it was tried" "no runner after 5 more tries"
+expect_output "that it was tried" "no runner after $(reruns) more tries in 2 h"
 expect_output "and the command" "    gh run rerun 8 --repo owner/repo --failed"
 expect_true "not as red" '! grep -q "is red" <<< "$output"'
+
+new_case
+for n in {1..80}; do attempt 8 "$n" CI "completed cancelled" "$NONE"; done
+wait_ci
+expect_status "twelve hours of cancelled runs end as well" 69
+expect "within the reruns GitHub allows a run" 48 "$(reruns)"
 
 new_case
 for n in 1 2 3; do attempt 8 "$n" CI "completed cancelled" "$NONE"; done

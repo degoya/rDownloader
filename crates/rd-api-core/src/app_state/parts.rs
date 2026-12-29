@@ -160,6 +160,10 @@ pub struct AdminState {
     pub capture_agents: capture_agents::CaptureAgents,
     /// Whose turn it is to write the settings document (RD-1480-07): taken by every writer of it.
     pub settings_turn: crate::SettingsTurn,
+    /// The same for which plugin versions are chosen and installed (RD-1750-04): taken by every
+    /// writer of a version choice and by every removal of a version, so none of them acts on
+    /// what another is changing.
+    pub plugin_versions_turn: crate::SettingsTurn,
 }
 
 /// The running process itself: its build, the local control token, the stop and the restart.

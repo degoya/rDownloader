@@ -29,6 +29,7 @@ const SIGN_IN: Record<string, string[]> = {
   // A backup without a sign-in password: the first one is set here.
   'web/src/components/wizard/WizardRestore.vue': ['newPassword', 'confirmation'],
   'web/src/components/settings/FullRestoreDialog.vue': ['password'],
+  'web/src/components/settings/NewAccessConfirmation.vue': ['password'],
   'web/src/components/settings/SettingsBackupRestore.vue': ['importPassword'],
   'web/src/components/settings/SettingsMfaCard.vue': ['password'],
   'web/src/components/settings/SettingsOidcCard.vue': ['password'],

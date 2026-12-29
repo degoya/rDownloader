@@ -325,7 +325,7 @@ async fn a_refused_package_counts_and_a_check_does_not() {
     let server = spawn_paced(Pace::new(refused.len(), Duration::from_secs(3600))).await;
     let address = server.addr();
     for (path, body, expected) in refused {
-        for check in ["/flash", "/jdcheck.js"] {
+        for check in ["/flash", "/flash/", "/jdcheck.js"] {
             let response = client()
                 .get(format!("http://{address}{check}"))
                 .send()

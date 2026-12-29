@@ -211,7 +211,7 @@ so it takes those requests in the browser instead (RD-1260-10):
   background, once a minute and whenever a page looks for the agent). If anything answers there
   — the desktop agent, or another Click'n'Load program — the extension answers nothing and hands
   nothing over.
-- `/jdcheck.js` and `/flash` are answered as the agent answers them, from three files the
+- `/jdcheck.js` and `/flash` (or `/flash/`) are answered as the agent answers them, from three files the
   extension ships (`src/cnl/`, its only `web_accessible_resources`; Chrome exposes them only under
   its per-session dynamic id, `use_dynamic_url`, so a page cannot probe a fixed extension address
   to detect it). A `POST` or `GET` to
@@ -236,8 +236,9 @@ so it takes those requests in the browser instead (RD-1260-10):
   files — only for the allowed sites, and only while nothing answers there — and an observing
   listener reads the form of an add the rules took.
 - **Accept Click'n'Load without the desktop agent** in the options switches it off; it is on by
-  default and needs the capture token. A preflight (`OPTIONS`) cannot be answered from an
-  extension, so a page that posts with `fetch()` and a header of its own still needs the agent.
+  default and needs the capture token. A page that posts with `fetch()` and a header of its own is
+  taken too: the browser hands the extension the `POST` before it would ask the port for permission
+  (`OPTIONS`, which an extension cannot answer). Seen in Chromium 160 and Firefox 162 (RD-1690-01).
 
 ## Sending a local file
 

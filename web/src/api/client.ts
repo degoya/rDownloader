@@ -77,10 +77,10 @@ export const NETWORK_UNREACHABLE = 'network.unreachable'
  * call sites had no `try`: a store's `refresh()` stopped half way with its in-flight flag
  * still set, and every later event was deferred behind it until a reload. As a `503` with a
  * stable code every caller meets the failure in `{ error }`, where it already handles refusals.
- * An abort is left alone: it is the caller's own decision, not a failure to report.
+ * An abort, by hand or by `AbortSignal.timeout`, is left alone: it is the caller's own decision, not a failure to report.
  */
 function networkFailure(error: unknown): Response | undefined {
-  if (error instanceof DOMException && error.name === 'AbortError') return undefined
+  if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError')) return undefined
   reportServiceUnreachable()
   const response = new Response(
     JSON.stringify({ error: 'The service could not be reached', code: NETWORK_UNREACHABLE }),

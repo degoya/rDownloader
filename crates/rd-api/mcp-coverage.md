@@ -14,7 +14,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 
 <!-- BEGIN generated: scripts/mcp-coverage.sh -->
 
-**127 capabilities, 95 covered by a tool, 32 deliberately out (16 of them on the owner's line of 2026-09-23).** 541 REST operations, 277 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
+**128 capabilities, 96 covered by a tool, 32 deliberately out (16 of them on the owner's line of 2026-09-23).** 545 REST operations, 278 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
 
 ### Covered
 
@@ -49,6 +49,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | Choosing the bundled services | Setup wizard, Settings > Plugins > Catalogue | 3 | `install_bundled_services`, `list_bundled_services`, `remove_bundled_services` |
 | Remote jobs | Remote jobs | 9 | `choose_remote_job_entries`, `clear_remote_jobs`, `forget_remote_job`, `hand_over_collector_package`, `hand_over_subscription_item`, `list_remote_jobs`, `submit_nzb_import_remote_job`, `submit_package_remote_job`, `submit_remote_job` |
 | Transfer statistics | Statistics | 1 | `get_transfer_stats` |
+| Speed per hoster | Statistics | 1 | `get_hoster_speed` |
 | Traffic per Usenet server and its quota | Statistics, Settings > Usenet | 2 | `get_usenet_server_traffic`, `set_usenet_server_quota` |
 | The log store and its redacted export | Logs | 2 | `export_log_records`, `list_log_records` |
 | The log level and a debug window | Logs, Settings > System | 4 | `get_log_level`, `set_log_level`, `start_log_debug`, `stop_log_debug` |
@@ -125,7 +126,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | Importing Usenet servers from SABnzbd or NZBGet | Settings > Usenet > Import servers | 1 | Owner's decision, 2026-12-15 (RD-1590-02): preview only. The file carries the servers' passwords; the takeover happens in the interface, so such a file never has to go through a model to be used. |
 | Turning push on in this browser | Settings > Interface | 2 | A push subscription is made by a browser's own push service for that very browser; an agent has no browser to subscribe. list_web_push_subscriptions and delete_web_push_subscription manage the ones there are. |
 | Deleting a remote job at the provider | Remote jobs | 1 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |
-| Signing in, sessions, second factor and API tokens | Login, Settings > Security | 41 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |
+| Signing in, sessions, second factor and API tokens | Login, Settings > Security | 44 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |
 | Signing in at a provider | Settings > Accounts | 14 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |
 | Trying a stored credential or destination | several forms | 7 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |
 | Remote logins and trusted host keys | Settings > Remote | 8 | Owner's decision, 2026-09-23 (RD-120-32): not offered. A tool that hands out a secret, takes one in, gives a consent, or changes something outside this machine irreversibly is not offered -- not because it could not be built, but because an agent holding it could do what the person meant to do themselves. |

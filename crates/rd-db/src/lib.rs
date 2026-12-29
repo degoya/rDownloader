@@ -53,6 +53,7 @@ mod facade_download_batches;
 mod facade_downloads;
 mod facade_full_backup;
 mod facade_history;
+mod facade_hoster_speed;
 mod facade_indexers;
 mod facade_link_filters;
 mod facade_logs;
@@ -82,6 +83,7 @@ mod finished_package_store;
 mod full_backup_store;
 mod helpers;
 mod history_store;
+mod hoster_speed_store;
 mod hoster_tries;
 mod indexer_store;
 pub mod intake_notice;
@@ -126,6 +128,7 @@ mod replay_store;
 pub mod restore_copy;
 mod retention;
 mod service_settings;
+mod session_marks;
 mod session_store;
 mod set_reads;
 pub mod settings_watch;
@@ -227,6 +230,7 @@ pub use history_store::{
     POSTPROCESS_FAILED_CODE as HISTORY_POSTPROCESS_FAILED_CODE,
     UNPACK_FAILED_CODE as HISTORY_UNPACK_FAILED_CODE,
 };
+pub use hoster_speed_store::{EVERY_HOSTER, HosterSpeedFigures, OTHER_ADDRESSES};
 pub use indexer_store::NewIndexer;
 pub use link_filter_apply::LinkFilterOutcome;
 pub use link_filter_store::NewLinkFilterRule;
@@ -263,7 +267,7 @@ pub use service_settings::{
     SERVICE_SETTINGS_KEY, SettingsFieldError, parse_service_settings,
     parse_service_settings_per_field, service_setting_field_of,
 };
-pub use session_store::TOUCH_INTERVAL_SECONDS as SESSION_TOUCH_INTERVAL_SECONDS;
+pub use session_store::{NewSession, TOUCH_INTERVAL_SECONDS as SESSION_TOUCH_INTERVAL_SECONDS};
 pub use set_reads::NzbFileDamage;
 pub use site_rule_checks_store::{NewSiteRuleCheck, SiteRuleCheck};
 pub use site_rule_switches_store::{SCOPE_GROUP, SiteRuleSwitch};

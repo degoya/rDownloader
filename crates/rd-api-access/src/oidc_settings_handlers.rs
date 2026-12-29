@@ -122,8 +122,7 @@ async fn view(state: &AppState, audit: &AuditContext) -> Result<OidcSettings, Ap
         Some(config) => oidc_client::identity(state, config).await?,
         None => None,
     };
-    let current = audit.session_id().map(|id| id.to_string());
-    let proven = oidc_client::proven_session(state).await?;
+    let fresh = crate::password_login_handlers::fresh_provider_session(state, audit).await?;
     Ok(OidcSettings {
         configured: config.is_some(),
         issuer: config.as_ref().map(|config| config.issuer.clone()),
@@ -138,7 +137,7 @@ async fn view(state: &AppState, audit: &AuditContext) -> Result<OidcSettings, Ap
             .and_then(|config| config.group_value.clone()),
         provider_logout: config.as_ref().is_some_and(|config| config.provider_logout),
         redirect_uri: oidc_client::redirect_uri(state).await,
-        provider_session: identity.is_some() && current.is_some() && current == proven,
+        provider_session: identity.is_some() && fresh,
         identity: identity.map(|identity| OidcIdentity {
             issuer: identity.issuer,
             label: identity.label,

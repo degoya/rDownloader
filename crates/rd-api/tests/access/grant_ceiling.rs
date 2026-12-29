@@ -138,7 +138,7 @@ async fn a_session_still_mints_every_area() {
         &harness.router,
         "/api/v1/api-tokens",
         &session,
-        serde_json::json!({ "label": "Everything", "scopes": ["api:*"] }),
+        serde_json::json!({ "password": PASSWORD, "label": "Everything", "scopes": ["api:*"] }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -229,7 +229,7 @@ async fn a_session_still_pairs_capture_with_every_area() {
         &harness.router,
         "/api/v1/capture/pair",
         &session,
-        serde_json::json!({ "label": "Laptop", "queue_control": true, "server_update": true }),
+        serde_json::json!({ "password": PASSWORD, "label": "Laptop", "queue_control": true, "server_update": true }),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");

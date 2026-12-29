@@ -114,3 +114,16 @@ describe('CapturePairingCard', () => {
     expect(screen.getByTestId('pairing-command-hint').textContent).toBe(system.pairing.command_hint)
   })
 })
+
+describe('CapturePairingCard and the password (RD-1750-06)', () => {
+  it('sends it with the pairing and forgets it afterwards', async () => {
+    vi.mocked(api.POST).mockReset()
+    vi.mocked(api.POST).mockResolvedValue({ data: { bearer: 'secret', token: TOKEN } } as never)
+    const { container } = renderCard()
+    const field = container.querySelector<HTMLInputElement>('input[type="password"]')
+    if (!field) throw new Error('the password field is missing')
+    await fireEvent.update(field, 'correct-horse-battery')
+    expect(await pair(container)).toMatchObject({ body: { password: 'correct-horse-battery' } })
+    await waitFor(() => expect(field.value).toBe(''))
+  })
+})

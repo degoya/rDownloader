@@ -9,8 +9,8 @@ use axum::{
 use serde_json::{Value, json};
 
 use super::browser::{
-    PASSWORD, callback, configure, cookie, from_browser, linked_world, parameter, provider_session,
-    refusal, world_with,
+    ADMINISTRATOR, PASSWORD, callback, configure, cookie, from_browser, linked_world, location,
+    parameter, provider_session, refusal, start_raw, world_with,
 };
 use crate::common::{self, idp::Grant};
 
@@ -111,4 +111,57 @@ async fn a_group_condition_does_not_change_while_the_password_form_is_off() {
     assert_eq!(body["display_name"], "Authentik");
     assert!(body["group_claim"].is_null(), "{body}");
     provider_session(&world, "after", 122).await;
+}
+
+/// RD-1750-05: the provider's redirect back carries neither the choice nor the session cookie, so
+/// both are kept at the start: the new session stays, the one the browser came with is over, and
+/// the start that any page can link to never leads to a session that stays.
+#[tokio::test]
+async fn staying_signed_in_and_the_session_before_survive_the_way_to_the_provider() {
+    let world = linked_world().await;
+    let router = &world.harness.router;
+    let before = provider_session(&world, "before", 3).await;
+    let (_, status) = common::get_with_cookie(router, "/api/v1/auth/status", &before).await;
+    assert_eq!(status["stays_signed_in"], false, "{status}");
+
+    let request = from_browser("POST", "/api/v1/auth/oidc/start", 3)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, format!("rd_session={before}"))
+        .body(axum::body::Body::from(
+            json!({ "return_to": "/downloads", "stay_signed_in": true }).to_string(),
+        ))
+        .expect("request");
+    let (code, headers, bytes) = common::send_raw(router, request).await;
+    assert_eq!(code, StatusCode::OK);
+    let answer: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON");
+    let address = answer["authorization_url"].as_str().expect("an address");
+    world.idp.expect_code(
+        "stay",
+        common::idp::Grant::for_request(address, ADMINISTRATOR),
+    );
+    let binding = cookie(&headers, "rd_oidc").expect("the binding");
+    let state = parameter(address, "state").expect("a state");
+    let (_, headers) = callback(&world, &state, "stay", Some(&binding), 3).await;
+    assert_eq!(location(&headers), "/downloads");
+    let after = common::session_cookie(&headers).expect("a session");
+    let (_, status) = common::get_with_cookie(router, "/api/v1/auth/status", &after).await;
+    assert_eq!(status["stays_signed_in"], true, "{status}");
+    let (_, status) = common::get_with_cookie(router, "/api/v1/auth/status", &before).await;
+    assert_eq!(status["authenticated"], false, "{status}");
+}
+
+/// A link on another site starts nothing: with a provider that asks nothing it would put an ordinary
+/// session over the one this browser has.
+#[tokio::test]
+async fn a_link_on_another_site_starts_no_sign_in() {
+    let world = linked_world().await;
+    for site in ["cross-site", "same-site"] {
+        let extra = [("sec-fetch-site", site)];
+        let (status, headers) = start_raw(&world, Some("/downloads"), 3, &extra).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{site}");
+        assert_eq!(location(&headers), "/downloads", "{site}");
+        assert_eq!(cookie(&headers, "rd_oidc"), None, "{site}");
+    }
+    let (status, _) = start_raw(&world, None, 3, &[("sec-fetch-site", "none")]).await;
+    assert_eq!(status, StatusCode::FOUND);
 }

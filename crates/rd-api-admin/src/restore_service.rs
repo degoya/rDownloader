@@ -306,6 +306,14 @@ pub(crate) enum Mode {
     Restore,
 }
 
+/// Removes what a restore that goes no further has made.
+async fn discard(state: &AppState, checked: &Checked) {
+    restore_checks::forget_minted(state, &checked.minted).await;
+    if let Err(cleanup) = tokio::fs::remove_dir_all(&checked.work).await {
+        tracing::warn!(%cleanup, "a refused restore's work folder could not be removed");
+    }
+}
+
 /// Stages a checked copy for the next start and audits it; answers with what was staged and
 /// the report of its checks.
 pub(crate) async fn stage(
@@ -327,6 +335,13 @@ pub(crate) async fn stage(
         of_new_installation,
     };
     let work = checked.work.clone();
+    // Whoever was signed in when the backup was made is not signed in by restoring it.
+    if let Err(error) =
+        rd_db::copy_references::drop_sessions(&work.join(rd_backup::manifest::DATABASE_PART)).await
+    {
+        discard(state, &checked).await;
+        return Err(error.into());
+    }
     let staged = {
         let layout = layout.clone();
         let pending = pending.clone();
@@ -335,10 +350,7 @@ pub(crate) async fn stage(
             .map_err(anyhow::Error::from)?
     };
     if let Err(error) = staged {
-        restore_checks::forget_minted(state, &checked.minted).await;
-        if let Err(cleanup) = tokio::fs::remove_dir_all(&checked.work).await {
-            tracing::warn!(%cleanup, "a refused restore's work folder could not be removed");
-        }
+        discard(state, &checked).await;
         return Err(ApiError::conflict(
             "backup.restore_pending_exists",
             format!("{error:#}"),

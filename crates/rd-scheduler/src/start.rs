@@ -152,6 +152,7 @@ impl SchedulerHandle {
             free_slots: Arc::new(Mutex::new(HashMap::new())),
             runners: Arc::new(runner::RunnerRegistry::new(runners)),
             rates: Arc::new(rates::RateSampler::default()),
+            hoster_speeds: Arc::default(),
             pace: rd_http::PaceBook::default(),
             move_turns: Arc::default(),
             places: Arc::default(),
@@ -237,6 +238,7 @@ impl SchedulerHandle {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         self.keep_pace().await;
+        self.keep_hoster_speeds().await;
         self.database.checkpoint_wal().await
     }
 }

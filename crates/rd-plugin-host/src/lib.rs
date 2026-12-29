@@ -86,7 +86,7 @@ pub use transfer::{
     RemoteFile, TransferBackend, TransferJob, TransferOutcome, TransferState, TransferTarget,
 };
 pub use verifier::{PluginVerifier, package_digest};
-pub use versions::{VersionChoice, VersionChoices, VersionRole, default_version};
+pub use versions::{VersionChoice, VersionChoices, VersionRole, compare_versions, default_version};
 
 use std::path::PathBuf;
 

@@ -147,16 +147,22 @@ pub(crate) fn end_fetch(account_id: AccountId) {
 /// Whether `url` points at one of the catalogue's hosters (or a subdomain of one).
 #[must_use]
 pub fn supports(hosters: &[String], url: &Url) -> bool {
-    let Some(host) = url.host_str() else {
-        return false;
-    };
+    entry_for(hosters, url).is_some()
+}
+
+/// The entry of `hosters` that `url` belongs to: the name the catalogue uses, not the host.
+#[must_use]
+pub(crate) fn entry_for<'a>(hosters: &'a [String], url: &Url) -> Option<&'a str> {
     // The shared host form (audit 1.9.1, INTAKE-11), so a catalogue match and a host block
     // agree on what the link's host is.
-    let host = rd_core::host_key(host);
-    hosters.iter().any(|hoster| {
-        let hoster = hoster.to_ascii_lowercase();
-        host == hoster || host.ends_with(&format!(".{hoster}"))
-    })
+    let host = rd_core::host_key(url.host_str()?);
+    hosters
+        .iter()
+        .find(|hoster| {
+            let hoster = hoster.to_ascii_lowercase();
+            host == hoster || host.ends_with(&format!(".{hoster}"))
+        })
+        .map(String::as_str)
 }
 
 #[cfg(test)]

@@ -260,7 +260,11 @@ async fn a_fresh_installation_is_the_old_one_after_the_restore() {
     let (status, body) = common::patch_json(
         &old.router,
         "/api/v1/settings",
-        json!({ "disabled_plugins": [OFF, REMOVED] }),
+        json!({
+            "disabled_plugins": [OFF, REMOVED],
+            "interface_theme": "midnight",
+            "interface_palette": "rose",
+        }),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -378,6 +382,9 @@ async fn a_fresh_installation_is_the_old_one_after_the_restore() {
     assert_eq!(installed(place.path()), [KEPT, OFF]);
     let (_, settings) = common::get_json(&restored.router, "/api/v1/settings").await;
     assert_eq!(settings["disabled_plugins"], json!([OFF, REMOVED]));
+    // The look every browser takes comes back with the rest (RD-1750-01).
+    assert_eq!(settings["interface_theme"], "midnight");
+    assert_eq!(settings["interface_palette"], "rose");
     let withdrawn = restored
         .database
         .list_plugin_digest_revocations()

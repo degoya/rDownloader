@@ -7,6 +7,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settingsPassword } from '@/composables/settingsPassword'
 import { apiClientMock, confirmMock, eventStreamMock, toastMock } from '@/test/mocks'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -187,10 +188,20 @@ describe('leaving the settings with unsaved changes', () => {
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(router.currentRoute.value.path).toBe('/settings/security')
 
+    // Switching the sign-in off takes the password, beside the changed field (RD-1750-06).
+    const typed = () => fireEvent.update(container.querySelector('[data-testid="new-access-confirmation"] input')!, 'correct-horse-battery')
+    await typed()
+    vi.mocked(api.PATCH).mockResolvedValueOnce({ error: { code: 'auth.invalid_credentials', message: 'no' }, response: new Response(null, { status: 401 }) } as never)
+    // The unsaved switch and its password go along to another page; a refusal leads back to the field.
+    confirm.mockResolvedValue(true)
+    await router.push('/settings/general')
     await fireEvent.click(screen.getByRole('button', { name: settingsCatalogue.save }))
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledTimes(1))
-    const [, init] = vi.mocked(api.PATCH).mock.calls[0] as unknown as [string, { body: { admin_login_disabled: boolean } }]
-    expect(init.body.admin_login_disabled).toBe(true)
+    const [, init] = vi.mocked(api.PATCH).mock.calls[0] as unknown as [string, { body: Record<string, unknown> }]
+    expect(init.body).toEqual({ admin_login_disabled: true, password: 'correct-horse-battery' })
+    await waitFor(() => expect(router.currentRoute.value.path).toBe('/settings/security'))
+    await waitFor(() => expect(container.querySelector('[data-testid="new-access-confirmation"] input')).not.toBeNull())
+    expect(settingsPassword.value).toBe('')
   })
 
   it('guards the NNTP limits on the Usenet page they moved to', async () => {

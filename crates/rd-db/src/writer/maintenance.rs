@@ -42,6 +42,16 @@ impl Writer {
                     crate::stats_store::prune(&mut self.connection, retention, now).await,
                 );
             }
+            MaintenanceCommand::RecordHosterSpeed {
+                figures,
+                now,
+                reply,
+            } => {
+                send(
+                    reply,
+                    crate::hoster_speed_store::record(&mut self.connection, &figures, now).await,
+                );
+            }
             MaintenanceCommand::ClearTransferStats { reply } => {
                 send(reply, crate::stats_store::clear(&mut self.connection).await);
             }

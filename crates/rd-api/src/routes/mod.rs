@@ -10,6 +10,7 @@ pub(crate) mod lifecycle;
 pub(crate) mod media;
 pub(crate) mod notify;
 pub(crate) mod plugins;
+pub(crate) mod public;
 pub(crate) mod queue;
 pub(crate) mod restore;
 pub(crate) mod security;

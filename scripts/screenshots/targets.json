@@ -46,11 +46,12 @@
     "55-notification-deliveries-media": "needs deliveries to real media servers",
     "56-jellyfin-library-new-item": "Jellyfin, not rDownloader",
     "57-jellyfin-big-buck-bunny": "Jellyfin, not rDownloader",
-    "58-color-palettes": "a grid composed from every colour theme",
-    "59-palette-ocean-dark": "a colour theme switched by hand",
-    "60-palette-rose-light": "a colour theme switched by hand",
-    "61-palette-forest-dark": "a colour theme switched by hand",
+    "58-color-palettes": "a grid composed from every accent colour",
+    "59-palette-ocean-dark": "an accent colour switched by hand",
+    "60-palette-rose-light": "an accent colour switched by hand",
+    "61-palette-forest-dark": "an accent colour switched by hand",
     "71-settings-notifications-path-mapping": "needs the Plex destination with a reachable Plex server",
-    "79-setup-wizard-restore-contents": "needs a full backup of another installation on a service nobody set up"
+    "79-setup-wizard-restore-contents": "needs a full backup of another installation on a service nobody set up",
+    "80-themes": "a grid composed from every theme"
   }
 }

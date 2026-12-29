@@ -93,6 +93,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/auth/oidc/identity", Method::DELETE, SECRETS),
     entry("/api/v1/auth/oidc/link", Method::POST, SECRETS),
     entry("/api/v1/auth/oidc/start", Method::GET, PUBLIC),
+    entry("/api/v1/auth/oidc/start", Method::POST, PUBLIC),
     entry("/api/v1/auth/passkey/challenge", Method::POST, PUBLIC),
     entry("/api/v1/auth/passkey/login", Method::POST, PUBLIC),
     // Not public, unlike the rest of `/auth`: a change of the administrator password is a
@@ -106,6 +107,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     // A new password without the current one (RD-190-24): only the local control token opens
     // it, priced like the way back in above, and the handler refuses every other credential.
     entry("/api/v1/auth/password/reset", Method::POST, ADMIN),
+    entry("/api/v1/auth/session/renew", Method::POST, PUBLIC),
     entry("/api/v1/auth/setup", Method::POST, PUBLIC),
     entry("/api/v1/auth/status", Method::GET, PUBLIC),
     entry("/api/v1/automations", Method::GET, CONFIG),
@@ -806,6 +808,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/routing/export", Method::GET, ADMIN),
     entry("/api/v1/routing/import", Method::POST, ADMIN),
     entry("/api/v1/sessions", Method::GET, SECRETS),
+    entry("/api/v1/sessions/copied", Method::DELETE, SECRETS),
     entry("/api/v1/sessions/revoke-others", Method::POST, SECRETS),
     entry("/api/v1/sessions/{id}", Method::DELETE, SECRETS),
     entry("/api/v1/settings", Method::GET, CONFIG),
@@ -852,6 +855,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/site-rules/{id}", Method::GET, CONFIG),
     entry("/api/v1/site-rules/{id}", Method::PUT, CONFIG),
     entry("/api/v1/site-rules/{id}/enabled", Method::PUT, CONFIG),
+    entry("/api/v1/stats/hosters", Method::GET, READ),
     entry("/api/v1/stats/transfers", Method::GET, READ),
     // Reading the figures is a status page's business; throwing them away is not
     // (RD-120-34).

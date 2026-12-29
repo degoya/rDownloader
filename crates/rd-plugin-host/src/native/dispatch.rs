@@ -136,6 +136,24 @@ impl ResolverService {
             .any(|resolver| chain.selectable(resolver) && resolver.matches(url))
     }
 
+    /// The domain under which an installed resolver's manifest names the host of `url`: the
+    /// entry, never the host, so `a7.files.example` answers `files.example` for
+    /// `*.files.example` (RD-1750-02). A multihoster's `*` names nobody.
+    #[must_use]
+    pub fn claimed_domain(&self, url: &Url) -> Option<String> {
+        let host = url.host_str()?.to_ascii_lowercase();
+        let chain = self.chain();
+        chain
+            .resolvers
+            .iter()
+            .filter(|resolver| chain.selectable(resolver))
+            .flat_map(|resolver| &resolver.metadata().domains)
+            .find(|domain| {
+                rd_core::host_pattern_matches(domain, &host, rd_core::WildcardApex::Included)
+            })
+            .map(|domain| domain.strip_prefix("*.").unwrap_or(domain).to_owned())
+    }
+
     /// Runs the provider resolver's redaction-safe account check.
     pub async fn check_account(&self, account_id: AccountId) -> Result<AccountStatus, Failure> {
         let provider = account_provider(&self.database, account_id).await?;

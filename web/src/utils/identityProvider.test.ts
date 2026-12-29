@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { readProviderReturn, startUrl, withoutProviderReturn } from './identityProvider'
+import { currentPage, readProviderReturn, withoutProviderReturn } from './identityProvider'
 
 describe('identity provider navigations', () => {
-  it('asks the start to come back to the page the sign-in screen covered', () => {
-    expect(startUrl('/')).toBe('/api/v1/auth/oidc/start')
-    expect(startUrl('/downloads?view=packages')).toBe(
-      '/api/v1/auth/oidc/start?return_to=%2Fdownloads%3Fview%3Dpackages'
-    )
+  it('names the page the sign-in screen covers', () => {
+    window.history.replaceState(null, '', '/downloads?view=packages')
+    expect(currentPage()).toBe('/downloads?view=packages')
   })
 
   it('reads a refusal, the reported name and a finished link from the address', () => {

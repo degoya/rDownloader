@@ -27,6 +27,18 @@ pub struct AuthStatus {
     /// Whether the password form is offered. Off only after a proven provider sign-in, and back
     /// on only from the machine the service runs on (D3).
     pub password_login: bool,
+    /// Whether the sign-in may offer to stay signed in on the device.
+    pub stay_offered: bool,
+    /// Whether the session of this request stays signed in; its cookie is then to be renewed at
+    /// `POST /auth/session/renew` now and then.
+    pub stays_signed_in: bool,
+    /// How the session of this request was signed in to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_in_with: Option<rd_core::SignInMethod>,
+    /// When a session was ended because its cookie was used in two places, until the notice is
+    /// dismissed. Only told to a caller that is signed in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied_session_at: Option<rd_core::Timestamp>,
 }
 
 /// First-run wizard progress plus what the install already has configured.
@@ -77,6 +89,38 @@ pub struct LoginRequest {
     /// caller something about the account.
     #[serde(default)]
     pub code: Option<String>,
+    /// Stay signed in on this device: the session limits do not end this session, only signing
+    /// out, ending it in the settings, a new password, or 400 days without use. Without effect
+    /// while the settings do not allow it.
+    #[serde(default)]
+    pub stay_signed_in: bool,
+}
+
+/// What came of asking for a new session cookie.
+#[derive(Serialize, ToSchema)]
+pub struct SessionRenewal {
+    /// Whether the session stays signed in; only then is there anything to renew.
+    pub stays_signed_in: bool,
+    /// Whether the answer carries a new cookie. Its next use puts it in force.
+    pub renewed: bool,
+}
+
+/// How to start signing in through the identity provider.
+#[derive(Deserialize, ToSchema)]
+pub struct OidcStartRequest {
+    /// Where to land after signing in, inside this application. Anything else lands on `/`.
+    #[serde(default)]
+    pub return_to: Option<String>,
+    /// Stay signed in on this device; see the sign-in with the password.
+    #[serde(default)]
+    pub stay_signed_in: bool,
+}
+
+/// Where the browser goes to sign in.
+#[derive(Serialize, ToSchema)]
+pub struct OidcStartResponse {
+    /// The identity provider's sign-in address, with this sign-in's state and challenge in it.
+    pub authorization_url: String,
 }
 
 /// A change of the administrator password by somebody who knows the current one (RD-120-22).
@@ -131,6 +175,12 @@ pub struct CapturePairRequest {
     /// what every token paired before the choice existed does.
     #[serde(default)]
     pub expires_in_days: Option<u32>,
+    /// The administrator password, asked of a signed-in session. It may be left out within ten
+    /// minutes of signing in with a passkey or through the identity provider. A token that calls
+    /// this needs none.
+    #[serde(default)]
+    #[schema(write_only)]
+    pub password: Option<String>,
 }
 
 /// Pairing request for a machine API token.
@@ -155,6 +205,12 @@ pub struct ApiTokenRequest {
     /// Absent is no limit; a call above it is refused with `429 api.token_rate_limited`.
     #[serde(default)]
     pub calls_per_minute: Option<u32>,
+    /// The administrator password, asked of a signed-in session. It may be left out within ten
+    /// minutes of signing in with a passkey or through the identity provider. A token that calls
+    /// this needs none.
+    #[serde(default)]
+    #[schema(write_only)]
+    pub password: Option<String>,
 }
 
 /// The new set of areas for a token that already exists.
@@ -170,6 +226,12 @@ pub struct ApiTokenScopesRequest {
     /// intentions. Empty is refused: it has no legacy meaning here, and "no access at all" is
     /// spelled by revoking the token.
     pub scopes: Vec<String>,
+    /// The administrator password, asked of a signed-in session that adds an area. It may be left out within ten
+    /// minutes of signing in with a passkey or through the identity provider. A token that calls
+    /// this needs none.
+    #[serde(default)]
+    #[schema(write_only)]
+    pub password: Option<String>,
 }
 
 /// The limits of a token that already exists (RD-1200-04).

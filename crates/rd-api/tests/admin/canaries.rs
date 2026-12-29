@@ -156,6 +156,7 @@ const PLACES: &[Read] = &[
     Read::Get("/api/v1/routing/export"),
     Read::Get("/api/v1/system/about"),
     Read::Get("/api/v1/stats/usenet-servers"),
+    Read::Get("/api/v1/stats/hosters?range=year"),
     Read::Post("/api/v1/settings/export", r#"{"include_secrets": false}"#),
     Read::Post(
         "/api/v1/settings/export",
@@ -167,6 +168,7 @@ const PLACES: &[Read] = &[
     Read::Tool("list_configuration", r#"{"section": "plugins"}"#),
     Read::Tool("list_usenet_servers", "{}"),
     Read::Tool("get_usenet_server_traffic", "{}"),
+    Read::Tool("get_hoster_speed", "{}"),
     Read::Tool("list_notification_targets", "{}"),
     Read::Tool("list_notification_deliveries", "{}"),
     Read::Tool("get_settings", "{}"),

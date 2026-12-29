@@ -74,12 +74,20 @@
   },
   "preferences": {
     "language": "Sprache",
-    "theme": "Darstellung",
+    "theme": "Design",
     "theme_system": "System",
     "theme_light": "Hell",
     "theme_dark": "Dunkel",
-    "language_and_theme": "Sprache und Darstellung",
-    "language_in_progress": "{name} (in Arbeit)"
+    "language_and_theme": "Sprache und Design",
+    "language_in_progress": "{name} (in Arbeit)",
+    "theme_midnight": "Midnight",
+    "theme_oled": "OLED-Schwarz",
+    "theme_sand": "Sand",
+    "theme_contrast": "Hoher Kontrast",
+    "follow_server": "Wie der Server ({name})",
+    "follow_server_short": "Server ({name})",
+    "brightness": "Helligkeit",
+    "theme_standard": "Standard"
   },
   "footer": {
     "made_with": "Made with",

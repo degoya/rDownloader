@@ -1486,7 +1486,11 @@
     "backup.setup_folder_elsewhere": "{path} liegt nicht auf einem Laufwerk dieses Rechners. Wähle hier einen Ordner mit Laufwerksbuchstaben. Einen Ordner auf einem anderen Rechner kannst du nach der Anmeldung einrichten.",
     "backup.restore_path_not_checked": "{count} Ordner liegt auf einem anderen Rechner und wurde nicht geprüft. Sieh nach der Anmeldung unter Speicherorte und Hotfolder nach, ob er erreichbar ist. | {count} Ordner liegen auf einem anderen Rechner und wurden nicht geprüft. Sieh nach der Anmeldung unter Speicherorte und Hotfolder nach, ob sie erreichbar sind.",
     "download.hoster_tries_spent": "Nach {tries} abgelehnten Versuchen angehalten, weil der Hoster das verlangt. Starte den Download neu, um es wieder zu versuchen. Letzter Grund: {reason}",
-    "download.hoster_support_ended": "rDownloader unterstützt {host} seit Version 1.73 nicht mehr. Der Link bleibt in deiner Liste, lässt sich aber nicht mehr laden."
+    "download.hoster_support_ended": "rDownloader unterstützt {host} seit Version 1.73 nicht mehr. Der Link bleibt in deiner Liste, lässt sich aber nicht mehr laden.",
+    "settings.interface_theme_invalid": "Dieses Design gibt es nicht.",
+    "settings.interface_palette_invalid": "Diese Akzentfarbe gibt es nicht.",
+    "auth.confirmation_required": "Gib dazu das Administrator-Passwort ein oder melde dich vorher noch einmal mit Passkey oder über den Identitätsanbieter an.",
+    "session.notice_dismissed": "Hinweis geschlossen"
   },
   "capabilities": {
     "media_download": "Mediendownloads",

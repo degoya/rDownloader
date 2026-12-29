@@ -468,7 +468,9 @@
       "description": "Se finalizará {count} otra sesión. Esta seguirá activa. | Se finalizarán {count} otras sesiones. Esta seguirá activa.",
       "confirm": "Finalizar",
       "done": "Otras sesiones finalizadas"
-    }
+    },
+    "stays": "Sesión permanente",
+    "detail_stays": "{address} · último uso {lastUsed} · hasta cerrar la sesión"
   },
   "proxy": {
     "eyebrow": "Accesibilidad",
@@ -633,7 +635,9 @@
     "idle_label": "Sin actividad",
     "idle_description": "Horas sin actividad antes de tener que volver a iniciar sesión. De 1 a 720 (30 días).",
     "max_label": "Duración máxima",
-    "max_description": "Horas desde el inicio de sesión tras las que termina, incluso en mitad del trabajo. De 1 a 2160 (90 días)."
+    "max_description": "Horas desde el inicio de sesión tras las que termina, incluso en mitad del trabajo. De 1 a 2160 (90 días).",
+    "stay_label": "Ofrecer mantener la sesión iniciada",
+    "stay_description": "Los dos límites de arriba no se aplican a quien marca «Mantener la sesión iniciada en este dispositivo» al iniciar sesión. Si lo desactivas, también se aplican a esas sesiones: las antiguas terminan al momento, quizá también la tuya."
   },
   "extension": {
     "connected_title": "Extensión del navegador conectada",
@@ -863,5 +867,13 @@
       "other": "Un cambio en los plugins",
       "unnamed": "Un plugin"
     }
+  },
+  "new_access": {
+    "password": "Contraseña de administrador",
+    "hint": "El nuevo acceso sigue funcionando después de cerrar la sesión; por eso se vuelve a pedir la contraseña.",
+    "hint_fresh": "El nuevo acceso sigue funcionando después de cerrar la sesión. Escribe la contraseña o vuelve a iniciar sesión; eso basta durante diez minutos.",
+    "passkey": "Volver a iniciar sesión con una clave de acceso",
+    "provider": "Volver a iniciar sesión con {name}",
+    "done": "Sesión iniciada de nuevo. Puedes continuar."
   }
 }

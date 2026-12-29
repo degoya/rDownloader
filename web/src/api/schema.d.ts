@@ -571,7 +571,11 @@ export interface paths {
         /** Starts signing in through the provider: files a flow and sends the browser there. */
         get: operations["oidc_start"];
         put?: never;
-        post?: never;
+        /**
+         * Starts signing in through the provider from the sign-in screen, where staying signed in on this
+         *     device can be chosen: answers with the address to go to.
+         */
+        post: operations["oidc_start_from_sign_in"];
         delete?: never;
         options?: never;
         head?: never;
@@ -683,6 +687,28 @@ export interface paths {
          *     API token may.
          */
         post: operations["reset_password_locally"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hands the browser a new cookie for a session that stays signed in, once a day.
+         * @description The old cookie holds until the new one is used, so an answer that got lost costs nothing. A
+         *     cookie that comes back long after it was replaced ends the session. Only a cookie counts here,
+         *     never a bearer token.
+         */
+        post: operations["renew_session"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5573,8 +5599,9 @@ export interface paths {
          * Removes one installed plugin version.
          * @description The manager offers this for a package this build refuses, so an outdated third-party
          *     resolver can be cleared out by hand, and for the older of two installed versions, which
-         *     installing never removes. Nothing removes such a package on its own: it is the user's
-         *     artefact, and a plugin that vanishes without a word explains nothing.
+         *     installing never removes. The service takes a superseded version away by itself once the new
+         *     one has worked (RD-1750-04, `plugin_auto_removal`); a refused package it never does: a plugin
+         *     that vanishes without a word explains nothing.
          *
          *     Work that is still bound to the version refuses the removal instead. The whole reason an
          *     older version survives an upgrade is that a job already under way keeps the version that
@@ -6160,6 +6187,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions/copied": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Dismisses the notice that a session was ended because its cookie was used in two places. */
+        delete: operations["dismiss_copied_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessions/revoke-others": {
         parameters: {
             query?: never;
@@ -6203,6 +6247,7 @@ export interface paths {
         /**
          * Replaces the settings document.
          * @description A field left out of the body falls back to its default; `PATCH` changes single fields.
+         *     Switching `admin_login_disabled` on takes the password, which only `PATCH` accepts.
          */
         put: operations["put_settings"];
         post?: never;
@@ -6213,6 +6258,10 @@ export interface paths {
          * Changes the fields the body names and leaves every other one as stored.
          * @description A field named is replaced whole, an object or a list in it included; `null` empties a field
          *     that can be empty and is refused for any other.
+         *
+         *     Switching `admin_login_disabled` on takes the administrator password from a signed-in session, in
+         *     `password` beside the fields; it is not stored. A session signed in to with a passkey or through
+         *     the identity provider within the last ten minutes needs none.
          */
         patch: operations["patch_settings"];
         trace?: never;
@@ -6597,6 +6646,29 @@ export interface paths {
         };
         get?: never;
         put: operations["set_site_rule_enabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/hosters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Speed per hoster over a range, with a careful guess at what holds a slow one back.
+         * @description Average, highest speed and volume of every hoster downloads came from, and of all downloads
+         *     together. Only time in which something was downloading counts. `verdict` compares a hoster
+         *     with the highest speed seen in the range; it is an indication, not a measurement of the
+         *     hoster or of the internet connection.
+         */
+        get: operations["hoster_speed"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -8176,6 +8248,12 @@ export interface components {
             expires_in_days?: number | null;
             label: string;
             /**
+             * @description The administrator password, asked of a signed-in session. It may be left out within ten
+             *     minutes of signing in with a passkey or through the identity provider. A token that calls
+             *     this needs none.
+             */
+            password?: string | null;
+            /**
              * @description The areas this token may reach, as scope strings.
              *
              *     Empty mints `api:read`. A caller that names scopes gets exactly those: nothing here
@@ -8191,6 +8269,12 @@ export interface components {
          *     that could carry a new secret would invite one.
          */
         ApiTokenScopesRequest: {
+            /**
+             * @description The administrator password, asked of a signed-in session that adds an area. It may be left out within ten
+             *     minutes of signing in with a passkey or through the identity provider. A token that calls
+             *     this needs none.
+             */
+            password?: string | null;
             /**
              * @description The areas the token holds from now on, as scope strings — the complete set, not a delta.
              *
@@ -8457,6 +8541,12 @@ export interface components {
         /** @description Whether initial setup has been completed. */
         AuthStatus: {
             authenticated: boolean;
+            /**
+             * Format: date-time
+             * @description When a session was ended because its cookie was used in two places, until the notice is
+             *     dismissed. Only told to a caller that is signed in.
+             */
+            copied_session_at?: string | null;
             /** @description The administrator login is switched off in the settings; every request is trusted. */
             login_disabled?: boolean;
             /**
@@ -8478,6 +8568,14 @@ export interface components {
             setup_required: boolean;
             /** @description A backup is being restored into this installation, up to the restart at its end. */
             setup_restoring: boolean;
+            signed_in_with?: components["schemas"]["SignInMethod"] | null;
+            /** @description Whether the sign-in may offer to stay signed in on the device. */
+            stay_offered: boolean;
+            /**
+             * @description Whether the session of this request stays signed in; its cookie is then to be renewed at
+             *     `POST /auth/session/renew` now and then.
+             */
+            stays_signed_in: boolean;
         };
         /**
          * @description A named automation. The definition lives in its versions, not here.
@@ -9854,6 +9952,12 @@ export interface components {
              */
             expires_in_days?: number | null;
             label: string;
+            /**
+             * @description The administrator password, asked of a signed-in session. It may be left out within ten
+             *     minutes of signing in with a passkey or through the identity provider. A token that calls
+             *     this needs none.
+             */
+            password?: string | null;
             /**
              * @description Whether the agent may also pause and resume the whole queue from its tray and add
              *     everything from the LinkGrabber to it (`capture:queue`, RD-1100-06, RD-1240-07); a capture
@@ -12262,6 +12366,73 @@ export interface components {
          * @enum {string}
          */
         HistoryOutcome: "completed" | "failed";
+        HosterSpeedEntry: components["schemas"]["HosterSpeedValues"] & {
+            /**
+             * @description The hoster's domain as a plugin or an account's catalogue names it; `null` for all other
+             *     addresses together, whose names are not kept.
+             */
+            hoster?: string | null;
+            /** @description What the figures suggest about this hoster; an indication, never proof. */
+            verdict: components["schemas"]["HosterSpeedVerdict"];
+            /**
+             * @description The provider slug of the service whose account fetched the files, when it was not the
+             *     hoster itself.
+             */
+            via?: string | null;
+        };
+        HosterSpeedResponse: {
+            /** @description Most bytes first. */
+            hosters: components["schemas"]["HosterSpeedEntry"][];
+            /** @description All downloads together, Usenet with them, torrents and recordings without. */
+            overall: components["schemas"]["HosterSpeedValues"];
+            /** @description The range asked for. */
+            range: components["schemas"]["StatsRange"];
+            /**
+             * Format: date
+             * @description The first day counted (UTC). Figures are kept per day, so the range `day` is yesterday
+             *     and today.
+             */
+            since: string;
+        };
+        /** @description The figures of one hoster, or of all downloads together. */
+        HosterSpeedValues: {
+            /**
+             * Format: int64
+             * @description Mean speed over those seconds.
+             */
+            average_bytes_per_second: number;
+            /**
+             * Format: int64
+             * @description The part of `seconds` in which at least three quarters of that limit were used.
+             */
+            braked_seconds: number;
+            /**
+             * Format: int64
+             * @description Bytes received.
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description The part of `seconds` in which a speed limit of rDownloader applied.
+             */
+            limited_seconds: number;
+            /**
+             * Format: int64
+             * @description Highest speed over ten seconds.
+             */
+            peak_bytes_per_second: number;
+            /**
+             * Format: int64
+             * @description Seconds in which at least one file was downloading, once however many there were.
+             */
+            seconds: number;
+        };
+        /**
+         * @description What the figures suggest about a hoster. An indication, never proof: rDownloader sees what
+         *     arrived here and runs no speed test.
+         * @enum {string}
+         */
+        HosterSpeedVerdict: "too_little" | "own_limit" | "nothing_to_compare" | "line_full" | "hoster_slower";
         /** @description Persisted hotfolder configuration. */
         HotFolderConfig: {
             category_id?: components["schemas"]["CategoryId"] | null;
@@ -13217,6 +13388,12 @@ export interface components {
              */
             code?: string | null;
             password: string;
+            /**
+             * @description Stay signed in on this device: the session limits do not end this session, only signing
+             *     out, ending it in the settings, a new password, or 400 days without use. Without effect
+             *     while the settings do not allow it.
+             */
+            stay_signed_in?: boolean;
         };
         /** @description What a sign-out answers. */
         LogoutResponse: {
@@ -14437,6 +14614,18 @@ export interface components {
              */
             redirect_uri?: string | null;
         };
+        /** @description How to start signing in through the identity provider. */
+        OidcStartRequest: {
+            /** @description Where to land after signing in, inside this application. Anything else lands on `/`. */
+            return_to?: string | null;
+            /** @description Stay signed in on this device; see the sign-in with the password. */
+            stay_signed_in?: boolean;
+        };
+        /** @description Where the browser goes to sign in. */
+        OidcStartResponse: {
+            /** @description The identity provider's sign-in address, with this sign-in's state and challenge in it. */
+            authorization_url: string;
+        };
         /** @description The password, again, for a change that needs nothing else. */
         OidcStepUpRequest: {
             password: string;
@@ -14722,6 +14911,8 @@ export interface components {
             ceremony_id: string;
             /** @description The browser's `navigator.credentials.get()` result, serialised. */
             credential: Record<string, never>;
+            /** @description Stay signed in on this device; see the sign-in with the password. */
+            stay_signed_in?: boolean;
         };
         /**
          * @description A change of the administrator password by somebody who knows the current one (RD-120-22).
@@ -16875,11 +17066,24 @@ export interface components {
             id: components["schemas"]["SessionId"];
             /** Format: date-time */
             last_used_at: string;
+            signed_in_with?: components["schemas"]["SignInMethod"] | null;
+            /**
+             * @description Whether the browser was asked to stay signed in: the limits do not end this session, only
+             *     signing out, ending it here, a new password, or 400 days without use.
+             */
+            stays: boolean;
             /** @description The client's user agent, truncated, or `None` if it sent none. */
             user_agent?: string | null;
         };
         /** Format: uuid */
         SessionId: string;
+        /** @description What came of asking for a new session cookie. */
+        SessionRenewal: {
+            /** @description Whether the answer carries a new cookie. Its next use puts it in force. */
+            renewed: boolean;
+            /** @description Whether the session stays signed in; only then is there anything to renew. */
+            stays_signed_in: boolean;
+        };
         /** @description Sets up or replaces the passphrase. Archives written before keep the old one. */
         SetBackupPassphraseRequest: {
             /** @description The passphrase in force; required once one is set up (owner's decision, 2026-09-28). */
@@ -17270,6 +17474,22 @@ export interface components {
              */
             ignore_samples: boolean;
             /**
+             * @description The accent colour beside it: `design` (the theme's own), `signal`, `ocean`, `violet`,
+             *     `forest`, `rose` or `amber`.
+             * @default design
+             */
+            interface_palette: string;
+            /**
+             * @description The theme of the web interface in every browser that has not chosen its own: `system`
+             *     (light or dark, as the operating system says), `light`, `dark`, `midnight`, `oled`, `sand`,
+             *     `contrast`, or a family with both sides -- `solarized`, `nord`, `gruvbox`, `dracula`,
+             *     `catppuccin`, `tokyo-night`, `everforest`, `rose-pine`, `kanagawa`, `ayu`, `slate` -- which
+             *     follows the operating system by its bare name and stays on one side with `-light` or
+             *     `-dark` (RD-1750-01). The sign-in page shows it too.
+             * @default system
+             */
+            interface_theme: string;
+            /**
              * @description Keep NZB import entries and stored .torrent files after the download finishes;
              *     off removes them automatically on completion.
              * @default true
@@ -17630,6 +17850,14 @@ export interface components {
              */
             plugin_steps: string[];
             /**
+             * @description Whether replaced plugin versions are removed by themselves (RD-1750-04). On by default. The
+             *     last one before the running version stays until that one has worked once without an error;
+             *     what runs, is under test, is chosen for the next start or belongs to unfinished downloads
+             *     stays in any case.
+             * @default true
+             */
+            plugin_superseded_auto_remove: boolean;
+            /**
              * @description Local approval for standby and shutdown; without it they are never executed.
              * @default false
              */
@@ -17841,6 +18069,14 @@ export interface components {
              * @default 720
              */
             session_max_hours: number;
+            /**
+             * @description Whether the sign-in offers to stay signed in on the device, past both limits.
+             *
+             *     Switching it off applies the limits to every session that stayed signed in, for good:
+             *     those already past them end at once. Switching it on again brings none back.
+             * @default true
+             */
+            session_stay_signed_in: boolean;
             /**
              * @description Verify the CRC32 checksums of any `.sfv` index in the package before unpacking.
              * @default true
@@ -18271,6 +18507,11 @@ export interface components {
          * @enum {string}
          */
         SidecarStatus: "captured" | "not_offered" | "unsupported" | "failed";
+        /**
+         * @description What a session was signed in to with (RD-1750-06).
+         * @enum {string}
+         */
+        SignInMethod: "password" | "passkey" | "provider";
         /** @description What the last self-test said about one rule (RD-110-09). */
         SiteRuleCheckResponse: {
             checked_at: string;
@@ -21567,8 +21808,24 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description The password did not match */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.confirmation_required`: a signed-in session has to send the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
@@ -21702,8 +21959,24 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description The password did not match */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.confirmation_required`: a signed-in session that adds an area has to send the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -22622,6 +22895,70 @@ export interface operations {
             400: components["responses"]["BadRequest"];
         };
     };
+    oidc_start_from_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OidcStartRequest"];
+            };
+        };
+        responses: {
+            /** @description The provider's address, with the `rd_oidc` cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcStartResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Sent by a page of another site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No provider is set up or linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+            /** @description Too many failed attempts from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The provider could not be used */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     passkey_challenge: {
         parameters: {
             query?: never;
@@ -22893,6 +23230,44 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    renew_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionRenewal"];
+                };
+            };
+            /** @description The cookie opens no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Sent by a page of another site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     setup: {
@@ -25856,8 +26231,24 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description The password did not match */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `auth.confirmation_required`: a signed-in session has to send the password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
@@ -37374,6 +37765,29 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    dismiss_copied_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     revoke_other_sessions: {
         parameters: {
             query?: never;
@@ -37548,7 +37962,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description `auth.scope_insufficient`: the field in `setting` takes `api:admin` */
+            /** @description `auth.scope_insufficient`: the field in `setting` takes `api:admin`; `auth.confirmation_required`: the change takes `password` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -38504,6 +38918,33 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    hoster_speed: {
+        parameters: {
+            query?: {
+                /** @description `day` (hourly buckets), `week`, `month` or `year` (daily buckets); `day` by default. */
+                range?: components["schemas"]["StatsRange"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HosterSpeedResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
         };
     };

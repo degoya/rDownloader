@@ -64,6 +64,8 @@ export function cnlRoute(url) {
     case '/jdcheck.js':
       return 'check'
     case '/flash':
+    // As the published Click'n'Load guide writes the address to look at (RD-1690-01).
+    case '/flash/':
       return 'flash'
     case '/flash/add':
       return 'add'
@@ -190,7 +192,7 @@ export function sessionRules(hosts) {
   })
   return [
     rule(RULE_IDS[0], '/jdcheck\\.js', RESOURCES.check),
-    rule(RULE_IDS[1], '/flash', RESOURCES.flash),
+    rule(RULE_IDS[1], '/flash/?', RESOURCES.flash),
     rule(RULE_IDS[2], '/flash/add(crypted2)?', RESOURCES.done)
   ]
 }

@@ -305,6 +305,10 @@ pub struct Flow {
     pub return_to: String,
     /// Unix seconds.
     pub started_at: i64,
+    /// Whether the browser asked to stay signed in, and the digest of the session cookie it came
+    /// with: the provider's redirect back carries neither.
+    pub stay_signed_in: bool,
+    pub replaces: Option<String>,
 }
 
 impl Flow {
@@ -327,6 +331,8 @@ impl Flow {
             binding_digest: sha256_hex(&binding),
             return_to: safe_return_path(return_to),
             started_at: now,
+            stay_signed_in: false,
+            replaces: None,
         };
         (flow, binding)
     }

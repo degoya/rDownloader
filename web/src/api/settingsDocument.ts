@@ -43,6 +43,11 @@ export function isDocumentChanged(answer: SettingsAnswer): boolean {
   return isRecord(answer.error) && answer.error.code === DOCUMENT_CHANGED
 }
 
+/** Whether a write was refused for want of the password, or for a wrong one. */
+export function isPasswordRefusal(answer: SettingsAnswer): boolean {
+  return isRecord(answer.error) && ['auth.confirmation_required', 'auth.invalid_credentials'].includes(String(answer.error.code))
+}
+
 /** The generated schema types a body as the whole document; the service takes any part of it. */
 type PatchCall = (
   path: '/api/v1/settings',

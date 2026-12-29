@@ -397,7 +397,8 @@ pub(crate) static COVERAGE: &[Capability] = &[
     // having a second implementation -- see `tools_config`'s plugins section.
     // Removing every superseded version at once (RD-1140-04) is the same uninstall, many times;
     // `remove_superseded_plugin_versions` reaches both routes, `/{id}/superseded` through the
-    // `{id}` prefix.
+    // `{id}` prefix. RD-1750-04: the service's own removal is the setting
+    // `plugin_superseded_auto_remove`, named in update_settings' and that tool's description.
     covered(
         "Installed plugins: switch and uninstall",
         "Settings > Plugins",
@@ -451,6 +452,11 @@ pub(crate) static COVERAGE: &[Capability] = &[
         "Transfer statistics",
         "Statistics",
         &[any("/api/v1/stats/transfers")],
+    ),
+    covered(
+        "Speed per hoster",
+        "Statistics",
+        &[any("/api/v1/stats/hosters")],
     ),
     covered(
         "Traffic per Usenet server and its quota",

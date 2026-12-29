@@ -70,5 +70,24 @@
     "quota_used": "{used} de {limit}",
     "used_up_backup": "Agotada · solo respaldo",
     "used_up_pause": "Agotada · en pausa"
+  },
+  "hosters": {
+    "title": "Velocidad por hoster",
+    "description": "Media y máximo mientras se descargaba algo, y una suposición de qué frena a un hoster. Es una pista, no una prueba. Se cuenta por día (UTC): aquí 24 horas son ayer y hoy.",
+    "overall": "Todo junto: {average} de media, {peak} como máximo.",
+    "hoster": "Hoster",
+    "average": "Media",
+    "peak": "Máximo",
+    "bytes": "Datos",
+    "verdict": "Valoración",
+    "other": "Otras direcciones",
+    "via": "a través de {service}",
+    "verdicts": {
+      "too_little": "Aún se ha medido muy poco (menos de un minuto).",
+      "own_limit": "Tu límite de velocidad en rDownloader lo frena.",
+      "nothing_to_compare": "Aún no se ha medido nada más con lo que compararlo.",
+      "line_full": "Probablemente tu conexión está al máximo.",
+      "hoster_slower": "Probablemente frena el otro extremo: tu conexión ya ha sido bastante más rápida."
+    }
   }
 }
