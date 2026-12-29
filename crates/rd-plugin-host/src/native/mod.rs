@@ -23,6 +23,7 @@ mod hoster_check;
 mod live_tests;
 mod pace;
 mod references;
+pub(crate) mod sessions;
 mod signin;
 mod transfer_auth;
 #[cfg(test)]

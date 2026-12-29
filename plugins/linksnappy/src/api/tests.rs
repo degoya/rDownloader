@@ -1,39 +1,10 @@
-//! Exhaustive enumeration of the known LinkSnappy error messages, matched case-insensitively and in
-//! precedence order, with the [`super::classify_message`] test that asserts each:
-//!
-//! 1. contains "Two-Factor Verification Required" → temporary account block, 5 minutes →
-//!    `two_factor_required_maps_to_rate_limited_300`.
-//! 2. "No server available for this filehost, Please retry after few minutes" → link-level retry, 5
-//!    minutes → `host_unavailable_maps_to_transient_300`.
-//! 3. "You have reached max download request" → link-level retry, 5 minutes ("Too many requests") →
-//!    `too_many_requests_maps_to_rate_limited_300`.
-//! 4. "You have reached max download limit of" → temporary account block ("Limit Reached"), 1
-//!    minute → `max_download_limit_maps_to_rate_limited_60`.
-//! 5. "Invalid file URL format." → temporarily unavailable ("URL format not supported"), no
-//!    explicit wait → `invalid_link_format_maps_to_transient_default`.
-//! 6. "File not found" or "File deleted on…" → file not found →
-//!    `file_not_found_and_file_deleted_map_to_offline`.
-//! 7. "Your Account has Expired" → temporary account block, 5 minutes →
-//!    `account_expired_maps_to_rate_limited_300`.
-//! 8. exactly `"This file requires password"` (the whole string, case-insensitive, not a substring
-//!    search) → wrong password, retry → `password_required_maps_to_permanent`.
-//! 9. "Please upgrade to Elite membership" → temporary account block ("Daily downloadlimit
-//!    reached"), 10 minutes → `elite_membership_required_maps_to_rate_limited_600`.
-//! 10. "Incorrect Username or Password" → invalid account →
-//!     `incorrect_username_or_password_maps_to_account_invalid`.
-//! 11. "Account has exceeded the daily quota" → always the account-level daily-limit branch,
-//!     whatever link is at hand: temporary account block, 5 minutes →
-//!     `daily_quota_exceeded_maps_to_rate_limited_300`.
-//! 12. anything else → without a link: temporary account block, 10 minutes; with a link:
-//!     temporarily unavailable, 5 minutes →
-//!     `unknown_message_maps_to_rate_limited_600_without_link_and_transient_300_with_link`.
-//!
-//! [`super::messages::HOST_UNSUPPORTED`] (tested by `not_supported_maps_to_unsupported`) has **no**
-//! counterpart in this enumeration — see its doc comment in `messages.rs`.
+//! Unit tests for [`super`]; the full table of refusals has its own in `api/errors/tests.rs`.
 
 use std::collections::HashMap;
 
 use serde_json::json;
+
+use plugin_common::failure::ErrorKind;
 
 use super::*;
 
@@ -98,11 +69,11 @@ fn error_from_envelope_uses_the_string_error_verbatim() {
 }
 
 #[test]
-fn error_from_envelope_synthesizes_a_placeholder_for_a_non_string_error() {
+fn error_from_envelope_names_the_status_for_an_error_without_words() {
     let error = json!({"unexpected": true});
     let failure = error_from_envelope(Some("ERROR"), Some(&error), true).expect("failure");
     assert_eq!(failure.code, messages::API_ERROR);
-    assert!(failure.message.contains("unknown/ERROR/"));
+    assert!(failure.message.contains("no reason given (status ERROR)"));
 }
 
 #[test]
@@ -112,120 +83,94 @@ fn error_from_envelope_reads_error_without_a_status() {
     assert_eq!(failure.code, messages::FILE_OFFLINE.0);
 }
 
+/// The known texts as the service words them, and what each amounts to.
 #[test]
-fn two_factor_required_maps_to_rate_limited_300() {
-    let failure = classify_message("Two-Factor Verification Required", true);
-    assert!(matches!(failure.kind, ErrorKind::RateLimited(Some(300))));
-    assert_eq!(failure.code, messages::TWO_FACTOR_REQUIRED.0);
-}
-
-#[test]
-fn host_unavailable_maps_to_transient_300() {
-    let failure = classify_message(
-        "No server available for this filehost, Please retry after few minutes",
-        true,
-    );
-    assert!(matches!(failure.kind, ErrorKind::Transient(Some(300))));
-    assert_eq!(failure.code, messages::HOST_UNAVAILABLE.0);
-}
-
-#[test]
-fn too_many_requests_maps_to_rate_limited_300() {
-    let failure = classify_message("You have reached max download request", true);
-    assert!(matches!(failure.kind, ErrorKind::RateLimited(Some(300))));
-    assert_eq!(failure.code, messages::TOO_MANY_REQUESTS.0);
-}
-
-#[test]
-fn max_download_limit_maps_to_rate_limited_60() {
-    let failure = classify_message("You have reached max download limit of 10GB", true);
-    assert!(matches!(failure.kind, ErrorKind::RateLimited(Some(60))));
-    assert_eq!(failure.code, messages::LIMIT_REACHED.0);
-}
-
-#[test]
-fn invalid_link_format_maps_to_transient_default() {
-    let failure = classify_message("Invalid file URL format.", true);
-    assert!(matches!(failure.kind, ErrorKind::Transient(None)));
-    assert_eq!(failure.code, messages::INVALID_LINK_FORMAT.0);
-}
-
-#[test]
-fn file_not_found_and_file_deleted_map_to_offline() {
-    for message in ["File not found", "File deleted on 2024-01-01"] {
+fn known_texts_reach_their_code() {
+    for (message, code, kind) in [
+        (
+            "Two-Factor Verification Required",
+            messages::TWO_FACTOR_REQUIRED,
+            ErrorKind::AccountInvalid,
+        ),
+        (
+            "No server available for this filehost, Please retry after few minutes",
+            messages::HOST_UNAVAILABLE,
+            ErrorKind::Transient(Some(1200)),
+        ),
+        (
+            "You have reached max download request",
+            messages::TOO_MANY_REQUESTS,
+            ErrorKind::RateLimited(Some(1200)),
+        ),
+        (
+            "You have reached max download limit of 10GB",
+            messages::LIMIT_REACHED,
+            ErrorKind::RateLimited(Some(7200)),
+        ),
+        (
+            "Invalid file URL format.",
+            messages::INVALID_LINK_FORMAT,
+            ErrorKind::Unsupported,
+        ),
+        ("File not found", messages::FILE_OFFLINE, ErrorKind::Offline),
+        (
+            "File deleted on 2024-01-01",
+            messages::FILE_OFFLINE,
+            ErrorKind::Offline,
+        ),
+        (
+            "Your Account has Expired, Please extend it",
+            messages::ACCOUNT_EXPIRED,
+            ErrorKind::AccountInvalid,
+        ),
+        (
+            "This file requires password",
+            messages::PASSWORD_PROTECTED,
+            ErrorKind::Permanent,
+        ),
+        (
+            "This file requires password to open",
+            messages::PASSWORD_PROTECTED,
+            ErrorKind::Permanent,
+        ),
+        (
+            "Please upgrade to Elite membership",
+            messages::PREMIUM_REQUIRED,
+            ErrorKind::AuthRequired,
+        ),
+        (
+            "Incorrect Username or Password",
+            messages::BAD_CREDENTIALS,
+            ErrorKind::AccountInvalid,
+        ),
+        (
+            "Account has exceeded the daily quota",
+            messages::LIMIT_REACHED,
+            ErrorKind::RateLimited(Some(7200)),
+        ),
+        (
+            "This host is not supported",
+            messages::HOST_UNSUPPORTED,
+            ErrorKind::Unsupported,
+        ),
+    ] {
         let failure = classify_message(message, true);
-        assert!(matches!(failure.kind, ErrorKind::Offline), "{message}");
-        assert_eq!(failure.code, messages::FILE_OFFLINE.0, "{message}");
+        assert_eq!((failure.code, failure.kind), (code.0, kind), "{message}");
     }
 }
 
 #[test]
-fn account_expired_maps_to_rate_limited_300() {
-    let failure = classify_message("Your Account has Expired, Please extend it", true);
-    assert!(matches!(failure.kind, ErrorKind::RateLimited(Some(300))));
-    assert_eq!(failure.code, messages::ACCOUNT_EXPIRED.0);
-}
-
-#[test]
-fn password_required_maps_to_permanent() {
-    let failure = classify_message("This file requires password", true);
-    assert!(matches!(failure.kind, ErrorKind::Permanent));
-    assert_eq!(failure.code, messages::PASSWORD_PROTECTED.0);
-}
-
-#[test]
-fn password_required_is_an_exact_match_not_a_substring() {
-    // This one is a whole-string match, not a substring search — extra text around the phrase must
-    // fall through to the generic bucket.
-    let failure = classify_message("This file requires password to open", true);
-    assert_eq!(failure.code, messages::API_ERROR);
-}
-
-#[test]
-fn elite_membership_required_maps_to_rate_limited_600() {
-    let failure = classify_message("Please upgrade to Elite membership", true);
-    assert!(matches!(failure.kind, ErrorKind::RateLimited(Some(600))));
-    assert_eq!(failure.code, messages::PREMIUM_REQUIRED.0);
-}
-
-#[test]
-fn incorrect_username_or_password_maps_to_account_invalid() {
-    let failure = classify_message("Incorrect Username or Password", true);
-    assert!(matches!(failure.kind, ErrorKind::AccountInvalid));
-    assert_eq!(failure.code, messages::BAD_CREDENTIALS.0);
-}
-
-#[test]
-fn daily_quota_exceeded_maps_to_rate_limited_300() {
-    let failure = classify_message("Account has exceeded the daily quota", true);
-    assert!(matches!(failure.kind, ErrorKind::RateLimited(Some(300))));
-    assert_eq!(failure.code, messages::LIMIT_REACHED.0);
-}
-
-#[test]
-fn not_supported_maps_to_unsupported() {
-    let failure = classify_message("This host is not supported", true);
-    assert!(matches!(failure.kind, ErrorKind::Unsupported));
-    assert_eq!(failure.code, messages::HOST_UNSUPPORTED.0);
-}
-
-#[test]
-fn unknown_message_maps_to_rate_limited_600_without_link_and_transient_300_with_link() {
-    let with_link = classify_message("Something LinkSnappy has never said before", true);
-    assert!(matches!(with_link.kind, ErrorKind::Transient(Some(300))));
-    assert_eq!(with_link.code, messages::API_ERROR);
-    assert!(
-        with_link
-            .message
-            .contains("Something LinkSnappy has never said before")
-    );
-
-    let without_link = classify_message("Something LinkSnappy has never said before", false);
-    assert!(matches!(
-        without_link.kind,
-        ErrorKind::RateLimited(Some(600))
-    ));
-    assert_eq!(without_link.code, messages::API_ERROR);
+fn an_unknown_text_is_shown_and_tried_again() {
+    for has_link in [true, false] {
+        let failure = classify_message("Something LinkSnappy has never said before", has_link);
+        assert_eq!(failure.kind, ErrorKind::Transient(None), "{has_link}");
+        assert_eq!(failure.code, messages::API_ERROR, "{has_link}");
+        assert!(
+            failure
+                .message
+                .contains("Something LinkSnappy has never said before")
+        );
+    }
 }
 
 #[test]
@@ -301,7 +246,7 @@ fn ensure_http_status_maps_common_statuses() {
     let deleted = ensure_http_status(410, None).expect_err("410");
     assert!(matches!(deleted.kind, ErrorKind::Permanent));
     let caching = ensure_http_status(425, None).expect_err("425");
-    assert!(matches!(caching.kind, ErrorKind::Transient(Some(60))));
+    assert!(matches!(caching.kind, ErrorKind::Transient(Some(1200))));
     let rate_limited = ensure_http_status(429, None).expect_err("429");
     assert!(matches!(
         rate_limited.kind,

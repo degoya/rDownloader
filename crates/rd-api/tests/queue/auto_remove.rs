@@ -82,26 +82,31 @@ async fn a_package_records_when_it_finished_and_forgets_it_when_restarted() {
 #[tokio::test]
 async fn the_removal_delay_has_to_be_a_usable_span() {
     let directory = tempfile::tempdir().expect("tempdir");
-    let router = common::test_router(directory.path()).await;
-    let (status, settings) = common::get_json(&router, "/api/v1/settings").await;
+    let harness = common::test_harness(directory.path()).await;
+    let router = &harness.router;
+    let (status, settings) = common::get_json(router, "/api/v1/settings").await;
     assert_eq!(status, StatusCode::OK, "{settings}");
     assert_eq!(
         settings["auto_remove_finished"], false,
         "removing packages by itself is not something to switch on unasked: {settings}"
     );
 
-    for hours in [0, 721] {
-        let mut invalid = settings.clone();
-        invalid["auto_remove_delay_hours"] = json!(hours);
-        let (status, refused) = common::put_json(&router, "/api/v1/settings", invalid).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{hours} h: {refused}");
-        assert_eq!(refused["code"], "settings.auto_remove_delay_invalid");
-    }
+    assert_eq!(settings["auto_remove_delay_hours"], 24, "{settings}");
 
-    let mut accepted = settings.clone();
-    accepted["auto_remove_finished"] = json!(true);
-    accepted["auto_remove_delay_hours"] = json!(1);
-    let (status, saved) = common::put_json(&router, "/api/v1/settings", accepted).await;
-    assert_eq!(status, StatusCode::OK, "{saved}");
-    assert_eq!(saved["auto_remove_delay_hours"], 1);
+    let mut invalid = settings.clone();
+    invalid["auto_remove_delay_hours"] = json!(721);
+    let (status, refused) = common::put_json(router, "/api/v1/settings", invalid).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["code"], "settings.auto_remove_delay_invalid");
+
+    // 0 is "as soon as nothing is left to do" (RD-1730-05).
+    for hours in [0, 1, 720] {
+        let mut accepted = settings.clone();
+        accepted["auto_remove_delay_hours"] = json!(hours);
+        let (status, saved) = common::put_json(router, "/api/v1/settings", accepted).await;
+        // Saving the settings re-reads the login switch, which this harness keeps off by hand.
+        harness.state.access.auth.set_disabled(true);
+        assert_eq!(status, StatusCode::OK, "{hours} h: {saved}");
+        assert_eq!(saved["auto_remove_delay_hours"], hours);
+    }
 }

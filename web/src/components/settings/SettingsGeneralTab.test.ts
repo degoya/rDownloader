@@ -142,6 +142,13 @@ describe('SettingsGeneralTab number fields', () => {
     expect(unitOf(screen.getByLabelText(settingsMessages.auto_remove.delay_label))).toBe('h')
     expect(unitOf(screen.getByTestId('auto-retry-rounds'))).toBeNull()
   })
+
+  it('takes 0 hours for removing finished packages at once', () => {
+    mount({ auto_remove_finished: true, auto_remove_delay_hours: 0 })
+
+    expect(screen.getByLabelText(settingsMessages.auto_remove.delay_label).getAttribute('min')).toBe('0')
+    expect(settingsMessages.auto_remove.delay_description).toContain('0–720')
+  })
 })
 
 /**

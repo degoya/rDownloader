@@ -4,8 +4,9 @@
 //! byte-identical request bodies; neither `rd-core` nor `wit-bindgen`'s generated types are used
 //! here, only `serde`/`serde_json`/`url`, which are available on every target.
 //!
-//! IMPL-VERIFY summary (against the known handling of the API, plus the domain/URL-pattern
-//! question):
+//! Read for the behaviour, the refusals excepted: JDownloader, `K2SApi.java` (GPL-3.0).
+//!
+//! IMPL-VERIFY summary (against that file, plus the domain/URL-pattern question):
 //!
 //! - **API host (corrects the brief and the pre-existing registry row)**: the API lives at
 //!   `https://k2s.cc/api/v2` — every API call (`/login`, `/geturl`, `/accountinfo`,
@@ -53,9 +54,7 @@
 //!   pattern. Folder links (`/folder/...`) are deliberately not matched here — this plugin
 //!   resolves single files only, like every other hoster plugin in this workspace
 //!   (folder/container expansion is a decrypter's job, not modeled here).
-//! - **Error classification**: the full per-branch enumeration of the API's error codes, with
-//!   this module's mapping decision for each, lives in `api/errors/tests.rs`'s module doc, next to
-//!   the tests that assert the ones a premium, already-logged-in flow can actually reach.
+//! - **Error classification**: `api/errors.rs`.
 //! - **`check_account` premium/expiry (a documented limitation)**: an *expired* premium account
 //!   can still carry an old expiry date, which only a comparison of `account_expires` (epoch
 //!   seconds) with the current time would catch. `rdownloader.wit` exposes no host clock function
@@ -291,9 +290,11 @@ pub(crate) fn traffic_left(available_traffic: Option<&Value>) -> Option<u64> {
     }
 }
 
+mod answer;
 mod errors;
 
-pub(crate) use errors::*;
+pub(crate) use answer::*;
+pub(crate) use errors::{ErrorProbe, error_from_probe};
 
 pub(crate) mod free;
 

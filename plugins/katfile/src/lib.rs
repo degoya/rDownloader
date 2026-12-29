@@ -17,11 +17,8 @@
 //! - **Premium-form captcha**: the captcha check runs on the found `download2` form, not on the
 //!   page. This plugin cannot solve one, so it scans that form only and reports
 //!   `messages::CAPTCHA_REQUIRED` instead of posting it.
-//! - **Premium-only markers**: `">\s*This file is available for Premium"` and a
-//!   `/?op=registration&redirect=` URL come on top of the stock ones (`page::premium_only_reason`,
-//!   `messages::PREMIUM_ONLY`).
-//! - **Pre-download wait**: `var estimated_time = (\d+)` is read ahead of the stock markers, in
-//!   tenths of a second (`page::estimated_wait_seconds`, `messages::DOWNLOAD_WAIT`).
+//! - **Files for premium users only** (`messages::PREMIUM_ONLY`) and a **wait before the download**
+//!   (`messages::DOWNLOAD_WAIT`), read ahead of the stock markers: `page/notices.rs`.
 //!
 //! Left out on purpose, as in ddownload: a `premim_expire` typo fallback in the account
 //! information, and the page's own offline markers — a missing file is known from `file/info`'s

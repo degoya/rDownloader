@@ -91,7 +91,10 @@
     "peak": "Peak",
     "window_start": "2 min ago",
     "window_end": "now",
-    "description": "Download speed over the last two minutes. Currently {current}, peak {peak}."
+    "description": "Download speed over the last two minutes. Currently {current}, average {average}, peak {peak}.",
+    "average": "Average",
+    "limit": "Limit",
+    "description_limit": "Download speed over the last two minutes. Currently {current}, average {average}, peak {peak}, limit {limit}."
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",

@@ -93,6 +93,7 @@ fn hoster(slug: &str, host: &str) -> DynamicProvider {
             transfer_auth: TransferAuth::None,
             secrets: Vec::new(),
             request_domains: vec![host.to_owned()],
+            session_token: None,
             cookie_scope: None,
             match_hosts: vec![host.to_owned()],
             host_aliases: Vec::new(),

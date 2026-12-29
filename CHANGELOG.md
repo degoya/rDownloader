@@ -5,6 +5,118 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.73.0] - 2026-12-29
+
+### Added
+
+- **Click'n'Load links can start by themselves (RD-1730-04, #69).** A switch under *Settings > LinkGrabber > General*
+  (`click_and_load_autostart`), off by default, with a warning beside it: any website can send such links. On, the links
+  found online start after their check, from the browser extension and the desktop agent alike; offline, unknown,
+  duplicate and filtered links and those that need a choice stay in the LinkGrabber. The device still needs the right
+  `capture:queue`: without it its links wait, the answer says so (`start_withheld`), and the extension, the agent and
+  the log tell the person. The limit of 30 hand-overs a minute is unchanged. `rdownloader://` links do not start by it:
+  the agent marks a page's own request with `sent_by_page`, so Click'n'Load through the agent needs its new version.
+
+- **Finished packages can leave the list at once (RD-1730-05, #70).** The delay of the automatic removal takes 0 hours:
+  a package goes as soon as nothing runs or is due for it any more, on the event that ends its last step instead of the
+  next minute. Waiting and running files, seeding, post-processing steps, moves, automations, a retry that is still to
+  come, an open question about a file name and the stop mark keep it; the check and the removal are one transaction.
+  Files on disk stay, the setting for packages with failed files applies as before, and so does every delay above 0.
+  REST and MCP `auto_remove_delay_hours` 0-720, default 24.
+
+- **Running and waiting packages are told apart at a glance (RD-1730-06, #71).** Each package in the download list says
+  under its file count what it does, with an icon and a word: *Downloading*, *Working*, *Waiting · place 3*, or why it is
+  held (paused, starts later, download window, schedule, account limit, next attempt). A package at work also has an edge.
+  The place follows the order the queue starts packages in. The switch *Active first*, off by default and kept per
+  browser, shows the packages at work on top; the queue and what a drag changes stay as they are.
+
+- **The speed graph shows the average and the limit (RD-1730-07, #73).** The average over the shown two minutes stands
+  beside the current and the highest speed; the limit in force on all downloads, by hand or by bandwidth profile, is a
+  dashed, labelled line with a step where it changed. `GET /api/v1/downloads/rates` names it as
+  `limit_bytes_per_second`.
+
+- **Copying and exporting log entries (RD-1730-08, #75).** Each entry of the *Logs* page has a copy button, and the
+  filtered list can be saved as a text file (`GET /api/v1/diagnostics/logs/export`, MCP `export_log_records`): every
+  matching entry, at most the newest 10,000 and 16 MiB of text, with a line at the top when a limit cut it off. Both go
+  through the redaction of the diagnostic bundle, the same code: credentials, file, server and account names,
+  addresses, links and paths are taken out. *Group equal messages* draws equal messages as one row with their number,
+  first and last time; the switch is on by default and kept per browser. The diagnostic bundle and the log export also
+  shorten IPv6 addresses. *Load older* now continues the list on screen even when a
+  filter was typed since and not applied.
+
+### Changed
+
+- **Rapidgator: a download stops after three refused tries (RD-1730-10).** Its API description asks programs for it.
+  Every request it refuses or does not answer counts, a request to wait included; a connection that breaks during the
+  transfer, a fault on this machine, used-up traffic and the wait between two downloads without
+  an account do not. Those are waited out without a request in between; a daily or hourly limit for downloads without an
+  account that names no time takes two hours or one, not 15 minutes. The download fails with
+  `download.hoster_tries_spent` and the last reason, the automatic retry leaves it alone, and starting it by hand counts anew. Migration `0167`.
+- **39 XFileSharing domains are removed (RD-1730-11, #76).** They did not show the expected sign-in form on 2026-12-28 and
+  rested on JDownloader's list alone; 166 remain. Links to them stay in the list, and a download says
+  `download.hoster_support_ended` instead of saving the site's page as the file. Removed:
+  `anonfile.de`, `brupload.net`, `clicknupload.space`, `croea.com`, `daofile.com`, `dhtpre.com`,
+  `dsht.link`, `easybytez.org`, `fastt.gg`, `file-me.top`, `file-upload.cc`, `file-upload.download`,
+  `file-upload.io`, `filoz.net`, `flashbit.cc`, `fsvid.lol`, `goodstream.one`, `goodstream.uno`,
+  `hdvid.tv`, `hgplayer.sbs`, `imagenpic.com`, `imageshimage.com`, `imagexport.com`, `larhu.website`,
+  `medixiru.com`, `moondl.com`, `mp4upload.com`, `playerwish.com`, `rutood.com`, `safedock.io`,
+  `savefiles.com`, `seedgrabber.com`, `upload.tn`, `uploadhive.com`, `vidhidehub.com`, `vidzy.org`,
+  `xfilesharing.com`, `xvideosharing.com`, `xxembed.com`. `xfs-generic` 0.1.33.
+- **Sources are named openly again (RD-1730-02, #76).** An independent comparison with JDownloader and pyLoad found six
+  parts that follow JDownloader's source closely: the API error tables of Rapidgator, Keep2Share and LinkSnappy, the page
+  messages of 1fichier, two small functions of KatFile, and the list the XFileSharing domains were taken from. They carry
+  its copyright notice, unless replaced below. Seventeen more parts were written independently after reading JDownloader or pyLoad for the
+  behaviour of a service, and say so in their heads. `NOTICE` names every one with its source file and licence, and the
+  notices in every package and under *Settings → About* contain it. The rule of 1.25 that no public file names
+  JDownloader as a source is withdrawn, and its guard with it: `scripts/named-sources.txt` now holds each source to
+  being named. Two sentences that had been presented as Keep2Share's own are corrected.
+
+- **Five error tables are written anew (RD-1730-03, #76).** Five of the six parts above are replaced: what the errors of
+  Rapidgator, Keep2Share, LinkSnappy, 1fichier and KatFile mean was written again from the services' own descriptions and
+  our notes, without using JDownloader's source or the old code, and their copyright notices are gone with
+  the old code. Four of them name JDownloader for single facts (a field, a unit, server texts); `NOTICE` says which. The
+  waits are shared (`plugins/common`, `waits`): mostly 20 minutes for a fault, an hour for a lock, two hours for a used-up
+  daily allowance, and never more than a day. After a refusal Rapidgator does not explain, the plugin asks the account
+  once whether it is premium and has traffic left. New codes `rapidgator.two_factor_required` and
+  `keep2share.file_not_ready`; `rapidgator.ip_denied`, `rapidgator.ip_confirmation_required`,
+  `keep2share.too_many_parallel` and `keep2share.temporarily_unavailable` are gone.
+
+- **Plugin versions.** The versions this release raises: `premium-to` 0.1.1; `google-drive-crawler`
+  0.1.23; `directory-index-crawler`, `offcloud-cloud`, `peeplink-crawler`, `pixeldrain-crawler` and
+  `premiumize-crawler` 0.1.24; `box-crawler`, `dropbox-crawler`, `mediafire-crawler`,
+  `nextcloud-crawler`, `onedrive-crawler` and `seedr-jobs` 0.1.25; `box` and `pcloud` 0.1.26;
+  `hitfile`, `mediafire`, `putio`, `putio-transfers`, `seedr`, `torbox` and `turbobit` 0.1.27;
+  `dropbox`, `google-drive`, `offcloud`, `onedrive` and `pixeldrain` 0.1.28; `krakenfiles` 0.1.30;
+  `xfs-generic` 0.1.33; `realdebrid-torrents` 0.2.23; `premiumize-transfers` and `realdebrid`
+  0.2.24; `debridlink` and `linksnappy` 0.7.28; `alldebrid` 0.7.29; `keep2share`, `nitroflare` and
+  `rapidgator` 0.7.30; `onefichier` and `premiumize` 0.7.31; `filejoker` 0.7.34; `md5-postprocess`
+  0.9.25; `sha256-postprocess` 0.9.26; `katfile` 0.9.35; `ddownload` 0.10.42.
+
+### Fixed
+
+- **Allowing a site in Firefox works at the first click.** Firefox closes the extension's popup at a click on its own
+  permission prompt, and with it went the step that remembered the site: the browser had granted it, but Click'n'Load and
+  the file hand-over stayed off there until a second click. The popup now tells the background first which site it asks
+  for, and the background records exactly that one when the browser reports the grant; a declined or unanswered question
+  records nothing, the latter after five minutes. Checked in Firefox 162 with its real prompt and toolbar popup.
+
+- **Torrents keep the download limit set by hand (RD-1730-09).** The limit in the status bar and *Settings > Bandwidth*
+  slowed every transfer but torrents, which followed only the active profile's own download limit; a profile's limit
+  for the protocol *Torrent* did not reach them either. The strictest of the three applies now, as the manual says.
+  Uploads already kept it.
+- **A profile's or a package's speed limit let too much through (RD-1730-07).** The limits in force are applied again
+  every fifteen seconds, and each time brought up to a second's worth of data on top. A limit that did not change is
+  left as it is. Short peaks above a limit in the graph remain: they come from counting data as it is saved, in blocks.
+
+- **Rapidgator and Keep2Share sign in once, not once per file (RD-1730-01, #74).** A plugin forgets everything after
+  each call, so both signed in for every file, until Rapidgator refused further attempts. The plugin host now keeps
+  the sign-in answer per plugin, account and proxy, in memory only: files share one sign-in, a session the hoster no
+  longer accepts is replaced exactly once (three times an hour per account at most), and a new password is a new
+  sign-in. A provider says where its token stands
+  with the optional manifest field `session_token`; other plugins and older versions of the app behave as before. When
+  a hoster takes no further sign-ins (`….login_throttled`), all files of the account wait for the end of the limit
+  instead of trying one by one. `rapidgator` 0.7.29, `keep2share` 0.7.29
+
 ## [1.72.0] - 2026-12-28
 
 ### Added

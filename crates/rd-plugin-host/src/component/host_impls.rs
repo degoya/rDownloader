@@ -345,11 +345,16 @@ impl PluginStoreState {
         // person's own network only where they supplied the address (RA-HOST-01).
         let request = crate::native::with_own_network(self.own_network(), request);
         let request = crate::native::with_granted_username(granted_username, request);
+        let request = crate::native::sessions::with_session_use(self.session.clone(), request);
         let (response, expanded) =
             crate::native::with_expanded_credentials(rd_http::with_redirect_gate(gate, request))
                 .await;
         // Remembered whatever the answer: the values were in the request either way (PL-02).
         self.remember_redactions(expanded.iter().map(|one| one.value().to_owned()));
+        if let Some(session) = &self.session {
+            let tokens = session.take_tokens();
+            self.remember_redactions(tokens);
+        }
         *noted = expanded;
         // Credited on the failure path too: a request that timed out still spent that time
         // waiting on the network rather than computing -- up to the invocation's allowance.

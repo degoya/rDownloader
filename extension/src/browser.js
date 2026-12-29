@@ -53,7 +53,7 @@ export function openSendFilePage() {
  * the first substitution is the number, and the rule is that of the catalogue's own language — in
  * French zero is singular (RD-1480-03).
  */
-const SINGULAR = { sentLinks: 'sentLinksOne', sentLinksQueued: 'sentLinksQueuedOne', pickWaiting: 'pickWaitingOne', cnlSent: 'cnlSentOne' }
+const SINGULAR = { sentLinks: 'sentLinksOne', sentLinksQueued: 'sentLinksQueuedOne', pickWaiting: 'pickWaitingOne', cnlSent: 'cnlSentOne', cnlStartWithheld: 'cnlStartWithheldOne' }
 
 /** The language the texts are in: the catalogue's own, English where the browser's is not one. */
 function language() {

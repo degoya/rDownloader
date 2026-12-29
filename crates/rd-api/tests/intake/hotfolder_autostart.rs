@@ -84,12 +84,12 @@ impl Resolver for Hoster {
     }
 }
 
-fn link(name: &str) -> String {
+pub(crate) fn link(name: &str) -> String {
     format!("https://{HOST}/{name}.rar")
 }
 
 /// A service whose queue starts nothing, with the stand-in installed.
-async fn service(directory: &std::path::Path, hold: &Arc<Semaphore>) -> Harness {
+pub(crate) async fn service(directory: &std::path::Path, hold: &Arc<Semaphore>) -> Harness {
     let harness = common::parked_harness(directory).await;
     harness
         .scheduler
@@ -153,7 +153,7 @@ async fn watched(harness: &Harness, path: PathBuf, start: Option<bool>) -> PathB
 }
 
 /// The queue's sources, sorted.
-async fn queue(harness: &Harness) -> Vec<String> {
+pub(crate) async fn queue(harness: &Harness) -> Vec<String> {
     let (_, rows) = get_json(&harness.router, "/api/v1/downloads").await;
     let mut sources: Vec<String> = rows
         .as_array()
@@ -165,7 +165,7 @@ async fn queue(harness: &Harness) -> Vec<String> {
     sources
 }
 
-async fn queued(harness: &Harness, expected: &[String]) {
+pub(crate) async fn queued(harness: &Harness, expected: &[String]) {
     let mut expected = expected.to_vec();
     expected.sort();
     let expected = &expected;
@@ -179,7 +179,7 @@ async fn queued(harness: &Harness, expected: &[String]) {
 }
 
 /// The LinkGrabber's link with this address, in this state.
-async fn waits(harness: &Harness, url: &str, state: &str) -> Value {
+pub(crate) async fn waits(harness: &Harness, url: &str, state: &str) -> Value {
     let what = format!("{url} never waited as {state}");
     common::eventually_ok(TAKES, &what, || async move {
         let (_, links) = get_json(&harness.router, "/api/v1/collector/candidates").await;

@@ -1,27 +1,26 @@
 #!/usr/bin/env bash
 #
-# The public tree names JDownloader, `JD` as a word or a path from its source tree only where
-# scripts/public-names-allow.txt allows it (RD-1250-11): the guard scripts/lib/public-names.py over this checkout first, then against
-# hand-written cases in a scratch repository — a listed mention passes, an unlisted one and a
-# listed file's other line fail, an excluded path is not read, `## [Unreleased]` and a draft
-# section of the release notes fail while released sections pass, and an entry no mention needs
-# any more fails too.
+# Two guards over what the public tree names. A foreign source that was read is named: every line of
+# scripts/named-sources.txt stands in the head of our file and in NOTICE (RD-1730-02,
+# scripts/lib/named-sources.py). A release page is not named outside its allowlist (RD-1480-23,
+# scripts/lib/public-names.py). Each runs over this checkout first, then against hand-written cases
+# in a scratch repository.
 #
-# Pure python3, git and bash: it runs in a second. A names file takes the place of the built-in terms: the
-# release pages (RD-1480-23) are held that way.
+# Pure python3, git and bash: it runs in a second.
 #
 #   scripts/tests/public-names.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GUARD="$ROOT/scripts/lib/public-names.py"
+SOURCES="$ROOT/scripts/lib/named-sources.py"
 # shellcheck source=lib/expect.sh
 source "$ROOT/scripts/tests/lib/expect.sh"
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 
-run_status python3 "$GUARD" "$ROOT" "$ROOT/scripts/public-exclude.txt" "$ROOT/scripts/public-names-allow.txt"
-expect_status "this checkout names it only where the allowlist says" 0
+run_status python3 "$SOURCES" "$ROOT"
+expect_status "every source that was read is named in this checkout" 0
 [[ "$status" -eq 0 ]] || printf '%s\n' "$output"
 
 # The release pages (RD-1480-23): the list is left out of the public repository, where there is
@@ -42,113 +41,105 @@ PY
     expect_status "the list of release pages is left out of the public repository" 0
 fi
 
+# The sources: a list, a file and NOTICE, then one thing missing at a time.
+NAMED="$SCRATCH/named"
+mkdir -p "$NAMED/src"
+printf 'src/api.rs | OtherLoader | Host.java | GPL-3.0-or-later\n' > "$SCRATCH/sources.txt"
+printf '//! Read: OtherLoader, Host.java (GPL-3.0-or-later).\n' > "$NAMED/src/api.rs"
+printf 'OtherLoader: Host.java\n' > "$NAMED/NOTICE"
+# sources: runs the guard over the scratch files.
+sources() {
+    run_status python3 "$SOURCES" "$NAMED" "$SCRATCH/sources.txt"
+}
+sources
+expect_status "a source named in the head and in NOTICE passes" 0
+printf '//! Read: OtherLoader.\n' > "$NAMED/src/api.rs"
+sources
+expect_status "a head without file and licence fails" 1
+expect_output "and says what is missing" "src/api.rs: its head does not name Host.java, GPL-3.0-or-later"
+{ for _ in {1..40}; do echo '//! Text.'; done; printf '//! OtherLoader, Host.java, GPL-3.0-or-later\n'; } > "$NAMED/src/api.rs"
+sources
+expect_status "a mention below the head does not count" 1
+printf '//! Read: OtherLoader, Host.java (GPL-3.0-or-later).\n' > "$NAMED/src/api.rs"
+printf 'Nobody.\n' > "$NAMED/NOTICE"
+sources
+expect_status "a source NOTICE leaves out fails" 1
+expect_output "and is named" "NOTICE: does not name OtherLoader, Host.java"
+printf 'OtherLoader: Host.java\n' > "$NAMED/NOTICE"
+printf 'src/gone.rs | OtherLoader | Host.java | GPL-3.0-or-later\n' > "$SCRATCH/sources.txt"
+sources
+expect_status "an entry whose file is gone fails" 1
+printf '# Nothing.\n' > "$SCRATCH/sources.txt"
+sources
+expect_status "an empty list fails instead of passing everything" 1
+
+# The names: an invented one, in a scratch tree.
 TREE="$SCRATCH/tree"
 mkdir -p "$TREE/docs" "$TREE/src"
 git -C "$TREE" init -q
-cat > "$SCRATCH/exclude.txt" <<'LIST'
-docs/
-LIST
-cat > "$TREE/CHANGELOG.md" <<'TEXT'
-# Changelog
-
-## [Unreleased]
-
-- Something new.
-
-## [1.0.0] - 2026-01-01
-
-- Grouping after JDownloader.
-TEXT
-cat > "$TREE/RELEASE-NOTES.md" <<'TEXT'
-# Release notes
-
-## 1.0.0
-
-- Grouping as in JDownloader.
-TEXT
-printf 'format = "JDownloader .crawljob"\n' > "$TREE/src/format.rs"
-printf 'Internal notes on JDownloader.\n' > "$TREE/docs/notes.md"
+printf 'docs/\n' > "$SCRATCH/exclude.txt"
+printf '# Invented.\n\nsome[.-]releases\n' > "$SCRATCH/names.txt"
+printf '# Changelog\n\n## [Unreleased]\n\n- Something new.\n\n## [1.0.0] - 2026-01-01\n\n- Some-Releases pages.\n' \
+    > "$TREE/CHANGELOG.md"
+printf '# Release notes\n\n## 1.0.0\n\n- Pages of some.releases.\n' > "$TREE/RELEASE-NOTES.md"
+printf 'format = "some.releases list"\n' > "$TREE/src/format.rs"
+printf 'Internal notes on some.releases.\n' > "$TREE/docs/notes.md"
 cat > "$SCRATCH/allow.txt" <<'LIST'
 # A comment.
 CHANGELOG.md | @released | history
 RELEASE-NOTES.md | @released | history
-src/*.rs | JDownloader \.crawljob | the format's name
+src/*.rs | some\.releases list | the format's name
 LIST
 
 # guard: runs the guard over the scratch tree, its files staged.
 guard() {
     git -C "$TREE" add -A
-    run_status python3 "$GUARD" "$TREE" "$SCRATCH/exclude.txt" "$SCRATCH/allow.txt"
+    run_status python3 "$GUARD" "$TREE" "$SCRATCH/exclude.txt" "$SCRATCH/allow.txt" "$SCRATCH/names.txt"
 }
 
 guard
 expect_status "listed mentions, released history and an excluded path pass" 0
 
-printf '// Grouping after JDownloader.\n' >> "$TREE/src/format.rs"
+printf 'let page = "https://some.releases/x";\n' >> "$TREE/src/format.rs"
 guard
 expect_status "a listed file's other line fails" 1
-expect_output "and names file and line" "src/format.rs:2: names jdownloader outside the allowlist"
-printf 'format = "JDownloader .crawljob"\n' > "$TREE/src/format.rs"
+expect_output "and names file and line" "src/format.rs:2: names some[.-]releases outside the allowlist"
+printf 'format = "some.releases list"\n' > "$TREE/src/format.rs"
 
-printf '// Waits as JD does.\n' > "$TREE/src/wait.rs"
+printf 'let page = "https://releases.example/x";\n' > "$TREE/src/page.rs"
 guard
-expect_status "the abbreviation as a word fails" 1
-expect_output "and is named" "src/wait.rs:1: names JD outside the allowlist"
-printf 'let hash = "3fJDa9"; // a jd_mirror id, jdx\n' > "$TREE/src/wait.rs"
-guard
-expect_status "jd inside a word or in lower case is not the abbreviation" 0
-rm "$TREE/src/wait.rs"
+expect_status "an example host passes" 0
 
-printf '// Read off svn_trunk/src/jd/plugins/hoster/FooCom.java.\n' > "$TREE/src/wait.rs"
-guard
-expect_status "a path into the source mirror fails" 1
-expect_output "and is named" "src/wait.rs:1: names a source-mirror path outside the allowlist"
-printf '// The page loads app.javascript; FooCom.javaish is no source file.\n' > "$TREE/src/wait.rs"
-guard
-expect_status "a word that only starts with java is not a source file" 0
-rm "$TREE/src/wait.rs"
-
-printf 'Works like JDownloader.\n' > "$TREE/README.md"
+printf 'Works with some-releases.\n' > "$TREE/README.md"
 guard
 expect_status "an unlisted file fails" 1
-expect_output "and is named" "README.md:1: names jdownloader outside the allowlist"
+expect_output "and is named" "README.md:1: names some[.-]releases outside the allowlist"
 rm "$TREE/README.md"
 
-sed -i 's/- Something new\./- After jdownloader./' "$TREE/CHANGELOG.md"
+sed -i 's/- Something new\./- After some.releases./' "$TREE/CHANGELOG.md"
 guard
 expect_status "a mention under [Unreleased] fails" 1
-expect_output "and is named" "CHANGELOG.md:5: names jdownloader outside the allowlist"
-sed -i 's/- After jdownloader\./- Something new./' "$TREE/CHANGELOG.md"
+expect_output "and is named" "CHANGELOG.md:5: names some[.-]releases outside the allowlist"
+sed -i 's/- After some\.releases\./- Something new./' "$TREE/CHANGELOG.md"
 
-cat > "$TREE/RELEASE-NOTES.md" <<'TEXT'
-# Release notes
-
-## 1.1.0
-
-<!-- draft: finished at the release -->
-
-- As in JDownloader.
-
-## 1.0.0
-
-- Grouping as in JDownloader.
-TEXT
+printf '# Release notes\n\n## 1.1.0\n\n<!-- draft: finished at the release -->\n\n- As some.releases.\n\n## 1.0.0\n\n- Pages of some.releases.\n' \
+    > "$TREE/RELEASE-NOTES.md"
 guard
 expect_status "a draft section of the release notes fails" 1
-expect_output "and is named" "RELEASE-NOTES.md:7: names jdownloader outside the allowlist"
+expect_output "and is named" "RELEASE-NOTES.md:7: names some[.-]releases outside the allowlist"
 sed -i '/<!-- draft/d' "$TREE/RELEASE-NOTES.md"
 guard
 expect_status "a section CHANGELOG.md does not date fails too" 1
-expect_output "and is named" "RELEASE-NOTES.md:6: names jdownloader outside the allowlist"
-printf '# Release notes\n\n## 1.0.0\n\n- Grouping as in JDownloader.\n' > "$TREE/RELEASE-NOTES.md"
+expect_output "and is named" "RELEASE-NOTES.md:6: names some[.-]releases outside the allowlist"
+printf '# Release notes\n\n## 1.0.0\n\n- Pages of some.releases.\n' > "$TREE/RELEASE-NOTES.md"
 
-printf 'docs/notes.md | JDownloader | a file the export leaves out\n' >> "$SCRATCH/allow.txt"
+printf 'docs/notes.md | some\.releases | a file the export leaves out\n' >> "$SCRATCH/allow.txt"
 guard
 expect_status "an entry no mention needs fails" 1
 expect_output "and is named" "allow.txt:5: no mention needs this entry any more"
 sed -i '$d' "$SCRATCH/allow.txt"
 
-printf 'src/*.rs | JDownloader\n' >> "$SCRATCH/allow.txt"
+printf 'src/*.rs | some\.releases\n' >> "$SCRATCH/allow.txt"
 guard
 expect_status "an entry without a reason fails" 1
 expect_output "and is named" "allow.txt:5: not '<path> | <expression> | <reason>'"
@@ -157,26 +148,8 @@ sed -i '$d' "$SCRATCH/allow.txt"
 guard
 expect_status "back to the passing tree" 0
 
-# A names file: its terms instead of the built-in ones, any case, in hand-written names.
-printf '# Invented.\n\nsome[.-]releases\n' > "$SCRATCH/names.txt"
-printf 'CHANGELOG.md | @released | history\n' > "$SCRATCH/names-allow.txt"
-# names_guard: runs the guard over the scratch tree with the names file.
-names_guard() {
-    git -C "$TREE" add -A
-    run_status python3 "$GUARD" "$TREE" "$SCRATCH/exclude.txt" "$SCRATCH/names-allow.txt" "$SCRATCH/names.txt"
-}
-sed -i 's/^- Grouping after JDownloader\.$/- Some-Releases pages./' "$TREE/CHANGELOG.md"
-names_guard
-expect_status "a names file passes the released history and reads only its own names" 0
-printf 'let page = "https://some.releases/x";\n' > "$TREE/src/page.rs"
-names_guard
-expect_status "a listed name outside the allowlist fails" 1
-expect_output "and is named" "src/page.rs:1: names some[.-]releases outside the allowlist"
-printf 'let page = "https://releases.example/x";\n' > "$TREE/src/page.rs"
-names_guard
-expect_status "an example host passes" 0
 printf '# Nothing.\n' > "$SCRATCH/names.txt"
-names_guard
+guard
 expect_status "an empty names file fails instead of passing everything" 1
 
 finish_tests public-names

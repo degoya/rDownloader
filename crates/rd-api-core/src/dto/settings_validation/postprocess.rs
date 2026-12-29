@@ -9,7 +9,6 @@ const MAX_PATH_LENGTH: usize = 4096;
 impl SettingsResponse {
     /// Normalises the post-processing paths and rejects values outside the supported ranges.
     pub fn validate_postprocess(&mut self) -> Result<(), crate::ApiError> {
-        const MIN_AUTO_REMOVE_DELAY_HOURS: u32 = 1;
         // A month. Beyond that the setting is indistinguishable from leaving it switched off.
         const MAX_AUTO_REMOVE_DELAY_HOURS: u32 = 720;
         self.validate_media(MAX_PATH_LENGTH)?;
@@ -17,16 +16,15 @@ impl SettingsResponse {
         self.validate_upload()?;
         self.validate_malware_scan()?;
         self.validate_retries_and_reconnect()?;
-        if !(MIN_AUTO_REMOVE_DELAY_HOURS..=MAX_AUTO_REMOVE_DELAY_HOURS)
-            .contains(&self.auto_remove_delay_hours)
-        {
+        // 0 removes a package as soon as nothing is left to do for it (RD-1730-05).
+        if self.auto_remove_delay_hours > MAX_AUTO_REMOVE_DELAY_HOURS {
             return Err(crate::ApiError::bad_request(
                 "settings.auto_remove_delay_invalid",
                 format!(
-                    "The delay before a finished package is removed must be between {MIN_AUTO_REMOVE_DELAY_HOURS} and {MAX_AUTO_REMOVE_DELAY_HOURS} hours"
+                    "The delay before a finished package is removed must be between 0 and {MAX_AUTO_REMOVE_DELAY_HOURS} hours"
                 ),
             )
-            .with_param("min", MIN_AUTO_REMOVE_DELAY_HOURS)
+            .with_param("min", 0)
             .with_param("max", MAX_AUTO_REMOVE_DELAY_HOURS));
         }
         self.validate_archives()?;

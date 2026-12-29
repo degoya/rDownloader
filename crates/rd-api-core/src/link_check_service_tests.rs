@@ -27,6 +27,7 @@ fn hoster_row(host: &str) -> rd_provider_registry::DynamicProvider {
             transfer_auth: rd_provider_registry::TransferAuth::None,
             secrets: Vec::new(),
             request_domains: vec![host.to_owned()],
+            session_token: None,
             cookie_scope: None,
             match_hosts: vec![host.to_owned()],
             host_aliases: Vec::new(),

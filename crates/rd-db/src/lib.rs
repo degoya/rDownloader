@@ -78,9 +78,11 @@ mod facade_streams;
 mod facade_subscriptions;
 mod facade_torrent_state;
 mod facade_usenet_traffic;
+mod finished_package_store;
 mod full_backup_store;
 mod helpers;
 mod history_store;
+mod hoster_tries;
 mod indexer_store;
 pub mod intake_notice;
 mod json_column;
@@ -106,6 +108,7 @@ mod package_relocation_store;
 mod package_speed_limit_store;
 mod package_start_after_store;
 mod package_store;
+mod package_work;
 mod plugin_execution_store;
 mod plugin_keys_store;
 mod plugin_repositories_store;
@@ -210,6 +213,7 @@ pub use event_bus::{EVENT_BUFFER_BYTES, EVENT_BUFFER_EVENTS, EventBus, Follower,
 pub use facade_archive_password::NO_VAULT as ARCHIVE_PASSWORD_NO_VAULT;
 pub use facade_row_context::FolderFile;
 pub use facade_shared_folders::FolderNeighbour;
+pub use finished_package_store::{FinishedPackage, PackageHold};
 pub use full_backup_store::{
     BACKUP_INTERRUPTED, BACKUP_RUNS_KEPT, BackupConfig, BackupConfigUpdate,
     BackupDestinationRecord, BackupKeyRecord, BackupRun, BackupRunOutcome, NewBackupDestination,

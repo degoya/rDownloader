@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.30
+
+Errors are read by a new table: a used-up daily allowance is tried again every two hours, and a file that cannot be handed out right now is tried again instead of asking for premium. Without an account, every stated limit holds back the other free links for exactly the time the service names.
+
+## 0.7.29
+
+Signs in once and reuses the session for all files of the account, instead of signing in for every file. When the hoster ends the session, the plugin signs in again once.
+
 ## 0.7.28
 
 A link is shown as offline only when the hoster says that the file is gone. An error, a login page or an answer that leaves the file out shows it as unknown, and the other links of the check keep their result.

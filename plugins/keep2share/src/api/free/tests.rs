@@ -1,7 +1,16 @@
 //! Unit coverage for the host-free pieces of the account-less flow: request bodies, the
 //! `time_wait` reader, the wait/limit decisions and the captcha-image validation.
 
+use serde_json::json;
+
 use super::*;
+use crate::api::{ErrorProbe, error_from_probe};
+
+fn classified(error_code: i64, message: &str) -> ApiFailure {
+    let answer =
+        json!({"status": "error", "code": 406, "errorCode": error_code, "message": message});
+    error_from_probe(&ErrorProbe::from_json(&answer)).expect("an error")
+}
 
 fn body_of(bytes: Result<Vec<u8>, ApiFailure>) -> String {
     String::from_utf8(bytes.expect("body")).expect("utf8 body")
@@ -67,9 +76,8 @@ fn a_short_countdown_is_waited_out_and_a_long_one_blocks_the_ip() {
 
 #[test]
 fn a_stated_limit_becomes_an_ip_block_that_keeps_the_provider_wording() {
-    let classified = super::super::classify_errorcode(2, "Traffic limit exceed", None);
-    let failure = free_failure(classified);
-    assert!(matches!(failure.kind, ErrorKind::IpBlocked(Some(3600))));
+    let failure = free_failure(classified(2, "Traffic limit exceed"));
+    assert!(matches!(failure.kind, ErrorKind::IpBlocked(Some(7200))));
     assert_eq!(failure.code, messages::FREE_LIMIT_REACHED);
     assert!(
         failure
@@ -81,45 +89,66 @@ fn a_stated_limit_becomes_an_ip_block_that_keeps_the_provider_wording() {
         failure
             .params
             .iter()
-            .any(|(name, value)| *name == "wait_seconds" && value == "3600")
+            .any(|(name, value)| *name == "wait_seconds" && value == "7200")
     );
 }
 
-/// Errorcode 5 carries the API's own `timeRemaining`, which must survive the re-labelling.
+/// A stated `timeRemaining` survives the re-labelling, beside a limit and beside a reason without
+/// a name.
 #[test]
 fn a_stated_wait_keeps_its_parsed_seconds() {
-    let classified = super::super::classify_errorcode(5, "Please wait", Some("2521.000000"));
-    let failure = free_failure(classified);
-    assert!(matches!(failure.kind, ErrorKind::IpBlocked(Some(2521))));
+    for code in [2, 5] {
+        let answer = json!({
+            "status": "error", "code": 406, "errorCode": 42,
+            "errors": [{"code": code, "timeRemaining": "2521.000000"}],
+        });
+        let limit = error_from_probe(&ErrorProbe::from_json(&answer)).expect("an error");
+        let failure = free_failure(limit);
+        assert_eq!(failure.kind, ErrorKind::IpBlocked(Some(2521)), "{code}");
+        assert_eq!(failure.code, messages::FREE_LIMIT_REACHED, "{code}");
+    }
+}
+
+/// What already is a block of the address keeps its seconds and its own words.
+#[test]
+fn a_block_of_the_address_keeps_its_seconds() {
+    for (code, seconds, message) in [
+        (41, 1200, messages::DOWNLOAD_WAIT),
+        (73, 7200, messages::NETWORK_RESTRICTED),
+    ] {
+        let failure = free_failure(classified(code, ""));
+        assert_eq!(failure.kind, ErrorKind::IpBlocked(Some(seconds)), "{code}");
+        assert_eq!(failure.code, message.0, "{code}");
+    }
 }
 
 /// Anything that is not a limit passes through untouched — a premium-only file must stay an
 /// `AuthRequired`, not become an IP block that holds back every other free link.
 #[test]
 fn a_non_limit_failure_is_left_alone() {
-    let classified = super::super::classify_errorcode(7, "Premium only", None);
-    let failure = free_failure(classified);
-    assert!(matches!(failure.kind, ErrorKind::AuthRequired));
+    let failure = free_failure(classified(3, "Free user can't download large files"));
+    assert_eq!(failure.kind, ErrorKind::AuthRequired);
     assert_eq!(failure.code, messages::PREMIUM_REQUIRED.0);
+}
+
+/// Without an account none is at fault: the link must not wait for a person to correct one.
+#[test]
+fn a_failure_that_blames_the_account_is_tried_again() {
+    let failure = free_failure(classified(10, "You are not authorized"));
+    assert_eq!(failure.kind, ErrorKind::Transient(Some(1200)));
+    assert_eq!(failure.code, messages::SESSION_INVALID.0);
 }
 
 #[test]
 fn errorcode_thirty_is_recognized_as_a_captcha_demand() {
-    assert!(needs_captcha(&super::super::classify_errorcode(
-        30,
-        "Send captcha fields",
-        None
-    )));
-    assert!(!needs_captcha(&super::super::classify_errorcode(
-        31,
-        "Wrong captcha",
-        None
-    )));
-    assert!(!needs_captcha(&super::super::classify_errorcode(
-        20,
-        "File not found",
-        None
-    )));
+    assert!(needs_captcha(&classified(30, "Send captcha fields")));
+    assert!(!needs_captcha(&classified(20, "File not found")));
+    // A refused answer ends the attempt instead of asking for another captcha in it.
+    for code in [31, 40] {
+        let refused = free_failure(classified(code, "Wrong captcha"));
+        assert!(!needs_captcha(&refused), "{code}");
+        assert_eq!(refused.kind, ErrorKind::CaptchaFailed, "{code}");
+    }
 }
 
 #[test]

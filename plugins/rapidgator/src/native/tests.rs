@@ -124,86 +124,35 @@ async fn resolve_with_wrong_password_reports_account_invalid() {
     assert_eq!(failure.code.as_deref(), Some("rapidgator.bad_credentials"));
 }
 
+/// The call asks for one file, so a 404 means that file, also with another text than the
+/// documented one.
 #[tokio::test]
 async fn resolve_offline_file_reports_offline() {
-    let host = MockHost::with_responses(
-        vec![
-            login_response(LOGIN_OK),
-            file_info_response(r#"{"response":null,"status":404,"details":"Not found"}"#),
-        ],
-        true,
-    );
-    let resolver = RapidgatorResolver::new(host as Arc<dyn ResolverHost>);
-    let failure = resolver
-        .resolve(account_request(FILE_URL))
-        .await
-        .expect_err("offline");
-    assert_eq!(failure.category, FailureKind::Offline);
-    assert_eq!(failure.code.as_deref(), Some("rapidgator.file_offline"));
+    for details in ["Error: File not found", "Not found"] {
+        let host = MockHost::with_responses(
+            vec![
+                login_response(LOGIN_OK),
+                file_info_response(&refusal(404, details)),
+            ],
+            true,
+        );
+        let resolver = RapidgatorResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
+        let failure = resolver
+            .resolve(account_request(FILE_URL))
+            .await
+            .expect_err("offline");
+        assert_eq!(failure.category, FailureKind::Offline, "{details}");
+        assert_eq!(
+            failure.code.as_deref(),
+            Some("rapidgator.file_offline"),
+            "{details}"
+        );
+        assert_eq!(paths(&host), ["user/login", "file/info"], "{details}");
+    }
 }
 
 #[tokio::test]
-async fn resolve_untrusted_404_on_file_download_retries_instead_of_offline() {
-    // The known bug scenario: `file/info` just confirmed the file online, but
-    // `file/download` spuriously answers 404 — a 404 on this specific endpoint is not trusted
-    // and retried (60s) rather than declaring the file offline.
-    let host = MockHost::with_responses(
-        vec![
-            login_response(LOGIN_OK),
-            file_info_response(
-                r#"{"response":{"file":{"name":"release.rar","size":4096}},"status":200,"details":null}"#,
-            ),
-            file_download_response(r#"{"response":null,"status":404,"details":"Not found"}"#),
-        ],
-        true,
-    );
-    let resolver = RapidgatorResolver::new(host as Arc<dyn ResolverHost>);
-    let failure = resolver
-        .resolve(account_request(FILE_URL))
-        .await
-        .expect_err("untrusted 404");
-    assert_eq!(
-        failure.category,
-        FailureKind::Transient {
-            retry_after_seconds: Some(60)
-        }
-    );
-    assert_eq!(
-        failure.code.as_deref(),
-        Some("rapidgator.download_link_unconfirmed")
-    );
-}
-
-#[tokio::test]
-async fn resolve_traffic_limit_reports_rate_limited_with_300s_retry() {
-    let host = MockHost::with_responses(
-        vec![
-            login_response(LOGIN_OK),
-            file_info_response(
-                r#"{"response":{"file":{"name":"release.rar","size":4096}},"status":200,"details":null}"#,
-            ),
-            file_download_response(
-                r#"{"response":null,"status":423,"details":"Error: Exceeded traffic"}"#,
-            ),
-        ],
-        true,
-    );
-    let resolver = RapidgatorResolver::new(host as Arc<dyn ResolverHost>);
-    let failure = resolver
-        .resolve(account_request(FILE_URL))
-        .await
-        .expect_err("traffic limit");
-    assert_eq!(
-        failure.category,
-        FailureKind::RateLimited {
-            retry_after_seconds: Some(300)
-        }
-    );
-    assert_eq!(failure.code.as_deref(), Some("rapidgator.limit_reached"));
-}
-
-#[tokio::test]
-async fn resolve_login_throttled_reports_rate_limited_with_300s_retry() {
+async fn resolve_login_throttled_reports_rate_limited_with_a_long_retry() {
     let host = MockHost::new(
         login_response(r#"{"response":null,"status":400,"details":"Please wait before retrying"}"#),
         true,
@@ -216,7 +165,7 @@ async fn resolve_login_throttled_reports_rate_limited_with_300s_retry() {
     assert_eq!(
         failure.category,
         FailureKind::RateLimited {
-            retry_after_seconds: Some(300)
+            retry_after_seconds: Some(1200)
         }
     );
     assert_eq!(failure.code.as_deref(), Some("rapidgator.login_throttled"));
@@ -283,7 +232,7 @@ async fn check_maps_online_offline_and_unparseable_batch() {
             file_info_response(
                 r#"{"response":{"file":{"name":"a.rar","size":10}},"status":200,"details":null}"#,
             ),
-            file_info_response(r#"{"response":null,"status":404,"details":"Not found"}"#),
+            file_info_response(&refusal(404, "Error: File not found")),
         ],
         true,
     );
@@ -321,8 +270,90 @@ async fn check_maps_online_offline_and_unparseable_batch() {
     assert_eq!(query_value(&requests[2], "file_id"), Some("654321"));
 }
 
+#[path = "account_tests.rs"]
+mod account_tests;
+
 #[path = "free_tests.rs"]
 mod free_tests;
 
 #[path = "check_tests.rs"]
 mod check_tests;
+
+const SESSION_GONE: &str = r#"{"response":null,"status":401,"details":"Session not exist"}"#;
+const FILE_OK: &str =
+    r#"{"response":{"file":{"name":"a.rar","size":10}},"status":200,"details":null}"#;
+
+fn refusal(status: i64, details: &str) -> String {
+    format!(r#"{{"response":null,"status":{status},"details":"{details}"}}"#)
+}
+
+fn paths(host: &MockHost) -> Vec<String> {
+    let requests = host.requests.lock().expect("mock lock");
+    requests
+        .iter()
+        .map(|request| request.url.path().replace("/api/v2/", ""))
+        .collect()
+}
+
+/// RD-1730-01: the host answers the login from its memory, so a refused session is one the
+/// plugin has to say so about, by sending the login again.
+#[tokio::test]
+async fn a_refused_session_is_signed_in_again_once_and_the_file_resolves() {
+    let host = MockHost::with_responses(
+        vec![
+            login_response(LOGIN_OK),
+            file_info_response(SESSION_GONE),
+            login_response(&LOGIN_OK.replace("tok-abc", "tok-new")),
+            file_info_response(FILE_OK),
+            file_download_response(
+                r#"{"response":{"download_url":"https://pr1.rapidgator.net/d/x/a.rar"},"status":200,"details":null}"#,
+            ),
+        ],
+        true,
+    );
+    let resolver = RapidgatorResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
+    resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
+    assert_eq!(
+        paths(&host),
+        [
+            "user/login",
+            "file/info",
+            "user/login",
+            "file/info",
+            "file/download"
+        ]
+    );
+    let requests = host.requests.lock().expect("mock lock");
+    assert_eq!(query_value(&requests[4], "token"), Some("tok-new"));
+}
+
+#[tokio::test]
+async fn a_check_of_many_links_signs_in_again_at_most_once() {
+    let host = MockHost::with_responses(
+        vec![
+            login_response(LOGIN_OK),
+            file_info_response(SESSION_GONE),
+            login_response(LOGIN_OK),
+            file_info_response(FILE_OK),
+            file_info_response(SESSION_GONE),
+        ],
+        true,
+    );
+    let resolver = RapidgatorResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
+    let results = resolver
+        .check(CheckRequest {
+            urls: vec![
+                "https://rapidgator.net/file/1".parse().expect("URL"),
+                "https://rapidgator.net/file/2".parse().expect("URL"),
+            ],
+            client: account_client(),
+        })
+        .await
+        .expect("results");
+    assert_eq!(results[0].status, LinkStatus::Online);
+    assert_eq!(results[1].status, LinkStatus::Unknown);
+    assert_eq!(paths(&host).len(), 5);
+}

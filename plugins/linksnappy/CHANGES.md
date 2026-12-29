@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.28
+
+Errors are read by a new table: a used-up quota is tried again every two hours, and an expired account or one that still has to be confirmed by e-mail asks for your attention instead of being tried again and again.
+
 ## 0.7.27
 
 Maintenance release: internal changes only, no change in behaviour.

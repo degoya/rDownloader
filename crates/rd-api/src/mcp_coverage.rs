@@ -202,6 +202,7 @@ pub(crate) static COVERAGE: &[Capability] = &[
     // get_settings' description.
     // RD-1640-02: `check_links_at_hoster` the same way, named there and in check_links'
     // description.
+    // RD-1730-04: `click_and_load_autostart` the same way, named in get_settings' description.
     covered(
         "The settings document",
         "Settings",
@@ -459,7 +460,16 @@ pub(crate) static COVERAGE: &[Capability] = &[
             any("/api/v1/usenet/servers/{id}/quota"),
         ],
     ),
-    covered("The log store", "Logs", &[any("/api/v1/diagnostics/logs")]),
+    // The export too (RD-1730-08): its text is redacted like the diagnostic bundle, so
+    // export_log_records hands out less than list_log_records does.
+    covered(
+        "The log store and its redacted export",
+        "Logs",
+        &[
+            any("/api/v1/diagnostics/logs"),
+            any("/api/v1/diagnostics/logs/export"),
+        ],
+    ),
     // The level the service logs at and an area on debug for a while (RD-1260-12):
     // get_log_level, set_log_level, start_log_debug, stop_log_debug.
     covered(
@@ -980,7 +990,7 @@ pub(crate) static COVERAGE: &[Capability] = &[
         "Downloads chart",
         &[any("/api/v1/downloads/rates")],
         "A chart's data series, sampled per second. get_status_summary answers how fast the \
-         queue is going in one number, and get_transfer_stats answers it over time; the \
+         queue is going in one number, get_bandwidth_status the limit the chart draws, and get_transfer_stats answers it over time; the \
          state and bytes of the entries at work are list_downloads' own; the \
          queued files waiting for their host are list_downloads' waiting_for_host, those a \
          running reconnect holds are its paused_for_reconnect, and the \

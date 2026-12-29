@@ -7,6 +7,8 @@
 //!
 //! A refusal never quotes the file: the parser's own message can carry a value it met, so every
 //! refusal is one of the fixed [`FileRefusal`]s.
+//!
+//! Read for the behaviour: JDownloader, `AccountSettings.java` (GPL-3.0).
 
 use std::collections::BTreeMap;
 

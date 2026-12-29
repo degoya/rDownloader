@@ -107,7 +107,7 @@ async fn resolve_file_not_found_reports_offline() {
 }
 
 #[tokio::test]
-async fn resolve_daily_limit_reports_rate_limited_with_300s_retry() {
+async fn resolve_daily_limit_reports_rate_limited_with_a_long_retry() {
     let host = MockHost::new(
         linkgen_response(r#"{"status":"ERROR","error":"Account has exceeded the daily quota"}"#),
         true,
@@ -120,14 +120,14 @@ async fn resolve_daily_limit_reports_rate_limited_with_300s_retry() {
     assert_eq!(
         failure.category,
         FailureKind::RateLimited {
-            retry_after_seconds: Some(300)
+            retry_after_seconds: Some(7200)
         }
     );
     assert_eq!(failure.code.as_deref(), Some("linksnappy.limit_reached"));
 }
 
 #[tokio::test]
-async fn resolve_per_link_limit_reports_rate_limited_with_60s_retry() {
+async fn resolve_per_link_limit_reports_rate_limited_with_a_long_retry() {
     let host = MockHost::new(
         linkgen_response(
             r#"{"status":"OK","links":[{"status":"ERROR","error":"You have reached max download limit of 10GB"}]}"#,
@@ -142,7 +142,7 @@ async fn resolve_per_link_limit_reports_rate_limited_with_60s_retry() {
     assert_eq!(
         failure.category,
         FailureKind::RateLimited {
-            retry_after_seconds: Some(60)
+            retry_after_seconds: Some(7200)
         }
     );
     assert_eq!(failure.code.as_deref(), Some("linksnappy.limit_reached"));

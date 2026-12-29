@@ -68,6 +68,7 @@ pub async fn readd_history_entry(
             links,
             enqueue: false,
             start_paused: false,
+            sent_by_page: false,
         },
     )
     .await?;

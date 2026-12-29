@@ -13,6 +13,7 @@ pub mod capture_file;
 pub mod capture_linkgrabber;
 mod capture_notice;
 pub mod capture_sanitize;
+mod click_and_load_autostart;
 pub mod collector_crawl_verdict;
 pub mod collector_enqueue;
 pub mod collector_handlers;

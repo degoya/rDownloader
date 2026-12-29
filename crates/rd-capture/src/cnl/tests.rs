@@ -3,7 +3,10 @@ use std::time::Duration;
 use axum::http::{StatusCode, header};
 use url::Url;
 
-use super::{CnlState, MAX_ADDCRYPTED_BODY_BYTES, NO_LINK_DETAIL, Pace, code, router};
+use super::{
+    CnlState, MAX_ADDCRYPTED_BODY_BYTES, NO_LINK_DETAIL, Pace, WITHHELD_REPEAT, WithheldNotice,
+    code, router,
+};
 use crate::client::CaptureClient;
 
 /// A live listener on an ephemeral port, so the routing rules are exercised the way a
@@ -25,6 +28,7 @@ async fn spawn_paced(pace: Pace) -> rd_testkit::TestServer {
         )
         .expect("build a capture client"),
         pace: std::sync::Arc::new(pace),
+        withheld: std::sync::Arc::default(),
     };
     rd_testkit::serve(router(state)).await
 }
@@ -351,4 +355,15 @@ async fn several_packages_in_a_row_from_one_page_all_pass() {
         // Admitted, and failed only at the service that is not there.
         assert_eq!(answer, code::SERVICE_UNAVAILABLE, "package {package}");
     }
+}
+
+/// RD-1730-04: any page can send links, so the notice that they may not start is not one a package.
+#[test]
+fn the_notice_about_a_missing_right_is_not_repeated_for_every_package() {
+    let notice = WithheldNotice::default();
+    let first = std::time::Instant::now();
+    assert!(notice.due(first));
+    assert!(!notice.due(first + Duration::from_secs(1)));
+    assert!(notice.due(first + WITHHELD_REPEAT));
+    assert!(!notice.due(first + WITHHELD_REPEAT + Duration::from_secs(1)));
 }

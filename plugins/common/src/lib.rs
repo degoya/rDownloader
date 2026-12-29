@@ -37,9 +37,11 @@ pub mod native;
 /// `onedrive-oauth`, byte for byte — which meant a correction to a security primitive had to be
 /// made four times or was silently made once. It depends on nothing, so it adds no import to a
 /// guest that takes it.
+pub mod page_text;
 pub mod pkce;
 mod poll;
 mod types;
+pub mod waits;
 pub mod walk;
 
 pub use disposition::file_name_from_disposition;

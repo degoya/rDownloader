@@ -1,5 +1,6 @@
 //! Target-independent HTML helpers for 1fichier's account-less ("free") website flow: the content
-//! URL, the download form, the error markers the page can carry and the direct link it ends with.
+//! URL, the download form, what the page says instead (`page/errors.rs`) and the direct link it ends
+//! with.
 //! Shared verbatim by `native/free.rs` and `guest/free.rs` so both adapters parse the same page the
 //! same way and report byte-identical failures; like [`crate::api`] this module depends only on
 //! `url` and `plugin_common::html`, both available on every target.
@@ -20,10 +21,9 @@
 //!   it reports the file rather than prompting for one.
 //! - **The direct link.** `<a href="...">Click here to download`, falling back to an absolute
 //!   `*.1fichier.com`/`*.desfichiers.com` link. See [`direct_link`].
-//! - **The wait/limit markers.** A stated `N minutes` is collected, "IP Locked"/"Will be unlocked
-//!   within 1h." is 60 minutes, and any of a list of "you can only download one file at a time"
-//!   phrasings otherwise defaults to 5 minutes. Without an account — this flow's only case — all
-//!   of them are an IP block. See [`page_error`].
+//!
+//! Read for the behaviour, the messages of the page excepted: JDownloader, `OneFichierCom.java`
+//! (GPL-3.0-or-later).
 //!
 //! Assumed, not verified: French markers are not matched here (the `&lg=en` above forces English
 //! wording, and the French phrasings carry accented characters that Rust sources in this
@@ -32,53 +32,10 @@
 //! than being silently mis-read.
 
 use plugin_common::address::Parts;
-use plugin_common::html::clamp;
 
-/// Default cooldown for a limit the page states without a duration: 5 minutes.
-const DEFAULT_IP_BLOCK_SECONDS: u64 = 300;
+mod errors;
 
-/// "IP Locked" / "unusual usage" both carry a one-hour cooldown.
-const HOUR_SECONDS: u64 = 3600;
-
-/// Phrasings that mean "this IP may not start another free download yet" without naming a
-/// duration, as lowercased fragments.
-const IP_BLOCK_MARKERS: &[&str] = &[
-    "you must wait for another download",
-    "you already downloading",
-    "you can download only one file at a time",
-    "please wait a few seconds before downloading new ones",
-    "without premium status, you can download only one file at a time",
-    "without premium, you can only download one file at a time",
-    "without premium, you must wait between downloads",
-    "without subscription, you can only download one file at",
-];
-
-/// Phrasings that mean "there is no free guest slot right now". The older wording was
-/// "Free download is temporarily limited due to high demand"; 1fichier has since moved to the
-/// wording below, and while nothing matched, the flow walked past the notice into the
-/// direct-link fallback (RD-109-36).
-const NO_FREE_SLOTS_MARKERS: &[&str] = &[
-    "all free guest slots are currently in use",
-    "free slots are still available for registered users",
-];
-
-/// What a 1fichier page can say instead of handing over a download.
-#[derive(Debug, Eq, PartialEq)]
-pub(crate) enum PageError {
-    /// "File not found" — the file is gone.
-    Offline,
-    /// The file cannot be downloaded without an account at all.
-    AccountRequired,
-    /// "Free download is temporarily limited due to high demand" — the hoster ran out of free
-    /// slots; nothing about this link is wrong.
-    NoFreeSlots,
-    /// This IP may not start another free download for the given number of seconds.
-    IpBlocked(u64),
-    /// A server-side problem worth retrying after the given number of seconds.
-    ServerError(u64),
-    /// "Your requests are too fast" — a short throttle (30 seconds).
-    TooFast,
-}
+pub(crate) use errors::{PageError, PageStep, TOO_FAST_SECONDS, page_error};
 
 /// The URL the free flow fetches: the uploader's own domain, the file id, and `&lg=en` to force
 /// English wording.
@@ -136,80 +93,6 @@ pub(crate) fn free_form(form: &DownloadForm) -> Vec<(String, String)> {
 /// Encodes form fields as `application/x-www-form-urlencoded`.
 pub(crate) fn encode_form(fields: &[(String, String)]) -> Vec<u8> {
     plugin_common::encode::form(fields.iter().map(|(name, value)| (name, value))).into_bytes()
-}
-
-/// What the page says instead of handing over a download, in the known precedence order.
-pub(crate) fn page_error(html: &str) -> Option<PageError> {
-    let lower = html.to_ascii_lowercase();
-    if after_tag(&lower, "file not found") {
-        Some(PageError::Offline)
-    } else if after_tag(&lower, "software error") {
-        Some(PageError::ServerError(600))
-    } else if lower.contains("can't connect db") {
-        Some(PageError::ServerError(300))
-    } else if lower.contains("our services are in maintenance") {
-        Some(PageError::ServerError(1200))
-    } else if lower.contains("not possible to free unregistered users")
-        || lower.contains("has reserved access to the subscribers")
-    {
-        Some(PageError::AccountRequired)
-    } else if lower.contains("your requests are too fast") {
-        Some(PageError::TooFast)
-    } else if lower.contains("free download is temporarily limited due to high demand")
-        || NO_FREE_SLOTS_MARKERS
-            .iter()
-            .any(|marker| lower.contains(marker))
-    {
-        Some(PageError::NoFreeSlots)
-    } else {
-        ip_block_seconds(&lower).map(PageError::IpBlocked)
-    }
-}
-
-/// Seconds this IP must wait before another free download, or `None` when the page states no
-/// limit at all.
-fn ip_block_seconds(lower: &str) -> Option<u64> {
-    if lower.contains("ip locked") || lower.contains("will be unlocked within 1h") {
-        return Some(HOUR_SECONDS);
-    }
-    // The "Unusual usage detected" case: a flat one-hour block.
-    if lower.contains("the free offer is intended to") {
-        return Some(HOUR_SECONDS);
-    }
-    if let Some(minutes) = minutes_after(lower, "you must wait") {
-        return Some(minutes.saturating_mul(60));
-    }
-    IP_BLOCK_MARKERS
-        .iter()
-        .any(|marker| lower.contains(marker))
-        .then_some(DEFAULT_IP_BLOCK_SECONDS)
-}
-
-/// The `N` of "you must wait [at least|up to] N minutes ...", tolerating the optional qualifier
-/// wording without hard-coding it. Only a number actually followed by "minute" is accepted, so an
-/// unrelated digit nearby cannot be mistaken for a duration.
-fn minutes_after(lower: &str, marker: &str) -> Option<u64> {
-    let mut cursor = 0;
-    while let Some(offset) = lower[cursor..].find(marker) {
-        let start = cursor + offset + marker.len();
-        cursor = start;
-        // Look only a little way past the marker: the qualifier is at most a couple of words.
-        let head = clamp(&lower[start..], 48);
-        let Some(digits_at) = head.find(|character: char| character.is_ascii_digit()) else {
-            continue;
-        };
-        let digits: String = head[digits_at..]
-            .chars()
-            .take_while(char::is_ascii_digit)
-            .collect();
-        let tail = head[digits_at + digits.len()..].trim_start();
-        if tail.starts_with("minute")
-            && let Ok(minutes) = digits.parse::<u64>()
-        {
-            return Some(minutes);
-        }
-    }
-    None
 }
 
 /// The download button's link on the page returned after posting the form:
@@ -421,20 +304,6 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
         return value.find(quote).map(|end| &value[..end]);
     }
     None
-}
-
-/// Whether `needle` appears as element text rather than anywhere at all — the markers are
-/// `>\s*<phrase>` so a stray mention in a script or a comment cannot trip them.
-fn after_tag(lower: &str, needle: &str) -> bool {
-    let mut cursor = 0;
-    while let Some(offset) = lower[cursor..].find(needle) {
-        let start = cursor + offset;
-        cursor = start + needle.len();
-        if lower[..start].trim_end().ends_with('>') {
-            return true;
-        }
-    }
-    false
 }
 
 #[cfg(test)]

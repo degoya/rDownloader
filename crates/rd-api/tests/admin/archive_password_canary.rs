@@ -177,6 +177,7 @@ async fn an_archive_password_is_neither_in_the_log_nor_in_the_diagnostics_bundle
     canaries::bundle(router, &mut handed_out).await;
     for uri in [
         "/api/v1/diagnostics/logs?limit=500",
+        "/api/v1/diagnostics/logs/export",
         "/api/v1/audit/records?limit=500",
         "/api/v1/audit/export",
     ] {

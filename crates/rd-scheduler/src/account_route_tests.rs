@@ -415,3 +415,49 @@ async fn the_hosters_row_decides_and_a_hold_on_its_first_account_falls_back_to_t
         "back to the row's first once its hold ended"
     );
 }
+
+/// RD-1730-01 (#74): once the hoster takes no further sign-ins, every file of the account waits
+/// for the end of the limit, one whose account was named by hand included; the first to run into
+/// it is not followed by the others one by one.
+#[tokio::test]
+async fn a_throttled_sign_in_holds_every_file_of_the_account() {
+    let fixture = Fixture::new().await;
+    let account = fixture.account("rapidgator", &["rapidgator.net"]).await;
+    let other = fixture.account("rapidgator", &["rapidgator.net"]).await;
+    let first = fixture.file(RAPIDGATOR, account).await;
+    let by_hand = fixture
+        .scheduler
+        .enqueue_direct_with_network(
+            RAPIDGATOR.parse().expect("url"),
+            "by hand".to_owned(),
+            "part2.rar".to_owned(),
+            Some(account),
+            None,
+            crate::PackageOptions {
+                fixed_account: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("enqueue");
+    let throttled = Failure::coded(
+        FailureKind::RateLimited {
+            retry_after_seconds: Some(300),
+        },
+        "rapidgator.login_throttled",
+        "Rapidgator login was throttled",
+    );
+    crate::failures::record_error(&fixture.scheduler, &by_hand, throttled)
+        .await
+        .expect("record");
+
+    let now = Timestamp::now();
+    assert_eq!(fixture.starts_on(&by_hand, now).await, None);
+    assert_eq!(
+        fixture.starts_on(&first, now).await,
+        Some(other),
+        "a file that may choose goes to the free account"
+    );
+    let later = now + SignedDuration::from_secs(301);
+    assert_eq!(fixture.starts_on(&by_hand, later).await, Some(account));
+}

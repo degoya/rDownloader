@@ -212,6 +212,7 @@ describe('the settings search registry (RD-170-15)', () => {
       'linkgrabber.mirrors': 'general',
       'linkgrabber.duplicates_history': 'general',
       'linkgrabber.check_at_hoster': 'general',
+      'linkgrabber.click_and_load_autostart': 'general',
       'linkgrabber.hand_over': 'general',
       'linkgrabber.link_filters': 'filters'
     })

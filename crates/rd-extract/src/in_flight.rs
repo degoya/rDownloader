@@ -35,6 +35,10 @@ impl InFlight {
         }
     }
 
+    pub(crate) fn contains(&self, package_id: PackageId) -> bool {
+        self.0.contains_key(&package_id)
+    }
+
     pub(crate) fn packages(&self) -> HashSet<PackageId> {
         self.0.keys().copied().collect()
     }

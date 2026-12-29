@@ -571,5 +571,22 @@
     "confirm": "Restablecer y eliminar",
     "done": "Paquete restablecido: {count} archivo se descarga de nuevo | Paquete restablecido: {count} archivos se descargan de nuevo",
     "done_folders_kept": "Paquete restablecido: {count} archivo se descarga de nuevo desde el principio. No se ha borrado por los otros archivos que contiene: {folders} | Paquete restablecido: {count} archivos se descargan de nuevo desde el principio. No se ha borrado por los otros archivos que contiene: {folders}"
+  },
+  "queue_state": {
+    "loading": "Descargando",
+    "loading_title": "Este paquete se está descargando ahora.",
+    "working": "En proceso",
+    "working_title": "Los archivos de este paquete se están verificando, reparando o extrayendo.",
+    "waiting": "En espera · n.º {place}",
+    "waiting_title": "Puesto {place} de {waiting} en la cola. Los paquetes empiezan en este orden; si uno no puede empezar ahora, pasa el siguiente.",
+    "paused_title": "En pausa: el paquete no tiene puesto en la cola hasta que lo reanudes.",
+    "queue_paused_title": "Toda la cola está en pausa.",
+    "window": "Ventana cerrada",
+    "accounts": "Límite de cuenta",
+    "retry": "Reintento: {time}"
+  },
+  "active_first": {
+    "label": "Activos primero",
+    "hint": "Muestra arriba los paquetes que se están descargando. La cola mantiene su orden, y mover un paquete sigue cambiando ese orden."
   }
 }

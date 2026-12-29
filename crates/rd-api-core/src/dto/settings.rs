@@ -83,7 +83,8 @@ pub struct SettingsResponse {
     /// Remove finished packages from the queue once they have been finished long enough.
     #[serde(default)]
     pub auto_remove_finished: bool,
-    /// How long a package stays after it finished, in hours (1–720).
+    /// How long a package stays after it finished, in hours (0–720). 0 removes it as soon as
+    /// unpacking, seeding, scripts, uploads and moves are done too; files on disk stay.
     #[serde(default = "default_auto_remove_delay_hours")]
     pub auto_remove_delay_hours: u32,
     /// Keep a finished package that still holds a file which did not complete.
@@ -398,6 +399,12 @@ pub struct SettingsResponse {
     /// to a hoster for such a link, and it stays unknown until its download.
     #[serde(default = "default_true")]
     pub check_links_at_hoster: bool,
+    /// Start the links of a Click'n'Load hand-over once they are checked (RD-1730-04). Off by
+    /// default: any website the person visits can send such links. Only links found online start;
+    /// offline, unknown and duplicate ones and those that need a choice wait in the LinkGrabber.
+    /// The device that hands them over needs `capture:queue`, or its links wait too.
+    #[serde(default)]
+    pub click_and_load_autostart: bool,
     /// Run the reconnect script when free downloads are stuck behind an IP limit.
     #[serde(default)]
     pub reconnect_enabled: bool,

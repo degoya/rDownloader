@@ -32,6 +32,9 @@ pub(crate) struct Sample<'a> {
     pub downloads: &'a [DownloadFigures],
     /// Whether a package waits for or runs in post-processing.
     pub postprocessing: bool,
+    /// The files of finished packages that left the list by themselves since the last tick: with
+    /// a delay of 0 hours one can start, finish and be gone in between (RD-1730-05).
+    pub removed: &'a [DownloadId],
 }
 
 /// What the last tick concluded.
@@ -95,7 +98,10 @@ impl QueueStateWatch {
             sample.downloads.iter().any(|file| {
                 matches!(file.state, DownloadState::Completed | DownloadState::Failed)
                     && before.states.get(&file.id) != Some(&file.state)
-            })
+            }) || sample
+                .removed
+                .iter()
+                .any(|id| !before.states.contains_key(id))
         });
         let states = sample
             .downloads

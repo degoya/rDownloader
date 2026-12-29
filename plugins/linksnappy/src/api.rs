@@ -4,6 +4,11 @@
 //! `wit-bindgen`'s generated types are used here, only `serde`/`serde_json`/`url`, which are
 //! available on every target.
 //!
+//! Read for the behaviour, the refusals excepted: JDownloader, `LinkSnappyCom.java`
+//! (GPL-3.0-or-later).
+//! Read for the behaviour: pyLoad, `LinksnappyCom.py` (AGPL-3.0-or-later).
+//! Also read: ResolveURL for Kodi, `linksnappy.py` (GPL-3.0-or-later).
+//!
 //! IMPL-VERIFY summary:
 //!
 //! - **Credential shape (the brief's critical open question)**: the password is **not**
@@ -49,19 +54,7 @@
 //! - **Host alias field name**: the task brief guessed `Aliases`. `resolveurl`'s
 //!   Kodi `get_hosts()` is the only reference that actually reads it — the real key is lowercase
 //!   `alias` (`d['alias']`). This plugin uses `alias`, correcting the brief.
-//! - **Error classification**: the branches of [`classify_message`] are checked in a fixed
-//!   order; the full per-branch enumeration lives in `api/tests.rs`'s module doc, next to the
-//!   tests that assert each one. One branch (`HOST_UNSUPPORTED`) is not a known API message at
-//!   all and is flagged as such in its own doc comment in `messages.rs` — it exists only because
-//!   the task brief explicitly asked for it. Two more corrections/deviations from the task brief:
-//!   - The brief guessed the bad-credentials string as "Invalid username or password"; the
-//!     API's actual string is **"Incorrect Username or Password"**. [`classify_message`]
-//!     matches that exact wording, not the brief's guess.
-//!   - [`messages::PASSWORD_PROTECTED`] is mapped `Permanent`, although the message (`This file
-//!     requires password`) could be retried by a client that re-prompts the user for the
-//!     file's download password and resubmits; `ResolveRequest` carries no such password field
-//!     for this plugin to collect or resend, so a bare retry would just repeat the same
-//!     unanswerable request forever. `Permanent` is a deliberate choice, not an oversight.
+//! - **Error classification**: `api/errors.rs`.
 //! - **`size` field**: the brief asks for a `size` field on a `genLinks` link entry; no reference
 //!   (`resolveurl` or pyLoad) reads such a field, so its existence is unconfirmed. Modeled
 //!   here as optional and simply left `None` if absent — same risk profile as leaving it out.
@@ -74,11 +67,15 @@
 //!   consequence of using a query parameter for a JSON payload and cannot be worked around from
 //!   this module.
 
-use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
+use plugin_common::failure::{ApiFailure, HttpError, HttpWords};
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::messages;
+
+mod errors;
+
+use errors::{classify_message, error_message};
 
 /// `rd-provider-registry`'s `linksnappy` row: `secret_reference`.
 pub(crate) const PASSWORD_REFERENCE: &str = "linksnappy_password";
@@ -243,98 +240,8 @@ pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
     plugin_common::failure::download_address(messages::INVALID_URL, raw)
 }
 
-/// Classifies a non-`OK` `status`/`error` message, its branches in a fixed order — see
-/// `api/tests.rs`'s module doc for the full per-branch enumeration. `has_link` says whether the
-/// call concerns a link (`true` throughout `resolve()`, `false` for
-/// `check_account`/`hosters()`), which changes the retry delay of the final catch-all branch only
-/// (see [`messages::API_ERROR`]).
-pub(crate) fn classify_message(message: &str, has_link: bool) -> ApiFailure {
-    let lower = message.to_ascii_lowercase();
-    if lower.contains("two-factor verification required") {
-        return ApiFailure::new(
-            ErrorKind::RateLimited(Some(300)),
-            messages::TWO_FACTOR_REQUIRED,
-        );
-    }
-    if lower.contains("no server available for this filehost") {
-        return ApiFailure::new(ErrorKind::Transient(Some(300)), messages::HOST_UNAVAILABLE);
-    }
-    if lower.contains("you have reached max download request") {
-        return ApiFailure::new(
-            ErrorKind::RateLimited(Some(300)),
-            messages::TOO_MANY_REQUESTS,
-        );
-    }
-    if lower.contains("you have reached max download limit of") {
-        return ApiFailure::new(ErrorKind::RateLimited(Some(60)), messages::LIMIT_REACHED);
-    }
-    if lower.contains("invalid file url format") {
-        return ApiFailure::new(ErrorKind::Transient(None), messages::INVALID_LINK_FORMAT);
-    }
-    if lower.contains("file not found") || lower.contains("file deleted on") {
-        return ApiFailure::new(ErrorKind::Offline, messages::FILE_OFFLINE);
-    }
-    if lower.contains("your account has expired") {
-        return ApiFailure::new(ErrorKind::RateLimited(Some(300)), messages::ACCOUNT_EXPIRED);
-    }
-    if lower == "this file requires password" {
-        return ApiFailure::new(ErrorKind::Permanent, messages::PASSWORD_PROTECTED);
-    }
-    if lower.contains("please upgrade to elite membership") {
-        return ApiFailure::new(
-            ErrorKind::RateLimited(Some(600)),
-            messages::PREMIUM_REQUIRED,
-        );
-    }
-    if lower.contains("incorrect username or password") {
-        return ApiFailure::new(ErrorKind::AccountInvalid, messages::BAD_CREDENTIALS);
-    }
-    if lower.contains("account has exceeded the daily quota") {
-        return ApiFailure::new(ErrorKind::RateLimited(Some(300)), messages::LIMIT_REACHED);
-    }
-    if lower.contains("not supported") {
-        return ApiFailure::new(ErrorKind::Unsupported, messages::HOST_UNSUPPORTED);
-    }
-    ApiFailure {
-        kind: if has_link {
-            ErrorKind::Transient(Some(300))
-        } else {
-            ErrorKind::RateLimited(Some(600))
-        },
-        code: messages::API_ERROR,
-        message: messages::api_error(message),
-        params: vec![("message", message.to_owned())],
-    }
-}
-
-/// The envelope's error: `None` when `status` is `"OK"` (case-insensitive) or both `status` and
-/// `error` are absent; otherwise the error text — the `error` field verbatim if it is a JSON
-/// string, else a synthetic `unknown/<status>/<error>` placeholder (the fallback for a
-/// non-string `error` value).
-fn error_message(status: Option<&str>, error: Option<&Value>) -> Option<String> {
-    if let Some(status) = status {
-        if status.eq_ignore_ascii_case("OK") {
-            return None;
-        }
-        return Some(error.and_then(Value::as_str).map_or_else(
-            || {
-                format!(
-                    "unknown/{status}/{}",
-                    error.map_or_else(|| "null".to_owned(), Value::to_string)
-                )
-            },
-            str::to_owned,
-        ));
-    }
-    error.map(|error| {
-        error
-            .as_str()
-            .map_or_else(|| format!("unknown/null/{error}"), str::to_owned)
-    })
-}
-
-/// Checks a `status`/`error` pair and classifies any error; `None` for success. `has_link` — see
-/// [`classify_message`].
+/// Checks a `status`/`error` pair and classifies any error; `None` for success. `has_link`:
+/// the call concerns a link (`resolve()`), not the account.
 pub(crate) fn error_from_envelope(
     status: Option<&str>,
     error: Option<&Value>,
@@ -363,16 +270,11 @@ pub(crate) const HTTP: HttpWords = HttpWords {
     },
 };
 
-/// Maps a bare HTTP status whose body did not parse as an [`Envelope`]/[`GenLinksResponse`]: the
-/// shared mapping in [`HTTP`]'s words. Kept as a function of its own for the one status checked
-/// before it: `425` reuses the download path's "still caching, retry" semantics
-/// defensively for the JSON API (see the module doc's IMPL-VERIFY note on `SERVER_ERROR`).
+/// Maps a bare HTTP status whose body did not parse as an [`Envelope`]/[`GenLinksResponse`]: what
+/// [`errors::bare_http_status`] takes differently, then the shared mapping in [`HTTP`]'s words.
 pub(crate) fn ensure_http_status(status: u16, retry_after: Option<u64>) -> Result<(), ApiFailure> {
-    if status == 425 {
-        return Err(ApiFailure::new(
-            ErrorKind::Transient(Some(60)),
-            messages::SERVER_ERROR,
-        ));
+    if let Some(failure) = errors::bare_http_status(status, retry_after) {
+        return Err(failure);
     }
     HTTP.ensure_http_status(status, retry_after)
 }

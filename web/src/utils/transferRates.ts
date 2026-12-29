@@ -11,9 +11,12 @@
 export interface TransferRateHistoryPoint {
   measuredAt: number
   bytesPerSecond: number
+  /** The limit on all downloads in force at that moment; absent or `null` without one (RD-1730-07). */
+  limitBytesPerSecond?: number | null
 }
 
-const HISTORY_WINDOW_MS = 2 * 60 * 1_000
+/** How far back the graph reaches. */
+export const HISTORY_WINDOW_MS = 2 * 60 * 1_000
 
 /** Adds one graph sample and retains only the configured rolling time window. */
 export function appendTransferRateHistory(
@@ -23,4 +26,24 @@ export function appendTransferRateHistory(
 ): TransferRateHistoryPoint[] {
   const cutoff = point.measuredAt - windowMilliseconds
   return [...previous.filter(sample => sample.measuredAt > cutoff), point]
+}
+
+/**
+ * The average rate over the time the graph shows (RD-1730-07): the area under the drawn curve by
+ * its length. Not the mean of the samples: a tab in the background samples less often, and each
+ * sample then stands for more time. Times at rest count, as they do in the curve.
+ */
+export function averageTransferRate(points: readonly TransferRateHistoryPoint[]): number {
+  const first = points[0]
+  const last = points.at(-1)
+  if (!first || !last) return 0
+  const span = last.measuredAt - first.measuredAt
+  if (span <= 0) return last.bytesPerSecond
+  let area = 0
+  for (let index = 1; index < points.length; index++) {
+    const from = points[index - 1]!
+    const to = points[index]!
+    area += (from.bytesPerSecond + to.bytesPerSecond) / 2 * (to.measuredAt - from.measuredAt)
+  }
+  return area / span
 }

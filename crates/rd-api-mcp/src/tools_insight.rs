@@ -23,8 +23,8 @@ use super::{
     RdMcpServer,
     error::{McpToolResult, respond},
     params_insight::{
-        AuditQueryToolParams, DataClearToolParams, LogQueryToolParams, SiteRuleGroupSwitchParams,
-        SiteRuleSwitchParams, TransferStatsParams,
+        AuditQueryToolParams, DataClearToolParams, LogExportToolParams, LogQueryToolParams,
+        SiteRuleGroupSwitchParams, SiteRuleSwitchParams, TransferStatsParams,
     },
 };
 use crate::{data_reset_handlers::DataClearRequest, site_rules_dto::SiteRuleSwitchRequest};
@@ -84,7 +84,38 @@ impl RdMcpServer {
                 }),
             )
             .await
-            .map(|response| response.0),
+            .map(|mut response| {
+                // The same entry once more, for the copy button; export_log_records has it.
+                for record in &mut response.0.records {
+                    record.copy_text = None;
+                }
+                response.0
+            }),
+        )
+    }
+
+    #[tool(
+        description = "The service log as text to pass on, for a support request or an issue: the filters of list_log_records, newest first, redacted like the diagnostic bundle (credentials, file, server and account names, addresses, links and paths are taken out; a title in plain words can remain). limit is 200 when absent and 1000 at most; `limit_reached` true means older matching entries are missing."
+    )]
+    pub async fn export_log_records(
+        &self,
+        Parameters(params): Parameters<LogExportToolParams>,
+    ) -> McpToolResult {
+        respond(
+            crate::log_export_handlers::export_log_text(
+                &self.state,
+                crate::diagnostics_dto::LogExportParams {
+                    level: params.level,
+                    component: params.component,
+                    code: params.code,
+                    correlation_id: params.correlation_id,
+                    search: params.search,
+                    since: params.since,
+                    until: params.until,
+                    limit: Some(params.limit.unwrap_or(200).min(1000)),
+                },
+            )
+            .await,
         )
     }
 

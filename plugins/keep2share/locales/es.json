@@ -12,6 +12,7 @@
     "keep2share.captcha_unavailable": "Keep2Share no devolvió un captcha que se pueda resolver",
     "keep2share.download_limit_reached": "Se alcanzó el límite de descargas de Keep2Share",
     "keep2share.download_wait": "Keep2Share requiere esperar antes de poder descargar este archivo",
+    "keep2share.file_not_ready": "Keep2Share no puede entregar este archivo en este momento",
     "keep2share.file_offline": "El archivo de Keep2Share no está disponible",
     "keep2share.flood": "Keep2Share está limitando las solicitudes de esta cuenta o IP",
     "keep2share.free_limit_reached": "Se alcanzó el límite de descargas gratuitas de Keep2Share para esta dirección IP",
@@ -30,8 +31,6 @@
     "keep2share.request_encoding": "No se pudo codificar la solicitud de Keep2Share: {error}",
     "keep2share.server_error": "Error del servidor de Keep2Share",
     "keep2share.session_invalid": "Keep2Share informó que el token de autenticación no es válido",
-    "keep2share.temporarily_unavailable": "Keep2Share informó que la descarga no está disponible temporalmente",
-    "keep2share.too_many_parallel": "Keep2Share no permite más descargas paralelas en esta cuenta",
     "keep2share.traffic_exhausted": "Se alcanzó el límite de tráfico de Keep2Share",
     "keep2share.unsupported_link": "Enlace de Keep2Share no admitido"
   }

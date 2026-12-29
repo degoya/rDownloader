@@ -8,7 +8,8 @@
  * question this page answers, and they save on their own rather than with the settings.
  *
  * One card per tab (RD-1240-26; owner, 2026-10-10): *General* holds the switches that apply to
- * every link — mirrors, duplicates in the history and the check at the hoster — and the package hand-over to a remote
+ * every link — mirrors, duplicates in the history and the check at the hoster —, the start of
+ * Click'n'Load links (RD-1730-04) and the package hand-over to a remote
  * provider (RD-1440-07), then the blocklist, the containers and the LinkFilter rules, each the
  * subject somebody comes to the page with.
  */
@@ -55,6 +56,12 @@ const checkAtHoster = computed({
   set: (value: boolean) => { (settings.value as LinkCheckSettings).check_links_at_hoster = value }
 })
 
+/** Click'n'Load links that start by themselves (RD-1730-04); a document without it reads as off. */
+const clickAndLoadStarts = computed({
+  get: () => settings.value.click_and_load_autostart === true,
+  set: (value: boolean) => { settings.value.click_and_load_autostart = value }
+})
+
 const FORMAT_KEYS = ['one_per_line', 'comments', 'www', 'subdomains'] as const
 </script>
 
@@ -72,6 +79,14 @@ const FORMAT_KEYS = ['one_per_line', 'comments', 'www', 'subdomains'] as const
         <!-- Asked only about links no account can check; the text says who sees the address (RD-1640-02). -->
         <UFormField data-settings-anchor="linkgrabber.check_at_hoster" :label="t('settings.check_at_hoster.label')" :description="t('settings.check_at_hoster.description')" orientation="horizontal">
           <USwitch v-model="checkAtHoster" data-testid="check-links-at-hoster" />
+        </UFormField>
+        <!-- Off by default; the warning stands there before the switch is used (RD-1730-04). -->
+        <UFormField data-settings-anchor="linkgrabber.click_and_load_autostart" :label="t('settings.click_and_load_autostart.label')" orientation="horizontal">
+          <template #description>
+            {{ t('settings.click_and_load_autostart.description') }}
+            <span class="mt-1 block text-warning">{{ t('settings.click_and_load_autostart.warning') }}</span>
+          </template>
+          <USwitch v-model="clickAndLoadStarts" data-testid="click-and-load-autostart" />
         </UFormField>
         <!-- A package's links to a remote provider's account instead of the queue (RD-1440-07). -->
         <USeparator />

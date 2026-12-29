@@ -3,6 +3,8 @@
 //! (`guest.rs`) adapters so both report byte-identical failure codes and messages; neither
 //! `rd-core` nor `wit-bindgen`'s generated types are used here, only `serde`/`serde_json` and
 //! `plugin_common`, which are available on every target.
+//!
+//! Read for the behaviour: JDownloader, `OneFichierCom.java` (GPL-3.0-or-later).
 
 use plugin_common::address::Parts;
 use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};

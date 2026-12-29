@@ -188,6 +188,7 @@ mod tests {
                 transfer_auth: rd_provider_registry::TransferAuth::None,
                 secrets: Vec::new(),
                 request_domains: vec!["fixture.test".to_owned()],
+                session_token: None,
                 cookie_scope: None,
                 match_hosts: vec!["fixture.test".to_owned()],
                 host_aliases: vec![("alias.test".to_owned(), "fixture.test".to_owned())],

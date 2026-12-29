@@ -1,8 +1,10 @@
 //! Rapidgator's protocol logic, written once for both builds.
 //!
-//! Session-based: every invocation logs in for a fresh token, because a WebAssembly guest is
-//! stateless and there is nowhere to cache one. The account-less path is the website's own
-//! countdown-and-captcha flow instead.
+//! Session-based: every invocation sends the login, because a WebAssembly guest is stateless. The
+//! host answers it from the account's kept session (`session_token` in the manifest, RD-1730-01)
+//! and signs in only when there is none; sending it again in the same invocation says that the
+//! hoster refused the session. The account-less path is the website's own countdown-and-captcha
+//! flow instead.
 
 mod free;
 
@@ -82,13 +84,54 @@ pub(crate) async fn resolve<H: PluginHost>(
         return free::resolve(host, &parsed, &file_id).await;
     };
     require_secret(host, account_id, ACCOUNT_SECRET).await?;
+    let mut result = resolve_signed_in(host, &file_id).await;
+    if result
+        .as_ref()
+        .is_err_and(|refusal| session_refused(&refusal.failure))
+    {
+        result = resolve_signed_in(host, &file_id).await;
+    }
+    match result {
+        Ok(resolved) => Ok(resolved),
+        Err(refusal) => Err(explained(host, refusal).await),
+    }
+}
+
+/// Why an attempt failed, and the session to ask the account with where that may say more.
+struct Refusal {
+    failure: Failure,
+    ask_with: Option<String>,
+}
+
+impl From<Failure> for Refusal {
+    fn from(failure: Failure) -> Self {
+        Self {
+            failure,
+            ask_with: None,
+        }
+    }
+}
+
+/// One attempt with the account's session, for `resolve`, which makes a second one when the
+/// hoster refused it.
+async fn resolve_signed_in<H: PluginHost>(host: &H, file_id: &str) -> Result<Resolved, Refusal> {
     let token = login(host)
         .await?
         .token
         .ok_or_else(|| coded(FailureKind::Permanent, messages::NO_TOKEN))?;
-    let metadata = file_info(host, &token, &file_id).await?;
-    let raw_url = download_url(host, &token, &file_id).await?;
-    let url = api::parse_download_url(&raw_url)?;
+    let metadata = file_info(host, &token, file_id)
+        .await
+        .map_err(|failure| Refusal {
+            ask_with: session_refused(&failure).then(|| token.clone()),
+            failure,
+        })?;
+    let raw_url = download_url(host, &token, file_id)
+        .await
+        .map_err(|failure| Refusal {
+            ask_with: (session_refused(&failure) || unexplained(&failure)).then(|| token.clone()),
+            failure,
+        })?;
+    let url = api::parse_download_url(&raw_url).map_err(Failure::from)?;
     Ok(Resolved {
         url,
         file_name: metadata.name,
@@ -96,6 +139,38 @@ pub(crate) async fn resolve<H: PluginHost>(
         headers: Vec::new(),
         checksum: None,
     })
+}
+
+/// Whether the hoster refused in words that `api/errors.rs` does not know.
+fn unexplained(failure: &Failure) -> bool {
+    failure.code.as_deref() == Some(messages::API_ERROR)
+        && matches!(failure.kind, FailureKind::Transient(_))
+}
+
+/// The failure to report: what the account says about the refusal, asked for once with
+/// `user/info`, else the refusal itself. Not read from the login answer, which the host may have
+/// kept for hours.
+async fn explained<H: PluginHost>(host: &H, refusal: Refusal) -> Failure {
+    let Some(token) = refusal.ask_with else {
+        return refusal.failure;
+    };
+    let answer = api_call::<H, api::AccountResult>(
+        host,
+        "user/info",
+        vec![Header::new("token", token)],
+        api::Call::FileInfo,
+    )
+    .await;
+    answer
+        .ok()
+        .and_then(|account| account.user)
+        .and_then(|user| {
+            api::from_account(
+                user.is_premium,
+                user.traffic.and_then(|traffic| traffic.left),
+            )
+        })
+        .map_or(refusal.failure, Failure::from)
 }
 
 /// One link at a time: `file/info` takes no batch, so one link's problem must not invalidate
@@ -108,7 +183,7 @@ pub(crate) async fn check<H: PluginHost>(
         return Ok(free::check(host, &request.urls).await);
     };
     require_secret(host, account_id, ACCOUNT_SECRET).await?;
-    let Some(token) = login(host).await?.token else {
+    let Some(mut token) = login(host).await?.token else {
         return Ok(request
             .urls
             .iter()
@@ -116,35 +191,47 @@ pub(crate) async fn check<H: PluginHost>(
             .collect());
     };
     let mut results = Vec::with_capacity(request.urls.len());
+    let mut renewed = false;
     for url in &request.urls {
-        results.push(check_one(host, &token, url).await);
+        let mut answer = check_one(host, &token, url).await;
+        if !renewed && answer.as_ref().is_err_and(session_refused) {
+            renewed = true;
+            if let Ok(Some(fresh)) = login(host).await.map(|login| login.token) {
+                token = fresh;
+                answer = check_one(host, &token, url).await;
+            }
+        }
+        results.push(answer.unwrap_or_else(|_| LinkCheck::unknown(url)));
     }
     Ok(results)
 }
 
-/// One `check()` entry. Anything but a definitive online/offline answer degrades to `Unknown`.
-async fn check_one<H: PluginHost>(host: &H, token: &str, url: &str) -> LinkCheck {
+/// Whether the hoster no longer knows the session a call was made with.
+fn session_refused(failure: &Failure) -> bool {
+    failure.code.as_deref() == Some(messages::SESSION_INVALID.0)
+}
+
+/// One `check()` entry; the caller turns a failure, no definitive answer, into `Unknown`.
+async fn check_one<H: PluginHost>(host: &H, token: &str, url: &str) -> Result<LinkCheck, Failure> {
     let file_id = Parts::of(url)
         .as_ref()
         .and_then(api::file_id)
         .map(str::to_owned);
     let Some(file_id) = file_id else {
-        return LinkCheck::unknown(url);
+        return Ok(LinkCheck::unknown(url));
     };
-    match file_info_status(host, token, &file_id).await {
-        Ok(Some(entry)) => LinkCheck::online(
+    Ok(match file_info_status(host, token, &file_id).await? {
+        Some(entry) => LinkCheck::online(
             url,
             entry.name,
             entry.size.and_then(|size| u64::try_from(size).ok()),
         ),
-        Ok(None) => LinkCheck::offline(url),
-        Err(_) => LinkCheck::unknown(url),
-    }
+        None => LinkCheck::offline(url),
+    })
 }
 
-/// `GET user/login?login={{username}}&password={{secret:…}}` — a fresh session token every
-/// invocation; never cached, because there is nowhere to cache it. A 404 here is not a
-/// meaningful signal either way, so it stays trusted.
+/// `GET user/login?login={{username}}&password={{secret:…}}` — the account's session token, from
+/// the host's memory where it holds one.
 async fn login<H: PluginHost>(host: &H) -> Result<api::LoginResult, Failure> {
     api_call(
         host,
@@ -156,7 +243,7 @@ async fn login<H: PluginHost>(host: &H) -> Result<api::LoginResult, Failure> {
                 format!("{{{{secret:{}}}}}", crate::PASSWORD_REFERENCE),
             ),
         ],
-        true,
+        api::Call::Login,
     )
     .await
 }
@@ -166,9 +253,9 @@ fn file_query(token: &str, file_id: &str) -> Vec<Header> {
     vec![Header::new("token", token), Header::new("file_id", file_id)]
 }
 
-/// `GET file/info`. `Ok(Some(_))` is online with metadata, `Ok(None)` a confirmed offline file
-/// (a 404 is trusted on this endpoint), `Err` anything else. Read by its code: an HTTP 404 or
-/// 410 is `Permanent` and a `status` 404 `Offline`, and both are the file gone.
+/// `GET file/info`. `Ok(Some(_))` is online with metadata, `Ok(None)` a file that is
+/// gone, `Err` anything else. Read by its code, which a bare HTTP status and the API's own answer
+/// share.
 async fn file_info_status<H: PluginHost>(
     host: &H,
     token: &str,
@@ -183,30 +270,36 @@ async fn file_info_status<H: PluginHost>(
 
 /// `GET file/info` for `resolve`, which cannot hand an offline file back: the refusal travels
 /// in the class it was given — an HTTP 404 or 410 final (owner, 2026-10-04), the API's own
-/// `status` 404 `Offline`.
+/// answer `Offline`.
 async fn file_info<H: PluginHost>(
     host: &H,
     token: &str,
     file_id: &str,
 ) -> Result<api::FileEntry, Failure> {
-    api_call::<H, api::FileInfoResult>(host, "file/info", file_query(token, file_id), true)
-        .await?
-        .file
-        .ok_or_else(invalid_response)
+    api_call::<H, api::FileInfoResult>(
+        host,
+        "file/info",
+        file_query(token, file_id),
+        api::Call::FileInfo,
+    )
+    .await?
+    .file
+    .ok_or_else(invalid_response)
 }
 
 /// `GET file/download` — the raw `download_url` string.
-///
-/// A 404 here is **not** trusted: Rapidgator's API has a documented bug that returns a spurious
-/// 404 on this endpoint, even for a file `file/info` just confirmed online, so it retries
-/// instead of reporting the file gone.
 async fn download_url<H: PluginHost>(
     host: &H,
     token: &str,
     file_id: &str,
 ) -> Result<String, Failure> {
-    let result: api::DownloadResult =
-        api_call(host, "file/download", file_query(token, file_id), false).await?;
+    let result: api::DownloadResult = api_call(
+        host,
+        "file/download",
+        file_query(token, file_id),
+        api::Call::Download,
+    )
+    .await?;
     result
         .download_url
         .ok_or_else(|| coded(FailureKind::Permanent, messages::NO_DOWNLOAD_URL))
@@ -214,12 +307,13 @@ async fn download_url<H: PluginHost>(
 
 /// `GET {API_BASE}/{path}?{query}`, decoding the `{"response":..,"status":..,"details":..}`
 /// envelope and classifying any error. Falls back to a bare HTTP-status classification when the
-/// body is not the expected JSON shape at all. `trust_404` — see `api::classify_status`.
+/// body is not the expected JSON shape at all. `call` says which request it is,
+/// because the same refusal means different things.
 async fn api_call<H: PluginHost, T: DeserializeOwned>(
     host: &H,
     path: &str,
     query: Vec<Header>,
-    trust_404: bool,
+    call: api::Call,
 ) -> Result<T, Failure> {
     let response = host
         .http(HttpRequest {
@@ -235,14 +329,14 @@ async fn api_call<H: PluginHost, T: DeserializeOwned>(
         Err(_) => {
             api::ensure_http_status(
                 response.status,
-                trust_404,
+                call,
                 plugin_common::retry_after(&response.headers),
             )?;
             return Err(invalid_response());
         }
     };
     if let Some(failure) =
-        api::error_from_envelope(envelope.status, envelope.details.as_deref(), trust_404)
+        api::error_from_envelope(envelope.status, envelope.details.as_deref(), call)
     {
         return Err(failure.into());
     }

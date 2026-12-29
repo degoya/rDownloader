@@ -13,25 +13,34 @@
  * forward walk the tabs. Only the shown tab is mounted; the refresh button belongs to the log
  * and is not shown beside the bundle, whose preview button is its own reload.
  *
+ * Above the list the switch that draws equal messages as one row and the export of what the list
+ * was filtered to (RD-1730-08); the file and a copied entry are redacted by the service.
+ *
  * Above the filters the level shortcut and "debug for a while" (RD-1260-12, `LogLevelPanel`).
  */
 import type { TabsItem } from '@nuxt/ui'
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
-import type { LogLevel, LogRecord } from '@/api/types'
+import type { LogLevel } from '@/api/types'
 import DataState from '@/components/DataState.vue'
 import DiagnosticBundlePanel from '@/components/logs/DiagnosticBundlePanel.vue'
+import LogGroupRow from '@/components/logs/LogGroupRow.vue'
 import LogLevelPanel from '@/components/logs/LogLevelPanel.vue'
+import LogRecordRow from '@/components/logs/LogRecordRow.vue'
+import { groupRecords, useLogGrouping } from '@/composables/useLogGrouping'
 import { useLogsStore } from '@/stores/logs'
-import { formatMoment } from '@/utils/format'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useLogsStore()
-const expanded = ref<Set<number>>(new Set())
+const grouped = useLogGrouping()
+/** What the list draws: with grouping off every record is a group of its own. */
+const groups = computed(() => (grouped.value
+  ? groupRecords(store.records)
+  : store.records.flatMap(record => groupRecords([record]))))
 
 type LogsTab = 'log' | 'bundle'
 
@@ -58,24 +67,6 @@ const levelItems = [
   { value: 'all', label: t('logs.levels.all') },
   ...LEVELS.map(level => ({ value: level, label: t(`logs.levels.${level}`) }))
 ]
-
-function levelColor(level: LogLevel): 'error' | 'warning' | 'primary' | 'neutral' {
-  if (level === 'error') return 'error'
-  if (level === 'warn') return 'warning'
-  if (level === 'info') return 'primary'
-  return 'neutral'
-}
-
-function hasFields(record: LogRecord): boolean {
-  return Object.keys(record.fields).length > 0
-}
-
-function toggle(id: number): void {
-  const next = new Set(expanded.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  expanded.value = next
-}
 
 // The log is fetched once per visit, when its tab is first shown; back from the bundle, the
 // pages already loaded (older ones included) stay, and the refresh button fetches anew.
@@ -162,51 +153,31 @@ watch(active, (tab) => {
           </p>
         </div>
 
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <USwitch v-model="grouped" :label="t('logs.group.switch')" data-testid="log-grouping" />
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-download"
+            :label="t('logs.export.action')"
+            :to="store.exportHref"
+            external
+            download
+            aria-describedby="log-export-hint"
+            data-testid="log-export"
+          />
+        </div>
+        <p id="log-export-hint" class="mb-2 text-xs text-muted">{{ t('logs.export.hint') }}</p>
+
         <!-- The entries in a card of their own, under their heading, as on the other list pages (RD-1110-17). -->
         <UCard as="section" :ui="{ body: 'p-0 sm:p-0' }">
           <DataState class="p-4 sm:p-6" variant="inline" :loading="store.loading" :error="store.error" :empty="store.settled && store.records.length === 0" :rows="6">
             <UEmpty :description="t('logs.list.empty')" />
           </DataState>
           <ul v-if="store.records.length" class="divide-y divide-muted" data-testid="log-list">
-            <li v-for="record in store.records" :key="record.id" class="px-3 py-2">
-              <!-- Below md the message takes a line of its own under the meta line: inline it was
-                   left ~60 px on a phone and wrapped letter by letter. The expand button stays at
-                   the end of the meta line there. -->
-              <div class="flex flex-wrap items-start gap-x-3 gap-y-1">
-                <span class="numeric shrink-0 text-xs text-muted">{{ formatMoment(record.recorded_at) }}</span>
-                <UBadge :color="levelColor(record.level)" variant="subtle" size="sm">{{ t(`logs.levels.${record.level}`) }}</UBadge>
-                <span class="numeric shrink-0 text-xs text-muted">{{ record.component }}</span>
-                <UBadge v-if="record.code" color="neutral" variant="outline" size="sm" class="numeric">{{ record.code }}</UBadge>
-                <UBadge v-if="record.correlation_id" color="neutral" variant="soft" size="sm" class="numeric" :title="t('logs.filters.correlation')">{{ record.correlation_id }}</UBadge>
-                <span class="order-last min-w-0 basis-full break-words text-sm text-highlighted md:order-none md:min-w-64 md:flex-1 md:basis-0" data-testid="log-message">{{ record.message }}</span>
-                <!-- The fields are the row's last line, after the message even where it moves down (`design.md`, *Opening and closing*). -->
-                <UCollapsible
-                  v-if="hasFields(record)"
-                  class="contents"
-                  :open="expanded.has(record.id)"
-                  :ui="{ content: 'order-last basis-full' }"
-                  @update:open="toggle(record.id)"
-                >
-                  <UButton
-                    class="ml-auto md:ml-0"
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    :icon="expanded.has(record.id) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                    :aria-expanded="expanded.has(record.id)"
-                    :aria-label="expanded.has(record.id) ? t('logs.list.collapse') : t('logs.list.expand')"
-                    :title="expanded.has(record.id) ? t('logs.list.collapse') : t('logs.list.expand')"
-                  />
-                  <template #content>
-                    <dl class="mt-1 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]" data-testid="log-fields">
-                      <template v-for="(value, name) in record.fields" :key="name">
-                        <dt class="numeric text-muted">{{ name }}</dt>
-                        <dd class="numeric break-all text-highlighted">{{ value }}</dd>
-                      </template>
-                    </dl>
-                  </template>
-                </UCollapsible>
-              </div>
+            <li v-for="group in groups" :key="group.id" class="px-3 py-2">
+              <LogRecordRow v-if="group.records.length === 1" :record="group.records[0]!" />
+              <LogGroupRow v-else :group="group" />
             </li>
           </ul>
         </UCard>

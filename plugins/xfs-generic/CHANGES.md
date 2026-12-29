@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.33
+
+39 of the 205 sites are no longer supported, because a check could not confirm them. Links to them stay in your list and say so.
+
 ## 0.1.32
 
 tenstream.net is no longer supported: the site is gone and its domain is no longer registered.

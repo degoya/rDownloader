@@ -4,6 +4,8 @@
 //! and report byte-identical failures; like the rest of [`crate::api`] this module depends only on
 //! `serde`/`serde_json`/`url`.
 //!
+//! Read for the behaviour: JDownloader, `K2SApi.java` (GPL-3.0).
+//!
 //! What the flow sends and expects:
 //!
 //! - **`/requestcaptcha` takes an empty body.** [`requestcaptcha_body`] therefore sends `{}`, not
@@ -19,8 +21,8 @@
 //!   — see [`geturl_captcha_body`].
 //! - **The wait round** posts `file_id` + `free_download_key` and *removes* the captcha fields —
 //!   see [`geturl_free_key_body`].
-//! - **Limits are IP blocks.** Without an account — this flow's only case — errorcodes 1/2/5/6,
-//!   a `time_wait` above 180 seconds and a sixth wait round in a row all mean that this IP may
+//! - **Limits are IP blocks.** Without an account — this flow's only case — a stated limit, a
+//!   `time_wait` above 180 seconds and a sixth wait round in a row all mean that this IP may
 //!   not download for a while. [`free_failure`] and [`wait_step`] implement both.
 //!
 //! Assumed, not verified:
@@ -37,6 +39,7 @@
 //!   missing or not an `image/*` type, sniffed from the leading bytes ([`image_mime`]).
 
 use plugin_common::address::{NotAnAddress, join};
+use plugin_common::waits;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -54,16 +57,6 @@ pub(crate) const MAX_WAIT_SECONDS: u64 = 180;
 
 /// Wait rounds allowed in a row before the flow gives up.
 pub(crate) const MAX_WAIT_ROUNDS: usize = 5;
-
-/// Failure codes [`free_failure`] re-labels as an IP block. Each maps an errorcode that means an IP
-/// block (1, 2, 5, 6) — all of them "this IP may not download for a while", none of them
-/// something a retry of *this* link can fix.
-const LIMIT_CODES: &[&str] = &[
-    messages::DOWNLOAD_LIMIT_REACHED.0,
-    messages::TRAFFIC_EXHAUSTED.0,
-    messages::DOWNLOAD_WAIT.0,
-    messages::TOO_MANY_PARALLEL.0,
-];
 
 #[derive(Serialize)]
 struct FileIdRequest<'a> {
@@ -188,31 +181,37 @@ pub(crate) fn wait_step(seconds: u64, round: usize) -> WaitStep {
     WaitStep::Wait(u32::try_from(seconds).unwrap_or(u32::MAX))
 }
 
-/// Whether an error means "now solve a captcha" rather than "this link failed". Errorcodes 30/33;
+/// Whether an error means "now solve a captcha" rather than "this link failed". Errorcode 30;
 /// the response the free probe provokes reads:
 /// `{"message":"You need send request for free download with captcha fields",...,"errorCode":30}`.
 pub(crate) fn needs_captcha(failure: &ApiFailure) -> bool {
     matches!(failure.kind, ErrorKind::NeedsCaptcha) && failure.code == messages::LOGIN_CAPTCHA.0
 }
 
-/// Re-labels a limit error the free flow ran into as an [`ErrorKind::IpBlocked`] under one stable
-/// code, so the scheduler holds the whole hoster back instead of retrying each free link into the
-/// same wait and captcha. The provider's own wording is preserved as a `message` parameter.
+/// Re-labels a limit the free flow ran into as an [`ErrorKind::IpBlocked`] under one stable code:
+/// without an account it can only be the address's, so the scheduler holds the whole hoster back
+/// instead of retrying each free link into the same wait and captcha. The wait stays, and the
+/// classified text travels as the `message` parameter. A failure that blames the account blames
+/// none here and is tried again later. Everything else is left as it is, a block of the address
+/// included.
 pub(crate) fn free_failure(failure: ApiFailure) -> ApiFailure {
-    if !LIMIT_CODES.contains(&failure.code) {
-        return failure;
-    }
-    let retry_after_seconds = match failure.kind {
-        ErrorKind::RateLimited(seconds) | ErrorKind::Transient(seconds) => seconds,
-        _ => None,
+    let seconds = match failure.kind {
+        ErrorKind::RateLimited(seconds) => seconds,
+        ErrorKind::AccountInvalid => {
+            return ApiFailure {
+                kind: ErrorKind::Transient(Some(waits::PAUSE)),
+                ..failure
+            };
+        }
+        _ => return failure,
     };
-    let text = messages::free_limit_reached(retry_after_seconds);
+    let text = messages::free_limit_reached(seconds);
     let limited = ApiFailure::new(
-        ErrorKind::IpBlocked(retry_after_seconds),
+        ErrorKind::IpBlocked(seconds),
         (messages::FREE_LIMIT_REACHED, text.as_str()),
     )
     .with_param("message", failure.message);
-    match retry_after_seconds {
+    match seconds {
         Some(seconds) => limited.with_param("wait_seconds", seconds.to_string()),
         None => limited,
     }

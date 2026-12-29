@@ -146,7 +146,7 @@
     "label": "Eliminar paquetes terminados",
     "description": "Un equipo que descarga sin supervisión llena su cola de paquetes terminados. Estos se eliminan pasado un tiempo.",
     "delay_label": "Conservar durante",
-    "delay_description": "Horas que un paquete terminado permanece en la cola (1–720).",
+    "delay_description": "Horas que un paquete terminado permanece en la cola (0–720). Con 0 desaparece en cuanto terminan también la extracción, el seeding, los scripts, las subidas y los traslados. Los archivos permanecen en el disco.",
     "keep_failed_label": "Conservar paquetes con errores",
     "keep_failed_description": "Un paquete con un archivo que no terminó se deja intacto."
   },
@@ -1462,5 +1462,10 @@
   "replace_slow_connections": {
     "label": "Sustituir una conexión que se ha vuelto lenta",
     "description": "Si una conexión se mantiene un minuto por debajo de una décima parte de su propia velocidad, rDownloader continúa una vez por una nueva desde el mismo punto. Si no ayuda o el servidor está sobrecargado, deja en paz a este hoster durante una hora. Si no acepta el enlace por segunda vez, el archivo necesita uno nuevo, con premium un enlace premium más; después lo deja en paz 30 días."
+  },
+  "click_and_load_autostart": {
+    "label": "Iniciar Click'n'Load automáticamente",
+    "description": "Los enlaces que un sitio web envía con Click'n'Load empiezan solos tras su comprobación, tanto con la extensión del navegador como con el agente de escritorio. Los enlaces sin conexión, desconocidos o duplicados, o que necesitan una elección, siguen esperando en el LinkGrabber. El dispositivo debe estar vinculado con «Puede descargar directamente» (extensión) o «Puede controlar la cola» (agente); si no, sus enlaces también esperan allí.",
+    "warning": "Cualquier sitio web que visites puede enviar esos enlaces e iniciar así descargas."
   }
 }

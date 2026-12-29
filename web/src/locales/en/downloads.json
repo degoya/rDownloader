@@ -571,5 +571,22 @@
     "confirm": "Reset and delete",
     "done": "Package reset: {count} file downloads again from the start | Package reset: {count} files download again from the start",
     "done_folders_kept": "Package reset: {count} file downloads again from the start. Kept because of other files in it: {folders} | Package reset: {count} files download again from the start. Kept because of other files in it: {folders}"
+  },
+  "queue_state": {
+    "loading": "Downloading",
+    "loading_title": "This package is downloading right now.",
+    "working": "Working",
+    "working_title": "This package's files are being verified, repaired or extracted.",
+    "waiting": "Waiting · place {place}",
+    "waiting_title": "Place {place} of {waiting} in the queue. Packages start in this order; if one cannot start right now, the next one goes first.",
+    "paused_title": "Paused: the package has no place in the queue until you resume it.",
+    "queue_paused_title": "The whole queue is paused.",
+    "window": "Window closed",
+    "accounts": "Account limit",
+    "retry": "Retry at {time}"
+  },
+  "active_first": {
+    "label": "Active first",
+    "hint": "Shows packages that are downloading at the top. The queue keeps its order, and moving a package still changes that order."
   }
 }

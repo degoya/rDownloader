@@ -6,6 +6,7 @@
 
 use plugin_common::address::{NotAnAddress, Parts, join};
 use plugin_common::failure::diagnosed;
+use plugin_common::waits::PAUSE;
 use plugin_common::{
     Failure, FailureKind, Header, HttpRequest, HttpResponse, PluginHost, Resolved, is_html,
 };
@@ -14,7 +15,7 @@ use super::{coded, invalid_url};
 use crate::api::HTTP;
 use crate::{
     messages,
-    page::{self, DownloadForm, PageError, StatedFile},
+    page::{self, DownloadForm, PageError, PageStep, StatedFile},
 };
 
 /// Runs the account-less website flow and turns its result into a transfer.
@@ -58,7 +59,7 @@ async fn free_transfer<H: PluginHost>(
         return Ok((page_response, None));
     }
     let body = page_response.text().into_owned();
-    page_failure(&body, &page_response)?;
+    page_failure(&body, PageStep::FilePage, &page_response)?;
     let stated = page::stated_file(&body);
     let Some(form) = page::download_form(&body) else {
         return Err(no_free_form(&body));
@@ -73,7 +74,7 @@ async fn free_transfer<H: PluginHost>(
         return Ok((posted, stated));
     }
     let posted_body = posted.text().into_owned();
-    page_failure(&posted_body, &posted)?;
+    page_failure(&posted_body, PageStep::Answer, &posted)?;
     let Some(link) = page::direct_link(&posted_body) else {
         return Err(no_free_link(&posted_body));
     };
@@ -129,19 +130,19 @@ fn referer_for(url: &Parts<'_>) -> String {
 
 /// Reports what the page says instead of handing over a download. Every wait or limit marker
 /// becomes an `IpBlocked`, so the scheduler holds back the hoster rather than this one link.
-fn page_failure(html: &str, response: &HttpResponse) -> Result<(), Failure> {
-    if let Some(error) = page::page_error(html) {
+fn page_failure(html: &str, step: PageStep, response: &HttpResponse) -> Result<(), Failure> {
+    if let Some(error) = page::page_error(html, step) {
         return Err(match error {
             PageError::Offline => coded(FailureKind::Offline, messages::FILE_OFFLINE),
             PageError::AccountRequired => {
                 coded(FailureKind::AuthRequired, messages::ACCOUNT_REQUIRED)
             }
             PageError::NoFreeSlots => Failure::coded(
-                FailureKind::IpBlocked(Some(300)),
+                FailureKind::IpBlocked(Some(PAUSE)),
                 messages::NO_FREE_SLOTS.0,
                 messages::NO_FREE_SLOTS.1,
             )
-            .with_param("wait_seconds", "300"),
+            .with_param("wait_seconds", PAUSE.to_string()),
             PageError::IpBlocked(seconds) => Failure::coded(
                 FailureKind::IpBlocked(Some(seconds)),
                 messages::FREE_LIMIT_REACHED,
@@ -154,7 +155,7 @@ fn page_failure(html: &str, response: &HttpResponse) -> Result<(), Failure> {
                 messages::SERVER_ERROR.1,
             ),
             PageError::TooFast => Failure::coded(
-                FailureKind::RateLimited(Some(30)),
+                FailureKind::RateLimited(Some(page::TOO_FAST_SECONDS)),
                 messages::FLOOD.0,
                 messages::FLOOD.1,
             ),

@@ -33,6 +33,7 @@ fn rapidgator() -> DynamicProvider {
                 requests_per_second: None,
             }],
             request_domains: vec!["rapidgator.example.invalid".to_owned()],
+            session_token: None,
             cookie_scope: None,
             match_hosts: vec!["rapidgator.example.invalid".to_owned()],
             host_aliases: Vec::new(),

@@ -27,6 +27,8 @@
 //!   a page-wide scan took that for the captcha kind. The site may show any of reCAPTCHA v2,
 //!   hCaptcha and Turnstile, and `xfs_common::free::widget_marker` still
 //!   recognises all three.
+//!
+//! Read for the behaviour: JDownloader, `DdownloadCom.java` (GPL-3.0-or-later).
 
 use xfs_common::standard::OP_DOWNLOAD2;
 

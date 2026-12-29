@@ -153,6 +153,17 @@ test('the hand-over goes to the service\'s route under the capture token', async
   assert.deepEqual(JSON.parse(seen[0].init.body), { urls: 'https://a.test/x' })
 })
 
+// RD-1730-04: the service would start the links, but this pairing may not download directly.
+test('links that wait for want of the right are told apart from links that were only taken', async () => {
+  const answering = (payload) => async () => ({ ok: true, status: 201, json: async () => ({ candidates: [{}, {}], ...payload }) })
+  const withheld = await submitClickAndLoad(CONFIG, { urls: 'https://a.test/x' }, answering({ start_withheld: true }))
+  assert.deepEqual(handoverOutcome(withheld), { key: 'cnlStartWithheld', substitutions: ['2'] })
+  for (const payload of [{ start_withheld: false }, {}]) {
+    const taken = await submitClickAndLoad(CONFIG, { urls: 'https://a.test/x' }, answering(payload))
+    assert.deepEqual(handoverOutcome(taken), { key: 'cnlSent', substitutions: ['2'] })
+  }
+})
+
 /** A browser with one allowed site, the extension's session rules, and the service. */
 function setup({ agent = false, config = CONFIG, sites = ['hoster.test'], granted = true, blocking = true, answer, now } = {}) {
   const calls = []

@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+pub(crate) mod per_hoster;
+
 use rd_core::{Failure, FailureKind, SignedDuration, Timestamp};
 
 /// Upper bound accepted for the configurable retry count.

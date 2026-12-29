@@ -1,5 +1,9 @@
 # Changes
 
+## 0.10.42
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.10.41
 
 When an account's connections are all in use, the link DDownload made is kept for the next attempt instead of being asked for again, so a file costs one link.

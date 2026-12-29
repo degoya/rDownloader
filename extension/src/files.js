@@ -33,6 +33,9 @@ import { withCookieData } from './data-collection.js'
 /** The `storage.local` key holding the hosts a person allowed. */
 export const SITES_KEY = 'fileSites'
 
+/** The popup's word to the background: `host` is the site it asks for, null once it was declined. */
+export const SITE_MESSAGE = 'rdownloader:site-asked'
+
 /** The most a copied response may hold; the service takes no larger hand-over. */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024
 
@@ -72,6 +75,11 @@ function sitePermissions(host, api) {
   return withCookieData(api, { permissions: ['cookies'], origins: [sitePattern(host)] })
 }
 
+/** Whether the browser holds everything a site's consent stands on. */
+export function siteGranted(api, host) {
+  return api.permissions.contains(sitePermissions(host, api))
+}
+
 /** The allowed hosts. A browser without `storage.local` has none. */
 export async function loadSites(api) {
   try {
@@ -83,7 +91,7 @@ export async function loadSites(api) {
   }
 }
 
-async function saveSites(api, sites) {
+export async function saveSites(api, sites) {
   await api.storage.local.set({ [SITES_KEY]: [...new Set(sites)].sort() })
 }
 
@@ -95,13 +103,19 @@ async function saveSites(api, sites) {
 export async function allowSite(api, url) {
   const host = siteHost(url)
   if (!host) return { ok: false, code: 'scope', host: null }
+  // Told without waiting: the popup may be gone before the answer (`site-consent.js`).
+  const tell = (asked) => Promise.resolve().then(() => api.runtime.sendMessage({ type: SITE_MESSAGE, host: asked })).catch(() => null)
+  void tell(host)
   let granted = false
   try {
     granted = await api.permissions.request(sitePermissions(host, api))
   } catch {
     granted = false
   }
-  if (!granted) return { ok: false, code: 'denied', host }
+  if (!granted) {
+    void tell(null)
+    return { ok: false, code: 'denied', host }
+  }
   await saveSites(api, [...(await loadSites(api)), host])
   return { ok: true, code: null, host }
 }
@@ -159,7 +173,7 @@ export async function readAddressCookies(api, url) {
   const host = siteHost(url)
   if (!host) return null
   try {
-    if (!(await api.permissions.contains(sitePermissions(host, api)))) return null
+    if (!(await siteGranted(api, host))) return null
     const cookies = (await api.cookies.getAll({ url: String(url) })) ?? []
     return cookies.filter((cookie) => cookie?.name)
   } catch {

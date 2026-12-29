@@ -186,6 +186,11 @@ impl ComponentResolver {
             "resolver",
             operation,
         );
+        store.data_mut().session = Some(crate::native::sessions::SessionUse::new(
+            self.metadata.plugin_id.to_string(),
+            self.metadata.version.clone(),
+            operation == "check_account",
+        ));
         Ok(store)
     }
 }

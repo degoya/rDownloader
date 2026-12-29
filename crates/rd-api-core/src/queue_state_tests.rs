@@ -36,6 +36,7 @@ fn tick(
             schedule_pauses,
             downloads,
             postprocessing: false,
+            removed: &[],
         })
         .into_iter()
         .map(|change| match change["reason"].as_str() {
@@ -110,6 +111,34 @@ fn pause_all_by_hand_is_a_pause_until_something_moves_again() {
     assert_eq!(tick(&mut watch, &resumed, None, false), ["resumed"]);
 }
 
+/// RD-1730-05: with a delay of 0 hours a package can come, finish and leave between two ticks.
+#[test]
+fn a_package_that_came_finished_and_left_between_two_ticks_ends_the_queue_once() {
+    fn leaving(watch: &mut QueueStateWatch, removed: &[rd_core::DownloadId]) -> usize {
+        watch
+            .observe(&Sample {
+                queue_pause: None,
+                schedule_pauses: false,
+                downloads: &[],
+                postprocessing: false,
+                removed,
+            })
+            .len()
+    }
+    let mut watch = QueueStateWatch::default();
+    tick(&mut watch, &[], None, false);
+    let unseen = [rd_core::DownloadId::new()];
+    assert_eq!(leaving(&mut watch, &unseen), 1);
+    assert_eq!(leaving(&mut watch, &[]), 0, "once");
+
+    // One whose end was announced while it was still on the list is no second end.
+    let running = vec![file(DownloadState::Downloading)];
+    tick(&mut watch, &running, None, false);
+    let done = now_in(&running, DownloadState::Completed);
+    assert_eq!(tick(&mut watch, &done, None, false), ["finished"]);
+    assert_eq!(leaving(&mut watch, &[done[0].id]), 0);
+}
+
 #[test]
 fn a_queue_that_ran_empty_is_finished_once() {
     let mut watch = QueueStateWatch::default();
@@ -140,6 +169,7 @@ fn post_processing_keeps_the_queue_busy() {
         schedule_pauses: false,
         downloads: &done,
         postprocessing: true,
+        removed: &[],
     };
     assert!(watch.observe(&unpacking).is_empty(), "still unpacking");
     assert_eq!(tick(&mut watch, &done, None, false), ["finished"]);

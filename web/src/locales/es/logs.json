@@ -27,7 +27,8 @@
     "dropped": "Se descartó {count} entrada porque el almacén no dio abasto. | Se descartaron {count} entradas porque el almacén no dio abasto.",
     "expand": "Mostrar campos",
     "collapse": "Ocultar campos",
-    "retention": "Se conservan {days} día o {records} entradas, lo que se agote primero. | Se conservan {days} días o {records} entradas, lo que se agote primero."
+    "retention": "Se conservan {days} día o {records} entradas, lo que se agote primero. | Se conservan {days} días o {records} entradas, lo que se agote primero.",
+    "copy": "Copiar entrada"
   },
   "bundle": {
     "title": "Paquete de diagnóstico",
@@ -136,5 +137,16 @@
       "http": "HTTP",
       "scheduler": "Planificador"
     }
+  },
+  "group": {
+    "switch": "Agrupar mensajes iguales",
+    "count": "{count} entrada | {count} entradas",
+    "period": "{first} a {last}",
+    "expand": "Mostrar las entradas",
+    "collapse": "Ocultar las entradas"
+  },
+  "export": {
+    "action": "Exportar como archivo de texto",
+    "hint": "El archivo contiene todas las entradas que coinciden con el filtro de la lista, como máximo las 10.000 más recientes; si se alcanza el límite, se indica al principio del archivo. En el archivo y en las entradas copiadas faltan credenciales, nombres de archivo, direcciones y enlaces, como en el paquete de diagnóstico. Un título de palabras corrientes puede permanecer."
   }
 }

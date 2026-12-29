@@ -45,6 +45,9 @@ pub struct AccountWait {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AccountRouting {
     holds: HostHolds,
+    /// Accounts whose hoster takes no further sign-ins for now; a file whose account was named
+    /// by hand waits for these too (RD-1730-01).
+    sign_ins: HostHolds,
     waits: Arc<Mutex<HashMap<DownloadId, AccountWait>>>,
     /// Files moved to another account since their last attempt: their next attempt may find
     /// another file behind the new account's address than the bytes on disk (`worker_phases`).
@@ -164,6 +167,9 @@ impl SchedulerHandle {
             hoster_catalogue::strike(account, &host);
         }
         self.routing.holds.hold(account, &host, until);
+        if rd_core::is_login_throttled(failure) {
+            self.routing.sign_ins.hold(account, &host, until);
+        }
         tracing::info!(
             account_id = %account,
             host = %host,
@@ -240,7 +246,14 @@ impl SchedulerHandle {
             .as_ref()
             .is_some_and(|fixed| fixed.contains(&file.id))
         {
-            return Ok(true);
+            let host = rd_core::canonical_host(&raw_host);
+            let throttled = file
+                .account_id
+                .and_then(|account| self.routing.sign_ins.held_until(account, &host, now));
+            if let Some(until) = throttled {
+                pass.waits.insert(file.id, AccountWait { host, until });
+            }
+            return Ok(throttled.is_none());
         }
         if !pass.hosts.contains_key(&raw_host) {
             self.warm_catalogues(accounts);

@@ -19,6 +19,8 @@ mod download_batches;
 mod download_figures;
 mod downloads;
 mod enrichment;
+mod finished_package;
+mod finished_package_work;
 mod grabber_order;
 mod held_verdicts;
 mod hopeless_sets;

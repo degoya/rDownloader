@@ -67,8 +67,7 @@ pub(crate) const NO_FREE_LINK: &str = "1fichier.no_free_link";
 /// one into the same wait. Carries `wait_seconds`.
 pub(crate) const FREE_LIMIT_REACHED: &str = "1fichier.free_limit_reached";
 
-/// "Free download is temporarily limited due to high demand" — the hoster itself has no free
-/// slot right now; nothing about this link or this IP is wrong.
+/// The hoster has no free slot right now; nothing about this link or this IP is wrong.
 pub(crate) const NO_FREE_SLOTS: (&str, &str) = (
     "1fichier.no_free_slots",
     "1fichier has no free download slot available right now",
@@ -81,9 +80,7 @@ pub(crate) const PASSWORD_REQUIRED: (&str, &str) = (
     "1fichier file is password-protected, which the account-less download does not support",
 );
 
-/// The file cannot be downloaded without an account at all. IMPL-VERIFY (lines 727-728 "not
-/// possible to free unregistered users" -> `AccountRequiredException`, and lines 738-740, the
-/// owner having reserved the file for subscribers).
+/// The file cannot be downloaded without an account at all.
 pub(crate) const ACCOUNT_REQUIRED: (&str, &str) = (
     "1fichier.account_required",
     "1fichier requires an account to download this file",

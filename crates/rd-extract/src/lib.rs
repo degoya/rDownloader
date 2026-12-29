@@ -314,6 +314,26 @@ impl ExtractionService {
         self.inner.in_flight.lock().await.packages()
     }
 
+    /// Runs `work` while the pipeline has no job for `package_id` and can be given none: a
+    /// request made meanwhile waits until `work` ended. `None`, and nothing ran, when it has one.
+    ///
+    /// A job that waits is recorded nowhere but here, so whoever removes a package because
+    /// nothing is due for it asks here and removes it inside (RD-1730-05). `work` must not ask
+    /// this service for anything.
+    pub async fn while_idle<T>(
+        &self,
+        package_id: PackageId,
+        work: impl std::future::Future<Output = T>,
+    ) -> Option<T> {
+        let in_flight = self.inner.in_flight.lock().await;
+        if in_flight.contains(package_id) {
+            return None;
+        }
+        let result = work.await;
+        drop(in_flight);
+        Some(result)
+    }
+
     /// Effective scripts directory (settings override or default), created on demand.
     pub async fn scripts_directory(&self) -> Result<PathBuf> {
         let settings = load_postprocess_settings(&self.inner.database).await?;
@@ -431,7 +451,6 @@ impl ExtractionService {
                 span,
             )
             .await;
-            self.inner.in_flight.lock().await.release(job.package_id);
             if let Err(error) = result {
                 tracing::warn!(package_id = %job.package_id, %error, "package post-processing failed");
                 let _ = self
@@ -446,6 +465,10 @@ impl ExtractionService {
                     )
                     .await;
             }
+            // After the outcome is written, so that nobody finds the package free of the
+            // pipeline and still in the state it had before this run (RD-1730-05).
+            self.inner.in_flight.lock().await.release(job.package_id);
+            self.inner.database.package_work_ended();
         }
     }
 }

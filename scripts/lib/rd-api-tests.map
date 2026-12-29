@@ -70,7 +70,8 @@
 ^crates/rd-db/src/(package_names|nzb_queue|config_store_postprocess)(\.rs$|/)                 + package_names
 ^crates/rd-(db/src/(writer_jobs_state_batch|facade_download_batches)|scheduler/src/(control_batches|queue_pause))\.rs$ + bulk_pause queue_pause queue_moments
 ^crates/rd-api(-[a-z]+)?/src/(collector_enqueue|download_handlers/create|torrent_intake|postprocess_handlers)(\.rs$|/)   + package_names nzb_duplicate
-^crates/rd-api(-[a-z]+)?/src/auto_remove_service(\.rs$|/)                                     auto_remove
+^crates/rd-api(-[a-z]+)?/src/auto_remove_service(\.rs$|/)                                     auto_remove auto_remove_now
+^crates/rd-(db/src/(finished_package_store|package_work)|scheduler/src/control_removal_finished|api-core/src/event_barrier)\.rs$ + auto_remove_now
 ^crates/rd-api(-[a-z]+)?/src/(automation_[a-z_]+|routes/automations)(\.rs$|/)                 automations automation_triggers area_backup automation_dry_run automation_schedule automation_version_reset queue_moments
 ^crates/rd-api(-[a-z]+)?/src/backup_[a-z_]+(\.rs$|/)                                   full_backup full_restore_everything backup_destinations backup_remote mcp service_lifecycle archive_password_backup restore_user_files
 ^crates/rd-api(-[a-z]+)?/src/bandwidth_handlers(\.rs$|/)                                      bandwidth bandwidth_manual unique_names settings_patch
@@ -88,14 +89,14 @@
 ^crates/rd-api(-[a-z]+)?/src/captcha_handlers(\.rs$|/)                                        captcha
 ^crates/rd-api(-[a-z]+)?/src/capture_sanitize(\.rs$|/)                                        capture_intake capture_boundary captcha event_resume browser_session auth_profiles
 ^crates/rd-api(-[a-z]+)?/src/(capture_fetch|capture_file|nzb_zip)(\.rs$|/)                    capture_file capture_container capture_fetch_network
-^crates/rd-api(-[a-z]+)?/src/capture_click_and_load(\.rs$|/)                                 capture_click_and_load
-^crates/rd-api(-[a-z]+)?/src/(collector_[a-z_]+|routes/collector)(\.rs$|/)                    capture_intake capture_boundary containers container_json enqueue_cancellation indexers media_cookie_profile media_manifest mirrors nzb_duplicate nzb_paused reorder replay_consent replay_restart service_switches storage_capacity torrent api_tokens source_sets git_releases collector_pages capture_pick address_rule candidate_routes collector_enqueue_flag input_limits
+^crates/rd-api(-[a-z]+)?/src/(capture_click_and_load|click_and_load_autostart)(\.rs$|/)                                 capture_click_and_load click_and_load_autostart
+^crates/rd-api(-[a-z]+)?/src/(collector_[a-z_]+|routes/collector)(\.rs$|/)                    capture_intake capture_boundary containers container_json enqueue_cancellation indexers media_cookie_profile media_manifest mirrors nzb_duplicate nzb_paused reorder replay_consent replay_restart service_switches storage_capacity torrent api_tokens source_sets git_releases collector_pages capture_pick address_rule candidate_routes collector_enqueue_flag input_limits click_and_load_autostart
 ^crates/rd-api-compat/src/(lib\.rs|qbittorrent/)|^crates/rd-api-core/src/qbittorrent_sessions(\.rs$|/)   compat_qbittorrent compat_arr compat_arr_live compat_shared_category compat_upload_limits
 ^crates/rd-api-compat/src/(lib\.rs|sabnzbd/)                                              compat_sabnzbd compat_arr compat_arr_live history compat_shared_category compat_upload_limits
 ^crates/rd-api-compat/src/(lib\.rs|aria2/)                                                compat_aria2 scope_matrix scope_matrix_compat
 ^crates/rd-api(-[a-z]+)?/src/(container_handlers|container_upload|dlc_import)(\.rs$|/)        containers container_json dlc dlc_link_counts capture_file capture_container package_export package_export_nzb input_limits compat_upload_limits
 # Exporting packages as a link file, taking one back in, and re-resolving (RD-1210-01).
-^crates/rd-api(-[a-z]+)?/src/(package_export|package_export_nzb|package_export_selection|links_file|links_nzb|container_enqueue|download_handlers/reresolve(_now)?)(\.rs$|/)   package_export package_export_nzb export_reads reresolve_now mcp scope_matrix collector_enqueue_flag
+^crates/rd-api(-[a-z]+)?/src/(package_export|package_export_nzb|package_export_selection|links_file|links_nzb|container_enqueue|download_handlers/reresolve(_now)?)(\.rs$|/)   package_export package_export_nzb export_reads reresolve_now mcp scope_matrix collector_enqueue_flag click_and_load_autostart
 ^crates/rd-scheduler/src/resolve_now\.rs$                                                     + reresolve_now
 # The client a check goes out with: the candidate's own profile, WebDAV's headers (RD-1320-04).
 ^crates/rd-scheduler/src/(network|worker_client)\.rs$|^crates/rd-webdav/src/                   + check_auth_profile reresolve_now
@@ -109,6 +110,7 @@
 ^crates/rd-api(-[a-z]+)?/src/queue_search(\.rs$|/)                                          queue_search
 ^crates/rd-api(-[a-z]+)?/src/(diagnostics_[a-z_]+|routes/diagnostics)(\.rs$|/)                diagnostics diagnostics_contents data_reset log_level
 # The log level and a debug window (RD-1260-12).
+^crates/rd-api(-[a-z]+)?/src/log_export_handlers(\.rs$|/)                                     diagnostics canaries transfer_query archive_password_canary mcp scope_matrix
 ^crates/rd-api(-[a-z]+)?/src/log_level_handlers(\.rs$|/)                                      log_level diagnostics mcp scope_matrix
 # The LinkFilter rules (RD-1240-09, RD-1310-01).
 ^crates/rd-api(-[a-z]+)?/src/link_filter_[a-z_]+(\.rs$|/)                                     area_backup mcp link_filter_order link_filter_patterns

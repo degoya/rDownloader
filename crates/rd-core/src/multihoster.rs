@@ -11,15 +11,20 @@
 use crate::{Failure, FailureKind};
 
 /// The ends of the stable codes that report a limit or a refusal for one hoster only.
-pub const HOST_HOLD_SUFFIXES: [&str; 4] = [
+pub const HOST_HOLD_SUFFIXES: [&str; 5] = [
     ".limit_reached",
     ".host_unavailable",
     ".temporarily_unavailable",
     HOST_UNSUPPORTED_SUFFIX,
+    LOGIN_THROTTLED_SUFFIX,
 ];
 
 /// The end of the code that says the account does not serve the hoster at all.
 pub const HOST_UNSUPPORTED_SUFFIX: &str = ".host_unsupported";
+
+/// The end of the code that says the hoster takes no further sign-ins of the account for now
+/// (RD-1730-01). Every file that tried on its own would set the limit off again.
+const LOGIN_THROTTLED_SUFFIX: &str = ".login_throttled";
 
 /// How long a pair is held when the failure names no wait: a quota of a day or an hour comes
 /// back within it, and a hoster the account dropped is asked again with its next catalogue.
@@ -45,6 +50,15 @@ pub fn is_host_unsupported(failure: &Failure) -> bool {
         .code
         .as_deref()
         .is_some_and(|code| code.ends_with(HOST_UNSUPPORTED_SUFFIX))
+}
+
+/// Whether `failure` says the hoster takes no further sign-ins of the account for now.
+#[must_use]
+pub fn is_login_throttled(failure: &Failure) -> bool {
+    failure
+        .code
+        .as_deref()
+        .is_some_and(|code| code.ends_with(LOGIN_THROTTLED_SUFFIX))
 }
 
 /// Seconds the pair stays held: the wait the failure names, else a default of its class.

@@ -131,7 +131,10 @@ fn the_capabilities_rd_120_29_decided_stay_decided() {
     };
     assert_eq!(by_name("Remote jobs").decision, Decision::Covered);
     assert_eq!(by_name("Transfer statistics").decision, Decision::Covered);
-    assert_eq!(by_name("The log store").decision, Decision::Covered);
+    assert_eq!(
+        by_name("The log store and its redacted export").decision,
+        Decision::Covered
+    );
     assert_eq!(by_name("The audit log").decision, Decision::Covered);
     assert_eq!(
         by_name("Clearing logs, audit records and statistics").decision,

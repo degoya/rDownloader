@@ -12,6 +12,7 @@ fn engine(context: &ActionContext) -> AutomationService {
         inner: Arc::new(Inner {
             context: context.clone(),
             shutdown: CancellationToken::new(),
+            barrier: crate::event_barrier::EventBarrier::new().0,
         }),
     }
 }

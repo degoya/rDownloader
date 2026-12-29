@@ -55,7 +55,7 @@ export const useTransfersStore = defineStore('transfers', () => {
   const warning = ref<string | null>(null)
   const {
     downloadRates, downloadEtas, downloadHostWaits, downloadAccountWaits, downloadConnections, downloadSlowReasons,
-    usenetServers, reconnectPaused, globalRate, queueEta, applyRates
+    usenetServers, reconnectPaused, globalRate, rateLimit, queueEta, applyRates
   } = useTransferRates()
   const speedHistory = ref<TransferRateHistoryPoint[]>([])
   /** Monotonic ticket so only the newest read may apply its result (see `refresh`). */
@@ -350,7 +350,8 @@ export const useTransfersStore = defineStore('transfers', () => {
     if (!follower.followsProgress()) return
     speedHistory.value = appendTransferRateHistory(speedHistory.value, {
       measuredAt: Date.now(),
-      bytesPerSecond: globalRate.value
+      bytesPerSecond: globalRate.value,
+      limitBytesPerSecond: rateLimit.value
     })
   }
 

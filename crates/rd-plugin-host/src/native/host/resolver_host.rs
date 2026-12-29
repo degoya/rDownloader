@@ -12,21 +12,18 @@ use rd_plugin_api::{
     CaptchaAnswer, CaptchaChallenge, ClientIdentity, HostHttpRequest, HostHttpResponse,
     ResolverHost,
 };
-use reqwest::{Method, cookie::CookieStore};
+use reqwest::cookie::CookieStore;
 use secrecy::ExposeSecret;
 use url::Url;
 
 use super::super::check_gate;
 use super::super::expand::{
-    allowed_header, cookie_scope, expand_granted_basic, expand_request, expand_url, method_allowed,
-    reference_active_for_account, validate_request_domain,
+    cookie_scope, expand_granted_basic, expand_request, expand_url, reference_active_for_account,
+    validate_request_domain,
 };
 use super::super::expanded::{self, Username};
-use super::{
-    EXCHANGE_TIMEOUT, Limits, MAX_SINGLE_WAIT, NO_AUTH_PROFILE, NativeHost, address_policy,
-    check_reach, exchange, granted_username, response_limit, send_timeout, token_expiry,
-    upload_allowance,
-};
+use super::super::sessions::{SESSIONS, SignIn, fingerprint};
+use super::{MAX_SINGLE_WAIT, NO_AUTH_PROFILE, NativeHost, granted_username, token_expiry};
 
 #[async_trait]
 impl ResolverHost for NativeHost {
@@ -60,6 +57,7 @@ impl ResolverHost for NativeHost {
             client_id.as_deref(),
             pair.as_deref(),
         );
+        let sign_in = self.kept_sign_in(identity, &request).await?;
         let carries_credential = expand_request(
             &mut request,
             &secrets,
@@ -77,59 +75,24 @@ impl ResolverHost for NativeHost {
                 .query_pairs_mut()
                 .append_pair(&query.name, &query.value_template);
         }
-        let policy = address_policy(&self.own, &request.url);
-        let (client, resolution) = self.client(identity, &request.url, &policy).await?;
-        check_reach(&policy, &request.url, resolution, &self.own).await?;
-        let method = Method::from_bytes(request.method.as_bytes()).map_err(super::permanent)?;
-        // Reading is the default, and `PROPFIND` reads: it lists a collection. A storage
-        // destination also writes — that is what it is for — and WebDAV spells that `PUT`,
-        // `MKCOL` and `DELETE`; nothing else may reach those.
-        if !method_allowed(method.as_str(), request.write_methods) {
-            return Err(Failure::coded(
-                FailureKind::Unsupported,
-                "plugin.http_method_not_allowed",
-                "Plugin HTTP method is not allowed",
-            ));
-        }
-        // A method that carries content states its length even when there is none: hyper sends
-        // an empty HTTP/1.1 body with no `Content-Length` at all, and a server may answer that
-        // with 411. The plugin cannot say it itself — the header is not on the allowlist, and
-        // must not be, since it would have to agree with the body the host sends (RD-120-60).
-        let empty_content = request.body.is_empty() && matches!(method.as_str(), "POST" | "PUT");
-        let mut builder = client.request(method, request.url.clone());
-        if empty_content {
-            builder = builder.header(reqwest::header::CONTENT_LENGTH, "0");
-        }
-        for header in request.headers {
-            if !allowed_header(&header.name) {
-                return Err(Failure::coded(
-                    FailureKind::Permanent,
-                    "plugin.http_header_not_allowed",
-                    "Resolver HTTP header is not allowed",
-                ));
-            }
-            builder = builder.header(header.name, header.value_template);
-        }
-        // Sending the body is not the server being slow to answer: its time comes on top of both
-        // limits rather than out of them (RA-HOST-04).
-        let upload = upload_allowance(request.body.len());
-        if !request.body.is_empty() {
-            builder = builder.body(request.body);
-        }
-        let answer = exchange(
-            builder,
-            &request.url,
-            carries_credential,
-            response_limit(),
-            Limits {
-                head: send_timeout() + upload,
-                whole: EXCHANGE_TIMEOUT + upload,
-            },
-            &self.own,
-        )
-        .await?;
-        check_gate::settle(answer.status);
-        Ok(answer)
+        let Some((call, account, token_at)) = sign_in else {
+            return self
+                .send_expanded(identity, request, carries_credential)
+                .await;
+        };
+        let shared = SignIn {
+            call: &call,
+            account,
+            proxy: identity.proxy_profile_id.map(|id| id.to_string()),
+            request: fingerprint(&request),
+            token_at: &token_at,
+        };
+        SESSIONS
+            .sign_in(
+                shared,
+                self.send_expanded(identity, request, carries_credential),
+            )
+            .await
     }
 
     async fn cookies_get(&self, account_id: AccountId, url: &Url) -> Vec<(String, String)> {

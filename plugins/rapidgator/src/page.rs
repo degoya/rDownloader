@@ -26,6 +26,8 @@
 //!   `(https?://[^/]+/download/[^<>"']+)`, is *not* implemented — it would happily match
 //!   `https://rapidgator.net/download/captcha`, the very page being parsed, and hand back a
 //!   silently wrong URL. A missing link is reported as `rapidgator.no_free_link` instead.
+//!
+//! Read for the behaviour: JDownloader, `RapidGatorNet.java` (GPL-3.0-or-later).
 
 use serde::Deserialize;
 
@@ -36,6 +38,7 @@ use self::parse::{
     form_fields, form_with_id, js_number_var, js_string_var, number_after, open_tag, tag_attribute,
 };
 use plugin_common::html::{decode_entities, element_text, quoted_value};
+use plugin_common::waits::{ALLOWANCE, LOCK};
 
 /// The known fixed reCAPTCHA v2 site key of Rapidgator's free flow, used when the file page
 /// carries no site key of its own. It is needed precisely because the key is only discoverable
@@ -103,6 +106,19 @@ pub(crate) fn ip_block_seconds(html: &str) -> Option<u64> {
     .into_iter()
     .any(|marker| html.contains(marker));
     limited.then_some(0)
+}
+
+/// How long to wait for a limit of a day or an hour whose end the page does not name. Asking every
+/// quarter of an hour, as for a blocked address, would come back many times before it ends.
+#[must_use]
+pub(crate) fn unnamed_limit_wait(html: &str) -> Option<u64> {
+    if html.contains("You have reached your daily") {
+        Some(ALLOWANCE)
+    } else if html.contains("You have reached your hourly") {
+        Some(LOCK)
+    } else {
+        None
+    }
 }
 
 /// Whether the page rejected the captcha answer. "A captcha widget is still on the page" could

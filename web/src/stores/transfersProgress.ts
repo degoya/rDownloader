@@ -179,6 +179,9 @@ export function createQueueFollower(context: QueueFollowerContext) {
         if (payload.torrent !== true || payload.state !== undefined) want('queue')
       },
       'package.state': () => want('queue'),
+      // The limit in force comes with the figures, and nothing else reads them in a queue at rest.
+      'bandwidth.changed': () => want('progress'),
+      'settings.changed': () => want('progress'),
       // Deleting one of these clears the reference in the rows that named it.
       'category.changed': () => want('queue'),
       'account.changed': () => want('queue'),

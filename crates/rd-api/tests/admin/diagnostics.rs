@@ -144,6 +144,101 @@ async fn the_log_read_filters_pages_and_refuses_a_bad_query() {
     }
 }
 
+/// The file for the current filter, as a browser downloads it.
+async fn export(router: &axum::Router, query: &str) -> (Option<String>, String) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/v1/diagnostics/logs/export{query}"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK, "{query}");
+    let disposition = response
+        .headers()
+        .get(header::CONTENT_DISPOSITION)
+        .and_then(|value| value.to_str().ok())
+        .map(ToOwned::to_owned);
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let text = String::from_utf8(bytes.to_vec()).expect("text");
+    (disposition, text)
+}
+
+/// RD-1730-08: what the copy button puts on the clipboard and what the file holds went through
+/// the bundle's redaction, and the file holds the entries the filter matches, all of them.
+#[tokio::test]
+async fn neither_a_copied_entry_nor_the_export_shows_a_secret_or_a_name() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let harness = test_harness(directory.path()).await;
+    log_into(&harness.database, || {
+        tracing::warn!(
+            file = "Erfundener Urlaub.mkv",
+            account = "anna-erfunden",
+            url = "https://cdn.erfunden.example/f?token=sk-live-4242",
+            authorization = "Bearer bearer-token-value",
+            "refused ftp://bob:hunter2@files.erfunden.example/pub for anna-erfunden"
+        );
+        for _ in 0..600 {
+            tracing::warn!("the same warning");
+        }
+        tracing::info!("gave up on Erfundener Urlaub");
+    })
+    .await;
+    let shown = ["Urlaub", "anna", "erfunden", "bob"];
+
+    let (_, body) = get_json(&harness.router, "/api/v1/diagnostics/logs?search=refused").await;
+    let copied = body["records"][0]["copy_text"].as_str().expect("copy text");
+    assert!(copied.contains(" WARN "), "{copied}");
+    assert!(copied.contains("file: [removed]"), "{copied}");
+    let (disposition, file) = export(&harness.router, "").await;
+    assert_eq!(file.matches("the same warning").count(), 600, "past a page");
+    assert!(file.contains("gave up on [file]"), "{file}");
+    assert!(file.contains("Filters set: none"), "{file}");
+    for canary in CANARIES.iter().chain(&shown) {
+        assert!(
+            !copied.contains(canary),
+            "the copy shows {canary}: {copied}"
+        );
+        assert!(!file.contains(canary), "the export shows {canary}");
+    }
+    let disposition = disposition.expect("a file name");
+    assert!(
+        disposition.starts_with("attachment; filename=\"rdownloader-log-2")
+            && disposition.ends_with("Z.txt\""),
+        "{disposition}"
+    );
+
+    // Exactly what the filter matches, and never the text that was searched for in the head.
+    let (_, filtered) = export(&harness.router, "?level=info&search=gave%20up").await;
+    assert!(filtered.contains("Entries: 1,"), "{filtered}");
+    assert!(
+        filtered.contains("Filters set: level, search"),
+        "{filtered}"
+    );
+    assert!(!filtered.contains("the same warning"), "{filtered}");
+
+    let (_, cut) = export(&harness.router, "?limit=550").await;
+    assert!(
+        cut.contains("NOT COMPLETE: the limit of 550 entries"),
+        "{cut}"
+    );
+    assert!(cut.contains("Entries: 550,"), "{cut}");
+
+    for query in ["?limit=0", "?limit=10001", "?level=loud"] {
+        let uri = format!("/api/v1/diagnostics/logs/export{query}");
+        let (status, body) = get_json(&harness.router, &uri).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+        assert_eq!(body["code"], "diagnostics.invalid_query", "{uri}");
+    }
+}
+
 #[tokio::test]
 async fn the_preview_inventory_is_deterministic() {
     data_directory();

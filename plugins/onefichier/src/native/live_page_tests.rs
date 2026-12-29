@@ -43,7 +43,7 @@ async fn the_out_of_slots_answer_stops_the_flow_instead_of_fetching_an_asset() {
     assert_eq!(
         failure.category,
         FailureKind::IpBlocked {
-            retry_after_seconds: Some(300)
+            retry_after_seconds: Some(1200)
         }
     );
     let requests = host.requests.lock().expect("mock lock");

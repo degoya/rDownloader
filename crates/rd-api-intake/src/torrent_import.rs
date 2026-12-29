@@ -88,6 +88,7 @@ pub async fn import_torrent(
             crawled_found: 0,
             crawled_dropped: 0,
             crawled_left_out: 0,
+            start_withheld: false,
         }),
     ))
 }

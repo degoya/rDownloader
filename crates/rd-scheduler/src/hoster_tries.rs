@@ -1,0 +1,42 @@
+//! The stop at a hoster that asks programs to give up after a few refused tries (RD-1730-10).
+//! Which hosters and how many tries: `retry/per_hoster.rs`; the count: `rd-db`'s `hoster_tries`.
+
+use anyhow::Result;
+use rd_core::{DownloadFile, Failure, Timestamp};
+
+use crate::{SchedulerHandle, failures::hand_over, retry::per_hoster};
+
+impl SchedulerHandle {
+    /// Ends `file` when `failure` is the last refusal its hoster allows, however long the wait
+    /// before the next try would be; `false` when the failure is recorded the usual way.
+    pub(crate) async fn stops_at_hoster(
+        &self,
+        file: &DownloadFile,
+        failure: &Failure,
+    ) -> Result<bool> {
+        if !failure.category.is_retryable() {
+            return Ok(false);
+        }
+        let Some((hoster, tries)) = self.database.hoster_refusals(file, failure).await? else {
+            return Ok(false);
+        };
+        if per_hoster::most_tries(&hoster).is_none_or(|most| tries < most) {
+            return Ok(false);
+        }
+        // The account's other files still wait out the limit this answer named.
+        if let Some(account) = file.account_id {
+            self.hold_account_host(account, &file.source, failure, Timestamp::now());
+        }
+        let ended = per_hoster::tries_spent(failure.clone(), tries);
+        if file.mirror_group.is_some() && crate::mirrors::hands_over(&ended, None) {
+            hand_over(self, file, ended, None).await?;
+        } else {
+            self.database.record_failure(file.id, ended, None).await?;
+        }
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+#[path = "hoster_tries_tests.rs"]
+mod tests;

@@ -146,7 +146,7 @@
     "label": "Fertige Pakete entfernen",
     "description": "Ein Rechner, der unbeaufsichtigt lädt, füllt seine Warteschlange mit fertigen Paketen. Diese werden nach einer Weile entfernt.",
     "delay_label": "Aufbewahren",
-    "delay_description": "Stunden, die ein fertiges Paket in der Warteschlange bleibt (1–720).",
+    "delay_description": "Stunden, die ein fertiges Paket in der Warteschlange bleibt (0–720). Bei 0 verschwindet es, sobald auch Entpacken, Seeden, Skripte, Hochladen und Verschieben fertig sind. Die Dateien bleiben auf der Festplatte.",
     "keep_failed_label": "Pakete mit Fehlern behalten",
     "keep_failed_description": "Ein Paket mit einer Datei, die nicht fertig wurde, bleibt stehen."
   },
@@ -1462,5 +1462,10 @@
   "replace_slow_connections": {
     "label": "Langsam gewordene Verbindung ersetzen",
     "description": "Bleibt eine Verbindung eine Minute lang unter einem Zehntel ihres eigenen Tempos, lädt rDownloader einmal über eine neue an derselben Stelle weiter. Hilft das nicht oder ist der Server überlastet, ruht das bei diesem Hoster eine Stunde. Nimmt er den Link kein zweites Mal an, braucht die Datei einen neuen, bei Premium also einen weiteren Premium-Link; danach ruht es dort 30 Tage."
+  },
+  "click_and_load_autostart": {
+    "label": "Click'n'Load automatisch starten",
+    "description": "Links, die eine Webseite per Click'n'Load schickt, starten nach ihrer Prüfung von selbst, über die Browser-Erweiterung und den Desktop-Agenten. Links, die offline, unbekannt oder doppelt sind oder eine Auswahl brauchen, warten weiter im LinkGrabber. Das Gerät muss mit „Darf direkt herunterladen“ (Erweiterung) oder „Darf die Warteschlange steuern“ (Agent) gekoppelt sein, sonst warten auch seine Links dort.",
+    "warning": "Jede Webseite, die du besuchst, kann solche Links schicken und so Downloads starten."
   }
 }

@@ -15,6 +15,8 @@
 //! plugin ever holds its value. **The account calls follow MEGA's published SDK and were not
 //! measured against a live account** -- the recorded answers in the contract test are this
 //! project's own, built from the public example files.
+//!
+//! Read for the behaviour: JDownloader, `MegaConz.java` (GPL-3.0).
 
 use serde_json::Value;
 

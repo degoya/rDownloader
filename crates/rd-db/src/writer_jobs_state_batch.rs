@@ -105,7 +105,7 @@ impl Writer {
                 }
                 Move::Resume if current == DownloadState::Failed => {
                     sqlx::query(
-                        "UPDATE downloads SET state = 'queued', retry_count = 0, limit_waits = 0, \
+                        "UPDATE downloads SET state = 'queued', retry_count = 0, limit_waits = 0, refused_tries = 0, \
                          retry_mark = MAX(retry_mark, committed_bytes), next_retry_at = NULL, \
                          last_error_json = NULL, block_reason = NULL, updated_at = ? WHERE id = ?",
                     )
@@ -123,6 +123,7 @@ impl Writer {
                 _ => {
                     sqlx::query(
                         "UPDATE downloads SET state = ?, \
+                         refused_tries = CASE WHEN state = 'blocked' THEN 0 ELSE refused_tries END, \
                          last_error_json = CASE WHEN ? = 'queued' THEN NULL ELSE last_error_json END, \
                          block_reason = NULL, updated_at = ? WHERE id = ?",
                     )

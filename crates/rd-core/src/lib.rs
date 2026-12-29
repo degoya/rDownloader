@@ -41,9 +41,11 @@ mod recording;
 mod redact;
 mod redact_marker;
 mod redact_remote;
+mod refusal;
 mod remote;
 mod remote_job;
 mod request_template;
+mod retired_hosts;
 mod session;
 mod settings;
 mod short_address;
@@ -71,7 +73,10 @@ pub use address_name::AddressNames;
 pub use multihoster::{
     DEFAULT_HOST_HOLD_SECONDS, HOST_HOLD_SUFFIXES, HOST_UNSUPPORTED_SUFFIX, canonical_host,
     canonical_host_with, host_hold_seconds, hoster_slug, is_host_hold, is_host_unsupported,
+    is_login_throttled,
 };
+pub use refusal::refused_by_hoster;
+pub use retired_hosts::support_ended;
 // The plugin contract's vocabulary lives in `rd-plugin-types` since RD-1190-08 (CORE-06), so a
 // change to the service's own types here rebuilds no plugin; re-exported so every service path
 // keeps naming it `rd_core::…`.

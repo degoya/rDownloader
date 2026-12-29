@@ -1,7 +1,7 @@
 //! Rapidgator resolver. With an account it uses the pure JSON API (`rapidgator.net/api/v2`),
-//! username (login e-mail) + account password: every call issues a fresh `user/login` (the username
-//! is the e-mail address), and the resulting session `token` is a plain per-invocation
-//! value, never a secret-store secret and never cached (WASM is stateless).
+//! username (login e-mail) + account password: every call sends `user/login` (the username
+//! is the e-mail address), which the host answers from the account's kept session and sends on
+//! only when there is none (`session_token` in the manifest, RD-1730-01).
 //!
 //! Without an account it runs the website free flow instead ([`page`] + each adapter's `free`
 //! submodule): the file page's server-side countdown is started, its reCAPTCHA solved and the

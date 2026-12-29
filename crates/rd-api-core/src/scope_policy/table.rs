@@ -431,6 +431,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/diagnostics/log-level/debug", Method::PUT, ADMIN),
     entry("/api/v1/diagnostics/logs", Method::GET, ADMIN),
     entry("/api/v1/diagnostics/logs/clear", Method::POST, ADMIN),
+    entry("/api/v1/diagnostics/logs/export", Method::GET, ADMIN),
     entry("/api/v1/dlc/import", Method::POST, INTAKE),
     entry("/api/v1/downloads", Method::GET, READ),
     entry("/api/v1/downloads", Method::POST, INTAKE),

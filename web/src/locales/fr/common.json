@@ -91,7 +91,10 @@
     "peak": "Pic",
     "window_start": "il y a 2 min",
     "window_end": "maintenant",
-    "description": "Vitesse de téléchargement des deux dernières minutes. Actuellement {current}, pic {peak}."
+    "description": "Vitesse de téléchargement des deux dernières minutes. Actuellement {current}, moyenne {average}, pic {peak}.",
+    "average": "Moyenne",
+    "limit": "Limite",
+    "description_limit": "Vitesse de téléchargement des deux dernières minutes. Actuellement {current}, moyenne {average}, pic {peak}, limite {limit}."
   },
   "shortcuts": {
     "title": "Raccourcis clavier",

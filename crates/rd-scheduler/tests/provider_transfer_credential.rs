@@ -120,6 +120,7 @@ fn row(slug: &str, username_required: bool) -> DynamicProvider {
                 requests_per_second: None,
             }],
             request_domains: vec!["127.0.0.1".to_owned()],
+            session_token: None,
             cookie_scope: None,
             // No claimed host: the resolver of `origin.rs` takes every address.
             match_hosts: Vec::new(),

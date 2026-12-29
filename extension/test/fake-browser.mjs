@@ -66,9 +66,10 @@ export async function settle(turns = 60) {
  *   withhold while agreeing to the rest (Firefox's data consent).
  * - `local` is what `storage.local` holds, `grants` what was granted before.
  * - `respond(url, init)` is the network; without one every request fails, as without a server.
+ * - `closes`: the browser shuts the popup as the person answers, as Firefox does with a click beside it.
  * - `keys` words a message as its key and substitutions; a key no catalogue has is '' either way.
  */
-export function fakeBrowser(target, { answer = () => true, local = {}, grants = [], cookies = [], scripts: registered = [], calls = [], respond = null, language = 'en', keys = false } = {}) {
+export function fakeBrowser(target, { answer = () => true, local = {}, grants = [], cookies = [], scripts: registered = [], calls = [], respond = null, language = 'en', keys = false, closes = false } = {}) {
   const manifest = manifestFor(target, base)
   const catalogue = JSON.parse(readFileSync(join(root, '_locales', language, 'messages.json'), 'utf8'))
   const own = target === 'firefox' ? 'moz-extension://self/' : 'chrome-extension://self/'
@@ -132,6 +133,9 @@ export function fakeBrowser(target, { answer = () => true, local = {}, grants = 
     const said = await answer(value)
     if (said === false) return false
     for (const entry of wanted) if (!(Array.isArray(said) && said.includes(entry))) held.add(entry)
+    fire('permissions.onAdded', cross(value))
+    // The page that asked is gone: nothing of it runs any more, so its promise never settles.
+    if (closes) await new Promise(() => {})
     return true
   }
 
@@ -153,6 +157,7 @@ export function fakeBrowser(target, { answer = () => true, local = {}, grants = 
       fire('permissions.onRemoved', value)
       return true
     },
+    onAdded: event('permissions.onAdded'),
     onRemoved: event('permissions.onRemoved')
   }
 

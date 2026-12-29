@@ -1,7 +1,9 @@
 //! Keep2Share's protocol logic, written once for both builds.
 //!
-//! Session-based: every invocation logs in for a fresh `auth_token`, because a WebAssembly guest
-//! is stateless and there is nowhere to cache one. The account-less path is different again — an
+//! Session-based: every invocation sends the login, because a WebAssembly guest is stateless. The
+//! host answers it from the account's kept session (`session_token` in the manifest, RD-1730-01)
+//! and signs in only when there is none; sending it again in the same invocation says that the
+//! hoster refused the session. The account-less path is different again — an
 //! image captcha and a server-side countdown, both mediated by the host.
 
 mod free;
@@ -14,6 +16,7 @@ use plugin_common::{
     ResolveInput, Resolved,
 };
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::{api, messages};
 
@@ -73,9 +76,8 @@ pub(crate) async fn check_account<H: PluginHost>(
     account_id: &str,
 ) -> Result<Account, Failure> {
     require_secret(host, account_id, ACCOUNT_SECRET).await?;
-    let token = require_token(host).await?;
     let info: api::AccountInfoResult =
-        api_call(host, "accountinfo", api::accountinfo_body(&token)?).await?;
+        signed_in_call(host, "accountinfo", api::accountinfo_body).await?;
     let premium = api::is_premium(info.account_expires.as_ref());
     Ok(Account {
         valid: true,
@@ -102,9 +104,8 @@ pub(crate) async fn resolve<H: PluginHost>(
         return free::resolve(host, &file_id).await;
     };
     require_secret(host, account_id, ACCOUNT_SECRET).await?;
-    let token = require_token(host).await?;
     let result: api::GetUrlResult =
-        api_call(host, "geturl", api::geturl_body(&file_id, &token)?).await?;
+        signed_in_call(host, "geturl", |token| api::geturl_body(&file_id, token)).await?;
     let raw_url = result
         .url
         .ok_or_else(|| coded(FailureKind::Permanent, messages::NO_DOWNLOAD_URL))?;
@@ -180,8 +181,25 @@ fn check_one(url: &str, fuid: &str, files: &[api::FileEntry]) -> LinkCheck {
     }
 }
 
-/// `POST /login` — a fresh session token every invocation; never cached, because there is
-/// nowhere to cache it.
+/// One call with the account's session: `body` writes the token into it. When the hoster no
+/// longer knows the session, it signs in once more and repeats the call.
+async fn signed_in_call<H, T, B>(host: &H, path: &str, body: B) -> Result<T, Failure>
+where
+    H: PluginHost,
+    T: DeserializeOwned,
+    B: Fn(&str) -> Result<Vec<u8>, api::ApiFailure>,
+{
+    let token = require_token(host).await?;
+    match api_call(host, path, body(&token)?).await {
+        Err(failure) if failure.code.as_deref() == Some(messages::SESSION_INVALID.0) => {
+            let token = require_token(host).await?;
+            api_call(host, path, body(&token)?).await
+        }
+        other => other,
+    }
+}
+
+/// `POST /login` — the account's session token, from the host's memory where it holds one.
 async fn require_token<H: PluginHost>(host: &H) -> Result<String, Failure> {
     let result: api::LoginResult = api_call(host, "login", api::login_body()?).await?;
     result
@@ -216,9 +234,9 @@ pub(crate) async fn api_call_raw<H: PluginHost, T: DeserializeOwned>(
             .with_header("Content-Type", api::CONTENT_TYPE_JSON),
         )
         .await?;
-    let probe: api::ErrorProbe = match serde_json::from_slice(&response.body) {
-        Ok(probe) => probe,
-        Err(_) => {
+    let answer = match serde_json::from_slice::<Value>(&response.body) {
+        Ok(answer) if answer.is_object() => answer,
+        _ => {
             api::ensure_http_status(
                 response.status,
                 plugin_common::retry_after(&response.headers),
@@ -226,8 +244,8 @@ pub(crate) async fn api_call_raw<H: PluginHost, T: DeserializeOwned>(
             return Err(api::invalid_response().into());
         }
     };
-    if let Some(failure) = api::error_from_probe(&probe) {
+    if let Some(failure) = api::error_from_probe(&api::ErrorProbe::from_json(&answer)) {
         return Err(failure.into());
     }
-    serde_json::from_slice(&response.body).map_err(|_| api::invalid_response().into())
+    serde_json::from_value(answer).map_err(|_| api::invalid_response().into())
 }

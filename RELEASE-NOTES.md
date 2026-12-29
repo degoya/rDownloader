@@ -12,9 +12,20 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.73.0
+## 1.74.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.73.0
+
+- Rapidgator and Keep2Share now sign in once and reuse it for all files, so many files no longer run into the login limit. If a hoster does limit sign-ins, all files of that account wait together.
+- rDownloader names its sources: it learned from the open source programs JDownloader and pyLoad, and one list still follows JDownloader closely. The notices under Settings, About list them all.
+- New: links that a website sends by Click'n'Load can start by themselves once they are found online. Off until you switch it on. In Firefox, allowing a website now works at the first click.
+- Finished packages can leave the list at once instead of after an hour or more. Your files stay on disk.
+- The download list now shows which packages are at work, which wait and in what place, and why one is held. Active packages can be shown first.
+- The speed graph shows the average and your limit. Speed limits no longer let a little extra through, and torrents now keep the limit you set by hand.
+- Log entries can be copied or saved as a text file without passwords, links and addresses. Equal messages are shown as one row. Diagnostic bundles now also remove IPv6 addresses.
+- Rapidgator downloads stop after three refused tries, as the site asks, until you start them again. 39 file sites we could not confirm are no longer supported; their links say so.
 
 ## 1.72.0
 

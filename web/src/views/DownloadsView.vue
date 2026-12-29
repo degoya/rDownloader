@@ -30,6 +30,7 @@ import { useDownloadsSummary } from '@/composables/useDownloadsSummary'
 import { useNzbHandOver } from '@/composables/useNzbHandOver'
 import { usePackageExport } from '@/composables/usePackageExport'
 import { useReresolve } from '@/composables/useReresolve'
+import { usePackageQueue } from '@/composables/usePackageQueue'
 import { usePackageOpenState } from '@/composables/usePackageOpenState'
 import { usePackageReset } from '@/composables/usePackageReset'
 import { DEFAULT_THRESHOLD } from '@/composables/useVirtualRows'
@@ -96,8 +97,10 @@ const showMetadata = useShowMetadata('downloads')
 
 /** A sort for the eye only, by a column header; the queue keeps its order (RD-1190-16). */
 const queueSort = useQueueSort(id => categories.value.find(category => category.id === id)?.name ?? '')
+/** What each package is to the queue, and "Active first", which moves rows here and nothing there (RD-1730-06). */
+const packageQueue = usePackageQueue(() => categories.value)
 /** Packages, the flat row stream of the virtualized list, and every file of a package (RD-106-12). */
-const { groups, rows, packageDownloads } = useQueueRows(visible, openPackages.isOpen, queueSort.arrange)
+const { groups, rows, packageDownloads } = useQueueRows(visible, openPackages.isOpen, shown => packageQueue.arrange(queueSort.arrange(shown)))
 /** Every failed or blocked file of the shown list, or of one package, back to the queue (RD-1190-15). */
 const resetFailed = useResetFailed({ visible, needle })
 /** A failed package reset whole, after its confirmation (RD-1390-07). */
@@ -276,6 +279,7 @@ function accountLabel(id: string | null | undefined): string | null {
                 />
               </div>
               <USelect v-model="filter" :items="filters" value-key="value" class="w-36" :aria-label="t('downloads.filters.aria')" />
+              <USwitch v-model="packageQueue.activeFirst.value" size="sm" :label="t('downloads.active_first.label')" :title="t('downloads.active_first.hint')" :ui="{ label: 'whitespace-nowrap' }" data-testid="downloads-active-first" />
             </template>
           </QueueListBar>
           <template v-if="rows.length">
@@ -356,6 +360,7 @@ function accountLabel(id: string | null | undefined): string | null {
                 :control-busy="packageControlBusy[row.group.package.id] ?? null"
                 :remote-targets="nzbHandOver.targets.value"
                 :handed-over-to="nzbHandOver.packageHandedOverTo(row.group.package)"
+                :queue-state="packageQueue.states.value[row.group.package.id]"
                 :connections="packageConnections(row.group.downloads, transfers.downloadConnections, transfers.usenetServers)"
                 @select="selection.pickPackage"
                 @toggle="openPackages.toggle"

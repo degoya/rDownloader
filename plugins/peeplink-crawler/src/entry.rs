@@ -10,6 +10,8 @@
 //! Nothing outside the `<article>` is read. That is the safety argument of this parser: the
 //! surrounding page carries the login and register popups, the service's own navigation, a
 //! jQuery from a CDN and an advertising loader, and none of that is a download.
+//!
+//! Read for the behaviour: JDownloader, `PrrpLinkIn.java` (GPL-3.0-or-later).
 
 use crate::target;
 

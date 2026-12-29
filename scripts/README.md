@@ -784,11 +784,11 @@ archive` of the tag minus the paths `scripts/public-exclude.txt` names — the w
 documentation under `docs/` and the working card for coding agents. What stays must not link into
 what went: `lib/public-links.py` refuses a Markdown or HTML link into an excluded path and a GitHub
 address of the repository pointing at one, and `tests/public-links.sh` holds it against its cases.
-Nothing public names another download manager as a model (RD-1250-11): `lib/public-names.py` refuses a
-mention (the name, or its abbreviation as a word) outside `public-names-allow.txt` (path, expression, reason per entry; the released
-sections of `CHANGELOG.md` and `RELEASE-NOTES.md` only), and `tests/public-names.sh` holds it.
-Nor does it name a release page (RD-1480-23): the same guard reads the names from `release-site-names.txt`,
-which the export leaves out together with its allowlist; tests and comments use `*.example` hosts.
+A foreign source that was read is named (RD-1730-02): `lib/named-sources.py` holds every line of
+`named-sources.txt` (our file, project, their file, licence) to the head of our file and to `NOTICE`.
+Nothing public names a release page (RD-1480-23): `lib/public-names.py` refuses a name from `release-site-names.txt`
+outside its allowlist (path, expression, reason per entry), both left out of the export, and
+`tests/public-names.sh` holds both guards; tests and comments use `*.example` hosts.
 The tables tests read therefore sit beside their code (`crates/rd-core/recovery-matrix.md`,
 `crates/rd-api/mcp-coverage.md`) and the README's screenshots under `.github/readme/`. gitleaks scans the exported tree before anything is
 committed, with the known fixture findings allowlisted in `.gitleaks.toml`, and a line that

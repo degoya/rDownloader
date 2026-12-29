@@ -15,6 +15,7 @@ const BOUNDS: &[(&str, u64)] = &[
     ("/api/v1/collector/candidates", 1_000),
     ("/api/v1/collector/packages", 1_000),
     ("/api/v1/diagnostics/logs", 500),
+    ("/api/v1/diagnostics/logs/export", 10_000),
     ("/api/v1/downloads", 1_000),
     ("/api/v1/downloads/{id}/torrent/peers", 200),
     ("/api/v1/history", 1_000),

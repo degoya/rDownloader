@@ -4,7 +4,7 @@
 use std::{ops::ControlFlow, path::PathBuf, sync::Arc};
 
 use anyhow::Result;
-use rd_core::DownloadFile;
+use rd_core::{DownloadFile, Failure, FailureKind};
 use rd_http::{
     ChunkSpec, DownloadOutcome, DownloadRequest, HttpDownloadError, ProbeResult, QueryCredential,
     TransformPlan, probe_with_credential,
@@ -348,6 +348,10 @@ pub(super) async fn probe(
                 .map(ControlFlow::Break);
         }
     };
+    // Before the page is taken for the file: nothing here reads that site any more.
+    if !resolved_by_plugin && is_page_of_ended_site(&source, &probe_result) {
+        return recorded(scheduler, file, support_ended(&source)).await;
+    }
     // A resolver that hands back a landing page (expired direct link, hoster limit notice)
     // must not be written to disk as if it were the file.
     if resolved_by_plugin && !probe_result.looks_downloadable() {
@@ -441,6 +445,46 @@ pub(super) async fn settle(
     }
 }
 
+/// Whether `probe` met a page, not a file, on a site rDownloader no longer supports.
+fn is_page_of_ended_site(source: &url::Url, probe: &rd_http::ProbeResult) -> bool {
+    !probe.looks_downloadable() && rd_core::support_ended(source)
+}
+
+/// A link of a site rDownloader no longer supports (RD-1730-11).
+fn support_ended(source: &url::Url) -> Failure {
+    let host = source.host_str().unwrap_or_default();
+    Failure::coded(
+        FailureKind::Unsupported,
+        "download.hoster_support_ended",
+        format!("rDownloader no longer supports {host}, so this link cannot be loaded"),
+    )
+    .with_param("host", host)
+}
+
 #[cfg(test)]
 #[path = "worker_transform_tests.rs"]
 mod transform_tests;
+
+#[cfg(test)]
+mod ended_site_tests {
+    use super::is_page_of_ended_site;
+
+    #[test]
+    fn a_page_of_a_removed_site_is_told_from_a_file_and_from_other_sites() {
+        let probe = |content_type: &str| rd_http::ProbeResult {
+            final_url: "https://upload.tn/abc".parse().expect("url"),
+            total_bytes: Some(4_000),
+            accepts_ranges: false,
+            etag: None,
+            last_modified: None,
+            content_disposition: None,
+            content_type: Some(content_type.to_owned()),
+            credential_withheld: false,
+        };
+        let removed = "https://upload.tn/abc".parse().expect("url");
+        assert!(is_page_of_ended_site(&removed, &probe("text/html")));
+        assert!(!is_page_of_ended_site(&removed, &probe("application/zip")));
+        let other = "https://example.com/abc".parse().expect("url");
+        assert!(!is_page_of_ended_site(&other, &probe("text/html")));
+    }
+}

@@ -193,11 +193,13 @@ impl PowerSupervisor {
     /// (RD-1290-04, `queue_state`).
     async fn announce_queue_state(&self, downloads: &[rd_core::DownloadFigures], unpacking: bool) {
         let scheduler = &self.inner.scheduler;
+        let removed = self.inner.database.take_finished_removals();
         let sample = crate::queue_state::Sample {
             queue_pause: scheduler.queue_pause().await.map(|pause| pause.reason),
             schedule_pauses: scheduler.bandwidth().pauses_downloads().await,
             downloads,
             postprocessing: unpacking,
+            removed: &removed,
         };
         let changes = self
             .inner

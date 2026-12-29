@@ -38,6 +38,7 @@ fn install(slug: &str, cookie_scope: Option<&str>) {
                 requests_per_second: None,
             }],
             request_domains: vec![format!("{slug}.test")],
+            session_token: None,
             cookie_scope: cookie_scope.map(str::to_owned),
             match_hosts: vec![format!("{slug}.test")],
             host_aliases: Vec::new(),

@@ -522,6 +522,15 @@
   "cnlSentMany": {
     "message": "Click'n'Load: $1 paquetes enviados al LinkGrabber. Enlaces en total: $2."
   },
+  "cnlStartWithheld": {
+    "message": "Click'n'Load: $1 enlaces esperan en el LinkGrabber. Este vínculo no puede descargar directamente. Vincula de nuevo la extensión con «Puede descargar directamente» para que empiecen solos."
+  },
+  "cnlStartWithheldOne": {
+    "message": "Click'n'Load: $1 enlace espera en el LinkGrabber. Este vínculo no puede descargar directamente. Vincula de nuevo la extensión con «Puede descargar directamente» para que empiece solo."
+  },
+  "cnlStartWithheldMany": {
+    "message": "Click'n'Load: $1 paquetes esperan en el LinkGrabber. Enlaces en total: $2. Este vínculo no puede descargar directamente. Vincula de nuevo la extensión con «Puede descargar directamente» para que empiecen solos."
+  },
   "cnlFailed": {
     "message": "Click'n'Load falló: $1"
   },

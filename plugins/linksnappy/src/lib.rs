@@ -9,8 +9,8 @@
 //! comparison.
 //!
 //! `check_account`'s premium detection is a second, related simplification: the exact check
-//! compares the numeric `expire` epoch LinkSnappy returns against the current wall-clock time
-//! (`validUntil > System.currentTimeMillis()`). Neither this crate's WASM guest target (the WIT
+//! compares the numeric `expire` epoch LinkSnappy returns against the current wall-clock time.
+//! Neither this crate's WASM guest target (the WIT
 //! host interface in `crates/rd-plugin-api/wit/rdownloader.wit` exposes no clock function at all)
 //! nor, deliberately, `native.rs` (to keep native/guest parity — see `plugin-common.md`'s "Both
 //! implementations must be thin adapters ... so error codes and messages are byte-identical")

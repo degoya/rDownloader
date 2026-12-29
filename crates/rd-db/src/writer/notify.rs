@@ -96,6 +96,7 @@ impl Writer {
             }
             NotifyCommand::DeleteAutomation { id, reply } => {
                 let result = crate::automation_store::delete(&mut self.connection, id).await;
+                self.events.package_work().ended();
                 publish_unit_event(reply, result, &self.events);
             }
             NotifyCommand::ResetAutomationVersions { id, reply } => {
@@ -127,6 +128,12 @@ impl Writer {
                     message,
                 )
                 .await;
+                if matches!(
+                    state,
+                    rd_automation::RunState::Completed | rd_automation::RunState::Failed
+                ) {
+                    self.events.package_work().ended();
+                }
                 send(reply, result);
             }
             NotifyCommand::RecoverAutomationRuns { reply } => {

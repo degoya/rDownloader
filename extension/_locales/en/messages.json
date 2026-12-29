@@ -522,6 +522,15 @@
   "cnlSentMany": {
     "message": "Click'n'Load: $1 packages sent to the LinkGrabber. Links in all: $2."
   },
+  "cnlStartWithheld": {
+    "message": "Click'n'Load: $1 links wait in the LinkGrabber. This pairing may not download directly. Pair the extension again with “May download directly” to let them start by themselves."
+  },
+  "cnlStartWithheldOne": {
+    "message": "Click'n'Load: $1 link waits in the LinkGrabber. This pairing may not download directly. Pair the extension again with “May download directly” to let it start by itself."
+  },
+  "cnlStartWithheldMany": {
+    "message": "Click'n'Load: $1 packages wait in the LinkGrabber. Links in all: $2. This pairing may not download directly. Pair the extension again with “May download directly” to let them start by themselves."
+  },
   "cnlFailed": {
     "message": "Click'n'Load failed: $1"
   },

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.30
+
+A faulty answer is tried again after about 20 minutes, and a refusal without a clear reason is checked against the account. An account that asks for a two-factor code says so. Without an account, a daily limit that names no time is waited out for two hours, an hourly one for one hour.
+
+## 0.7.29
+
+Signs in once and reuses the session for all files of the account, instead of signing in for every file. When the hoster ends the session, the plugin signs in again once.
+
 ## 0.7.28
 
 A link that none of your accounts can check is looked up on Rapidgator's public file page, without an account: online where that page offers the file, offline when it does not exist, and unknown for everything else.

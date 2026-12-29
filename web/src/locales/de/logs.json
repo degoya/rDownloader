@@ -27,7 +27,8 @@
     "dropped": "{count} Eintrag wurde verworfen, weil der Speicher nicht nachkam. | {count} Einträge wurden verworfen, weil der Speicher nicht nachkam.",
     "expand": "Felder anzeigen",
     "collapse": "Felder ausblenden",
-    "retention": "Aufbewahrt für {days} Tag oder {records} Einträge, je nachdem, was zuerst erreicht ist. | Aufbewahrt für {days} Tage oder {records} Einträge, je nachdem, was zuerst erreicht ist."
+    "retention": "Aufbewahrt für {days} Tag oder {records} Einträge, je nachdem, was zuerst erreicht ist. | Aufbewahrt für {days} Tage oder {records} Einträge, je nachdem, was zuerst erreicht ist.",
+    "copy": "Eintrag kopieren"
   },
   "bundle": {
     "title": "Diagnosepaket",
@@ -136,5 +137,16 @@
       "http": "HTTP",
       "scheduler": "Planer"
     }
+  },
+  "group": {
+    "switch": "Gleiche Meldungen zusammenfassen",
+    "count": "{count} Eintrag | {count} Einträge",
+    "period": "{first} bis {last}",
+    "expand": "Einzelne Einträge zeigen",
+    "collapse": "Einzelne Einträge verbergen"
+  },
+  "export": {
+    "action": "Als Textdatei exportieren",
+    "hint": "Die Datei enthält jeden Eintrag zum Filter der Liste, höchstens die neuesten 10.000; ist die Grenze erreicht, steht es am Anfang der Datei. In der Datei und in kopierten Einträgen fehlen Zugangsdaten, Dateinamen, Adressen und Links wie im Diagnosepaket. Ein Titel aus gewöhnlichen Wörtern kann stehen bleiben."
   }
 }

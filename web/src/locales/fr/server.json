@@ -1484,7 +1484,9 @@
     "backup.setup_password_needed": "La sauvegarde n’a pas de mot de passe de connexion. Définissez-en un.",
     "backup.restore_trust_refused": "{count} clé de plugin de la sauvegarde porte le nom d’une clé que rDownloader connaît déjà et n’est pas reprise. | {count} clés de plugin de la sauvegarde portent le nom d’une clé que rDownloader connaît déjà et ne sont pas reprises.",
     "backup.setup_folder_elsewhere": "{path} ne se trouve pas sur un lecteur de cette machine. Choisissez ici un dossier avec une lettre de lecteur. Vous pourrez configurer un dossier sur un autre ordinateur après la connexion.",
-    "backup.restore_path_not_checked": "{count} dossier se trouve sur un autre ordinateur et n’a pas été vérifié. Après la connexion, regardez dans les emplacements de stockage et les hotfolders s’il est accessible. | {count} dossiers se trouvent sur un autre ordinateur et n’ont pas été vérifiés. Après la connexion, regardez dans les emplacements de stockage et les hotfolders s’ils sont accessibles."
+    "backup.restore_path_not_checked": "{count} dossier se trouve sur un autre ordinateur et n’a pas été vérifié. Après la connexion, regardez dans les emplacements de stockage et les hotfolders s’il est accessible. | {count} dossiers se trouvent sur un autre ordinateur et n’ont pas été vérifiés. Après la connexion, regardez dans les emplacements de stockage et les hotfolders s’ils sont accessibles.",
+    "download.hoster_tries_spent": "Arrêté après {tries} tentatives refusées, car l’hébergeur l’exige. Relancez le téléchargement pour réessayer. Dernier motif : {reason}",
+    "download.hoster_support_ended": "rDownloader ne prend plus en charge {host} depuis la version 1.73. Le lien reste dans votre liste, mais ne peut plus être téléchargé."
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

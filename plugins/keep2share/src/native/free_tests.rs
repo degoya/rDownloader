@@ -224,7 +224,7 @@ async fn a_traffic_limit_blocks_the_hoster_too() {
     assert_eq!(
         failure.category,
         FailureKind::IpBlocked {
-            retry_after_seconds: Some(3600)
+            retry_after_seconds: Some(7200)
         }
     );
     assert_eq!(

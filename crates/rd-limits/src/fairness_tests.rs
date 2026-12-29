@@ -150,3 +150,25 @@ async fn a_limit_lifted_meanwhile_releases_the_rest_of_a_request() {
         .expect("task")
         .expect("acquire");
 }
+
+/// RD-1730-07: the scheduler applies the limits in force again every fifteen seconds. Each time
+/// used to bring a full bucket, a second at twice the rate.
+#[tokio::test]
+async fn a_limit_applied_again_unchanged_does_not_fill_the_bucket() {
+    let limiter = BandwidthLimiter::new(Some(RATE));
+    let started = Instant::now();
+    limiter
+        .acquire(RATE as usize)
+        .await
+        .expect("the full bucket");
+    for _ in 0..4 {
+        limiter.set_limit(Some(RATE));
+        limiter
+            .acquire(RATE as usize / 8)
+            .await
+            .expect("a piece that has to flow in");
+    }
+    // Half a second's worth beyond the first bucket, whatever the machine does meanwhile.
+    let elapsed = started.elapsed().as_secs_f64();
+    assert!(elapsed >= 0.5 * 0.95, "refilled: {elapsed:.2} s");
+}

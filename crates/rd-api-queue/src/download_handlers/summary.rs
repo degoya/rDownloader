@@ -262,6 +262,12 @@ pub async fn download_rates(
         .collect();
     Ok(Json(DownloadRatesResponse {
         bytes_per_second: queue.bytes_per_second,
+        // A scope that names nothing meets the limits on everything and no other.
+        limit_bytes_per_second: state
+            .scheduler
+            .bandwidth()
+            .binding_limit(&rd_limits::TransferScope::default())
+            .map(|limit| limit.bytes_per_second),
         transferring_remaining_bytes: queue.remaining_bytes.map(byte_count),
         eta_seconds: queue.eta_seconds,
         downloads: entries,

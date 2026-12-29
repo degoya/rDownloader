@@ -7,6 +7,8 @@
 //! [`split_dlc_container`] prepares the request, [`decrypt_dlc`] turns the service's answer into
 //! links — while the HTTP call itself lives in `rd-api` behind an opt-in setting, so nothing
 //! here can reach the network on its own.
+//!
+//! Read for the behaviour: pyLoad, `DLC.py` (AGPL-3.0-or-later).
 
 use aes::Aes128;
 use anyhow::{Context, Result, bail};

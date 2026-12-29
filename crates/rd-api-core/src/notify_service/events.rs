@@ -16,11 +16,23 @@ impl NotificationService {
         // A follower takes what a burst pushed past the live channel from the bus's buffer
         // (CORE-01); `Lagged` is left for what fell out of the buffer as well.
         let mut events = self.inner.database.follow();
+        let Some(mut asked) = self
+            .inner
+            .asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        else {
+            return;
+        };
         // The open bursts of links and download starts close on this tick (RD-1240-17).
         let mut bursts = tokio::time::interval(super::bursts::BURST_TICK);
         bursts.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let event = tokio::select! {
+                // In this order: whoever asks whether the events are handled is answered once
+                // none is left (RD-1730-05).
+                biased;
                 () = self.inner.shutdown.cancelled() => {
                     // Queued now rather than lost: the delivery queue outlives the restart.
                     self.flush_bursts(true).await;
@@ -40,6 +52,10 @@ impl NotificationService {
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
                 },
+                Some(asker) = asked.next() => {
+                    BarrierRequests::answer(asker);
+                    continue;
+                }
             };
             if let Err(error) = self.handle_event(&event).await {
                 tracing::warn!(%error, "notification event could not be queued");

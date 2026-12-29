@@ -17,6 +17,7 @@ use super::{account_credentials, account_username, permanent, vault_failure};
 
 mod requests;
 mod resolver_host;
+mod send;
 
 /// Largest answer a request made outside a plugin invocation may bring; inside one, what the
 /// manifest still allows decides (PLUG-06).

@@ -32,6 +32,12 @@ pub struct CollectorIntakeRequest {
     /// With `enqueue`: the queued packages start paused. Ignored without it.
     #[serde(default)]
     pub start_paused: bool,
+    /// The links are a page's own Click'n'Load request, taken by the desktop agent's port. Only
+    /// those may start by the setting `click_and_load_autostart`; a `rdownloader://` link, which
+    /// has the source `click_and_load` too, comes without it and waits in the LinkGrabber. Read
+    /// on `capture/batches` alone (RD-1730-04).
+    #[serde(default)]
+    pub sent_by_page: bool,
 }
 
 /// One structured link of a capture batch, optionally with the request that produced it.
@@ -65,6 +71,10 @@ pub struct CollectorIntakeResponse {
     /// Links left out because an address, or a document an intake plugin read, holds more than
     /// 1000, the most taken from one (RD-1650-21). Not counted in `crawled_found`.
     pub crawled_left_out: u32,
+    /// Click'n'Load links that would have started by themselves (`click_and_load_autostart`), but
+    /// the device that handed them over was paired without `capture:queue`. They wait in the
+    /// LinkGrabber.
+    pub start_withheld: bool,
 }
 
 /// Editable LinkGrabber package fields.

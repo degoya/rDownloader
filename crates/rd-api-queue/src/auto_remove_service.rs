@@ -7,6 +7,13 @@
 //! Deliberately the same removal path the button uses, rather than a direct delete: part files
 //! and empty package directories are cleaned up there, and an automatic removal must not leave
 //! anything a manual one would not.
+//!
+//! A delay of 0 hours removes a package as soon as nothing is left to do for it, and that is a
+//! path of its own ([`now`], RD-1730-05): an hour is long enough for everything that follows a
+//! download, no time at all is not.
+
+#[path = "auto_remove_service/now.rs"]
+mod now;
 
 use std::{collections::HashSet, time::Duration};
 
@@ -18,26 +25,51 @@ use rd_core::{
 use crate::{AppState, dto::SettingsResponse};
 
 /// Checked every minute: the delay is measured in hours, so nothing is gained by looking more
-/// often, and a pass that finds the feature switched off costs one settings read.
+/// often -- a delay of 0 does not wait for it (`now`) -- and a pass that finds the feature
+/// switched off costs one settings read.
 const TICK: Duration = Duration::from_secs(60);
 
 /// Starts the removal loop, which ends with the stop (RD-1560-08).
 pub fn start(state: AppState) {
-    let shutdown = state.runtime.shutdown.clone();
-    rd_api_core::background::periodic("auto_remove", Duration::ZERO, TICK, shutdown, move || {
-        pass(state.clone())
+    // Before the first pass, so that no end of work falls between the two.
+    let mut work = state.database.watch_package_work();
+    rd_api_core::background::supervised("auto_remove", async move {
+        let shutdown = state.runtime.shutdown.clone();
+        let mut ticks = rd_api_core::background::Ticks::new(Duration::ZERO, TICK, shutdown);
+        loop {
+            let cause = tokio::select! {
+                biased;
+                running = ticks.next() => {
+                    if !running {
+                        return;
+                    }
+                    Cause::Tick
+                }
+                changed = work.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    Cause::WorkEnded
+                }
+            };
+            if let Err(error) = run_once(&state, cause).await {
+                tracing::warn!(%error, "finished packages could not be removed");
+            }
+        }
     });
 }
 
-/// One pass, said in the log when it failed.
-async fn pass(state: AppState) {
-    if let Err(error) = run_once(&state).await {
-        tracing::warn!(%error, "finished packages could not be removed");
-    }
+/// Why a pass runs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Cause {
+    /// The minute is over.
+    Tick,
+    /// Something a finished package waited for came to its end; only a delay of 0 hours asks.
+    WorkEnded,
 }
 
 /// One pass over the queue.
-async fn run_once(state: &AppState) -> anyhow::Result<()> {
+async fn run_once(state: &AppState, cause: Cause) -> anyhow::Result<()> {
     // Re-read every pass, like the other supervisors, so a change applies without a restart.
     let settings = match crate::settings_store::stored_settings(&state.database).await {
         Ok(settings) => settings,
@@ -46,12 +78,23 @@ async fn run_once(state: &AppState) -> anyhow::Result<()> {
     if !settings.auto_remove_finished {
         return Ok(());
     }
+    let at_once = settings.auto_remove_delay_hours == 0;
+    if cause == Cause::WorkEnded && !at_once {
+        return Ok(());
+    }
     let packages = state.database.list_packages().await?;
     let downloads = state.database.list_downloads().await?;
     let pending = state.queue.extraction.pending().await;
     let due = due_packages(&packages, &downloads, &pending, &settings, Timestamp::now());
     if due.is_empty() {
         return Ok(());
+    }
+    if at_once {
+        let due = packages
+            .iter()
+            .filter(|package| due.contains(&package.id))
+            .collect();
+        return now::remove(state, due, settings.auto_remove_keep_failed).await;
     }
     let count = due.len();
     // Never forced: `due_packages` only ever hands over settled packages, and a race
@@ -161,9 +204,10 @@ fn due_packages(
         // where somebody sees it and unpacks them (RD-1650-25).
         .filter(|package| !package.is_not_unpacked())
         .filter(|package| {
+            // Without a delay there is nothing to measure, whatever the clock did since.
             package
                 .completed_at
-                .is_some_and(|finished| finished + delay <= now)
+                .is_some_and(|finished| delay.is_zero() || finished + delay <= now)
         })
         // Post-processing still has the package in hand; its files are being written to.
         .filter(|package| !pending_extraction.contains(&package.id))
@@ -183,298 +227,5 @@ fn due_packages(
 /// Shared with `package_clear`, which tests the same predicate from the manual side and would
 /// otherwise need a second copy of these thirty fields.
 #[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-
-    fn settings(delay_hours: u32, keep_failed: bool) -> SettingsResponse {
-        SettingsResponse {
-            auto_remove_finished: true,
-            auto_remove_delay_hours: delay_hours,
-            auto_remove_keep_failed: keep_failed,
-            ..SettingsResponse::default()
-        }
-    }
-
-    pub(crate) fn package(state: PackageState, completed_at: Option<Timestamp>) -> DownloadPackage {
-        DownloadPackage {
-            id: PackageId::new(),
-            name: "Release".to_owned(),
-            state,
-            created_at: Timestamp::now(),
-            destination: "/tmp".to_owned(),
-            category_id: None,
-            priority: rd_core::DownloadPriority::Normal,
-            priority_chosen: false,
-            position: 0,
-            has_password: false,
-            password: None,
-            kind: rd_core::DownloadKind::Http,
-            nzb_import_id: None,
-            completed_at,
-            postprocess_level: None,
-            script: None,
-            postprocess: rd_core::PostprocessStatus::default(),
-            extraction_result: None,
-            enrichment: Vec::new(),
-            start_after: None,
-            download_window: None,
-        }
-    }
-
-    pub(crate) fn file(package_id: PackageId, state: DownloadState) -> DownloadFile {
-        let now = Timestamp::now();
-        DownloadFile {
-            recording: None,
-            id: rd_core::DownloadId::new(),
-            package_id,
-            source: "https://example.test/a.bin".parse().expect("url"),
-            file_name: "a.bin".to_owned(),
-            state,
-            total_bytes: None,
-            committed_bytes: rd_core::ByteCount::default(),
-            retry_count: 0,
-            next_retry_at: None,
-            expected_checksum: None,
-            computed_checksum: None,
-            last_error: None,
-            account_id: None,
-            proxy_profile_id: None,
-            remote_credential_id: None,
-            mirror_group: None,
-            auth_profile: rd_core::AuthProfileSelection::Auto,
-            position: 0,
-            kind: rd_core::DownloadKind::Http,
-            nzb_file_id: None,
-            recovery: false,
-            media: None,
-            enrichment: Vec::new(),
-            created_at: now,
-            updated_at: now,
-        }
-    }
-
-    /// Whatever "keep failed" says: its archives wait for the unpack program (RD-1650-25).
-    #[test]
-    fn a_package_that_is_not_unpacked_is_never_due() {
-        let now = Timestamp::now();
-        let mut waiting = package(
-            PackageState::Completed,
-            Some(now - SignedDuration::from_hours(48)),
-        );
-        waiting.extraction_result = Some(rd_core::ExtractionResult::NotUnpacked);
-        let downloads = vec![file(waiting.id, DownloadState::Completed)];
-        for keep_failed in [true, false] {
-            let due = due_packages(
-                std::slice::from_ref(&waiting),
-                &downloads,
-                &HashSet::new(),
-                &settings(1, keep_failed),
-                now,
-            );
-            assert!(due.is_empty(), "keep_failed={keep_failed}");
-        }
-    }
-
-    #[test]
-    fn a_package_waits_out_the_delay() {
-        let now = Timestamp::now();
-        let fresh = package(
-            PackageState::Completed,
-            Some(now - SignedDuration::from_hours(1)),
-        );
-        let stale = package(
-            PackageState::Completed,
-            Some(now - SignedDuration::from_hours(25)),
-        );
-        let packages = vec![fresh, stale.clone()];
-
-        let due = due_packages(&packages, &[], &HashSet::new(), &settings(24, true), now);
-
-        assert_eq!(due, vec![stale.id], "only the one past the delay");
-    }
-
-    #[test]
-    fn an_unfinished_package_is_never_due() {
-        let now = Timestamp::now();
-        let packages = vec![package(
-            PackageState::Downloading,
-            Some(now - SignedDuration::from_hours(48)),
-        )];
-
-        let due = due_packages(&packages, &[], &HashSet::new(), &settings(1, true), now);
-
-        assert!(due.is_empty(), "a package that is not finished stays");
-    }
-
-    #[test]
-    fn a_package_without_a_finish_time_is_left_alone() {
-        let now = Timestamp::now();
-        let packages = vec![package(PackageState::Completed, None)];
-
-        let due = due_packages(&packages, &[], &HashSet::new(), &settings(1, true), now);
-
-        assert!(due.is_empty(), "nothing to measure the delay against");
-    }
-
-    #[test]
-    fn a_failed_file_keeps_its_package_unless_that_is_switched_off() {
-        let now = Timestamp::now();
-        let package = package(
-            PackageState::Completed,
-            Some(now - SignedDuration::from_hours(4)),
-        );
-        let downloads = vec![
-            file(package.id, DownloadState::Completed),
-            file(package.id, DownloadState::Failed),
-        ];
-        let packages = vec![package.clone()];
-
-        let kept = due_packages(
-            &packages,
-            &downloads,
-            &HashSet::new(),
-            &settings(1, true),
-            now,
-        );
-        assert!(kept.is_empty(), "the failed file is a loose end");
-
-        let removed = due_packages(
-            &packages,
-            &downloads,
-            &HashSet::new(),
-            &settings(1, false),
-            now,
-        );
-        assert_eq!(
-            removed,
-            vec![package.id],
-            "unless the setting says otherwise"
-        );
-    }
-
-    #[test]
-    fn a_seeding_torrent_is_never_removed() {
-        let now = Timestamp::now();
-        let package = package(
-            PackageState::Completed,
-            Some(now - SignedDuration::from_hours(4)),
-        );
-        let downloads = vec![file(package.id, DownloadState::Seeding)];
-        let packages = vec![package];
-
-        // Even with the loose-end rule switched off: seeding is work in progress, not a remnant.
-        let due = due_packages(
-            &packages,
-            &downloads,
-            &HashSet::new(),
-            &settings(1, false),
-            now,
-        );
-
-        assert!(due.is_empty());
-    }
-
-    #[test]
-    fn a_package_still_being_unpacked_waits() {
-        let now = Timestamp::now();
-        let package = package(
-            PackageState::Completed,
-            Some(now - SignedDuration::from_hours(4)),
-        );
-        let pending = HashSet::from([package.id]);
-        let packages = vec![package];
-
-        let due = due_packages(&packages, &[], &pending, &settings(1, true), now);
-
-        assert!(due.is_empty());
-    }
-
-    #[test]
-    fn one_running_member_outranks_any_number_of_finished_ones() {
-        let id = PackageId::new();
-        let downloads = vec![
-            file(id, DownloadState::Completed),
-            file(id, DownloadState::Downloading),
-            file(id, DownloadState::Completed),
-        ];
-
-        assert_eq!(package_progress(&downloads, id), PackageProgress::Running);
-        assert!(package_progress(&downloads, id).blocking_code().is_some());
-        assert_eq!(
-            package_progress(&downloads, id).blocking_code(),
-            Some("package.members_active")
-        );
-    }
-
-    #[test]
-    fn a_waiting_member_blocks_just_as_a_running_one_does() {
-        let id = PackageId::new();
-        for state in [
-            DownloadState::Queued,
-            DownloadState::RetryWait,
-            DownloadState::Paused,
-        ] {
-            let downloads = vec![file(id, DownloadState::Completed), file(id, state)];
-
-            assert_eq!(
-                package_progress(&downloads, id),
-                PackageProgress::Waiting,
-                "{state:?} is work that has not happened yet"
-            );
-            assert_eq!(
-                package_progress(&downloads, id).blocking_code(),
-                Some("package.members_active")
-            );
-        }
-    }
-
-    #[test]
-    fn a_skipped_mirror_still_counts_as_finished() {
-        let id = PackageId::new();
-        let downloads = vec![
-            file(id, DownloadState::Completed),
-            file(id, DownloadState::Skipped),
-        ];
-
-        assert_eq!(package_progress(&downloads, id), PackageProgress::Finished);
-        assert_eq!(package_progress(&downloads, id).blocking_code(), None);
-    }
-
-    #[test]
-    fn a_failed_member_settles_the_package_without_finishing_it() {
-        let id = PackageId::new();
-        let downloads = vec![
-            file(id, DownloadState::Completed),
-            file(id, DownloadState::Failed),
-        ];
-
-        assert_eq!(
-            package_progress(&downloads, id),
-            PackageProgress::Unfinished
-        );
-        assert!(package_progress(&downloads, id).blocking_code().is_none());
-    }
-
-    #[test]
-    fn seeding_blocks_with_a_code_of_its_own() {
-        let id = PackageId::new();
-        let downloads = vec![file(id, DownloadState::Seeding)];
-
-        assert_eq!(package_progress(&downloads, id), PackageProgress::Seeding);
-        assert_eq!(
-            package_progress(&downloads, id).blocking_code(),
-            Some("package.members_seeding")
-        );
-    }
-
-    #[test]
-    fn the_members_of_other_packages_do_not_count() {
-        let id = PackageId::new();
-        let downloads = vec![
-            file(id, DownloadState::Completed),
-            file(PackageId::new(), DownloadState::Downloading),
-        ];
-
-        assert_eq!(package_progress(&downloads, id), PackageProgress::Finished);
-    }
-}
+#[path = "auto_remove_service/tests.rs"]
+pub(crate) mod tests;

@@ -86,10 +86,10 @@ use rd_api_access::{audit_dto, audit_handlers};
 use rd_api_admin::{
     about_page, account_import, automation_handlers, backup_destination_handlers, backup_handlers,
     capture_agent_handlers, config_handlers, data_reset_handlers, diagnostics_dto,
-    diagnostics_handlers, log_level_handlers, notify_handlers, plugin_bundled, plugin_handlers,
-    plugin_repository_handlers, plugin_update_policy, providers_handlers, restart_handlers,
-    settings_handlers, stats_handlers, system_cleanup, tools_handlers, update_handlers,
-    web_push_handlers,
+    diagnostics_handlers, log_export_handlers, log_level_handlers, notify_handlers, plugin_bundled,
+    plugin_handlers, plugin_repository_handlers, plugin_update_policy, providers_handlers,
+    restart_handlers, settings_handlers, stats_handlers, system_cleanup, tools_handlers,
+    update_handlers, web_push_handlers,
 };
 use rd_api_core::{
     ApiError, AppState, audit, auth, container_upload, dto, error_codes, hosters,
@@ -130,7 +130,8 @@ tools. Jobs that run at a provider rather than here are listed, started, answere
 forgotten with the remote_job tools; deleting one at the provider is not available here. \
 To find out what happened: get_transfer_stats for volume over time, list_log_records and \
 list_audit_records for the service log and who did what, both with the same filters the \
-views offer. list_site_rules shows the release-page rules and which are active; \
+views offer; export_log_records gives log entries as text to pass on, redacted like the \
+diagnostic bundle. list_site_rules shows the release-page rules and which are active; \
 create_site_rule, update_site_rule, test_site_rule and delete_site_rule write them, and \
 restore_site_rule_examples brings back the examples for free sites. \
 A series page whose rule lists its releases first is chosen from with list_page_entries and \

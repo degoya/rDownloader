@@ -1,0 +1,47 @@
+# The files whose author read another project's source (owner, 2026-12-28, RD-1730-02), read by
+# scripts/lib/named-sources.py and held by scripts/tests/public-names.sh.
+#
+# One entry per line: <our file> | <project> | <their file> | <licence>. The head of our file (its
+# first 40 lines) names all three, and NOTICE names project and file. An entry goes only when the
+# part was written anew without that source; NOTICE changes with it.
+
+# Follows the source closely.
+plugins/xfs-generic/src/lib.rs | JDownloader | XFileSharingProBasic.java | GPL-3.0
+plugins/xfs-generic/manifest.toml | JDownloader | XFileSharingProBasic.java | GPL-3.0
+
+# Written anew without that source (RD-1730-03); single facts known only through it: field names,
+# their unit, server texts.
+plugins/keep2share/src/api/errors.rs | JDownloader | K2SApi.java | GPL-3.0
+plugins/linksnappy/src/api/errors.rs | JDownloader | LinkSnappyCom.java | GPL-3.0-or-later
+plugins/onefichier/src/page/errors.rs | JDownloader | OneFichierCom.java | GPL-3.0-or-later
+plugins/katfile/src/page/notices.rs | JDownloader | KatfileCom.java | GPL-3.0-or-later
+
+# Read for the behaviour, written independently.
+plugins/rapidgator/src/api.rs | JDownloader | RapidGatorNet.java | GPL-3.0-or-later
+plugins/keep2share/src/api.rs | JDownloader | K2SApi.java | GPL-3.0
+plugins/linksnappy/src/api.rs | JDownloader | LinkSnappyCom.java | GPL-3.0-or-later
+plugins/onefichier/src/page.rs | JDownloader | OneFichierCom.java | GPL-3.0-or-later
+plugins/katfile/src/page.rs | JDownloader | KatfileCom.java | GPL-3.0-or-later
+plugins/rapidgator/src/page.rs | JDownloader | RapidGatorNet.java | GPL-3.0-or-later
+plugins/keep2share/src/api/free.rs | JDownloader | K2SApi.java | GPL-3.0
+plugins/nitroflare/src/api.rs | JDownloader | NitroFlareCom.java | GPL-3.0-or-later
+plugins/nitroflare/src/page.rs | pyLoad | NitroflareCom.py | AGPL-3.0-or-later
+plugins/ddownload/src/page.rs | JDownloader | DdownloadCom.java | GPL-3.0-or-later
+plugins/xfs-common/src/page.rs | JDownloader | XFileSharingProBasic.java | GPL-3.0
+plugins/xfs-common/src/login.rs | pyLoad | xfs_account.py | AGPL-3.0-or-later
+plugins/debridlink/src/api.rs | JDownloader | DebridLinkCom.java | GPL-3.0-or-later
+plugins/alldebrid/src/api.rs | JDownloader | AllDebridCom.java | GPL-3.0-or-later
+plugins/krakenfiles/src/page.rs | JDownloader | KrakenfilesCom.java | GPL-3.0-or-later
+plugins/krakenfiles/src/page.rs | pyLoad | KrakenfilesCom.py | AGPL-3.0-or-later
+plugins/mediafire/src/page.rs | JDownloader | MediafireCom.java | GPL-3.0-or-later
+plugins/mediafire/src/page.rs | pyLoad | MediafireCom.py | AGPL-3.0-or-later
+plugins/turbobit-common/src/account.rs | JDownloader | TurbobitCore.java | GPL-3.0
+plugins/turbobit-common/src/link.rs | JDownloader | HitFileNet.java | GPL-3.0-or-later
+plugins/onefichier/src/api.rs | JDownloader | OneFichierCom.java | GPL-3.0-or-later
+plugins/mega-common/src/api.rs | JDownloader | MegaConz.java | GPL-3.0
+plugins/peeplink-crawler/src/entry.rs | JDownloader | PrrpLinkIn.java | GPL-3.0-or-later
+plugins/linksnappy/src/api.rs | pyLoad | LinksnappyCom.py | AGPL-3.0-or-later
+plugins/linksnappy/src/api.rs | ResolveURL | linksnappy.py | GPL-3.0-or-later
+crates/rd-collector/src/dlc.rs | pyLoad | DLC.py | AGPL-3.0-or-later
+crates/rd-collector/src/rsdf.rs | pyLoad | RSDF.py | AGPL-3.0-or-later
+crates/rd-api-admin/src/account_import/file.rs | JDownloader | AccountSettings.java | GPL-3.0

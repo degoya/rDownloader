@@ -158,7 +158,7 @@ async fn resolve_offline_file_reports_offline() {
 }
 
 #[tokio::test]
-async fn resolve_traffic_exhausted_reports_rate_limited_with_1hr_retry() {
+async fn resolve_traffic_exhausted_reports_rate_limited_with_2hr_retry() {
     let host = MockHost::with_responses(
         vec![
             login_response(LOGIN_OK),
@@ -176,7 +176,7 @@ async fn resolve_traffic_exhausted_reports_rate_limited_with_1hr_retry() {
     assert_eq!(
         failure.category,
         FailureKind::RateLimited {
-            retry_after_seconds: Some(3600)
+            retry_after_seconds: Some(7200)
         }
     );
     assert_eq!(
@@ -261,3 +261,45 @@ mod check_tests;
 
 #[path = "free_tests.rs"]
 mod free_tests;
+
+/// RD-1730-01: a session the hoster no longer knows is replaced once, within the same call.
+#[tokio::test]
+async fn a_refused_session_is_signed_in_again_once() {
+    const GONE: &str = r#"{"status":"error","code":403,"errorCode":10,"message":"You are not authorized for this action"}"#;
+    let host = MockHost::with_responses(
+        vec![
+            login_response(LOGIN_OK),
+            geturl_response(GONE),
+            login_response(&LOGIN_OK.replace("tok-abc", "tok-new")),
+            geturl_response(r#"{"status":"success","code":200,"url":"https://k2s.cc/d/x/a.rar"}"#),
+        ],
+        true,
+    );
+    let resolver = Keep2ShareResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
+    resolver
+        .resolve(account_request(FILE_URL))
+        .await
+        .expect("resolved");
+    {
+        let requests = host.requests.lock().expect("mock lock");
+        assert_eq!(requests.len(), 4);
+        assert!(body_str(&requests[3]).contains("tok-new"));
+    }
+
+    let host = MockHost::with_responses(
+        vec![
+            login_response(LOGIN_OK),
+            accountinfo_response(GONE),
+            login_response(LOGIN_OK),
+            accountinfo_response(GONE),
+        ],
+        true,
+    );
+    let resolver = Keep2ShareResolver::new(Arc::clone(&host) as Arc<dyn ResolverHost>);
+    let failure = resolver
+        .check_account(AccountId::new())
+        .await
+        .expect_err("refused twice");
+    assert_eq!(failure.code.as_deref(), Some("keep2share.session_invalid"));
+    assert_eq!(host.requests.lock().expect("mock lock").len(), 4);
+}

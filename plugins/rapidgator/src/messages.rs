@@ -8,87 +8,61 @@ pub(crate) const PASSWORD_MISSING: (&str, &str) = (
     "Rapidgator password is missing",
 );
 
+/// The account asks for a second factor at the login, which the plugin has no field for.
+pub(crate) const TWO_FACTOR_REQUIRED: (&str, &str) = (
+    "rapidgator.two_factor_required",
+    "Rapidgator asks for a two-factor code, which this plugin cannot send",
+);
+
 /// The URL is not a Rapidgator file link.
 pub(crate) const UNSUPPORTED_LINK: (&str, &str) = (
     "rapidgator.unsupported_link",
     "Not a supported Rapidgator link",
 );
 
-/// `user/login` reported "Login or password is wrong" (and the known phrase variants:
-/// "Error: Error e-mail or password", "Password cannot be blank", "User is FROZEN", "Error:
-/// ACCOUNT LOCKED FOR VIOLATION OF OUR TERMS...", "Parameter login or password is missing", or an
-/// envelope `status` of 401 carrying "Wrong e-mail or password"), or a bare HTTP 401.
+/// Rapidgator refused the login or the password.
 pub(crate) const BAD_CREDENTIALS: (&str, &str) = (
     "rapidgator.bad_credentials",
     "Rapidgator login or password is wrong",
 );
 
-/// `file/info` reported `status` 404, or a bare HTTP 404 on a call where a 404 is trusted. A
-/// `file/info` 404 is trusted unconditionally as offline. See [`DOWNLOAD_404_UNTRUSTED`] for why
-/// `file/download`'s 404 is *not* classified this way.
+/// The file does not exist (any more).
 pub(crate) const FILE_OFFLINE: (&str, &str) = (
     "rapidgator.file_offline",
     "Rapidgator file is not available",
 );
 
-/// `file/download` reported `status` 404, or a bare HTTP 404 on that same call. Unlike
-/// `file/info`, this signal is **not** trusted here — the reason is a known API bug,
-/// independent of session caching: "Rapidgator API IN SOME SITUATIONS has a bug which will
-/// return invalid offline status. Do NOT trust this status anymore!" It is retried after a
-/// 60-second wait instead of declaring the file offline: a `Transient` retry rather than
-/// `Offline`.
+/// `file/download` does not find the file `file/info` has just confirmed.
 pub(crate) const DOWNLOAD_404_UNTRUSTED: (&str, &str) = (
     "rapidgator.download_link_unconfirmed",
     "Rapidgator did not confirm the file is offline; retrying",
 );
 
-/// Envelope `status` 423 or a message mentioning "Exceeded traffic" (daily download/traffic
-/// limit reached), or a bare HTTP 423.
+/// The traffic of the account is used up.
 pub(crate) const LIMIT_REACHED: (&str, &str) = (
     "rapidgator.limit_reached",
     "Rapidgator traffic or storage limit was reached",
 );
 
-/// `user/login` reported "Please wait" (frequent-login flood protection).
+/// Rapidgator refuses more sign-ins for now.
 pub(crate) const LOGIN_THROTTLED: (&str, &str) = (
     "rapidgator.login_throttled",
     "Rapidgator login was throttled; too many recent login attempts",
 );
 
-/// The API reported "Denied by IP" — a temporary account block, not a permanently invalid
-/// credential.
-pub(crate) const IP_DENIED: (&str, &str) = (
-    "rapidgator.ip_denied",
-    "Rapidgator denied the request from this IP address",
-);
-
-/// The API reported "User is not PREMIUM" / "This file can be downloaded by premium only" /
-/// "You can download files up to ..." — the account is not premium.
+/// The account is not premium.
 pub(crate) const PREMIUM_REQUIRED: (&str, &str) = (
     "rapidgator.premium_required",
     "Rapidgator premium account is required to use the download API",
 );
 
-/// The API reported "Error: You requested login to your account from unusual Ip address" — a
-/// temporary block of 60 seconds, the same kind as [`IP_DENIED`] and [`LIMIT_REACHED`] above, so
-/// this is mapped `RateLimited` too rather
-/// than `AccountInvalid`: a scheduler retry after the account owner confirms the e-mail resolves
-/// it, and nothing here can distinguish "confirmation pending" from "confirmed" ahead of time.
-pub(crate) const IP_CONFIRMATION_REQUIRED: (&str, &str) = (
-    "rapidgator.ip_confirmation_required",
-    "Rapidgator requires confirming this login via the e-mail sent to the account",
-);
-
-/// The API reported a session-related error this plugin should never see (it logs in fresh on
-/// every call and never reuses a cached `token`) — envelope `status` 401 not otherwise
-/// classified, or a message mentioning "Session not exist"/"Session doesn't exist"/"This
-/// download session is not for you"/"Session not found".
+/// Rapidgator does not know the session (any more).
 pub(crate) const SESSION_INVALID: (&str, &str) = (
     "rapidgator.session_invalid",
     "Rapidgator reported the login session as invalid",
 );
 
-/// HTTP 5xx, envelope `status` 500/503, or a network-level failure.
+/// The API reported a fault of its own.
 pub(crate) const SERVER_ERROR: (&str, &str) =
     ("rapidgator.server_error", "Rapidgator server error");
 
@@ -176,9 +150,8 @@ pub(crate) fn download_link_not_ready(state: &str) -> String {
     format!("Rapidgator did not finish the pre-download countdown (state: {state})")
 }
 
-/// The API envelope reported an error not covered by a specific code above; carries the
-/// provider `api_status`/`message`. An unrecognized error is treated as transient (retry after
-/// 60 seconds), not permanent.
+/// The API refused in words of its own that no code here covers; carries `api_status` and
+/// `message`.
 pub(crate) const API_ERROR: &str = "rapidgator.api_error";
 
 /// Unexpected HTTP status not covered by a specific code above; carries a `status` parameter.

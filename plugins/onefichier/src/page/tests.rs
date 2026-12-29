@@ -4,6 +4,11 @@
 use super::*;
 use plugin_common::fixtures::url;
 
+/// The message of an answer to the form.
+fn page_error(html: &str) -> Option<PageError> {
+    super::page_error(html, PageStep::Answer)
+}
+
 /// A trimmed-down version of the real free download page: a first form with the hidden fields the
 /// site carries (`adz` among them) plus the `save` checkbox the submission drops.
 const FORM_PAGE: &str = r#"<html><head><title>1fichier.com: Download release.rar</title></head><body>
@@ -91,7 +96,7 @@ fn a_password_protected_form_is_recognized() {
 
 #[test]
 fn a_clean_page_reports_no_error() {
-    assert_eq!(page_error(FORM_PAGE), None);
+    assert_eq!(super::page_error(FORM_PAGE, PageStep::FilePage), None);
     assert_eq!(page_error(LINK_PAGE), None);
 }
 
@@ -122,29 +127,33 @@ fn a_stated_wait_is_parsed_in_minutes() {
     );
 }
 
-/// The 48-byte window after "you must wait" ends inside a three-byte character: the minutes
-/// before it are still read (RD-1560-13).
+/// A character of several bytes after the wait does not trap (RD-1560-13), and a number whose unit
+/// is no word for a time is no duration.
 #[test]
-fn a_multibyte_character_on_the_wait_window_edge_does_not_trap() {
+fn a_multibyte_character_after_the_wait_does_not_trap() {
     let page = format!("you must wait 12 minutes{}\u{20ac} more", "x".repeat(35));
-    assert_eq!(page_error(&page), Some(PageError::IpBlocked(12 * 60)));
-}
-
-/// An absurd stated wait saturates instead of overflowing (RD-1560-13).
-#[test]
-fn an_absurd_stated_wait_saturates() {
+    assert_eq!(page_error(&page), Some(PageError::IpBlocked(20 * 60)));
     assert_eq!(
-        page_error("you must wait 18446744073709551615 minutes"),
-        Some(PageError::IpBlocked(u64::MAX))
+        page_error("you must wait 12 minutes\u{20ac} more"),
+        Some(PageError::IpBlocked(12 * 60))
     );
 }
 
-/// A limit stated without a duration keeps the five-minute default; "IP Locked" is an hour.
+/// An absurd stated wait ends at a day instead of overflowing (RD-1560-13).
+#[test]
+fn an_absurd_stated_wait_is_capped() {
+    assert_eq!(
+        page_error("you must wait 18446744073709551615 minutes"),
+        Some(PageError::IpBlocked(24 * 60 * 60))
+    );
+}
+
+/// A limit stated without a duration waits twenty minutes; "IP Locked" is an hour.
 #[test]
 fn a_limit_without_a_duration_uses_the_default_cooldown() {
     assert_eq!(
         page_error("<div>Without Premium, you can only download one file at a time</div>"),
-        Some(PageError::IpBlocked(300))
+        Some(PageError::IpBlocked(1200))
     );
     assert_eq!(
         page_error("<div>IP Locked<br/>Will be unlocked within 1h.</div>"),
@@ -178,7 +187,7 @@ fn an_account_only_file_is_recognized() {
 fn server_side_problems_are_transient() {
     assert_eq!(
         page_error("<h1>Software error:</h1>"),
-        Some(PageError::ServerError(600))
+        Some(PageError::ServerError(1200))
     );
     assert_eq!(
         page_error("<div>Your requests are too fast</div>"),

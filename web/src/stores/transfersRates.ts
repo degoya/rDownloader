@@ -12,7 +12,7 @@ export interface AccountWait {
 /** What slows a running file down, where the service measured it (RD-1710-02). */
 export type SlowReason = 'hoster' | 'drive'
 
-type RatesPayload = DownloadRates & { paused_for_reconnect?: string[] }
+type RatesPayload = DownloadRates & { paused_for_reconnect?: string[], limit_bytes_per_second?: number | null }
 
 /** What the service measures of the running and waiting files, read once a second. */
 export function useTransferRates() {
@@ -31,6 +31,8 @@ export function useTransferRates() {
   /** Files a running reconnect has paused and resumes itself (RD-1640-08). */
   const reconnectPaused = ref<string[]>([])
   const globalRate = ref(0)
+  /** The limit on all downloads together in force right now, by hand or by profile; `null` without one. */
+  const rateLimit = ref<number | null>(null)
   /** Seconds until the queue is through at the current rate; `null` when no honest figure exists. */
   const queueEta = ref<number | null>(null)
 
@@ -63,6 +65,7 @@ export function useTransferRates() {
     reconnectPaused.value = payload.paused_for_reconnect ?? []
     usenetServers.value = payload.usenet_servers ?? []
     globalRate.value = payload.bytes_per_second ?? 0
+    rateLimit.value = payload.limit_bytes_per_second ?? null
     queueEta.value = payload.eta_seconds ?? null
   }
 
@@ -76,6 +79,7 @@ export function useTransferRates() {
     usenetServers,
     reconnectPaused,
     globalRate,
+    rateLimit,
     queueEta,
     applyRates
   }

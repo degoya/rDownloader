@@ -202,6 +202,9 @@ pub struct ProviderSpec {
     pub secrets: Vec<SecretSlot>,
     /// Resolver HTTP allowlist: exact hosts, or `"*.suffix"` for a host and its subdomains.
     pub request_domains: Vec<String>,
+    /// Where the session token stands in the JSON answer of the sign-in, as names joined by dots;
+    /// the plugin host then shares one sign-in among the account's calls (RD-1730-01).
+    pub session_token: Option<String>,
     /// Base URL whose domain (and subdomains) receive the account's cookies.
     pub cookie_scope: Option<String>,
     /// Hosts a plain download URL is mapped to this provider from (`Hoster` kind only).

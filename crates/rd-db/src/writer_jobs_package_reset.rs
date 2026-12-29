@@ -48,7 +48,7 @@ pub(super) async fn reset_row(
          etag = NULL, last_modified = NULL, computed_checksum_algorithm = NULL, \
          computed_checksum_value = NULL, retry_count = 0, retry_mark = 0, \
          next_retry_at = NULL, last_error_json = NULL, resolver_refresh_count = 0, replay_refresh_count = 0, \
-         limit_waits = 0, auto_retry_rounds = 0, updated_at = ? WHERE id = ?",
+         limit_waits = 0, refused_tries = 0, auto_retry_rounds = 0, updated_at = ? WHERE id = ?",
     )
     .bind(at)
     .bind(id)

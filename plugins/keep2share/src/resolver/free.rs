@@ -116,8 +116,8 @@ async fn free_geturl<H: PluginHost>(host: &H, body: Vec<u8>) -> Result<FreeUrlRe
     api_call_raw(host, api::free::GETURL_PATH, body).await
 }
 
-/// Reports an API error the way the free path must: a stated download, traffic or wait limit
-/// becomes an `IpBlocked`, everything else keeps its own classification.
+/// Reports an API error the way the free path must: a stated limit becomes an
+/// `IpBlocked`, everything else keeps its own classification.
 fn free_error(error: CallError) -> Failure {
     match error {
         CallError::Host(failure) => failure,

@@ -27,7 +27,8 @@
     "dropped": "{count} entrée a été abandonnée parce que le stockage ne suivait pas. | {count} entrées ont été abandonnées parce que le stockage ne suivait pas.",
     "expand": "Afficher les champs",
     "collapse": "Masquer les champs",
-    "retention": "Conservé {days} jour ou {records} entrées, selon la première limite atteinte. | Conservé {days} jours ou {records} entrées, selon la première limite atteinte."
+    "retention": "Conservé {days} jour ou {records} entrées, selon la première limite atteinte. | Conservé {days} jours ou {records} entrées, selon la première limite atteinte.",
+    "copy": "Copier l’entrée"
   },
   "bundle": {
     "title": "Paquet de diagnostic",
@@ -136,5 +137,16 @@
       "http": "HTTP",
       "scheduler": "Planificateur"
     }
+  },
+  "group": {
+    "switch": "Regrouper les messages identiques",
+    "count": "{count} entrée | {count} entrées",
+    "period": "{first} à {last}",
+    "expand": "Afficher les entrées",
+    "collapse": "Masquer les entrées"
+  },
+  "export": {
+    "action": "Exporter en fichier texte",
+    "hint": "Le fichier contient toutes les entrées correspondant au filtre de la liste, au maximum les 10 000 plus récentes ; si la limite est atteinte, le début du fichier l’indique. Le fichier et les entrées copiées ne contiennent ni identifiants, ni noms de fichiers, ni adresses, ni liens, comme le paquet de diagnostic. Un titre en mots ordinaires peut rester."
   }
 }

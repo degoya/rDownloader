@@ -103,6 +103,7 @@ impl Writer {
                 let result =
                     storage_ops_store::finish_storage_operation(&mut self.connection, id, outcome)
                         .await;
+                self.events.package_work().ended();
                 send(reply, result);
             }
             StorageCommand::InterruptStorageOperations { reply } => {

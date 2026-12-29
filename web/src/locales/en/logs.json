@@ -27,7 +27,8 @@
     "dropped": "{count} record was dropped because the store could not keep up. | {count} records were dropped because the store could not keep up.",
     "expand": "Show fields",
     "collapse": "Hide fields",
-    "retention": "Kept for {days} day or {records} records, whichever runs out first. | Kept for {days} days or {records} records, whichever runs out first."
+    "retention": "Kept for {days} day or {records} records, whichever runs out first. | Kept for {days} days or {records} records, whichever runs out first.",
+    "copy": "Copy entry"
   },
   "bundle": {
     "title": "Diagnostic bundle",
@@ -136,5 +137,16 @@
       "http": "HTTP",
       "scheduler": "Scheduler"
     }
+  },
+  "group": {
+    "switch": "Group equal messages",
+    "count": "{count} entry | {count} entries",
+    "period": "{first} to {last}",
+    "expand": "Show single entries",
+    "collapse": "Hide single entries"
+  },
+  "export": {
+    "action": "Export as text file",
+    "hint": "The file holds every entry that matches the list's filter, at most the newest 10,000; if the limit is reached, the top of the file says so. The file and copied entries leave out credentials, file names, addresses and links, like the diagnostic bundle. A title in ordinary words can remain."
   }
 }

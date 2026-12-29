@@ -20,6 +20,7 @@ mod capture_intake;
 mod capture_pick;
 mod check_auth_profile;
 mod check_without_account;
+mod click_and_load_autostart;
 mod collector_enqueue_flag;
 mod collector_pages;
 mod collector_picks;

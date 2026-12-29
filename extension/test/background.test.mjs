@@ -77,6 +77,7 @@ test('the worker registers the events it has to be woken for', () => {
     'alarms.onAlarm',
     'tabs.onUpdated',
     'tabs.onRemoved',
+    'permissions.onAdded',
     'downloads.onCreated',
     'notifications.onButtonClicked',
     'notifications.onClicked',
@@ -86,7 +87,7 @@ test('the worker registers the events it has to be woken for', () => {
   ]) {
     assert.ok(atLoad.includes(name), `${name} is never registered`)
   }
-  assert.ok(!atLoad.includes('permissions.onAdded'), 'nothing re-registers a listener on a new grant')
+  assert.equal(atLoad.filter((name) => name === 'permissions.onAdded').length, 1, 'a new grant records a site and does nothing else')
 })
 
 test('no registration waits on a promise in the source either', () => {

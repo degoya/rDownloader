@@ -22,6 +22,10 @@ pub(crate) async fn record_error(
     if failure.code.as_deref() == Some(crate::drives::DRIVE_MISSING_CODE) {
         return scheduler.wait_for_drive(file, failure).await;
     }
+    // Before the accounts: waiting for one that is free is a try as well (`hoster_tries.rs`).
+    if scheduler.stops_at_hoster(file, &failure).await? {
+        return Ok(());
+    }
     // An account's limit for this hoster moves the file to the next account that covers it,
     // without spending an attempt (RD-1540-01): `account_route.rs`.
     if scheduler.fail_over(file, &failure).await? {
@@ -75,7 +79,7 @@ pub(crate) async fn record_error(
 /// from becoming a loop — every mirror of a group is tried at most once per attempt, and the
 /// group runs out rather than going round. The member that finds nobody waiting is the
 /// exception and keeps its retries, because it is no longer a group of anything.
-async fn hand_over(
+pub(crate) async fn hand_over(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     failure: Failure,

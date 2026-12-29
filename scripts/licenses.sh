@@ -363,7 +363,8 @@ text = (
 )
 try:
     texts = render(
-        (licences / "texts" / "preamble.txt").read_text(),
+        (licences / "texts" / "preamble.txt").read_text().rstrip("\n")
+        + "\n\n" + "=" * 98 + "\n" + pathlib.Path("NOTICE").read_text(),
         [
             ("Rust crates", "The crates the service, the capture agent and the other programs link "
              "on Linux, Windows and macOS, and the crates the plugins link.", crates),

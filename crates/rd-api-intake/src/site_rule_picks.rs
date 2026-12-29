@@ -213,6 +213,7 @@ impl PickDelivery for CollectorDelivery {
             links: Vec::new(),
             enqueue: false,
             start_paused: false,
+            sent_by_page: false,
         };
         crate::collector_handlers::collector_intake_crawled(&self.state, request, links)
             .await

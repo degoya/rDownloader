@@ -1441,6 +1441,9 @@ export interface paths {
          *     that right grants the tray's "Add all from LinkGrabber", and a hand-over that queues by itself
          *     is the same act. Refused before anything is stored, with the code and the scope
          *     `require_capture_scope` names.
+         * @description Click'n'Load links (`source` `click_and_load` with `sent_by_page`) start without `enqueue` when the setting
+         *     `click_and_load_autostart` is on and the token holds `capture:queue`; without that right they
+         *     are taken all the same, wait in the LinkGrabber, and the answer has `start_withheld`.
          */
         post: operations["capture_intake"];
         delete?: never;
@@ -1595,6 +1598,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Takes a page's Click'n'Load request from the browser extension.
+         * @description The links go to the LinkGrabber and are checked. With the setting `click_and_load_autostart`
+         *     the ones found online start afterwards, if the token holds `capture:queue`; without that right
+         *     they wait, and the answer says so with `start_withheld`.
+         */
         post: operations["capture_click_and_load"];
         delete?: never;
         options?: never;
@@ -3025,6 +3034,30 @@ export interface paths {
         put?: never;
         /** Empties the service log. Nothing else in the installation changes. */
         post: operations["clear_log_records"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/diagnostics/logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filtered log as a text file.
+         * @description Every record the filter matches, newest first and ungrouped, redacted by the rules of the
+         *     diagnostic bundle: credentials, file, server and account names, addresses, links and paths
+         *     are taken out, and a field outside the allowlist keeps its name and shows `[removed]`. The
+         *     file holds the newest 10,000 entries and at most 16 MiB of their texts; when a limit cut it
+         *     off, its head says so.
+         */
+        get: operations["export_log_records"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10570,6 +10603,13 @@ export interface components {
              *     Readable again on the package (RD-104-04); see `DownloadPackage::password`.
              */
             password?: string | null;
+            /**
+             * @description The links are a page's own Click'n'Load request, taken by the desktop agent's port. Only
+             *     those may start by the setting `click_and_load_autostart`; a `rdownloader://` link, which
+             *     has the source `click_and_load` too, comes without it and waits in the LinkGrabber. Read
+             *     on `capture/batches` alone (RD-1730-04).
+             */
+            sent_by_page?: boolean;
             source: components["schemas"]["IngressSource"];
             source_label?: string | null;
             /** @description With `enqueue`: the queued packages start paused. Ignored without it. */
@@ -10611,6 +10651,12 @@ export interface components {
              * @description Links dropped by the domain blocklist before candidates were created.
              */
             skipped_excluded: number;
+            /**
+             * @description Click'n'Load links that would have started by themselves (`click_and_load_autostart`), but
+             *     the device that handed them over was paired without `capture:queue`. They wait in the
+             *     LinkGrabber.
+             */
+            start_withheld: boolean;
         };
         /** @description A group of links in the LinkGrabber that becomes one download package. */
         CollectorPackage: {
@@ -11645,6 +11691,13 @@ export interface components {
              * @description Seconds until the queue is through, or `None` when no honest figure exists.
              */
             eta_seconds?: number | null;
+            /**
+             * Format: int64
+             * @description The limit on all downloads together in force right now: the stricter of the hand-set one
+             *     and the active bandwidth profile's; `None` without one. Limits of a host, an account, a
+             *     category, a protocol or a package are not in it.
+             */
+            limit_bytes_per_second?: number | null;
             /**
              * @description Paused entries a running reconnect holds and queues again when it is over (RD-1640-08).
              *     Pausing the queue means them too; there is nothing to resume about them.
@@ -13102,6 +13155,11 @@ export interface components {
         LogRecordResponse: {
             code?: string | null;
             component: string;
+            /**
+             * @description The entry as text to pass on, redacted like the diagnostic bundle: file, server and
+             *     account names, addresses, links and paths are taken out. Left out over MCP.
+             */
+            copy_text?: string | null;
             correlation_id?: string | null;
             fields: {
                 [key: string]: string;
@@ -16951,7 +17009,8 @@ export interface components {
             audit_retention_records: number;
             /**
              * Format: int32
-             * @description How long a package stays after it finished, in hours (1–720).
+             * @description How long a package stays after it finished, in hours (0–720). 0 removes it as soon as
+             *     unpacking, seeding, scripts, uploads and moves are done too; files on disk stay.
              * @default 24
              */
             auto_remove_delay_hours: number;
@@ -17038,6 +17097,14 @@ export interface components {
              * @default true
              */
             clear_failed_delete_files: boolean;
+            /**
+             * @description Start the links of a Click'n'Load hand-over once they are checked (RD-1730-04). Off by
+             *     default: any website the person visits can send such links. Only links found online start;
+             *     offline, unknown and duplicate ones and those that need a choice wait in the LinkGrabber.
+             *     The device that hands them over needs `capture:queue`, or its links wait too.
+             * @default false
+             */
+            click_and_load_autostart: boolean;
             /**
              * @description What runs once the queue and post-processing have drained.
              * @default none
@@ -29099,6 +29166,55 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    export_log_records: {
+        parameters: {
+            query?: {
+                /** @description This level and the more severe ones: `trace`, `debug`, `info`, `warn` or `error`. */
+                level?: string | null;
+                /** @description A component prefix, such as `rd_http`. */
+                component?: string | null;
+                /** @description A stable code, exactly. */
+                code?: string | null;
+                /** @description A correlation id, exactly. */
+                correlation_id?: string | null;
+                /** @description A case-insensitive substring of the message. */
+                search?: string | null;
+                /** @description RFC 3339; records at or after this moment. */
+                since?: string | null;
+                /** @description RFC 3339; records at or before this moment. */
+                until?: string | null;
+                /** @description Newest entries to write (1-10000); all 10000 when absent. */
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The redacted log as plain text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description diagnostics.invalid_query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
         };
     };

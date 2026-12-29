@@ -16,7 +16,12 @@
 //! response body, which handed a cross-origin caller a padding oracle against the AES path and
 //! a readable copy of whatever the service had just said. The detail stays in the log.
 
-use std::{collections::HashMap, net::SocketAddr};
+use std::{
+    collections::HashMap,
+    net::SocketAddr,
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, Result};
 use axum::{
@@ -30,7 +35,7 @@ use axum::{
 use tokio_util::sync::CancellationToken;
 use tower_http::limit::RequestBodyLimitLayer;
 
-use crate::client::CaptureClient;
+use crate::client::{CaptureClient, Submitted};
 
 // The key, the decryption, the pace and the field lengths are the shared crate's, so the
 // service's browser hand-over (RD-1260-10) keeps the same rule as this port.
@@ -86,6 +91,27 @@ pub(crate) mod code {
 struct CnlState {
     client: CaptureClient,
     pace: std::sync::Arc<Pace>,
+    withheld: std::sync::Arc<WithheldNotice>,
+}
+
+/// How long the notice that links did not start by themselves is not repeated. Any page can send
+/// them, and one notice says what to do for all of them.
+const WITHHELD_REPEAT: Duration = Duration::from_secs(10 * 60);
+
+/// When the person was last told that Click'n'Load may not start downloads (RD-1730-04).
+#[derive(Default)]
+struct WithheldNotice(Mutex<Option<Instant>>);
+
+impl WithheldNotice {
+    /// Whether it is time to say it, and if so, notes that it was said.
+    fn due(&self, now: Instant) -> bool {
+        let mut told = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if told.is_some_and(|told| now.duration_since(told) < WITHHELD_REPEAT) {
+            return false;
+        }
+        *told = Some(now);
+        true
+    }
 }
 
 /// One package counted for the pace. A handler that takes this first counts every request for it
@@ -129,6 +155,7 @@ pub(crate) fn routes(client: CaptureClient) -> Router {
     router(CnlState {
         client,
         pace: std::sync::Arc::clone(&pace::SHARED),
+        withheld: std::sync::Arc::default(),
     })
 }
 
@@ -274,6 +301,14 @@ async fn submit(
         .map_err(|error| CnlError::new(code::SERVICE_UNAVAILABLE, error))?;
     // A page whose releases wait for a choice (RD-1190-17) is a success the page that sent the
     // links hears as one; the person hears where to choose.
+    if submitted == Submitted::StartWithheld {
+        tracing::warn!(
+            "Click'n'Load links wait in the LinkGrabber: the agent was paired without queue control"
+        );
+        if !state.withheld.due(Instant::now()) {
+            return Ok(());
+        }
+    }
     if let Some(notice) = submitted.notice() {
         crate::notify::toast(notice).await;
     }

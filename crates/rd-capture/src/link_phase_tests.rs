@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU32, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -113,14 +113,27 @@ impl Drop for Scene {
     }
 }
 
+/// A free port the system hands to nobody by itself: one asked for with port 0 and given back can
+/// go to another test's socket before the agent binds it.
+async fn own_port() -> u16 {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let first = std::process::id().wrapping_mul(8);
+    for _ in 0..200 {
+        let step = first.wrapping_add(NEXT.fetch_add(1, Ordering::SeqCst)) % 12_000;
+        let port = 20_000 + u16::try_from(step).expect("below 12,000");
+        if tokio::net::TcpListener::bind(("127.0.0.1", port))
+            .await
+            .is_ok()
+        {
+            return port;
+        }
+    }
+    panic!("no free port between 20,000 and 32,000");
+}
+
 /// Run arguments on a port of this test's own, with the page opened by itself unless `quiet`.
 async fn arguments(quiet: bool) -> (RunArgs, u16) {
-    let port = {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind a local port");
-        listener.local_addr().expect("the bound address").port()
-    };
+    let port = own_port().await;
     let mut args = default_run_args();
     args.cnl_listen = vec![SocketAddr::from(([127, 0, 0, 1], port))];
     args.clipboard = false;
@@ -167,8 +180,9 @@ fn client() -> reqwest::Client {
 
 /// Waits, a few seconds at most, until `url` answers with `status`.
 async fn until_answered(url: &str, status: StatusCode) {
+    let client = client();
     for _ in 0..200 {
-        if let Ok(answer) = client().get(url).send().await
+        if let Ok(answer) = client.get(url).send().await
             && answer.status() == status
         {
             return;

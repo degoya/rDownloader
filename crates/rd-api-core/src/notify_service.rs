@@ -15,6 +15,8 @@ use rd_notify::{
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
+use crate::event_barrier::{BarrierRequests, EventBarrier};
+
 mod bursts;
 mod delivery;
 #[cfg(test)]
@@ -57,6 +59,9 @@ struct Inner {
     /// Links arriving and downloads starting, folded until their burst closes (RD-1240-17).
     bursts: Mutex<rd_notify::Coalescer>,
     shutdown: CancellationToken,
+    barrier: EventBarrier,
+    /// The other end of `barrier`, until the event loop takes it.
+    asked: std::sync::Mutex<Option<BarrierRequests>>,
 }
 
 /// Cloneable handle of the notification hub.
@@ -90,6 +95,7 @@ impl NotificationService {
         plugins: rd_plugin_host::PluginInstaller,
         plugin_host: Arc<dyn rd_plugin_api::ResolverHost>,
     ) -> Self {
+        let (barrier, asked) = EventBarrier::new();
         Self {
             inner: Arc::new(Inner {
                 database,
@@ -102,8 +108,16 @@ impl NotificationService {
                 in_flight: Mutex::new(HashSet::new()),
                 bursts: Mutex::new(rd_notify::Coalescer::default()),
                 shutdown: CancellationToken::new(),
+                barrier,
+                asked: std::sync::Mutex::new(Some(asked)),
             }),
         }
+    }
+
+    /// Whether every event sent so far has been told or was not worth telling (RD-1730-05): the
+    /// name and the folder of a package are read when its event is.
+    pub async fn caught_up(&self) -> bool {
+        self.inner.barrier.passed().await
     }
 
     pub fn shutdown(&self) {

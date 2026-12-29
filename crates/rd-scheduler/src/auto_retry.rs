@@ -60,7 +60,14 @@ pub(crate) fn may_pass_later(file: &DownloadFile) -> bool {
     let Some(failure) = file.last_error.as_ref() else {
         return false;
     };
-    if failure.code.as_deref() == Some(crate::mirrors::HANDOVER_CODE) {
+    // Given up for another mirror, or stopped because the hoster asks for it (RD-1730-10).
+    if [
+        crate::mirrors::HANDOVER_CODE,
+        crate::retry::per_hoster::HOSTER_TRIES_SPENT_CODE,
+    ]
+    .iter()
+    .any(|code| failure.code.as_deref() == Some(*code))
+    {
         return false;
     }
     matches!(
@@ -103,11 +110,7 @@ impl SchedulerHandle {
         let mut requeued = 0;
         for candidate in self.database.auto_retry_candidates().await? {
             let file = &candidate.download;
-            let wanted = settings.enabled
-                && may_pass_later(file)
-                && settings.rounds_left(candidate.rounds)
-                && !self.group_moved_on(file).await?;
-            if !wanted {
+            if !self.takes_up(settings, &candidate).await? {
                 if file.next_retry_at.is_some() {
                     self.database.schedule_auto_retry(file.id, None).await?;
                 }
@@ -142,6 +145,36 @@ impl SchedulerHandle {
             }
         }
         Ok(requeued)
+    }
+
+    /// Whether the automatic retry takes this failed download up again.
+    async fn takes_up(
+        &self,
+        settings: AutoRetry,
+        candidate: &rd_db::AutoRetryCandidate,
+    ) -> Result<bool> {
+        Ok(settings.enabled
+            && may_pass_later(&candidate.download)
+            && settings.rounds_left(candidate.rounds)
+            && !self.group_moved_on(&candidate.download).await?)
+    }
+
+    /// Whether the automatic retry takes a failed file of the package up again: also before its
+    /// next pass has written the due time, which is up to a minute after the failure
+    /// (RD-1730-05).
+    pub async fn awaits_auto_retry(&self, package_id: rd_core::PackageId) -> Result<bool> {
+        let settings = self.auto_retry();
+        if !settings.enabled {
+            return Ok(false);
+        }
+        for candidate in self.database.auto_retry_candidates().await? {
+            if candidate.download.package_id == package_id
+                && self.takes_up(settings, &candidate).await?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Whether another member of the file's mirror group holds the turn or has finished: a

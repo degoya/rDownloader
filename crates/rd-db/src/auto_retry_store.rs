@@ -117,6 +117,22 @@ async fn failed_rounds(pool: &SqlitePool) -> Result<HashMap<String, u32>> {
         .collect())
 }
 
+/// The refusals counted for `id`, or none after real progress, as the attempts are.
+pub(crate) async fn refused_tries(pool: &SqlitePool, id: DownloadId) -> Result<u32> {
+    let row = sqlx::query(
+        "SELECT refused_tries, committed_bytes, total_bytes, retry_mark FROM downloads WHERE id = ?",
+    )
+    .bind(id.to_string())
+    .fetch_optional(pool)
+    .await?;
+    match row {
+        Some(row) if !row_got_on(&row)? => {
+            u32::try_from(row.try_get::<i64, _>("refused_tries")?).context("invalid refusal count")
+        }
+        _ => Ok(0),
+    }
+}
+
 impl Database {
     /// The attempts, limit waits and automatic retries counted for one download, `None` if it is
     /// gone.
@@ -207,6 +223,9 @@ impl Writer {
         insert_event(&mut transaction, &event).await?;
         transaction.commit().await?;
         let _ = self.events.send(event);
+        if at.is_none() {
+            self.events.package_work().ended();
+        }
         Ok(true)
     }
 
@@ -230,7 +249,7 @@ impl Writer {
         // The guard on the state is the whole concurrency story: the caller read the row a
         // moment ago, and a resume or removal in between leaves nothing to do here.
         let written = sqlx::query(
-            "UPDATE downloads SET state = 'queued', retry_count = 0, limit_waits = 0, \
+            "UPDATE downloads SET state = 'queued', retry_count = 0, limit_waits = 0, refused_tries = 0, \
              retry_mark = MAX(retry_mark, committed_bytes), next_retry_at = NULL, \
              last_error_json = NULL, block_reason = NULL, \
              auto_retry_rounds = auto_retry_rounds + ?, updated_at = ? \

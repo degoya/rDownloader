@@ -7,7 +7,9 @@ use axum::{
 };
 use utoipa::OpenApi;
 
-use crate::{AppState, data_reset_handlers, diagnostics_handlers, log_level_handlers};
+use crate::{
+    AppState, data_reset_handlers, diagnostics_handlers, log_export_handlers, log_level_handlers,
+};
 
 /// Session-authenticated routes of this area.
 pub(crate) fn routes() -> Router<AppState> {
@@ -15,6 +17,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/api/v1/diagnostics/logs",
             get(diagnostics_handlers::list_log_records),
+        )
+        .route(
+            "/api/v1/diagnostics/logs/export",
+            get(log_export_handlers::export_log_records),
         )
         .route(
             "/api/v1/diagnostics/logs/clear",
@@ -46,6 +52,7 @@ pub(crate) fn routes() -> Router<AppState> {
 #[derive(OpenApi)]
 #[openapi(paths(
     diagnostics_handlers::list_log_records,
+    log_export_handlers::export_log_records,
     data_reset_handlers::clear_log_records,
     log_level_handlers::get_log_level,
     log_level_handlers::set_log_level,

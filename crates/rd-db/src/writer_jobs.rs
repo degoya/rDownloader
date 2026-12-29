@@ -47,7 +47,7 @@ async fn record_transfer_outcome(
 /// The `NOT EXISTS` is the guard, not an optimisation: a package that still has files must
 /// survive this call untouched, which is what lets the rollback call it without first working
 /// out whether one of its own deletions already took the package along.
-async fn remove_package_if_empty(
+pub(crate) async fn remove_package_if_empty(
     transaction: &mut sqlx::SqliteConnection,
     package_id: &str,
 ) -> Result<bool> {
@@ -366,9 +366,11 @@ impl Writer {
         // After real progress this failure is the first again, counted from where the file now
         // stands (RD-1650-18); one write with the failure, so a stop cannot part the two.
         let anew = crate::auto_retry_store::attempts_start_anew(&mut transaction, id).await?;
+        let refused = crate::hoster_tries::is_refusal(&mut transaction, &current, &failure).await?;
         sqlx::query(
             "UPDATE downloads SET state = ?, \
              retry_count = CASE WHEN ? THEN 0 ELSE retry_count END + ?, \
+             refused_tries = CASE WHEN ? THEN 0 ELSE refused_tries END + ?, \
              retry_mark = CASE WHEN ? THEN committed_bytes ELSE retry_mark END, \
              limit_waits = CASE WHEN ? THEN limit_waits + 1 ELSE 0 END, next_retry_at = ?, \
              last_error_json = ?, updated_at = ? WHERE id = ?",
@@ -376,6 +378,8 @@ impl Writer {
         .bind(next.to_string())
         .bind(anew)
         .bind(if limit_wait { 0_i64 } else { 1_i64 })
+        .bind(anew)
+        .bind(i64::from(refused))
         .bind(anew)
         .bind(limit_wait)
         .bind(retry_at)

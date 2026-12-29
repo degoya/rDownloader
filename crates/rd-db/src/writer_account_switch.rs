@@ -53,13 +53,19 @@ impl Writer {
                 } else {
                     DownloadState::Queued
                 };
+                // The next account's try is no repetition; waiting for the same ones is one.
+                let refused = retry_at.is_some()
+                    && crate::hoster_tries::is_refusal(&mut transaction, &current, &failure)
+                        .await?;
                 sqlx::query(
                     "UPDATE downloads SET account_id = ?, state = ?, next_retry_at = ?, \
-                     last_error_json = ?, updated_at = ? WHERE id = ?",
+                     refused_tries = refused_tries + ?, last_error_json = ?, updated_at = ? \
+                     WHERE id = ?",
                 )
                 .bind(account_id.to_string())
                 .bind(next.to_string())
                 .bind(retry_at)
+                .bind(i64::from(refused))
                 .bind(serde_json::to_string(&failure)?)
                 .bind(now)
                 .bind(id.to_string())

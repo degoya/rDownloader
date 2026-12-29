@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.31
+
+Messages of the free download page are read by a new table: a limit without a stated time waits 20 minutes, and rules printed beside a file on offer no longer stop its download.
+
 ## 0.7.30
 
 Maintenance release: internal changes only, no change in behaviour.

@@ -1,4 +1,5 @@
-//! Value-level scrubbing of the free texts `recent-errors.json` carries (RD-1590-15).
+//! Value-level scrubbing of the free texts a log record takes along when it leaves this machine:
+//! in the bundle's `recent-errors.json` (RD-1590-15), an exported log and a copied entry.
 //!
 //! The capture layer already removes secrets (`rd_core::redact_text`). What it leaves is what
 //! the log viewer on the person's own machine needs and a bundle sent to somebody else must not
@@ -14,7 +15,7 @@
 //! 4. the media id after an extractor tag (`[youtube] <id>:`) by `[media-id]`;
 //! 5. word by word: a URL down to its scheme (`https://[url]`), a file system path, any
 //!    `local@domain` (a message id without brackets, an address), a file name with a known
-//!    extension, a host name or an IPv4 address.
+//!    extension, a host name or an IP address (IPv6: [`crate::ipv6_scrub`]).
 //!
 //! It works by pattern. A name that looks like ordinary words -- a title without an extension,
 //! quoted nowhere and carried in no removed field -- can remain; the preview says so beside the
@@ -35,7 +36,7 @@ pub(crate) const URL: &str = "url";
 pub(crate) const PATH: &str = "path";
 /// A file name.
 pub(crate) const FILE: &str = "file";
-/// A host name or an IPv4 address.
+/// A host name or an IP address.
 pub(crate) const HOST: &str = "host";
 /// A media site's id of what was fetched.
 pub(crate) const MEDIA_ID: &str = "media_id";
@@ -96,9 +97,9 @@ fn bump(tally: &mut Tally, kind: &'static str, by: u64) {
 
 /// The text with everything the module documentation lists replaced, counted into `tally`.
 /// `known` holds `(value, placeholder)` pairs, longest value first.
-pub(crate) fn scrub_text(text: &str, known: &[(String, String)], tally: &mut Tally) -> String {
+pub(crate) fn scrub_text(text: &str, known: &[&(String, String)], tally: &mut Tally) -> String {
     let mut text = text.to_owned();
-    for (value, placeholder) in known {
+    for (value, placeholder) in known.iter().copied() {
         let found = text.matches(value.as_str()).count() as u64;
         if found > 0 {
             text = text.replace(value.as_str(), placeholder);
@@ -312,6 +313,9 @@ fn scrub_word(word: &str, tally: &mut Tally) -> String {
             return format!("{}://[url]", &word[..marker]);
         }
     }
+    let (without_ipv6, addresses) = crate::ipv6_scrub::replace_ipv6(word);
+    bump(tally, HOST, addresses);
+    let word = without_ipv6.as_str();
     let trimmed = word.trim_start_matches(is_edge);
     let core = trimmed.trim_end_matches(is_edge);
     if core.is_empty() {

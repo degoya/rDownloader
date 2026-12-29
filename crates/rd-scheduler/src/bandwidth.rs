@@ -190,17 +190,18 @@ impl BandwidthService {
             .and_then(|profile| profile.max_active_files)
     }
 
-    /// The torrent session rates, applied by the torrent supervisor: the active profile's
-    /// download limit, and the upload limit every other upload keeps too — the stricter of the
-    /// hand-set one and the profile's (RD-150-15).
+    /// The torrent session rates, applied by the torrent supervisor: in both directions the
+    /// strictest limit in force, as for every other transfer — hand-set, the profile's, or the
+    /// profile's for torrents (RD-150-15, RD-1730-09). Limits on a host, an account, a category or
+    /// a package do not reach the engine, which knows one rate for the whole session.
     pub async fn torrent_rates(&self) -> (Option<u64>, Option<u64>) {
-        let download = {
-            let state = self.state.read().await;
-            state
-                .active_profile()
-                .and_then(|profile| profile.download_bytes_per_second)
-                .map(rd_core::ByteCount::get)
-        };
+        let download = self
+            .limits
+            .binding_limit(&TransferScope {
+                kind: Some(rd_core::DownloadKind::Torrent),
+                ..TransferScope::default()
+            })
+            .map(|limit| limit.bytes_per_second);
         let upload = self
             .limits
             .upload_binding_limit()
@@ -472,3 +473,7 @@ mod budget_tests;
 #[cfg(test)]
 #[path = "bandwidth_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "bandwidth_torrent_tests.rs"]
+mod torrent_tests;

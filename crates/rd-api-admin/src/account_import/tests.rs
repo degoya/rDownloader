@@ -48,6 +48,7 @@ fn provider(
         transfer_auth: TransferAuth::None,
         secrets: slots,
         request_domains: Vec::new(),
+        session_token: None,
         cookie_scope: None,
         match_hosts: if kind == ProviderKind::Multihoster {
             vec!["*".to_owned()]

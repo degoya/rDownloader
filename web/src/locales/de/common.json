@@ -91,7 +91,10 @@
     "peak": "Spitze",
     "window_start": "vor 2 Min.",
     "window_end": "jetzt",
-    "description": "Downloadgeschwindigkeit der letzten zwei Minuten. Aktuell {current}, Spitze {peak}."
+    "description": "Downloadgeschwindigkeit der letzten zwei Minuten. Aktuell {current}, Durchschnitt {average}, Spitze {peak}.",
+    "average": "Durchschnitt",
+    "limit": "Limit",
+    "description_limit": "Downloadgeschwindigkeit der letzten zwei Minuten. Aktuell {current}, Durchschnitt {average}, Spitze {peak}, Limit {limit}."
   },
   "shortcuts": {
     "title": "Tastenkürzel",

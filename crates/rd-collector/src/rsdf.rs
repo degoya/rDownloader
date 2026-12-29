@@ -8,6 +8,8 @@
 //! the published IV is encrypted once to produce a second, and that second one is used to
 //! encrypt the published IV again to produce the one the links actually use. Both steps are a
 //! single block, so they reduce to the raw block cipher and need no streaming mode.
+//!
+//! Read for the behaviour: pyLoad, `RSDF.py` (AGPL-3.0-or-later).
 
 use aes::{
     Aes192,

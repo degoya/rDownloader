@@ -89,6 +89,7 @@ impl RdMcpServer {
             links: Vec::new(),
             enqueue: params.enqueue,
             start_paused: params.start_paused,
+            sent_by_page: false,
         };
         let result = async {
             let response =

@@ -34,6 +34,37 @@ pub struct LogQueryParams {
     pub limit: Option<u32>,
 }
 
+/// The filters of `GET /api/v1/diagnostics/logs/export`: those of the list, without its paging.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+pub struct LogExportParams {
+    /// This level and the more severe ones: `trace`, `debug`, `info`, `warn` or `error`.
+    pub level: Option<String>,
+    /// A component prefix, such as `rd_http`.
+    pub component: Option<String>,
+    /// A stable code, exactly.
+    pub code: Option<String>,
+    /// A correlation id, exactly.
+    pub correlation_id: Option<String>,
+    /// A case-insensitive substring of the message.
+    pub search: Option<String>,
+    /// RFC 3339; records at or after this moment.
+    pub since: Option<String>,
+    /// RFC 3339; records at or before this moment.
+    pub until: Option<String>,
+    /// Newest entries to write (1-10000); all 10000 when absent.
+    #[param(minimum = 1, maximum = 10000)]
+    pub limit: Option<u32>,
+}
+
+/// An export as the MCP tool answers it; over REST it is the file.
+#[derive(Debug, Serialize)]
+pub struct LogExport {
+    pub entries: u64,
+    /// True when older matching entries are missing; the head of `text` names the limit.
+    pub limit_reached: bool,
+    pub text: String,
+}
+
 /// One stored record, as the layer redacted it.
 #[derive(Serialize, ToSchema)]
 pub struct LogRecordResponse {
@@ -46,6 +77,10 @@ pub struct LogRecordResponse {
     pub correlation_id: Option<String>,
     pub message: String,
     pub fields: BTreeMap<String, String>,
+    /// The entry as text to pass on, redacted like the diagnostic bundle: file, server and
+    /// account names, addresses, links and paths are taken out. Left out over MCP.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy_text: Option<String>,
 }
 
 /// What retention keeps, as configured.

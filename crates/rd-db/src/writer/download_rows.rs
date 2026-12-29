@@ -263,6 +263,7 @@ impl Writer {
         let mut tx = self.connection.begin().await?;
         sqlx::query(
             "UPDATE downloads SET state = ?, \
+             refused_tries = CASE WHEN state = 'blocked' THEN 0 ELSE refused_tries END, \
              last_error_json = CASE WHEN ? = 'queued' THEN NULL ELSE last_error_json END, \
              block_reason = ?, \
              updated_at = ? WHERE id = ?",

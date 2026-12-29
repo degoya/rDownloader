@@ -5,6 +5,9 @@
 //! hidden `token`, the `data-file-hash` attribute, the `cf-turnstile` widget, the file name in
 //! `class="coin-name"`, the "File size" row, and the 404 page's "File has been deleted or
 //! never existed" notice.
+//!
+//! Read for the behaviour: JDownloader, `KrakenfilesCom.java` (GPL-3.0-or-later).
+//! Also read: pyLoad, `KrakenfilesCom.py` (AGPL-3.0-or-later).
 
 use plugin_common::address::Parts;
 

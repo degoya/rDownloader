@@ -352,6 +352,9 @@ impl SchedulerHandle {
 }
 
 #[cfg(test)]
+#[path = "control_removal_finished_tests.rs"]
+mod removal_finished_tests;
+#[cfg(test)]
 #[path = "control_shared_folder_tests.rs"]
 mod shared_folder_tests;
 #[cfg(test)]

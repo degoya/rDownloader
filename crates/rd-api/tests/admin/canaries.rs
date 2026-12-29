@@ -152,6 +152,7 @@ const PLACES: &[Read] = &[
     Read::Get("/api/v1/audit/records?limit=500"),
     Read::Get("/api/v1/audit/export"),
     Read::Get("/api/v1/diagnostics/logs?limit=500"),
+    Read::Get("/api/v1/diagnostics/logs/export"),
     Read::Get("/api/v1/routing/export"),
     Read::Get("/api/v1/system/about"),
     Read::Get("/api/v1/stats/usenet-servers"),
@@ -174,6 +175,7 @@ const PLACES: &[Read] = &[
     Read::Tool("list_backup_runs", "{}"),
     Read::Tool("list_backup_archives", "{}"),
     Read::Tool("list_log_records", r#"{"limit": 500}"#),
+    Read::Tool("export_log_records", r#"{"limit": 1000}"#),
     Read::Tool("list_audit_records", r#"{"limit": 500}"#),
 ];
 

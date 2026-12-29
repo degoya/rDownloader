@@ -44,11 +44,11 @@ impl Writer {
                 publish_config(reply, result, &self.events);
             }
             PackagesCommand::ClearPreviousDestination { id, reply } => {
-                send(
-                    reply,
+                let result =
                     crate::package_store::clear_previous_destination(&mut self.connection, id)
-                        .await,
-                );
+                        .await;
+                self.events.package_work().ended();
+                send(reply, result);
             }
             PackagesCommand::RecordPackageMoveTarget { id, target, reply } => {
                 send(
@@ -62,10 +62,10 @@ impl Writer {
                 );
             }
             PackagesCommand::SettlePackageMove { id, reached, reply } => {
-                send(
-                    reply,
-                    crate::package_store::settle_move(&mut self.connection, id, &reached).await,
-                );
+                let result =
+                    crate::package_store::settle_move(&mut self.connection, id, &reached).await;
+                self.events.package_work().ended();
+                send(reply, result);
             }
             PackagesCommand::SwitchPackageDestination {
                 id,
@@ -152,6 +152,13 @@ impl Writer {
             } => {
                 send(reply, self.reset_package(id, forget_outputs).await);
             }
+            PackagesCommand::SettleFinishedPackage {
+                package,
+                remove,
+                reply,
+            } => {
+                send(reply, self.settle_finished_package(&package, remove).await);
+            }
             PackagesCommand::SetPackageSpeedLimit {
                 id,
                 bytes_per_second,
@@ -190,11 +197,13 @@ impl Writer {
             PackagesCommand::SetStopMark { target, reply } => {
                 let result =
                     crate::stop_mark_store::set_stop_mark(&mut self.connection, target).await;
+                self.events.package_work().ended();
                 send(reply, result);
             }
             PackagesCommand::ClearStopMark { only, reply } => {
                 let result =
                     crate::stop_mark_store::clear_stop_mark(&mut self.connection, only).await;
+                self.events.package_work().ended();
                 send(reply, result);
             }
         }

@@ -6,7 +6,7 @@
 //! stale key would be rejected.
 
 use plugin_common::address::{NotAnAddress, Parts, join};
-use plugin_common::failure::{ErrorKind, diagnosed, free_limit};
+use plugin_common::failure::{diagnosed, free_limit};
 use plugin_common::{
     CaptchaChallenge, Failure, FailureKind, Header, HttpRequest, HttpResponse, LinkCheck,
     PluginHost, Resolved, WidgetChallenge, is_html,
@@ -332,21 +332,16 @@ async fn send<H: PluginHost>(host: &H, request: HttpRequest) -> Result<HttpRespo
 
 /// Classifies a website answer of the account-less flow.
 ///
-/// A 404 *is* trusted here, unlike on the `file/download` API endpoint: the
-/// offline check runs before every other website error check and maps a 404 response code
-/// straight to a missing file. A 401 or 403 is a plain HTTP error rather than the
-/// API's refused account: no account was sent, so none can be refused, and a bot wall's 403
-/// reported as `AccountInvalid` would send the person to fix credentials they never gave
-/// (RA-PLG-01, as 1fichier's free flow does).
+/// The website's own statuses go through the mapping every plugin shares. A 401 or 403 is a plain
+/// HTTP error rather than a refused account: no account was sent, so none can be refused, and a
+/// bot wall's 403 reported as `AccountInvalid` would send the person to fix credentials they never
+/// gave (RA-PLG-01, as 1fichier's free flow does).
 fn free_status(response: &HttpResponse) -> Result<(), Failure> {
-    let status = response.status;
-    if matches!(status, 401 | 403) {
-        return Err(crate::api::HTTP
-            .other
-            .failure(ErrorKind::Permanent, status)
-            .into());
-    }
-    crate::api::ensure_http_status(status, true, plugin_common::retry_after(&response.headers))
+    crate::api::HTTP
+        .ensure_without_account(
+            response.status,
+            plugin_common::retry_after(&response.headers),
+        )
         .map_err(Failure::from)
 }
 
@@ -357,6 +352,13 @@ fn ip_block_failure(html: &str) -> Result<(), Failure> {
         messages::FREE_LIMIT_REACHED,
         messages::free_limit_reached,
     )
+    .map_err(|mut failure| {
+        // Our own wait, so the message does not state it as the hoster's.
+        if failure.kind == FailureKind::IpBlocked(None) {
+            failure.kind = FailureKind::IpBlocked(page::unnamed_limit_wait(html));
+        }
+        failure
+    })
 }
 
 fn no_free_link(html: &str) -> Failure {

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 
 import { api, responseError } from '@/api/client'
+import { BASE_PATH } from '@/basePath'
 import { usePagedRecords } from '@/composables/usePagedRecords'
 import { clearWhenReconnected } from '@/composables/serviceConnection'
 import type { BundleCreated, BundlePreview, LogLevel, LogRecord, LogRecordsPage } from '@/api/types'
@@ -22,14 +23,18 @@ interface LogFilters {
 }
 
 /** The query string of `GET /api/v1/diagnostics/logs`, with only the parameters that are set. */
-interface LogQuery {
+interface LogQuery extends LogFilterQuery {
   limit: number
+  before_id?: number
+}
+
+/** The filters of the list and of its export. */
+interface LogFilterQuery {
   level?: LogLevel
   component?: string
   code?: string
   correlation_id?: string
   search?: string
-  before_id?: number
 }
 
 function emptyFilters(): LogFilters {
@@ -60,22 +65,32 @@ export const useLogsStore = defineStore('logs', () => {
   const bundleError = ref<string | null>(null)
   const bundleBusy = ref(false)
 
-  function query(beforeId?: number): LogQuery {
-    const params: LogQuery = { limit: LOG_PAGE_SIZE }
+  function filterQuery(): LogFilterQuery {
+    const params: LogFilterQuery = {}
     if (filters.level !== 'all') params.level = filters.level
     if (filters.component.trim()) params.component = filters.component.trim()
     if (filters.code.trim()) params.code = filters.code.trim()
     if (filters.correlationId.trim()) params.correlation_id = filters.correlationId.trim()
     if (filters.search.trim()) params.search = filters.search.trim()
+    return params
+  }
+
+  function query(filter: LogFilterQuery, beforeId?: number): LogQuery {
+    const params: LogQuery = { limit: LOG_PAGE_SIZE, ...filter }
     if (beforeId !== undefined) params.before_id = beforeId
     return params
   }
+
+  /** The filter the list was last asked with, and the one the list on screen answers. */
+  let asked: LogFilterQuery = {}
+  const applied = ref<LogFilterQuery>({})
 
   function take(page: LogRecordsPage): void {
     fullPage.value = page.full_page
     total.value = page.total
     dropped.value = page.dropped
     retention.value = page.retention
+    applied.value = asked
   }
 
   /**
@@ -84,10 +99,23 @@ export const useLogsStore = defineStore('logs', () => {
    * alone shows the loading surface (`design.md`).
    */
   const { records, fetching, settled, loading, refresh, loadOlder } = usePagedRecords<LogRecord, LogRecordsPage>(
-    beforeId => api.GET('/api/v1/diagnostics/logs', { params: { query: query(beforeId) } }),
+    (beforeId) => {
+      // An older page continues the list on screen, whatever was typed into the filters since.
+      asked = beforeId === undefined ? filterQuery() : applied.value
+      return api.GET('/api/v1/diagnostics/logs', { params: { query: query(asked, beforeId) } })
+    },
     take,
     error
   )
+
+  /**
+   * The export of what the list shows: by the filter it was loaded with, not by one typed since
+   * and not applied. A plain link, so the browser saves the file the server names (RD-1730-08).
+   */
+  const exportHref = computed(() => {
+    const search = new URLSearchParams(Object.entries(applied.value)).toString()
+    return `${BASE_PATH}/api/v1/diagnostics/logs/export${search ? `?${search}` : ''}`
+  })
 
   function clearFilters(): void {
     Object.assign(filters, emptyFilters())
@@ -152,6 +180,7 @@ export const useLogsStore = defineStore('logs', () => {
     bundleError,
     bundleBusy,
     canCreate,
+    exportHref,
     refresh,
     loadOlder,
     clearFilters,

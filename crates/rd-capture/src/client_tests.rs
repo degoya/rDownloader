@@ -323,6 +323,65 @@ async fn only_a_hand_over_to_download_asks_for_the_queue() {
     }
 }
 
+/// RD-1730-04: the service took the links but would not start them, for want of the right; the
+/// answer of a service without that field is the plain success it was.
+#[tokio::test]
+async fn click_and_load_links_that_may_not_start_are_told_apart() {
+    for (answer, expected) in [
+        (
+            r#"{"candidates":[],"start_withheld":true}"#,
+            super::Submitted::StartWithheld,
+        ),
+        (
+            r#"{"candidates":[],"start_withheld":false}"#,
+            super::Submitted::Added,
+        ),
+        (r#"{"candidates":[]}"#, super::Submitted::Added),
+        ("not JSON", super::Submitted::Added),
+    ] {
+        let address = answer_once("201 Created", answer).await;
+        let client = super::CaptureClient::confirmed(
+            format!("http://{address}/").parse().expect("url"),
+            "token".to_owned(),
+        )
+        .expect("a client");
+        let submitted = client
+            .submit_links(
+                vec!["https://files.example/release.bin".parse().expect("url")],
+                "click_and_load",
+                None,
+                None,
+                false,
+            )
+            .await
+            .expect("handed over");
+        assert_eq!(submitted, expected, "{answer}");
+        assert_eq!(
+            submitted.notice().is_some(),
+            expected == super::Submitted::StartWithheld
+        );
+    }
+}
+
+/// RD-1730-04: both keep their source, and only the page's own request says that it is one.
+#[tokio::test]
+async fn a_scheme_link_is_told_apart_from_a_pages_click_and_load() {
+    for (source, sent_by_page) in [("click_and_load", true), ("scheme", false)] {
+        let (address, recorded) = answer_and_record("201 Created", "{}").await;
+        let service = format!("http://{address}/").parse().expect("url");
+        let client =
+            super::CaptureClient::confirmed(service, "token".to_owned()).expect("a client");
+        let link = "https://files.example/release.bin".parse().expect("url");
+        client
+            .submit_links(vec![link], source, None, None, false)
+            .await
+            .expect("handed over");
+        let body = body_of(&recorded.await.expect("the request"));
+        assert_eq!(body["source"], "click_and_load", "{body}");
+        assert_eq!(body["sent_by_page"] == true, sent_by_page, "{body}");
+    }
+}
+
 /// The cause of the vanishing pick list (RD-1190-17): the intake answers a series page with
 /// `site_rules.pick_waiting`, and the agent took that for a failure and handed the clipboard
 /// over again and again -- each time listing the page anew. It is a success now.

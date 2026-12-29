@@ -106,6 +106,7 @@ pub const TOOL_POLICY: &[ToolPolicy] = &[
     tool("enqueue_candidate", "/api/v1/collector/candidates/{id}/enqueue", Method::POST),
     tool("enqueue_collector", "/api/v1/collector/packages/enqueue", Method::POST),
     tool("enqueue_nzb_import", "/api/v1/nzb/imports/{id}/enqueue", Method::POST),
+    tool("export_log_records", "/api/v1/diagnostics/logs/export", Method::GET),
     tool("export_packages", "/api/v1/packages/export", Method::POST),
     tool("extract_downloads", "/api/v1/downloads/extract", Method::POST),
     tool("extract_packages", "/api/v1/packages/extract", Method::POST),

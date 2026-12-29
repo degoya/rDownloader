@@ -71,11 +71,12 @@ use rd_api_admin::{
     about_page, automation_handlers, backup_destination_handlers, backup_handlers,
     capture_agent_handlers, capture_game_mode, capture_server_update, config_handlers,
     data_reset_handlers, diagnostics_dto, diagnostics_handlers, lifecycle_handlers,
-    log_level_handlers, notify_handlers, object_storage_handlers, plugin_bundled, plugin_handlers,
-    plugin_lifecycle, plugin_repository_handlers, plugin_update_policy, providers_handlers,
-    remote_handlers, restart_handlers, restore_handlers, restore_uploads, routing_backup,
-    settings_backup, settings_backup_crypto, settings_backup_dto, settings_handlers, setup_restore,
-    stats_handlers, stats_retention_service, tools_handlers, update_handlers, web_push_handlers,
+    log_export_handlers, log_level_handlers, notify_handlers, object_storage_handlers,
+    plugin_bundled, plugin_handlers, plugin_lifecycle, plugin_repository_handlers,
+    plugin_update_policy, providers_handlers, remote_handlers, restart_handlers, restore_handlers,
+    restore_uploads, routing_backup, settings_backup, settings_backup_crypto, settings_backup_dto,
+    settings_handlers, setup_restore, stats_handlers, stats_retention_service, tools_handlers,
+    update_handlers, web_push_handlers,
 };
 use rd_api_compat as compat;
 use rd_api_core::{

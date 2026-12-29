@@ -86,6 +86,9 @@ pub struct PluginStoreState {
     /// The lines this invocation may still write to the service log (RD-1260-12); the
     /// warning about the rest is written when the store is dropped.
     pub(crate) log_budget: crate::log_budget::LogBudget,
+    /// The session this call shares with the account's other calls (RD-1730-01). Set for a
+    /// resolver, `None` for every other type.
+    pub(crate) session: Option<Arc<crate::native::sessions::SessionUse>>,
 }
 
 impl PluginStoreState {
@@ -346,6 +349,7 @@ impl SandboxEngine {
             connections: std::collections::HashMap::new(),
             next_connection: 1,
             log_budget: crate::log_budget::LogBudget::default(),
+            session: None,
         };
         let mut store = Store::new(self.engine(), state);
         store.limiter(|state| &mut state.limits);

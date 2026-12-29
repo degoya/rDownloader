@@ -207,6 +207,7 @@ async fn a_hoster_link_without_an_account_is_skipped_and_reported() {
             transfer_auth: TransferAuth::None,
             secrets: Vec::new(),
             request_domains: vec![HOST.to_owned()],
+            session_token: None,
             cookie_scope: None,
             match_hosts: vec![HOST.to_owned()],
             host_aliases: Vec::new(),

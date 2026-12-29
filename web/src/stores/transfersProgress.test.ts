@@ -110,6 +110,29 @@ describe('transfers store: following the queue', () => {
     expect(store.downloadRates).toEqual({ a: 100 })
   })
 
+  // RD-1730-07: the graph's limit line follows the schedule and the settings, a queue at rest too.
+  it('samples the limit in force and reads it again when a profile or a setting changes', async () => {
+    let limit: number | null = 26_214_400
+    get.mockImplementation(async (path: string) => {
+      const { data } = answer(path)
+      return { data: path === '/api/v1/downloads/rates' ? { ...data as object, limit_bytes_per_second: limit } : data }
+    })
+    store = await following()
+    expect(store.speedHistory.at(-1)?.limitBytesPerSecond).toBe(26_214_400)
+
+    limit = null
+    emit('bandwidth.changed', { entity: 'active' })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(rateReads()).toBe(1)
+    expect(queueReads()).toBe(0)
+    expect(store.speedHistory.at(-1)?.limitBytesPerSecond).toBeNull()
+
+    limit = 1_048_576
+    emit('settings.changed', {})
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(store.speedHistory.at(-1)?.limitBytesPerSecond).toBe(1_048_576)
+  })
+
   it('reads the figures alone for a Usenet transfer', async () => {
     rows = [file('a', 'downloading', '0', { nzb_file_id: 'nzb-1' })]
     store = await following()

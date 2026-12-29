@@ -11,6 +11,8 @@
 //! `/link/infos` batch-check endpoint, so `check()` is left unimplemented (host trait default);
 //! `/user/hosts` nests each hoster's domains under `data.hosts.<key>.domains` and
 //! `data.streams.<key>.domains`, not a flat array.
+//!
+//! Read for the behaviour: JDownloader, `AllDebridCom.java` (GPL-3.0-or-later).
 
 use std::collections::BTreeMap;
 

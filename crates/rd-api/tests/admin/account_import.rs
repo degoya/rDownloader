@@ -50,6 +50,7 @@ fn provider(slug: &str, kind: ProviderKind, credentials: CredentialKind) -> Dyna
                 }]
             },
             request_domains: vec![format!("{slug}.example.invalid")],
+            session_token: None,
             cookie_scope: None,
             match_hosts: if kind == ProviderKind::Multihoster {
                 vec!["*".to_owned()]

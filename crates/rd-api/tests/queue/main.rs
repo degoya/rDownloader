@@ -12,6 +12,7 @@ mod archive_password_answers;
 mod archive_password_names;
 mod archive_password_scope;
 mod auto_remove;
+mod auto_remove_now;
 mod bandwidth;
 mod bandwidth_manual;
 mod bulk_filter;

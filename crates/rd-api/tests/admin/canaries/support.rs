@@ -129,6 +129,7 @@ pub(crate) fn install_providers() {
                     requests_per_second: None,
                 }],
                 request_domains: vec![format!("{slug}.test")],
+                session_token: None,
                 cookie_scope: None,
                 match_hosts: vec![format!("{slug}.test")],
                 host_aliases: Vec::new(),

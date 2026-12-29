@@ -336,8 +336,8 @@ async fn premium_transfer<H: PluginHost>(
     Ok(transfer)
 }
 
-/// KatFile's premium-only markers first, then its pre-download wait, mirroring `checkErrors`'
-/// precedence. `None` when the page carries neither.
+/// A file for premium users only first, as no wait would help there, then a stated wait. `None`
+/// when the page carries neither.
 fn premium_only_or_wait_failure(html: &str, final_url: &str) -> Option<Failure> {
     if let Some(reason) = page::premium_only_reason(html, final_url) {
         return Some(

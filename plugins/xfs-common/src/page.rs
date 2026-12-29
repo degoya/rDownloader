@@ -6,6 +6,8 @@
 //! thin `page.rs` wrapper supplies its own site's parameterization (ddownload's unchanged;
 //! KatFile's is the same defaults — see `plugins/katfile/src/page.rs`, no site-specific deviation
 //! was found for these markers).
+//!
+//! Read for the behaviour: JDownloader, `XFileSharingProBasic.java` (GPL-3.0).
 
 /// The raw `<form>...</form>` substring carrying `op=<op_value>` (the same boundary
 /// [`download_form`] parses fields from), for callers that need to scope a plain-text scan (e.g.

@@ -6,6 +6,9 @@
 //! and its id taken; the short domain itself is never fetched — every request goes to the main
 //! site or its API. Query strings (`?short_domain=…`, `?from_mirror=1&site_version=1`) and
 //! fragments are discarded.
+//!
+//! Read for the behaviour: JDownloader, `HitFileNet.java` (GPL-3.0-or-later).
+//! Also read: JDownloader, `TurbobitCore.java` (GPL-3.0).
 
 use plugin_common::address::Parts;
 

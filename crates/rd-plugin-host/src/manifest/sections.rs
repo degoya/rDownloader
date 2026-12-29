@@ -379,6 +379,11 @@ pub struct ProviderManifest {
     /// in. Mutually exclusive with the singular `secret_reference`/`secret_domains` spelling.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secrets: Vec<SecretSlotManifest>,
+    /// Where the session token stands in the JSON answer of the provider's sign-in: the names of
+    /// nested objects joined by dots (`response.token`). The host then keeps that answer for the
+    /// account's next calls (RD-1730-01). Absent: every call signs in for itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_token: Option<String>,
     /// Base URL whose domain receives the account's cookies; https, host covered by `domains`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cookie_scope: Option<String>,

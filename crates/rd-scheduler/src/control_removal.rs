@@ -17,6 +17,9 @@ use super::{
 };
 use crate::SchedulerHandle;
 
+#[path = "control_removal_finished.rs"]
+mod finished;
+
 /// Why a removal is refused while a worker holds the row.
 const REMOVAL_REFUSAL: &str = "active download must be paused or cancelled before removal";
 
@@ -140,7 +143,6 @@ impl SchedulerHandle {
 
     /// Deletes the row's incomplete staging file and keeps what the removal needs afterwards.
     async fn clear_staging(&self, current: DownloadFile) -> Result<StagedRemoval> {
-        let id = current.id;
         let package = self
             .database
             .get_package(current.package_id)
@@ -152,15 +154,7 @@ impl SchedulerHandle {
                 .flatten()
         });
         if let Some(package) = &package {
-            let removal = match (usenet_import, current.nzb_file_id) {
-                (Some(import_id), Some(file_id)) => {
-                    remove_usenet_part_file(&package.destination, import_id, file_id).await
-                }
-                _ => remove_part_file(&package.destination, id).await,
-            };
-            if let Err(error) = removal {
-                tracing::warn!(download_id = %id, %error, "incomplete staging file was not removed");
-            }
+            remove_staging_file(&package.destination, &current, usenet_import).await;
         }
         Ok(StagedRemoval {
             current,
@@ -387,6 +381,23 @@ pub(crate) async fn remove_part_file(destination: &str, id: DownloadId) -> Resul
         remove_file_if_present(&note).await?;
     }
     Ok(())
+}
+
+/// Takes the staging file of a row that is removed; one that will not go is said in the log.
+async fn remove_staging_file(
+    destination: &str,
+    current: &DownloadFile,
+    usenet_import: Option<rd_core::NzbImportId>,
+) {
+    let removal = match (usenet_import, current.nzb_file_id) {
+        (Some(import_id), Some(file_id)) => {
+            remove_usenet_part_file(destination, import_id, file_id).await
+        }
+        _ => remove_part_file(destination, current.id).await,
+    };
+    if let Err(error) = removal {
+        tracing::warn!(download_id = %current.id, %error, "incomplete staging file was not removed");
+    }
 }
 
 async fn remove_usenet_part_file(

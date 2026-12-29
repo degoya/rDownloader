@@ -14,9 +14,11 @@
 use std::time::Instant;
 
 use axum::{
+    Extension,
     extract::{FromRequestParts, State},
     http::{StatusCode, request::Parts},
 };
+use rd_api_core::auth::Granted;
 use rd_api_core::extract::Json;
 use rd_cnl::{Refusal, RefusalKind, pace};
 use serde::Deserialize;
@@ -109,6 +111,11 @@ impl<S: Send + Sync> FromRequestParts<S> for Counted {
     }
 }
 
+/// Takes a page's Click'n'Load request from the browser extension.
+///
+/// The links go to the LinkGrabber and are checked. With the setting `click_and_load_autostart`
+/// the ones found online start afterwards, if the token holds `capture:queue`; without that right
+/// they wait, and the answer says so with `start_withheld`.
 #[utoipa::path(
     post,
     path = "/api/v1/capture/click-and-load",
@@ -126,15 +133,16 @@ pub async fn capture_click_and_load(
     _counted: Counted,
     state: State<AppState>,
     audit: crate::audit::AuditContext,
+    granted: Option<Extension<Granted>>,
     Json(request): Json<ClickAndLoadRequest>,
 ) -> Result<(StatusCode, Json<CollectorIntakeResponse>), ApiError> {
     let intake = read(request).await?;
     // The extension's route: it tells the person itself (RD-1270-05).
-    // Click'n'Load never queues by itself, so it needs no `capture:queue` (RD-1540-04).
+    // Whether the links start is the setting's and the token's `capture:queue` (RD-1730-04).
     rd_db::intake_notice::announced_by_extension(crate::collector_handlers::capture_intake(
         state,
         audit,
-        None,
+        granted,
         Json(intake),
     ))
     .await
@@ -208,9 +216,10 @@ async fn read(request: ClickAndLoadRequest) -> Result<CollectorIntakeRequest, Ap
         package_name: pace::package_name(request.package.as_deref()),
         password,
         links: Vec::new(),
-        // Click'n'Load stays with the LinkGrabber (RD-1540-04).
+        // The page asks for nothing; `click_and_load_autostart` decides (RD-1730-04).
         enqueue: false,
         start_paused: false,
+        sent_by_page: true,
     })
 }
 

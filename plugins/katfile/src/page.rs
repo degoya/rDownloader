@@ -1,19 +1,23 @@
 //! Thin wrapper binding `xfs-common`'s generalized XFS page helpers to KatFile's own
-//! parameterization, plus two KatFile-specific parsers (`premium_only_reason`,
-//! `estimated_wait_seconds`) not generalized into `xfs-common` since they are specific
-//! to KatFile — see the crate's module doc. No KatFile-specific deviation was
-//! found for the `op` marker or the premium button label (the site keeps the premium form's
-//! field values and only adds a captcha check), so the forms
-//! are the script's own (`xfs_common::standard`, re-exported here); only the direct-link domain
-//! differs.
+//! parameterization; what only KatFile's pages say is read in `page/notices.rs`. No
+//! KatFile-specific deviation was found for the `op` marker or the premium button label (the site
+//! keeps the premium form's field values and only adds a captcha check), so the forms are the
+//! script's own (`xfs_common::standard`, re-exported here); only the direct-link domain differs.
+//!
+//! Read for the behaviour, the notices excepted: JDownloader, `KatfileCom.java`
+//! (GPL-3.0-or-later).
 
 const DOMAIN: &str = "katfile.biz";
+
+mod notices;
+
+pub(crate) use notices::{estimated_wait_seconds, premium_only_reason};
 
 pub(crate) use xfs_common::page::encode_form;
 pub(crate) use xfs_common::standard::{download2_form as download_form, free_form, premium_form};
 
 /// Seconds to wait before the free download may be requested. KatFile's own
-/// `var estimated_time` marker (tenths of a second) is tried first, then the XFS base
+/// script value ([`estimated_wait_seconds`]) is tried first, then the XFS base
 /// class's generic countdown markers.
 #[must_use]
 pub(crate) fn free_wait_seconds(html: &str) -> Option<u64> {
@@ -58,34 +62,4 @@ pub(crate) fn direct_link(html: &str, hints: &[&str]) -> Option<String> {
 #[must_use]
 pub(crate) fn has_captcha_challenge(html: &str) -> bool {
     xfs_common::page::has_captcha_challenge(html)
-}
-
-/// KatFile's own premium-only phrasings (on top of the
-/// XFS engine's generic phrase list, which this plugin does not otherwise model — see
-/// the crate's module doc): a distinct "This file is available for Premium" phrasing, and a
-/// `/?op=registration&redirect=` URL marker. Returns the reason text for the failure message;
-/// `None` if neither marker is found.
-#[must_use]
-pub(crate) fn premium_only_reason(html: &str, final_url: &str) -> Option<&'static str> {
-    if html.contains("This file is available for Premium") {
-        Some("This file is available for Premium")
-    } else if final_url.contains("/?op=registration&redirect=") {
-        Some("Account required to download this file")
-    } else {
-        None
-    }
-}
-
-/// KatFile's wait marker: `var estimated_time = (\d+)` counts TENTHS of a second, not seconds.
-/// `None` if the marker is absent, unparseable, or rounds to
-/// zero seconds. See the crate's module doc.
-#[must_use]
-pub(crate) fn estimated_wait_seconds(html: &str) -> Option<u64> {
-    const MARKER: &str = "var estimated_time";
-    let after = &html[html.find(MARKER)? + MARKER.len()..];
-    let after = after.trim_start().strip_prefix('=')?.trim_start();
-    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
-    let tenths: u64 = digits.parse().ok()?;
-    let seconds = tenths / 10;
-    (seconds > 0).then_some(seconds)
 }

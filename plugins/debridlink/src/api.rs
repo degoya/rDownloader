@@ -4,6 +4,8 @@
 //! `wit-bindgen`'s generated types are used here, only `serde`/`serde_json`/`url`, which are
 //! available on every target.
 //!
+//! Read for the behaviour: JDownloader, `DebridLinkCom.java` (GPL-3.0-or-later).
+//!
 //! IMPL-VERIFY (against the provider's error list, `https://debrid-link.com/api_doc/v2/errors`,
 //! and the known handling of this API):
 //!

@@ -109,6 +109,10 @@ This software is provided "as is", without warranty of any kind, express or impl
 
 **Haftungsausschluss:** Die Software wird ohne jede Gewähr bereitgestellt. Soweit gesetzlich zulässig, übernimmt der Autor keine Haftung für Schäden oder Verluste, einschließlich Datenverlust, die durch die Nutzung oder die Nichtnutzbarkeit der Software entstehen. Die Nutzung erfolgt auf eigenes Risiko.
 
+## Thanks
+
+rDownloader learned much about how hosters and formats behave from [JDownloader](https://jdownloader.org) (GPL-3.0-or-later) and [pyLoad](https://pyload.net) (AGPL-3.0-or-later). Most of the code is its own, but one list follows JDownloader's source closely, and versions up to 1.72 contain five more such parts, written anew since. [`NOTICE`](NOTICE) names each of them, with the source file and its copyright. Thank you to both projects.
+
 ## License
 
 Copyright (C) 2026 Alexander Herling / DEGOYA.digital. rDownloader is licensed under the [GNU General Public License v3.0 or later](LICENSE); the licenses of what it contains of others are in `THIRD-PARTY-NOTICES.txt` in every package and under *Settings → About rDownloader*. The plugin templates and the plugin contract are under the [MIT license](sdk/LICENSE). Use it only for content you are permitted to access and download.

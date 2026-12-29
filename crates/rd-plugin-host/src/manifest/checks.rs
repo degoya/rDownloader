@@ -52,6 +52,7 @@ pub(super) fn validate_provider(provider: &ProviderManifest, domains: &[String])
     validate_transfer_auth(provider, &slots)?;
     validate_credential_modes(provider, &slots)?;
     validate_flow_slots(provider, &slots)?;
+    validate_session_token(provider, &slots)?;
     validate_cookie_scope(provider, domains)?;
     for (alias, canonical) in &provider.host_aliases {
         validate_domain_pattern(alias, false)?;
@@ -152,6 +153,37 @@ fn validate_secret_slots(slots: &[SecretSlotManifest], domains: &[String]) -> Re
     }
     Ok(())
 }
+
+/// `session_token` names one place in the sign-in's answer and nothing more: one to four plain
+/// object keys joined by dots. It needs a credential the person typed, since the request that
+/// carries it is the sign-in (RD-1730-01).
+fn validate_session_token(provider: &ProviderManifest, slots: &[SecretSlotManifest]) -> Result<()> {
+    let Some(path) = &provider.session_token else {
+        return Ok(());
+    };
+    let names: Vec<&str> = path.split('.').collect();
+    let plain = |name: &&str| {
+        (1..=64).contains(&name.len())
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    };
+    if names.len() > MAX_SESSION_TOKEN_DEPTH || !names.iter().all(plain) {
+        bail!(
+            "provider.session_token must be one to {MAX_SESSION_TOKEN_DEPTH} names of a-z, 0-9, _ and - joined by dots"
+        );
+    }
+    if !slots
+        .iter()
+        .any(|slot| slot.filled_by == SecretFilledByManifest::Person)
+    {
+        bail!("provider.session_token requires a secret the person enters");
+    }
+    Ok(())
+}
+
+/// How deep `session_token` may point into the answer.
+const MAX_SESSION_TOKEN_DEPTH: usize = 4;
 
 /// The highest `requests_per_second` a secret slot may declare.
 const MAX_REQUESTS_PER_SECOND: u32 = 20;

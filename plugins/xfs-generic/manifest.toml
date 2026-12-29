@@ -1,7 +1,7 @@
 plugin_type = "resolver"
 id = "019d0000-0000-7000-8000-00000000010d"
 name = "XFileSharing (generic)"
-version = "0.1.32"
+version = "0.1.33"
 
 # ---------------------------------------------------------------------------------------------
 # The domain list holds clones that were checked, and grows from there (RD-098-01).
@@ -10,12 +10,18 @@ version = "0.1.32"
 # download into a hoster error, so nothing goes in here on hearsay. Every host below cleared two
 # independent checks:
 #
-# 1. The site is known as a stock XFileSharing installation: of 682 domains collected from 315
-#    such hosters, 90 are known to be gone, and they are not here.
+# 1. JDownloader knows the site as a stock XFileSharing installation: its hoster plugins built on
+#    `XFileSharingProBasic.java` (GPL-3.0, by the JD-Team) name 682 domains in 315 classes. The
+#    collection is theirs (NOTICE). It marks 90 of them as gone, and they are not here.
 # 2. The site answered `https://<host>/login.html` with the XFS login form (`<form name="FL">`
 #    carrying `op=login`), checked 2026-09-06 with ddownload.com as a positive control. 582
-#    candidates were probed and 371 failed — dead, moved, or never XFS — leaving the 140 sites
-#    and 140 domains below.
+#    candidates were probed and 371 failed — dead, moved, or never XFS — leaving 140 sites
+#    and 140 domains, to which more were added later.
+#
+# Asked again on 2026-12-28, 166 of the 205 domains then listed showed the form. The other 39 did
+# not (another page, no answer, or a bot check) and were removed (RD-1730-11); they stand in
+# `rd-core`'s `retired_hosts.rs`, so a link to one says why it no longer loads. A domain comes back
+# with a check of its own.
 #
 # What neither check proves is that this plugin's free flow completes on a given site, and that
 # is deliberate rather than overlooked. Measured against the per-site variants, ignoring the five
@@ -49,12 +55,10 @@ match_domains = [
   "1vid.xyz",
   "abstream.to",
   "anafast.org",
-  "anonfile.de",
   "asfile.al",
   "audinifer.com",
   "beatexs.com",
   "bezsms.org",
-  "brupload.net",
   "btafile.com",
   "callistanise.com",
   "cdn1.site",
@@ -71,7 +75,6 @@ match_domains = [
   "clicknupload.name",
   "clicknupload.one",
   "clicknupload.org",
-  "clicknupload.space",
   "clicknupload.to",
   "clicknupload.vip",
   "cloubix.com",
@@ -79,15 +82,12 @@ match_domains = [
   "cloudghost.net",
   "cloudwish.xyz",
   "cosmobox.org",
-  "croea.com",
   "dailyuploads.im",
   "dailyuploads.io",
   "dailyuploads.net",
-  "daofile.com",
   "datanodes.to",
   "datavaults.co",
   "depic.me",
-  "dhtpre.com",
   "dl.uploadflix.com",
   "dosya.co",
   "downloadani.me",
@@ -96,20 +96,13 @@ match_domains = [
   "dr0pstream.com",
   "dropload.co",
   "dropload.pro",
-  "dsht.link",
   "dupload.net",
   "earnvids.com",
-  "easybytez.org",
   "ex-load.com",
   "ezvn.net",
   "fastbit.cc",
   "fastfile.cc",
   "fastream.to",
-  "fastt.gg",
-  "file-me.top",
-  "file-upload.cc",
-  "file-upload.download",
-  "file-upload.io",
   "file.al",
   "fileaxa.com",
   "filedot.to",
@@ -125,38 +118,26 @@ match_domains = [
   "fileupload.pw",
   "filextras.com",
   "filezz.cloud",
-  "filoz.net",
   "firefiles.org",
-  "flashbit.cc",
   "forafile.com",
   "freedl.ink",
-  "fsvid.lol",
-  "goodstream.one",
-  "goodstream.uno",
   "guccihide.store",
   "hanerix.com",
   "hd-vk.com",
-  "hdvid.tv",
   "hexload.com",
   "hglamioz.com",
   "hgplaycdn.com",
-  "hgplayer.sbs",
   "hot4share.com",
   "hotlink.cc",
-  "imagenpic.com",
-  "imageshimage.com",
   "imagetwist.com",
-  "imagexport.com",
   "imgnova.cc",
   "imgpv.com",
   "isra.cloud",
   "javplaya.com",
   "kenfiles.com",
-  "larhu.website",
   "lulu0.ovh",
   "lulustream.com",
   "media.cm",
-  "medixiru.com",
   "mega4up.com",
   "mega4up.org",
   "mega4upload.com",
@@ -164,9 +145,7 @@ match_domains = [
   "miravd.com",
   "miravid.club",
   "modsbase.com",
-  "moondl.com",
   "mp4plus.org",
-  "mp4upload.com",
   "mwdy.cc",
   "mwdy.org",
   "mycloudz.cc",
@@ -177,7 +156,6 @@ match_domains = [
   "obligao.com",
   "okprime.site",
   "phun.imagetwist.com",
-  "playerwish.com",
   "playnixes.com",
   "playrecord.biz",
   "pubg-file.si",
@@ -186,11 +164,7 @@ match_domains = [
   "rarlink.com",
   "recordplay.biz",
   "redirect.codes",
-  "rutood.com",
-  "safedock.io",
   "sakurafile.com",
-  "savefiles.com",
-  "seedgrabber.com",
   "send.cm",
   "send.now",
   "silkfile.com",
@@ -209,14 +183,12 @@ match_domains = [
   "up-4ever.org",
   "upbolt.to",
   "upload-4ever.com",
-  "upload.tn",
   "upload42.com",
   "uploadao.com",
   "uploadcloud.pro",
   "uploadfiles.eu",
   "uploadflix.cc",
   "uploadflix.com",
-  "uploadhive.com",
   "uploadhub.pics",
   "uploadhub.ws",
   "uploadrar.com",
@@ -233,10 +205,8 @@ match_domains = [
   "usersdrive.com",
   "vibuxer.com",
   "vidhide.com",
-  "vidhidehub.com",
   "vidoba.org",
   "vidspeed.org",
-  "vidzy.org",
   "vipfile.cc",
   "vipr.im",
   "vtbe.to",
@@ -245,11 +215,8 @@ match_domains = [
   "wishonly.site",
   "world-files.com",
   "xdisk.site",
-  "xfilesharing.com",
   "ximagesharing.com",
   "xubster.com",
-  "xvideosharing.com",
-  "xxembed.com",
 ]
 max_concurrent_downloads = 1
 # The free flow is the entire purpose here. An account at one clone is not an account at another,

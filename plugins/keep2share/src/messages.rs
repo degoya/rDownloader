@@ -14,122 +14,86 @@ pub(crate) const UNSUPPORTED_LINK: (&str, &str) = (
     "Not a supported Keep2Share link",
 );
 
-/// `/login` reported errorcode 41/70/72 ("Invalid username/password", the legacy alias, or
-/// "Account banned" — all three are one invalid-account case, see `api::classify_error`'s doc
-/// comment), 74 ("Unknown login error", also an invalid account when an account is present) or 76
-/// ("Account stolen"), or a bare HTTP 401/403.
+/// Keep2Share refused the login or the password.
 pub(crate) const BAD_CREDENTIALS: (&str, &str) = (
     "keep2share.bad_credentials",
     "Keep2Share login or password is wrong",
 );
 
-/// `/login` reported errorcode 30 (image captcha) or 33 (reCaptcha) — it shows on the `/login`
-/// response directly (before any generic error handling) and asks for an interactive
-/// captcha-solve loop; this plugin has no captcha-solving capability, so it reports this
-/// unconditionally rather than attempting one. Also covers errorcode 31 (captcha answer
-/// rejected) and a captcha demand from any other endpoint (unexpected outside of `/login`, and
-/// never expected there in premium mode either) — folded into the same bucket since this plugin can
-/// act on it no differently either way. Not retryable today; that is expected (see the task brief).
+/// Keep2Share asks for a captcha. The free flow answers one; the login cannot.
 pub(crate) const LOGIN_CAPTCHA: (&str, &str) = (
     "keep2share.login_captcha",
     "Keep2Share requires solving a captcha",
 );
 
-/// `/geturl`/`/accountinfo`/`/getfilesinfo` reported errorcode 20 ("File not found") or 23
-/// ("file_id is folder"), a `message` of "File not available" (checked before the errorcode
-/// switch, so it wins regardless of the accompanying code), or a `/getfilesinfo` batch entry
-/// whose id is absent from the response / carries `is_available: false` or `isDeleted: true`.
+/// The file is gone or blocked.
 pub(crate) const FILE_OFFLINE: (&str, &str) = (
     "keep2share.file_offline",
     "Keep2Share file is not available",
 );
 
-/// Errorcode 3 ("Free user can't download large files"), 7 ("This download available only for
-/// premium users"), 9 ("only for store subscribers") or 11/42's default (no sub-error) case
-/// ("auth_token has expired" / generic download-not-available) — the account cannot download this
-/// file without (further) premium access.
+/// The file needs a premium account.
 pub(crate) const PREMIUM_REQUIRED: (&str, &str) = (
     "keep2share.premium_required",
     "Keep2Share premium account is required to download this file",
 );
 
-/// Errorcode 2: "Traffic limit exceed" — `ipBlockedOrAccountLimit` waits
-/// `FREE_RECONNECTWAIT_MILLIS` (1 hour) before a retry.
+/// The allowed traffic is used up.
 pub(crate) const TRAFFIC_EXHAUSTED: (&str, &str) = (
     "keep2share.traffic_exhausted",
     "Keep2Share traffic limit was reached",
 );
 
-/// Errorcode 1: "You've downloaded the maximum amount of files!" — same 1-hour wait as
-/// [`TRAFFIC_EXHAUSTED`] (`ipBlockedOrAccountLimit(..., FREE_RECONNECTWAIT_MILLIS)`), but a
-/// distinct server message/meaning (a download-count cap, not a byte-traffic cap).
+/// The allowed number of downloads is used up.
 pub(crate) const DOWNLOAD_LIMIT_REACHED: (&str, &str) = (
     "keep2share.download_limit_reached",
     "Keep2Share download limit was reached",
 );
 
-/// Errorcode 5: "Please wait to download this file" — the wait duration comes from the
-/// sub-error's `timeRemaining` field (seconds, possibly fractional; truncated), defaulting to 15
-/// minutes when absent/unparseable.
+/// The next download has to wait.
 pub(crate) const DOWNLOAD_WAIT: (&str, &str) = (
     "keep2share.download_wait",
     "Keep2Share requires waiting before this file can be downloaded",
 );
 
-/// Errorcode 6: "Free account does not allow to download more than one file at the same time" —
-/// a fixed 15-minute wait.
-pub(crate) const TOO_MANY_PARALLEL: (&str, &str) = (
-    "keep2share.too_many_parallel",
-    "Keep2Share does not allow more parallel downloads on this account",
-);
-
-/// Errorcode 4: "You no can access to this file" — final, no retry.
+/// The file is reserved for others, and premium would not help.
 pub(crate) const NO_ACCESS: (&str, &str) = (
     "keep2share.no_access",
     "Keep2Share denied access to this file",
 );
 
-/// Errorcode 8: "This is private file" ('PRIVATE_ONLY') — the file can only be downloaded by its
-/// owner; final, no retry.
+/// Only the owner of the file may download it.
 pub(crate) const PRIVATE_FILE: (&str, &str) = (
     "keep2share.private_file",
     "Keep2Share file can only be downloaded by its owner",
 );
 
-/// Errorcode 10 ("You are not authorized for this action" — bad/expired `auth_token`) or 75
-/// ("This token not allow access from this IP address"). The known handling drops the cached
-/// token and retries after 1 minute rather than invalidating the account outright, since the login
-/// credentials themselves can still be valid — this plugin never caches a token either way (fresh
-/// login every call), so a fresh `/login` on the next attempt is the natural retry.
+/// Keep2Share does not accept the session. The plugin signs in once more in the same call, and
+/// this is what it reports when the new token is refused as well.
 pub(crate) const SESSION_INVALID: (&str, &str) = (
     "keep2share.session_invalid",
     "Keep2Share reported the auth token as invalid",
 );
 
-/// Errorcode 21/22 with no sub-error entry to unwrap (or a sub-error whose own code isn't one of
-/// the other known cases) — temporarily unavailable, no explicit wait (server default retry).
-pub(crate) const TEMPORARILY_UNAVAILABLE: (&str, &str) = (
-    "keep2share.temporarily_unavailable",
-    "Keep2Share reported the download as temporarily unavailable",
+/// Keep2Share does not hand the file out and does not say that it is gone.
+pub(crate) const FILE_NOT_READY: (&str, &str) = (
+    "keep2share.file_not_ready",
+    "Keep2Share cannot hand out this file right now",
 );
 
-/// Errorcode 73: "You can not access k2s.cc from your current network connection!" — a wait of 6
-/// hours before retrying an authenticated account.
+/// Keep2Share refuses this network connection.
 pub(crate) const NETWORK_RESTRICTED: (&str, &str) = (
     "keep2share.network_restricted",
     "Keep2Share denied access from this network connection",
 );
 
-/// The `errorCode` string enum `"captcha_need_wait"`/`"captcha_need_wait_daily"` (an IP
-/// temporarily/permanently banned for too many captcha errors), errorcode 71 ("Login attempt was
-/// exceed"), or a bare HTTP 429. Distinct retry delays per trigger — see
-/// `api::classify_error`/`api::ensure_http_status`.
+/// Keep2Share asks for fewer requests, sign-ins or captchas.
 pub(crate) const FLOOD: (&str, &str) = (
     "keep2share.flood",
     "Keep2Share is throttling requests from this account or IP",
 );
 
-/// Bare HTTP 400/5xx, or the JSON body wasn't the expected shape at all.
+/// Keep2Share reported a fault of its own.
 pub(crate) const SERVER_ERROR: (&str, &str) =
     ("keep2share.server_error", "Keep2Share server error");
 
@@ -156,11 +120,8 @@ pub(crate) const NO_DOWNLOAD_URL: (&str, &str) = (
     "Keep2Share did not return a download URL",
 );
 
-/// Errorcode 31 ("ERROR_CAPTCHA_INVALID"): the hoster rejected the captcha answer the
-/// account-less free flow submitted. This code is a *rejected*
-/// answer rather than a captcha *demand* — hence a code of its own instead of
-/// [`LOGIN_CAPTCHA`]'s (30/33, "a captcha is required"). Unreachable on the premium path,
-/// which never submits a captcha answer.
+/// The hoster rejected the captcha answer the account-less free flow submitted; [`LOGIN_CAPTCHA`]
+/// is the demand for one.
 pub(crate) const CAPTCHA_REJECTED: (&str, &str) = (
     "keep2share.captcha_rejected",
     "Keep2Share rejected the captcha answer",
@@ -174,7 +135,7 @@ pub(crate) const CAPTCHA_UNAVAILABLE: (&str, &str) = (
 );
 
 /// The account-less free flow hit a download-count/traffic/wait limit that no captcha and no
-/// countdown can work around (errorcodes 1/2/5/6 and a `time_wait` above
+/// countdown can work around (a stated limit, or a `time_wait` above
 /// 180 seconds): without an account that is an IP block, so this is reported as
 /// `IpBlocked` and the scheduler holds back every other free Keep2Share link instead of
 /// burning a wait and a paid captcha on each of them. Carries `wait_seconds` when the API
@@ -185,8 +146,8 @@ pub(crate) const FREE_LIMIT_REACHED: &str = "keep2share.free_limit_reached";
 /// (the API's own `message`, when it sent one).
 pub(crate) const NO_FREE_LINK: &str = "keep2share.no_free_link";
 
-/// The API envelope reported an error not covered by a specific code above (an
-/// unrecognized errorcode); carries the provider `api_status`/`message`.
+/// The API refused in words of its own that no code here covers; carries `api_status` and
+/// `message`.
 pub(crate) const API_ERROR: &str = "keep2share.api_error";
 
 /// Unexpected HTTP status not covered by a specific code above; carries a `status` parameter.

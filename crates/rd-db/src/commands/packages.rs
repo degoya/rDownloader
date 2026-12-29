@@ -98,6 +98,13 @@ pub(crate) enum PackagesCommand {
         forget_outputs: bool,
         reply: Reply<Vec<rd_core::DownloadFile>>,
     },
+    /// What still keeps a finished package on the list; without anything, `remove` deletes it
+    /// in the same transaction (RD-1730-05).
+    SettleFinishedPackage {
+        package: crate::FinishedPackage,
+        remove: bool,
+        reply: Reply<Option<crate::PackageHold>>,
+    },
     /// Sets or removes (`None`) the package's own download limit (RD-1100-01).
     SetPackageSpeedLimit {
         id: rd_core::PackageId,

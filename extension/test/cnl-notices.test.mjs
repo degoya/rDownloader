@@ -83,6 +83,16 @@ test('more packages shortly after become one notice in the first one\'s place, w
   assert.equal(notices.length, 2)
 })
 
+// RD-1730-04: a page that sends many packages does not repeat the notice for each of them.
+test('links that may not start by themselves are told once and then counted', async (t) => {
+  const { notices, send, pass } = setup(t)
+  const withheld = { ok: true, status: 201, json: async () => ({ candidates: [{}, {}], start_withheld: true }) }
+  for (let round = 0; round < 3; round += 1) await send(withheld)
+  assert.deepEqual(notices, [['cnlStartWithheld:2', undefined]])
+  await pass(10_000)
+  assert.deepEqual(notices.slice(1), [['cnlStartWithheldMany:3,6', 'n1']])
+})
+
 test('packages taken, refused and waiting for a choice each have their own notice and number', async (t) => {
   const { notices, send, pass } = setup(t)
   for (let round = 0; round < 3; round += 1) {

@@ -571,5 +571,22 @@
     "confirm": "Réinitialiser et supprimer",
     "done": "Paquet réinitialisé : {count} fichier est téléchargé à nouveau | Paquet réinitialisé : {count} fichiers sont téléchargés à nouveau",
     "done_folders_kept": "Paquet réinitialisé : {count} fichier est téléchargé à nouveau. Conservé en raison d’autres fichiers qui s’y trouvent : {folders} | Paquet réinitialisé : {count} fichiers sont téléchargés à nouveau. Conservé en raison d’autres fichiers qui s’y trouvent : {folders}"
+  },
+  "queue_state": {
+    "loading": "Télécharge",
+    "loading_title": "Ce paquet est en cours de téléchargement.",
+    "working": "En cours",
+    "working_title": "Les fichiers de ce paquet sont en cours de vérification, de réparation ou d’extraction.",
+    "waiting": "En attente · n° {place}",
+    "waiting_title": "Place {place} sur {waiting} dans la file. Les paquets démarrent dans cet ordre ; si l’un ne peut pas démarrer pour l’instant, le suivant passe devant.",
+    "paused_title": "En pause : le paquet n’a pas de place dans la file tant que vous ne le reprenez pas.",
+    "queue_paused_title": "Toute la file est en pause.",
+    "window": "Plage fermée",
+    "accounts": "Limite du compte",
+    "retry": "Nouvel essai : {time}"
+  },
+  "active_first": {
+    "label": "Actifs en premier",
+    "hint": "Affiche en haut les paquets en cours de téléchargement. La file garde son ordre, et déplacer un paquet change toujours cet ordre."
   }
 }

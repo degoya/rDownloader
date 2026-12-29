@@ -64,6 +64,7 @@ fn register(credentials: CredentialKind, transfer_auth: TransferAuth) {
                 requests_per_second: None,
             }],
             request_domains: vec!["127.0.0.1".to_owned()],
+            session_token: None,
             cookie_scope: None,
             match_hosts: Vec::new(),
             host_aliases: Vec::new(),

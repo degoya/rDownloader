@@ -30,6 +30,8 @@
 //! - `getFileInfo`'s `result.files` is a map keyed by file id — *unless* every requested id was
 //!   invalid, in which case it comes back as an empty JSON array instead of an
 //!   empty object. Handled by [`deserialize_files`].
+//!
+//! Read for the behaviour: JDownloader, `NitroFlareCom.java` (GPL-3.0-or-later).
 
 use std::collections::HashMap;
 
@@ -163,8 +165,7 @@ impl FileEntry {
 }
 
 /// `result.files` is a map keyed by file id, except when every requested id was invalid — that
-/// case answers with an empty JSON array instead ("If all given fileIDs are
-/// invalid it will be an empty list!"). An entry that cannot be read is left out, so it costs
+/// case answers with an empty JSON array instead (noted in JDownloader's `NitroFlareCom.java`). An entry that cannot be read is left out, so it costs
 /// its own link its answer and no other.
 fn deserialize_files<'de, D>(deserializer: D) -> Result<HashMap<String, FileEntry>, D::Error>
 where

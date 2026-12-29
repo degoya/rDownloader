@@ -198,6 +198,7 @@ export function sessionRules(hosts) {
 /** The message key and substitutions that tell the person how a hand-over ended. */
 export function handoverOutcome(result) {
   if (result?.ok && result.code === PICK_WAITING) return { key: 'pickWaiting', substitutions: [String(result.entries ?? 0)] }
+  if (result?.ok && result.startWithheld) return { key: 'cnlStartWithheld', substitutions: [String(result.links ?? 0)] }
   if (result?.ok) return { key: 'cnlSent', substitutions: [String(result.links ?? 0)] }
   if (result?.status === 401) return { key: 'cnlFailed', reasonKey: 'errorUnauthorized' }
   const reasonKey = REFUSAL_MESSAGES[result?.code]

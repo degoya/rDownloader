@@ -156,3 +156,40 @@ async fn an_unknown_profile_or_a_bad_end_is_refused() {
         "a refused switch must not hold: {status}"
     );
 }
+
+/// RD-1730-07: the rates name the limit on all downloads together, which the speed graph draws:
+/// the active profile's, a hand-set one where it is stricter, and nothing without either.
+#[tokio::test]
+async fn the_rates_name_the_limit_on_all_downloads() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let router = common::test_router(directory.path()).await;
+    let limit = async || {
+        let (status, rates) = common::get_json(&router, "/api/v1/downloads/rates").await;
+        assert_eq!(status, StatusCode::OK, "{rates}");
+        rates["limit_bytes_per_second"].clone()
+    };
+    assert!(limit().await.is_null(), "nothing limits a fresh one");
+
+    let (_, night) = scheduled_day_and_spare_night(&router).await;
+    assert_eq!(limit().await, 1_000_000, "the schedule's profile");
+
+    // A limit of one protocol is no limit on everything.
+    let (status, scoped) = common::put_json(
+        &router,
+        &format!("/api/v1/bandwidth/profiles/{night}"),
+        serde_json::json!({
+            "name": "Night",
+            "scopes": [{ "kind": "protocol", "value": "http", "bytes_per_second": 1_000u64 }]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{scoped}");
+    let (status, switched) = common::put_json(
+        &router,
+        "/api/v1/bandwidth/manual",
+        serde_json::json!({ "profile_id": night, "ends": "never" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{switched}");
+    assert!(limit().await.is_null(), "the protocol's own is left out");
+}

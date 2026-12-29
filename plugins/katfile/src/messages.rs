@@ -88,15 +88,10 @@ pub(crate) const CAPTCHA_REQUIRED: (&str, &str) = (
     "KatFile requires solving a captcha for this download, which is not supported",
 );
 
-/// The file page (or the response after posting the premium form) reports the file is
-/// premium-only, by its marker
-/// (`">\s*This file is available for Premium"` / a `/?op=registration&redirect=` URL); carries
-/// the matched `reason` text. See the crate's module doc.
+/// The page offers the file to premium or signed-in users only; carries the `reason`.
 pub(crate) const PREMIUM_ONLY: &str = "katfile.premium_only";
 
-/// The file page reports a pre-download wait before the file becomes downloadable, read off
-/// KatFile's own marker (`var estimated_time = (\d+)`, in tenths of a second);
-/// carries the `wait_seconds` parameter. See the crate's module doc.
+/// The page states a wait before the download; carries `wait_seconds`.
 pub(crate) const DOWNLOAD_WAIT: &str = "katfile.download_wait";
 
 /// The free flow found no `download1`/`download2` form to work with; carries a `diagnosis`.

@@ -131,6 +131,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   card('linkgrabber.link_filters', 'linkgrabber', 'settings.link_filters.list_title', { tab: 'filters', descriptionKey: 'settings.link_filters.description', keywordsKey: `${K}.link_filters`, terms: ['LinkFilter'] }),
   field('linkgrabber.duplicates_history', 'linkgrabber', 'settings.duplicates_history.label', { tab: 'general', descriptionKey: 'settings.duplicates_history.description' }),
   field('linkgrabber.check_at_hoster', 'linkgrabber', 'settings.check_at_hoster.label', { tab: 'general', descriptionKey: 'settings.check_at_hoster.description' }),
+  field('linkgrabber.click_and_load_autostart', 'linkgrabber', 'settings.click_and_load_autostart.label', { tab: 'general', descriptionKey: 'settings.click_and_load_autostart.description', terms: ['Click\'n\'Load', 'CNL'] }),
   card('linkgrabber.hand_over', 'linkgrabber', 'settings.collector.package_hand_over.title', { tab: 'general', descriptionKey: 'settings.collector.package_hand_over.description', terms: ['TorBox', 'Real-Debrid', 'Premiumize'] }),
   // Bandwidth
   field('bandwidth.speed_limit', 'bandwidth', 'settings.speed_limit.label', { tab: 'status', descriptionKey: 'settings.limits.description', keywordsKey: `${K}.speed_limit` }),

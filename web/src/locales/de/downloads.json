@@ -571,5 +571,22 @@
     "confirm": "Zurücksetzen und löschen",
     "done": "Paket zurückgesetzt: {count} Datei lädt von vorn | Paket zurückgesetzt: {count} Dateien laden von vorn",
     "done_folders_kept": "Paket zurückgesetzt: {count} Datei lädt von vorn. Wegen anderer Dateien darin nicht gelöscht: {folders} | Paket zurückgesetzt: {count} Dateien laden von vorn. Wegen anderer Dateien darin nicht gelöscht: {folders}"
+  },
+  "queue_state": {
+    "loading": "Lädt",
+    "loading_title": "Dieses Paket lädt gerade.",
+    "working": "In Arbeit",
+    "working_title": "Die Dateien dieses Pakets werden geprüft, repariert oder entpackt.",
+    "waiting": "Wartet · Platz {place}",
+    "waiting_title": "Platz {place} von {waiting} in der Warteschlange. Die Pakete starten in dieser Reihenfolge; kann eines gerade nicht starten, kommt das nächste dran.",
+    "paused_title": "Pausiert: Das Paket hat keinen Platz in der Warteschlange, bis du es fortsetzt.",
+    "queue_paused_title": "Die ganze Warteschlange ist pausiert.",
+    "window": "Zeitfenster zu",
+    "accounts": "Konto-Limit",
+    "retry": "Erneut um {time}"
+  },
+  "active_first": {
+    "label": "Aktive zuerst",
+    "hint": "Zeigt Pakete, die gerade laden, oben. Die Warteschlange behält ihre Reihenfolge; Verschieben ändert weiterhin sie."
   }
 }

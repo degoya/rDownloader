@@ -167,6 +167,7 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
   mirror_detection: true,
   duplicates_include_history: false,
   check_links_at_hoster: true,
+  click_and_load_autostart: false,
   reconnect_enabled: false,
   reconnect_script: null,
   reconnect_windows: [],

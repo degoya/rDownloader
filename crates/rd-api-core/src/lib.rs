@@ -40,6 +40,7 @@ pub mod download_window_input;
 pub mod dto;
 pub mod error;
 pub mod error_codes;
+pub mod event_barrier;
 pub mod extract;
 pub mod foreign_config;
 pub mod host_check;

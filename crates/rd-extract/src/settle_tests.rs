@@ -334,3 +334,66 @@ async fn nested_archives_of_the_same_name_in_different_folders_are_all_unpacked(
         ["CD1.txt", "CD2.txt", "CD3.txt", "CD4.txt", "CD5.txt"]
     );
 }
+
+/// RD-1730-05: whoever removes a finished package does it while the pipeline has nothing for it,
+/// and a request made meanwhile waits instead of slipping in between.
+#[tokio::test]
+async fn work_on_an_idle_package_shuts_the_pipeline_out_until_it_ended() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let database = open(temp.path()).await;
+    let package = Package::new(&database, temp.path(), "idle").await;
+    let service = start(&database, temp.path()).await;
+    let mut ended = database.watch_package_work();
+    ended.borrow_and_update();
+    let requested = {
+        let service = service.clone();
+        let id = package.id;
+        async move { service.request(id, ExtractionTrigger::Manual).await }
+    };
+
+    let (request,) = service
+        .while_idle(package.id, async {
+            let request = tokio::spawn(requested);
+            // Long enough for a request that is not held back to be queued.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(!request.is_finished(), "the request waits");
+            // Handed out unawaited: it can only end once this work has.
+            (request,)
+        })
+        .await
+        .expect("nothing was due for the package");
+    request.await.expect("task").expect("requested");
+
+    tokio::time::timeout(Duration::from_secs(10), ended.changed())
+        .await
+        .expect("the end of the job is signalled")
+        .expect("open");
+    wait_until_finished(&service, package.id).await;
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn work_does_not_start_while_the_pipeline_has_the_package() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let database = open(temp.path()).await;
+    let package = Package::new(&database, temp.path(), "busy").await;
+    let service = start(&database, temp.path()).await;
+    // Held, as in quiet hours: the job stays queued, in memory only.
+    let quiet = service.inner.config.quiet_hold.acquire();
+    service
+        .request(package.id, ExtractionTrigger::Manual)
+        .await
+        .expect("request");
+
+    let mut ran = false;
+    let answer = service
+        .while_idle(package.id, async {
+            ran = true;
+        })
+        .await;
+
+    assert!(answer.is_none());
+    assert!(!ran, "nothing ran");
+    drop(quiet);
+    service.shutdown().await;
+}

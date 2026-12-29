@@ -9,6 +9,8 @@
 //! The credentials never enter here either: the login body carries the host's `{{username}}`
 //! and `{{secret:…}}` markers, and the host substitutes them, JSON-escaped, on the way out —
 //! and only towards the one host the manifest pins the password to.
+//!
+//! Read for the behaviour: JDownloader, `TurbobitCore.java` (GPL-3.0).
 
 use plugin_common::{
     Account, CaptchaAnswer, CaptchaChallenge, Failure, FailureKind, Label, PluginHost, Resolved,

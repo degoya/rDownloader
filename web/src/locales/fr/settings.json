@@ -146,7 +146,7 @@
     "label": "Supprimer les paquets terminés",
     "description": "Une machine qui télécharge sans surveillance remplit sa file de paquets terminés. Ceux-ci sont supprimés après un certain temps.",
     "delay_label": "Conserver pendant",
-    "delay_description": "Heures pendant lesquelles un paquet terminé reste dans la file (1–720).",
+    "delay_description": "Heures pendant lesquelles un paquet terminé reste dans la file (0–720). Avec 0, il disparaît dès que l’extraction, le seeding, les scripts, les envois et les déplacements sont terminés eux aussi. Les fichiers restent sur le disque.",
     "keep_failed_label": "Conserver les paquets en erreur",
     "keep_failed_description": "Un paquet contenant un fichier non terminé est laissé en place."
   },
@@ -1462,5 +1462,10 @@
   "replace_slow_connections": {
     "label": "Remplacer une connexion devenue lente",
     "description": "Si une connexion reste une minute sous un dixième de sa propre vitesse, rDownloader continue une fois par une nouvelle au même endroit. Si cela n’aide pas ou si le serveur est surchargé, cet hébergeur est laissé tranquille pendant une heure. S’il n’accepte pas le lien une seconde fois, il en faut un nouveau pour le fichier, avec premium un lien premium de plus ; ensuite, il est laissé tranquille pendant 30 jours."
+  },
+  "click_and_load_autostart": {
+    "label": "Démarrer Click’n’Load automatiquement",
+    "description": "Les liens qu’un site web envoie par Click’n’Load démarrent d’eux-mêmes après leur vérification, avec l’extension du navigateur comme avec l’agent de bureau. Les liens hors ligne, inconnus ou en double, ou qui demandent un choix, attendent toujours dans le LinkGrabber. L’appareil doit être associé avec « Peut télécharger directement » (extension) ou « Peut piloter la file » (agent), sinon ses liens y attendent aussi.",
+    "warning": "N’importe quel site web que vous visitez peut envoyer de tels liens et ainsi lancer des téléchargements."
   }
 }

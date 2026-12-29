@@ -4,11 +4,12 @@ import { MESSAGE_TYPES as CAPTCHA_MESSAGES, POLL_ALARM, createCaptchaAnswerer } 
 import { cnlUrlPatterns } from './cnl.js'
 import { createClickAndLoad } from './cnl-handover.js'
 import { createInterceptor } from './downloads.js'
-import { FILTERED_TYPES, SITES_KEY, createFileHandover } from './files.js'
+import { FILTERED_TYPES, SITES_KEY, SITE_MESSAGE, createFileHandover } from './files.js'
 import { MESSAGE_TYPES as HANDOVER_MESSAGES, createHandover } from './handover.js'
 import { PAGE_FILE_MESSAGE, createPageFiles } from './page-files.js'
 import { fromOwnPage } from './sender.js'
 import { createSessionSharer } from './session.js'
+import { createSiteConsent } from './site-consent.js'
 
 // The capture token lies in `storage.local`, and allowed sites run content scripts of ours
 // (`page-files.js`): those read no setting, so the area is closed to them. Chrome's call, made on
@@ -171,6 +172,7 @@ const files = createFileHandover({
 })
 
 // Files an allowed site builds in the page and downloads from a `blob:` address (RD-1460-02).
+const siteConsent = createSiteConsent({ api })
 const pageFiles = createPageFiles({
   api,
   loadConfig,
@@ -238,6 +240,8 @@ api.tabs?.onRemoved?.addListener((tabId) => dispatch('captchas.onTabRemoved', ()
 // Pairing or unpairing in the options page starts or stops the polling.
 api.runtime.onInstalled.addListener(() => dispatch('pageFiles.sync', () => pageFiles.sync()))
 api.runtime.onStartup?.addListener(() => dispatch('pageFiles.sync', () => pageFiles.sync()))
+// A site allowed in a popup the browser closed under the prompt is recorded from here.
+api.permissions?.onAdded?.addListener((added) => dispatch('siteConsent.onAdded', () => siteConsent.onAdded(added)))
 // A grant taken back in the browser's own settings ends the page scripts there as well.
 api.permissions?.onRemoved?.addListener(() => dispatch('pageFiles.sync', () => pageFiles.sync()))
 api.storage?.onChanged?.addListener((changes, area) => {
@@ -341,6 +345,12 @@ api.runtime.onMessage.addListener((request, sender, sendResponse) => {
     pageFiles.onMessage(request, sender)
       .then((result) => sendResponse(result))
       .catch(() => sendResponse({ taken: false }))
+    return true
+  }
+  if (request?.type === SITE_MESSAGE) {
+    siteConsent.onMessage(request, sender)
+      .then((result) => sendResponse(result))
+      .catch(() => sendResponse({ ok: false }))
     return true
   }
   // The popup's consent, delivery, decline and listing of session handovers (RD-120-45). The

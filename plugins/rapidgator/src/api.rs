@@ -8,18 +8,24 @@
 //! (`user/login?login=&password=`, `file/info?token=&file_id=`, `file/download?token=&file_id=`)
 //! and the `{"response": T|null, "status": <int>, "details": "..."}` envelope shape are confirmed
 //! verbatim. `check_account` skips a separate `user/info` call — that endpoint only validates a
-//! *cached* session, which this plugin never has (`user/login`'s own response already carries
-//! `user`/`storage`). [`classify_status`]/[`ensure_http_status`]'s doc comments carry the full
-//! per-branch enumeration and retry-delay provenance; the exhaustive walk-through of every error
-//! arm this implements lives in `api/tests.rs`'s module doc, next to the tests that assert each
-//! one.
+//! session, and `user/login`'s own response already carries `user`/`storage`; the host gives an
+//! account check a login answer at most five minutes old.
+//!
+//! What a refusal means is decided in `api/errors.rs`.
+//!
+//! Read for the behaviour, the refusals excepted: JDownloader, `RapidGatorNet.java`
+//! (GPL-3.0-or-later).
 
 use plugin_common::address::Parts;
-use plugin_common::failure::{ApiFailure, ErrorKind, HttpError, HttpWords};
+use plugin_common::failure::{ApiFailure, HttpError, HttpWords};
 use plugin_common::label::civil_date;
 use serde::Deserialize;
 
 use crate::messages;
+
+mod errors;
+
+pub(crate) use errors::{Call, error_from_envelope, from_account};
 
 /// Bare hostnames (no `www.` prefix) this hoster's file links carry.
 pub(crate) const MATCH_HOSTS: &[&str] = &["rapidgator.net", "rg.to", "rapidgator.asia"];
@@ -58,7 +64,7 @@ pub(crate) fn parse_download_url(raw: &str) -> Result<String, ApiFailure> {
 }
 
 /// Generic `{"response": T|null, "status": <int>, "details": "..."}` envelope every Rapidgator
-/// v2 endpoint answers with (see the module-level IMPL-VERIFY note on classification).
+/// v2 endpoint answers with.
 #[derive(Deserialize)]
 pub(crate) struct Envelope<T> {
     pub(crate) response: Option<T>,
@@ -70,6 +76,12 @@ pub(crate) struct Envelope<T> {
 #[derive(Deserialize)]
 pub(crate) struct LoginResult {
     pub(crate) token: Option<String>,
+    pub(crate) user: Option<UserInfo>,
+}
+
+/// `response` of `GET user/info`: the same `user` a login carries, as it is now.
+#[derive(Deserialize)]
+pub(crate) struct AccountResult {
     pub(crate) user: Option<UserInfo>,
 }
 
@@ -110,164 +122,21 @@ pub(crate) fn premium_until(premium: bool, premium_end_time: Option<i64>) -> Opt
     premium_end_time.filter(|_| premium).map(civil_date)
 }
 
-/// Classifies a non-success `status`/`details` pair from the envelope, in the known precedence
-/// order (see `api/tests.rs`'s module doc for the full per-branch enumeration this implements,
-/// with retry-delay provenance).
-///
-/// `trust_404`: `file/info` passes `true` (a 404 there is trusted unconditionally as "file
-/// offline"); `file/download` passes `false`, because a 404 on that endpoint is explicitly *not*
-/// trusted — the known note: "Rapidgator API IN SOME SITUATIONS has a bug which will return invalid
-/// offline status. Do NOT trust this status anymore!" (this is an API-bug workaround, unrelated to
-/// session caching). An untrusted 404 is retried instead of declared offline.
-fn classify_status(status: i64, message: &str, trust_404: bool) -> ApiFailure {
-    let lower = message.to_ascii_lowercase();
-    if status == 423 || lower.contains("exceeded traffic") {
-        return ApiFailure::new(ErrorKind::RateLimited(Some(300)), messages::LIMIT_REACHED);
-    }
-    if message.contains("Denied by IP") {
-        return ApiFailure::new(ErrorKind::RateLimited(Some(7200)), messages::IP_DENIED);
-    }
-    if message.contains("Please wait") {
-        return ApiFailure::new(ErrorKind::RateLimited(Some(300)), messages::LOGIN_THROTTLED);
-    }
-    if message.contains("User is not PREMIUM")
-        || message.contains("This file can be downloaded by premium only")
-        || message.contains("You can download files up to")
-    {
-        return ApiFailure::new(ErrorKind::AuthRequired, messages::PREMIUM_REQUIRED);
-    }
-    if message.contains("Login or password is wrong")
-        || message.contains("Error: Error e-mail or password")
-        || message.contains("Password cannot be blank")
-        || message.contains("User is FROZEN")
-        || lower
-            .contains("error: account locked for violation of our terms. please contact support.")
-        || message.contains("Parameter login or password is missing")
-        || (status == 401 && lower.contains("wrong e-mail or password"))
-    {
-        return ApiFailure::new(ErrorKind::AccountInvalid, messages::BAD_CREDENTIALS);
-    }
-    if status == 401
-        || lower.contains("session not exist")
-        || lower.contains("session doesn't exist")
-    {
-        return ApiFailure::new(ErrorKind::Transient(None), messages::SESSION_INVALID);
-    }
-    match status {
-        404 if trust_404 => ApiFailure::new(ErrorKind::Offline, messages::FILE_OFFLINE),
-        404 => ApiFailure::new(
-            ErrorKind::Transient(Some(60)),
-            messages::DOWNLOAD_404_UNTRUSTED,
-        ),
-        500 => ApiFailure::new(ErrorKind::Transient(Some(300)), messages::SERVER_ERROR),
-        503 => ApiFailure::new(ErrorKind::Transient(Some(1800)), messages::SERVER_ERROR),
-        _ if lower.contains("this download session is not for you")
-            || lower.contains("session not found") =>
-        {
-            ApiFailure::new(ErrorKind::Transient(None), messages::SESSION_INVALID)
-        }
-        // A temporary block of 60 seconds — the same kind as "Denied by IP"/traffic-limit
-        // above, so `RateLimited` rather than
-        // `AccountInvalid` (see `messages::IP_CONFIRMATION_REQUIRED`'s doc comment).
-        _ if message
-            .contains("Error: You requested login to your account from unusual Ip address") =>
-        {
-            ApiFailure::new(
-                ErrorKind::RateLimited(Some(60)),
-                messages::IP_CONFIRMATION_REQUIRED,
-            )
-        }
-        _ => {
-            // An unrecognized error is retryable (60s), not permanent.
-            let text = messages::api_error(status, message);
-            ApiFailure::new(
-                ErrorKind::Transient(Some(60)),
-                (messages::API_ERROR, text.as_str()),
-            )
-            .with_param("api_status", status.to_string())
-            .with_param("message", message)
-        }
-    }
-}
-
-/// Checks an envelope's `status`/`details` pair; `None` for success (`status` absent or `200`).
-/// `trust_404` — see [`classify_status`].
-pub(crate) fn error_from_envelope(
-    status: Option<i64>,
-    details: Option<&str>,
-    trust_404: bool,
-) -> Option<ApiFailure> {
-    let status = match status {
-        None | Some(200) => return None,
-        Some(value) => value,
-    };
-    Some(classify_status(
-        status,
-        details.unwrap_or("Unknown Rapidgator API error"),
-        trust_404,
-    ))
-}
-
-/// Maps a bare HTTP status whose body did not parse as an [`Envelope`] (the status checks run
-/// before any JSON parsing is attempted). `trust_404` — see [`classify_status`]; the same
-/// distinction applies here too.
-///
-/// Rapidgator's own statuses come first — an untrusted 404, 416, 423 and the long waits
-/// known for 500 and 503 — and everything else goes through the mapping every plugin shares
-/// (`plugin_common::http_status`, RD-191-07): 403 is a refused account like 401, a trusted 404
-/// and a 410 are final (`Permanent`, owner 2026-10-04), a 451 is `Offline` and retried, and a
-/// 429 carries the `Retry-After` it stated. A stated wait also replaces the fixed one on a 500
-/// or 503.
+/// The refusal in a bare HTTP status, whose body is no [`Envelope`]: what `api/errors.rs` says
+/// about it, else the mapping every plugin shares (RD-191-07).
 pub(crate) fn ensure_http_status(
     status: u16,
-    trust_404: bool,
+    call: Call,
     retry_after: Option<u64>,
 ) -> Result<(), ApiFailure> {
-    use plugin_common::HttpRefusal;
-    let wait = plugin_common::http_status(status, retry_after)
-        .err()
-        .and_then(|refusal| match refusal {
-            HttpRefusal::RateLimited(wait) | HttpRefusal::ServerError(wait) => wait,
-            _ => None,
-        });
-    match status {
-        404 if !trust_404 => {
-            return Err(ApiFailure::new(
-                ErrorKind::Transient(Some(60)),
-                messages::DOWNLOAD_404_UNTRUSTED,
-            ));
-        }
-        416 => {
-            return Err(ApiFailure::new(
-                ErrorKind::Transient(Some(300)),
-                messages::SERVER_ERROR,
-            ));
-        }
-        423 => {
-            return Err(ApiFailure::new(
-                ErrorKind::RateLimited(Some(300)),
-                messages::LIMIT_REACHED,
-            ));
-        }
-        500 => {
-            return Err(ApiFailure::new(
-                ErrorKind::Transient(wait.or(Some(3600))),
-                messages::SERVER_ERROR,
-            ));
-        }
-        503 => {
-            return Err(ApiFailure::new(
-                ErrorKind::Transient(wait.or(Some(300))),
-                messages::SERVER_ERROR,
-            ));
-        }
-        _ => {}
+    match errors::bare_http_status(status, call, retry_after) {
+        Some(failure) => Err(failure),
+        None => HTTP.ensure_http_status(status, retry_after),
     }
-    HTTP.ensure_http_status(status, retry_after)
 }
 
-/// How Rapidgator's codes name every status class [`ensure_http_status`] leaves to the shared
-/// mapping; a 429 and a 5xx carry the wait they stated.
+/// How Rapidgator's codes name every status class of the shared mapping; a 429 and a 5xx carry
+/// the wait they stated.
 ///
 /// Without a stated wait a `429` waits a minute and a `5xx` five minutes: the fallback the
 /// API plugins share (RD-1120-10).

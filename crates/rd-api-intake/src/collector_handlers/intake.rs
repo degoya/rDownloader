@@ -10,7 +10,9 @@ use super::crawl::expand_crawled_links;
 use super::links::{CapturedLink, LinkOrigin};
 use crate::{
     ApiError, AppState,
+    click_and_load_autostart::Start,
     collector_intake::{adopt_remote_credentials, is_service_disabled, providers_for},
+    container_enqueue::Take,
     dto::{CaptureLinkRequest, CollectorIntakeRequest, CollectorIntakeResponse},
 };
 
@@ -34,7 +36,16 @@ pub async fn collector_intake_inner(
     state: &AppState,
     request: CollectorIntakeRequest,
 ) -> Result<CollectorIntakeResponse, ApiError> {
-    intake(state, request, Vec::new()).await
+    intake(state, request, Vec::new(), Start::No).await
+}
+
+/// The same, with what becomes of the links after their check (RD-1730-04).
+pub(super) async fn collector_intake_starting(
+    state: &AppState,
+    request: CollectorIntakeRequest,
+    start: Start,
+) -> Result<CollectorIntakeResponse, ApiError> {
+    intake(state, request, Vec::new(), start).await
 }
 
 /// The intake of links a site rule already found: the entry somebody picked from a series
@@ -45,16 +56,24 @@ pub(crate) async fn collector_intake_crawled(
     request: CollectorIntakeRequest,
     crawled: Vec<rd_plugin_ext::CrawledLink>,
 ) -> Result<CollectorIntakeResponse, ApiError> {
-    intake(state, request, crawled).await
+    intake(state, request, crawled, Start::No).await
 }
 
 async fn intake(
     state: &AppState,
     request: CollectorIntakeRequest,
     crawled: Vec<rd_plugin_ext::CrawledLink>,
+    start: Start,
 ) -> Result<CollectorIntakeResponse, ApiError> {
-    // Whether this hand-over is queued once checked, and whether paused (RD-1540-04).
-    let enqueue = request.enqueue.then_some(request.start_paused);
+    // What of this hand-over is queued once checked: what it asks for itself (RD-1540-04), or
+    // Click'n'Load's links by the setting (RD-1730-04).
+    let take = if request.enqueue {
+        Some(Take::OnlineLinks {
+            start_paused: request.start_paused,
+        })
+    } else {
+        (start == Start::Checked).then_some(Take::CheckedOnline)
+    };
     // Bounded as a rename is, and refused before anything is stored (RD-1560-09).
     let package_name = stated_package_name(request.package_name)?;
     let password = stated_package_password(request.password)?;
@@ -136,14 +155,14 @@ async fn intake(
     hold_to_reach(state, &candidates, &held).await?;
     // Followed before the check starts, so a check that is over at once is heard; the same
     // follower an imported container's packages wait on (RD-1540-04).
-    let completed = enqueue.map(|_| state.intake.link_check.follow_completed());
+    let queued = take.map(|take| (take, state.intake.link_check.follow_completed()));
     state.intake.link_check.check_batch(batch.id).await;
-    if let (Some(start_paused), Some(completed)) = (enqueue, completed) {
+    if let Some((take, completed)) = queued {
         crate::container_enqueue::after_check(
             state.clone(),
             completed,
             std::collections::HashSet::from([batch.id]),
-            crate::container_enqueue::Take::OnlineLinks { start_paused },
+            take,
         );
     }
     let left_out = crawled.left_out.saturating_add(unparsed);
@@ -164,6 +183,7 @@ async fn intake(
         crawled_found: crawled.found,
         crawled_dropped: crawled.dropped,
         crawled_left_out: left_out,
+        start_withheld: start == Start::Withheld,
     })
 }
 

@@ -7,6 +7,9 @@
 //! `MalwareAdvisory`, `limitReachedTTL` — were not seen live and are covered by synthetic
 //! fixtures that say so. Everything is a substring scan over one page; there is no HTML
 //! parser in the sandbox and none is needed for four attributes.
+//!
+//! Read for the behaviour: JDownloader, `MediafireCom.java` (GPL-3.0-or-later).
+//! Also read: pyLoad, `MediafireCom.py` (AGPL-3.0-or-later).
 
 use plugin_common::html::decode_entities;
 

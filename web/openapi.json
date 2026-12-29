@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.72.0"
+    "version": "1.73.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -7573,6 +7573,7 @@
           "capture"
         ],
         "summary": "A capture batch with `enqueue` needs `capture:queue` as well (RD-1540-04): queueing is what\nthat right grants the tray's \"Add all from LinkGrabber\", and a hand-over that queues by itself\nis the same act. Refused before anything is stored, with the code and the scope\n`require_capture_scope` names.",
+        "description": "Click'n'Load links (`source` `click_and_load` with `sent_by_page`) start without `enqueue` when the setting\n`click_and_load_autostart` is on and the token holds `capture:queue`; without that right they\nare taken all the same, wait in the LinkGrabber, and the answer has `start_withheld`.",
         "operationId": "capture_intake",
         "requestBody": {
           "content": {
@@ -8127,6 +8128,8 @@
         "tags": [
           "capture"
         ],
+        "summary": "Takes a page's Click'n'Load request from the browser extension.",
+        "description": "The links go to the LinkGrabber and are checked. With the setting `click_and_load_autostart`\nthe ones found online start afterwards, if the token holds `capture:queue`; without that right\nthey wait, and the answer says so with `start_withheld`.",
         "operationId": "capture_click_and_load",
         "requestBody": {
           "content": {
@@ -15004,6 +15007,161 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:admin"
+            ]
+          },
+          {
+            "session": [
+              "api:admin"
+            ]
+          }
+        ],
+        "x-required-scope": "api:admin"
+      }
+    },
+    "/api/v1/diagnostics/logs/export": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "summary": "The filtered log as a text file.",
+        "description": "Every record the filter matches, newest first and ungrouped, redacted by the rules of the\ndiagnostic bundle: credentials, file, server and account names, addresses, links and paths\nare taken out, and a field outside the allowlist keeps its name and shows `[removed]`. The\nfile holds the newest 10,000 entries and at most 16 MiB of their texts; when a limit cut it\noff, its head says so.",
+        "operationId": "export_log_records",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "query",
+            "description": "This level and the more severe ones: `trace`, `debug`, `info`, `warn` or `error`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "component",
+            "in": "query",
+            "description": "A component prefix, such as `rd_http`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "description": "A stable code, exactly.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "correlation_id",
+            "in": "query",
+            "description": "A correlation id, exactly.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "A case-insensitive substring of the message.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "RFC 3339; records at or after this moment.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "RFC 3339; records at or before this moment.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Newest entries to write (1-10000); all 10000 when absent.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The redacted log as plain text",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "diagnostics.invalid_query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -44870,6 +45028,10 @@
             ],
             "description": "Archive password announced with the links.\n\nReadable again on the package (RD-104-04); see `DownloadPackage::password`."
           },
+          "sent_by_page": {
+            "type": "boolean",
+            "description": "The links are a page's own Click'n'Load request, taken by the desktop agent's port. Only\nthose may start by the setting `click_and_load_autostart`; a `rdownloader://` link, which\nhas the source `click_and_load` too, comes without it and waits in the LinkGrabber. Read\non `capture/batches` alone (RD-1730-04)."
+          },
           "source": {
             "$ref": "#/components/schemas/IngressSource"
           },
@@ -44903,7 +45065,8 @@
           "skipped_disabled",
           "crawled_found",
           "crawled_dropped",
-          "crawled_left_out"
+          "crawled_left_out",
+          "start_withheld"
         ],
         "properties": {
           "batch": {
@@ -44950,6 +45113,10 @@
             "format": "int32",
             "description": "Links dropped by the domain blocklist before candidates were created.",
             "minimum": 0
+          },
+          "start_withheld": {
+            "type": "boolean",
+            "description": "Click'n'Load links that would have started by themselves (`click_and_load_autostart`), but\nthe device that handed them over was paired without `capture:queue`. They wait in the\nLinkGrabber."
           }
         }
       },
@@ -47644,6 +47811,15 @@
             ],
             "format": "int64",
             "description": "Seconds until the queue is through, or `None` when no honest figure exists.",
+            "minimum": 0
+          },
+          "limit_bytes_per_second": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The limit on all downloads together in force right now: the stricter of the hand-set one\nand the active bandwidth profile's; `None` without one. Limits of a host, an account, a\ncategory, a protocol or a package are not in it.",
             "minimum": 0
           },
           "paused_for_reconnect": {
@@ -51250,6 +51426,13 @@
           },
           "component": {
             "type": "string"
+          },
+          "copy_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The entry as text to pass on, redacted like the diagnostic bundle: file, server and\naccount names, addresses, links and paths are taken out. Left out over MCP."
           },
           "correlation_id": {
             "type": [
@@ -60752,7 +60935,7 @@
           "auto_remove_delay_hours": {
             "type": "integer",
             "format": "int32",
-            "description": "How long a package stays after it finished, in hours (1–720).",
+            "description": "How long a package stays after it finished, in hours (0–720). 0 removes it as soon as\nunpacking, seeding, scripts, uploads and moves are done too; files on disk stay.",
             "default": 24,
             "minimum": 0
           },
@@ -60843,6 +61026,11 @@
             "type": "boolean",
             "description": "\"Remove failed packages\" also deletes every file of those packages from disk, the\nfinished ones included; off deletes only what did not finish.",
             "default": true
+          },
+          "click_and_load_autostart": {
+            "type": "boolean",
+            "description": "Start the links of a Click'n'Load hand-over once they are checked (RD-1730-04). Off by\ndefault: any website the person visits can send such links. Only links found online start;\noffline, unknown and duplicate ones and those that need a choice wait in the LinkGrabber.\nThe device that hands them over needs `capture:queue`, or its links wait too.",
+            "default": false
           },
           "completion_action": {
             "$ref": "#/components/schemas/CompletionAction",

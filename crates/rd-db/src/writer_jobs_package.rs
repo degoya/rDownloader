@@ -42,6 +42,10 @@ impl Writer {
         else {
             return Ok(());
         };
+        // A file of a finished package moved: a seed ended, or a failed file was removed.
+        if current == "completed" {
+            self.events.package_work().ended();
+        }
         let rows: Vec<(String, Option<String>)> =
             sqlx::query_as("SELECT state, last_error_json FROM downloads WHERE package_id = ?")
                 .bind(package_id.to_string())
@@ -173,6 +177,9 @@ impl Writer {
         insert_event(&mut transaction, &event).await?;
         transaction.commit().await?;
         let _ = self.events.send(event);
+        if state == rd_core::PackageState::Completed {
+            self.events.package_work().ended();
+        }
         Ok(())
     }
 

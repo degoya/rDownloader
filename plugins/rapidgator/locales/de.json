@@ -17,8 +17,6 @@
     "rapidgator.http_error": "Rapidgator-HTTP-Status {status}",
     "rapidgator.invalid_response": "Ungültige Rapidgator-Antwort",
     "rapidgator.invalid_url": "Ungültige Provider-URL: {error}",
-    "rapidgator.ip_confirmation_required": "Rapidgator verlangt eine Bestätigung dieses Logins über die an das Konto gesendete E-Mail",
-    "rapidgator.ip_denied": "Rapidgator hat die Anfrage von dieser IP-Adresse abgelehnt",
     "rapidgator.limit_reached": "Das Rapidgator-Traffic- oder Speicherlimit wurde erreicht",
     "rapidgator.login_throttled": "Der Rapidgator-Login wurde gedrosselt; zu viele Login-Versuche in letzter Zeit",
     "rapidgator.no_download_url": "Rapidgator hat keine Download-URL zurückgegeben",
@@ -31,6 +29,7 @@
     "rapidgator.server_error": "Rapidgator-Serverfehler",
     "rapidgator.session_invalid": "Rapidgator hat die Login-Sitzung als ungültig gemeldet",
     "rapidgator.timer_not_started": "Rapidgator hat den Countdown vor dem Download nicht gestartet (Status: {state})",
+    "rapidgator.two_factor_required": "Rapidgator verlangt einen Zwei-Faktor-Code, den dieses Plugin nicht senden kann",
     "rapidgator.unsupported_link": "Kein unterstützter Rapidgator-Link"
   }
 }

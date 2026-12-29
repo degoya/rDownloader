@@ -17,8 +17,6 @@
     "rapidgator.http_error": "Rapidgator HTTP status {status}",
     "rapidgator.invalid_response": "Invalid Rapidgator response",
     "rapidgator.invalid_url": "Invalid provider URL: {error}",
-    "rapidgator.ip_confirmation_required": "Rapidgator requires confirming this login via the e-mail sent to the account",
-    "rapidgator.ip_denied": "Rapidgator denied the request from this IP address",
     "rapidgator.limit_reached": "Rapidgator traffic or storage limit was reached",
     "rapidgator.login_throttled": "Rapidgator login was throttled; too many recent login attempts",
     "rapidgator.no_download_url": "Rapidgator did not return a download URL",
@@ -31,6 +29,7 @@
     "rapidgator.server_error": "Rapidgator server error",
     "rapidgator.session_invalid": "Rapidgator reported the login session as invalid",
     "rapidgator.timer_not_started": "Rapidgator did not start the pre-download countdown (state: {state})",
+    "rapidgator.two_factor_required": "Rapidgator asks for a two-factor code, which this plugin cannot send",
     "rapidgator.unsupported_link": "Not a supported Rapidgator link"
   }
 }

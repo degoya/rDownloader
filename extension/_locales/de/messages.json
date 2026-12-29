@@ -522,6 +522,15 @@
   "cnlSentMany": {
     "message": "Click'n'Load: $1 Pakete an den LinkGrabber gesendet. Links insgesamt: $2."
   },
+  "cnlStartWithheld": {
+    "message": "Click'n'Load: $1 Links warten im LinkGrabber. Diese Kopplung darf nicht direkt herunterladen. Kopple die Erweiterung neu mit „Darf direkt herunterladen“, damit sie von selbst starten."
+  },
+  "cnlStartWithheldOne": {
+    "message": "Click'n'Load: $1 Link wartet im LinkGrabber. Diese Kopplung darf nicht direkt herunterladen. Kopple die Erweiterung neu mit „Darf direkt herunterladen“, damit er von selbst startet."
+  },
+  "cnlStartWithheldMany": {
+    "message": "Click'n'Load: $1 Pakete warten im LinkGrabber. Links insgesamt: $2. Diese Kopplung darf nicht direkt herunterladen. Kopple die Erweiterung neu mit „Darf direkt herunterladen“, damit sie von selbst starten."
+  },
   "cnlFailed": {
     "message": "Click'n'Load fehlgeschlagen: $1"
   },

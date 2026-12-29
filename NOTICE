@@ -1,0 +1,74 @@
+SOURCES rDOWNLOADER LEARNED FROM
+
+rDownloader is free software, Copyright (C) 2026 Alexander Herling / DEGOYA.digital, licensed under
+the GNU General Public License, version 3 or (at your option) any later version (see LICENSE).
+
+Two other download managers showed how the services rDownloader talks to behave. Thank you to the
+people who wrote them and keep them open.
+
+JDownloader
+    https://jdownloader.org
+    GNU General Public License, version 3 or (at your option) any later version
+
+        jDownloader - Downloadmanager
+        Copyright (C) 2013  JD-Team support@jdownloader.org
+
+    The year differs from file to file (2009 to 2015 in those named below). K2SApi.java,
+    TurbobitCore.java, XFileSharingProBasic.java, MegaConz.java and AccountSettings.java carry no
+    copyright line of their own.
+
+pyLoad
+    https://pyload.net
+    GNU Affero General Public License, version 3 or (at your option) any later version; its plugins
+    state "GPLv3"
+
+ResolveURL, a module for Kodi, was read for one plugin as well.
+    https://github.com/Gujal00/ResolveURL
+    The file read, linksnappy.py: Copyright (C) 2020 Twilight0, GNU General Public License, version 3
+    or (at your option) any later version
+
+What was learned: which addresses and fields a service uses, what its messages mean, and how long to
+wait after them. Most of rDownloader is its own code, written in Rust with its own structure. That
+is not true of the part under "Follows closely": it takes a collected list from JDownloader's source,
+changed for rDownloader in 2026.
+
+Versions up to 1.72 contain that part and five more that followed JDownloader's source closely, in
+the order, the grouping and the waiting times of their tables: the error tables of the Rapidgator,
+Keep2Share and LinkSnappy APIs, the messages of 1fichier's file page, and KatFile's premium notice
+and waiting time. The source files of versions 1.25 to 1.72 did not name JDownloader as the source.
+The five were written anew for 1.73, from the providers' own descriptions and our notes, without using
+that source or the old code. Single facts known only through JDownloader are named below.
+
+Follows closely
+    plugins/xfs-generic     the list the domains were taken from: the classes on XFileSharingProBasic.java;
+                            the 166 domains that showed the expected sign-in form on 2026-12-28 are
+                            left of it, the other 39 of 205 were removed
+
+Written anew, with single facts known only through JDownloader's source and none of its code
+    plugins/keep2share, error table          the field timeRemaining and its unit; K2SApi.java
+    plugins/linksnappy, error table          the server's texts; LinkSnappyCom.java
+    plugins/onefichier, page messages        the server's texts; OneFichierCom.java
+    plugins/katfile, notices of the page     two marks, one script value and its unit; KatfileCom.java
+
+Read for the behaviour of a service or a format, written independently
+    plugins/rapidgator, requests, free way   JDownloader, RapidGatorNet.java
+    plugins/keep2share, requests, free way   JDownloader, K2SApi.java
+    plugins/nitroflare                       JDownloader, NitroFlareCom.java; pyLoad, NitroflareCom.py
+    plugins/ddownload                        JDownloader, DdownloadCom.java
+    plugins/xfs-common                       JDownloader, XFileSharingProBasic.java; pyLoad, xfs_account.py
+    plugins/debridlink                       JDownloader, DebridLinkCom.java
+    plugins/alldebrid                        JDownloader, AllDebridCom.java
+    plugins/krakenfiles                      JDownloader, KrakenfilesCom.java; pyLoad, KrakenfilesCom.py
+    plugins/mediafire                        JDownloader, MediafireCom.java; pyLoad, MediafireCom.py
+    plugins/turbobit-common, plugins/hitfile JDownloader, TurbobitCore.java, HitFileNet.java
+    plugins/onefichier, API, page            JDownloader, OneFichierCom.java
+    plugins/katfile, forms                   JDownloader, KatfileCom.java
+    plugins/mega-common                      JDownloader, MegaConz.java
+    plugins/peeplink-crawler                 JDownloader, PrrpLinkIn.java
+    plugins/linksnappy, the request          JDownloader, LinkSnappyCom.java; pyLoad, LinksnappyCom.py;
+                                             ResolveURL, linksnappy.py
+    crates/rd-collector, DLC                 pyLoad, DLC.py
+    crates/rd-collector, RSDF                pyLoad, RSDF.py
+    crates/rd-api-admin, account import      JDownloader, AccountSettings.java
+
+The licences of the libraries and programs rDownloader contains are in THIRD-PARTY-NOTICES.txt.

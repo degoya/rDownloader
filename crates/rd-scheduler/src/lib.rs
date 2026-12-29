@@ -54,6 +54,7 @@ mod host_holds;
 mod host_wait;
 mod hostblock;
 pub mod hoster_catalogue;
+mod hoster_tries;
 #[cfg(test)]
 mod kept_progress_tests;
 #[cfg(test)]

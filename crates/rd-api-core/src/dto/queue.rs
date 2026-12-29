@@ -130,6 +130,10 @@ pub struct DownloadProgressEntry {
 #[derive(Serialize, ToSchema)]
 pub struct DownloadRatesResponse {
     pub bytes_per_second: u64,
+    /// The limit on all downloads together in force right now: the stricter of the hand-set one
+    /// and the active bandwidth profile's; `None` without one. Limits of a host, an account, a
+    /// category, a protocol or a package are not in it.
+    pub limit_bytes_per_second: Option<u64>,
     /// Bytes still to fetch across queued, retrying, resolving and downloading entries;
     /// `None` while one of them has no known size.
     pub transferring_remaining_bytes: Option<rd_core::ByteCount>,

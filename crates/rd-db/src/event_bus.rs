@@ -19,6 +19,8 @@ use std::{
 use rd_core::{EventEnvelope, EventId};
 use tokio::sync::broadcast;
 
+use crate::package_work::PackageWork;
+
 /// How many events the buffer holds at most.
 ///
 /// The busiest event is `download.progress`, throttled by the writer to one per download every
@@ -51,6 +53,8 @@ pub enum Replay {
 #[derive(Clone)]
 pub struct EventBus {
     inner: Arc<Mutex<Inner>>,
+    /// Beside the events, for the ends of work that are none (RD-1730-05).
+    work: PackageWork,
 }
 
 struct Inner {
@@ -95,6 +99,7 @@ impl EventBus {
                 max_bytes: bytes,
                 next_seq: 0,
             })),
+            work: PackageWork::default(),
         }
     }
 
@@ -145,6 +150,10 @@ impl EventBus {
             next: inner.next_seq,
             replayed: VecDeque::new(),
         }
+    }
+
+    pub(crate) fn package_work(&self) -> &PackageWork {
+        &self.work
     }
 
     /// How many events the buffer currently holds.

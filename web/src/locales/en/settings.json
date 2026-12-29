@@ -146,7 +146,7 @@
     "label": "Remove finished packages",
     "description": "A machine that downloads unattended fills its queue with finished packages. This clears them out after they have been finished for a while.",
     "delay_label": "Keep for",
-    "delay_description": "Hours a finished package stays in the queue (1–720).",
+    "delay_description": "Hours a finished package stays in the queue (0–720). With 0 it goes as soon as unpacking, seeding, scripts, uploads and moves are done too. The files stay on disk.",
     "keep_failed_label": "Keep packages with errors",
     "keep_failed_description": "A package holding a file that did not finish is left alone."
   },
@@ -1462,5 +1462,10 @@
   "replace_slow_connections": {
     "label": "Replace a connection that became slow",
     "description": "When a connection stays below a tenth of its own speed for a minute, rDownloader continues once over a new one from the same place. If that does not help or the server is overloaded, this hoster is left alone for an hour. If it does not accept the link a second time, the file needs a new one, with premium one more premium link; the hoster is then left alone for 30 days."
+  },
+  "click_and_load_autostart": {
+    "label": "Start Click'n'Load automatically",
+    "description": "Links a website sends by Click'n'Load start by themselves once they are checked, through the browser extension and the desktop agent. Links that are offline, unknown or duplicates, or that need a choice, still wait in the LinkGrabber. The device must be paired with “May download directly” (extension) or “May control the queue” (agent), or its links wait there too.",
+    "warning": "Any website you visit can send such links and so start downloads."
   }
 }

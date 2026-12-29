@@ -202,7 +202,7 @@ async fn a_stated_limit_becomes_an_ip_block_with_the_parsed_seconds() {
     assert!(host.waits.lock().expect("mock lock").is_empty());
 }
 
-/// A limit stated without a duration keeps the five-minute default.
+/// A limit stated without a duration waits twenty minutes.
 #[tokio::test]
 async fn a_limit_without_a_duration_still_blocks_the_hoster() {
     let host = MockHost::free(
@@ -219,7 +219,7 @@ async fn a_limit_without_a_duration_still_blocks_the_hoster() {
     assert_eq!(
         failure.category,
         FailureKind::IpBlocked {
-            retry_after_seconds: Some(300)
+            retry_after_seconds: Some(1200)
         }
     );
 }
@@ -241,7 +241,7 @@ async fn the_no_free_slots_notice_blocks_the_hoster_under_its_own_code() {
     assert_eq!(
         failure.category,
         FailureKind::IpBlocked {
-            retry_after_seconds: Some(300)
+            retry_after_seconds: Some(1200)
         }
     );
     assert_eq!(failure.code.as_deref(), Some("1fichier.no_free_slots"));
@@ -376,6 +376,45 @@ async fn a_posted_form_without_a_link_reports_a_diagnosis() {
     assert!(failure.params.contains_key("diagnosis"));
 }
 
+/// A page that offers the file may state the rules of the free offer beside it. They count only
+/// in the answer to the form.
+#[tokio::test]
+async fn a_rule_beside_an_offered_file_counts_only_after_the_form() {
+    let offered = r#"<span class="tier-name">a.rar</span><form method="POST" action=""></form>
+<p>Without Premium, you can only download one file at a time</p>"#;
+    let host = MockHost::free(vec![html(offered), html(offered)], None);
+    let failure = resolver(&host)
+        .resolve(free_request())
+        .await
+        .expect_err("the answer refuses");
+
+    assert_eq!(
+        failure.category,
+        FailureKind::IpBlocked {
+            retry_after_seconds: Some(1200)
+        }
+    );
+    assert_eq!(host.request_count(), 2, "the form was sent");
+}
+
+/// Requests that came too quickly wait two minutes.
+#[tokio::test]
+async fn too_fast_waits_two_minutes() {
+    let host = MockHost::free(vec![html("<div>Your requests are too fast</div>")], None);
+    let failure = resolver(&host)
+        .resolve(free_request())
+        .await
+        .expect_err("too fast");
+
+    assert_eq!(
+        failure.category,
+        FailureKind::RateLimited {
+            retry_after_seconds: Some(120)
+        }
+    );
+    assert_eq!(failure.code.as_deref(), Some("1fichier.flood"));
+}
+
 /// A server-side problem is transient, not a permanent failure of the link.
 #[tokio::test]
 async fn a_server_error_page_is_transient() {
@@ -388,7 +427,7 @@ async fn a_server_error_page_is_transient() {
     assert_eq!(
         failure.category,
         FailureKind::Transient {
-            retry_after_seconds: Some(600)
+            retry_after_seconds: Some(1200)
         }
     );
     assert_eq!(failure.code.as_deref(), Some("1fichier.server_error"));

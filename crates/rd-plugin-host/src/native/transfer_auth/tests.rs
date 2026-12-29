@@ -35,6 +35,7 @@ fn basic_provider(username_required: bool, domains: &[&str]) -> ProviderSpec {
             requests_per_second: None,
         }],
         request_domains: vec!["www.seedr.cc".to_owned()],
+        session_token: None,
         cookie_scope: None,
         match_hosts: vec!["www.seedr.cc".to_owned()],
         host_aliases: Vec::new(),

@@ -334,8 +334,8 @@ person in their own browser through the extension.
   owner, 2026-10-07): *FTP, SFTP, WebDAV & S3* (*FTP, SFTP & WebDAV*, *S3*) and *Media, galleries
   & streams* (*Media*, *Galleries*, *Streams*), each service's *off* notice on its own tab.
   And a page of a few cards each a subject of its own splits by subject (RD-1240-26; owner,
-  2026-10-10): *LinkGrabber* (*General* with the two switches for every link — mirrors and
-  duplicates in the history —, *Blocklist*, *Containers*, *LinkFilter*; the general switches first
+  2026-10-10): *LinkGrabber* (*General* with the switches for every link — mirrors and
+  duplicates in the history among them — and the one that starts Click'n'Load links, *Blocklist*, *Containers*, *LinkFilter*; the general switches first
   because they apply to every link, the rule's one exception to the kept order), *Interface*
   (*This browser* | *Display*), *Post-processing* (*Unpacking* | *Repair & cleanup* | *Package
   names* | *Malware scan (ClamAV)* | *Scripts & upload*: the malware scan and the package names
@@ -916,6 +916,11 @@ its `MAX`, and on one fewer until `MAX` is lowered in the same commit. A hand-bu
 stays on purpose enters the test's `ALLOWED` list only with the passage of this document that says
 why, by line range and a quoted phrase; where no passage says so yet, it is written here first, or
 the control is converted.
+
+**A whole row to copy has no field.** A log entry carries an icon `UButton` at the end of its line, with the
+same two seconds and the same toast. What is copied or exported to be passed on is the text the
+service redacted, never what the page draws, and the page says what is missing in it
+(RD-1730-08).
 
 ### Secret Fields Say What They Are For
 
@@ -1875,6 +1880,17 @@ name, and `data-hidden-columns` on the same container hides its cells in the hea
 row (`main.css`). The name cannot be switched off — it is what a row is — and the choice is kept
 per list in this browser like the widths (`useQueueColumns.ts`, every access guarded).
 
+**A package says what it is to the queue in a word, under its count** (RD-1730-06). A running and a
+waiting package both read `0/11`, so the state cell has a second line at `text-2xs`: an icon and a word,
+the full sentence as its `title`. At work is bold in the primary colour (*Downloading*, *Working*) with a
+3 px primary edge on the row; waiting is muted with its place (*Waiting · place 3*); a held package names
+its reason and never a place. The words are short enough for the column's 128 px in every language, and
+below 560 px the line stands beside the count. A finished or failed package has none: its glyph or its
+error count says it. `usePackageQueue.ts` decides, `PackageQueueLine.vue` draws. *Active first* is a switch
+beside the filter, off by default: it moves the packages at work to the top of the view, after a sort if
+there is one. Unlike a sort it leaves dragging on, because a drop on a package still has one meaning in
+the queue: before that package.
+
 **A sort of the download list is the viewer's, never the queue's** (RD-1190-16). The labels of the
 download list's column header are buttons (`variant="link"`, the direction as a trailing glyph):
 a click sorts by that column — name, state, progress, size, category — the packages by their
@@ -1977,6 +1993,12 @@ A figure reads in the interface language, like the field it was typed into (RD-1
   `localeCompare` that leaves the language to the browser.
 - **"Label: value" is `common.text.labelled`, a quoted text `common.text.quoted`**: French puts a
   space before the colon, and every language has its own quotation marks.
+- **A limit in a graph is a dashed line in the warning colour, named in the graph's head** beside a
+  piece of the same dashed line (RD-1730-07, `SpeedHistoryChart.vue`), so neither colour nor position
+  has to explain it; the graph's accessible name says it too. The line keeps the limit each moment
+  had — a step where it changed, a gap where there was none — and always lies inside the scale.
+  Without a limit there is neither line nor label. A small graph without a head draws none and says
+  the figures in its tooltip.
 
 ### Number Fields
 

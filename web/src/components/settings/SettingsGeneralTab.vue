@@ -76,7 +76,7 @@ const sequentialPackages = computed({
         </UFormField>
         <div v-if="settings.auto_remove_finished" class="mt-4 grid gap-4">
           <UFormField :label="t('settings.auto_remove.delay_label')" :description="t('settings.auto_remove.delay_description')">
-            <NumberWithUnit v-model="settings.auto_remove_delay_hours" unit="h" required :min="1" :max="720" :format-options="WHOLE" class="mt-2 w-full" />
+            <NumberWithUnit v-model="settings.auto_remove_delay_hours" unit="h" required :min="0" :max="720" :format-options="WHOLE" class="mt-2 w-full" />
           </UFormField>
           <UFormField :label="t('settings.auto_remove.keep_failed_label')" :description="t('settings.auto_remove.keep_failed_description')" orientation="horizontal">
             <USwitch v-model="settings.auto_remove_keep_failed" />

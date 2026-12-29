@@ -91,7 +91,10 @@
     "peak": "Pico",
     "window_start": "hace 2 min",
     "window_end": "ahora",
-    "description": "Velocidad de descarga de los últimos dos minutos. Actualmente {current}, pico {peak}."
+    "description": "Velocidad de descarga de los últimos dos minutos. Actualmente {current}, promedio {average}, pico {peak}.",
+    "average": "Promedio",
+    "limit": "Límite",
+    "description_limit": "Velocidad de descarga de los últimos dos minutos. Actualmente {current}, promedio {average}, pico {peak}, límite {limit}."
   },
   "shortcuts": {
     "title": "Atajos de teclado",

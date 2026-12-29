@@ -5,7 +5,7 @@
  */
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiClientMock } from '@/test/mocks'
+import { apiClientMock, toastMock } from '@/test/mocks'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import logsDe from '@/locales/de/logs.json'
@@ -24,6 +24,7 @@ function sentences(group: unknown): string[] {
 const get = vi.fn()
 const post = vi.fn()
 vi.mock('@/api/client', () => apiClientMock({ GET: (...args: unknown[]) => get(...args), POST: (...args: unknown[]) => post(...args) }))
+vi.mock('@nuxt/ui/composables', () => toastMock())
 // The level panel has its own test (`LogLevelPanel.test.ts`, RD-1260-12) and its own routes.
 vi.mock('@/components/logs/LogLevelPanel.vue', () => ({ default: { name: 'LogLevelPanel', render: () => null } }))
 

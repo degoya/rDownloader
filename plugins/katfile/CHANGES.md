@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.35
+
+The notice for premium users only is read from the visible text of the page, and a stated wait is rounded up to the full second.
+
 ## 0.9.34
 
 The account check also reports how much traffic the account has used, and the account list shows it beside the traffic left.

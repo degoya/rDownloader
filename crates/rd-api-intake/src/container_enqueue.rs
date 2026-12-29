@@ -27,8 +27,9 @@ pub(crate) enum Take {
     /// could say, and need no choice, each with the package it ended up in after the regrouping
     /// (RD-1540-04). The rest stays in the LinkGrabber for review.
     OnlineLinks { start_paused: bool },
-    /// The same, but only links the check found online: nobody looks at a watched folder, so what
-    /// could not be confirmed waits for a person (#66).
+    /// The same, but only links the check found online: nobody looks at a watched folder (#66) or
+    /// at Click'n'Load that starts by itself (RD-1730-04), so what could not be confirmed waits
+    /// for a person.
     CheckedOnline,
 }
 
@@ -71,7 +72,7 @@ pub(crate) fn after_check(
             }
         }
         // Two containers of one release share a package, and while the second is checked the
-        // first is refused. A person would click again; for a watched folder this does.
+        // first is refused. A person would click again; where nobody looks this does.
         let patient = matches!(take, Take::CheckedOnline);
         let deadline = tokio::time::Instant::now() + WAIT_LIMIT;
         let mut refused = HashSet::new();

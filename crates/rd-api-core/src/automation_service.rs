@@ -15,7 +15,10 @@ use rd_automation::{Action, Automation, AutomationVersion, Run, RunState, Schedu
 use rd_core::AutomationId;
 use tokio_util::sync::CancellationToken;
 
-use crate::automation_actions::{ActionContext, execute};
+use crate::{
+    automation_actions::{ActionContext, execute},
+    event_barrier::{BarrierRequests, EventBarrier},
+};
 
 /// How often the run queue is swept.
 const SWEEP: Duration = Duration::from_secs(5);
@@ -70,6 +73,7 @@ const MAX_MESSAGE_CHARS: usize = 300;
 struct Inner {
     context: ActionContext,
     shutdown: CancellationToken,
+    barrier: EventBarrier,
 }
 
 /// Cloneable handle of the automation engine.
@@ -88,6 +92,7 @@ impl AutomationService {
         extraction: rd_extract::ExtractionService,
         links: crate::automation_links::LinkIntake,
     ) -> Self {
+        let (barrier, asked) = EventBarrier::new();
         let service = Self {
             inner: Arc::new(Inner {
                 context: ActionContext {
@@ -98,13 +103,17 @@ impl AutomationService {
                     links: Some(links),
                 },
                 shutdown: CancellationToken::new(),
+                barrier,
             }),
         };
         // Subscribed here, before the recovery the loop starts with: an event sent while that
         // waits for the writer is then buffered for the loop instead of lost.
         let events = service.inner.context.database.subscribe();
         let shutdown = service.inner.shutdown.clone();
-        crate::background::supervised("automation_events", service.clone().watch_events(events));
+        crate::background::supervised(
+            "automation_events",
+            service.clone().watch_events(events, asked),
+        );
         let sweeping = service.clone();
         crate::background::periodic(
             "automation_sweep",
@@ -122,6 +131,11 @@ impl AutomationService {
             move || scheduling.clone().schedule_round(),
         );
         service
+    }
+
+    /// Whether every event sent so far has queued the runs it triggers (RD-1730-05).
+    pub async fn caught_up(&self) -> bool {
+        self.inner.barrier.passed().await
     }
 
     /// Stops both loops.
@@ -180,6 +194,7 @@ impl AutomationService {
     async fn watch_events(
         self,
         mut events: tokio::sync::broadcast::Receiver<rd_core::EventEnvelope>,
+        mut asked: BarrierRequests,
     ) {
         // Recovery first: a run left `running` means the process died between claiming it
         // and recording its outcome, and it belongs back in the queue.
@@ -192,6 +207,9 @@ impl AutomationService {
         let mut last = None;
         loop {
             tokio::select! {
+                // In this order: whoever asks whether the events are handled is answered once
+                // none is left.
+                biased;
                 () = self.inner.shutdown.cancelled() => return,
                 received = events.recv() => match received {
                     Ok(event) => {
@@ -218,7 +236,8 @@ impl AutomationService {
                         }
                     }
                     Err(_) => return,
-                }
+                },
+                Some(asker) = asked.next() => BarrierRequests::answer(asker),
             }
         }
     }

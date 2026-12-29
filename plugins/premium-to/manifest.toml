@@ -1,7 +1,7 @@
 plugin_type = "resolver"
 id = "019d0000-0000-7000-8000-000000000185"
 name = "Premium.to"
-version = "0.1.0"
+version = "0.1.1"
 match_domains = ["*"]
 # The address `resolve` answers with is always the API's own. It either answers with the file or
 # redirects "to another server"; the download engine follows that, and this list does not judge it.

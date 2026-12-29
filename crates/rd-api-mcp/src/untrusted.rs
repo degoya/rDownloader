@@ -33,6 +33,7 @@ pub const UNTRUSTED_TEXT_TOOLS: &[&str] = &[
     "enqueue_candidate",
     "enqueue_collector",
     "enqueue_nzb_import",
+    "export_log_records",
     "export_packages",
     "get_candidate_details",
     "get_download",

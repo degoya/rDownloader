@@ -118,11 +118,14 @@ async fn opening_the_link_page_asks_for_the_keyring_again() {
     // Each of these is a page opened; one of them meets the agent between two looks.
     let page = page_of_running_agent(&scene.directory).expect("the page's address");
     let flash = format!("http://127.0.0.1:{port}/flash");
+    // One client for all: building one takes longer than the agent waits between two looks, and
+    // on this one thread every page would then meet it in the middle of a look.
+    let client = client();
     let mut connected = false;
     for _ in 0..200 {
-        let _ = client().get(page.clone()).send().await;
+        let _ = client.get(page.clone()).send().await;
         connected = matches!(
-            client().get(&flash).send().await,
+            client.get(&flash).send().await,
             Ok(answer) if answer.status() == StatusCode::OK
         );
         if connected {

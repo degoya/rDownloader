@@ -6,11 +6,13 @@ import type { Category, Download, DownloadPackage, DownloadPriority, Postprocess
 import DragHandle from '@/components/DragHandle.vue'
 import EnrichmentChips from '@/components/EnrichmentChips.vue'
 import NzbFileList from '@/components/NzbFileList.vue'
+import PackageQueueLine from '@/components/PackageQueueLine.vue'
 import PostprocessSteps from '@/components/PostprocessSteps.vue'
 import SearchableSelect from '@/components/SearchableSelect.vue'
 import type { NzbHandOverTarget } from '@/composables/useNzbHandOver'
 import { usePackageCounts } from '@/composables/usePackageCounts'
 import { usePackageDownloadWindow } from '@/composables/usePackageDownloadWindow'
+import type { PackageQueueState } from '@/composables/usePackageQueue'
 import { usePackageStartAfter } from '@/composables/usePackageStartAfter'
 import { useRowLabel } from '@/composables/useRowLabel'
 import { useStopMark } from '@/composables/useStopMark'
@@ -61,6 +63,8 @@ const props = defineProps<{
   handedOverTo?: string | null
   /** The NNTP connections its files hold right now (RD-1270-21); `null` while none. */
   connections?: PackageConnections | null
+  /** At work, waiting at a place or held (RD-1730-06); absent when there is nothing to say. */
+  queueState?: PackageQueueState | undefined
 }>()
 const emit = defineEmits<{
   select: [id: string, selected: boolean]
@@ -142,6 +146,8 @@ const { finished, activeCount, errorCount, stuckCount, counted, committed, total
  */
 const busyConnections = computed(() => usenet.value ? props.connections ?? null : null)
 const connectionsTitle = computed(() => busyConnections.value ? packageConnectionsTitle(busyConnections.value) : '')
+/** A package at work carries an edge beside its word and icon, so it stands out in a long list. */
+const atWork = computed(() => props.queueState?.kind === 'loading' || props.queueState?.kind === 'working')
 const postprocessing = computed(() => props.package.state === 'postprocessing')
 const postprocessFailed = computed(() => props.package.state === 'failed')
 /** Persisted unpack outcome of the last pipeline run; survives completion. */
@@ -335,7 +341,7 @@ function controlPackage(): void {
   -->
   <section
     class="border bg-elevated transition"
-    :class="[props.selection !== 'none' ? 'border-primary' : props.open ? 'border-primary/40' : 'border-muted', props.dragging ? 'opacity-50' : '', props.open ? 'border-b-0' : '']"
+    :class="[props.selection !== 'none' ? 'border-primary' : props.open ? 'border-primary/40' : 'border-muted', props.dragging ? 'opacity-50' : '', props.open ? 'border-b-0' : '', atWork ? 'shadow-[inset_3px_0_0_0_var(--ui-primary)]' : '']"
     @dragover.prevent
     @drop.prevent="emit('drop', props.package.id)"
   >
@@ -408,12 +414,16 @@ function controlPackage(): void {
             />
           </UTooltip>
         </div>
-        <span class="queue-cell-state numeric truncate text-xs text-muted" :title="t('downloads.package.finished_title', { finished, total: props.downloads.length })">
+        <!-- One under the other where the state has its column; side by side on the phone's second line. -->
+        <div class="queue-cell-state flex min-w-0 items-center gap-2 min-[560px]:block">
+        <span class="numeric block truncate text-xs text-muted" :title="t('downloads.package.finished_title', { finished, total: props.downloads.length })">
           {{ finished }}/{{ props.downloads.length }}
           <template v-if="busyConnections"><span class="text-primary"> · </span><UTooltip :text="connectionsTitle"><span class="inline-flex items-center gap-0.5 align-bottom text-primary" role="img" :aria-label="connectionsTitle" data-testid="package-connections"><UIcon name="i-lucide-cable" class="size-3 shrink-0" />{{ busyConnections.busy }}</span></UTooltip></template>
           <span v-else-if="activeCount" class="text-primary"> · {{ t('downloads.package.active_count', { count: activeCount }) }}</span>
           <span v-if="errorCount" class="text-error"> · {{ t('downloads.package.error_count', { count: errorCount }, errorCount) }}</span>
         </span>
+        <PackageQueueLine v-if="props.queueState" :state="props.queueState" :window-title="windowGlyph?.title" />
+        </div>
         <!-- A full bar already says 100%; the number beside it is the same statement twice. -->
         <div class="queue-cell-progress items-center gap-2">
           <UProgress :model-value="progress" :get-value-label="() => t('common.a11y.progress_of', { name: props.package.name })" size="xs" class="flex-1" :color="postprocessFailed ? 'error' : 'primary'" />

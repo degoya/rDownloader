@@ -1,6 +1,6 @@
 //! Keep2Share resolver: JSON API (`k2s.cc/api/v2`), username + account password. Every flow
-//! logs in per invocation (`POST /login`) — the resulting `auth_token` is a plain per-invocation
-//! value, never a secret-store secret and never cached (WASM is stateless). This is the first
+//! sends the login (`POST /login`); the host answers it from the account's kept session and signs in
+//! only when there is none (`session_token` in the manifest, RD-1730-01). This is the first
 //! plugin to exercise the host's JSON-body `{{username}}`/`{{secret:...}}` expansion (Task 2):
 //! the login request is a JSON body carrying the literal template markers, which the host
 //! expands and JSON-string-escapes before the request leaves the process.

@@ -522,6 +522,15 @@
   "cnlSentMany": {
     "message": "Click’n’Load : $1 paquets envoyés au LinkGrabber. Liens au total : $2."
   },
+  "cnlStartWithheld": {
+    "message": "Click’n’Load : $1 liens attendent dans le LinkGrabber. Cette association ne permet pas de télécharger directement. Associez de nouveau l’extension avec « Peut télécharger directement » pour qu’ils démarrent d’eux-mêmes."
+  },
+  "cnlStartWithheldOne": {
+    "message": "Click’n’Load : $1 lien attend dans le LinkGrabber. Cette association ne permet pas de télécharger directement. Associez de nouveau l’extension avec « Peut télécharger directement » pour qu’il démarre de lui-même."
+  },
+  "cnlStartWithheldMany": {
+    "message": "Click’n’Load : $1 paquets attendent dans le LinkGrabber. Liens au total : $2. Cette association ne permet pas de télécharger directement. Associez de nouveau l’extension avec « Peut télécharger directement » pour qu’ils démarrent d’eux-mêmes."
+  },
   "cnlFailed": {
     "message": "Échec de Click’n’Load : $1"
   },

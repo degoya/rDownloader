@@ -245,7 +245,7 @@ async fn a_stated_limit_becomes_an_ip_block_without_spending_a_captcha() {
     assert!(host.waits.lock().expect("lock").is_empty());
 }
 
-/// A daily-limit notice states no duration; the hold-off is then the scheduler's own.
+/// A daily-limit notice states no duration; the wait is then the one of a used-up allowance.
 #[tokio::test]
 async fn a_limit_without_a_duration_still_blocks_the_hoster() {
     let host = MockHost::free(
@@ -265,7 +265,7 @@ async fn a_limit_without_a_duration_still_blocks_the_hoster() {
     assert_eq!(
         failure.category,
         FailureKind::IpBlocked {
-            retry_after_seconds: None
+            retry_after_seconds: Some(2 * 60 * 60)
         }
     );
     assert!(!failure.params.contains_key("wait_seconds"));

@@ -60,6 +60,26 @@ pub(crate) struct LogQueryToolParams {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct LogExportToolParams {
+    /// This level and the more severe ones: `trace`, `debug`, `info`, `warn` or `error`.
+    pub level: Option<String>,
+    /// A component prefix, such as `rd_http`.
+    pub component: Option<String>,
+    /// A stable code, exactly.
+    pub code: Option<String>,
+    /// A correlation id, exactly.
+    pub correlation_id: Option<String>,
+    /// A case-insensitive substring of the message.
+    pub search: Option<String>,
+    /// RFC 3339; records at or after this moment.
+    pub since: Option<String>,
+    /// RFC 3339; records at or before this moment.
+    pub until: Option<String>,
+    /// Newest entries to write: 200 when absent, 1000 at most.
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct AuditQueryToolParams {
     /// One action word, such as `login_failed`. The answer lists every action it knows.
     pub action: Option<String>,

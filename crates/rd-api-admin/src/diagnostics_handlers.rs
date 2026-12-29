@@ -1,7 +1,7 @@
 //! The log viewer's read and the diagnostic bundle over REST (RD-110-02).
 //!
 //! Nothing here redacts: the store only ever received what the capture layer had already
-//! redacted, and the configuration is scrubbed inside `rd_diagnostics::bundle` where the rule
+//! redacted, the text to copy comes from `rd_diagnostics::log_export`, and the configuration is scrubbed inside `rd_diagnostics::bundle` where the rule
 //! has its test. What this module decides is *when* a bundle may be written — after a preview,
 //! and only for the inventory the person saw — and where.
 
@@ -55,7 +55,7 @@ fn moment(value: Option<&str>, name: &str) -> Result<Option<Timestamp>, ApiError
 }
 
 /// Turns the query string into the store's query, refusing what it cannot mean.
-fn to_query(params: &LogQueryParams) -> Result<LogQuery, ApiError> {
+pub(crate) fn to_query(params: &LogQueryParams) -> Result<LogQuery, ApiError> {
     let min_level = match params
         .level
         .as_deref()
@@ -89,7 +89,7 @@ fn to_query(params: &LogQueryParams) -> Result<LogQuery, ApiError> {
     })
 }
 
-fn to_response(record: rd_db::LogRecord) -> LogRecordResponse {
+fn to_response(record: rd_db::LogRecord, copy_text: String) -> LogRecordResponse {
     LogRecordResponse {
         id: record.id,
         recorded_at: record
@@ -101,6 +101,7 @@ fn to_response(record: rd_db::LogRecord) -> LogRecordResponse {
         correlation_id: record.correlation_id,
         message: record.message,
         fields: record.fields,
+        copy_text: Some(copy_text),
     }
 }
 
@@ -123,8 +124,13 @@ pub async fn list_log_records(
     let retention: LogRetentionSettings = state.database.service_settings_or_default().await?;
     let capture = rd_diagnostics::snapshot();
     let full_page = records.len() as u32 >= query.limit;
+    let copy_texts = rd_diagnostics::log_export::entry_texts(&records);
     Ok(Json(LogRecordsResponse {
-        records: records.into_iter().map(to_response).collect(),
+        records: records
+            .into_iter()
+            .zip(copy_texts)
+            .map(|(record, copy_text)| to_response(record, copy_text))
+            .collect(),
         full_page,
         total,
         captured: capture.captured,

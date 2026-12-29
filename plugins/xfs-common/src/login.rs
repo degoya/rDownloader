@@ -17,6 +17,9 @@
 //!   is not an allowed request header. The host's per-account cookie jar absorbs the
 //!   `Set-Cookie` and replays it on every later request of the same account, which is why
 //!   [`login_outcome`] only has to *report* whether the sign-in took.
+//!
+//! Read for the behaviour: JDownloader, `XFileSharingProBasic.java` (GPL-3.0).
+//! Also read: pyLoad, `xfs_account.py` (AGPL-3.0-or-later).
 
 use crate::{free, page};
 

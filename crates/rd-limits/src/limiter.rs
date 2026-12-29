@@ -60,23 +60,27 @@ impl BandwidthLimiter {
     }
 
     /// Replaces the shared quota. `None` or zero switches to unlimited mode.
+    ///
+    /// The limit already in force changes nothing: a new bucket comes full, and the scheduler
+    /// applies the profile's and the packages' limits again every fifteen seconds, which gave
+    /// each of them another second's worth of bytes every time (RD-1730-07).
     pub fn set_limit(&self, bytes_per_second: Option<u64>) {
-        let next = bytes_per_second
-            .filter(|value| *value > 0)
-            .and_then(|rate| {
-                let capacity = u32::try_from(rate).unwrap_or(u32::MAX);
-                let non_zero = NonZeroU32::new(capacity)?;
-                let quota = Quota::per_second(non_zero).allow_burst(non_zero);
-                Some(ActiveLimit {
-                    limiter: Arc::new(RateLimiter::direct(quota)),
-                    capacity,
-                    turns: Arc::default(),
-                })
-            });
-        *self
+        let rate = bytes_per_second
+            .and_then(|rate| NonZeroU32::new(u32::try_from(rate).unwrap_or(u32::MAX)));
+        let mut inner = self
             .inner
             .write()
-            .unwrap_or_else(|error| error.into_inner()) = next;
+            .unwrap_or_else(|error| error.into_inner());
+        if inner.as_ref().map(|limit| limit.capacity) == rate.map(NonZeroU32::get) {
+            return;
+        }
+        *inner = rate.map(|rate| ActiveLimit {
+            limiter: Arc::new(RateLimiter::direct(
+                Quota::per_second(rate).allow_burst(rate),
+            )),
+            capacity: rate.get(),
+            turns: Arc::default(),
+        });
     }
 
     /// Returns the effective byte-per-second limit.

@@ -16,6 +16,8 @@
 //! * [`log_scrub`] — what `recent-errors.json` keeps of a record: allowlisted fields, texts
 //!   scrubbed of file, server and subscription names, message ids, URLs and paths, and the
 //!   counts the preview shows (RD-1590-15).
+//! * [`log_export`] — the log as a text file and a single entry to copy, both through
+//!   [`log_scrub`] as well (RD-1730-08).
 //! * [`notes`] — the codes that carry every line a person reads about the bundle, and the
 //!   English rendering the archive keeps for a reader outside the application.
 //! * [`console()`] — the writer of the plain lines on standard error, which quotes no archive
@@ -39,6 +41,8 @@ pub mod capture;
 pub mod checks;
 pub mod config_scrub;
 mod console;
+mod ipv6_scrub;
+pub mod log_export;
 pub mod log_filter;
 pub mod log_scrub;
 pub mod notes;

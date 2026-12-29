@@ -27,6 +27,9 @@
 //! - **No captcha retry inside one resolve**: a rejection
 //!   is reported here instead, so a second paid captcha is never spent inside one resolve; the
 //!   scheduler retries the whole flow, which also gets a fresh countdown.
+//!
+//! Read for the behaviour: JDownloader, `NitroFlareCom.java` (GPL-3.0-or-later).
+//! Also read: pyLoad, `NitroflareCom.py` (AGPL-3.0-or-later).
 
 use plugin_common::html::{clamp, decode_entities, digits_at, element_text, quoted_value};
 

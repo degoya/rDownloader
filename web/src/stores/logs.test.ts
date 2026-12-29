@@ -55,6 +55,30 @@ describe('logs store: the list', () => {
     expect(store.error).toBeNull()
   })
 
+  it('exports what the list shows, not a filter typed since', async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: PAGE } as never)
+    const store = useLogsStore()
+    expect(store.exportHref).toBe('/api/v1/diagnostics/logs/export')
+    store.filters.level = 'warn'
+    store.filters.search = 'gave up & left'
+    await store.refresh()
+    const shown = '/api/v1/diagnostics/logs/export?level=warn&search=gave+up+%26+left'
+    expect(store.exportHref).toBe(shown)
+
+    store.filters.search = 'something else'
+    expect(store.exportHref).toBe(shown)
+    await store.loadOlder()
+    expect(api.GET).toHaveBeenLastCalledWith('/api/v1/diagnostics/logs', {
+      params: { query: { limit: 200, level: 'warn', search: 'gave up & left', before_id: 1 } }
+    })
+    expect(store.exportHref).toBe(shown)
+
+    // A refresh that failed leaves the list, and so the export, as they were.
+    vi.mocked(api.GET).mockResolvedValue({ error: { code: 'internal.error' } } as never)
+    await store.refresh()
+    expect(store.exportHref).toBe(shown)
+  })
+
   it('sends no level while "every level" is chosen', async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: PAGE } as never)
     const store = useLogsStore()

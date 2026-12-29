@@ -1,4 +1,7 @@
-//! What `recent-errors.json` keeps of a log record: an allowlist of fields (RD-1590-15).
+//! What a log record keeps when it leaves this machine: an allowlist of fields (RD-1590-15).
+//!
+//! One implementation for every way out: the bundle's `recent-errors.json`, and the exported
+//! log and the copied entry of the viewer ([`crate::log_export`], RD-1730-08).
 //!
 //! The log store keeps what the person's own viewer needs, file names and server names
 //! included. The bundle goes to somebody else, and its preview promises that file names of
@@ -18,7 +21,7 @@
 //!
 //! The counts go into the preview, per kind and per removed field, as [`Note`]s.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rd_db::LogRecord;
 
@@ -168,27 +171,76 @@ fn known_values(records: &[LogRecord]) -> Vec<(String, String)> {
     known
 }
 
+/// Finds which removed values a text holds in one pass over it. The export carries thousands of
+/// records, and looking for each of their values in each of their texts would take minutes.
+struct KnownIndex<'a> {
+    values: &'a [(String, String)],
+    /// A value's bytes to its place in `values`.
+    places: HashMap<&'a [u8], usize>,
+    /// The first [`MIN_ECHO_LENGTH`] bytes of the values to the lengths such values have.
+    lengths: HashMap<&'a [u8], BTreeSet<usize>>,
+}
+
+impl<'a> KnownIndex<'a> {
+    fn over(values: &'a [(String, String)]) -> Self {
+        let mut places = HashMap::new();
+        let mut lengths: HashMap<&[u8], BTreeSet<usize>> = HashMap::new();
+        for (place, (value, _)) in values.iter().enumerate() {
+            let bytes = value.as_bytes();
+            places.insert(bytes, place);
+            // `worth_chasing` keeps shorter values out, so the start is always there.
+            if let Some(start) = bytes.get(..MIN_ECHO_LENGTH) {
+                lengths.entry(start).or_default().insert(bytes.len());
+            }
+        }
+        Self {
+            values,
+            places,
+            lengths,
+        }
+    }
+
+    /// The values `text` holds, in the order of `values`: longest first.
+    fn occurring_in(&self, text: &str) -> Vec<&'a (String, String)> {
+        let bytes = text.as_bytes();
+        let mut found = BTreeSet::new();
+        for (at, start) in bytes.windows(MIN_ECHO_LENGTH).enumerate() {
+            for length in self.lengths.get(start).into_iter().flatten() {
+                if let Some(place) = bytes
+                    .get(at..at + length)
+                    .and_then(|candidate| self.places.get(candidate))
+                {
+                    found.insert(*place);
+                }
+            }
+        }
+        found.into_iter().map(|place| &self.values[place]).collect()
+    }
+}
+
 /// The records with the allowlist applied; see the module documentation.
 #[must_use]
 pub fn scrub_records(records: &[LogRecord]) -> ScrubbedLogs {
     let known = known_values(records);
+    let index = KnownIndex::over(&known);
+    let scrub = |text: &str, tally: &mut Tally| scrub_text(text, &index.occurring_in(text), tally);
     let mut tally = Tally::new();
     let mut removed_fields: BTreeMap<String, u64> = BTreeMap::new();
     let scrubbed = records
         .iter()
         .map(|record| {
             let mut clean = record.clone();
-            clean.message = scrub_text(&record.message, &known, &mut tally);
+            clean.message = scrub(&record.message, &mut tally);
             clean.correlation_id = record
                 .correlation_id
                 .as_deref()
-                .map(|value| scrub_text(value, &known, &mut tally));
+                .map(|value| scrub(value, &mut tally));
             clean.fields = record
                 .fields
                 .iter()
                 .map(|(name, value)| {
                     let kept = if is_kept(name, value) {
-                        scrub_text(value, &known, &mut tally)
+                        scrub(value, &mut tally)
                     } else {
                         *removed_fields.entry(name.clone()).or_default() += 1;
                         REMOVED_VALUE.to_owned()

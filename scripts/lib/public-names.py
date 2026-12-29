@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Refuses a public mention of another download manager outside the allowlist (RD-1250-11).
+"""Refuses a public mention of a name outside its allowlist (RD-1250-11, RD-1480-23).
 
-    public-names.py <checkout> <exclude-list> <allowlist> [<names>]
+    public-names.py <checkout> <exclude-list> <allowlist> <names>
 
-The owner, 2026-10-11: nothing public names JDownloader as the model or the source of a
-behaviour, written out (`jdownloader`, any case) or abbreviated (`JD` as a word, case-sensitive,
-so an identifier or a hex string carrying `jd` is not read) or cited from its source tree (a
-`.java` file, `svn_trunk`, `jd.plugins`, the mirror's owner). Public is every tracked file but the paths the exclude list
-(scripts/public-exclude.txt) leaves out of the public repository. What may still name it — a
-format and its interop, a released version's history, a migration sqlx checksums — is listed
-in the allowlist (scripts/public-names-allow.txt), one entry per line:
+The names file has one regular expression per line, any case; `#` starts a comment. Release pages
+are looked for that way (RD-1480-23): their list is left out of the public repository, so that the
+guard itself does not publish the names. Public is every tracked file but the paths the exclude list
+(scripts/public-exclude.txt) leaves out of the public repository. What may still carry a name is
+listed in the allowlist, one entry per line:
 
     <path or glob> | <regular expression> | <reason>
 
@@ -20,10 +18,6 @@ RELEASE-NOTES.md it passes in a `## X.Y.Z` section that carries no draft comment
 version CHANGELOG.md dates, and fails in any other. An entry that no mention needs any more is
 a finding too, so the list cannot outgrow the tree.
 
-With a fourth argument the terms are that file's instead: one regular expression per line, any
-case, `#` starts a comment. Release pages are looked for that way (RD-1480-23): their list is left
-out of the public repository, so that the guard itself does not publish the names.
-
 Searches the working tree's tracked files (`git grep`), binaries left out. Prints one line per
 finding and exits 1 when there is any, 0 otherwise.
 """
@@ -33,12 +27,6 @@ import re
 import subprocess
 import sys
 
-# (git grep arguments, the name a finding gives)
-TERMS = (
-    (["-i", "-e", "jdownloader"], "jdownloader"),
-    (["-w", "-e", "JD"], "JD"),
-    (["-E", "-e", r"\.java\b|svn_trunk|jd\.plugins|mycodedoesnotcompile2"], "a source-mirror path"),
-)
 RELEASED = "@released"
 CHANGELOG_SECTION = re.compile(r"^## \[([^\]]+)\](?:\s+-\s+(\S+))?")
 NOTES_SECTION = re.compile(r"^## (\S+)\s*$")
@@ -83,7 +71,7 @@ def allow_entries(listing):
 
 
 def named_terms(listing):
-    """The terms of a names file, in the shape of TERMS."""
+    """[(git grep arguments, the name a finding gives)] of a names file."""
     with open(listing, encoding="utf-8") as handle:
         names = [line.strip() for line in handle]
     return [(["-i", "-E", "-e", name], name) for name in names if name and not name.startswith("#")]
@@ -145,14 +133,14 @@ def notes_released(checkout, dated):
 
 
 def main(argv):
-    if len(argv) not in (4, 5):
-        print("usage: public-names.py <checkout> <exclude-list> <allowlist> [<names>]", file=sys.stderr)
+    if len(argv) != 5:
+        print("usage: public-names.py <checkout> <exclude-list> <allowlist> <names>", file=sys.stderr)
         return 2
     checkout, excluded = argv[1], excluded_paths(argv[2])
     entries, findings = allow_entries(argv[3])
     changelog, dated = changelog_released(checkout)
     notes = notes_released(checkout, dated)
-    terms = named_terms(argv[4]) if len(argv) == 5 else TERMS
+    terms = named_terms(argv[4])
     if not terms:
         print(f"{argv[4]}: no names")
         return 1

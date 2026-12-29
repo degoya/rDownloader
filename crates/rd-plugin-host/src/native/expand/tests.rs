@@ -1,5 +1,4 @@
-//! Credential encoding and the credential-mode gates: the two places where getting it
-//! wrong sends the wrong secret to the wrong host.
+//! Credential encoding and the credential-mode gates: a mistake sends a secret to the wrong host.
 
 use rd_plugin_api::RequestAuthority;
 use rd_provider_registry::CredentialMode;
@@ -363,6 +362,7 @@ fn oauth_provider(
             requests_per_second: None,
         }],
         request_domains: vec!["www.googleapis.com".to_owned()],
+        session_token: None,
         cookie_scope: None,
         match_hosts: Vec::new(),
         host_aliases: Vec::new(),

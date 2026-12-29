@@ -23,6 +23,7 @@ use rd_core::IngressSource;
 
 use crate::{
     ApiError, AppState,
+    click_and_load_autostart::Start,
     dto::{CollectorIntakeRequest, CollectorIntakeResponse},
 };
 
@@ -32,9 +33,10 @@ pub(crate) async fn intake(
     state: State<AppState>,
     audit: crate::audit::AuditContext,
     request: CollectorIntakeRequest,
+    start: Start,
 ) -> Result<(StatusCode, Json<CollectorIntakeResponse>), ApiError> {
     let by_extension = from_extension(request.source);
-    let intake = crate::collector_handlers::collector_intake(state, audit, Json(request));
+    let intake = crate::collector_handlers::intake_starting(&state, &audit, request, start);
     if by_extension {
         rd_db::intake_notice::announced_by_extension(intake).await
     } else {

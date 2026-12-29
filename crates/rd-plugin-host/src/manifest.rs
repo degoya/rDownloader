@@ -449,6 +449,7 @@ pub fn provider_spec_from_manifest(
                 })
                 .collect(),
             request_domains: manifest.domains().to_vec(),
+            session_token: provider.session_token.clone(),
             cookie_scope: provider.cookie_scope.clone(),
             match_hosts: match provider.kind {
                 ProviderKindManifest::Hoster => manifest.match_hosts(),
@@ -485,6 +486,10 @@ mod tests;
 #[cfg(test)]
 #[path = "manifest_pace_tests.rs"]
 mod manifest_pace_tests;
+
+#[cfg(test)]
+#[path = "manifest_session_tests.rs"]
+mod manifest_session_tests;
 
 #[cfg(test)]
 #[path = "manifest_chunks_tests.rs"]
