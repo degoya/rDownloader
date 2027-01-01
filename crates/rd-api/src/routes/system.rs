@@ -52,6 +52,10 @@ pub(crate) fn routes() -> Router<AppState> {
             "/api/v1/system/update/install",
             post(update_handlers::install_update),
         )
+        .route(
+            "/api/v1/system/update/request",
+            post(update_handlers::request_update),
+        )
         // A pending restart and "restart now" (RD-1240-32).
         .route(
             "/api/v1/system/restart",
@@ -180,6 +184,7 @@ pub(crate) fn routes() -> Router<AppState> {
     update_handlers::check_for_updates,
     update_handlers::download_update,
     update_handlers::install_update,
+    update_handlers::request_update,
     restart_handlers::get_restart_status,
     restart_handlers::restart_service,
     handlers::capture_ping,

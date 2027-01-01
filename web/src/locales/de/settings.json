@@ -429,7 +429,7 @@
       "label": "Akzentfarbe für alle Geräte",
       "description": "Gilt überall, wo ein Browser keine eigene Akzentfarbe gewählt hat."
     },
-    "brightness_description": "„System“ wechselt mit deinem Betriebssystem zwischen Hell und Dunkel. Midnight, OLED-Schwarz, Sand und Hoher Kontrast gibt es nur in einer Helligkeit.",
+    "brightness_description": "„System“ wechselt mit deinem Betriebssystem zwischen Hell und Dunkel. Folgst du beim Design dem Server, kannst du die Helligkeit trotzdem selbst wählen.",
     "shared_brightness": {
       "label": "Helligkeit für alle Geräte",
       "description": "Gehört zum Design für alle Geräte. „System“ richtet sich auf jedem Gerät nach dessen Betriebssystem."

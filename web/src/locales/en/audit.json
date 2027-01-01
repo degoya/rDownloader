@@ -89,7 +89,8 @@
     "system_cleanup": "Data folder cleaned up",
     "mfa_recovery_codes_reissued": "Recovery codes reissued",
     "mcp_code": "Program through MCP (Code Mode)",
-    "session_revoked": "Session ended"
+    "session_revoked": "Session ended",
+    "backup_history_cleared": "Backup history cleaned up"
   },
   "list": {
     "title": "Records",

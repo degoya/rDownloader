@@ -7,15 +7,24 @@
 //! document with a name this version does not know stays readable.
 
 /// `system` is light or dark, as the browser's operating system says; so is the bare name of a
-/// family that has both sides.
+/// family that has both sides. The four that had one side at first keep it under their bare name,
+/// and `-system` follows the operating system (RD-1760-03).
 pub const INTERFACE_THEMES: &[&str] = &[
     "system",
     "light",
     "dark",
     "midnight",
+    "midnight-light",
+    "midnight-system",
     "oled",
+    "oled-light",
+    "oled-system",
     "sand",
+    "sand-dark",
+    "sand-system",
     "contrast",
+    "contrast-light",
+    "contrast-system",
     "solarized",
     "solarized-light",
     "solarized-dark",

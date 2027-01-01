@@ -557,11 +557,13 @@ pub struct SettingsResponse {
     /// override it.
     pub ui_port: Option<u16>,
     /// The theme of the web interface in every browser that has not chosen its own: `system`
-    /// (light or dark, as the operating system says), `light`, `dark`, `midnight`, `oled`, `sand`,
-    /// `contrast`, or a family with both sides -- `solarized`, `nord`, `gruvbox`, `dracula`,
-    /// `catppuccin`, `tokyo-night`, `everforest`, `rose-pine`, `kanagawa`, `ayu`, `slate` -- which
-    /// follows the operating system by its bare name and stays on one side with `-light` or
-    /// `-dark` (RD-1750-01). The sign-in page shows it too.
+    /// (light or dark, as the operating system says), `light`, `dark`, or a family. `solarized`,
+    /// `nord`, `gruvbox`, `dracula`, `catppuccin`, `tokyo-night`, `everforest`, `rose-pine`,
+    /// `kanagawa`, `ayu` and `slate` follow the operating system by their bare name and stay on one
+    /// side with `-light` or `-dark` (RD-1750-01). `midnight`, `oled` and `contrast` are the dark
+    /// side of theirs and `sand` the light one; the other is `midnight-light`, `oled-light`,
+    /// `contrast-light` and `sand-dark`, and `-system` follows the operating system (RD-1760-03).
+    /// The sign-in page shows it too.
     #[serde(default = "crate::interface_appearance::default_interface_theme")]
     pub interface_theme: String,
     /// The accent colour beside it: `design` (the theme's own), `signal`, `ocean`, `violet`,

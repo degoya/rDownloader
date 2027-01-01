@@ -110,6 +110,8 @@ pub enum AuditAction {
     /// A full backup ran (RD-160-01), started by hand or by the schedule; a failed run is
     /// recorded as a failure with its stable code.
     BackupCreated,
+    /// The full backup's history was cleaned up (RD-1760-01); no archive was touched.
+    BackupHistoryCleared,
     /// An archive was checked at its destination (RD-160-02), by hand or by the verification
     /// schedule; a failed check is recorded as a failure with its stable code.
     BackupVerified,
@@ -188,7 +190,7 @@ pub enum AuditAction {
 
 impl AuditAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 63] = [
         Self::LoginSucceeded,
         Self::LoginFailed,
         Self::Logout,
@@ -228,6 +230,7 @@ impl AuditAction {
         Self::BackupKeyChanged,
         Self::BackupCreated,
         Self::BackupVerified,
+        Self::BackupHistoryCleared,
         Self::ServiceStopRequested,
         Self::UpdatePrepared,
         Self::UpdateInstallStarted,
@@ -296,6 +299,7 @@ impl AuditAction {
             Self::BackupKeyChanged => "backup_key_changed",
             Self::BackupCreated => "backup_created",
             Self::BackupVerified => "backup_verified",
+            Self::BackupHistoryCleared => "backup_history_cleared",
             Self::ServiceStopRequested => "service_stop_requested",
             Self::UpdatePrepared => "update_prepared",
             Self::UpdateInstallStarted => "update_install_started",

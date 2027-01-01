@@ -46,7 +46,7 @@ pub(crate) async fn run(harness: &Harness) -> rd_db::BackupRun {
 /// its run's start in whole seconds, so a run in the same second would name the same archive;
 /// a run takes most of a second itself, so this is the rest of it, where a fixed 1.1 s sleep
 /// always waited the whole of one (RD-1120-08).
-async fn after_the_second_of(previous: &rd_db::BackupRun) {
+pub(crate) async fn after_the_second_of(previous: &rd_db::BackupRun) {
     let next = previous.started_at.trunc_subsecs(0) + rd_core::SignedDuration::from_secs(1);
     if let Ok(rest) = std::time::Duration::try_from(next - rd_core::Timestamp::now()) {
         tokio::time::sleep(rest).await;

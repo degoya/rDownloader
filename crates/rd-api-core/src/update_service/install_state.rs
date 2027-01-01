@@ -19,7 +19,8 @@ use crate::dto::UpdateInstallStatus;
 /// calls it failed.
 const HANDOVER_GRACE: rd_core::SignedDuration = rd_core::SignedDuration::from_secs(60);
 /// How long the outcome of a finished update is shown.
-const OUTCOME_SHOWN_FOR: rd_core::SignedDuration = rd_core::SignedDuration::from_hours(24 * 7);
+pub(super) const OUTCOME_SHOWN_FOR: rd_core::SignedDuration =
+    rd_core::SignedDuration::from_hours(24 * 7);
 
 /// Whether an ended update still says something about the running version (RD-1150-01):
 /// "Updated to 1.11.0" under 1.12.0, installed some other way since, is history. A verified
@@ -45,7 +46,17 @@ impl UpdateService {
                 kind,
                 directory: Some(directory),
                 launcher,
+                helper: None,
             };
+        }
+    }
+
+    /// A container installation whose update helper is reached in `root`; for tests only.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn use_helper(&self, root: &std::path::Path) {
+        if let Ok(mut installation) = self.0.installation.write() {
+            installation.kind = InstallKind::Docker;
+            installation.helper = Some(rd_update::helper::Helper::at(root));
         }
     }
 
@@ -159,6 +170,9 @@ impl UpdateService {
                 started_at: progress.started_at.to_rfc3339(),
                 updated_at: progress.updated_at.to_rfc3339(),
             });
+        }
+        if self.install_kind() == InstallKind::Docker {
+            return self.helper_run();
         }
         let data = self.data_dir();
         let journal = Journal::read(&data).ok().flatten()?;

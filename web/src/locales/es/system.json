@@ -228,7 +228,14 @@
           "failed": "Fallida",
           "interrupted": "Interrumpida"
         },
-        "pruned": "{count} archivo antiguo eliminado por la retención | {count} archivos antiguos eliminados por la retención"
+        "pruned": "{count} archivo antiguo eliminado por la retención | {count} archivos antiguos eliminados por la retención",
+        "cleanup": {
+          "button": "Ordenar historial",
+          "title": "¿Ordenar el historial de copias?",
+          "description": "En la lista solo quedan la última copia correcta y la que esté en curso. Las entradas anteriores, fallidas e interrumpidas se eliminan para siempre. No se borra ningún archivo de copia: puedes seguir restaurando archivos anteriores subiéndolos o indicando su ruta.",
+          "confirm": "Ordenar",
+          "done": "{count} entrada eliminada | {count} entradas eliminadas"
+        }
       }
     },
     "full_restore": {
@@ -735,7 +742,8 @@
         "rolling_back": "{version} no arranca bien; recuperando {from} …",
         "done": "Actualizado a {version}.",
         "rolled_back": "{version} no arrancó bien, así que vuelve a funcionar {from}.",
-        "failed": "La actualización a {version} ha fallado."
+        "failed": "La actualización a {version} ha fallado.",
+        "waiting": "Esperando al asistente de actualización de tu servidor …"
       },
       "retry": "Reintentar"
     },
@@ -766,6 +774,14 @@
     "auto_restart": {
       "label": "Reiniciar automáticamente cuando haga falta",
       "description": "Reinicia rDownloader por sí mismo tras un cambio de plugins en cuanto nada se ha descargado, posprocesado ni grabado durante cinco minutos, dentro de la franja horaria si hay una. Con las actualizaciones automáticas de plugins activadas, este interruptor es lo que las hace efectivas. Las transferencias continúan tras el reinicio."
+    },
+    "helper": {
+      "button": "Actualizar ahora",
+      "hint": "rDownloader guarda una copia de su base de datos y pide {version} al asistente de actualización de tu servidor. El asistente descarga la nueva versión y reinicia el contenedor. Las descargas en curso se guardan y continúan después; esta página se vuelve a conectar sola.",
+      "confirm_hint": "Una vez más, por seguridad, antes de iniciar la actualización.",
+      "confirm_hint_fresh": "O inicia sesión de nuevo; eso vale durante diez minutos.",
+      "until": "Posible de nuevo a partir de las {time}.",
+      "lost": "rDownloader no responde desde hace mucho. Revisa en tu servidor el contenedor y el registro del asistente de actualización."
     }
   },
   "oidc": {

@@ -74,6 +74,7 @@ pub mod tools_handlers;
 pub mod update_auto_install;
 pub mod update_handlers;
 pub mod update_install_service;
+pub mod update_request_service;
 pub mod web_push_handlers;
 
 // The modules of the crates below, at this crate's root, so that a module here names them as

@@ -92,6 +92,15 @@ impl Database {
         .await
     }
 
+    /// Cleans up the history: the newest succeeded run and one still running stay. Returns how
+    /// many rows went. The ledger of archives is no part of it.
+    pub async fn clear_backup_runs(&self) -> Result<u64> {
+        writer::request(&self.writer, |reply| FullBackupCommand::ClearBackupRuns {
+            reply,
+        })
+        .await
+    }
+
     /// The newest runs first.
     pub async fn backup_runs(&self, limit: u32) -> Result<Vec<BackupRun>> {
         full_backup_store::runs(&self.readers, limit).await

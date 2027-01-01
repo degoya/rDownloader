@@ -166,7 +166,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.75.0"
+version = "1.76.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -246,9 +246,8 @@ librqbit-tracker-comms = "9.1.0"
 # XZ decompression for the managed-tool archives (RD-102-04). Pure Rust and decoder-only:
 # unpacking bytes fetched from a release host is exactly the place not to link liblzma.
 # It stays on the version sevenz-rust2 links, so the build carries one (dependabot.yml): the two
-# move together, 0.26 with sevenz-rust2 0.27, 0.28 and 0.29 (RD-1440-03, RD-1510-01; 0.29.0's
-# changelog names 0.27, its published manifest still asks for 0.26, RD-1610-03).
-lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
+# move together, 0.27 with sevenz-rust2 0.30 (RD-1440-03, RD-1510-01).
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "xz"] }
 md-5 = "0.11"
 mime_guess = "2"
 # Interface enumeration for torrent binding; librqbit links the same crate for UPnP.
@@ -290,7 +289,7 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 # Mozilla's Public Suffix List, compiled in: an imported cookie for `com` or `co.uk` is refused
 # (RD-120-49). No runtime fetch; a list update is a dependency update.
 psl = "2.1"
-quick-xml = "0.42"
+quick-xml = "0.43"
 rand = "0.10"
 regex = "1"
 # The parser `regex` compiles with, for the regex editor's diagram of a pattern (RD-1140-06).
@@ -323,7 +322,7 @@ security-framework = "3.7.0"
 subtle = "2.6"
 zeroize = "1.9"
 semver = "1"
-sevenz-rust2 = "0.29"
+sevenz-rust2 = "0.30"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_path_to_error = "0.1.20"
@@ -346,7 +345,7 @@ tower = "0.5"
 tower-http = { version = "0.7", features = ["cors", "limit", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-tray-icon = "0.28"
+tray-icon = "0.29"
 unicode-normalization = "0.1"
 url = { version = "2", features = ["serde"] }
 # `chrono` and `jiff_0_2` only teach the derive type names (no dependency): a field typed

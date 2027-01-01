@@ -43,6 +43,7 @@ export function updateStatus(patch: Partial<UpdateStatus> = {}): UpdateStatus {
     error_code: null,
     available: null,
     install: null,
+    helper: null,
     download: null,
     capture_agents: [],
     ...patch

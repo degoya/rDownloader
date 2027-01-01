@@ -43,6 +43,10 @@ pub struct UpdateStatusResponse {
     /// Where an update this installation installs itself stands, or how the last one ended
     /// (RD-180-02); empty when there is none to tell about.
     pub install: Option<UpdateInstallStatus>,
+    /// The update helper on the machine that runs the container (RD-1760-04); empty without one,
+    /// which is every installation whose two folders are not mounted.
+    #[serde(default)]
+    pub helper: Option<UpdateHelperStatus>,
     /// The background download of the offered version (RD-180-02): running, ready to install,
     /// or failed; empty when none was asked for since the start, or it is of another version.
     pub download: Option<UpdateDownloadStatus>,
@@ -50,6 +54,22 @@ pub struct UpdateStatusResponse {
     /// when none runs. Labels are not part of it: this status is readable with `api:read`.
     #[serde(default)]
     pub capture_agents: Vec<CaptureAgentVersion>,
+}
+
+/// Whether the update helper would carry out an update now (`POST /api/v1/system/update/request`).
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct UpdateHelperStatus {
+    /// `ready`, `silent` (no sign of life for five minutes), `outdated` (its script does not fit
+    /// this version), `setup` (it refuses until its setup is put right), `busy`, `quiet_time`
+    /// (too close to the daily run), `rate_limit`, or `sign_in_off`: without a sign-in there is
+    /// no password to ask for.
+    pub state: String,
+    /// RFC 3339: until when it starts nothing, for `quiet_time` and `rate_limit`.
+    #[schema(format = DateTime)]
+    pub until: Option<String>,
+    /// RFC 3339: its last sign of life.
+    #[schema(format = DateTime)]
+    pub seen_at: Option<String>,
 }
 
 /// One connected capture agent's version, measured against the service's.
@@ -91,7 +111,8 @@ pub struct UpdateDownloadStatus {
 /// The self-update of RD-180-02, as the interface follows it through the restart.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 pub struct UpdateInstallStatus {
-    /// `downloading`, `preparing` (the backup before the update), `restarting` (the updater
+    /// `downloading`, `preparing` (the backup before the update), `waiting` (for the update
+    /// helper to begin, RD-1760-04), `restarting` (the updater
     /// stops the service), `installing`, `verifying` (the new version started and is asked for
     /// its version), `rolling_back`, `done`, `rolled_back` or `failed`.
     pub state: String,
@@ -112,6 +133,19 @@ pub struct UpdateInstallRequest {
     /// the restart; without this the request is refused with `update.transfers_active`.
     #[serde(default)]
     pub allow_active: bool,
+}
+
+/// What `POST /api/v1/system/update/request` takes.
+#[derive(Clone, Default, Deserialize, ToSchema)]
+pub struct UpdateHelperRequest {
+    /// As in [`UpdateInstallRequest`]: update even while downloads run.
+    #[serde(default)]
+    pub allow_active: bool,
+    /// The administrator password, typed again. May be left out by a session signed in with a
+    /// passkey or through the identity provider within the last ten minutes.
+    #[serde(default)]
+    #[schema(write_only)]
+    pub password: Option<String>,
 }
 
 /// A newer version and how to get it.

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.31
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.7.30
 
 Errors are read by a new table: a used-up daily allowance is tried again every two hours, and a file that cannot be handed out right now is tried again instead of asking for premium. Without an account, every stated limit holds back the other free links for exactly the time the service names.

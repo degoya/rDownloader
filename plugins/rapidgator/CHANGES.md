@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.31
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.7.30
 
 A faulty answer is tried again after about 20 minutes, and a refusal without a clear reason is checked against the account. An account that asks for a two-factor code says so. Without an account, a daily limit that names no time is waited out for two hours, an hourly one for one hour.

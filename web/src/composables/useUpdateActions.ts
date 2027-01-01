@@ -5,6 +5,7 @@ import { INSTALL_ENDED, type UpdateOffer } from '@/api/updates'
 import { useConfirm } from '@/composables/useConfirm'
 import { useUpdateStatus } from '@/composables/useUpdateStatus'
 import { translateServerMessage } from '@/i18n/server'
+import { formatMoment } from '@/utils/format'
 
 /**
  * "Install and restart" and "Download" for one offered version (RD-180-02), with the rules both
@@ -15,7 +16,7 @@ import { translateServerMessage } from '@/i18n/server'
 export function useUpdateActions(offer: () => UpdateOffer | null) {
   const { t } = useI18n()
   const confirm = useConfirm()
-  const { status, installFailure, downloadFailure, followed, install, download } = useUpdateStatus()
+  const { status, installFailure, downloadFailure, followed, install, request, download } = useUpdateStatus()
   const starting = ref(false)
 
   /** The install to show: one this page followed, or one for the version offered here. */
@@ -27,6 +28,22 @@ export function useUpdateActions(offer: () => UpdateOffer | null) {
   const installing = computed(() => progress.value !== null && !INSTALL_ENDED.includes(progress.value.state))
   const ended = computed(() => progress.value?.state === 'failed' || progress.value?.state === 'rolled_back')
   const refusal = computed(() => installFailure.value ? translateServerMessage(installFailure.value) : null)
+
+  /** A container's update helper (RD-1760-04), where the command would be shown otherwise. */
+  const helper = computed(() => offer()?.action === 'command' ? status.value?.helper ?? null : null)
+  const helperReady = computed(() => helper.value?.state === 'ready')
+  /** Why the helper starts nothing now, and from when it would again. */
+  const helperReason = computed(() => {
+    const state = helper.value?.state
+    if (!state || state === 'ready' || installing.value) return null
+    const reason = translateServerMessage({ code: `update.helper_${state}` })
+    const until = helper.value?.until
+    return until ? `${reason} ${t('system.updates.helper.until', { time: formatMoment(until) })}` : reason
+  })
+  /** Not while the helper or the daily run is at work: run by hand, it would start a second update. */
+  const commandOpen = computed(() => !installing.value && helper.value?.state !== 'busy')
+  /** The service named the running downloads; asking once more agrees to them. */
+  const askedForActive = computed(() => installFailure.value?.code === 'update.transfers_active')
 
   /** The background download of the version offered here. */
   const fetched = computed(() => {
@@ -73,6 +90,17 @@ export function useUpdateActions(offer: () => UpdateOffer | null) {
     }
   }
 
+  /** Asks the helper; the dialog around it is the question, with the password in it. */
+  async function requestNow(password: string): Promise<boolean> {
+    const agreed = askedForActive.value
+    starting.value = true
+    try {
+      return await request(password, agreed)
+    } finally {
+      starting.value = false
+    }
+  }
+
   async function downloadNow(): Promise<void> {
     await download()
   }
@@ -80,6 +108,7 @@ export function useUpdateActions(offer: () => UpdateOffer | null) {
   return {
     starting, progress, installing, ended, refusal,
     fetched, fetching, fetchedPercent, fetchedReason, downloadFailure,
-    installNow, downloadNow
+    helper, helperReady, helperReason, commandOpen, askedForActive,
+    installNow, requestNow, downloadNow
   }
 }

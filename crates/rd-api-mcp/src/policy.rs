@@ -47,6 +47,7 @@ pub const TOOL_POLICY: &[ToolPolicy] = &[
     tool("choose_remote_job_entries", "/api/v1/remote-jobs/{id}/choice", Method::POST),
     tool("clean_up_data_directory", "/api/v1/system/cleanup", Method::POST),
     tool("clear_audit_records", "/api/v1/audit/records/clear", Method::POST),
+    tool("clear_backup_history", "/api/v1/backups/runs/clear", Method::POST),
     tool("clear_content_index", "/api/v1/storage/content-index/clear", Method::POST),
     tool("clear_download_history", "/api/v1/history/clear", Method::POST),
     tool("clear_finished_packages", "/api/v1/packages/clear", Method::POST),

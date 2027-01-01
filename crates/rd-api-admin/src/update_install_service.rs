@@ -36,7 +36,8 @@ use crate::{ApiError, AppState};
 
 /// Held from the first check of a request to its recorded start, so two requests at once cannot
 /// both find nothing running.
-static STARTING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
+pub(crate) static STARTING: LazyLock<tokio::sync::Mutex<()>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 /// Checks the request, starts the steps and answers with the status they begin in.
 ///
@@ -75,17 +76,7 @@ pub(crate) async fn begin(
         artifact,
         schema_change,
     } = offered(state).await?;
-    let active = state.scheduler.transfer_rates().len();
-    if active > 0 && !request.allow_active {
-        return Err(ApiError::conflict(
-            "update.transfers_active",
-            format!(
-                "{active} downloads are running; they are saved by the stop and continue after \
-                 the restart. Send allow_active to install anyway"
-            ),
-        )
-        .with_param("count", active));
-    }
+    let active = agreed_transfers(state, request.allow_active)?;
     install::room::before_update(&install::room::Update {
         install_dir: &install_dir,
         data_dir: &updates.data_dir(),
@@ -133,6 +124,22 @@ pub(crate) async fn begin(
         .ok_or_else(|| ApiError::from(anyhow::anyhow!("the update's progress was not recorded")))
 }
 
+/// How many downloads run, refused while the caller has not agreed to stop them.
+pub(crate) fn agreed_transfers(state: &AppState, allow_active: bool) -> Result<usize, ApiError> {
+    let active = state.scheduler.transfer_rates().len();
+    if active == 0 || allow_active {
+        return Ok(active);
+    }
+    Err(ApiError::conflict(
+        "update.transfers_active",
+        format!(
+            "{active} downloads are running; they are saved by the stop and continue after \
+             the restart. Send allow_active to install anyway"
+        ),
+    )
+    .with_param("count", active))
+}
+
 /// Downloads the offered update in the background, for an install that then uses the file
 /// (owner, 2026-10-01). Answers at once with where the download stands; a download of the same
 /// version that already runs is joined, and a file that is already there and verified is ready
@@ -178,7 +185,10 @@ struct Offered {
     schema_change: bool,
 }
 
-async fn offered(state: &AppState) -> Result<Offered, ApiError> {
+/// The offered version, whether it changes the schema, and its file for this installation.
+pub(crate) async fn offered_release(
+    state: &AppState,
+) -> Result<(String, bool, Option<Artifact>), ApiError> {
     let updates = &state.admin.updates;
     let Some(offered) = updates.status().await.available else {
         return Err(ApiError::conflict(
@@ -192,14 +202,20 @@ async fn offered(state: &AppState) -> Result<Offered, ApiError> {
         .offer
         .filter(|offer| offer.version == offered.version);
     let schema_change = stored.as_ref().is_none_or(|offer| offer.schema_change);
-    let Some(artifact) = stored.and_then(|offer| offer.artifact) else {
+    let artifact = stored.and_then(|offer| offer.artifact);
+    Ok((offered.version, schema_change, artifact))
+}
+
+async fn offered(state: &AppState) -> Result<Offered, ApiError> {
+    let (version, schema_change, artifact) = offered_release(state).await?;
+    let Some(artifact) = artifact else {
         return Err(ApiError::conflict(
             "update.no_artifact",
             "The release has no file for this platform and installation",
         ));
     };
     Ok(Offered {
-        version: offered.version,
+        version,
         artifact,
         schema_change,
     })

@@ -1148,6 +1148,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backups/runs/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cleans up the full backup's history: the newest succeeded run and one still running stay.
+         * @description No archive is deleted, and retention and verification go on knowing every one of them.
+         */
+        post: operations["clear_backup_history"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/backups/verifications": {
         parameters: {
             query?: never;
@@ -7717,6 +7737,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/update/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the machine that runs this container for the offered update (RD-1760-04): writes the
+         *     backup before it, then a note for the update helper set up there, which holds the steps.
+         *     `GET /api/v1/system/update` follows it through the restart. Only a signed-in session, with the
+         *     password typed again or a sign-in without one a moment ago; a token never, and nobody while the
+         *     sign-in is switched off. Audited, refusals included.
+         */
+        post: operations["request_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/torrents/capabilities": {
         parameters: {
             query?: never;
@@ -8343,7 +8386,7 @@ export interface components {
          *     can write a filter against.
          * @enum {string}
          */
-        AuditAction: "login_succeeded" | "login_failed" | "logout" | "token_used" | "token_created" | "token_revoked" | "token_rescoped" | "settings_changed" | "settings_reset" | "plugin_installed" | "plugin_removed" | "plugin_key_revoked" | "plugin_digest_revoked" | "plugin_digest_unrevoked" | "plugin_repository_added" | "plugin_repository_changed" | "plugin_repository_removed" | "plugin_version_chosen" | "download_deleted" | "package_deleted" | "category_deleted" | "storage_root_deleted" | "backup_restored" | "password_changed" | "logs_cleared" | "audit_cleared" | "stats_cleared" | "notifications_cleared" | "notifications_discarded" | "storage_history_cleared" | "content_index_cleared" | "script_subscription_changed" | "file_overwritten" | "collision_decided" | "duplicate_linked" | "backup_configured" | "backup_key_changed" | "backup_created" | "backup_verified" | "service_stop_requested" | "update_prepared" | "update_install_started" | "setup_completed" | "mfa_enrolled" | "mfa_removed" | "mfa_recovery_codes_reissued" | "malware_detected" | "identity_linked" | "identity_unlinked" | "password_login_changed" | "password_reset_local" | "history_cleared" | "subscription_item_requeued" | "object_storage_profile_changed" | "remote_jobs_cleared" | "token_limits_changed" | "proxy_profile_changed" | "remote_credential_changed" | "site_rules_cleared" | "system_cleanup" | "mcp_code" | "session_revoked";
+        AuditAction: "login_succeeded" | "login_failed" | "logout" | "token_used" | "token_created" | "token_revoked" | "token_rescoped" | "settings_changed" | "settings_reset" | "plugin_installed" | "plugin_removed" | "plugin_key_revoked" | "plugin_digest_revoked" | "plugin_digest_unrevoked" | "plugin_repository_added" | "plugin_repository_changed" | "plugin_repository_removed" | "plugin_version_chosen" | "download_deleted" | "package_deleted" | "category_deleted" | "storage_root_deleted" | "backup_restored" | "password_changed" | "logs_cleared" | "audit_cleared" | "stats_cleared" | "notifications_cleared" | "notifications_discarded" | "storage_history_cleared" | "content_index_cleared" | "script_subscription_changed" | "file_overwritten" | "collision_decided" | "duplicate_linked" | "backup_configured" | "backup_key_changed" | "backup_created" | "backup_history_cleared" | "backup_verified" | "service_stop_requested" | "update_prepared" | "update_install_started" | "setup_completed" | "mfa_enrolled" | "mfa_removed" | "mfa_recovery_codes_reissued" | "malware_detected" | "identity_linked" | "identity_unlinked" | "password_login_changed" | "password_reset_local" | "history_cleared" | "subscription_item_requeued" | "object_storage_profile_changed" | "remote_jobs_cleared" | "token_limits_changed" | "proxy_profile_changed" | "remote_credential_changed" | "site_rules_cleared" | "system_cleanup" | "mcp_code" | "session_revoked";
         /**
          * @description Who acted, by kind. The id beside it is opaque and never a credential.
          * @enum {string}
@@ -17481,11 +17524,13 @@ export interface components {
             interface_palette: string;
             /**
              * @description The theme of the web interface in every browser that has not chosen its own: `system`
-             *     (light or dark, as the operating system says), `light`, `dark`, `midnight`, `oled`, `sand`,
-             *     `contrast`, or a family with both sides -- `solarized`, `nord`, `gruvbox`, `dracula`,
-             *     `catppuccin`, `tokyo-night`, `everforest`, `rose-pine`, `kanagawa`, `ayu`, `slate` -- which
-             *     follows the operating system by its bare name and stays on one side with `-light` or
-             *     `-dark` (RD-1750-01). The sign-in page shows it too.
+             *     (light or dark, as the operating system says), `light`, `dark`, or a family. `solarized`,
+             *     `nord`, `gruvbox`, `dracula`, `catppuccin`, `tokyo-night`, `everforest`, `rose-pine`,
+             *     `kanagawa`, `ayu` and `slate` follow the operating system by their bare name and stay on one
+             *     side with `-light` or `-dark` (RD-1750-01). `midnight`, `oled` and `contrast` are the dark
+             *     side of theirs and `sand` the light one; the other is `midnight-light`, `oled-light`,
+             *     `contrast-light` and `sand-dark`, and `-system` follows the operating system (RD-1760-03).
+             *     The sign-in page shows it too.
              * @default system
              */
             interface_theme: string;
@@ -20509,6 +20554,36 @@ export interface components {
             total_bytes: number;
             version: string;
         };
+        /** @description What `POST /api/v1/system/update/request` takes. */
+        UpdateHelperRequest: {
+            /** @description As in [`UpdateInstallRequest`]: update even while downloads run. */
+            allow_active?: boolean;
+            /**
+             * @description The administrator password, typed again. May be left out by a session signed in with a
+             *     passkey or through the identity provider within the last ten minutes.
+             */
+            password?: string | null;
+        };
+        /** @description Whether the update helper would carry out an update now (`POST /api/v1/system/update/request`). */
+        UpdateHelperStatus: {
+            /**
+             * Format: date-time
+             * @description RFC 3339: its last sign of life.
+             */
+            seen_at?: string | null;
+            /**
+             * @description `ready`, `silent` (no sign of life for five minutes), `outdated` (its script does not fit
+             *     this version), `setup` (it refuses until its setup is put right), `busy`, `quiet_time`
+             *     (too close to the daily run), `rate_limit`, or `sign_in_off`: without a sign-in there is
+             *     no password to ask for.
+             */
+            state: string;
+            /**
+             * Format: date-time
+             * @description RFC 3339: until when it starts nothing, for `quiet_time` and `rate_limit`.
+             */
+            until?: string | null;
+        };
         /** @description What `POST /api/v1/system/update/install` takes. */
         UpdateInstallRequest: {
             /**
@@ -20525,7 +20600,8 @@ export interface components {
             /** @description RFC 3339. */
             started_at: string;
             /**
-             * @description `downloading`, `preparing` (the backup before the update), `restarting` (the updater
+             * @description `downloading`, `preparing` (the backup before the update), `waiting` (for the update
+             *     helper to begin, RD-1760-04), `restarting` (the updater
              *     stops the service), `installing`, `verifying` (the new version started and is asked for
              *     its version), `rolling_back`, `done`, `rolled_back` or `failed`.
              */
@@ -20667,6 +20743,7 @@ export interface components {
             effective_channel: string;
             /** @description The stable code of what the last check refused or could not reach, if anything. */
             error_code?: string | null;
+            helper?: components["schemas"]["UpdateHelperStatus"] | null;
             install?: components["schemas"]["UpdateInstallStatus"] | null;
             /**
              * @description How this installation was installed: `portable`, `msi`, `deb`, `rpm`, `homebrew`,
@@ -24630,6 +24707,45 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    clear_backup_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataClearRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataClearResponse"];
+                };
+            };
+            /** @description data_reset.not_confirmed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -41423,6 +41539,62 @@ export interface operations {
                 };
             };
             /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["UnprocessableContent"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    request_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHelperRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateInstallStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The password did not match */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a signed-in session, or the password is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No update helper that would run it now, nothing to install, downloads running, or the sign-in is switched off */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -29,7 +29,7 @@ export type UpdateOffer = Refine<Schemas['UpdateOffer'], {
 }>
 
 type UpdateInstallState =
-  | 'downloading' | 'preparing' | 'restarting' | 'installing' | 'verifying' | 'rolling_back'
+  | 'downloading' | 'preparing' | 'waiting' | 'restarting' | 'installing' | 'verifying' | 'rolling_back'
   | 'done' | 'rolled_back' | 'failed'
 
 /** Where the self-update stands, or how the last one ended; `reason` is a stable code. */
@@ -40,6 +40,14 @@ export type UpdateInstall = Refine<Schemas['UpdateInstallStatus'], { state: Upda
  * that file (owner, 2026-10-01). `reason` is the stable code of why it failed.
  */
 export type UpdateDownload = Refine<Schemas['UpdateDownloadStatus'], { state: 'downloading' | 'ready' | 'failed' }>
+
+/**
+ * The update helper on the machine that runs the container (RD-1760-04): `ready` when it would
+ * carry out an update now, otherwise the word for why not, and until when.
+ */
+export type UpdateHelper = Refine<Schemas['UpdateHelperStatus'], {
+  state: 'ready' | 'silent' | 'outdated' | 'setup' | 'busy' | 'quiet_time' | 'rate_limit' | 'sign_in_off'
+}>
 
 /** The states an install ends in. */
 export const INSTALL_ENDED: readonly UpdateInstallState[] = ['done', 'rolled_back', 'failed']
@@ -64,6 +72,7 @@ export type UpdateStatus = Refine<Schemas['UpdateStatusResponse'], {
   install_kind: InstallKind
   available?: UpdateOffer | null
   install?: UpdateInstall | null
+  helper?: UpdateHelper | null
   download?: UpdateDownload | null
 }>
 
@@ -77,6 +86,16 @@ export const downloadUpdate = () => call<UpdateDownload>('POST', '/api/v1/system
 /** Installs the offered update and restarts; `allowActive` agrees to running downloads pausing. */
 export const installUpdate = (allowActive = false) =>
   call<UpdateInstall>('POST', '/api/v1/system/update/install', { allow_active: allowActive })
+
+/**
+ * Asks the update helper for the offered version, with the password typed again; left out by a
+ * session signed in a moment ago without one.
+ */
+export const requestUpdate = (password: string, allowActive = false) =>
+  call<UpdateInstall>('POST', '/api/v1/system/update/request', {
+    allow_active: allowActive,
+    ...(password ? { password } : {})
+  })
 
 /**
  * The points of an offer's notes, as the update dialog and the Updates page list them

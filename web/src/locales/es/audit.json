@@ -89,7 +89,8 @@
     "system_cleanup": "Carpeta de datos limpiada",
     "mfa_recovery_codes_reissued": "Códigos de recuperación reemitidos",
     "mcp_code": "Programa a través de MCP (Code Mode)",
-    "session_revoked": "Sesión finalizada"
+    "session_revoked": "Sesión finalizada",
+    "backup_history_cleared": "Historial de copias ordenado"
   },
   "list": {
     "title": "Registros",

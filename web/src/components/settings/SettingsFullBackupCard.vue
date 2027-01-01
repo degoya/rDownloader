@@ -22,6 +22,7 @@ import SecretField from '@/components/SecretField.vue'
 import SectionHeader from '@/components/SectionHeader.vue'
 import TimezoneSelect from '@/components/TimezoneSelect.vue'
 import SettingsBackupDestinations from '@/components/settings/SettingsBackupDestinations.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import { useFetchState } from '@/composables/useFetchState'
 import { translateServerMessage } from '@/i18n/server'
 import { formatBytes, formatMoment } from '@/utils/format'
@@ -33,6 +34,7 @@ const POLL_MS = 3000
 
 const { t } = useI18n()
 const toast = useToast()
+const confirm = useConfirm()
 const { loading, loadError, load } = useFetchState()
 
 const config = ref<BackupConfig | null>(null)
@@ -47,6 +49,7 @@ const confirmation = ref('')
 const savingKey = ref(false)
 const savingSchedule = ref(false)
 const starting = ref(false)
+const cleaning = ref(false)
 const error = ref<string | null>(null)
 
 const STATE_COLORS: Record<BackupRunState, 'neutral' | 'primary' | 'success' | 'error' | 'warning'> = {
@@ -63,6 +66,12 @@ const passphraseReady = computed(() => passphrase.value.length >= MIN_PASSPHRASE
   && (!keyConfigured.value || currentPassphrase.value.length > 0))
 const hasDestination = computed(() => config.value?.destinations.some(destination => destination.enabled) === true)
 const canRun = computed(() => keyConfigured.value && hasDestination.value && !running.value)
+
+/** Whether a clean-up would remove anything: it leaves the newest succeeded run and one still going. */
+const canCleanUp = computed(() => {
+  const newest = runs.value.find(run => run.state === 'succeeded')
+  return runs.value.some(run => run.state !== 'running' && run !== newest)
+})
 
 function adopt(next: BackupConfig): void {
   config.value = next
@@ -176,6 +185,29 @@ async function runNow(): Promise<void> {
   runs.value = [started, ...runs.value.filter(run => run.id !== started.id)]
   toast.add({ title: t('system.backup.full.run.started'), color: 'info', icon: 'i-lucide-archive' })
   schedulePoll()
+}
+
+/** Shortens the history to its newest succeeded run (#84); the archives stay where they are. */
+async function cleanUp(): Promise<void> {
+  const confirmed = await confirm({
+    title: t('system.backup.full.history.cleanup.title'),
+    description: t('system.backup.full.history.cleanup.description'),
+    confirmLabel: t('system.backup.full.history.cleanup.confirm'),
+    confirmIcon: 'i-lucide-eraser',
+    destructive: true
+  })
+  if (!confirmed) return
+  error.value = null
+  cleaning.value = true
+  const response = await api.POST('/api/v1/backups/runs/clear', { body: { confirmed: true } })
+  cleaning.value = false
+  if (!response.data) {
+    error.value = responseError(response)
+    return
+  }
+  toast.add({ title: t('system.backup.full.history.cleanup.done', { count: response.data.removed }), color: 'success', icon: 'i-lucide-eraser' })
+  const failure = await read()
+  if (failure) error.value = failure
 }
 
 function runError(run: BackupRun): string | null {
@@ -312,7 +344,21 @@ onUnmounted(() => {
       />
 
       <div class="mt-6">
-        <h3 class="mb-3 text-sm font-semibold text-highlighted">{{ t('system.backup.full.history.title') }}</h3>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold text-highlighted">{{ t('system.backup.full.history.title') }}</h3>
+          <UButton
+            v-if="canCleanUp"
+            type="button"
+            icon="i-lucide-eraser"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            :label="t('system.backup.full.history.cleanup.button')"
+            :loading="cleaning"
+            data-testid="full-backup-cleanup"
+            @click="cleanUp"
+          />
+        </div>
         <UEmpty v-if="!runs.length" :description="t('system.backup.full.history.empty')" />
         <ul v-else class="divide-y divide-muted border border-muted" data-testid="full-backup-history">
           <li v-for="run in runs" :key="run.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm">

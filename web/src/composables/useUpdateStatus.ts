@@ -6,8 +6,11 @@ import {
   downloadUpdate,
   fetchUpdateStatus,
   installUpdate,
+  requestUpdate,
+  type UpdateInstall,
   type UpdateStatus
 } from '@/api/updates'
+import type { Answer } from '@/api/call'
 import type { ServerMessage } from '@/i18n/server'
 
 /**
@@ -44,6 +47,11 @@ export const FOLLOW_INTERVAL_MS = 2000
  * hand" would stop that work half way.
  */
 export const FOLLOW_LIMIT_MS = 25 * 60 * 1000
+/**
+ * As long for a container's update helper (RD-1760-04): it may wait for the daily run, load a large
+ * image over a slow line, and give the new version and then the old one ten minutes each.
+ */
+export const HELPER_LIMIT_MS = 75 * 60 * 1000
 /** How long a download that runs beside everything else is watched. */
 const DOWNLOAD_LIMIT_MS = 6 * 60 * 1000
 export const DOWNLOAD_INTERVAL_MS = 1000
@@ -83,9 +91,18 @@ async function check(): Promise<boolean> {
 
 /** Starts the install and follows it; `false` when the service refused, see `installFailure`. */
 async function install(allowActive = false): Promise<boolean> {
+  return begin(() => installUpdate(allowActive))
+}
+
+/** Asks the container's update helper and follows it; `false` when refused, see `installFailure`. */
+async function request(password: string, allowActive = false): Promise<boolean> {
+  return begin(() => requestUpdate(password, allowActive))
+}
+
+async function begin(ask: () => Promise<Answer<UpdateInstall>>): Promise<boolean> {
   installFailure.value = null
   lost.value = false
-  const answer = await installUpdate(allowActive)
+  const answer = await ask()
   if (!answer.ok) {
     installFailure.value = answer.message ?? { code: 'update.failed' }
     return false
@@ -126,14 +143,16 @@ async function followDownload(): Promise<void> {
 
 /**
  * The status as the follow reads it: a service that answers as the version it was installing has
- * installed it, even when it tells nothing about an install any more.
+ * installed it, even when it tells nothing about an install any more. A container's own update
+ * script may have brought a version newer still.
  */
 function settled(answer: UpdateStatus, target: string | undefined, from: string | undefined): UpdateStatus {
-  if (answer.install || !target || answer.current_version !== target) return answer
+  const other = answer.helper != null && from !== undefined && answer.current_version !== from
+  if (answer.install || !target || (answer.current_version !== target && !other)) return answer
   const now = new Date().toISOString()
   return {
     ...answer,
-    install: { state: 'done', from_version: from ?? '', target_version: target, reason: null, started_at: now, updated_at: now }
+    install: { state: 'done', from_version: from ?? '', target_version: answer.current_version, reason: null, started_at: now, updated_at: now }
   }
 }
 
@@ -144,7 +163,7 @@ async function follow(): Promise<void> {
   followed.value = true
   const target = status.value?.install?.target_version
   const from = status.value?.install?.from_version ?? status.value?.current_version
-  const deadline = Date.now() + FOLLOW_LIMIT_MS
+  const deadline = Date.now() + (status.value?.helper ? HELPER_LIMIT_MS : FOLLOW_LIMIT_MS)
   try {
     while (Date.now() < deadline) {
       await pause(FOLLOW_INTERVAL_MS)
@@ -167,6 +186,6 @@ async function follow(): Promise<void> {
 export function useUpdateStatus() {
   return {
     status, checking, failure, installFailure, downloadFailure, reconnecting, lost, followed,
-    load, check, install, download
+    load, check, install, request, download
   }
 }

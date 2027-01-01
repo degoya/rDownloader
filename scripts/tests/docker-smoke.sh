@@ -23,6 +23,7 @@ cat > "$SCRATCH/bin/docker" <<'STUB'
 echo "$*" >> "$FAKE/docker.calls"
 case "$1" in
     run) echo c0ffee ;;
+    image) [[ -f "$FAKE/unlabelled" ]] || echo 1.77.0 ;;
     exec) [[ -f "$FAKE/broken" && "$*" == *" $(cat "$FAKE/broken") --version" ]] && exit 127
         [[ -f "$FAKE/absent" && "$*" == *" test -s $(cat "$FAKE/absent")" ]] && exit 1 ;;
 esac
@@ -54,6 +55,12 @@ smoke
 expect_status "an image without the sources' addresses fails" 1
 expect_output "naming the file" "lacks /usr/share/doc/rdownloader/SOURCES.txt"
 rm "$FAKE/absent"
+
+touch "$FAKE/unlabelled"
+smoke
+expect_status "an image without the update helper's labels fails" 1
+expect_output "naming the label" "lacks the label org.opencontainers.image.version"
+rm "$FAKE/unlabelled"
 
 echo streamlink > "$FAKE/broken"
 smoke

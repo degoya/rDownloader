@@ -15,8 +15,8 @@ import { createRequire } from 'node:module'
 const at = path => new URL(`../src/${path}`, import.meta.url)
 const TARGET = at('assets/designs.css')
 
-/** The stored names of the designs that were there before the families (`src/themes.ts`). */
-const STORED = { 'midnight-dark': 'midnight', 'oled-dark': 'oled', 'sand-light': 'sand', 'high-contrast-dark': 'contrast' }
+/** The stored names of the designs whose bare name is one side of them (`src/themes.ts`). */
+const STORED = { 'midnight-dark': 'midnight', 'oled-dark': 'oled', 'sand-light': 'sand', 'high-contrast-dark': 'contrast', 'high-contrast-light': 'contrast-light' }
 /** Our accents and their scales, as `PALETTES` in `src/themes.ts`. */
 const ACCENTS = { signal: 'signal', ocean: 'blue', violet: 'violet', forest: 'emerald', rose: 'rose', amber: 'amber' }
 /** The shades an accent is taken in, the usual one first; Violet starts a step lighter in the dark. */

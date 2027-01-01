@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.27
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.2.26
 
 When TorBox's own queue is full, a job now waits and is handed over again by itself instead of ending with an error. The reason is shown in the list, and the wait ends after a day.

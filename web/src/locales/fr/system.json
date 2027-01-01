@@ -228,7 +228,14 @@
           "failed": "Échouée",
           "interrupted": "Interrompue"
         },
-        "pruned": "{count} ancienne archive supprimée par la rétention | {count} anciennes archives supprimées par la rétention"
+        "pruned": "{count} ancienne archive supprimée par la rétention | {count} anciennes archives supprimées par la rétention",
+        "cleanup": {
+          "button": "Nettoyer l’historique",
+          "title": "Nettoyer l’historique des sauvegardes ?",
+          "description": "Seules restent dans la liste la dernière sauvegarde réussie et celle en cours. Les entrées plus anciennes, échouées et interrompues sont supprimées définitivement. Aucun fichier de sauvegarde n’est supprimé : vous pouvez toujours restaurer d’anciens fichiers en les envoyant ou en indiquant leur chemin.",
+          "confirm": "Nettoyer",
+          "done": "{count} entrée supprimée | {count} entrées supprimées"
+        }
       }
     },
     "full_restore": {
@@ -735,7 +742,8 @@
         "rolling_back": "{version} ne démarre pas correctement ; retour à {from} …",
         "done": "Mis à jour vers {version}.",
         "rolled_back": "{version} n’a pas démarré correctement, {from} fonctionne donc à nouveau.",
-        "failed": "La mise à jour vers {version} a échoué."
+        "failed": "La mise à jour vers {version} a échoué.",
+        "waiting": "En attente de l’assistant de mise à jour de votre serveur …"
       },
       "retry": "Réessayer"
     },
@@ -766,6 +774,14 @@
     "auto_restart": {
       "label": "Redémarrer automatiquement si nécessaire",
       "description": "Redémarre rDownloader seul après un changement de plugins dès que rien n’a été téléchargé, post-traité ni enregistré pendant cinq minutes – dans la plage horaire si une plage est définie. Avec les mises à jour automatiques des plugins, c’est cet interrupteur qui les rend effectives. Les transferts reprennent après le redémarrage."
+    },
+    "helper": {
+      "button": "Mettre à jour maintenant",
+      "hint": "rDownloader sauvegarde sa base de données et demande {version} à l’assistant de mise à jour de votre serveur. L’assistant télécharge la nouvelle version et redémarre le conteneur. Les téléchargements en cours sont enregistrés et reprennent ensuite ; cette page se reconnecte d’elle-même.",
+      "confirm_hint": "Une nouvelle fois, par sécurité, avant de lancer la mise à jour.",
+      "confirm_hint_fresh": "Ou connectez-vous de nouveau ; cela vaut alors dix minutes.",
+      "until": "De nouveau possible à partir de {time}.",
+      "lost": "rDownloader ne répond plus depuis longtemps. Vérifiez sur votre serveur le conteneur et le journal de l’assistant de mise à jour."
     }
   },
   "oidc": {

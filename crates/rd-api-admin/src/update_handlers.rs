@@ -14,13 +14,14 @@ use rd_api_core::extract::Json;
 
 use crate::audit::AuditContext;
 use crate::dto::{
-    UpdateDownloadStatus, UpdateInstallRequest, UpdateInstallStatus, UpdateStatusResponse,
+    UpdateDownloadStatus, UpdateHelperRequest, UpdateInstallRequest, UpdateInstallStatus,
+    UpdateStatusResponse,
 };
 use crate::{AppState, error::ApiError};
 
 #[utoipa::path(get, path = "/api/v1/system/update", tag = "system", responses((status = 200, body = UpdateStatusResponse)))]
 pub async fn get_update_status(State(state): State<AppState>) -> Json<UpdateStatusResponse> {
-    Json(state.admin.updates.status().await)
+    Json(crate::update_request_service::status(&state).await)
 }
 
 /// Checks now and answers with the status. A manifest that was refused or could not be reached
@@ -39,7 +40,7 @@ pub async fn check_for_updates(
     State(state): State<AppState>,
 ) -> Result<Json<UpdateStatusResponse>, ApiError> {
     match state.admin.updates.check().await {
-        Ok(_) => Ok(Json(state.admin.updates.status().await)),
+        Ok(_) => Ok(Json(crate::update_request_service::status(&state).await)),
         Err(rd_update::UpdateError::NotConfigured) => Err(ApiError::conflict(
             "update.not_configured",
             "This build carries no update signing key; the update check is not configured",
@@ -67,6 +68,33 @@ pub async fn install_update(
     Json(request): Json<UpdateInstallRequest>,
 ) -> Result<(StatusCode, Json<UpdateInstallStatus>), ApiError> {
     let status = crate::update_install_service::start(&state, request, &audit).await?;
+    Ok((StatusCode::ACCEPTED, Json(status)))
+}
+
+/// Asks the machine that runs this container for the offered update (RD-1760-04): writes the
+/// backup before it, then a note for the update helper set up there, which holds the steps.
+/// `GET /api/v1/system/update` follows it through the restart. Only a signed-in session, with the
+/// password typed again or a sign-in without one a moment ago; a token never, and nobody while the
+/// sign-in is switched off. Audited, refusals included.
+#[utoipa::path(
+    post,
+    path = "/api/v1/system/update/request",
+    tag = "system",
+    request_body = UpdateHelperRequest,
+    responses(
+        (status = 202, body = UpdateInstallStatus),
+        (status = 401, body = crate::error::ErrorBody, description = "The password did not match"),
+        (status = 403, body = crate::error::ErrorBody, description = "Not a signed-in session, or the password is missing"),
+        (status = 409, body = crate::error::ErrorBody, description = "No update helper that would run it now, nothing to install, downloads running, or the sign-in is switched off")
+    )
+)]
+pub async fn request_update(
+    State(state): State<AppState>,
+    audit: AuditContext,
+    client: crate::client::ClientAddress,
+    Json(request): Json<UpdateHelperRequest>,
+) -> Result<(StatusCode, Json<UpdateInstallStatus>), ApiError> {
+    let status = crate::update_request_service::start(&state, request, &audit, client.0).await?;
     Ok((StatusCode::ACCEPTED, Json(status)))
 }
 

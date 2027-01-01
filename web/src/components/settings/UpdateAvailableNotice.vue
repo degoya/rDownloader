@@ -14,7 +14,8 @@ import { updateHighlights } from '@/utils/updateHighlights'
  * points of the notes and what to do — by how this installation is installed, with the dialog's
  * rules (`useUpdateActions`): "Install and restart" behind its confirmation and the background
  * "Download" for an installation that installs itself, the download for one replaced by hand,
- * the command for a package manager's, and "What's new" for the dialog with the notes. A started
+ * "Update now" for a container whose update helper is ready (RD-1760-04), which opens the dialog
+ * that asks for the password, the command for a package manager's, and "What's new" for the dialog with the notes. A started
  * install opens the dialog, which follows it through the restart and offers the reload.
  */
 const props = defineProps<{ offer: UpdateOffer, kind: InstallKind }>()
@@ -23,6 +24,7 @@ const { t } = useI18n()
 const {
   starting, installing, ended, refusal,
   fetched, fetching, fetchedPercent, fetchedReason, downloadFailure,
+  helperReady, helperReason, commandOpen,
   installNow, downloadNow
 } = useUpdateActions(() => props.offer)
 
@@ -49,7 +51,8 @@ async function installAndFollow(): Promise<void> {
       <ul v-if="highlights.length" class="mt-2 list-disc space-y-1 ps-5 text-toned" data-testid="update-highlights">
         <li v-for="point in highlights" :key="point" class="break-words">{{ point }}</li>
       </ul>
-      <div v-if="offer.action === 'command' && offer.command" class="mt-3" data-testid="update-notice-command">
+      <p v-if="helperReason" class="mt-3 text-toned" data-testid="update-notice-helper">{{ helperReason }}</p>
+      <div v-if="offer.action === 'command' && offer.command && !helperReady && commandOpen" class="mt-3" data-testid="update-notice-command">
         <p class="text-toned">{{ t('system.updates.modal.command_hint', { kind: kindLabel }) }}</p>
         <CopyField class="mt-2" :value="offer.command" :label="t('system.updates.modal.copy')" icon-only />
       </div>
@@ -95,6 +98,15 @@ async function installAndFollow(): Promise<void> {
             @click="downloadNow()"
           />
         </template>
+        <UButton
+          v-else-if="helperReady"
+          icon="i-lucide-refresh-cw"
+          :label="ended ? t('system.updates.install.retry') : t('system.updates.helper.button')"
+          :loading="installing"
+          :disabled="installing"
+          data-testid="update-notice-request"
+          @click="emit('details')"
+        />
         <UButton
           v-else-if="offer.action === 'download' && links.get"
           icon="i-lucide-download"

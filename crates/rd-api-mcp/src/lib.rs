@@ -93,7 +93,7 @@ use rd_api_admin::{
     system_cleanup, tools_handlers, update_handlers, web_push_handlers,
 };
 use rd_api_core::{
-    ApiError, AppState, audit, auth, container_upload, dto, error_codes, hosters,
+    ApiError, AppState, audit, auth, client, container_upload, dto, error_codes, hosters,
     postprocess_handlers, scope_policy, settings_store, storage_capacity,
 };
 use rd_api_intake::{
@@ -290,6 +290,11 @@ impl RdMcpServer {
             ));
         };
         let (granted, audit) = Self::caller(&context);
+        let client = context
+            .extensions
+            .get::<axum::http::request::Parts>()
+            .and_then(|parts| parts.extensions.get().copied())
+            .unwrap_or_else(crate::client::ClientAddress::current);
         if !granted.contains(&required) {
             return Err(refusal(required, &request.name));
         }
@@ -305,7 +310,10 @@ impl RdMcpServer {
         let answer = GRANTED
             .scope(
                 granted,
-                crate::audit::with_context(audit, self.tool_router.call(tcc)),
+                client.scope(crate::audit::with_context(
+                    audit,
+                    self.tool_router.call(tcc),
+                )),
             )
             .await;
         // As the routes behind the tool answer it (RD-1640-03, RD-1650-28).

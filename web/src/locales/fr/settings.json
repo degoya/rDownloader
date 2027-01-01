@@ -429,7 +429,7 @@
       "label": "Couleur d’accent pour tous les appareils",
       "description": "S’applique partout où un navigateur n’a pas choisi sa propre couleur d’accent."
     },
-    "brightness_description": "« Système » passe du clair au sombre avec votre système d’exploitation. Midnight, Noir OLED, Sable et Contraste élevé n’existent qu’en une seule luminosité.",
+    "brightness_description": "« Système » passe du clair au sombre avec votre système d’exploitation. Vous pouvez le choisir même si le thème suit le serveur.",
     "shared_brightness": {
       "label": "Luminosité pour tous les appareils",
       "description": "Va avec le thème pour tous les appareils. « Système » suit le système d’exploitation de chaque appareil."

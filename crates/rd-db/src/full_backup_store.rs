@@ -443,3 +443,15 @@ async fn prune(tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>) -> Result<()> {
     .await?;
     Ok(())
 }
+
+/// Drops every run but the newest succeeded one and one still running (RD-1760-01). Retention and
+/// verification read `backup_archives`, which has no tie to a run, so every archive stays known.
+pub(crate) async fn clear_runs(connection: &mut SqliteConnection) -> Result<u64> {
+    let result = sqlx::query(
+        "DELETE FROM backup_runs WHERE state != 'running' AND id NOT IN \
+         (SELECT id FROM backup_runs WHERE state = 'succeeded' ORDER BY started_at DESC, id LIMIT 1)",
+    )
+    .execute(connection)
+    .await?;
+    Ok(result.rows_affected())
+}

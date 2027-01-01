@@ -451,6 +451,8 @@ mod password_marker;
 #[path = "everything_shortened_addresses.rs"]
 mod shortened_addresses;
 
+#[path = "everything_client_address.rs"]
+mod client_address;
 #[path = "everything_hardening.rs"]
 mod hardening;
 

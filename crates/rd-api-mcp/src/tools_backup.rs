@@ -14,6 +14,7 @@ use rmcp::{handler::server::wrapper::Parameters, tool, tool_router};
 use super::{
     RdMcpServer,
     error::{McpToolResult, respond},
+    params_insight::DataClearToolParams,
     params_storage::{
         BackupArchivesParams, BackupDestinationParams, BackupDestinationUpdateParams,
         BackupIdParams, BackupRetentionParams, BackupScheduleParams,
@@ -23,6 +24,7 @@ use crate::backup_destination_handlers::{
     self, ArchiveQuery, BackupDestinationRequest, RetentionPreviewQuery,
 };
 use crate::backup_handlers::{self, UpdateBackupConfigRequest};
+use crate::data_reset_handlers::{self, DataClearRequest};
 
 fn destination_request(params: BackupDestinationParams) -> BackupDestinationRequest {
     BackupDestinationRequest {
@@ -59,6 +61,33 @@ impl RdMcpServer {
             backup_handlers::list_backup_runs(State(self.state.clone()))
                 .await
                 .map(|Json(answer)| answer),
+        )
+    }
+
+    #[tool(
+        description = "Clean up the full backup's history: only the newest succeeded run and one still running stay in list_backup_runs, every older, failed and interrupted entry goes. No archive is deleted, and retention and verification go on knowing all of them (list_backup_archives). Irreversible, so it asks first: a call without a `confirmation` code changes nothing and answers with a question for the person and a code; call again with confirmed=true and that code only after the person agreed."
+    )]
+    pub async fn clear_backup_history(
+        &self,
+        Parameters(params): Parameters<DataClearToolParams>,
+    ) -> McpToolResult {
+        if let Some(question) = self.ask_first(
+            "clear_backup_history",
+            params.confirmation.as_deref(),
+            "Clean up the backup history. No backup file is deleted.",
+        ) {
+            return question;
+        }
+        respond(
+            data_reset_handlers::clear_backup_history(
+                State(self.state.clone()),
+                crate::audit::AuditContext::current(),
+                Json(DataClearRequest {
+                    confirmed: params.confirmed,
+                }),
+            )
+            .await
+            .map(|Json(answer)| answer),
         )
     }
 

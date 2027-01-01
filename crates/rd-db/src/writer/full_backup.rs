@@ -38,6 +38,12 @@ impl Writer {
                     crate::full_backup_store::finish_run(&mut self.connection, &id, *outcome).await;
                 send(reply, result);
             }
+            FullBackupCommand::ClearBackupRuns { reply } => {
+                send(
+                    reply,
+                    crate::full_backup_store::clear_runs(&mut self.connection).await,
+                );
+            }
             FullBackupCommand::InterruptBackupRuns { reply } => {
                 send(
                     reply,

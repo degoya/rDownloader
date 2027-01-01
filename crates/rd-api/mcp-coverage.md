@@ -14,7 +14,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 
 <!-- BEGIN generated: scripts/mcp-coverage.sh -->
 
-**128 capabilities, 96 covered by a tool, 32 deliberately out (16 of them on the owner's line of 2026-09-23).** 545 REST operations, 278 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
+**128 capabilities, 96 covered by a tool, 32 deliberately out (16 of them on the owner's line of 2026-09-23).** 547 REST operations, 279 MCP tools. Regenerate with `scripts/mcp-coverage.sh`; `mcp::coverage` fails the build if an operation belongs to no capability.
 
 ### Covered
 
@@ -25,7 +25,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | LinkGrabber: collect, check, enqueue | LinkGrabber | 5 | `check_links`, `collect_links`, `enqueue_collector`, `list_collector` |
 | The settings document | Settings | 3 | `get_settings`, `update_settings` |
 | The desktop agent's clipboard pause, shortcuts and game mode | Settings > Clients & API > Desktop | 2 | `get_capture_agent_settings`, `update_capture_agent_settings` |
-| Full backup: schedule, runs and history | Settings > Backup | 4 | `get_backup_status`, `list_backup_runs`, `run_backup`, `update_backup_schedule` |
+| Full backup: schedule, runs and history | Settings > Backup | 5 | `clear_backup_history`, `get_backup_status`, `list_backup_runs`, `run_backup`, `update_backup_schedule` |
 | Full backup: destinations, retention and verification | Settings > Backup | 8 | `create_backup_destination`, `delete_backup_destination`, `list_backup_archives`, `list_backup_verifications`, `preview_backup_retention`, `update_backup_destination`, `verify_backup_archive` |
 | Categories, and whether the pickers offer one | Settings > Routing | 5 | `create_category`, `delete_category`, `list_configuration`, `update_category` |
 | Routing rules | Settings > Routing | 5 | `create_category_rule`, `delete_category_rule`, `list_category_rules`, `update_category_rule` |
@@ -151,7 +151,7 @@ and `mcp_coverage::doc_tests` fails when this page has drifted from the source.
 | The event stream | - | 1 | Not a capability but the channel the interface listens on to know when to read again (RD-1480-09): a tool call has one answer, and a stream that stays open has none. What an event announces, the list tools read -- list_downloads, get_status_summary and their neighbours -- at the same permission area. |
 | Stopping the service and the backup before an update | - | 2 | Refused from anywhere but the machine the service runs on, and meant for the launchers and the updater there. A tool that stops the service ends the MCP session that called it, and the backup before an update is the first step of a version switch that no agent performs. |
 | Setting a new administrator password without the current one | - | 1 | rdownloader auth reset-password on the machine the service runs on, and nothing else (RD-190-24): only the local control token opens the route, from this machine. Whoever holds the data directory may recover the installation; an agent that merely reaches the service must not be able to replace the password and end every session. |
-| Installing an update | Settings > System | 2 | Installing stops the service, replaces its program and starts it again: the MCP session that asked ends with the process, and a version switch is the administrator's decision in the interface, not an agent's. Downloading the update ahead of it is the first step of that install and nothing else. get_update_status shows what a download or an install is doing. |
+| Installing an update | Settings > System | 3 | Installing stops the service, replaces its program and starts it again: the MCP session that asked ends with the process, and a version switch is the administrator's decision in the interface, not an agent's. Downloading the update ahead of it is the first step of that install and nothing else. Asking a container's update helper takes a signed-in session and the password typed again, which no agent has. get_update_status shows what a download, an install or the helper is doing. |
 | Click'n'Load from the browser extension | the browser extension, not the web UI | 1 | A hand-over from the browser, not a capability: the extension takes a hoster page's Click'n'Load request in place of the desktop agent and passes its fields on under its capture token, which no api: token is. What it ends in, links with their package and password in the LinkGrabber, collect_links already gives an agent, without an encrypted payload or a jk script to have evaluated. |
 
 <!-- END generated -->

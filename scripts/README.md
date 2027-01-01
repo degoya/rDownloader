@@ -58,6 +58,7 @@ and taken WSL down more than once.
 | `check-capture-linux-tree.sh` | Hold the resolved Linux dependency tree of `rd-capture` against the window stacks |
 | `web-dist-stale.sh` | Is `web/dist` current? Exit 0 yes, 1 missing or behind a source |
 | `docker.sh` | Build and run the container image (`build`, `run --port N`, `stop`) |
+| `image-labels.sh` | The version and the newest migration an image is labelled with, as build arguments; CI and the release (RD-1760-04) |
 | `docker-smoke.sh` | Start an image on fresh volumes and check `--version`, `/api/v1/health` and `yt-dlp`, `streamlink`, `gallery-dl` and `apprise` as the service user, and that the licence texts and `SOURCES.txt` are in it (RD-1480-12); CI and the release run it before any push (RD-140-25, RD-1120-07) |
 | `docker-tools.sh` | The container image's Python tools, hash-pinned (RD-191-09): without arguments, check that `docker/requirements.txt` is the compile of `docker/requirements.in`; `--lock` compiles it with uv for every platform, `--bump` moves every tool to its newest release first; the check is one of `check.sh`'s file checks, so every run and the preflight hold it (PIPE-05) |
 | `winget-supersede.sh` | `<version> [<komac log>]`: after a winget submission, closes the token account's own open pull requests in `microsoft/winget-pkgs` for an older `degoya.rDownloader` version with "Superseded by #<new>" — never another author's, a merged one or one for the same or a newer version; every failure a warning; `release-channels.yml` runs it after komac (RD-1280-03) |
@@ -308,6 +309,7 @@ against a stand-in of the GitHub API, the SDK template versions and pin
 the tool manifest's liveness check (`tools-manifest-check.sh`) against a loopback server,
 the tool manifest's signing script (`sign-tools-manifest.sh`) with a throwaway key and a stubbed
 URL check, skipped without a built `rd-pack` and `rdownloader`,
+the container's update helper under dash and BusyBox (`update-helper.sh`, about a minute),
 and the Docker entrypoint's PUID/PGID rule (`docker-entrypoint.sh`) with stub binaries,
 the session summary (`session-state.sh`) on a scratch
 repository, and the scope boundary with the release's pre-bump green. A new test is a new

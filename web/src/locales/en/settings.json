@@ -429,7 +429,7 @@
       "label": "Accent colour for every device",
       "description": "Applies wherever a browser has not chosen an accent colour of its own."
     },
-    "brightness_description": "“System” switches between light and dark with your operating system. Midnight, OLED black, Sand and High contrast come in one brightness only.",
+    "brightness_description": "“System” switches between light and dark with your operating system. You can choose it even while the theme follows the server.",
     "shared_brightness": {
       "label": "Brightness for every device",
       "description": "Goes with the theme for every device. “System” follows the operating system of each device."

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, type EffectScope } from 'vue'
 
-import { PAIRED_FAMILIES, PALETTES, THEME_SETTINGS, THEMES, type ThemeName } from '@/themes'
+import { brightnessOf, familyOf, PALETTES, settingOf, THEME_SETTINGS, themeOf, THEMES, type ThemeName } from '@/themes'
 
 const BOOT = readFileSync('public/theme-boot.js', 'utf8')
 const root = document.documentElement
@@ -86,9 +86,10 @@ describe('the first paint and the application', () => {
     expect(painted()).toEqual({ theme: dark ? 'dark' : 'light', palette: 'design', dark })
   })
 
-  it.each(PAIRED_FAMILIES.flatMap(family => [[family, true], [family, false]] as const))('take the side of %s the operating system says (dark: %s)', async (family, dark) => {
+  it.each(THEME_SETTINGS.filter(setting => brightnessOf(setting) === 'system').flatMap(setting => [[setting, true], [setting, false]] as const))('take the side of %s the operating system says (dark: %s)', async (family, dark) => {
     systemDark = dark
-    const theme = `${family}-${dark ? 'dark' : 'light'}`
+    const theme = themeOf(family, dark ? 'dark' : 'light')
+    expect(THEMES[theme].base).toBe(dark ? 'dark' : 'light')
     localStorage.setItem('rd-theme', family)
     await load()
     expect(painted()).toEqual({ theme, palette: 'design', dark })
@@ -99,8 +100,23 @@ describe('the first paint and the application', () => {
     expect(painted()).toEqual({ theme, palette: 'design', dark })
   })
 
+  it.each(THEME_SETTINGS)('agree on the service\'s %s in a brightness chosen here', async (served) => {
+    const family = familyOf(served)
+    for (const [choice, dark, base] of [
+      ['server-light', true, 'light'], ['server-dark', false, 'dark'], ['server-system', true, 'dark'], ['server-system', false, 'light']
+    ] as const) {
+      clear()
+      systemDark = dark
+      root.dataset.serverTheme = served
+      localStorage.setItem('rd-theme', choice)
+      const { theme } = await load()
+      expect(painted(), choice).toEqual({ theme: settingOf(family, base), palette: 'design', dark: base === 'dark' })
+      expect(theme.value).toBe(choice)
+    }
+  })
+
   it('take a name they do not know as no choice', async () => {
-    localStorage.setItem('rd-theme', 'neon')
+    localStorage.setItem('rd-theme', 'server-neon')
     localStorage.setItem('rd-accent', 'constructor')
     root.dataset.serverTheme = 'sand'
     root.dataset.serverPalette = 'toString'

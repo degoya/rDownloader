@@ -178,7 +178,7 @@
 ^crates/rd-api(-[a-z]+)?/src/subscription_[a-z_]+(\.rs$|/)                               subscriptions feeds indexers indexer_search torznab_search area_backup git_releases address_rule subscription_reach subscription_reach_backup
 ^crates/rd-api(-[a-z]+)?/src/indexer_(handlers|search)(\.rs$|/)                                indexer_search torznab_search
 ^crates/rd-api(-[a-z]+)?/src/tools_handlers(\.rs$|/)                                          managed_tools data_reset
-^crates/rd-api(-[a-z]+)?/src/(update_handlers|update_service|update_install_service|update_auto_install|update_service/[a-z_]+)(\.rs$|/)   updates capture_server_update update_auto_install restart
+^crates/rd-api(-[a-z]+)?/src/(update_handlers|update_service|update_install_service|update_request_service|update_auto_install|update_service/[a-z_]+)(\.rs$|/)   updates update_request capture_server_update update_auto_install restart
 # A pending restart and the restart itself (RD-1240-32): its routes, the tray's, the scope rows.
 ^crates/rd-api(-[a-z]+)?/src/(restart_service|restart_auto|restart_state|restart_handlers)(\.rs$|/)   restart restart_refused capture_server_update scope_matrix
 ^crates/rd-api(-[a-z]+)?/src/capture_agents(\.rs$|/)                                         updates

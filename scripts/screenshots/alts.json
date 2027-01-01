@@ -42,5 +42,5 @@
   "76-settings-notifications-rule-wording": "A notification rule in its own words: the events above, Own title filled with the package and time placeholders, Own text left empty, the placeholders the chosen events fill, and the preview with sample data above Save",
   "77-setup-wizard-start": "Setup assistant, its first screen: How do you want to begin, with two equally large choices, Set up from scratch and Restore from a backup",
   "78-setup-wizard-restore": "Setup assistant, restoring a backup: whether the file is on this device or on the machine running rDownloader, the button to choose it, the passphrase of the backup, and Show contents",
-  "80-themes": "The Downloads view in a grid of every theme: Standard, Midnight, OLED black, Sand, High contrast and the eleven colour families, those in light and in dark, each with the same packages"
+  "80-themes": "The Downloads view in a grid of every theme in light and in dark: Standard, Midnight, OLED, Sand, High contrast and the eleven colour families, each with the same packages"
 }

@@ -12,9 +12,16 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.76.0
+## 1.77.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.76.0
+
+- Every theme now comes in light and dark: Midnight, OLED, Sand and High contrast too. Choose the brightness freely or follow your system, also when the theme comes from the server.
+- The backup history has a button to clean it up: only the latest successful backup stays in the list. No backup file is deleted.
+- In Docker, rDownloader can now be updated with a button. A small helper you set up on your server does the work; rDownloader itself gets no access to Docker.
+- Bundled libraries and fonts are up to date, on Linux also the library that connects to the desktop.
 
 ## 1.75.0
 

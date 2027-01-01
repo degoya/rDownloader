@@ -89,7 +89,8 @@
     "system_cleanup": "Dossier de données nettoyé",
     "mfa_recovery_codes_reissued": "Codes de récupération réémis",
     "mcp_code": "Programme via MCP (Code Mode)",
-    "session_revoked": "Session terminée"
+    "session_revoked": "Session terminée",
+    "backup_history_cleared": "Historique des sauvegardes nettoyé"
   },
   "list": {
     "title": "Entrées",

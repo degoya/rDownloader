@@ -6,7 +6,7 @@
  */
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiClientMock, toastMock } from '@/test/mocks'
+import { apiClientMock, confirmMock, toastMock } from '@/test/mocks'
 
 import common from '@/locales/en/common.json'
 import server from '@/locales/en/server.json'
@@ -76,11 +76,13 @@ const FAILED_RUN = {
 const calls = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
-  put: vi.fn()
+  put: vi.fn(),
+  confirm: vi.fn()
 }))
 
 vi.mock('@/api/client', () => apiClientMock({ GET: calls.get, POST: calls.post, PUT: calls.put, responseError: () => 'failed' }))
 vi.mock('@nuxt/ui/composables', () => toastMock())
+vi.mock('@/composables/useConfirm', () => confirmMock(calls.confirm))
 
 function answer(config: unknown, runs: unknown[]) {
   calls.get.mockImplementation(async (path: string) => {
@@ -219,5 +221,24 @@ describe('SettingsFullBackupCard', () => {
     expect(history.textContent).toContain(server.codes['backup.destinations_partial'])
     expect(history.textContent).toContain(`webdav:rd: ${server.codes['backup.rclone_failed']}`)
     expect(history.textContent).toContain(en.history.pruned.split(' | ')[1]!.replace('{count}', '2'))
+  })
+
+  it('cleans up the history once confirmed and offers it only while something would go', async () => {
+    const good = { ...FAILED_RUN, id: 'r3', state: 'succeeded', error_code: null, error_detail: null }
+    answer(CONFIGURED, [good, FAILED_RUN])
+    calls.post.mockResolvedValue({ data: { removed: 1 } })
+    await mounted()
+    calls.confirm.mockResolvedValueOnce(false)
+    await fireEvent.click(screen.getByTestId('full-backup-cleanup'))
+    await waitFor(() => expect(calls.confirm).toHaveBeenCalledTimes(1))
+    expect(calls.confirm.mock.calls[0]?.[0].description).toBe(en.history.cleanup.description)
+    expect(calls.post).not.toHaveBeenCalled()
+
+    calls.confirm.mockResolvedValueOnce(true)
+    answer(CONFIGURED, [good])
+    await fireEvent.click(screen.getByTestId('full-backup-cleanup'))
+    await waitFor(() => expect(calls.post).toHaveBeenCalledWith('/api/v1/backups/runs/clear', { body: { confirmed: true } }))
+    await waitFor(() => expect(screen.queryByTestId('full-backup-cleanup')).toBeNull())
+    expect(screen.getByTestId('full-backup-history').querySelectorAll('li')).toHaveLength(1)
   })
 })

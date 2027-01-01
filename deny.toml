@@ -23,13 +23,6 @@ ignore = [
   # buffer is `SharedRb<Heap<u8>>` (stream_tx.rs:129): `u8` has no `Drop`, so the path cannot
   # be taken. Remove once librqbit-utp moves to ringbuf >= 0.5.2.
   { id = "RUSTSEC-2026-0293", reason = "ringbuf only via librqbit-utp with u8 elements, which have no Drop; no patched librqbit-utp exists." },
-  # Marvin attack: a timing sidechannel in RSA *private key* operations, patched in rsa 0.10.0.
-  # russh 0.66.2 links rsa 0.10.0 since 1.59 (`cargo update`, 2026-12-18), so only rsa 0.9.10 is
-  # left, from openidconnect 4.1.0 (RD-190-15), which only *verifies* RS256/PS256 signatures of
-  # attestations and ID tokens — public key operations. Review this entry on every release, and
-  # drop it once openidconnect moves to rsa 0.10.
-  { id = "RUSTSEC-2023-0071", reason = "rsa 0.9.10 via openidconnect 4.1.0 only (russh is on the patched rsa 0.10.0); Marvin targets private-key operations, which ID-token and attestation verification do not perform. No openidconnect release on rsa 0.10 yet." },
-
   # The GTK3 stack of tao and tray-icon (a Linux-only dependency of crates rd-capture builds on
   # Windows and macOS only) needs no entry since tao 0.38 / tray-icon 0.27 (RD-1490-08): glib 0.22
   # is patched against RUSTSEC-2024-0429, proc-macro-error (RUSTSEC-2024-0370) left the graph, and
@@ -96,33 +89,24 @@ deny = [
   { crate = "native-tls", reason = "rustls on aws-lc-rs is the one TLS stack (RD-1580-22)" },
 ]
 skip = [
-  # The previous RustCrypto generation (digest 0.10, rsa 0.9, rand 0.8). webauthn-rs 0.6.2 moved
-  # to crypto-glue 0.2 (2026-11-01) and took about 35 duplicates with it; what stays is held by
-  # openidconnect 4.1 and its oauth2 5 (rd-authn, RD-190-15) and webauthn-rs-core's own base64 0.21 and nom 7.
+  # The previous RustCrypto generation (digest 0.10, rand 0.8). webauthn-rs 0.6.2 moved to
+  # crypto-glue 0.2 (2026-11-01) and openidconnect 4.1.1 to rsa 0.10 (2026-12-29); what stays is
+  # held by oauth2 5 (rd-authn, RD-190-15) and webauthn-rs-core's own base64 0.21 and nom 7.
   { crate = "base64:0.21", reason = "webauthn-rs-core and webauthn-rs-proto 0.6.2" },
-  { crate = "der:0.7", reason = "pkcs1 0.7, pkcs8 0.10, spki 0.7 via rsa 0.9 (openidconnect)" },
-  { crate = "hmac:0.12", reason = "openidconnect 4.1" },
   { crate = "nom:7", reason = "webauthn-rs-core, x509-parser, der-parser, asn1-rs (webauthn-rs)" },
   { crate = "num-bigint:0.4", reason = "der-parser (webauthn-rs); num 0.4 (secret-service via keyring)" },
-  { crate = "pem-rfc7468:0.7", reason = "der 0.7 via rsa 0.9 (openidconnect)" },
-  { crate = "pkcs1:0.7", reason = "rsa 0.9 (openidconnect)" },
-  { crate = "pkcs8:0.10", reason = "rsa 0.9 (openidconnect)" },
-  { crate = "rand:0.8", reason = "openidconnect 4.1, oauth2 5, num-bigint-dig" },
-  { crate = "rand_chacha:0.3", reason = "rand 0.8 (openidconnect, oauth2)" },
-  { crate = "rsa:0.9", reason = "openidconnect 4.1" },
-  { crate = "signature:2", reason = "rsa 0.9 (openidconnect)" },
-  { crate = "spki:0.7", reason = "rsa 0.9 (openidconnect)" },
+  { crate = "rand:0.8", reason = "oauth2 5" },
+  { crate = "rand_chacha:0.3", reason = "rand 0.8 (oauth2)" },
 
   # The same generation, also held by wasmtime 52 / cranelift 0.139 (sha2 0.10), sqlx 0.9
   # (sqlx-core: sha2 0.10) and object_store 0.14 (crc-fast: digest 0.10).
-  { crate = "block-buffer:0.10", reason = "digest 0.10: openidconnect, wasmtime, cranelift, sqlx-core, crc-fast (object_store)" },
-  { crate = "const-oid:0.9", reason = "digest 0.10, der 0.7, rsa 0.9 (openidconnect)" },
-  { crate = "cpufeatures:0.2", reason = "sha2 0.10: wasmtime, cranelift, sqlx-core, openidconnect" },
-  { crate = "crypto-common:0.1", reason = "digest 0.10: openidconnect, wasmtime, cranelift, sqlx-core, crc-fast (object_store)" },
-  { crate = "digest:0.10", reason = "openidconnect (hmac, rsa, sha2), wasmtime, cranelift, sqlx-core, crc-fast (object_store)" },
+  { crate = "block-buffer:0.10", reason = "digest 0.10: oauth2, wasmtime, cranelift, sqlx-core, crc-fast (object_store)" },
+  { crate = "cpufeatures:0.2", reason = "sha2 0.10: wasmtime, cranelift, sqlx-core, oauth2" },
+  { crate = "crypto-common:0.1", reason = "digest 0.10: oauth2, wasmtime, cranelift, sqlx-core, crc-fast (object_store)" },
+  { crate = "digest:0.10", reason = "oauth2 (sha2), wasmtime, cranelift, sqlx-core, crc-fast (object_store)" },
   { crate = "generic-array:0.14", reason = "digest 0.10 users as above" },
-  { crate = "rand_core:0.6", reason = "rand 0.8 and rsa 0.9 (openidconnect)" },
-  { crate = "sha2:0.10", reason = "openidconnect, oauth2, wasmtime-environ, wasmtime-internal-cache, cranelift-codegen, sqlx-core" },
+  { crate = "rand_core:0.6", reason = "rand 0.8 (oauth2)" },
+  { crate = "sha2:0.10", reason = "oauth2, wasmtime-environ, wasmtime-internal-cache, cranelift-codegen, sqlx-core" },
   { crate = "base64:0.22", reason = "hyper-util 0.1 (axum, reqwest), sqlx-core, wasmtime-internal-cache" },
   { crate = "getrandom:0.2", reason = "rand_core 0.6 (as above), oauth2 5" },
 
@@ -140,6 +124,7 @@ skip = [
   { crate = "num-rational:0.2", reason = "size_format 1.0 via num 0.2 (librqbit)" },
   { crate = "nix:0.30", reason = "librqbit 9.0.1" },
   { crate = "quick-xml:0.41", reason = "librqbit-upnp 9.0.1, object_store 0.14, wayland-scanner (arboard)" },
+  { crate = "quick-xml:0.42", reason = "object_store 0.14.3, the latest; our four parsers are on 0.43" },
   { crate = "thiserror:1", reason = "tokio-socks 0.5 (librqbit), webauthn-rs-core, asn1-rs, x509-parser, jni 0.21 (tao)" },
   { crate = "thiserror-impl:1", reason = "thiserror 1, as above" },
 

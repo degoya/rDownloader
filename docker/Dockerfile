@@ -101,6 +101,13 @@ COPY dist/plugins /usr/local/lib/rdownloader/plugins
 # base drops the rest of /usr/share/doc, never those.
 COPY LICENSE crates/rd-api/licenses/THIRD-PARTY-NOTICES.txt docker/SOURCES.txt \
     /usr/share/doc/rdownloader/
+# The update helper for the machine that runs Docker (docker/README.md, "Updating from the
+# interface"). Nothing in the container runs it; it lies here to be taken out of the signed image.
+COPY docker/update-helper/ /tmp/update-helper/
+RUN mkdir -p /usr/local/share/rdownloader \
+    && cat /tmp/update-helper/*.sh > /usr/local/share/rdownloader/rdownloader-update-helper.sh \
+    && chmod 0755 /usr/local/share/rdownloader/rdownloader-update-helper.sh \
+    && rm -r /tmp/update-helper
 # What a registry shows about the image. The licence is rDownloader's; SOURCES.txt above and
 # /usr/share/doc name those of everything else in it.
 LABEL org.opencontainers.image.title="rDownloader" \
@@ -131,6 +138,12 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
 # `user:` in compose skips all of it.
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["serve"]
+# What the update helper asks an image: the version in it and its newest database migration
+# (scripts/image-labels.sh). Empty in a build of your own, which the helper does not update.
+ARG RD_IMAGE_VERSION=
+ARG RD_IMAGE_SCHEMA=
+LABEL org.opencontainers.image.version="${RD_IMAGE_VERSION}" \
+    net.rdownloader.schema="${RD_IMAGE_SCHEMA}"
 
 FROM runtime-base AS prebuilt
 # Set by buildx per platform: amd64 or arm64. The workflows unpack the release tarballs there.

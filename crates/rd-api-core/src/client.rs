@@ -17,6 +17,26 @@ use crate::AppState;
 #[derive(Clone, Copy, Debug)]
 pub struct ClientAddress(pub IpAddr);
 
+tokio::task_local! {
+    /// The caller's address of the tool call being served; see `audit::with_context`.
+    static CURRENT: ClientAddress;
+}
+
+impl ClientAddress {
+    /// The address of the tool call being served, the unspecified one when there is none.
+    #[must_use]
+    pub fn current() -> Self {
+        CURRENT
+            .try_with(|address| *address)
+            .unwrap_or(Self(IpAddr::V4(Ipv4Addr::UNSPECIFIED)))
+    }
+
+    /// Runs `future` with this as the current address.
+    pub async fn scope<F: std::future::Future>(self, future: F) -> F::Output {
+        CURRENT.scope(self, future).await
+    }
+}
+
 impl FromRequestParts<AppState> for ClientAddress {
     type Rejection = std::convert::Infallible;
 

@@ -163,6 +163,7 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/backups/restore/uploads/{id}", Method::PUT, ADMIN),
     entry("/api/v1/backups/runs", Method::GET, ADMIN),
     entry("/api/v1/backups/runs", Method::POST, ADMIN),
+    entry("/api/v1/backups/runs/clear", Method::POST, ADMIN),
     entry("/api/v1/backups/verifications", Method::GET, ADMIN),
     entry("/api/v1/bandwidth/capabilities", Method::GET, READ),
     entry("/api/v1/bandwidth/manual", Method::DELETE, CONFIG),
@@ -971,6 +972,9 @@ pub const ROUTE_POLICY: &[RoutePolicy] = &[
     entry("/api/v1/system/update/download", Method::POST, ADMIN),
     entry("/api/v1/system/update/install", Method::POST, ADMIN),
     entry("/api/v1/system/update/prepare", Method::POST, ADMIN),
+    // Asks the machine that runs the container for the update (RD-1760-04); the handler takes a
+    // signed-in session only, with the password.
+    entry("/api/v1/system/update/request", Method::POST, ADMIN),
     entry("/api/v1/torrents/capabilities", Method::GET, READ),
     entry("/api/v1/torrents/import", Method::POST, INTAKE),
     entry("/api/v1/torrents/network/interfaces", Method::GET, CONFIG),

@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.75.0"
+    "version": "1.76.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -6306,6 +6306,79 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:admin"
+            ]
+          },
+          {
+            "session": [
+              "api:admin"
+            ]
+          }
+        ],
+        "x-required-scope": "api:admin"
+      }
+    },
+    "/api/v1/backups/runs/clear": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Cleans up the full backup's history: the newest succeeded run and one still running stay.",
+        "description": "No archive is deleted, and retention and verification go on knowing every one of them.",
+        "operationId": "clear_backup_history",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DataClearRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataClearResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "data_reset.not_confirmed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -37163,6 +37236,95 @@
         "x-required-scope": "api:admin"
       }
     },
+    "/api/v1/system/update/request": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Asks the machine that runs this container for the offered update (RD-1760-04): writes the\nbackup before it, then a note for the update helper set up there, which holds the steps.\n`GET /api/v1/system/update` follows it through the restart. Only a signed-in session, with the\npassword typed again or a sign-in without one a moment ago; a token never, and nobody while the\nsign-in is switched off. Audited, refusals included.",
+        "operationId": "request_update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHelperRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateInstallStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "description": "The password did not match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a signed-in session, or the password is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No update helper that would run it now, nothing to install, downloads running, or the sign-in is switched off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "apiToken": [
+              "api:admin"
+            ]
+          },
+          {
+            "session": [
+              "api:admin"
+            ]
+          }
+        ],
+        "x-required-scope": "api:admin"
+      }
+    },
     "/api/v1/torrents/capabilities": {
       "get": {
         "tags": [
@@ -39189,6 +39351,7 @@
           "backup_configured",
           "backup_key_changed",
           "backup_created",
+          "backup_history_cleared",
           "backup_verified",
           "service_stop_requested",
           "update_prepared",
@@ -61754,7 +61917,7 @@
           },
           "interface_theme": {
             "type": "string",
-            "description": "The theme of the web interface in every browser that has not chosen its own: `system`\n(light or dark, as the operating system says), `light`, `dark`, `midnight`, `oled`, `sand`,\n`contrast`, or a family with both sides -- `solarized`, `nord`, `gruvbox`, `dracula`,\n`catppuccin`, `tokyo-night`, `everforest`, `rose-pine`, `kanagawa`, `ayu`, `slate` -- which\nfollows the operating system by its bare name and stays on one side with `-light` or\n`-dark` (RD-1750-01). The sign-in page shows it too.",
+            "description": "The theme of the web interface in every browser that has not chosen its own: `system`\n(light or dark, as the operating system says), `light`, `dark`, or a family. `solarized`,\n`nord`, `gruvbox`, `dracula`, `catppuccin`, `tokyo-night`, `everforest`, `rose-pine`,\n`kanagawa`, `ayu` and `slate` follow the operating system by their bare name and stay on one\nside with `-light` or `-dark` (RD-1750-01). `midnight`, `oled` and `contrast` are the dark\nside of theirs and `sand` the light one; the other is `midnight-light`, `oled-light`,\n`contrast-light` and `sand-dark`, and `-system` follows the operating system (RD-1760-03).\nThe sign-in page shows it too.",
             "default": "system"
           },
           "keep_import_history": {
@@ -67574,6 +67737,53 @@
           }
         }
       },
+      "UpdateHelperRequest": {
+        "type": "object",
+        "description": "What `POST /api/v1/system/update/request` takes.",
+        "properties": {
+          "allow_active": {
+            "type": "boolean",
+            "description": "As in [`UpdateInstallRequest`]: update even while downloads run."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The administrator password, typed again. May be left out by a session signed in with a\npasskey or through the identity provider within the last ten minutes.",
+            "writeOnly": true
+          }
+        }
+      },
+      "UpdateHelperStatus": {
+        "type": "object",
+        "description": "Whether the update helper would carry out an update now (`POST /api/v1/system/update/request`).",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "RFC 3339: its last sign of life."
+          },
+          "state": {
+            "type": "string",
+            "description": "`ready`, `silent` (no sign of life for five minutes), `outdated` (its script does not fit\nthis version), `setup` (it refuses until its setup is put right), `busy`, `quiet_time`\n(too close to the daily run), `rate_limit`, or `sign_in_off`: without a sign-in there is\nno password to ask for."
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "RFC 3339: until when it starts nothing, for `quiet_time` and `rate_limit`."
+          }
+        }
+      },
       "UpdateInstallRequest": {
         "type": "object",
         "description": "What `POST /api/v1/system/update/install` takes.",
@@ -67611,7 +67821,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`downloading`, `preparing` (the backup before the update), `restarting` (the updater\nstops the service), `installing`, `verifying` (the new version started and is asked for\nits version), `rolling_back`, `done`, `rolled_back` or `failed`."
+            "description": "`downloading`, `preparing` (the backup before the update), `waiting` (for the update\nhelper to begin, RD-1760-04), `restarting` (the updater\nstops the service), `installing`, `verifying` (the new version started and is asked for\nits version), `rolling_back`, `done`, `rolled_back` or `failed`."
           },
           "target_version": {
             "type": "string"
@@ -67979,6 +68189,17 @@
               "null"
             ],
             "description": "The stable code of what the last check refused or could not reach, if anything."
+          },
+          "helper": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateHelperStatus",
+                "description": "The update helper on the machine that runs the container (RD-1760-04); empty without one,\nwhich is every installation whose two folders are not mounted."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "install": {
             "oneOf": [

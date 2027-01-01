@@ -11,6 +11,7 @@
 #    (RD-130-14, RD-1120-07), each answering `--version`.
 #  * The licence texts and where the source code is offered are in it (RD-1480-12): rDownloader's
 #    own files, and the text of one Debian and one Python program.
+#  * The labels and the script the update helper needs (RD-1760-04).
 #
 # Usage:
 #   scripts/docker-smoke.sh <image> [port]
@@ -60,4 +61,12 @@ for text in rdownloader/LICENSE rdownloader/THIRD-PARTY-NOTICES.txt rdownloader/
         exit 1
     fi
 done
+# What the update helper reads (RD-1760-04), and the helper itself, to be taken out of the image.
+for label in org.opencontainers.image.version net.rdownloader.schema; do
+    if [[ -z "$(docker image inspect --format "{{index .Config.Labels \"${label}\"}}" "${image}")" ]]; then
+        echo "!! ${image} lacks the label ${label} (scripts/image-labels.sh)" >&2
+        exit 1
+    fi
+done
+docker exec "${container_id}" sh -n /usr/local/share/rdownloader/rdownloader-update-helper.sh
 echo "==> ${image} passed the smoke test"

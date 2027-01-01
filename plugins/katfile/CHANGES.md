@@ -1,5 +1,9 @@
 # Changes
 
+## 0.9.36
+
+Maintenance release: internal changes only, no change in behaviour.
+
 ## 0.9.35
 
 The notice for premium users only is read from the visible text of the page, and a stated wait is rounded up to the full second.

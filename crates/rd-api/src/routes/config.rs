@@ -255,6 +255,10 @@ fn setup_and_backup_routes() -> Router<AppState> {
             get(backup_handlers::list_backup_runs).post(backup_handlers::run_backup),
         )
         .route(
+            "/api/v1/backups/runs/clear",
+            post(crate::data_reset_handlers::clear_backup_history),
+        )
+        .route(
             "/api/v1/backups/destinations",
             post(backup_destination_handlers::create_backup_destination),
         )
@@ -295,6 +299,7 @@ fn setup_and_backup_routes() -> Router<AppState> {
     backup_handlers::set_backup_passphrase,
     backup_handlers::run_backup,
     backup_handlers::list_backup_runs,
+    crate::data_reset_handlers::clear_backup_history,
     backup_destination_handlers::create_backup_destination,
     backup_destination_handlers::update_backup_destination,
     backup_destination_handlers::delete_backup_destination,

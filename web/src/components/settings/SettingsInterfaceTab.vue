@@ -45,10 +45,10 @@ const byteUnitItems = computed(() => ['auto', ...BYTE_UNIT_STEPS].map(value => (
 })))
 const { t, locale } = useI18n()
 const { theme, palette } = useAppearance()
-const { familyItems, sharedFamilyItems, brightnessItems, paletteItems, sharedPaletteItems } = useAppearanceItems()
+const { familyItems, sharedFamilyItems, brightnessItems, sharedBrightnessItems, paletteItems, sharedPaletteItems } = useAppearanceItems()
 // Destructured, so the template unwraps them; the shared theme is the document's, saved or not.
-const { family, brightness, brightnessFixed, ownAccent } = useThemeChoice(theme)
-const { family: sharedFamily, brightness: sharedBrightness, brightnessFixed: sharedBrightnessFixed, ownAccent: sharedOwnAccent } = useThemeChoice(computed({
+const { family, brightness, following, ownAccent } = useThemeChoice(theme)
+const { family: sharedFamily, brightness: sharedBrightness, ownAccent: sharedOwnAccent } = useThemeChoice(computed({
   get: () => settings.value.interface_theme,
   set: (value) => { settings.value.interface_theme = value }
 }))
@@ -103,7 +103,7 @@ async function toggleNotifications(value: boolean): Promise<void> {
             <ThemeFamilySelect v-model="family" :items="familyItems" class="w-full" data-testid="interface-theme" />
           </UFormField>
           <UFormField data-settings-anchor="interface.brightness" :label="t('common.preferences.brightness')" :description="t('settings.appearance.brightness_description')">
-            <USelect v-model="brightness" :items="brightnessItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" :disabled="brightnessFixed" data-testid="interface-brightness" />
+            <USelect v-model="brightness" :items="brightnessItems(following)" value-key="value" icon="i-lucide-sun-moon" class="w-full" data-testid="interface-brightness" />
           </UFormField>
           <UFormField data-settings-anchor="interface.palette" :label="t('settings.appearance.palette.label')" :description="t('settings.appearance.palette.description')">
             <USelect v-model="palette" :items="paletteItems(ownAccent)" value-key="value" icon="i-lucide-palette" class="w-full" data-testid="interface-palette">
@@ -143,7 +143,7 @@ async function toggleNotifications(value: boolean): Promise<void> {
             <ThemeFamilySelect v-model="sharedFamily" :items="sharedFamilyItems" class="w-full" data-testid="interface-shared-theme" />
           </UFormField>
           <UFormField data-settings-anchor="interface.shared_brightness" :label="t('settings.appearance.shared_brightness.label')" :description="t('settings.appearance.shared_brightness.description')">
-            <USelect v-model="sharedBrightness" :items="brightnessItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" :disabled="sharedBrightnessFixed" data-testid="interface-shared-brightness" />
+            <USelect v-model="sharedBrightness" :items="sharedBrightnessItems" value-key="value" icon="i-lucide-sun-moon" class="w-full" data-testid="interface-shared-brightness" />
           </UFormField>
           <UFormField data-settings-anchor="interface.shared_palette" :label="t('settings.appearance.shared_palette.label')" :description="t('settings.appearance.shared_palette.description')">
             <USelect v-model="settings.interface_palette" :items="sharedPaletteItems(sharedOwnAccent)" value-key="value" icon="i-lucide-palette" class="w-full" data-testid="interface-shared-palette">

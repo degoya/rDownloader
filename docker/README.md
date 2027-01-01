@@ -61,6 +61,108 @@ unless-stopped` above. A container started without a restart policy stays stoppe
 restart; start it with `docker start rdownloader`. Exit code 75 is only ever this restart; a stop
 you ask for (`docker stop`) ends with 0 and stays stopped.
 
+## Updating from the interface
+
+*Update now* under Settings → System → Updates can update the container, once you have set up a small
+helper on the machine that runs Docker. rDownloader itself never gets access to Docker. It leaves a
+note with an id, the time and the version in a folder; the helper, a shell script of yours, sees it
+within a minute, runs the steps set down on your machine and writes back how it went. Without the
+helper nothing changes: the page shows the command to run.
+
+> **First of all:** the helper, its settings, your `compose.yml`, `.env` and your own update script
+> must not lie in a folder the container can write to, `./config` for example. Whoever can change
+> them decides what runs on your machine. The helper checks this before every run and refuses
+> otherwise. Never mount the Docker socket into the container for updates.
+
+It needs `docker`, `flock` and `timeout`, a published image of 1.76 or newer, and a schedule that can
+start something every minute. Docker Desktop is not supported. It is tested with Docker Compose on
+Linux, **not yet on a real NAS**: whether a Synology, QNAP or Unraid device brings `flock` and a schedule
+that runs every minute shows in steps 4 and 5.
+
+1. Take the script out of the image, as root, into a folder only root can change:
+
+   ```bash
+   mkdir -p /opt/rdownloader-update && cd /opt/rdownloader-update
+   docker pull ghcr.io/degoya/rdownloader:latest
+   docker run --rm --entrypoint cat ghcr.io/degoya/rdownloader:latest \
+     /usr/local/share/rdownloader/rdownloader-update-helper.sh > new.sh &&
+     chmod 755 new.sh && mv new.sh rdownloader-update-helper.sh
+   ./rdownloader-update-helper.sh setup 1000:1000   # the container's PUID and PGID
+   ```
+
+2. Look through `helper.conf`. `CONTAINER` is the container's name.
+3. Mount the two folders, the second one read-only, and recreate the container with
+   `docker compose up -d`:
+
+   ```yaml
+       volumes:
+         - /opt/rdownloader-update/request:/update/request
+         - /opt/rdownloader-update/status:/update/status:ro
+   ```
+
+4. `./rdownloader-update-helper.sh check` says whether everything is in order, or what is not.
+5. Let `rdownloader-update-helper.sh run` start every minute, as root. With cron (`crontab -e`):
+
+   ```cron
+   * * * * * /opt/rdownloader-update/rdownloader-update-helper.sh run
+   ```
+
+   With systemd, a service with `Type=oneshot` and a timer with
+   `OnCalendar=minutely`. On a NAS, its task scheduler.
+
+**What it does** with `MODE=compose`: loads the image while the old version runs, checks that it holds
+at least the wanted version, keeps the old image as `rdownloader-previous:kept`, recreates this one
+service, and waits up to ten minutes until it is healthy. If it is not, the old image comes back, and
+that version is not tried again (`private/failed` lists it). Where the new version has another
+database schema, the helper does not go back by itself: the old version could not open the database.
+rDownloader writes a backup before every update into `/config/pre-update`. A `docker compose up` that
+would do more than change the image is refused: the settings have to be the ones the container was
+made with, so variables belong into `.env`, not into your shell. `include`, `extends`, and an
+`env_file` or secret in a folder the container can write to are refused as well. Other containers are never
+touched, and a fixed version in the Compose file is reported, not changed.
+
+**Going back by hand**, after a new version that changed the database does not start:
+
+1. `docker compose stop rdownloader`
+2. In `/config/pre-migration` find the copy of this update, for example
+   `rdownloader-0170-to-0171-20270110T130512345Z.sqlite3`. The first two numbers are states of the
+   database, not versions of rDownloader; what counts is the date and time at the end, in UTC: it has to be
+   after you started this update. **Without such a copy the new version has not changed the database:
+   leave it alone and go on with step 3.** Otherwise move
+   `rdownloader.sqlite3`, `rdownloader.sqlite3-wal` and `rdownloader.sqlite3-shm` out of `/config` into a
+   folder of their own, then put the copy there as `rdownloader.sqlite3`, with the same owner.
+3. Enter `image: rdownloader-previous:kept` in the Compose file, and `docker compose up -d`.
+4. Go back to your usual image once a newer version is out.
+
+**Your own script:** `MODE=script` and `SCRIPT=/full/path` run it instead, without arguments and for at
+most 45 minutes. It has to end with 0. Going back is then up to the script.
+
+**An update that already runs every day** and the button must not run at once. Two ways:
+
+- Recommended: start the daily update under the helper's lock. It then waits for the button's update
+  to end, and the other way round. Only the line in your schedule changes:
+
+  ```cron
+  0 5 * * * flock /opt/rdownloader-update/private/update.lock /root/update-rdownloader.sh
+  ```
+
+  Where `flock` knows `-w` (`flock --help`), `flock -w 3600 …` gives up after an hour. Your script must not
+  leave a program running in the background: it would keep the lock.
+
+- Without any change: `DAILY_AT=05:00` in `helper.conf`. The helper then starts nothing for an hour
+  before and after. A daily update that takes longer than an hour can still overlap.
+
+**Limits:** a note counts for ten minutes and once; there are fifteen minutes between two updates, and
+six updates in a day at most. The button needs a signed-in session and the password; API tokens and
+MCP cannot use it, and with the sign-in switched off it is not there. What the script prints stays
+on your machine, in `private/log`.
+
+**Rootless Docker:** the container needs `PUID=0`, `PGID=0` and `RDOWNLOADER_ALLOW_ROOT=1`; user 0 in
+there is your own user. The helper then runs as you, from your own crontab.
+
+**After an update of rDownloader** the page may say that the helper does not fit any more. Take the
+script out of the image again, as in step 1; your settings stay.
+
 ## Stopping
 
 `docker stop` asks rDownloader to stop, and it saves the queue and the running transfers first,

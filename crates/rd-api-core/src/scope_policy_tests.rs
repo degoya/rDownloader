@@ -184,6 +184,7 @@ fn the_capture_server_update_scope_covers_exactly_the_tray_install() {
     for path in [
         "/api/v1/system/update/install",
         "/api/v1/system/update/download",
+        "/api/v1/system/update/request",
         "/api/v1/system/restart",
         "/api/v1/system/shutdown",
     ] {
@@ -279,6 +280,7 @@ fn whole_configuration_transfer_costs_administration() {
         ("/api/v1/backups/restore/uploads/{id}", Method::PUT),
         ("/api/v1/backups/runs", Method::GET),
         ("/api/v1/backups/runs", Method::POST),
+        ("/api/v1/backups/runs/clear", Method::POST),
         ("/api/v1/backups/destinations", Method::POST),
         ("/api/v1/backups/destinations/{id}", Method::PUT),
         ("/api/v1/backups/destinations/{id}", Method::DELETE),

@@ -4,7 +4,7 @@
   "sources": {
     "solarized": { "name": "Solarized", "copyright": "Copyright (c) 2011 Ethan Schoonover", "licence": "MIT", "url": "https://ethanschoonover.com/solarized/" },
     "nord": { "name": "Nord", "copyright": "Copyright (c) 2016-present Sven Greb", "licence": "MIT", "url": "https://www.nordtheme.com/" },
-    "gruvbox": { "name": "Gruvbox", "copyright": "Copyright (c) 2018 Pavel Pertsev", "licence": "MIT", "url": "https://github.com/morhetz/gruvbox" },
+    "gruvbox": { "name": "Gruvbox", "copyright": "Copyright (c) Pavel Pertsev", "licence": "MIT", "url": "https://github.com/morhetz/gruvbox" },
     "dracula": { "name": "Dracula", "copyright": "Copyright (c) 2023 Dracula Theme", "licence": "MIT", "url": "https://draculatheme.com/" },
     "catppuccin": { "name": "Catppuccin", "copyright": "Copyright (c) 2021 Catppuccin", "licence": "MIT", "url": "https://github.com/catppuccin/palette" },
     "tokyo-night": { "name": "Tokyo Night", "copyright": "Copyright (c) 2018-present Enkia", "licence": "MIT", "url": "https://github.com/tokyo-night/tokyo-night-vscode-theme" },
@@ -15,9 +15,19 @@
   },
   "designs": [
     {
+      "id": "midnight-light", "family": "midnight", "name": "Midnight", "dark": false,
+      "colors": { "background": "#f7f9ff", "surface": "#e2e8fc", "text": "#2c3a72", "text-muted": "#465591", "border": "#cbd5f5", "accent": "#135d5c", "accent-text": "#135d5c", "selection": "#c9dade", "success": "#016630", "warning": "#973c00", "danger": "#ae2c27", "info": "#1447e6" },
+      "neutral": { "50": "#eef2ff", "100": "#e2e8fc", "200": "#cbd5f5", "300": "#aab7e4", "400": "#8391c9", "500": "#6473b0", "600": "#465591", "700": "#2c3a72", "800": "#1d2856", "900": "#0c1231", "950": "#070b20" }
+    },
+    {
       "id": "midnight-dark", "family": "midnight", "name": "Midnight", "dark": true,
       "colors": { "background": "#0c1231", "surface": "#18224c", "text": "#d0d7f2", "text-muted": "#98a4d3", "border": "#2c3a72", "accent": "#20ded4", "accent-text": "#20ded4", "selection": "#103b52", "success": "#05df72", "warning": "#ffb900", "danger": "#fa746d", "info": "#51a2ff" },
       "neutral": { "50": "#f4f6ff", "100": "#e6eafb", "200": "#d0d7f2", "300": "#b3bde3", "400": "#98a4d3", "500": "#7583b8", "600": "#52609a", "700": "#2c3a72", "800": "#18224c", "900": "#0c1231", "950": "#070b20" }
+    },
+    {
+      "id": "oled-light", "family": "oled", "name": "OLED black", "dark": false,
+      "colors": { "background": "#ffffff", "surface": "#f0f0f0", "text": "#303030", "text-muted": "#565656", "border": "#dedede", "accent": "#135d5c", "accent-text": "#135d5c", "selection": "#d0dfde", "success": "#016630", "warning": "#973c00", "danger": "#ae2c27", "info": "#1447e6" },
+      "neutral": { "50": "#fafafa", "100": "#f0f0f0", "200": "#dedede", "300": "#c4c4c4", "400": "#a6a6a6", "500": "#7a7a7a", "600": "#565656", "700": "#303030", "800": "#181818", "900": "#000000", "950": "#000000" }
     },
     {
       "id": "oled-dark", "family": "oled", "name": "OLED black", "dark": true,
@@ -28,6 +38,16 @@
       "id": "sand-light", "family": "sand", "name": "Sand", "dark": false,
       "colors": { "background": "#fcf8ef", "surface": "#f1e7d3", "text": "#463823", "text-muted": "#5b4a32", "border": "#e2d3b6", "accent": "#135d5c", "accent-text": "#135d5c", "selection": "#cdd9d2", "success": "#016630", "warning": "#973c00", "danger": "#ae2c27", "info": "#1447e6" },
       "neutral": { "50": "#f7f0e2", "100": "#f1e7d3", "200": "#e2d3b6", "300": "#cdb992", "400": "#a8916a", "500": "#7d6a4a", "600": "#5b4a32", "700": "#463823", "800": "#33281a", "900": "#231b11", "950": "#150f08" }
+    },
+    {
+      "id": "sand-dark", "family": "sand", "name": "Sand", "dark": true,
+      "colors": { "background": "#221a11", "surface": "#2c2318", "text": "#e2d3b6", "text-muted": "#b8a27c", "border": "#48392a", "accent": "#20ded4", "accent-text": "#20ded4", "selection": "#224138", "success": "#05df72", "warning": "#ffb900", "danger": "#fa746d", "info": "#51a2ff" },
+      "neutral": { "50": "#f7f0e2", "100": "#f1e7d3", "200": "#e2d3b6", "300": "#cdb992", "400": "#b8a27c", "500": "#917d5a", "600": "#64543b", "700": "#48392a", "800": "#2c2318", "900": "#221a11", "950": "#150f08" }
+    },
+    {
+      "id": "high-contrast-light", "family": "high-contrast", "name": "High contrast", "dark": false,
+      "colors": { "background": "#ffffff", "surface": "#f5f5f5", "text": "#000000", "text-muted": "#3d3d3d", "border": "#595959", "accent": "#144e4d", "accent-text": "#144e4d", "selection": "#d0dfde", "success": "#0d542b", "warning": "#7b3306", "danger": "#782925", "info": "#1c398e" },
+      "neutral": { "50": "#fafafa", "100": "#f5f5f5", "200": "#dcdcdc", "300": "#a8a8a8", "400": "#767676", "500": "#595959", "600": "#3d3d3d", "700": "#1f1f1f", "800": "#141414", "900": "#000000", "950": "#000000" }
     },
     {
       "id": "high-contrast-dark", "family": "high-contrast", "name": "High contrast", "dark": true,

@@ -121,6 +121,7 @@ async fn a_clearing_tool_acts_only_on_the_code_its_own_question_handed_out() {
     for tool in [
         "clear_log_records",
         "clear_audit_records",
+        "clear_backup_history",
         "clear_transfer_stats",
         "clear_notification_deliveries",
         "discard_pending_notification_deliveries",

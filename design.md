@@ -121,9 +121,10 @@ that only an event can change is announced by one and never polled.
   sign-in and setup-wizard panels, which float over the signal grid with their own shadow.
 - **Motif:** A subtle 28 px signal grid for loading and introductory surfaces; transfer stripes
   indicate activity without replacing text.
-- **Themes:** Light and Dark, four with grounds of their own (RD-1750-01) — Midnight (deep blue), OLED
-  black (unlit pixels, cards a step above), Sand (warm paper, brown greys) and High contrast (white
-  on black, strong lines, 7:1) — and eleven families with a light and a dark side: Solarized, Nord,
+- **Themes:** Light and Dark, four families of our own (RD-1750-01, RD-1760-03) — Midnight (deep blue; light:
+  a cool blue page), OLED (unlit pixels, cards a step above; light: pure white), Sand (warm paper, brown
+  greys; dark: brown) and High contrast (white on black or black on white, strong lines, 7:1) — and
+  eleven more. Every family has a light and a dark side: Solarized, Nord,
   Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rosé Pine, Kanagawa, Ayu and Slate.
   Components use semantic Nuxt UI tokens so that contrast and state meaning survive across themes;
   a colour written into a component would not. `web/src/themes.ts` names each theme with the base,
@@ -133,9 +134,9 @@ that only an event can change is announced by one and never polled.
   border. `web/src/assets/themes.css` says what a new theme needs.
 - **Choosing a theme** (RD-1750-01): a family stands once in the list, with a strip of its ground,
   cards, text and accent beside its name (`ThemeSwatch.vue`); its brightness — System, Light or
-  Dark — is a choice of its own below, kept from one family to the next and locked where a theme has
-  one side only or the browser follows the service. System follows the operating system in every
-  family. The strip shows the side this machine would take. On the collapsed rail the themes are a
+  Dark — is a choice of its own below, kept from one family to the next and never locked: a browser
+  that follows the service's theme may still choose it, or leave it to the service as well (the
+  first entry then). System follows the operating system in every family. The strip shows the side this machine would take. On the collapsed rail the themes are a
   submenu.
 - **Accents** (RD-1240-05, owner 2026-10-10): beside the theme, never instead of it — the theme's own
   (the default; Signal for Light, Dark and the four), Signal, Ocean (blue/slate), Violet

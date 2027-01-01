@@ -254,7 +254,13 @@ pub async fn require_api_token(
     }
     request.extensions_mut().insert(Granted(granted));
     request.extensions_mut().insert(actor);
-    Ok(next.run(request).await)
+    // Resolved here, where the proxy list is at hand: a tool sees the request's parts alone.
+    let (mut parts, body) = request.into_parts();
+    let client = crate::client::ClientAddress::from_request_parts(&mut parts, &state)
+        .await
+        .unwrap_or_else(|never| match never {});
+    parts.extensions.insert(client);
+    Ok(next.run(Request::from_parts(parts, body)).await)
 }
 
 /// The `401` a missing or unusable API token earns, carrying the challenge the MCP

@@ -30,6 +30,9 @@ pub(crate) enum FullBackupCommand {
     InterruptBackupRuns {
         reply: Reply<u64>,
     },
+    ClearBackupRuns {
+        reply: Reply<u64>,
+    },
 }
 
 /// The commands `Writer::handle_backup_ledger` applies.

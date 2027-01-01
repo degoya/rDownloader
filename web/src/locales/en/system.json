@@ -228,7 +228,14 @@
           "failed": "Failed",
           "interrupted": "Interrupted"
         },
-        "pruned": "{count} old archive removed by retention | {count} old archives removed by retention"
+        "pruned": "{count} old archive removed by retention | {count} old archives removed by retention",
+        "cleanup": {
+          "button": "Clean up history",
+          "title": "Clean up the backup history?",
+          "description": "Only the latest successful backup and one that is still running stay in the list. Older, failed and interrupted entries are removed for good. No backup file is deleted: you can still restore older files by uploading them or by their path.",
+          "confirm": "Clean up",
+          "done": "{count} entry removed | {count} entries removed"
+        }
       }
     },
     "full_restore": {
@@ -735,7 +742,8 @@
         "rolling_back": "{version} does not start properly; bringing back {from} …",
         "done": "Updated to {version}.",
         "rolled_back": "{version} did not start properly, so {from} runs again.",
-        "failed": "The update to {version} failed."
+        "failed": "The update to {version} failed.",
+        "waiting": "Waiting for the update helper on your server …"
       },
       "retry": "Try again"
     },
@@ -766,6 +774,14 @@
     "auto_restart": {
       "label": "Restart automatically when needed",
       "description": "Restarts rDownloader by itself after a plugin change once nothing has downloaded, post-processed or recorded for five minutes – inside the time window if one is set. With automatic plugin updates on, this switch is what makes them take effect. Transfers resume after the restart."
+    },
+    "helper": {
+      "button": "Update now",
+      "hint": "rDownloader backs up its database and asks the update helper on your server for {version}. The helper loads the new version and restarts the container. Running downloads are saved and continue afterwards; this page reconnects by itself.",
+      "confirm_hint": "Once more, to be safe, before the update starts.",
+      "confirm_hint_fresh": "Or sign in once more; that then counts for ten minutes.",
+      "until": "Possible again from {time}.",
+      "lost": "rDownloader has not answered for a long time. Look at the container and the update helper’s log on your server."
     }
   },
   "oidc": {

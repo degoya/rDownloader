@@ -89,7 +89,8 @@
     "system_cleanup": "Datenordner aufgeräumt",
     "mfa_recovery_codes_reissued": "Wiederherstellungscodes neu ausgestellt",
     "mcp_code": "Programm über MCP (Code Mode)",
-    "session_revoked": "Sitzung beendet"
+    "session_revoked": "Sitzung beendet",
+    "backup_history_cleared": "Backup-Verlauf aufgeräumt"
   },
   "list": {
     "title": "Einträge",

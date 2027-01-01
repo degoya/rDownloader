@@ -10,9 +10,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import designs from '@/assets/designs.json'
 import { contrast, loadRules, over, resolveColour, type Colour } from '@/test/renderedColors'
-import { brightnessOf, FAMILIES, familyOf, hasBothSides, PAIRED_FAMILIES, settingOf, THEME_SETTINGS, themeOf, THEMES, type ThemeName } from '@/themes'
+import { brightnessOf, FAMILIES, familyOf, settingOf, THEME_SETTINGS, themeOf, THEMES, type ThemeName } from '@/themes'
 
-const STORED: Record<string, ThemeName> = { 'midnight-dark': 'midnight', 'oled-dark': 'oled', 'sand-light': 'sand', 'high-contrast-dark': 'contrast' }
+const STORED: Record<string, ThemeName> = { 'midnight-dark': 'midnight', 'oled-dark': 'oled', 'sand-light': 'sand', 'high-contrast-dark': 'contrast', 'high-contrast-light': 'contrast-light' }
 const nameOf = (id: string) => STORED[id] ?? id as ThemeName
 const root = document.documentElement
 let rules: Awaited<ReturnType<typeof loadRules>>
@@ -38,7 +38,9 @@ it('designs.css is what designs.json gives', () => {
 
 it('the file and the names of the interface are the same list', () => {
   expect(new Set(designs.designs.map(design => nameOf(design.id)))).toEqual(new Set(Object.keys(THEMES).filter(name => name !== 'light' && name !== 'dark')))
-  expect(designs.designs.map(design => design.family).filter((family, at, all) => all.indexOf(family) !== at)).toEqual([...PAIRED_FAMILIES])
+  // Every family has its light and its dark side.
+  expect(designs.designs.map(design => design.family).filter((family, at, all) => all.indexOf(family) !== at)).toHaveLength(FAMILIES.length - 1)
+  expect(designs.designs).toHaveLength(2 * (FAMILIES.length - 1))
   for (const design of designs.designs) {
     expect(design.id).toBe(`${design.family}-${design.dark ? 'dark' : 'light'}`)
     expect(THEMES[nameOf(design.id)].base, design.id).toBe(design.dark ? 'dark' : 'light')
@@ -101,6 +103,14 @@ it('a shade is lightened only where the usual one cannot be read', () => {
 })
 
 describe('a stored name', () => {
+  it('of a family that had one side stays that side, and the family has the other two as well', () => {
+    for (const [name, base] of [['midnight', 'dark'], ['oled', 'dark'], ['sand', 'light'], ['contrast', 'dark']] as const) {
+      expect([themeOf(name, 'light'), themeOf(name, 'dark'), brightnessOf(name)]).toEqual([name, name, base])
+      const other = base === 'dark' ? 'light' : 'dark'
+      expect([settingOf(name, other), settingOf(name, 'system')]).toEqual([`${name}-${other}`, `${name}-system`])
+    }
+  })
+
   it.each(THEME_SETTINGS)('%s is a family and a brightness, and back', (setting) => {
     const family = familyOf(setting)
     expect(FAMILIES).toContain(family)
@@ -109,7 +119,6 @@ describe('a stored name', () => {
     expect(THEMES[shown]).toBeDefined()
     if (brightnessOf(setting) === 'system') {
       expect([THEMES[themeOf(setting, 'light')].base, THEMES[shown].base]).toEqual(['light', 'dark'])
-      expect(hasBothSides(family)).toBe(true)
     }
   })
 })

@@ -5,17 +5,20 @@ import { useI18n } from 'vue-i18n'
 import ThemeFamilySelect from '@/components/ThemeFamilySelect.vue'
 import ThemeSwatch from '@/components/ThemeSwatch.vue'
 import { FOLLOW_SERVER, useAppearance } from '@/composables/appearance'
-import { useAppearanceItems, useThemeChoice, type FamilyItem } from '@/composables/appearanceItems'
+import { useAppearanceItems, useThemeChoice, type BrightnessItem, type FamilyItem } from '@/composables/appearanceItems'
 import { languageItems, setLocale, type AppLocale } from '@/i18n'
 
 const props = defineProps<{ collapsed?: boolean }>()
 const { t, locale } = useI18n()
 const { theme } = useAppearance()
-const { familyItems: allFamilies, brightnessItems, followedTheme } = useAppearanceItems()
-const { family, brightness, brightnessFixed } = useThemeChoice(theme)
+const { familyItems: allFamilies, brightnessItems: allBrightnesses, followedTheme, followedBrightness } = useAppearanceItems()
+const { family, brightness, following } = useThemeChoice(theme)
 /** The full wording is cut off in the sidebar's width, so here the service's own is named shortly. */
 const familyItems = computed<FamilyItem[]>(() => allFamilies.value.map(item => item.value === FOLLOW_SERVER
   ? { ...item, label: t('common.preferences.follow_server_short', { name: followedTheme.value }) }
+  : item))
+const brightnessItems = computed<BrightnessItem[]>(() => allBrightnesses(following.value).map(item => item.value === FOLLOW_SERVER
+  ? { ...item, label: t('common.preferences.follow_server_short', { name: followedBrightness.value }) }
   : item))
 
 const localeItems = computed(() => languageItems(t))
@@ -33,7 +36,7 @@ const menuItems = computed(() => [
     icon: 'i-lucide-swatch-book',
     children: familyItems.value.map(item => ({ label: item.label, slot: 'family' as const, swatch: item.swatch, onSelect: () => { family.value = item.value }, checked: item.value === family.value, type: checkbox }))
   }],
-  brightnessItems.value.map(item => ({ label: item.label, icon: item.icon, disabled: brightnessFixed.value, onSelect: () => { brightness.value = item.value }, checked: item.value === brightness.value, type: checkbox }))
+  brightnessItems.value.map(item => ({ label: item.label, icon: item.icon, onSelect: () => { brightness.value = item.value }, checked: item.value === brightness.value, type: checkbox }))
 ])
 </script>
 
@@ -62,6 +65,6 @@ const menuItems = computed(() => [
   <div v-else class="grid grid-cols-1 gap-1 pb-2">
     <USelect v-model="localeModel" :items="localeItems" value-key="value" size="xs" icon="i-lucide-languages" :aria-label="t('common.preferences.language')" />
     <ThemeFamilySelect v-model="family" :items="familyItems" size="xs" :aria-label="t('common.preferences.theme')" />
-    <USelect v-model="brightness" :items="brightnessItems" value-key="value" size="xs" :icon="brightnessIcon" :disabled="brightnessFixed" :aria-label="t('common.preferences.brightness')" />
+    <USelect v-model="brightness" :items="brightnessItems" value-key="value" size="xs" :icon="brightnessIcon" :aria-label="t('common.preferences.brightness')" />
   </div>
 </template>

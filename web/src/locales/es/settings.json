@@ -429,7 +429,7 @@
       "label": "Color de acento para todos los dispositivos",
       "description": "Se aplica donde un navegador no ha elegido un color de acento propio."
     },
-    "brightness_description": "«Sistema» cambia entre claro y oscuro con tu sistema operativo. Midnight, Negro OLED, Arena y Alto contraste solo existen en un brillo.",
+    "brightness_description": "«Sistema» cambia entre claro y oscuro con tu sistema operativo. Puedes elegirlo aunque el diseño siga al servidor.",
     "shared_brightness": {
       "label": "Brillo para todos los dispositivos",
       "description": "Acompaña al tema para todos los dispositivos. «Sistema» sigue el sistema operativo de cada dispositivo."

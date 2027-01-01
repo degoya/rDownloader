@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::common::{self, Harness};
 
+mod history_cleanup;
 mod run_ends;
 
 const PASSPHRASE: &str = "correct horse battery staple";

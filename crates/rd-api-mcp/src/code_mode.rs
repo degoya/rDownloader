@@ -90,6 +90,7 @@ const MAX_DESCRIBED: usize = 25;
 const NEVER_FROM_CODE: &[&str] = &[
     "clean_up_data_directory",
     "clear_audit_records",
+    "clear_backup_history",
     "clear_content_index",
     "clear_download_history",
     "clear_log_records",

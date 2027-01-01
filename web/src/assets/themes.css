@@ -173,7 +173,7 @@
 }
 
 /*
- * High contrast, beside its greys: white on black, text at least 7:1 (WCAG 2.2, 1.4.6) — the
+ * High contrast, beside its greys. Its dark side: white on black, text at least 7:1 (WCAG 2.2, 1.4.6) — the
  * accents too, on their own tint as well, hence shade 300 — and lines that stand out by themselves.
  */
 :root.dark[data-theme="contrast"][data-palette] {
@@ -185,4 +185,16 @@
   --ui-info: var(--ui-color-info-300);
   --ui-warning: var(--ui-color-warning-300);
   --ui-error: var(--ui-color-error-300);
+}
+
+/* Its light side, black on white by the same measure, hence shade 900. */
+:root:not(.dark)[data-theme="contrast-light"][data-palette] {
+  --ui-text: #000000;
+  --ui-border: var(--ui-color-neutral-500);
+  --ui-border-muted: var(--ui-color-neutral-500);
+  --ui-primary: var(--ui-color-primary-900);
+  --ui-success: var(--ui-color-success-900);
+  --ui-info: var(--ui-color-info-900);
+  --ui-warning: var(--ui-color-warning-900);
+  --ui-error: var(--ui-color-error-900);
 }

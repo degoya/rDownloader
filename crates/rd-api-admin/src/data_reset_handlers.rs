@@ -1,6 +1,7 @@
 //! Emptying the log store, the audit log and the transfer statistics (RD-120-34), the
 //! notification history (RD-130-08), the notifications not yet sent (RD-170-11), the
-//! storage history and the content index (RD-180-13), and the download history (RD-1100-04).
+//! storage history and the content index (RD-180-13), the download history (RD-1100-04)
+//! and the full backup's history (RD-1760-01).
 //!
 //! Separate actions and deliberately none that does them all. Somebody testing wants to start
 //! a run from an empty log while keeping the statistics that say how the last week went, and a
@@ -385,6 +386,37 @@ pub async fn clear_download_history(
         crate::audit::AuditEvent::success(rd_core::AuditAction::HistoryCleared)
             .by(&audit)
             .target("history", "download_history")
+            .detail(rd_db::CLEARED_DETAIL_KEY, removed),
+    )
+    .await;
+    Ok(Json(DataClearResponse { removed }))
+}
+
+/// Cleans up the full backup's history: the newest succeeded run and one still running stay.
+///
+/// No archive is deleted, and retention and verification go on knowing every one of them.
+#[utoipa::path(
+    post,
+    path = "/api/v1/backups/runs/clear",
+    tag = "system",
+    request_body = DataClearRequest,
+    responses(
+        (status = 200, body = DataClearResponse),
+        (status = 400, description = "data_reset.not_confirmed"),
+    )
+)]
+pub async fn clear_backup_history(
+    State(state): State<AppState>,
+    audit: AuditContext,
+    Json(request): Json<DataClearRequest>,
+) -> Result<Json<DataClearResponse>, ApiError> {
+    confirm(&request, "backup_history")?;
+    let removed = state.database.clear_backup_runs().await?;
+    crate::audit::record(
+        &state,
+        crate::audit::AuditEvent::success(rd_core::AuditAction::BackupHistoryCleared)
+            .by(&audit)
+            .target("backup", "full_backup")
             .detail(rd_db::CLEARED_DETAIL_KEY, removed),
     )
     .await;

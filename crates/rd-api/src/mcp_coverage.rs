@@ -1058,12 +1058,14 @@ pub(crate) static COVERAGE: &[Capability] = &[
         &[
             any("/api/v1/system/update/download"),
             any("/api/v1/system/update/install"),
+            any("/api/v1/system/update/request"),
         ],
         "Installing stops the service, replaces its program and starts it again: the MCP \
          session that asked ends with the process, and a version switch is the administrator's \
          decision in the interface, not an agent's. Downloading the update ahead of it is the \
-         first step of that install and nothing else. get_update_status shows what a download \
-         or an install is doing.",
+         first step of that install and nothing else. Asking a container's update helper takes a \
+         signed-in session and the password typed again, which no agent has. get_update_status \
+         shows what a download, an install or the helper is doing.",
     ),
     // ---- taken by RD-120-55: the thirteen RD-120-32 left unclassified ----
     // Checked one by one against the four marks of the owner's line. Where a part of one meets

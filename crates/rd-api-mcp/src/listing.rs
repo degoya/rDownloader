@@ -43,6 +43,7 @@ const DESTRUCTIVE_WITHOUT_DELETE: &[&str] = &[
     "apply_link_filters",
     "clean_up_data_directory",
     "clear_audit_records",
+    "clear_backup_history",
     "clear_content_index",
     "clear_download_history",
     "clear_finished_packages",

@@ -81,5 +81,6 @@ mod subscription_reach_backup;
 mod system_cleanup;
 mod transfer_query;
 mod update_auto_install;
+mod update_request;
 mod updates;
 mod web_push;

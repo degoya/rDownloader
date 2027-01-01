@@ -60,7 +60,7 @@ async fn the_choice_is_kept_checked_and_written_into_the_start_page() {
             "settings.interface_theme_invalid",
         ),
         (
-            json!({ "interface_theme": "midnight-light" }),
+            json!({ "interface_theme": "midnight-dark" }),
             "settings.interface_theme_invalid",
         ),
         (

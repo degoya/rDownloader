@@ -5,6 +5,60 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.76.0] - 2027-01-01
+
+### Added
+
+- **A container can be updated from the interface (RD-1760-04, issue #85).** *Update now* writes the backup before an
+  update and leaves a note with the version from the signed manifest in a mounted folder; a helper script on the machine
+  that runs Docker carries out the steps set down there and reports back. rDownloader gets no access to Docker and no
+  command from the interface reaches the host. Off without the helper's two folders. The helper recreates only its own
+  service, brings the old image back when the new one does not become healthy and the database schema is the same, and
+  shares a lock with a daily update (or keeps clear of its time). Only a signed-in session with the password may ask:
+  `POST /api/v1/system/update/request`, `helper` in `GET /api/v1/system/update`. The image names its version and its
+  newest migration as labels.
+
+- **Every theme is there in light, in dark and as the system says (RD-1760-03, issue #86).** Midnight, OLED and High
+  contrast have a light side, Sand a dark one; High contrast keeps 7:1 on both. The brightness is locked nowhere: a
+  browser that takes its theme from the server chooses it for itself (`server-light`, `server-dark`, `server-system`
+  in the browser's storage) or leaves it to the server. The stored names of the four stay what they were, so nobody's
+  page changes; `interface_theme` also takes `midnight-light`, `oled-light`, `sand-dark`, `contrast-light` and each of the four with
+  `-system`. *OLED black* is now called *OLED*.
+
+- **The backup history can be cleaned up (RD-1760-01, issue #84).** A button in the history of the full backup keeps the
+  newest succeeded run and one still going, and removes every older, failed and interrupted entry after a question. No
+  archive is deleted: retention and verification know the files from a list of their own and go on as before.
+  `POST /api/v1/backups/runs/clear` with `confirmed`, `api:admin`; the MCP tool `clear_backup_history` asks first; the
+  audit log records `backup_history_cleared`.
+
+### Changed
+
+- **Dependencies current within their ranges.** openidconnect 4.1.1 and oauth2 5.1.0 (the sign-in
+  through an identity provider is on rsa 0.10 now, so the exception for the older one and nine tolerated duplicates
+  left `deny.toml`), rmcp 3.17.1, croner, data-encoding, num_enum, ssh-encoding, async-compression and others; vue-i18n
+  11.7.3, the lucide icons 1.2.170, oxlint 1.100.0; `taiki-e/install-action` 2.91.12. On Linux, zbus 5.19.3 and zvariant
+  5.15.2, which the advisory check asks for.
+
+- **Newer major versions.** quick-xml 0.43 (feeds, NZB, containers, DASH manifests and WebDAV; `object_store` still
+  links 0.42, so the build carries both), sevenz-rust2 0.30 with lzma-rust2 0.27, tray-icon 0.29, and the bundled fonts
+  IBM Plex Sans and JetBrains Mono 6: the letters are the same, arrows and signs like ≤ now come from the bundled fonts
+  as well. For the web tests, glob 15.
+
+- **Plugin versions.** The versions this release raises: `premium-to` 0.1.2; `google-drive-oauth`
+  and `metadata-enricher` 0.1.23; `dropbox-oauth`, `putio-oauth` and `torbox-auth` 0.1.24;
+  `offcloud-cloud`, `peeplink-crawler` and `pixeldrain-crawler` 0.1.25; `box-crawler`,
+  `mediafire-crawler`, `mega` and `nextcloud-crawler` 0.1.26; `mega-auth`, `mega-crawler` and
+  `pcloud` 0.1.27; `hitfile`, `putio`, `putio-transfers`, `torbox` and `turbobit` 0.1.28; `dropbox`
+  and `pixeldrain` 0.1.29; `plex-notifier` 0.2.12; `realdebrid-torrents` 0.2.24;
+  `premiumize-transfers` and `realdebrid` 0.2.25; `torbox-jobs` 0.2.27; `keep2share` and
+  `rapidgator` 0.7.31; `filejoker` 0.7.35; `sponsorblock-enricher` 0.9.22; `webdav-storage` 0.9.25;
+  `sha256-postprocess` 0.9.27; `katfile` 0.9.36.
+
+### Fixed
+
+- **A change refused over MCP is audited with the caller's address (RD-1760-02).** A setting refused for want of the
+  password stood in the audit log with `0.0.0.0`.
+
 ## [1.75.0] - 2026-12-30
 
 ### Added

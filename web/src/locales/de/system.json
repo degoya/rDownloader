@@ -228,7 +228,14 @@
           "failed": "Fehlgeschlagen",
           "interrupted": "Unterbrochen"
         },
-        "pruned": "{count} altes Archiv nach Aufbewahrung entfernt | {count} alte Archive nach Aufbewahrung entfernt"
+        "pruned": "{count} altes Archiv nach Aufbewahrung entfernt | {count} alte Archive nach Aufbewahrung entfernt",
+        "cleanup": {
+          "button": "Verlauf aufräumen",
+          "title": "Backup-Verlauf aufräumen?",
+          "description": "In der Liste bleiben nur das neueste erfolgreiche Backup und eines, das gerade läuft. Ältere, fehlgeschlagene und unterbrochene Einträge werden endgültig entfernt. Keine Backup-Datei wird gelöscht: Ältere Dateien kannst du weiter wiederherstellen, indem du sie hochlädst oder ihren Pfad angibst.",
+          "confirm": "Aufräumen",
+          "done": "{count} Eintrag entfernt | {count} Einträge entfernt"
+        }
       }
     },
     "full_restore": {
@@ -735,7 +742,8 @@
         "rolling_back": "{version} startet nicht richtig; {from} wird zurückgeholt …",
         "done": "Auf {version} aktualisiert.",
         "rolled_back": "{version} ist nicht richtig gestartet, deshalb läuft wieder {from}.",
-        "failed": "Das Update auf {version} ist fehlgeschlagen."
+        "failed": "Das Update auf {version} ist fehlgeschlagen.",
+        "waiting": "Warten auf den Update-Helfer auf deinem Server …"
       },
       "retry": "Erneut versuchen"
     },
@@ -766,6 +774,14 @@
     "auto_restart": {
       "label": "Bei Bedarf automatisch neu starten",
       "description": "Startet rDownloader nach einer Plugin-Änderung selbst neu, sobald fünf Minuten lang nichts lädt, nachbearbeitet oder aufnimmt – im Zeitfenster, wenn eines gesetzt ist. Mit automatischen Plugin-Updates sorgt dieser Schalter dafür, dass sie wirksam werden. Laufende Übertragungen gehen nach dem Neustart weiter."
+    },
+    "helper": {
+      "button": "Jetzt aktualisieren",
+      "hint": "rDownloader sichert seine Datenbank und bittet den Update-Helfer auf deinem Server um {version}. Der Helfer lädt die neue Version und startet den Container neu. Laufende Downloads werden gespeichert und gehen danach weiter; diese Seite verbindet sich von selbst wieder.",
+      "confirm_hint": "Zur Sicherheit noch einmal, bevor das Update startet.",
+      "confirm_hint_fresh": "Oder melde dich noch einmal an; das gilt dann zehn Minuten.",
+      "until": "Wieder möglich ab {time}.",
+      "lost": "rDownloader antwortet seit langem nicht. Sieh auf deinem Server nach dem Container und ins Protokoll des Update-Helfers."
     }
   },
   "oidc": {

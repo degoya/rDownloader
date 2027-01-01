@@ -42,6 +42,7 @@ use serde::{Deserialize, Serialize};
 use crate::dto::{UpdateOffer, UpdateStatusResponse};
 
 mod download_state;
+mod helper_state;
 mod install_state;
 
 /// The settings key the floors and the last result are stored under.
@@ -84,6 +85,8 @@ struct Installation {
     /// The running executable's folder; `None` when it cannot be told.
     directory: Option<PathBuf>,
     launcher: Launcher,
+    /// Where a container's update helper is reached; `None` for every other kind.
+    helper: Option<rd_update::helper::Helper>,
 }
 
 /// What is kept between checks.
@@ -123,6 +126,8 @@ struct Inner {
     started: AtomicBool,
     progress: Mutex<Option<Progress>>,
     download: Mutex<Option<Download>>,
+    /// The note this process left for the update helper (`helper_state`).
+    note: Mutex<Option<helper_state::Note>>,
     /// Held while an artifact is fetched, so the background download and an install never write
     /// the same file at once.
     fetching: tokio::sync::Mutex<()>,
@@ -134,6 +139,7 @@ impl UpdateService {
     /// A service over the official releases for the running build. Starts nothing.
     #[must_use]
     pub fn new(database: Database, capture_agents: crate::capture_agents::CaptureAgents) -> Self {
+        let kind = InstallKind::detect();
         Self(Arc::new(Inner {
             database,
             capture_agents,
@@ -143,7 +149,9 @@ impl UpdateService {
                 trust: None,
             }),
             installation: RwLock::new(Installation {
-                kind: InstallKind::detect(),
+                kind,
+                helper: (kind == InstallKind::Docker)
+                    .then(|| rd_update::helper::Helper::at(rd_update::helper::ROOT.as_ref())),
                 directory: std::env::current_exe()
                     .ok()
                     .and_then(|executable| executable.parent().map(std::path::Path::to_path_buf)),
@@ -154,6 +162,7 @@ impl UpdateService {
             started: AtomicBool::new(false),
             progress: Mutex::new(None),
             download: Mutex::new(None),
+            note: Mutex::new(None),
             fetching: tokio::sync::Mutex::new(()),
         }))
     }
@@ -348,6 +357,7 @@ impl UpdateService {
             error_code: stored.last_error,
             available,
             install: self.install_status(),
+            helper: self.helper_status(),
             download,
             capture_agents: self.0.capture_agents.versions(&self.0.current),
         }

@@ -1,0 +1,89 @@
+#!/bin/sh
+#
+# Docker as docker/update-helper needs it, over files in $FAKE_DOCKER: `refs/<reference>` holds an
+# image id, `registry/<reference>` what a pull brings, `images/<id>.version` and `.schema` the
+# labels, `container/` the container. Every call that changes something lands in `calls`.
+set -eu
+cd "$FAKE_DOCKER"
+name() { printf '%s' "$1" | tr '/:' '__'; }
+# One line, as Docker prints a value, empty where there is none.
+read_file() {
+    [ ! -f "$1" ] || cat "$1"
+    echo
+}
+image_id() {
+    if [ -f "refs/$(name "$1")" ]; then cat "refs/$(name "$1")"; else printf '%s' "$1"; fi
+}
+
+case "$1" in
+    inspect)
+        [ -d container ] || { echo "no such container" >&2; exit 1; }
+        case "$5" in
+            '{{.Id}}') echo cid ;;
+            '{{.Image}}') read_file container/image ;;
+            '{{.Image}} {{.State.StartedAt}}')
+                echo "$(cat container/image) $([ -f container/never-started ] && echo 0001-01-01T00:00:00Z || echo 2026-12-31T10:00:00Z)" ;;
+            '{{.Config.Image}}') cat container/reference ;;
+            '{{.State.Status}}'*)
+                id=$(cat container/image)
+                if [ -f "images/$id.sick" ] || [ -f container/never-started ]; then echo "running unhealthy"; else echo "running healthy"; fi
+                ;;
+            '{{if .State.Health}}yes{{end}}') [ -f container/no-health ] && echo || echo yes ;;
+            *'.Mounts'*) cat container/mounts ;;
+            *config-hash*) read_file container/hash ;;
+            *'.Config.Env'*) printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" ;;
+            *project.config_files*) read_file container/files ;;
+            *project.environment_file*) read_file container/env_files ;;
+            *project.working_dir*) read_file container/folder ;;
+            *compose.project\"*) echo demo ;;
+            *compose.service\"*) echo rdownloader ;;
+            *) echo "fake docker: inspect $5" >&2; exit 64 ;;
+        esac
+        ;;
+    volume) read_file "volumes/$5" ;;
+    info) echo "[name=seccomp$([ ! -f rootless ] || echo ' name=rootless')]" ;;
+    image)
+        id=$(image_id "$5")
+        case "$4" in
+            *image.version*) read_file "images/$id.version" ;;
+            *rdownloader.schema*) read_file "images/$id.schema" ;;
+            *) exit 64 ;;
+        esac
+        ;;
+    stop)
+        # With `starts-late` Docker had been about to start it all the same.
+        [ ! -f starts-late ] || rm -f container/never-started
+        ;;
+    tag)
+        echo "tag $2 $3" >> calls
+        id=$(image_id "$2")
+        printf '%s' "$id" > "refs/$(name "$3")"
+        ;;
+    compose)
+        reference=$(cat container/reference)
+        case "$*" in
+            *" config --no-env-resolution rdownloader")
+                [ ! -f old-compose ] || { echo "unknown flag" >&2; exit 16; }
+                read_file container/model
+                ;;
+            *" config rdownloader") read_file container/model ;;
+            *" config --hash rdownloader") echo "rdownloader $(cat container/compose_hash)" ;;
+            *" pull --quiet rdownloader")
+                echo "$*" >> calls
+                [ ! -f pull-fails ] || exit 1
+                cp "registry/$(name "$reference")" "refs/$(name "$reference")"
+                ;;
+            *" up --detach --no-deps --no-build --pull never rdownloader")
+                echo "up $(image_id "$reference")" >> calls
+                [ ! -f up-fails ] || exit 1
+                image_id "$reference" > container/image
+                rm -f container/never-started
+                if [ -f start-fails ]; then
+                    rm start-fails; touch container/never-started; exit 1
+                fi
+                ;;
+            *) echo "fake docker: $*" >&2; exit 64 ;;
+        esac
+        ;;
+    *) echo "fake docker: $*" >&2; exit 64 ;;
+esac

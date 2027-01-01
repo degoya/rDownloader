@@ -28,6 +28,10 @@ services:
       # - /srv/media/movies:/media/movies
       # A watched folder: .nzb, .torrent or .dlc dropped in here are imported.
       # - ./watch:/watch
+      # Updating from the interface, once the helper is set up on this machine: docker/README.md,
+      # "Updating from the interface". Its folder must not lie inside one of the folders above.
+      # - /opt/rdownloader-update/request:/update/request
+      # - /opt/rdownloader-update/status:/update/status:ro
     environment:
       # The host user that owns the mounted folders. `id -u` and `id -g` on the host.
       PUID: "1000"

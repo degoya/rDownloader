@@ -29,7 +29,7 @@ const ACCENTS = ['primary', 'success', 'info', 'warning', 'error'] as const
 /** The grounds text stands on: the page, a card, a row, a badge. */
 const GROUNDS = ['bg', 'bg-muted', 'bg-elevated'] as const
 /** The high-contrast theme promises more (WCAG 2.2, 1.4.6), for its lines as well. */
-const LIMITS = (theme: ThemeName) => theme === 'contrast' ? { text: 7, graphic: 4.5 } : { text: AA_TEXT, graphic: AA_GRAPHIC }
+const LIMITS = (theme: ThemeName) => theme.startsWith('contrast') ? { text: 7, graphic: 4.5 } : { text: AA_TEXT, graphic: AA_GRAPHIC }
 
 let rules: Awaited<ReturnType<typeof loadRules>>
 const token = (name: string): Colour => resolveColour(rules, `var(--ui-${name})`)

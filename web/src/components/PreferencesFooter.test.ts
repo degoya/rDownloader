@@ -101,7 +101,7 @@ describe('collapsed', () => {
     // Each language under its own name, from the language list rather than a catalogue.
     expect(labels(groups[0]!)).toEqual(languageItems(i18n.global.t).map(item => item.label))
     expect(labels(groups[1]!)).toEqual([
-      'Server (System)', 'Standard', 'Midnight', 'OLED black', 'Sand', 'High contrast', 'Solarized', 'Nord', 'Gruvbox', 'Dracula',
+      'Server (Standard)', 'Standard', 'Midnight', 'OLED', 'Sand', 'High contrast', 'Solarized', 'Nord', 'Gruvbox', 'Dracula',
       'Catppuccin', 'Tokyo Night', 'Everforest', 'Rosé Pine', 'Kanagawa', 'Ayu', 'Slate'
     ])
     expect(labels(groups[2]!)).toEqual(['System', 'Light', 'Dark'])
@@ -121,10 +121,9 @@ describe('collapsed', () => {
     expect(screen.getByRole('button', { name: 'Dunkel' }).dataset.checked).toBe('true')
   })
 
-  it('keeps the brightness from one theme to the next and locks it where there is no other', async () => {
+  it('keeps the brightness from one theme to the next, and every theme has all three', async () => {
     mount(true)
     const choose = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
-    const locked = () => (screen.getByRole('button', { name: 'Light' }) as HTMLButtonElement).disabled
 
     await choose('Nord')
     expect(theme.value).toBe('nord')
@@ -132,24 +131,40 @@ describe('collapsed', () => {
     expect(theme.value).toBe('nord-dark')
     await choose('Rosé Pine')
     expect(theme.value).toBe('rose-pine-dark')
-    expect(locked()).toBe(false)
 
     await choose('Sand')
-    expect(theme.value).toBe('sand')
-    expect(locked()).toBe(true)
-    expect(screen.getByRole('button', { name: 'Light' }).dataset.checked).toBe('true')
-    // Sand is light because it has no other side; nobody chose that.
-    await choose('Ayu')
-    expect(theme.value).toBe('ayu')
+    expect(theme.value).toBe('sand-dark')
+    await choose('System')
+    expect(theme.value).toBe('sand-system')
+    await choose('Midnight')
+    expect(theme.value).toBe('midnight-system')
+    await choose('Dark')
+    // The name stored since 1.75.
+    expect(theme.value).toBe('midnight')
+    await choose('Light')
+    expect(theme.value).toBe('midnight-light')
+  })
 
+  it('chooses the brightness while the theme is the service\'s, and gives it back', async () => {
+    mount(true)
+    const choose = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    const checked = (name: string) => screen.getByRole('button', { name }).dataset.checked
+
+    expect(screen.queryByRole('button', { name: 'Server (System)' })).toBeNull()
+    await choose('Server (Standard)')
+    expect(theme.value).toBe('server')
+    expect(checked('Server (System)')).toBe('true')
+    await choose('Light')
+    expect(theme.value).toBe('server-light')
+    expect([checked('Server (Standard)'), checked('Light'), checked('Server (System)')]).toEqual(['true', 'true', 'false'])
     await choose('Server (System)')
     expect(theme.value).toBe('server')
-    expect(locked()).toBe(true)
   })
 
   it('shows each theme with its own colours', () => {
     mount(true)
+    // The side this machine would take: light here.
     const parts = [...screen.getByRole('button', { name: 'Midnight' }).querySelectorAll<HTMLElement>('span span')].map(part => part.style.background)
-    expect(parts).toEqual(['rgb(12, 18, 49)', 'rgb(24, 34, 76)', 'rgb(208, 215, 242)', 'rgb(32, 222, 212)'])
+    expect(parts).toEqual(['rgb(247, 249, 255)', 'rgb(226, 232, 252)', 'rgb(44, 58, 114)', 'rgb(19, 93, 92)'])
   })
 })
