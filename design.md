@@ -1010,8 +1010,10 @@ caller's own flex row. The component is the text block, not the bar it may sit i
 
 Three shapes deliberately keep their own markup, because they are not section headers: the `h1`
 splash heading of the login and wizard screens, the stat tile (eyebrow, a numeric figure, a hint)
-— one component, `StatTiles`, for the queue summary, the statistics and the system facts
-(RD-1120-15) — and the eyebrow used as a bare label for a value, as the regular-expression editor
+— one component, `StatTiles`, for the statistics, the clean-up and the system facts
+(RD-1120-15); the cards below the download list are `QueueOverviewCards`, where info is waiting,
+primary active, success done, neutral paused, and warning is kept for what needs attention
+(RD-1770-01) — and the eyebrow used as a bare label for a value, as the regular-expression editor
 does for the pattern it generates.
 
 ### Row and List Conventions

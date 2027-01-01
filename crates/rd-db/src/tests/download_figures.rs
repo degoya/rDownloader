@@ -11,7 +11,7 @@ use super::download_batches::package;
 async fn the_figures_say_what_the_rows_say() {
     let directory = tempfile::tempdir().expect("tempdir");
     let database = crate::tests::temp_database(directory.path()).await;
-    let (_, rows) = package(
+    let (package_id, rows) = package(
         &database,
         directory.path(),
         "figures",
@@ -50,6 +50,16 @@ async fn the_figures_say_what_the_rows_say() {
         working.total_bytes.map(rd_core::ByteCount::get),
         Some(1_000)
     );
+
+    // The same figures again, with what counting packages needs beside them.
+    let counted = database.queue_rows().await.expect("rows");
+    assert_eq!(counted.len(), whole.len());
+    for row in counted {
+        assert_eq!(row.figures, whole[&row.figures.id]);
+        assert_eq!(row.package_id, package_id);
+        assert!(!row.recovery);
+        assert_eq!(row.mirror_group, None);
+    }
 }
 
 /// A client that reads progress as figures alone learns of a settled name, a chosen sign-in

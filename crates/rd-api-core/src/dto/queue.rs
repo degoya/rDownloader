@@ -73,6 +73,9 @@ pub struct DownloadSummaryResponse {
     /// one of the entries still to be fetched has no known size, which would make the figure a
     /// lower bound presented as an answer.
     pub eta_seconds: Option<u64>,
+    /// The same queue by package, and only the bytes that are to be fetched: what the cards below
+    /// the list show. The counts above are files.
+    pub overview: super::QueueOverview,
     pub storage: Vec<StorageSpace>,
 }
 
@@ -139,6 +142,8 @@ pub struct DownloadRatesResponse {
     pub transferring_remaining_bytes: Option<rd_core::ByteCount>,
     /// Seconds until the queue is through, or `None` when no honest figure exists.
     pub eta_seconds: Option<u64>,
+    /// What the summary's `overview` says, kept current between two of its readings.
+    pub overview: super::QueueOverview,
     pub downloads: Vec<DownloadRateEntry>,
     /// Every entry a runner works on - resolving, downloading, verifying, repairing or
     /// extracting - with its bytes, so a client that holds the list follows a transfer without

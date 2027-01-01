@@ -35,8 +35,16 @@ async fn list(state: &AppState) -> Response {
     // Committed bytes per package in one pass over the downloads (audit 1.9.1, API-03), not one
     // pass per finished package.
     let mut committed: HashMap<rd_core::PackageId, u64> = HashMap::new();
+    let mut failures: HashMap<rd_core::PackageId, &str> = HashMap::new();
     for file in &downloads {
         *committed.entry(file.package_id).or_default() += file.committed_bytes.get();
+        // A recovery volume that is gone is no reason by itself.
+        if let Some(failure) = file.last_error.as_ref()
+            && file.state == rd_core::DownloadState::Failed
+            && !file.recovery
+        {
+            failures.entry(file.package_id).or_insert(&failure.message);
+        }
     }
     let Ok(removed) = state.database.list_compat_history().await else {
         return error("history unavailable");
@@ -53,6 +61,7 @@ async fn list(state: &AppState) -> Response {
                 package,
                 map::category(package, &categories),
                 committed.get(&package.id).copied().unwrap_or_default(),
+                failures.get(&package.id).copied(),
             )
         })
         .collect();
@@ -91,7 +100,13 @@ fn in_history(package: &DownloadPackage) -> bool {
     map::is_usenet(package) && map::is_history(package)
 }
 
-fn slot(index: usize, package: &DownloadPackage, category: &str, bytes: u64) -> serde_json::Value {
+fn slot(
+    index: usize,
+    package: &DownloadPackage,
+    category: &str,
+    bytes: u64,
+    failure: Option<&str>,
+) -> serde_json::Value {
     let failed = package.state == PackageState::Failed;
     // `storage` is the field an automation client reads to find the finished files; without
     // it an import silently does nothing. It is the package destination, which is where the
@@ -105,7 +120,7 @@ fn slot(index: usize, package: &DownloadPackage, category: &str, bytes: u64) -> 
         "pp": "D",
         "script": package.script.clone().unwrap_or_else(|| "None".to_owned()),
         "status": if failed { "Failed" } else { "Completed" },
-        "fail_message": failure_message(package),
+        "fail_message": failure_message(package, failure),
         "storage": package.destination,
         "path": package.destination,
         "bytes": bytes,
@@ -177,10 +192,14 @@ fn entry_slot(index: usize, entry: &rd_core::HistoryEntry) -> serde_json::Value 
 /// Why a package failed, in the one free-text field SABnzbd offers for it.
 ///
 /// Left empty for anything that succeeded: a client shows this string to a user, and a
-/// non-empty message on a completed import reads as a warning that is not there.
-fn failure_message(package: &DownloadPackage) -> String {
+/// non-empty message on a completed import reads as a warning that is not there. `file` is what
+/// the first of its files failed of, which says more than that the package did (RD-1400-06).
+fn failure_message(package: &DownloadPackage, file: Option<&str>) -> String {
     if package.state != PackageState::Failed {
         return String::new();
+    }
+    if let Some(reason) = file {
+        return rd_core::redact_text(reason);
     }
     match package.extraction_result {
         Some(rd_core::ExtractionResult::Failed) => "Unpacking failed".to_owned(),

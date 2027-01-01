@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.76.0"
+    "version": "1.77.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -48274,6 +48274,7 @@
         "description": "Live transfer rates: the queue as a whole, every entry that is moving, how far every entry\nat work is, and every queued entry that waits for a connection to its host.\n\nEntries at rest are left out — their rate is zero and their remaining time is nothing, and\nsaying so for every finished download in a long list is pure payload.",
         "required": [
           "bytes_per_second",
+          "overview",
           "downloads",
           "progress",
           "waiting_for_host",
@@ -48310,6 +48311,10 @@
             "format": "int64",
             "description": "The limit on all downloads together in force right now: the stricter of the hand-set one\nand the active bandwidth profile's; `None` without one. Limits of a host, an account, a\ncategory, a protocol or a package are not in it.",
             "minimum": 0
+          },
+          "overview": {
+            "$ref": "#/components/schemas/QueueOverview",
+            "description": "What the summary's `overview` says, kept current between two of its readings."
           },
           "paused_for_reconnect": {
             "type": "array",
@@ -48543,6 +48548,7 @@
           "committed_bytes",
           "remaining_bytes",
           "bytes_per_second",
+          "overview",
           "storage"
         ],
         "properties": {
@@ -48583,6 +48589,10 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "overview": {
+            "$ref": "#/components/schemas/QueueOverview",
+            "description": "The same queue by package, and only the bytes that are to be fetched: what the cards below\nthe list show. The counts above are files."
           },
           "paused": {
             "type": "integer",
@@ -57709,6 +57719,58 @@
         "type": "string",
         "format": "uuid"
       },
+      "QueueOverview": {
+        "type": "object",
+        "description": "The queue counted the way a reader counts it: whole packages first, then their files.",
+        "required": [
+          "packages",
+          "files",
+          "held_back_files",
+          "committed_bytes"
+        ],
+        "properties": {
+          "committed_bytes": {
+            "$ref": "#/components/schemas/ByteCount",
+            "description": "How much of it has arrived."
+          },
+          "files": {
+            "$ref": "#/components/schemas/QueueStateCounts",
+            "description": "Every file that is to be fetched, and every one that was. A recovery volume that failed\nalthough nobody needed it counts as completed, as in the package's own row."
+          },
+          "held_back_files": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files held back: a mirror standing by, a recovery volume fetched only for a repair. They\nare in no other figure here until their turn comes.",
+            "minimum": 0
+          },
+          "packages": {
+            "$ref": "#/components/schemas/QueueStateCounts",
+            "description": "Every package once, under the first of these that one of its files is in: active, queued,\npaused, blocked, failed, seeding, completed."
+          },
+          "remaining_bytes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ByteCount",
+                "description": "How much is still missing, paused, blocked and failed files included; `null` with\n`total_bytes`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_bytes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ByteCount",
+                "description": "The size of everything that is to be fetched, what has arrived included; always\n`committed_bytes` plus `remaining_bytes`. Files held back or cancelled, and a failed\nmirror another one stands in for, are left out.\n\n`null` while one of these files has no known size: the sum would be a lower bound."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "QueuePauseRequest": {
         "type": "object",
         "properties": {
@@ -57874,6 +57936,63 @@
             "items": {
               "$ref": "#/components/schemas/QueueSearchPackageHit"
             }
+          }
+        }
+      },
+      "QueueStateCounts": {
+        "type": "object",
+        "description": "One count per state, each thing counted once.",
+        "required": [
+          "active",
+          "queued",
+          "paused",
+          "blocked",
+          "failed",
+          "seeding",
+          "completed"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Resolving, downloading, verifying, repairing or unpacking.",
+            "minimum": 0
+          },
+          "blocked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stopped by something outside the download, such as a full disk or a missing sign-in.",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Arrived, with everything that was to be done to it.",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Failed or cancelled.",
+            "minimum": 0
+          },
+          "paused": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Paused by hand, by a schedule or by a rule; continues when it is resumed.",
+            "minimum": 0
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Waiting for its turn or its next attempt, or paused by a running reconnect.",
+            "minimum": 0
+          },
+          "seeding": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Torrents that have arrived and are being shared.",
+            "minimum": 0
           }
         }
       },

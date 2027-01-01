@@ -27,6 +27,9 @@ export function usePackageCounts(downloads: () => Download[], usenet: () => bool
     item => ['failed', 'blocked'].includes(item.state) && !dismissedIds.value.has(item.id)).length)
   /** What "reset failed and blocked" would take, recovery volumes nobody needs included (RD-1190-15). */
   const stuckCount = computed(() => downloads().filter(item => ['failed', 'blocked'].includes(item.state)).length)
+  /** Mirrors standing by and recovery volumes not needed yet: no part of "n of m" until their turn. */
+  const heldBackCount = computed(() => downloads().filter(item => item.state === 'skipped').length)
+  const wantedCount = computed(() => downloads().length - heldBackCount.value)
   /**
    * A mirror standing down is not work left to do: its bytes arrive through the link that is
    * running, so counting them would keep the package short of 100% for good. A recovery volume
@@ -49,5 +52,5 @@ export function usePackageCounts(downloads: () => Download[], usenet: () => bool
       && missing.every(item => ['retry_wait', 'failed', 'blocked', 'paused'].includes(item.state))
   })
 
-  return { finished, activeCount, errorCount, stuckCount, counted, committed, total, downloadProgress, waitingForParts }
+  return { finished, heldBackCount, wantedCount, activeCount, errorCount, stuckCount, counted, committed, total, downloadProgress, waitingForParts }
 }

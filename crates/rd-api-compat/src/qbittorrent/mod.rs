@@ -50,6 +50,8 @@ pub(crate) struct TorrentQuery {
     pub category: Option<String>,
     #[serde(default)]
     pub filter: Option<String>,
+    #[serde(default, rename = "deleteFiles")]
+    pub delete_files: Option<String>,
 }
 
 /// The two routes that exist to *obtain* a credential, so they cannot require one.

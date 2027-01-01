@@ -16,7 +16,52 @@ use crate::{Database, models::i64_to_bytes, parse_id};
 /// One row of the figures as SQLite returns it.
 type FiguresRow = (String, String, Option<i64>, i64);
 
+/// One file as the queue's overview counts it: its figures, and what decides whether its bytes
+/// are wanted at all.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct QueueRow {
+    pub figures: DownloadFigures,
+    pub package_id: PackageId,
+    /// PAR2 repair data rather than payload.
+    pub recovery: bool,
+    /// The links that bring the same file share one.
+    pub mirror_group: Option<String>,
+}
+
+/// A [`QueueRow`] as SQLite returns it.
+type OverviewRow = (
+    String,
+    String,
+    Option<i64>,
+    i64,
+    String,
+    bool,
+    Option<String>,
+);
+
 impl Database {
+    /// Every download with its package, for figures that count packages; in no particular order.
+    pub async fn queue_rows(&self) -> Result<Vec<QueueRow>> {
+        sqlx::query_as::<_, OverviewRow>(
+            "SELECT id, state, total_bytes, committed_bytes, package_id, recovery, mirror_group \
+             FROM downloads",
+        )
+        .fetch_all(&self.readers)
+        .await?
+        .into_iter()
+        .map(
+            |(id, state, total, committed, package_id, recovery, mirror_group)| {
+                Ok(QueueRow {
+                    figures: figures((id, state, total, committed))?,
+                    package_id: parse_id(&package_id)?,
+                    recovery,
+                    mirror_group,
+                })
+            },
+        )
+        .collect()
+    }
+
     /// State and bytes of every download, in no particular order.
     pub async fn download_figures(&self) -> Result<Vec<DownloadFigures>> {
         sqlx::query_as::<_, FiguresRow>(

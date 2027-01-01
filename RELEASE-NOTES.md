@@ -12,9 +12,16 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.77.0
+## 1.78.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.77.0
+
+- New cards below the download list show how many packages wait, run or are done, and the overall progress. What needs attention stands out, and a click shows it.
+- A package no longer counts repair files it does not need, so a finished film no longer looks like one of eleven files.
+- A Usenet download with missing parts that cannot be repaired now ends as failed. Before, it could look finished, and Sonarr or Radarr imported a damaged video.
+- Sonarr and Radarr now learn why a download failed, that the queue is paused and that a torrent finds nobody to load from. An unfinished torrent they remove takes its files with it.
 
 ## 1.76.0
 

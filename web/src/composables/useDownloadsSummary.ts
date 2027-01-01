@@ -49,5 +49,11 @@ export function useDownloadsSummary() {
     void postprocess.refresh()
   })
 
+  // Every reading of the rates counts the queue again, so the progress moves with the transfers
+  // instead of standing still between two changes of state.
+  watch(() => transfers.queueOverview, (overview) => {
+    if (summary.value && overview) summary.value = { ...summary.value, overview }
+  })
+
   return summary
 }

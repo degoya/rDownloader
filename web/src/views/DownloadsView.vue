@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AccountTrafficNotice from '@/components/AccountTrafficNotice.vue'
@@ -74,6 +74,14 @@ const { proxies, fetchProxies } = useProxyProfiles()
 const summary = useDownloadsSummary()
 // Results go as toasts, so the list stands right under the toolbar (RD-1220-03).
 useQueueNoticeToasts()
+
+/** The list's top: a card below it that opens a filter brings the reader to what it shows. */
+const listSection = useTemplateRef<HTMLElement>('listSection')
+function showFiltered(next: 'paused' | 'failed'): void {
+  resetFilter()
+  filter.value = next
+  void nextTick(() => listSection.value?.scrollIntoView({ block: 'start' }))
+}
 
 const filters = computed(() => QUEUE_FILTERS.map(value => ({ label: t(`downloads.filters.${value}`), value })))
 // One red entry, apart from the rest: the only one that stops work in progress (RD-180-21).
@@ -250,7 +258,7 @@ function accountLabel(id: string | null | undefined): string | null {
 
         <!-- The row at the list (RD-1230-02): select all and its count where the ticks are, then
              the search and the filter; the same order as the LinkGrabber's (`QueueListBar`). -->
-        <section class="space-y-2">
+        <section ref="listSection" class="space-y-2">
           <QueueListBar
             v-model:show-metadata="showMetadata"
             :state="selection.state.value"
@@ -453,6 +461,7 @@ function accountLabel(id: string | null | undefined): string | null {
           :current-rate="transfers.globalRate"
           :eta-seconds="transfers.queueEta"
           :speed-history="transfers.speedHistory"
+          @show="showFiltered"
         />
       </div>
     </template>

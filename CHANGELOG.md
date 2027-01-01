@@ -5,6 +5,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.77.0] - 2027-01-01
+
+### Changed
+
+- **The cards below the download list count packages (RD-1770-01).** *Waiting*, *Active* and *Completed* count each package
+  once, by its most urgent file (active, waiting, paused, blocked, failed, seeding, completed), with the files in small
+  print. *Overall progress* names only what is to be fetched: volumes held back, a repair file nobody needs and a
+  cancelled file are not in the total, and loaded plus remaining is the total. *Problems* and *Paused* appear
+  only when there is something, and a click filters the list. A package row counts without held-back files and names
+  them in its hint. The status bar reads the same figures. New: `overview` in `GET /api/v1/downloads/summary` and
+  `GET /api/v1/downloads/rates`; the fields that were there stay, and the MCP tool `get_status_summary` explains it.
+- **Dependencies (#91).** hyper-util 0.1.23 and reqwest 0.13.6, which links tower-http 0.7 like the service, so 0.6 leaves
+  the build and its skip leaves `deny.toml`. `NO_PROXY=*` now covers IP addresses too.
+
+### Fixed
+
+- **A damaged Usenet package no longer counts as finished (RD-1400-06).** A file that is lost, or that has holes where
+  articles were missing, is good only when PAR2 judged the package. Without that verdict (the package has no PAR2, lost
+  it, or runs at a level that does not repair) it ends as failed, where it read as completed and Sonarr and Radarr
+  imported the damaged video. A package none of whose files arrived ends as failed too, whatever they failed of, where it
+  stayed queued for good; a retry brings it back. An upload set to move keeps the files of such a package here.
+- **What Sonarr and Radarr are told (RD-1400-06).** SABnzbd: a failed job carries the reason its file failed of, and a
+  paused queue reads as paused. qBittorrent: `deleteFiles=true` takes the data of an unfinished torrent, which stayed
+  behind at full size under its final name, and a torrent without peers reads as `stalledDL`.
+
 ## [1.76.0] - 2027-01-01
 
 ### Added

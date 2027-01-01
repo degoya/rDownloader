@@ -11850,6 +11850,8 @@ export interface components {
              *     category, a protocol or a package are not in it.
              */
             limit_bytes_per_second?: number | null;
+            /** @description What the summary's `overview` says, kept current between two of its readings. */
+            overview: components["schemas"]["QueueOverview"];
             /**
              * @description Paused entries a running reconnect holds and queues again when it is over (RD-1640-08).
              *     Pausing the queue means them too; there is nothing to resume about them.
@@ -11969,6 +11971,11 @@ export interface components {
             eta_seconds?: number | null;
             /** Format: int32 */
             failed: number;
+            /**
+             * @description The same queue by package, and only the bytes that are to be fetched: what the cards below
+             *     the list show. The counts above are files.
+             */
+            overview: components["schemas"]["QueueOverview"];
             /** Format: int32 */
             paused: number;
             /** Format: int32 */
@@ -15709,6 +15716,29 @@ export interface components {
         };
         /** Format: uuid */
         ProxyProfileId: string;
+        /** @description The queue counted the way a reader counts it: whole packages first, then their files. */
+        QueueOverview: {
+            /** @description How much of it has arrived. */
+            committed_bytes: components["schemas"]["ByteCount"];
+            /**
+             * @description Every file that is to be fetched, and every one that was. A recovery volume that failed
+             *     although nobody needed it counts as completed, as in the package's own row.
+             */
+            files: components["schemas"]["QueueStateCounts"];
+            /**
+             * Format: int32
+             * @description Files held back: a mirror standing by, a recovery volume fetched only for a repair. They
+             *     are in no other figure here until their turn comes.
+             */
+            held_back_files: number;
+            /**
+             * @description Every package once, under the first of these that one of its files is in: active, queued,
+             *     paused, blocked, failed, seeding, completed.
+             */
+            packages: components["schemas"]["QueueStateCounts"];
+            remaining_bytes?: components["schemas"]["ByteCount"] | null;
+            total_bytes?: components["schemas"]["ByteCount"] | null;
+        };
         QueuePauseRequest: {
             /**
              * Format: int32
@@ -15770,6 +15800,44 @@ export interface components {
         QueueSearchResponse: {
             downloads: components["schemas"]["QueueSearchDownloadHit"][];
             packages: components["schemas"]["QueueSearchPackageHit"][];
+        };
+        /** @description One count per state, each thing counted once. */
+        QueueStateCounts: {
+            /**
+             * Format: int32
+             * @description Resolving, downloading, verifying, repairing or unpacking.
+             */
+            active: number;
+            /**
+             * Format: int32
+             * @description Stopped by something outside the download, such as a full disk or a missing sign-in.
+             */
+            blocked: number;
+            /**
+             * Format: int32
+             * @description Arrived, with everything that was to be done to it.
+             */
+            completed: number;
+            /**
+             * Format: int32
+             * @description Failed or cancelled.
+             */
+            failed: number;
+            /**
+             * Format: int32
+             * @description Paused by hand, by a schedule or by a rule; continues when it is resumed.
+             */
+            paused: number;
+            /**
+             * Format: int32
+             * @description Waiting for its turn or its next attempt, or paused by a running reconnect.
+             */
+            queued: number;
+            /**
+             * Format: int32
+             * @description Torrents that have arrived and are being shared.
+             */
+            seeding: number;
         };
         QueueStopMarkClearResponse: {
             /** @description Whether a mark was set and is gone now. */

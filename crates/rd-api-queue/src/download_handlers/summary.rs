@@ -1,7 +1,7 @@
 //! What the queue amounts to: the summary, and the moving transfer rates.
 
 use super::*;
-use rd_api_core::dto::SlowTransferReason;
+use rd_api_core::dto::{QueueOverview, SlowTransferReason};
 
 #[utoipa::path(get, path = "/api/v1/downloads/summary", tag = "downloads", responses((status = 200, body = DownloadSummaryResponse)))]
 pub async fn download_summary(
@@ -12,7 +12,7 @@ pub async fn download_summary(
 
 pub async fn summarize_downloads(state: &AppState) -> Result<DownloadSummaryResponse, ApiError> {
     use rd_core::DownloadState;
-    let downloads = state.database.download_figures().await?;
+    let (downloads, overview) = figures_and_overview(state).await?;
     let count = |predicate: fn(DownloadState) -> bool| {
         u32::try_from(
             downloads
@@ -89,8 +89,19 @@ pub async fn summarize_downloads(state: &AppState) -> Result<DownloadSummaryResp
         transferring_remaining_bytes: queue_rate.remaining_bytes.map(byte_count),
         bytes_per_second: queue_rate.bytes_per_second,
         eta_seconds: queue_rate.eta_seconds,
+        overview,
         storage,
     })
+}
+
+/// The queue's figures and what its cards say, out of one reading.
+async fn figures_and_overview(
+    state: &AppState,
+) -> Result<(Vec<rd_core::DownloadFigures>, QueueOverview), ApiError> {
+    let rows = state.database.queue_rows().await?;
+    let held = state.scheduler.reconnect_paused().await;
+    let overview = super::overview::queue_overview(&rows, &held);
+    Ok((rows.into_iter().map(|row| row.figures).collect(), overview))
 }
 
 pub(super) fn byte_count(value: u64) -> rd_core::ByteCount {
@@ -180,7 +191,7 @@ pub(crate) fn queue_rate(
 pub async fn download_rates(
     State(state): State<AppState>,
 ) -> Result<Json<DownloadRatesResponse>, ApiError> {
-    let downloads = state.database.download_figures().await?;
+    let (downloads, overview) = figures_and_overview(&state).await?;
     let rates = moving_rates(state.scheduler.transfer_rates(), &downloads);
     let queue = queue_rate(&rates, &downloads);
     let live = state.scheduler.live_connections();
@@ -270,6 +281,7 @@ pub async fn download_rates(
             .map(|limit| limit.bytes_per_second),
         transferring_remaining_bytes: queue.remaining_bytes.map(byte_count),
         eta_seconds: queue.eta_seconds,
+        overview,
         downloads: entries,
         progress,
         waiting_for_host,

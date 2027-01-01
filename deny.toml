@@ -174,7 +174,6 @@ skip = [
 
   # One holder each.
   { crate = "untrusted:0.7", reason = "aws-lc-rs (rustls, russh, object_store, librqbit-sha1-wrapper); rustls-webpki uses 0.9" },
-  { crate = "tower-http:0.6", reason = "reqwest 0.13" },
   { crate = "syn:2", reason = "about 55 proc macros are still on syn 2 (tracing-attributes, pin-project-internal, zerocopy-derive, sqlx-macros, wasmtime-internal-component-macro, …)" },
   { crate = "synstructure:0.13", reason = "yoke-derive, zerofrom-derive (url via icu), asn1-rs-derive (webauthn-rs)" },
 ]

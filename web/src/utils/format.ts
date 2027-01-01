@@ -160,6 +160,19 @@ export function formatByteProgress(
   return done.unit === all.unit ? `${done.value} / ${all.value} ${all.unit}` : `${done.value} ${done.unit} / ${all.value} ${all.unit}`
 }
 
+/**
+ * What has arrived and the whole as two texts, for a line that sets them in different sizes. A unit
+ * both share stands once, behind the whole; a whole that is not known is a dash.
+ */
+export function formatBytesOf(done: string, total: string | null | undefined): { done: string, total: string } {
+  const doneBytes = toBytes(done)
+  const totalBytes = total === null || total === undefined ? null : toBytes(total)
+  if (doneBytes === null || totalBytes === null) return { done: formatBytes(done), total: '—' }
+  const part = scaleBytes(doneBytes)
+  const whole = scaleBytes(totalBytes)
+  return { done: part.unit === whole.unit ? part.value : `${part.value} ${part.unit}`, total: `${whole.value} ${whole.unit}` }
+}
+
 export function formatRate(bytesPerSecond: number | null | undefined): string {
   if (bytesPerSecond === null || bytesPerSecond === undefined || !Number.isFinite(bytesPerSecond)) {
     return `— ${unitName('B/s')}`

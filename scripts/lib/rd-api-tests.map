@@ -91,8 +91,8 @@
 ^crates/rd-api(-[a-z]+)?/src/(capture_fetch|capture_file|nzb_zip)(\.rs$|/)                    capture_file capture_container capture_fetch_network
 ^crates/rd-api(-[a-z]+)?/src/(capture_click_and_load|click_and_load_autostart)(\.rs$|/)                                 capture_click_and_load click_and_load_autostart
 ^crates/rd-api(-[a-z]+)?/src/(collector_[a-z_]+|routes/collector)(\.rs$|/)                    capture_intake capture_boundary containers container_json enqueue_cancellation indexers media_cookie_profile media_manifest mirrors nzb_duplicate nzb_paused reorder replay_consent replay_restart service_switches storage_capacity torrent api_tokens source_sets git_releases collector_pages capture_pick address_rule candidate_routes collector_enqueue_flag input_limits click_and_load_autostart
-^crates/rd-api-compat/src/(lib\.rs|qbittorrent/)|^crates/rd-api-core/src/qbittorrent_sessions(\.rs$|/)   compat_qbittorrent compat_arr compat_arr_live compat_shared_category compat_upload_limits
-^crates/rd-api-compat/src/(lib\.rs|sabnzbd/)                                              compat_sabnzbd compat_arr compat_arr_live history compat_shared_category compat_upload_limits
+^crates/rd-api-compat/src/(lib\.rs|qbittorrent/)|^crates/rd-api-core/src/qbittorrent_sessions(\.rs$|/)   compat_qbittorrent compat_arr compat_arr_live compat_outcomes compat_shared_category compat_upload_limits
+^crates/rd-api-compat/src/(lib\.rs|sabnzbd/)                                              compat_sabnzbd compat_arr compat_arr_live history compat_outcomes compat_shared_category compat_upload_limits
 ^crates/rd-api-compat/src/(lib\.rs|aria2/)                                                compat_aria2 scope_matrix scope_matrix_compat
 ^crates/rd-api(-[a-z]+)?/src/(container_handlers|container_upload|dlc_import)(\.rs$|/)        containers container_json dlc dlc_link_counts capture_file capture_container package_export package_export_nzb input_limits compat_upload_limits
 # Exporting packages as a link file, taking one back in, and re-resolving (RD-1210-01).

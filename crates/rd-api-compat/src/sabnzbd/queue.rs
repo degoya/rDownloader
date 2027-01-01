@@ -28,6 +28,7 @@ async fn list(state: &AppState) -> Response {
     let Ok(categories) = state.database.list_categories().await else {
         return error("queue unavailable");
     };
+    let paused = state.scheduler.queue_pause().await.is_some();
     let totals = totals(&downloads);
     let mut total = 0_u64;
     let mut left = 0_u64;
@@ -44,8 +45,12 @@ async fn list(state: &AppState) -> Response {
         .collect();
     json(serde_json::json!({
         "queue": {
-            "status": if slots.is_empty() { "Idle" } else { "Downloading" },
-            "paused": false,
+            "status": match (paused, slots.is_empty()) {
+                (true, _) => "Paused",
+                (false, true) => "Idle",
+                (false, false) => "Downloading",
+            },
+            "paused": paused,
             "pause_int": "0",
             "speedlimit": "100",
             "speedlimit_abs": "",

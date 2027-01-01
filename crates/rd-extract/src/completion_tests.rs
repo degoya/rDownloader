@@ -239,7 +239,9 @@ async fn a_blocked_file_holds_post_processing_back_until_it_completes() {
 async fn only_completed_or_stood_down_files_let_a_hoster_package_start() {
     use rd_core::{DownloadKind, DownloadState};
 
-    use crate::completion::{parts_missing, ready_for_postprocess};
+    use rd_core::parts_missing;
+
+    use crate::completion::ready_for_postprocess;
 
     let temp = tempfile::tempdir().expect("tempdir");
     let database = Database::open(temp.path().join("extract.sqlite"))

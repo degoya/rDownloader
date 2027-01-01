@@ -166,7 +166,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.76.0"
+version = "1.77.0"
 authors = ["Alexander Herling / DEGOYA.digital"]
 edition = "2024"
 rust-version = "1.100"
@@ -221,7 +221,7 @@ http-body-util = "0.1"
 httpdate = "1"
 # The proxy matcher reqwest reads `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` with, so a request
 # that pins behind the proxy the environment names reads them the same way (RD-1330-01).
-hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "client-proxy"] }
+hyper-util = { version = "0.1.23", default-features = false, features = ["client-legacy", "client-proxy"] }
 # The provider is pinned to aws-lc-rs on purpose: lettre's `rustls-tls` would pull in
 # `ring` alongside the `aws-lc-rs` reqwest already uses, and rustls then refuses to pick a
 # process-wide provider at all.

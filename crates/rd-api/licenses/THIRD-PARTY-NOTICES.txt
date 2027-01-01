@@ -1188,8 +1188,8 @@ hyper-rustls 0.27.11 (Apache-2.0 OR ISC OR MIT)
     text:   [a5ce8e4f] LICENSE-ISC
     text:   [37d4e1d4] LICENSE-MIT
 
-hyper-util 0.1.22 (MIT)
-    source: https://crates.io/crates/hyper-util/0.1.22
+hyper-util 0.1.23 (MIT)
+    source: https://crates.io/crates/hyper-util/0.1.23
     text:   [3ce76587] LICENSE
 
 iana-time-zone 0.1.65 (MIT OR Apache-2.0)
@@ -2117,8 +2117,8 @@ regex-syntax 0.8.12 (MIT OR Apache-2.0)
     text:   [c25311c4] LICENSE-MIT
     text:   [31ce8f08] src/unicode_tables/LICENSE-UNICODE
 
-reqwest 0.13.5 (MIT OR Apache-2.0)
-    source: https://crates.io/crates/reqwest/0.13.5
+reqwest 0.13.6 (MIT OR Apache-2.0)
+    source: https://crates.io/crates/reqwest/0.13.6
     text:   [215f9f33] LICENSE-APACHE
     text:   [046c4142] LICENSE-MIT
 
@@ -2633,10 +2633,6 @@ toml_writer 1.2.0+spec-1.1.0 (MIT OR Apache-2.0)
 tower 0.5.3 (MIT)
     source: https://crates.io/crates/tower/0.5.3
     text:   [8e10747a] LICENSE
-
-tower-http 0.6.11 (MIT)
-    source: https://crates.io/crates/tower-http/0.6.11
-    text:   [5d48d4ad] LICENSE
 
 tower-http 0.7.1 (MIT)
     source: https://crates.io/crates/tower-http/0.7.1

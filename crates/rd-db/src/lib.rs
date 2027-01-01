@@ -210,6 +210,7 @@ pub use diagnostics_store::{
     DeliveryCount, DiagnosticDelivery, DiagnosticRule, DiagnosticTarget, DownloadCount,
     NotificationDiagnostics, PackageTransition, QueueDiagnostics, ValueCount,
 };
+pub use download_figures::QueueRow;
 pub use download_sources_store::ChunkMark;
 pub use error::{StoreError, StoreErrorKind, store_kind};
 pub use event_bus::{EVENT_BUFFER_BYTES, EVENT_BUFFER_EVENTS, EventBus, Follower, Replay};

@@ -181,10 +181,11 @@ async fn giving_up_fails_what_waits_and_leaves_what_runs_to_its_runner() {
     );
 }
 
-/// The derivation is only for a set given up: a package with an ordinary failed file still
-/// reads as queued, as it always did.
+/// A set no file of which arrived is over, whatever its files failed of (RD-1400-06): the repair
+/// starts from a finished file, so its postponed volume is never fetched. It used to read as
+/// queued for good, and a client that waited for it never looked for another release.
 #[tokio::test]
-async fn an_ordinary_failure_does_not_make_the_package_fail() {
+async fn a_set_without_one_finished_file_fails_once_nothing_is_left_to_run() {
     let directory = tempfile::tempdir().expect("tempdir");
     let (database, package, rows) = release(directory.path()).await;
     for name in NAMES.iter().filter(|name| !name.contains(".vol")) {
@@ -207,6 +208,61 @@ async fn an_ordinary_failure_does_not_make_the_package_fail() {
             )
             .await
             .expect("failed");
+        let expected = if name.ends_with("release.par2") {
+            rd_core::PackageState::Failed
+        } else {
+            rd_core::PackageState::Queued
+        };
+        assert_eq!(package_state(&database, package).await, expected, "{name}");
+    }
+
+    // A retry brings it back.
+    drive(
+        &database,
+        id_of(&rows, NAMES[0]),
+        &[DownloadState::Queued, DownloadState::Resolving],
+    )
+    .await;
+    assert_eq!(
+        package_state(&database, package).await,
+        rd_core::PackageState::Downloading
+    );
+}
+
+/// With one file there, the set is the pipeline's: PAR2 may rebuild the one that failed.
+#[tokio::test]
+async fn a_failed_file_beside_a_finished_one_leaves_the_set_to_its_repair() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let (database, package, rows) = release(directory.path()).await;
+    for name in NAMES.iter().filter(|name| !name.contains(".vol")) {
+        let id = id_of(&rows, name);
+        drive(
+            &database,
+            id,
+            &[DownloadState::Resolving, DownloadState::Downloading],
+        )
+        .await;
+        if *name == NAMES[0] {
+            database
+                .record_failure(
+                    id,
+                    Failure::coded(
+                        FailureKind::Permanent,
+                        "usenet.all_segments_missing",
+                        "All segments of the file are missing on every server",
+                    ),
+                    None,
+                )
+                .await
+                .expect("failed");
+        } else {
+            drive(
+                &database,
+                id,
+                &[DownloadState::Verifying, DownloadState::Completed],
+            )
+            .await;
+        }
     }
     assert_eq!(
         package_state(&database, package).await,

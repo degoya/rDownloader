@@ -27,7 +27,7 @@ impl Writer {
     }
 
     /// Derives `packages.state` from its files: any active file → `downloading`; files
-    /// still pending → `queued`; a Usenet set given up as beyond repair → `failed`.
+    /// still pending → `queued`; nothing left to run and nothing to repair from → `failed`.
     /// Post-processing states are owned by the extraction service and are left alone until a
     /// file becomes active again.
     pub(crate) async fn refresh_package_state(
@@ -67,14 +67,14 @@ impl Writer {
                 .all(|state| matches!(state.as_str(), "completed" | "skipped"));
         // Nothing left that could still finish, and something failed: the package is over and
         // says so, where it used to sit in the queue as `queued` and nobody was told
-        // (RD-1260-04). The same reading as the history's failed entry. Not for a Usenet set:
-        // its postponed recovery volumes wait as `skipped` and may still repair it, so only
-        // the PAR2 verdict gives it up (`nzb_hopeless`, RD-1100-02).
-        let all_failed = kind != "usenet"
-            && states.iter().any(|state| state == "failed")
-            && states
-                .iter()
-                .all(|state| crate::history_store::SETTLED_FAILED.contains(&state.as_str()));
+        // (RD-1260-04). The same reading as the history's failed entry. A Usenet set too, since
+        // RD-1400-06: with one file there its repair may still rebuild the others, and with none
+        // that repair never starts. Only its blocked file waits, for an answer about its name.
+        let all_failed = states.iter().any(|state| state == "failed")
+            && states.iter().all(|state| {
+                crate::history_store::SETTLED_FAILED.contains(&state.as_str())
+                    && !(kind == "usenet" && state == "blocked")
+            });
         let next = if active {
             rd_core::PackageState::Downloading
         } else if all_completed || current == "postprocessing" {

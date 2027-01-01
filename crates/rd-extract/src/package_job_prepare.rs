@@ -146,11 +146,14 @@ pub(super) async fn prepare(
         crate::steps::close_open(inner, &owner).await?;
         // Nothing to do is no success while a file is missing (RD-1190-13): only a manual run
         // gets here with one, and the package then reads as failed, not as finished.
-        let state = if crate::completion::parts_missing(package.kind, &downloads) {
-            PackageState::Failed
-        } else {
-            PackageState::Completed
-        };
+        let state =
+            if crate::missing_parts::incomplete(&inner.database, &package, &downloads, false)
+                .await?
+            {
+                PackageState::Failed
+            } else {
+                PackageState::Completed
+            };
         inner
             .database
             .set_package_state(package_id, state, None, None, None)

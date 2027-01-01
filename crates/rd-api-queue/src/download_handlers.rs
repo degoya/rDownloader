@@ -22,6 +22,7 @@ use rd_api_core::list_bounds::{total_header, validate_bulk};
 mod bulk_filter;
 mod bulk_removal;
 mod create;
+mod overview;
 mod removal;
 mod reresolve;
 mod summary;

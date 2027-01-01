@@ -35,12 +35,31 @@ pub(crate) async fn info(
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
-    let slots: Vec<serde_json::Value> = views
-        .iter()
-        .filter(|view| matches_filter(view, &query))
-        .map(entry)
-        .collect();
+    let mut slots = Vec::with_capacity(views.len());
+    for view in views.iter().filter(|view| matches_filter(view, &query)) {
+        slots.push(entry(view, without_peers(&state, view).await));
+    }
     axum::Json(slots).into_response()
+}
+
+/// Whether a downloading torrent has nobody to load from: qBittorrent calls that `stalledDL`, and
+/// Sonarr and Radarr make their warning of that word alone (RD-1400-06).
+async fn without_peers(state: &AppState, view: &map::TorrentView) -> bool {
+    if view.download.state != rd_core::DownloadState::Downloading {
+        return false;
+    }
+    match state.queue.torrent.aggregate_stats(view.download.id).await {
+        Ok(stats) => is_stalled(&stats),
+        Err(error) => {
+            tracing::debug!(download_id = %view.download.id, %error, "no live figures of a torrent");
+            false
+        }
+    }
+}
+
+/// A torrent whose data is still being checked asks nobody yet, so it is not stalled.
+fn is_stalled(stats: &rd_core::TorrentAggregateStats) -> bool {
+    stats.live && !stats.checking && stats.peer_count == 0 && stats.download_bps == 0
 }
 
 /// Applies the `category` and `filter` narrowing a client asks for.
@@ -72,7 +91,7 @@ fn category_of(view: &map::TorrentView) -> &str {
     &view.category
 }
 
-fn entry(view: &map::TorrentView) -> serde_json::Value {
+fn entry(view: &map::TorrentView, without_peers: bool) -> serde_json::Value {
     let total = view.download.total_bytes.map_or(0, rd_core::ByteCount::get);
     let done = view.download.committed_bytes.get();
     let paths = map::content_paths(view);
@@ -86,7 +105,7 @@ fn entry(view: &map::TorrentView) -> serde_json::Value {
         "uploaded": 0,
         "progress": map::progress(&view.download),
         "eta": 8_640_000,
-        "state": map::state(&view.package, &view.download),
+        "state": map::state(&view.package, &view.download, without_peers),
         "category": category_of(view),
         "tags": "",
         "save_path": paths.save_path,
@@ -313,22 +332,34 @@ pub(crate) async fn delete(
     Query(query): Query<TorrentQuery>,
     body: String,
 ) -> Response {
-    let views = match views(&state, &wanted(&query, &form(&body))).await {
+    let form = form(&body);
+    let views = match views(&state, &wanted(&query, &form)).await {
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
+    let delete_files = query
+        .delete_files
+        .as_deref()
+        .or_else(|| form.get("deleteFiles").map(String::as_str))
+        .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "1");
     let ids: Vec<rd_core::PackageId> = views.iter().map(|view| view.package.id).collect();
     if ids.is_empty() {
         return ok();
     }
     // As in the SABnzbd adapter: the native removal path cancels and cleans up part files.
     // `deleteFiles=true` is not honoured for finished data — deleting files a client has
-    // just imported stays a deliberate action inside the application.
+    // just imported stays a deliberate action inside the application. What an unfinished
+    // torrent wrote goes with it (RD-1400-06).
     // Forced: these clients name one item and expect it gone, and their protocols have no
     // way to carry back "it is still running, confirm first".
     // The failure is not forced, though: a removal that did not happen used to be answered
     // with `Ok.`, and the client then struck the item off and never asked again.
-    match crate::package_handlers::remove_packages(&state, ids.clone(), true).await {
+    let removal = if delete_files {
+        crate::package_handlers::remove_packages_and_unfinished_data(&state, ids.clone()).await
+    } else {
+        crate::package_handlers::remove_packages(&state, ids.clone(), true).await
+    };
+    match removal {
         Ok(_) => ok(),
         Err(error) => {
             tracing::warn!(?ids, error = error.message(), "qBittorrent removal failed");
@@ -366,6 +397,48 @@ fn not_found() -> Response {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_running_torrent_nobody_answers_is_stalled() {
+        let zero = || rd_core::ByteCount::new(0).expect("zero");
+        let alone = rd_core::TorrentAggregateStats {
+            live: true,
+            checking: false,
+            progress_bytes: zero(),
+            total_bytes: zero(),
+            uploaded_bytes: zero(),
+            download_bps: 0,
+            upload_bps: 0,
+            peer_count: 0,
+            piece_count: 1,
+            pieces_have: 0,
+            ratio: 0.0,
+            seeded_seconds: 0,
+            sampled_at: rd_core::Timestamp::now(),
+            session_generation: 1,
+        };
+        assert!(super::is_stalled(&alone));
+        for working in [
+            rd_core::TorrentAggregateStats {
+                live: false,
+                ..alone
+            },
+            rd_core::TorrentAggregateStats {
+                checking: true,
+                ..alone
+            },
+            rd_core::TorrentAggregateStats {
+                peer_count: 1,
+                ..alone
+            },
+            rd_core::TorrentAggregateStats {
+                download_bps: 125_000,
+                ..alone
+            },
+        ] {
+            assert!(!super::is_stalled(&working), "{working:?}");
+        }
+    }
+
     /// A refusal quoting a signed link reaches the client without the signature.
     #[test]
     fn a_failure_body_carries_no_credential() {

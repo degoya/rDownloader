@@ -52,7 +52,7 @@ impl EnvironmentProxy {
         if let Some(value) = no_proxy {
             builder = builder.no(value);
         }
-        Self(builder.build())
+        Self(builder.build_lossy())
     }
 
     /// The proxy for `target` and its login, or `None` when no variable names one for the

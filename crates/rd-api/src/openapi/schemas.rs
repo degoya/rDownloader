@@ -20,6 +20,8 @@ use crate::{
     dto::AccountTestResponse,
     dto::AccountLabelPart,
     dto::DownloadSummaryResponse,
+    dto::QueueOverview,
+    dto::QueueStateCounts,
     dto::DownloadRatesResponse,
     dto::DownloadRateEntry,
     dto::DownloadProgressEntry,

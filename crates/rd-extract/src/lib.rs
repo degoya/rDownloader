@@ -24,6 +24,7 @@ mod in_flight;
 mod malware_scan;
 #[cfg(test)]
 mod malware_scan_tests;
+mod missing_parts;
 #[cfg(test)]
 mod nested_upload_tests;
 #[cfg(all(test, unix))]
@@ -110,6 +111,8 @@ mod upload_shared_tests;
 mod upload_step;
 #[cfg(test)]
 mod upload_step_tests;
+#[cfg(test)]
+mod usenet_holes_tests;
 #[cfg(test)]
 mod verify_tests;
 

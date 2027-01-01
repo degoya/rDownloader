@@ -125,6 +125,16 @@ pub async fn remove_packages_with_files(
     remove_packages_discarding(state, ids, force, files_discard(delete_files)).await
 }
 
+/// [`remove_packages`] for a client that asked for the data too but keeps what finished
+/// (RD-1400-06): an unfinished torrent takes its files along. They are written under their final
+/// names and at full size, so what stayed behind looked like a finished download.
+pub async fn remove_packages_and_unfinished_data(
+    state: &AppState,
+    ids: Vec<PackageId>,
+) -> Result<usize, ApiError> {
+    remove_packages_discarding(state, ids, true, Discard::Unfinished).await
+}
+
 /// What `delete_files` asks of each file.
 fn files_discard(delete_files: bool) -> Discard {
     if delete_files {

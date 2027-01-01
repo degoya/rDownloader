@@ -34,8 +34,8 @@ pub fn ready_for_postprocess(kind: DownloadKind, files: &[DownloadFile]) -> bool
 }
 
 /// Whether a package lacks a file it was meant to hold, outside Usenet, where PAR2 may have
-/// rebuilt it. Such a package is never `Completed` (RD-1190-13), whatever its steps made of the
-/// rest.
+/// rebuilt it and only the post-processing knows whether it did. Such a package is never
+/// `Completed` (RD-1190-13), whatever its steps made of the rest.
 #[must_use]
 pub fn parts_missing(kind: DownloadKind, files: &[DownloadFile]) -> bool {
     kind != DownloadKind::Usenet && !files.iter().all(|file| done(file.state))

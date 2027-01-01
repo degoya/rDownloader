@@ -1,6 +1,6 @@
 import { computed, ref, type Ref } from 'vue'
 
-import type { Download, DownloadPackage } from '@/api/types'
+import type { Download, DownloadPackage, QueueOverview } from '@/api/types'
 
 import { ACTIVE_STATES, PAUSABLE_STATES, PENDING_STATES, RESUMABLE_STATES, TRANSFERRING_STATES } from './transfersShared'
 
@@ -12,15 +12,19 @@ export function useTransferFigures(
   downloads: Ref<Download[]>,
   packages: Ref<DownloadPackage[]>,
   downloadRates: Ref<Record<string, number>>,
-  reconnectPaused: Ref<string[]> = ref([])
+  reconnectPaused: Ref<string[]> = ref([]),
+  overview: Ref<QueueOverview | null> = ref(null)
 ) {
   const active = computed(() => downloads.value.filter((item) =>
     ['resolving', 'downloading', 'verifying', 'repairing', 'extracting'].includes(item.state)))
   const queued = computed(() => downloads.value.filter((item) => item.state === 'queued'))
-  const totalCommitted = computed(() => downloads.value.reduce(
-    (sum, item) => sum + BigInt(item.committed_bytes), 0n))
-  /** Bytes still to fetch for queued/running/paused files whose size is known. */
-  const totalRemaining = computed(() => downloads.value.reduce((sum, item) => {
+  // The service's own count, so the status bar and the cards below the list say the same; worked
+  // out here only until it has answered, or while a size is unknown.
+  const totalCommitted = computed(() => overview.value
+    ? BigInt(overview.value.committed_bytes)
+    : downloads.value.reduce((sum, item) => sum + BigInt(item.committed_bytes), 0n))
+  /** Bytes still to fetch, files of unknown size left out. */
+  const totalRemaining = computed(() => overview.value?.remaining_bytes ? BigInt(overview.value.remaining_bytes) : downloads.value.reduce((sum, item) => {
     if (!item.total_bytes || !PENDING_STATES.includes(item.state)) return sum
     const remaining = BigInt(item.total_bytes) - BigInt(item.committed_bytes)
     return remaining > 0n ? sum + remaining : sum

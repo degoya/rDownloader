@@ -126,6 +126,7 @@ declare module 'vue' {
     ProfileListRow: typeof import('./src/components/settings/ProfileListRow.vue')['default']
     QueueColumnHeader: typeof import('./src/components/QueueColumnHeader.vue')['default']
     QueueListBar: typeof import('./src/components/QueueListBar.vue')['default']
+    QueueOverviewCards: typeof import('./src/components/QueueOverviewCards.vue')['default']
     QueuePauseControl: typeof import('./src/components/QueuePauseControl.vue')['default']
     QueueResetFailedMenu: typeof import('./src/components/QueueResetFailedMenu.vue')['default']
     QueueSortNotice: typeof import('./src/components/QueueSortNotice.vue')['default']

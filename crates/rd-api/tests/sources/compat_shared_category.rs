@@ -16,17 +16,22 @@ use common::API_BEARER;
 use crate::compat_arr::{minimal_nzb, seed_category};
 
 const BOUNDARY: &str = "----shared";
-const HASH: &str = "fedcba9876543210fedcba9876543210fedcba98";
+pub(crate) const HASH: &str = "fedcba9876543210fedcba9876543210fedcba98";
 const CATEGORY: &str = "tv";
 
 /// Parked: the states are written by hand, and a live scheduler would race them for the rows.
-async fn harness(directory: &std::path::Path) -> common::Harness {
+pub(crate) async fn harness(directory: &std::path::Path) -> common::Harness {
     let harness = common::harness(directory, common::Options::default().login().parked()).await;
     seed_category(&harness, directory, CATEGORY).await;
     harness
 }
 
-fn request(method: &str, uri: &str, content_type: Option<&str>, body: Vec<u8>) -> Request<Body> {
+pub(crate) fn request(
+    method: &str,
+    uri: &str,
+    content_type: Option<&str>,
+    body: Vec<u8>,
+) -> Request<Body> {
     let mut builder = Request::builder()
         .method(method)
         .uri(uri)
@@ -39,20 +44,20 @@ fn request(method: &str, uri: &str, content_type: Option<&str>, body: Vec<u8>) -
     builder.body(Body::from(body)).expect("request")
 }
 
-async fn call(harness: &common::Harness, request: Request<Body>) -> serde_json::Value {
+pub(crate) async fn call(harness: &common::Harness, request: Request<Body>) -> serde_json::Value {
     let (status, _, body) = common::send_text(&harness.router, request).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     serde_json::from_str(&body).unwrap_or_else(|error| panic!("not JSON ({error}): {body}"))
 }
 
 /// A SABnzbd `GET` of `query` (`mode=…`).
-async fn sab(harness: &common::Harness, query: &str) -> serde_json::Value {
+pub(crate) async fn sab(harness: &common::Harness, query: &str) -> serde_json::Value {
     let uri = format!("/api?{query}&apikey={API_BEARER}&output=json");
     call(harness, request("GET", &uri, None, Vec::new())).await
 }
 
 /// `mode=addfile` the way Sonarr sends it, `cat` and `priority` in the query; the job id.
-async fn add_nzb(harness: &common::Harness, release: &str, priority: &str) -> String {
+pub(crate) async fn add_nzb(harness: &common::Harness, release: &str, priority: &str) -> String {
     let body = format!(
         "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"name\"; filename=\"{release}.nzb\"\r\nContent-Type: application/x-nzb\r\n\r\n{}\r\n--{BOUNDARY}--\r\n",
         minimal_nzb(release)
@@ -71,7 +76,7 @@ async fn add_nzb(harness: &common::Harness, release: &str, priority: &str) -> St
 }
 
 /// `torrents/add` with a magnet, the way Sonarr sends it; the torrent's package.
-async fn add_torrent(harness: &common::Harness) -> rd_core::PackageId {
+pub(crate) async fn add_torrent(harness: &common::Harness) -> rd_core::PackageId {
     let form = format!(
         "urls=magnet%3A%3Fxt%3Durn%3Abtih%3A{HASH}%26dn%3DShared.Show.S01E02&category={CATEGORY}&paused=false"
     );

@@ -168,6 +168,7 @@ export type PluginRevocation = components['schemas']['PluginDigestRevocationResp
 export type PluginLifecycle = components['schemas']['PluginLifecycleResponse']
 export type SupersededRemoval = components['schemas']['SupersededRemovalResponse']
 export type DownloadSummary = components['schemas']['DownloadSummaryResponse']
+export type QueueOverview = components['schemas']['QueueOverview']
 export type DownloadRates = components['schemas']['DownloadRatesResponse']
 export type DownloadPriority = components['schemas']['DownloadPriority']
 export type CollectorPackage = components['schemas']['CollectorPackage']

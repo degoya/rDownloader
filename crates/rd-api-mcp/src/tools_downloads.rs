@@ -284,7 +284,7 @@ impl RdMcpServer {
     }
 
     #[tool(
-        description = "Queue overview: per-state counts, byte totals, remaining bytes, the queue's current transfer rate and the seconds it still needs at that rate, and free storage space. The rate and the remaining time are absent when no honest figure exists."
+        description = "Queue overview: per-state counts of files, byte totals, remaining bytes, the queue's current transfer rate and the seconds it still needs at that rate, and free storage space. overview counts the same queue by package (each once: active before queued before paused before blocked before failed before seeding before completed) and by file, and gives the bytes that are to be fetched: total_bytes is committed_bytes plus remaining_bytes, without the files held back (held_back_files: mirrors standing by, recovery volumes not needed yet); it is null while a size is unknown. The rate and the remaining time are absent when no honest figure exists."
     )]
     pub async fn get_status_summary(&self) -> McpToolResult {
         respond(crate::download_handlers::summarize_downloads(&self.state).await)

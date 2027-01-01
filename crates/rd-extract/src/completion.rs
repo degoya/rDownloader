@@ -250,4 +250,4 @@ fn mirror_takes_over(files: &[DownloadFile]) -> bool {
 }
 
 // The rule lives in rd-core since the scheduler asks it too (RD-1290-01).
-pub(crate) use rd_core::{parts_missing, ready_for_postprocess};
+pub(crate) use rd_core::ready_for_postprocess;

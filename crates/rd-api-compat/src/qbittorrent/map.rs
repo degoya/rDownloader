@@ -70,7 +70,11 @@ pub(crate) struct ContentPaths {
 /// "broken", plus whether it is paused; `pausedUP` in particular is what tells it a torrent
 /// finished and may be imported.
 #[must_use]
-pub(crate) fn state(package: &DownloadPackage, download: &DownloadFile) -> &'static str {
+pub(crate) fn state(
+    package: &DownloadPackage,
+    download: &DownloadFile,
+    without_peers: bool,
+) -> &'static str {
     match package.state {
         // Complete and not to be imported yet: its archives wait for the unpack program.
         PackageState::Completed if package.is_not_unpacked() => "checkingUP",
@@ -90,6 +94,7 @@ pub(crate) fn state(package: &DownloadPackage, download: &DownloadFile) -> &'sta
             // Waiting on another link to the same file, which reads the same way from
             // outside: not running, not failed, nothing for the caller to do.
             DownloadState::Skipped => "stalledDL",
+            DownloadState::Downloading if without_peers => "stalledDL",
             DownloadState::Downloading => "downloading",
         },
     }

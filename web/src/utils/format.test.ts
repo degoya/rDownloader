@@ -5,7 +5,7 @@ import { i18n, setLocale } from '@/i18n'
 import { setByteDisplay, setByteUnit } from '@/utils/byteDisplay'
 import { unitName } from '@/utils/units'
 
-import { GIB, MIB, byteModel, formatByteProgress, formatBytes, formatDay, formatDuration, formatMoment, formatPauseEnd, formatPercent, formatRate, formatRatio, formatTrafficLeft, hasExtractable, isRecoveryVolume, progressOf, stateLabel } from './format'
+import { GIB, MIB, byteModel, formatByteProgress, formatBytes, formatBytesOf, formatDay, formatDuration, formatMoment, formatPauseEnd, formatPercent, formatRate, formatRatio, formatTrafficLeft, hasExtractable, isRecoveryVolume, progressOf, stateLabel } from './format'
 import { loadEveryLocale } from '@/test/locales'
 
 beforeAll(loadEveryLocale)
@@ -75,6 +75,12 @@ describe('transfer formatting', () => {
     expect(formatByteProgress('90266112', '87478272')).toBe('83.4 / 83.4 MiB')
     expect(formatByteProgress('524288', '87478272')).toBe('512 KiB / 83.4 MiB')
     expect(formatByteProgress('1024', null)).toBe('1.0 KiB')
+  })
+
+  it('splits the two figures, a shared unit standing once', () => {
+    expect(formatBytesOf('1048576', '10485760')).toEqual({ done: '1.0', total: '10.0 MiB' })
+    expect(formatBytesOf('524288', '87478272')).toEqual({ done: '512 KiB', total: '83.4 MiB' })
+    expect(formatBytesOf('1048576', null)).toEqual({ done: '1.0 MiB', total: '—' })
   })
 
   it('offers extraction only for finished archive files', () => {

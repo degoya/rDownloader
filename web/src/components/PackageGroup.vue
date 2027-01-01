@@ -138,8 +138,13 @@ async function toggleSteps(): Promise<void> {
   stepsLoading.value = false
 }
 /** The package's counts and download progress, recovery volumes nobody needs left out (`usePackageCounts`). */
-const { finished, activeCount, errorCount, stuckCount, counted, committed, total, downloadProgress, waitingForParts } =
+const { finished, heldBackCount, wantedCount, activeCount, errorCount, stuckCount, counted, committed, total, downloadProgress, waitingForParts } =
   usePackageCounts(() => props.downloads, () => usenet.value)
+/** "1 of 2 files finished", and how many more are held back: mirrors standing by, repair data not needed yet. */
+const finishedTitle = computed(() => {
+  const title = t('downloads.package.finished_title', { finished: finished.value, total: wantedCount.value })
+  return heldBackCount.value ? `${title} · ${t('downloads.package.held_back', { count: heldBackCount.value }, heldBackCount.value)}` : title
+})
 /**
  * A Usenet package counts its connections instead of its running files (RD-1270-21): two files
  * hold all ten of a server's connections, and "2 active" said nothing of the other eight.
@@ -416,8 +421,8 @@ function controlPackage(): void {
         </div>
         <!-- One under the other where the state has its column; side by side on the phone's second line. -->
         <div class="queue-cell-state flex min-w-0 items-center gap-2 min-[560px]:block">
-        <span class="numeric block truncate text-xs text-muted" :title="t('downloads.package.finished_title', { finished, total: props.downloads.length })">
-          {{ finished }}/{{ props.downloads.length }}
+        <span class="numeric block truncate text-xs text-muted" :title="finishedTitle">
+          {{ finished }}/{{ wantedCount }}
           <template v-if="busyConnections"><span class="text-primary"> · </span><UTooltip :text="connectionsTitle"><span class="inline-flex items-center gap-0.5 align-bottom text-primary" role="img" :aria-label="connectionsTitle" data-testid="package-connections"><UIcon name="i-lucide-cable" class="size-3 shrink-0" />{{ busyConnections.busy }}</span></UTooltip></template>
           <span v-else-if="activeCount" class="text-primary"> · {{ t('downloads.package.active_count', { count: activeCount }) }}</span>
           <span v-if="errorCount" class="text-error"> · {{ t('downloads.package.error_count', { count: errorCount }, errorCount) }}</span>

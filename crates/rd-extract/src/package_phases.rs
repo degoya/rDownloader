@@ -56,6 +56,8 @@ pub(crate) struct Verification {
     pub(crate) rar_test_ok: bool,
     /// PAR2 found damaged or missing files, whether or not it could repair them.
     pub(crate) repaired: bool,
+    /// PAR2 judged the payload, whatever it said.
+    pub(crate) par2_answered: bool,
 }
 
 /// PAR2 (Usenet), SFV and the RAR integrity test.
@@ -167,6 +169,7 @@ pub(crate) async fn verify(
         sfv_ok,
         rar_test_ok,
         repaired,
+        par2_answered,
     }))
 }
 

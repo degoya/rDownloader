@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-import type { DownloadRates } from '@/api/types'
+import type { DownloadRates, QueueOverview } from '@/api/types'
 import type { UsenetServerLoad } from '@/utils/usenetConnections'
 
 /** Why a queued file waits for an account of its hoster (RD-1540-01). */
@@ -12,7 +12,7 @@ export interface AccountWait {
 /** What slows a running file down, where the service measured it (RD-1710-02). */
 export type SlowReason = 'hoster' | 'drive'
 
-type RatesPayload = DownloadRates & { paused_for_reconnect?: string[], limit_bytes_per_second?: number | null }
+type RatesPayload = Omit<DownloadRates, 'overview'> & { overview?: QueueOverview, paused_for_reconnect?: string[], limit_bytes_per_second?: number | null }
 
 /** What the service measures of the running and waiting files, read once a second. */
 export function useTransferRates() {
@@ -35,6 +35,8 @@ export function useTransferRates() {
   const rateLimit = ref<number | null>(null)
   /** Seconds until the queue is through at the current rate; `null` when no honest figure exists. */
   const queueEta = ref<number | null>(null)
+  /** The queue by package with the bytes wanted, as the last reading counted it. */
+  const queueOverview = ref<QueueOverview | null>(null)
 
   /**
    * Takes the rates the server measured. A refusal or a shape we do not recognise leaves the
@@ -67,6 +69,7 @@ export function useTransferRates() {
     globalRate.value = payload.bytes_per_second ?? 0
     rateLimit.value = payload.limit_bytes_per_second ?? null
     queueEta.value = payload.eta_seconds ?? null
+    if (payload.overview) queueOverview.value = payload.overview
   }
 
   return {
@@ -81,6 +84,7 @@ export function useTransferRates() {
     globalRate,
     rateLimit,
     queueEta,
+    queueOverview,
     applyRates
   }
 }

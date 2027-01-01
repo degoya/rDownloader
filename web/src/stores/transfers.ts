@@ -58,7 +58,7 @@ export const useTransfersStore = defineStore('transfers', () => {
   const warning = ref<string | null>(null)
   const {
     downloadRates, downloadEtas, downloadHostWaits, downloadAccountWaits, downloadConnections, downloadSlowReasons,
-    usenetServers, reconnectPaused, globalRate, rateLimit, queueEta, applyRates
+    usenetServers, reconnectPaused, globalRate, rateLimit, queueEta, queueOverview, applyRates
   } = useTransferRates()
   const speedHistory = ref<TransferRateHistoryPoint[]>([])
   /** Monotonic ticket so only the newest read may apply its result (see `refresh`). */
@@ -81,7 +81,7 @@ export const useTransfersStore = defineStore('transfers', () => {
   let loadError: string | null = null
 
   const { active, queued, totalCommitted, totalRemaining, controls, globalControl, activePackages, packageComplete, packageRates, packageEtas } =
-    useTransferFigures(downloads, packages, downloadRates, reconnectPaused)
+    useTransferFigures(downloads, packages, downloadRates, reconnectPaused, queueOverview)
   const activeCount = computed(() => workingSeen.value ?? active.value.length)
   const announce = createQueueAnnouncer()
   const notifications = useNotifications()
@@ -455,6 +455,7 @@ export const useTransfersStore = defineStore('transfers', () => {
     globalRate,
     globalControl,
     queueEta,
+    queueOverview,
     queued,
     remove,
     refresh,
