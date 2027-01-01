@@ -20,8 +20,8 @@
     "generate:designs": "node scripts/designs-css.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/ibm-plex-sans": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "@iconify-json/lucide": "^1.2.169",
     "@iconify/vue": "^5.0.6",
     "@internationalized/date": "^3.12.4",
