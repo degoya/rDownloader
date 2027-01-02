@@ -77,17 +77,20 @@ pub(crate) async fn views(
         ))
     };
     let (downloads, torrent_states) = read.await.map_err(unavailable)?;
-    // The hash and, for a torrent of one file, that file's path inside the package folder.
-    type Known = (String, Option<Vec<String>>);
+    // The hash; for a torrent of one file, that file's path inside the package folder; and
+    // whether an application handed the torrent over.
+    type Known = (String, Option<Vec<String>>, bool);
     let known: HashMap<rd_core::DownloadId, Known> = torrent_states
         .into_iter()
         .filter_map(|(id, job)| {
+            let handed_over = job.handed_over;
             let metadata = job.metadata?;
             let single_file = match metadata.files.as_slice() {
                 [file] => Some(file.path.clone()),
                 _ => None,
             };
-            Some((id, (map::normalize_hash(&metadata.info_hash), single_file)))
+            let hash = map::normalize_hash(&metadata.info_hash);
+            Some((id, (hash, single_file, handed_over)))
         })
         .collect();
     let hashed: Vec<(rd_core::DownloadFile, Known)> = downloads
@@ -96,7 +99,7 @@ pub(crate) async fn views(
             let known = known
                 .get(&download.id)
                 .cloned()
-                .or_else(|| Some((map::hash_from_magnet(&download.source)?, None)))?;
+                .or_else(|| Some((map::hash_from_magnet(&download.source)?, None, false)))?;
             wanted.takes(&known.0).then_some((download, known))
         })
         .collect();
@@ -119,7 +122,7 @@ pub(crate) async fn views(
     };
     Ok(hashed
         .into_iter()
-        .filter_map(|(download, (hash, single_file))| {
+        .filter_map(|(download, (hash, single_file, handed_over))| {
             let package = packages.get(&download.package_id)?.clone();
             let category = categories
                 .iter()
@@ -132,6 +135,7 @@ pub(crate) async fn views(
                 hash,
                 category,
                 single_file,
+                handed_over,
             })
         })
         .collect())

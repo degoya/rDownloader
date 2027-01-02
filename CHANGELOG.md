@@ -5,6 +5,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.78.0] - 2027-01-02
+
+### Added
+
+- **Sonarr and Radarr can clear finished torrents, on by default (RD-1780-01).** To switch it off: *Settings → Clients &
+  API → API & MCP → Clear finished torrents → Allow removal with files* (setting `client_torrent_removal`); finished
+  files then always stay. What it does: `torrents/info` reports a reached seeding goal
+  (`ratio_limit: 0`) for a finished torrent an application handed over, and `torrents/delete` with `deleteFiles=true`
+  then takes the torrent and its files. Refused while it seeds or is post-processed; a seeding torrent reads as
+  `uploading`, where it read as `pausedUP`. Only regular files of the listed length in the package folder go: links,
+  changed or added files, unpacked ones and those of another package stay. Torrents from before this version and those
+  added any other way keep their files. A seeding goal the application sends along is ignored, the seeding rules here
+  decide. Each removal is audited with the token that asked. Once the goal is reported, both applications move the file
+  into their library instead of copying it.
+
+### Fixed
+
+- **`torrents/add` names its reason (RD-1780-02).** No space or no usable target answers `409` with the reason, where it
+  answered `415 Torrent file is not valid`, and nothing stays in the LinkGrabber. A torrent that loads or seeds already
+  for the same category is not queued a second time. A torrent whose last attempt failed reads as `error`, where
+  `stalledDL` made the applications report missing connections.
+- **A restart keeps the progress of a torrent (RD-1780-02).** An orderly stop writes the list of verified pieces, which
+  the engine writes every 16 MiB only.
+- **The indexer search names a refused key (RD-1780-02).** An indexer that answers `401` was reported as unreachable.
+
 ## [1.77.0] - 2027-01-01
 
 ### Changed

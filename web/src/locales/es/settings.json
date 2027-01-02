@@ -1483,5 +1483,14 @@
     "label": "Iniciar Click'n'Load automáticamente",
     "description": "Los enlaces que un sitio web envía con Click'n'Load empiezan solos tras su comprobación, tanto con la extensión del navegador como con el agente de escritorio. Los enlaces sin conexión, desconocidos o duplicados, o que necesitan una elección, siguen esperando en el LinkGrabber. El dispositivo debe estar vinculado con «Puede descargar directamente» (extensión) o «Puede controlar la cola» (agente); si no, sus enlaces también esperan allí.",
     "warning": "Cualquier sitio web que visites puede enviar esos enlaces e iniciar así descargas."
+  },
+  "client_torrent_removal": {
+    "eyebrow": "Sonarr, Radarr y similares",
+    "title": "Limpiar torrents terminados",
+    "description": "Sonarr y Radarr copian o enlazan un torrent terminado en su biblioteca. Después pueden eliminarlo aquí para que deje de ocupar espacio.",
+    "enabled": {
+      "label": "Permitir eliminar con archivos",
+      "description": "Solo se aplica a los torrents que entregó una de estas aplicaciones, y solo cuando ya no comparten. Solo se borran los archivos del torrent; lo descomprimido y lo que hayas añadido se conserva. Desactivado, los archivos terminados siempre se conservan."
+    }
   }
 }

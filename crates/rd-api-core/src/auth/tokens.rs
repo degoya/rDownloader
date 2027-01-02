@@ -127,10 +127,10 @@ pub(crate) const COMPAT_SCOPES: &[rd_core::Scope] = &[
 ];
 
 /// How a compatibility client's key fared.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CompatAccess {
-    /// A live token holding [`COMPAT_SCOPES`]; its use is recorded.
-    Granted,
+    /// A live token holding [`COMPAT_SCOPES`], and who it is for the audit; its use is recorded.
+    Granted(crate::audit::Actor),
     /// No key, an unknown or revoked one, or one without the scopes.
     Refused,
     /// The token store could not be read: a fault of this service, not of the key.
@@ -163,13 +163,15 @@ pub async fn compat_access(state: &AppState, key: &str) -> CompatAccess {
                 return CompatAccess::Refused;
             }
             note_token_use(state, digest);
+            let actor = crate::audit::Actor::token(id.to_string(), label.clone())
+                .through(AuditChannel::Compat);
             note_token_audit(state, id, label, scopes, AuditChannel::Compat);
             if let Err(refused) = super::token_rate::admit(id, calls_per_minute) {
                 return CompatAccess::RateLimited {
                     retry_after_seconds: refused.seconds(),
                 };
             }
-            CompatAccess::Granted
+            CompatAccess::Granted(actor)
         }
         Ok(None) => CompatAccess::Refused,
         Err(error) => {

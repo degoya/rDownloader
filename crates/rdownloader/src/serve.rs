@@ -375,6 +375,7 @@ async fn serve_until_stopped(
     running.torrent_service.shutdown();
     running.extraction.shutdown().await;
     let stopped = running.scheduler.shutdown().await;
+    running.torrent_service.keep_progress().await;
     // After the queue, so what its stop reported is still queued for delivery.
     notifications.shutdown();
     running.traffic_flusher.shutdown().await;

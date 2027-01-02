@@ -236,6 +236,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
   card('clients.desktop_agent', 'clients', 'settings.capture_agent.title', { tab: 'desktop', descriptionKey: 'settings.capture_agent.description', keywordsKey: `${K}.desktop_agent` }),
   card('clients.browser', 'clients', 'system.extension.pair_title', { tab: 'browser', descriptionKey: 'system.extension.why', keywordsKey: `${K}.desktop` }),
   card('clients.api', 'clients', 'system.mcp.title', { tab: 'api', terms: ['MCP', 'API', 'token'] }),
+  card('clients.torrent_removal', 'clients', 'settings.client_torrent_removal.title', { tab: 'api', descriptionKey: 'settings.client_torrent_removal.description', terms: ['Sonarr', 'Radarr', 'qBittorrent', 'Torrent'] }),
   card('clients.aria2', 'clients', 'settings.aria2.title', { tab: 'api', descriptionKey: 'settings.aria2.description', terms: ['aria2', 'AriaNg', 'Motrix', 'JSON-RPC'] }),
   // Network
   card('network.proxies', 'network', 'settings.proxy.list_title', { tab: 'proxies', descriptionKey: 'settings.proxy.description', terms: ['SOCKS5', 'HTTP'] }),

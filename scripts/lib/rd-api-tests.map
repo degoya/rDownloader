@@ -91,7 +91,7 @@
 ^crates/rd-api(-[a-z]+)?/src/(capture_fetch|capture_file|nzb_zip)(\.rs$|/)                    capture_file capture_container capture_fetch_network
 ^crates/rd-api(-[a-z]+)?/src/(capture_click_and_load|click_and_load_autostart)(\.rs$|/)                                 capture_click_and_load click_and_load_autostart
 ^crates/rd-api(-[a-z]+)?/src/(collector_[a-z_]+|routes/collector)(\.rs$|/)                    capture_intake capture_boundary containers container_json enqueue_cancellation indexers media_cookie_profile media_manifest mirrors nzb_duplicate nzb_paused reorder replay_consent replay_restart service_switches storage_capacity torrent api_tokens source_sets git_releases collector_pages capture_pick address_rule candidate_routes collector_enqueue_flag input_limits click_and_load_autostart
-^crates/rd-api-compat/src/(lib\.rs|qbittorrent/)|^crates/rd-api-core/src/qbittorrent_sessions(\.rs$|/)   compat_qbittorrent compat_arr compat_arr_live compat_outcomes compat_shared_category compat_upload_limits
+^crates/rd-api-compat/src/(lib\.rs|qbittorrent/)|^crates/rd-api-core/src/qbittorrent_sessions(\.rs$|/)   compat_qbittorrent compat_arr compat_arr_live compat_outcomes compat_removal compat_shared_category compat_upload_limits
 ^crates/rd-api-compat/src/(lib\.rs|sabnzbd/)                                              compat_sabnzbd compat_arr compat_arr_live history compat_outcomes compat_shared_category compat_upload_limits
 ^crates/rd-api-compat/src/(lib\.rs|aria2/)                                                compat_aria2 scope_matrix scope_matrix_compat
 ^crates/rd-api(-[a-z]+)?/src/(container_handlers|container_upload|dlc_import)(\.rs$|/)        containers container_json dlc dlc_link_counts capture_file capture_container package_export package_export_nzb input_limits compat_upload_limits
@@ -114,7 +114,7 @@
 ^crates/rd-api(-[a-z]+)?/src/log_level_handlers(\.rs$|/)                                      log_level diagnostics mcp scope_matrix
 # The LinkFilter rules (RD-1240-09, RD-1310-01).
 ^crates/rd-api(-[a-z]+)?/src/link_filter_[a-z_]+(\.rs$|/)                                     area_backup mcp link_filter_order link_filter_patterns
-^crates/rd-api(-[a-z]+)?/src/(download_handlers|routes/queue)(\.rs$|/)                        api_tokens audit auto_remove bulk_filter bulk_pause category_move_and_reset clear_list compat_qbittorrent data_reset media_manifest metrics mirrors reorder replay_restart subscriptions torrent source_sets download_list address_rule usenet_connections package_reset download_pause input_limits
+^crates/rd-api(-[a-z]+)?/src/(download_handlers|routes/queue)(\.rs$|/)                        api_tokens audit auto_remove bulk_filter bulk_pause category_move_and_reset clear_list compat_qbittorrent data_reset media_manifest metrics mirrors reorder replay_restart subscriptions torrent source_sets download_list address_rule usenet_connections package_reset download_pause input_limits compat_removal
 # Who reads an archive password, and that it stays out of the log and the bundle (RD-1640-03).
 ^crates/(rd-api-queue/src/(package_handlers|single_reads|queue_search|history_handlers|history_export)|rd-api-core/src/(auth|scope_policy|history|password_markers)|rd-api/src/event_stream|rd-api-mcp/src/(lib|mask|tools_history|tools_queue|tools_downloads)|rd-api-compat/src/|rd-db/src/(facade_archive_password|queue_search_store|history_store))(\.rs$|/)?   + archive_password_scope
 ^crates/(rd-api-intake/src/(subscription_handlers|nzb_handlers|container_handlers|capture_file|history_readd_handlers|indexer_search|stored_password)|rd-api-core/src/(auth|scope_policy|password_markers|links_nzb)|rd-db/src/(facade_archive_password|facade_subscriptions|facade_nzb|subscription_store(_[a-z]+)?))(\.rs$|/)   + archive_password_answers mcp
@@ -254,7 +254,7 @@
 ^crates/rd-core/src/toolpath(\.rs$|/)                                                         managed_tools
 ^crates/rd-core/src/history(\.rs$|/)                                                          history compat_sabnzbd mcp
 ^crates/rd-update/                                                                        updates capture_server_update update_auto_install restart
-^crates/rd-core/src/torrent/                                                              torrent compat_qbittorrent compat_arr compat_arr_live container_json service_switches mcp
+^crates/rd-core/src/torrent/                                                              torrent compat_qbittorrent compat_arr compat_arr_live compat_removal container_json service_switches mcp
 ^crates/rd-core/src/package_names(\.rs$|/)                                                   package_names mcp
 ^crates/rd-core/src/usenet(\.rs$|/)                                                           nzb_paused nzb_remote_job container_json indexers compat_sabnzbd mcp
 

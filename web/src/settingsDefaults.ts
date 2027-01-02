@@ -51,6 +51,7 @@ export function defaultSettings(): RestartSettings & PackageHandOverSettings & I
     passwords_file: null,
     admin_login_disabled: false,
     aria2_rpc_enabled: false,
+    client_torrent_removal: true,
     default_level: 'unpack',
     pause_during_postprocess: true,
     cleanup_extensions: ['nfo', 'sfv', 'srr', 'url', 'nzb'],

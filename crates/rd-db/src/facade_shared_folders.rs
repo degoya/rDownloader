@@ -239,6 +239,29 @@ impl Database {
         Ok(files)
     }
 
+    /// Every file a torrent of `neighbours` was told to fetch, finished or not: the engine writes
+    /// them under their final names from the first piece on, so an unfinished one has its files
+    /// already, which [`Self::files_of_neighbours`] does not count (RD-1780-01).
+    ///
+    /// # Errors
+    ///
+    /// When the rows cannot be read.
+    pub async fn torrent_files_of_neighbours(
+        &self,
+        neighbours: &[FolderNeighbour],
+    ) -> Result<Vec<PathBuf>> {
+        let mut files = Vec::new();
+        for neighbour in neighbours {
+            for row in self.downloads_for_package(neighbour.package_id).await? {
+                if row.kind == DownloadKind::Torrent {
+                    let names = self.names_of(&row).await?;
+                    files.extend(names.into_iter().map(|name| neighbour.folder.join(name)));
+                }
+            }
+        }
+        Ok(files)
+    }
+
     /// The files of one row below its package folder; a name that would leave it is none.
     async fn names_of(&self, row: &DownloadFile) -> Result<Vec<PathBuf>> {
         let parts = |name: &str| name.split('/').map(str::to_owned).collect::<Vec<_>>();

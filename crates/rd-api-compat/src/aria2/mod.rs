@@ -96,7 +96,7 @@ async fn handle(State(state): State<AppState>, body: Bytes) -> Response {
         return rpc::unauthorized(&request);
     };
     match rd_api_core::auth::compat_access(&state, &token).await {
-        rd_api_core::auth::CompatAccess::Granted => methods::answer(&state, request).await,
+        rd_api_core::auth::CompatAccess::Granted(_) => methods::answer(&state, request).await,
         rd_api_core::auth::CompatAccess::Refused => rpc::unauthorized(&request),
         // Not "Unauthorized": a front end told its secret is wrong asks for a new one, for a
         // fault that is this service's (as the other adapters, audit 1.9.1, API-13).

@@ -377,9 +377,9 @@ pub async fn fetch_conditional(
             final_url,
         });
     }
-    // A `429` keeps its class and its `Retry-After` (RD-1150-05): a subscription poll waits it
-    // out instead of counting a failure. The message is the same `HTTP 429 …` as before.
-    if status == StatusCode::TOO_MANY_REQUESTS {
+    // A `429` keeps its class and its `Retry-After` (RD-1150-05), which a subscription poll waits
+    // out, and a `401` its class, for the search to name the key. The message is `HTTP …` as ever.
+    if matches!(status.as_u16(), 401 | 429) {
         return Err(status_failure(status, response.headers()).into());
     }
     if !status.is_success() {

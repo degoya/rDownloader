@@ -10,10 +10,12 @@ use crate::{AppState, dto::DownloadBulkAction};
 
 mod adding;
 mod priorities;
+mod removal;
 mod views;
 
 pub(crate) use adding::*;
 pub(crate) use priorities::*;
+pub(crate) use removal::*;
 use views::{Wanted, views, wanted};
 
 /// Form fields of a `POST`, which is where qBittorrent clients put their parameters.
@@ -35,9 +37,13 @@ pub(crate) async fn info(
         Ok(views) => views,
         Err(unavailable) => return *unavailable,
     };
+    let removal = match removal_allowed(&state).await {
+        Ok(allowed) => allowed,
+        Err(unavailable) => return *unavailable,
+    };
     let mut slots = Vec::with_capacity(views.len());
     for view in views.iter().filter(|view| matches_filter(view, &query)) {
-        slots.push(entry(view, without_peers(&state, view).await));
+        slots.push(entry(view, without_peers(&state, view).await, removal));
     }
     axum::Json(slots).into_response()
 }
@@ -91,7 +97,7 @@ fn category_of(view: &map::TorrentView) -> &str {
     &view.category
 }
 
-fn entry(view: &map::TorrentView, without_peers: bool) -> serde_json::Value {
+fn entry(view: &map::TorrentView, without_peers: bool, removal: bool) -> serde_json::Value {
     let total = view.download.total_bytes.map_or(0, rd_core::ByteCount::get);
     let done = view.download.committed_bytes.get();
     let paths = map::content_paths(view);
@@ -119,6 +125,9 @@ fn entry(view: &map::TorrentView, without_peers: bool) -> serde_json::Value {
         "num_seeds": 0,
         "num_leechs": 0,
         "ratio": 0.0,
+        // The seeding goal: 0 is reached, -1 is none. Sonarr and Radarr remove an imported
+        // torrent once its goal is reached, so it is reported only when they may (RD-1780-01).
+        "ratio_limit": if removal && map::is_over(view) { 0 } else { -1 },
         "seq_dl": false,
         "f_l_piece_prio": false,
         "force_start": false,
@@ -322,47 +331,6 @@ async fn act(
                 error = error.message(),
                 "qBittorrent action refused"
             );
-            failed(error.message())
-        }
-    }
-}
-
-pub(crate) async fn delete(
-    State(state): State<AppState>,
-    Query(query): Query<TorrentQuery>,
-    body: String,
-) -> Response {
-    let form = form(&body);
-    let views = match views(&state, &wanted(&query, &form)).await {
-        Ok(views) => views,
-        Err(unavailable) => return *unavailable,
-    };
-    let delete_files = query
-        .delete_files
-        .as_deref()
-        .or_else(|| form.get("deleteFiles").map(String::as_str))
-        .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "1");
-    let ids: Vec<rd_core::PackageId> = views.iter().map(|view| view.package.id).collect();
-    if ids.is_empty() {
-        return ok();
-    }
-    // As in the SABnzbd adapter: the native removal path cancels and cleans up part files.
-    // `deleteFiles=true` is not honoured for finished data — deleting files a client has
-    // just imported stays a deliberate action inside the application. What an unfinished
-    // torrent wrote goes with it (RD-1400-06).
-    // Forced: these clients name one item and expect it gone, and their protocols have no
-    // way to carry back "it is still running, confirm first".
-    // The failure is not forced, though: a removal that did not happen used to be answered
-    // with `Ok.`, and the client then struck the item off and never asked again.
-    let removal = if delete_files {
-        crate::package_handlers::remove_packages_and_unfinished_data(&state, ids.clone()).await
-    } else {
-        crate::package_handlers::remove_packages(&state, ids.clone(), true).await
-    };
-    match removal {
-        Ok(_) => ok(),
-        Err(error) => {
-            tracing::warn!(?ids, error = error.message(), "qBittorrent removal failed");
             failed(error.message())
         }
     }

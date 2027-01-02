@@ -1483,5 +1483,14 @@
     "label": "Click'n'Load automatisch starten",
     "description": "Links, die eine Webseite per Click'n'Load schickt, starten nach ihrer Prüfung von selbst, über die Browser-Erweiterung und den Desktop-Agenten. Links, die offline, unbekannt oder doppelt sind oder eine Auswahl brauchen, warten weiter im LinkGrabber. Das Gerät muss mit „Darf direkt herunterladen“ (Erweiterung) oder „Darf die Warteschlange steuern“ (Agent) gekoppelt sein, sonst warten auch seine Links dort.",
     "warning": "Jede Webseite, die du besuchst, kann solche Links schicken und so Downloads starten."
+  },
+  "client_torrent_removal": {
+    "eyebrow": "Sonarr, Radarr und Co.",
+    "title": "Fertige Torrents aufräumen",
+    "description": "Sonarr und Radarr kopieren oder verlinken einen fertigen Torrent in ihre Bibliothek. Danach können sie ihn hier entfernen, damit er keinen Platz mehr belegt.",
+    "enabled": {
+      "label": "Entfernen mit Dateien erlauben",
+      "description": "Gilt nur für Torrents, die eine solche App übergeben hat, und erst, wenn sie nicht mehr seeden. Gelöscht werden nur die Dateien des Torrents; Entpacktes und von Hand Dazugelegtes bleibt. Ausgeschaltet bleiben fertige Dateien immer liegen."
+    }
   }
 }

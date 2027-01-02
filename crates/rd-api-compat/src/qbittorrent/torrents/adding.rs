@@ -76,23 +76,97 @@ pub(crate) async fn add(
     else {
         return failure();
     };
+    // Before the first one is queued as well: refused behind the LinkGrabber's intake, a torrent
+    // stayed there, and every retry of the client added it once more (RD-1780-01).
+    if let Err(error) =
+        crate::destination::intake_destination(&state.database, &state.scheduler, category_id).await
+    {
+        return refused(&error);
+    }
     for content in &files {
-        if add_file(&state, content, category_id, paused)
-            .await
-            .is_err()
-        {
-            return failure();
+        let parsed = match state.queue.torrent.store_torrent_file(content).await {
+            Ok((parsed, _)) => parsed,
+            // It could not be kept, a full data folder for one.
+            Err(error) if error.chain().any(|cause| cause.is::<std::io::Error>()) => {
+                return refused(&error.into());
+            }
+            // The one thing that is wrong with the torrent itself.
+            Err(_) => return failure(),
+        };
+        let hash = map::normalize_hash(&parsed.info_hash);
+        match is_queued(&state, &hash, category_id).await {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(unavailable) => return *unavailable,
+        }
+        if let Err(error) = add_file(&state, content, category_id, paused).await {
+            return refused(&error);
         }
     }
     for magnet in magnets {
-        if add_magnet(&state, magnet, category_id, paused)
-            .await
-            .is_err()
-        {
-            return failure();
+        if let Some(hash) = map::hash_from_magnet(&magnet) {
+            match is_queued(&state, &hash, category_id).await {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(unavailable) => return *unavailable,
+            }
+        }
+        if let Err(error) = add_magnet(&state, magnet, category_id, paused).await {
+            return refused(&error);
         }
     }
     ok()
+}
+
+/// Whether the torrent is loading or seeding here already for the same category. Handed over
+/// once more it is answered like a new one and not queued twice: both rows would carry one hash,
+/// and the client could not tell them apart (RD-1780-01). One that finished or failed is loaded
+/// again, as the client wants it.
+async fn is_queued(
+    state: &AppState,
+    hash: &str,
+    category_id: Option<rd_core::CategoryId>,
+) -> Result<bool, Box<Response>> {
+    use rd_core::{DownloadState, PackageState};
+    Ok(views(state, &Wanted::one(hash)).await?.iter().any(|view| {
+        // Without a category asked for, the routing rules chose one; any is the same then.
+        category_id.is_none_or(|id| view.package.category_id == Some(id))
+            && match view.download.state {
+                DownloadState::Seeding => true,
+                DownloadState::Completed | DownloadState::Failed | DownloadState::Cancelled => {
+                    false
+                }
+                _ => view.package.state != PackageState::Failed,
+            }
+    }))
+}
+
+/// Marks the torrents of `package` as handed over by an application, which is what later lets it
+/// take them away with their files. A mark that cannot be written costs only that: the torrent
+/// is queued, and refusing the call now would have the client send it a second time.
+async fn mark_handed_over(state: &AppState, package: rd_core::PackageId) {
+    let marked = async {
+        for file in state.database.downloads_for_package(package).await? {
+            if file.kind != rd_core::DownloadKind::Torrent {
+                continue;
+            }
+            let Ok(_) = state
+                .database
+                .update_download_torrent_state(file.id, |stored| {
+                    stored.handed_over = true;
+                    Ok::<_, std::convert::Infallible>(())
+                })
+                .await?;
+        }
+        anyhow::Ok(())
+    };
+    if let Err(error) = marked.await {
+        tracing::warn!(
+            package_id = %package,
+            error = %format!("{error:#}"),
+            "the torrent could not be marked as handed over; its files will not be removed for the application"
+        );
+    }
 }
 
 /// Reads the body by its media type; `None` for any other type or a body that cannot be read.
@@ -138,7 +212,7 @@ pub(super) async fn add_file(
     content: &[u8],
     category_id: Option<rd_core::CategoryId>,
     paused: bool,
-) -> anyhow::Result<()> {
+) -> Result<(), crate::ApiError> {
     let (_, packages, _) = crate::torrent_intake::add_torrent_to_collector(
         &state.database,
         &state.queue.torrent,
@@ -151,9 +225,9 @@ pub(super) async fn add_file(
     )
     .await?;
     for package in packages {
-        crate::collector_enqueue::enqueue_package(state, package.id, paused, None)
-            .await
-            .map_err(|error| anyhow::anyhow!("{}", error.message()))?;
+        let queued =
+            crate::collector_enqueue::enqueue_package(state, package.id, paused, None).await?;
+        mark_handed_over(state, queued.package.id).await;
     }
     Ok(())
 }
@@ -175,9 +249,9 @@ async fn add_magnet(
     magnet: url::Url,
     category_id: Option<rd_core::CategoryId>,
     paused: bool,
-) -> anyhow::Result<()> {
+) -> Result<(), crate::ApiError> {
     let name = crate::torrent_intake::magnet_name(&magnet);
-    crate::torrent_intake::enqueue_torrent_with(
+    let package = crate::torrent_intake::enqueue_torrent_with(
         &state.database,
         &state.scheduler,
         crate::torrent_intake::TorrentEntry {
@@ -190,12 +264,26 @@ async fn add_magnet(
             start_paused: paused,
         },
     )
-    .await
-    .map_err(|error| anyhow::anyhow!("{}", error.message()))?;
+    .await?;
+    mark_handed_over(state, package.id).await;
     Ok(())
 }
 
-/// qBittorrent's failure body for `torrents/add`.
+/// The torrent is fine and is not taken all the same: no space, no usable target, a store that
+/// failed. `409` with the reason, where `415` sent the person looking at the torrent.
+fn refused(error: &crate::ApiError) -> Response {
+    tracing::warn!(
+        error = error.message(),
+        "a torrent handed over by an application was not taken"
+    );
+    (
+        axum::http::StatusCode::CONFLICT,
+        failure_body(error.message()),
+    )
+        .into_response()
+}
+
+/// qBittorrent's failure body for `torrents/add`: the request or the torrent is not valid.
 pub(super) fn failure() -> Response {
     (
         axum::http::StatusCode::UNSUPPORTED_MEDIA_TYPE,

@@ -161,7 +161,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
 /// theirs and is kept.
 async fn require_api_token(
     State(state): State<AppState>,
-    request: axum::extract::Request,
+    mut request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
     // The cookie is a handle first. Reading it as a token when it resolves to nothing keeps
@@ -195,7 +195,11 @@ async fn require_api_token(
         None => bearer(request.headers()).unwrap_or_default(),
     };
     match rd_api_core::auth::compat_access(&state, &credential).await {
-        rd_api_core::auth::CompatAccess::Granted => next.run(request).await,
+        rd_api_core::auth::CompatAccess::Granted(actor) => {
+            // For the audit record of what the client removes.
+            request.extensions_mut().insert(actor);
+            next.run(request).await
+        }
         rd_api_core::auth::CompatAccess::Refused => StatusCode::FORBIDDEN.into_response(),
         // A `403` sends the client back to its login with a key that is fine; the store being
         // unreadable is this service's fault and is said as one (audit 1.9.1, API-13).
@@ -242,7 +246,7 @@ async fn login(
         .or_else(|| bearer(&headers))
         .unwrap_or_default();
     match rd_api_core::auth::compat_access(&state, &password).await {
-        rd_api_core::auth::CompatAccess::Granted => {}
+        rd_api_core::auth::CompatAccess::Granted(_) => {}
         rd_api_core::auth::CompatAccess::Refused => {
             state.access.auth.note_failed_login(client.0).await;
             return "Fails.".into_response();

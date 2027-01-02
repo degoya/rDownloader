@@ -17,7 +17,7 @@ use axum::Router;
 
 // The modules of the crates below, at this crate's root, so that a module here names them as
 // `crate::…` exactly as it did while the HTTP surface was one crate (RD-160-06).
-use rd_api_core::{AppState, client, destination, dto, torrent_intake};
+use rd_api_core::{ApiError, AppState, client, destination, dto, torrent_intake};
 use rd_api_intake::{collector_enqueue, nzb_handlers};
 use rd_api_queue::{download_handlers, package_handlers, torrent_control};
 

@@ -104,6 +104,7 @@ impl Default for SettingsResponse {
             passwords_file: None,
             admin_login_disabled: false,
             aria2_rpc_enabled: false,
+            client_torrent_removal: default_client_torrent_removal(),
             trusted_proxies: Vec::new(),
             external_url: None,
             allowed_hosts: Vec::new(),
@@ -309,6 +310,10 @@ pub(super) fn default_byte_unit() -> String {
 
 pub(super) fn default_storage_unknown_size_headroom() -> u32 {
     rd_core::DEFAULT_UNKNOWN_SIZE_HEADROOM
+}
+
+pub(super) fn default_client_torrent_removal() -> bool {
+    true
 }
 
 pub(super) fn default_torrent_seeding_enabled() -> bool {

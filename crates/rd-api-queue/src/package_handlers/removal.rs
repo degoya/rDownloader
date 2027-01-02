@@ -135,6 +135,32 @@ pub async fn remove_packages_and_unfinished_data(
     remove_packages_discarding(state, ids, true, Discard::Unfinished).await
 }
 
+/// Removes one package whose finished torrent the application that handed it over wants gone, its
+/// files with it (RD-1780-01), and writes the audit record.
+///
+/// Not forced: a package that still seeds or is being post-processed is refused and nothing of it
+/// goes. The caller has asked whether the torrent came from such an application at all.
+pub async fn remove_handed_over_package(
+    state: &AppState,
+    audit: &crate::audit::AuditContext,
+    id: PackageId,
+) -> Result<(), ApiError> {
+    let removal = remove_packages_reporting(state, vec![id], false, Discard::HandedOver).await?;
+    for (id, complete) in &removal.packages {
+        crate::audit::record(
+            state,
+            removal_event(*complete)
+                .by(audit)
+                .target("package", id)
+                .detail("forced", false)
+                .detail("delete_files", true)
+                .detail("client", "qbittorrent"),
+        )
+        .await;
+    }
+    removal.error.map_or(Ok(()), Err)
+}
+
 /// What `delete_files` asks of each file.
 fn files_discard(delete_files: bool) -> Discard {
     if delete_files {

@@ -9,8 +9,9 @@
  * it is read once for the page. Desktop also carries what the agent does once it runs: its
  * clipboard pause and its shortcuts (RD-1180-01, RD-1180-03), which the card reads itself.
  *
- * API & MCP carries the one card of the settings document on this page: the aria2 JSON-RPC
- * switch (RD-1240-11), whose secret is a token issued on the card above it.
+ * API & MCP carries the cards of the settings document on this page: what Sonarr and Radarr may
+ * remove (RD-1780-01), and the aria2 JSON-RPC switch (RD-1240-11), whose secret is a token
+ * issued on the card above it.
  */
 import { onMounted, ref } from 'vue'
 
@@ -23,12 +24,13 @@ import SettingsAriaRpcCard from '@/components/settings/SettingsAriaRpcCard.vue'
 import SettingsDocumentGate from '@/components/settings/SettingsDocumentGate.vue'
 import SettingsMcpAccess from '@/components/settings/SettingsMcpAccess.vue'
 import SettingsPage from '@/components/settings/SettingsPage.vue'
+import SettingsTorrentRemovalCard from '@/components/settings/SettingsTorrentRemovalCard.vue'
 import { useFetchState } from '@/composables/useFetchState'
 import { useCaptureAgentsStore } from '@/stores/sharedResources'
 
 /** Owned by the settings view, which keeps it in the address. */
 const activeTab = defineModel<string>('subTab', { required: true })
-/** The settings document, for the aria2 switch on API & MCP (RD-1240-11). */
+/** The settings document, for the two switches on API & MCP. */
 const settings = defineModel<Settings>()
 const agents = ref<CaptureToken[]>([])
 const { loading, loadError, load: trackLoad } = useFetchState()
@@ -68,7 +70,8 @@ async function loadAgents(): Promise<void> {
       <div class="space-y-6">
         <SettingsMcpAccess />
         <SettingsDocumentGate v-if="settings">
-          <SettingsAriaRpcCard v-model="settings" />
+          <SettingsTorrentRemovalCard v-model="settings" />
+          <SettingsAriaRpcCard v-model="settings" class="mt-6" />
         </SettingsDocumentGate>
       </div>
     </template>

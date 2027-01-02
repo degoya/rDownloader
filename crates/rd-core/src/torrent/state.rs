@@ -221,6 +221,10 @@ pub struct TorrentJobState {
     pub relocation_drives: [Option<String>; 2],
     /// Why the last move was taken back; cleared when the next one starts.
     pub relocation_error: Option<String>,
+    /// Whether an application handed the torrent over through the qBittorrent adapter. Only such a
+    /// torrent may be taken away again with its finished files (RD-1780-01); `false` for every
+    /// torrent from before 1.78.
+    pub handed_over: bool,
 }
 
 impl Default for TorrentJobState {
@@ -237,6 +241,7 @@ impl Default for TorrentJobState {
             relocation: None,
             relocation_drives: [None, None],
             relocation_error: None,
+            handed_over: false,
         }
     }
 }

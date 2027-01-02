@@ -15,7 +15,7 @@ use super::{Payload, stored_name};
 use crate::SchedulerHandle;
 
 /// Finishes the paused row under `name`, the way a runner's completion is written.
-async fn complete_as(scheduler: &SchedulerHandle, file: &DownloadFile, name: &str) {
+pub(super) async fn complete_as(scheduler: &SchedulerHandle, file: &DownloadFile, name: &str) {
     for state in [DownloadState::Downloading, DownloadState::Verifying] {
         scheduler
             .database
@@ -39,7 +39,7 @@ async fn row(scheduler: &SchedulerHandle, file: &DownloadFile) -> DownloadFile {
         .expect("the row")
 }
 
-async fn write(path: &Path, bytes: &[u8]) {
+pub(super) async fn write(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await.expect("folder");
     }
@@ -47,7 +47,7 @@ async fn write(path: &Path, bytes: &[u8]) {
 }
 
 /// A torrent state whose metadata lists `paths`, every file selected.
-fn torrent_state(paths: &[&[&str]]) -> TorrentJobState {
+pub(super) fn torrent_state(paths: &[&[&str]]) -> TorrentJobState {
     let files = paths
         .iter()
         .enumerate()

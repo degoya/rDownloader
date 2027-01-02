@@ -17426,6 +17426,13 @@ export interface components {
              */
             click_and_load_autostart: boolean;
             /**
+             * @description Sonarr, Radarr and the like may remove a finished torrent they handed over through the
+             *     qBittorrent adapter, with its files, once it no longer seeds (RD-1780-01). On by default.
+             *     Off, such a torrent and its finished files stay until somebody removes them here.
+             * @default true
+             */
+            client_torrent_removal: boolean;
+            /**
              * @description What runs once the queue and post-processing have drained.
              * @default none
              */

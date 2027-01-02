@@ -20,7 +20,7 @@ use rd_core::{DownloadId, DownloadState};
 
 use crate::{
     ServiceInner, TorrentService,
-    kill_switch::{SessionTorrent, Switched},
+    kill_switch::{self, SessionTorrent, Switched},
     registry::{TorrentEntry, TorrentPhase},
 };
 
@@ -159,6 +159,27 @@ impl TorrentService {
             .await?
             .context("package not found")?;
         crate::seeding::resume(self, &file, &package).await
+    }
+}
+
+impl TorrentService {
+    /// Keeps what the torrents have verified, at the end of an orderly stop: the engine writes it
+    /// every 16 MiB only, and the next start fetched the rest once more (RD-1780-02).
+    ///
+    /// Called once the queue has stopped its runs. What still runs, a seed, is held first, so
+    /// nothing is verified behind the list that is written. Without an engine there is nothing.
+    pub async fn keep_progress(&self) {
+        let guard = self.inner.session.read().await;
+        let Some(slot) = guard.as_ref() else {
+            return;
+        };
+        let torrents = kill_switch::session_torrents(
+            &slot.session,
+            self.inner.registry.read().await.snapshot(),
+        );
+        let mut held = std::collections::HashSet::new();
+        kill_switch::hold_torrents(&torrents, &mut held, "stop").await;
+        keep_verified_pieces(&self.inner, &slot.session, &torrents).await;
     }
 }
 

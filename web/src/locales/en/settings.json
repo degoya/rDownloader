@@ -1483,5 +1483,14 @@
     "label": "Start Click'n'Load automatically",
     "description": "Links a website sends by Click'n'Load start by themselves once they are checked, through the browser extension and the desktop agent. Links that are offline, unknown or duplicates, or that need a choice, still wait in the LinkGrabber. The device must be paired with “May download directly” (extension) or “May control the queue” (agent), or its links wait there too.",
     "warning": "Any website you visit can send such links and so start downloads."
+  },
+  "client_torrent_removal": {
+    "eyebrow": "Sonarr, Radarr and the like",
+    "title": "Clear finished torrents",
+    "description": "Sonarr and Radarr copy or link a finished torrent into their library. After that they can remove it here so that it no longer takes up space.",
+    "enabled": {
+      "label": "Allow removal with files",
+      "description": "Applies only to torrents such an app handed over, and only once they no longer seed. Only the torrent’s own files are deleted; unpacked files and files you added stay. Switched off, finished files always stay."
+    }
   }
 }

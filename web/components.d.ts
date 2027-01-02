@@ -232,6 +232,7 @@ declare module 'vue' {
     SettingsToolStatus: typeof import('./src/components/settings/SettingsToolStatus.vue')['default']
     SettingsTorrentCard: typeof import('./src/components/SettingsTorrentCard.vue')['default']
     SettingsTorrentNetworkStatus: typeof import('./src/components/settings/SettingsTorrentNetworkStatus.vue')['default']
+    SettingsTorrentRemovalCard: typeof import('./src/components/settings/SettingsTorrentRemovalCard.vue')['default']
     SettingsTorrentTab: typeof import('./src/components/settings/SettingsTorrentTab.vue')['default']
     SettingsTransfersTab: typeof import('./src/components/settings/SettingsTransfersTab.vue')['default']
     SettingsUnattendedTab: typeof import('./src/components/settings/SettingsUnattendedTab.vue')['default']

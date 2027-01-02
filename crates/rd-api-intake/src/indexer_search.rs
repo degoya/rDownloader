@@ -240,6 +240,9 @@ async fn search_one(
     )
     .await
     .map_err(|error| {
+        if is_key_refusal(&error) {
+            return key_refused(indexer);
+        }
         // The address carries the key; only its redacted form may reach a message.
         ApiError::bad_gateway(
             "indexer.unreachable",
@@ -318,6 +321,26 @@ pub(crate) fn refusal_error(
         )
 }
 
+/// Whether the indexer answered `401`: it says so by the status instead of Newznab's error
+/// document, as Prowlarr does.
+fn is_key_refusal(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<rd_http::HttpDownloadError>(),
+        Some(rd_http::HttpDownloadError::Failure(failure))
+            if failure.category == rd_core::FailureKind::AuthRequired
+    )
+}
+
+fn key_refused(indexer: &Indexer) -> ApiError {
+    ApiError::bad_gateway(
+        "indexer.credentials_refused",
+        "The indexer refused the API key: HTTP 401 Unauthorized",
+    )
+    .with_param("indexer", indexer.name.clone())
+    .with_param("code", "401")
+    .with_param("description", "Unauthorized")
+}
+
 /// The text with every occurrence of the key -- as written and as a URL encodes it -- replaced
 /// by [`KEY_PLACEHOLDER`].
 pub(crate) fn without_key(text: &str, key: &str) -> String {
@@ -343,7 +366,23 @@ fn cover_without_key(cover: Option<&url::Url>, key: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEY_PLACEHOLDER, cover_without_key, without_key};
+    use super::{KEY_PLACEHOLDER, cover_without_key, is_key_refusal, without_key};
+
+    #[tokio::test]
+    async fn only_a_401_blames_the_key() {
+        for (status, refusal) in [(401, true), (403, false), (404, false), (503, false)] {
+            let server = rd_testkit::serve(axum::Router::new().fallback(move || async move {
+                axum::http::StatusCode::from_u16(status).expect("status")
+            }))
+            .await;
+            let url: url::Url = server.url("/api").parse().expect("url");
+            let error = rd_http::fetch_conditional(&reqwest::Client::new(), url, &[], 1024)
+                .await
+                .expect_err("a refusal");
+            assert_eq!(is_key_refusal(&error), refusal, "{status}: {error}");
+            assert!(error.to_string().starts_with(&format!("HTTP {status}")));
+        }
+    }
 
     #[test]
     fn a_cover_that_carries_the_key_is_dropped() {

@@ -80,7 +80,7 @@ async fn handle(
     multipart: Option<Multipart>,
 ) -> Response {
     match authorized(&state, &headers, query.apikey.as_deref()).await {
-        rd_api_core::auth::CompatAccess::Granted => {}
+        rd_api_core::auth::CompatAccess::Granted(_) => {}
         rd_api_core::auth::CompatAccess::Refused => return error("API Key Incorrect"),
         // Not "incorrect": a client told its key is wrong asks its user for a new one, for a
         // fault that is this service's (audit 1.9.1, API-13).

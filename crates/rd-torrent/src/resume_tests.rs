@@ -45,6 +45,27 @@ async fn a_torrent_runs_again_after_an_orderly_restart() {
     swarm.assert_payload();
 }
 
+/// The engine writes its list of verified pieces every 16 MiB, more than this torrent has; the
+/// orderly stop writes it in time (RD-1780-02).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_orderly_stop_keeps_what_was_verified() {
+    let swarm = Swarm::new().await;
+    let run = swarm.run().await;
+    swarm.reach(HALFWAY).await;
+    run.stop().await;
+    swarm.service.keep_progress().await;
+
+    let handle = swarm.handle().await.expect("the torrent");
+    let session = swarm.service.session().await.expect("session");
+    let verified = crate::resume::verified_pieces(&session, &handle).expect("the pieces");
+    assert!(verified.iter().any(|byte| *byte != 0), "nothing was loaded");
+    let list = swarm
+        .service
+        .session_directory()
+        .join(format!("{}.bitv", handle.info_hash().as_string()));
+    assert_eq!(std::fs::read(&list).expect("the list"), verified);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_seed_the_session_kept_paused_uploads_again_after_a_restart() {
     let mut swarm = Swarm::new().await;

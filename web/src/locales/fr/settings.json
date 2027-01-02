@@ -1483,5 +1483,14 @@
     "label": "Démarrer Click’n’Load automatiquement",
     "description": "Les liens qu’un site web envoie par Click’n’Load démarrent d’eux-mêmes après leur vérification, avec l’extension du navigateur comme avec l’agent de bureau. Les liens hors ligne, inconnus ou en double, ou qui demandent un choix, attendent toujours dans le LinkGrabber. L’appareil doit être associé avec « Peut télécharger directement » (extension) ou « Peut piloter la file » (agent), sinon ses liens y attendent aussi.",
     "warning": "N’importe quel site web que vous visitez peut envoyer de tels liens et ainsi lancer des téléchargements."
+  },
+  "client_torrent_removal": {
+    "eyebrow": "Sonarr, Radarr et autres",
+    "title": "Nettoyer les torrents terminés",
+    "description": "Sonarr et Radarr copient ou lient un torrent terminé dans leur bibliothèque. Ils peuvent ensuite le supprimer ici pour qu’il n’occupe plus d’espace.",
+    "enabled": {
+      "label": "Autoriser la suppression avec les fichiers",
+      "description": "Ne concerne que les torrents transmis par une telle application, et seulement quand ils ne partagent plus. Seuls les fichiers du torrent sont supprimés ; les fichiers extraits ou ajoutés par vous restent. Désactivé, les fichiers terminés restent toujours."
+    }
   }
 }

@@ -12,9 +12,19 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.78.0
+## 1.79.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.78.0
+
+- New, and ON BY DEFAULT: Sonarr and Radarr can remove a finished torrent they added, with its files, once it no longer seeds.
+- To switch that off: Settings, Clients & API, API & MCP, "Clear finished torrents", then turn off "Allow removal with files". Finished files then always stay.
+- If a torrent does not seed, Sonarr and Radarr now move its file into your library instead of copying it. That saves time and space.
+- Never removed this way: torrents you added yourself or had before this version, files you put there yourself, and unpacked files.
+- When the disk is full, the log of Sonarr and Radarr now says so; before, it called the torrent broken. A folder that cannot be written shows as an error there, not as missing connections.
+- A restart no longer loses the last part of a running torrent.
+- The search now says when an indexer refuses your key, instead of calling the indexer unreachable.
 
 ## 1.77.0
 

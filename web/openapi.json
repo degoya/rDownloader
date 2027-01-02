@@ -7,7 +7,7 @@
       "name": "GPL-3.0-or-later",
       "identifier": "GPL-3.0-or-later"
     },
-    "version": "1.77.0"
+    "version": "1.78.0"
   },
   "paths": {
     "/api/v1/accounts": {
@@ -61836,6 +61836,11 @@
             "type": "boolean",
             "description": "Start the links of a Click'n'Load hand-over once they are checked (RD-1730-04). Off by\ndefault: any website the person visits can send such links. Only links found online start;\noffline, unknown and duplicate ones and those that need a choice wait in the LinkGrabber.\nThe device that hands them over needs `capture:queue`, or its links wait too.",
             "default": false
+          },
+          "client_torrent_removal": {
+            "type": "boolean",
+            "description": "Sonarr, Radarr and the like may remove a finished torrent they handed over through the\nqBittorrent adapter, with its files, once it no longer seeds (RD-1780-01). On by default.\nOff, such a torrent and its finished files stay until somebody removes them here.",
+            "default": true
           },
           "completion_action": {
             "$ref": "#/components/schemas/CompletionAction",

@@ -20,6 +20,8 @@ pub(crate) struct TorrentView {
     /// known and lists exactly one; `None` for a torrent of several files or before a magnet
     /// has resolved.
     pub single_file: Option<Vec<String>>,
+    /// Whether an application handed the torrent over through this adapter.
+    pub handed_over: bool,
 }
 
 /// `content_path` and `save_path` as qBittorrent means them (RD-1430-12).
@@ -68,7 +70,8 @@ pub(crate) struct ContentPaths {
 /// The vocabulary is qBittorrent's and the mapping is lossy in the places where ours is
 /// finer. What a client acts on is the distinction between "still working", "done" and
 /// "broken", plus whether it is paused; `pausedUP` in particular is what tells it a torrent
-/// finished and may be imported.
+/// finished and may be imported. `uploading` says the same of one that still seeds: it may be
+/// copied from, but not moved or removed.
 #[must_use]
 pub(crate) fn state(
     package: &DownloadPackage,
@@ -78,6 +81,7 @@ pub(crate) fn state(
     match package.state {
         // Complete and not to be imported yet: its archives wait for the unpack program.
         PackageState::Completed if package.is_not_unpacked() => "checkingUP",
+        PackageState::Completed if download.state == DownloadState::Seeding => "uploading",
         PackageState::Completed => "pausedUP",
         PackageState::Failed => "error",
         _ => match download.state {
@@ -90,6 +94,9 @@ pub(crate) fn state(
             DownloadState::Completed => "pausedUP",
             DownloadState::Failed | DownloadState::Cancelled => "error",
             DownloadState::Blocked => "stalledDL",
+            // The last attempt failed, a folder that cannot be written for one: the applications
+            // read `stalledDL` as "no connections" and sent the user looking there.
+            DownloadState::RetryWait if download.last_error.is_some() => "error",
             DownloadState::RetryWait => "stalledDL",
             // Waiting on another link to the same file, which reads the same way from
             // outside: not running, not failed, nothing for the caller to do.
@@ -104,6 +111,24 @@ pub(crate) fn state(
 #[must_use]
 pub(crate) fn is_finished(package: &DownloadPackage) -> bool {
     package.state == PackageState::Completed && !package.is_not_unpacked()
+}
+
+/// Whether the torrent's data is complete, seeding or not.
+#[must_use]
+pub(crate) fn is_loaded(view: &TorrentView) -> bool {
+    matches!(
+        view.download.state,
+        DownloadState::Completed | DownloadState::Seeding
+    )
+}
+
+/// Whether an application may take the torrent away: it handed it over, everything about it is
+/// finished, and it no longer seeds.
+#[must_use]
+pub(crate) fn is_over(view: &TorrentView) -> bool {
+    view.handed_over
+        && is_finished(&view.package)
+        && view.download.state == DownloadState::Completed
 }
 
 /// Progress as qBittorrent reports it: a fraction between 0 and 1.

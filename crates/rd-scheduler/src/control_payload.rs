@@ -238,6 +238,9 @@ async fn remove_empty_subfolders(folder: &Path, entries: &[PathBuf]) {
     }
 }
 
+#[path = "control_payload_handed_over.rs"]
+mod handed_over;
+
 #[cfg(test)]
 #[path = "control_payload_tests.rs"]
 mod tests;

@@ -28,7 +28,21 @@ impl CheckpointSink for Ignored {
 }
 
 /// Fetches `length` bytes from `committed` on into `part`, from a provider that gives `answer`.
+/// Far past what an answer takes on a busy machine, where 500 ms once were not enough.
+const PATIENT: Duration = Duration::from_secs(30);
+
 async fn fetch(
+    part: &Path,
+    length: u64,
+    committed: u64,
+    answer: impl Fn(&str) -> Reply + Send + Sync + 'static,
+) -> Result<DownloadOutcome, HttpDownloadError> {
+    fetch_within(PATIENT, part, length, committed, answer).await
+}
+
+/// [`fetch`] that gives up after `stall` without a byte, for the server that stays silent.
+async fn fetch_within(
+    stall: Duration,
     part: &Path,
     length: u64,
     committed: u64,
@@ -50,7 +64,7 @@ async fn fetch(
     request.use_ranges = committed > 0;
     request.etag = (committed > 0).then(|| "\"v1\"".to_owned());
     DownloadEngine::new(client(&ca).await, ScopedLimiter::unlimited())
-        .with_stall_timeout(Duration::from_millis(500))
+        .with_stall_timeout(stall)
         .with_query_credential(Some(Arc::new(credential())))
         .download(request, Arc::new(Ignored), CancellationToken::new())
         .await
@@ -379,9 +393,11 @@ async fn a_silent_or_broken_answer_does_not_name_it() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let part = directory.path().join("file.part");
     let silent = failure(
-        fetch(&part, 10, 0, |_| Reply::Stall(Vec::new()))
-            .await
-            .expect_err("no answer"),
+        fetch_within(Duration::from_millis(500), &part, 10, 0, |_| {
+            Reply::Stall(Vec::new())
+        })
+        .await
+        .expect_err("no answer"),
     );
     assert_eq!(silent.code.as_deref(), Some("download.network_failed"));
     assert_clean("the timeout", &format!("{silent:?}"));

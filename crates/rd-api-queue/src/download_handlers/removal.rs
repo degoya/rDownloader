@@ -42,6 +42,9 @@ pub(crate) enum Discard {
     Unfinished,
     /// That, and the finished payload in the package folder.
     All,
+    /// What a finished torrent wrote, for the application that handed it over: nothing that is
+    /// not provably the torrent's own (RD-1780-01).
+    HandedOver,
 }
 
 /// Deletes the data `discard` names, ahead of the row. Data first, row last: a crash in
@@ -59,7 +62,7 @@ pub(super) async fn discard_data(
     // A seed holds its files open, and Windows refuses to delete an open file: a seeding
     // torrent leaves the engine before its files go (RD-1540-06). No worker runs a seed, so
     // nothing is cut off; the scheduler below refuses a row that works.
-    if discard != Discard::Nothing
+    if !matches!(discard, Discard::Nothing | Discard::HandedOver)
         && state
             .database
             .get_download(id)
@@ -72,6 +75,12 @@ pub(super) async fn discard_data(
         Discard::Nothing => {}
         Discard::Unfinished => state.scheduler.discard_partial(id).await?,
         Discard::All => state.scheduler.discard_all(id).await?,
+        // The engine let go of it when it finished, and is not asked to delete by info hash:
+        // another row can have the same torrent.
+        Discard::HandedOver => {
+            state.scheduler.discard_handed_over(id).await?;
+            return Ok(torrent);
+        }
     }
     if discard != Discard::Nothing {
         state.queue.torrent.discard_located(torrent.clone()).await;

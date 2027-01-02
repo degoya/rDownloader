@@ -109,6 +109,11 @@ pub struct SettingsResponse {
     /// adapters.
     #[serde(default)]
     pub aria2_rpc_enabled: bool,
+    /// Sonarr, Radarr and the like may remove a finished torrent they handed over through the
+    /// qBittorrent adapter, with its files, once it no longer seeds (RD-1780-01). On by default.
+    /// Off, such a torrent and its finished files stay until somebody removes them here.
+    #[serde(default = "default_client_torrent_removal")]
+    pub client_torrent_removal: bool,
     /// Address ranges whose `X-Forwarded-For` is believed, as CIDR or bare addresses.
     ///
     /// Empty means no header is read and the peer address is the client, which is the safe
