@@ -87,14 +87,17 @@ impl SchedulerHandle {
             }
         }
         self.stop_what_waits(&file).await;
-        {
+        let lease = {
             let mut active = self.active.lock().await;
             active.tokens.remove(&file.id);
             active.reasons.remove(&file.id);
             active.exempt.remove(&file.id);
             active.pooled.remove(&file.id);
+            active.forget_released(&file.id);
             active.host.finished(&file.id);
-        }
+            active.leases.remove(&file.id)
+        };
+        drop(lease);
         self.account_links.ended(file.id);
         self.package_traffic_after(&file).await;
         // A category change that had to leave this file behind can carry on now that it is no

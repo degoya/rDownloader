@@ -323,6 +323,10 @@ pub(crate) async fn finish_download(
         .database
         .transition_download(file.id, DownloadState::Verifying)
         .await?;
+    // The bytes have arrived: let the download place, provider permit, account seat and runner
+    // slot go before the checksum reads the whole file. The active token stays until this
+    // worker ends, so removals and moves still wait for verification and promotion.
+    scheduler.release_download_slot(file.id).await;
     // The package category may have changed while downloading; finish into the
     // destination that is current now.
     let final_path = match current_destination(scheduler, file).await {
