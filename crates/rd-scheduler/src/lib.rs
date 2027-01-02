@@ -17,6 +17,9 @@ mod capacity;
 mod capacity_probe;
 #[cfg(test)]
 mod capacity_probe_tests;
+mod checks;
+#[cfg(test)]
+mod checks_tests;
 mod collision;
 #[cfg(test)]
 mod collision_skip_tests;
@@ -418,6 +421,8 @@ pub struct SchedulerHandle {
     move_turns: Arc<move_turns::MoveTurns>,
     /// Whose turn it is to put a finished file into a folder (RD-1620-24).
     places: Arc<places::Places>,
+    /// The places a fetched file is checked at (RD-1790-02).
+    checks: Arc<checks::Checks>,
     /// The folders of unfinished videos that do not answer (RD-1640-06).
     silent_folders: Arc<promised::SilentFolders>,
     /// The mount points package folders were seen on (RD-1630-04).

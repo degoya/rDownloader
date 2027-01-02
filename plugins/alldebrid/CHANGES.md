@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.30
+
+AllDebrid can now tell before the download whether a file is still there.
+
 ## 0.7.29
 
 Maintenance release: internal changes only, no change in behaviour.

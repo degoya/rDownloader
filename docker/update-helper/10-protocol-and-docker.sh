@@ -62,6 +62,7 @@ MODE=compose
 CONTAINER=rdownloader
 SCRIPT=
 DAILY_AT=
+REMOVE_OLD=yes
 WHY=
 CODE=setup
 KILL=

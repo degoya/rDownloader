@@ -94,6 +94,7 @@ impl SchedulerHandle {
             active.exempt.remove(&file.id);
             active.pooled.remove(&file.id);
             active.host.finished(&file.id);
+            active.checks.ended(&file.id);
         }
         self.account_links.ended(file.id);
         self.package_traffic_after(&file).await;

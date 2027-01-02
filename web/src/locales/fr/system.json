@@ -782,6 +782,17 @@
       "confirm_hint_fresh": "Ou connectez-vous de nouveau ; cela vaut alors dix minutes.",
       "until": "De nouveau possible à partir de {time}.",
       "lost": "rDownloader ne répond plus depuis longtemps. Vérifiez sur votre serveur le conteneur et le journal de l’assistant de mise à jour."
+    },
+    "history": {
+      "title": "Mises à jour précédentes",
+      "description": "Chaque changement de version, même par votre propre script, et les mises à jour qui n’ont pas abouti. Les 20 plus récentes sont conservées.",
+      "change": "{from} → {to}",
+      "outcome": {
+        "done": "Terminé",
+        "rolled_back": "Annulée",
+        "failed": "Échec",
+        "older_version": "Version antérieure démarrée"
+      }
     }
   },
   "oidc": {

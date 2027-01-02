@@ -36,6 +36,8 @@ export function useCandidateMessages(candidate: () => LinkCandidate) {
     // Two reasons end in one state, and they send the reader to opposite ends (RD-120-18): the
     // address really serves no file, or no installed plugin claims its host. The backend told
     // them apart, so the hint has to repeat that rather than blame the address in both cases.
+    // A third one names the switched-off plugin and what to do; its message says it whole.
+    if (candidate().error_code === 'collector.check_plugin_disabled') return candidateError.value
     return candidate().error_code === 'collector.check_no_resolver'
       ? t('linkgrabber.candidate.no_resolver_hint', messageParams.value)
       : t('linkgrabber.candidate.unresolvable_hint')

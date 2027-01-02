@@ -8,6 +8,7 @@ import SectionHeader from '@/components/SectionHeader.vue'
 import UpdateDetailsModal from '@/components/UpdateDetailsModal.vue'
 import RestartPendingNotice from '@/components/settings/RestartPendingNotice.vue'
 import SettingsUpdateAutoInstall from '@/components/settings/SettingsUpdateAutoInstall.vue'
+import UpdateHistoryList from '@/components/settings/UpdateHistoryList.vue'
 import UpdateAvailableNotice from '@/components/settings/UpdateAvailableNotice.vue'
 import { useUpdateStatus } from '@/composables/useUpdateStatus'
 import { translateServerMessage } from '@/i18n/server'
@@ -24,6 +25,7 @@ import { WHOLE } from '@/utils/numberInput'
  * offers itself (RD-1210-03). A newer version stands at the top of the card, with its actions
  * (RD-1150-01). Below the check, whether an update installs by itself (RD-1240-27). Above it all,
  * a restart that plugin changes wait for, and the switch that restarts by itself (RD-1240-32).
+ * At the end, folded, the updates so far (RD-1790-02).
  */
 const settings = defineModel<Settings>({ required: true })
 const { t } = useI18n()
@@ -196,6 +198,8 @@ async function checkNow(): Promise<void> {
       </UFormField>
       <SettingsUpdateAutoInstall v-model="settings" :status="status" />
     </div>
+
+    <UpdateHistoryList v-if="status?.history?.length" class="mt-4" :entries="status.history" />
 
     <UpdateDetailsModal v-if="status" v-model:open="detailsOpen" :offer="status.available ?? null" :kind="status.install_kind" />
   </UCard>

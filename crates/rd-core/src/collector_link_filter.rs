@@ -8,9 +8,13 @@ use crate::{CategoryId, IngressSource};
 rd_plugin_types::domain_id!(LinkFilterRuleId);
 
 /// The message code the online check leaves on a link whose host no installed resolver claims
-/// and whose address answered with a page; the one verdict `without_resolver` matches
-/// (RD-1310-01). `collector.check_not_a_file`, a known hoster's page, is not it.
+/// and whose address answered with a page; the verdict `without_resolver` matches
+/// (RD-1310-01), together with [`CODE_CHECK_PLUGIN_DISABLED`]. `collector.check_not_a_file`, a known hoster's page, is not it.
 pub const CODE_CHECK_NO_RESOLVER: &str = "collector.check_no_resolver";
+
+/// The same for a host whose plugin is installed and switched off (RD-1790-02); its parameter
+/// `name` is the plugin.
+pub const CODE_CHECK_PLUGIN_DISABLED: &str = "collector.check_plugin_disabled";
 
 /// The message code of a hoster link no account covers and no plugin downloads without one
 /// ([`crate::LinkCandidate::goes_unasked`]).
@@ -75,8 +79,9 @@ pub struct LinkFilterRule {
     /// Only links that arrived this way.
     #[serde(default)]
     pub source: Option<IngressSource>,
-    /// Only links the online check found unresolvable with [`CODE_CHECK_NO_RESOLVER`]: no
-    /// installed resolver claims the host and the address answered with a page (RD-1310-01).
+    /// Only links the online check found unresolvable with [`CODE_CHECK_NO_RESOLVER`] or
+    /// [`CODE_CHECK_PLUGIN_DISABLED`]: no switched-on resolver claims the host and the address
+    /// answered with a page (RD-1310-01).
     /// An unchecked link never matches, as an unknown size never matches a size bound.
     #[serde(default)]
     pub without_resolver: bool,

@@ -10,18 +10,6 @@ pub(crate) const API_KEY_MISSING: (&str, &str) =
 pub(crate) const ACCOUNT_MISSING: (&str, &str) =
     ("alldebrid.account_missing", "AllDebrid account is missing");
 
-/// AllDebrid has no `/link/infos` batch-check endpoint (see `api.rs`'s IMPL-VERIFY note), so
-/// `check()` is not implemented. The native `Resolver` trait (`rd_plugin_api::Resolver::check`)
-/// has a default that reports exactly this `(code, message)` pair; the WIT `Guest` trait has no
-/// such default (every export must be implemented), so `guest.rs` reproduces it explicitly via
-/// this constant instead of a hand-copied literal that could drift from the trait default.
-/// `native/tests.rs::check_defaults_to_unsupported` asserts the native adapter's (trait-default)
-/// output equals this constant, which keeps the two in sync.
-pub(crate) const CHECK_UNSUPPORTED: (&str, &str) = (
-    "link.check_unsupported",
-    "Link check is not supported by this resolver",
-);
-
 /// API responded `AUTH_MISSING_APIKEY`/`AUTH_BAD_APIKEY`/`AUTH_USER_BANNED`/`ACCOUNT_INVALID`,
 /// or HTTP 401/403. The JSON-error path attaches the provider's raw code as an `api_code`
 /// param (see `api::coded_with_provider_code`); the bare HTTP-status path (401/403 with no JSON

@@ -49,6 +49,14 @@ export type UpdateHelper = Refine<Schemas['UpdateHelperStatus'], {
   state: 'ready' | 'silent' | 'outdated' | 'setup' | 'busy' | 'quiet_time' | 'rate_limit' | 'sign_in_off'
 }>
 
+/**
+ * One update of the history: a changed version, whoever changed it, or an update that failed or was
+ * taken back; `reason` is a stable code.
+ */
+export type UpdateHistoryEntry = Refine<Schemas['UpdateHistoryEntry'], {
+  outcome: 'done' | 'rolled_back' | 'failed' | 'older_version'
+}>
+
 /** The states an install ends in. */
 export const INSTALL_ENDED: readonly UpdateInstallState[] = ['done', 'rolled_back', 'failed']
 
@@ -73,6 +81,7 @@ export type UpdateStatus = Refine<Schemas['UpdateStatusResponse'], {
   available?: UpdateOffer | null
   install?: UpdateInstall | null
   helper?: UpdateHelper | null
+  history?: UpdateHistoryEntry[]
   download?: UpdateDownload | null
 }>
 

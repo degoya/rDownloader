@@ -268,7 +268,12 @@ impl SchedulerHandle {
         {
             return;
         }
-        match rd_files::compute_checksum(&path, rd_core::ChecksumAlgorithm::Sha256).await {
+        let hashing = rd_files::compute_checksum(&path, rd_core::ChecksumAlgorithm::Sha256);
+        // Cancelled or stopped: the download is complete all the same, only not in the index.
+        let Some(hashed) = self.at_a_check_place(id, hashing).await else {
+            return;
+        };
+        match hashed {
             Ok(computed) => {
                 let digest = rd_core::ExpectedChecksum {
                     algorithm: computed.algorithm,

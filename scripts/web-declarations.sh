@@ -9,10 +9,29 @@
 #
 # The build goes into a directory of its own, never web/dist, which may be the main checkout's.
 #
+# --check builds nothing and writes nothing: it holds components.d.ts to the files under
+# web/src/components, one line each. check.sh's web half runs it, because 1.78.0's release chain
+# stopped at a component whose line no check had missed (RD-1790-01).
+#
 # Usage: scripts/web-declarations.sh [<out-dir>]    (default: a temporary directory, removed after)
+#        scripts/web-declarations.sh --check
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+if [[ "${1:-}" == --check ]]; then
+    declared="$(grep -oE "'\./src/components/[^']+\.vue'" web/components.d.ts | tr -d "'" | LC_ALL=C sort -u)" || true
+    present="$(cd web && find ./src/components -name '*.vue' | LC_ALL=C sort -u)"
+    if [[ "$declared" != "$present" ]]; then
+        LC_ALL=C comm -13 <(printf '%s\n' "$declared") <(printf '%s\n' "$present") \
+            | sed '/^$/d; s|^\./|!! web/components.d.ts has no line for web/|' >&2
+        LC_ALL=C comm -23 <(printf '%s\n' "$declared") <(printf '%s\n' "$present") \
+            | sed '/^$/d; s|^\./|!! web/components.d.ts names a component that is gone: web/|' >&2
+        echo "   run scripts/web-declarations.sh and commit what it writes" >&2
+        exit 1
+    fi
+    echo "    $(wc -l <<< "$present") components, each with its line in web/components.d.ts"
+    exit 0
+fi
 out="${1:-}"
 if [[ -z "$out" ]]; then
     out="$(mktemp -d)"

@@ -17,7 +17,8 @@ use crate::{
 };
 
 /// What a file starts with: its runner and the slot of its kind, or, for the built-in worker,
-/// its provider's permit. Both are held until the attempt ends.
+/// its provider's permit. All are held until the file's check begins or the attempt ends
+/// (`checks.rs`).
 pub(super) struct Slots {
     pub(super) external: Option<(Arc<dyn ExternalRunner>, KindSlot)>,
     pub(super) provider_permit: Option<OwnedSemaphorePermit>,
@@ -211,7 +212,11 @@ impl SchedulerHandle {
     }
 
     /// Enters `file` into the active set under its lock, if its host has a connection left
-    /// and the global cap admits it.
+    /// and the global cap admits it. `place_back` is cancelled when its check begins.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one caller, which has each of them at hand"
+    )]
     pub(super) async fn claim_slot(
         &self,
         file: &rd_core::DownloadFile,
@@ -220,6 +225,7 @@ impl SchedulerHandle {
         active_limit: usize,
         host: Option<HostClaim>,
         cancellation: &CancellationToken,
+        place_back: &CancellationToken,
     ) -> Claim {
         let mut active = self.active.lock().await;
         // Asked under the lock `shutdown` collects the tokens under: a pass that was
@@ -246,6 +252,7 @@ impl SchedulerHandle {
             return Claim::Refused;
         }
         active.tokens.insert(file.id, cancellation.clone());
+        active.checks.started(file.id, place_back.clone());
         if exempt {
             active.exempt.insert(file.id);
         } else if pooled {

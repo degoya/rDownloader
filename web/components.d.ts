@@ -325,6 +325,7 @@ declare module 'vue' {
     UPagination: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Pagination.vue')['default']
     UpdateAvailableNotice: typeof import('./src/components/settings/UpdateAvailableNotice.vue')['default']
     UpdateDetailsModal: typeof import('./src/components/UpdateDetailsModal.vue')['default']
+    UpdateHistoryList: typeof import('./src/components/settings/UpdateHistoryList.vue')['default']
     UpdateNotice: typeof import('./src/components/UpdateNotice.vue')['default']
     UPopover: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Popover.vue')['default']
     UProgress: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Progress.vue')['default']

@@ -10,6 +10,7 @@ import { useAccountProviders } from '@/composables/useAccountProviders'
 import type { ConfirmOptions } from '@/composables/useConfirm'
 import common from '@/locales/en/common.json'
 import en from '@/locales/en/linkgrabber.json'
+import serverEn from '@/locales/en/server.json'
 import { useCollectorStore } from '@/stores/collector'
 import { mountComponent, passthrough, uiStubs } from '@/test/mount'
 
@@ -361,6 +362,21 @@ describe('CollectorCandidateRow glyphs and metadata', () => {
     expect(within(state).getByTitle(expected)).toBeTruthy()
     // The old sentence accused the address; it must be gone from this row entirely.
     expect(state.innerHTML).not.toContain(en.candidate.unresolvable_hint)
+  })
+
+  it('names the switched-off plugin of a hoster and what to do about it', () => {
+    renderRow({
+      ...candidate(),
+      url: 'https://www.nfile.cc/abcdef123456',
+      state: 'unresolvable',
+      error: 'The plugin for this host is switched off',
+      error_code: 'collector.check_plugin_disabled',
+      error_params: { name: 'NFile' }
+    } as LinkCandidate)
+    const state = document.querySelector('.queue-cell-state') as HTMLElement
+    const expected = serverEn.codes['collector.check_plugin_disabled'].replace('{name}', 'NFile')
+    expect(expected).toContain('NFile')
+    expect(within(state).getByTitle(expected)).toBeTruthy()
   })
 
   it('shows the hoster where the accounting has room for metadata', () => {

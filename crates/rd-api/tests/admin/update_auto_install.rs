@@ -370,6 +370,12 @@ async fn a_disk_without_room_for_the_way_back_refuses_the_install_and_names_the_
     assert!(status["install"].is_null(), "{status}");
     let data = harness.state.admin.updates.data_dir();
     assert!(!data.join("pre-update").exists());
-    assert!(!rd_update::install::update_dir(&data).exists());
+    // The history of the updates lies there from the first start on, and nothing else.
+    let begun: Vec<_> = std::fs::read_dir(rd_update::install::update_dir(&data))
+        .expect("the history's folder")
+        .map(|entry| entry.expect("entry").file_name())
+        .filter(|name| name != "history.json")
+        .collect();
+    assert!(begun.is_empty(), "{begun:?}");
     assert!(launched.lock().expect("launched").is_empty());
 }

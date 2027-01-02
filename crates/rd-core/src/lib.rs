@@ -118,8 +118,8 @@ pub use capture_game_mode::{
     RENEW_BEFORE_MINUTES as GAME_MODE_RENEW_BEFORE_MINUTES, process_key as game_mode_process_key,
 };
 pub use collector::{
-    CODE_CHECK_NO_RESOLVER, CODE_CHECK_NO_SOURCE, LinkFilterAction, LinkFilterNameSyntax,
-    LinkFilterRule, LinkFilterRuleId,
+    CODE_CHECK_NO_RESOLVER, CODE_CHECK_NO_SOURCE, CODE_CHECK_PLUGIN_DISABLED, LinkFilterAction,
+    LinkFilterNameSyntax, LinkFilterRule, LinkFilterRuleId,
 };
 pub use collector::{
     CandidateMessage, CandidateMirror, Category, CategoryRule, CategoryRuleNameTarget,

@@ -82,6 +82,9 @@ CONTAINER=rdownloader
 # the manual: the time it starts. The helper then starts nothing for an hour before and after.
 #DAILY_AT=05:00
 
+# After an update that worked, remove the image this helper had kept for the one before. no leaves it.
+#REMOVE_OLD=no
+
 # Where Docker lies, when it is in none of the usual folders.
 #DOCKER=/usr/local/bin/docker
 EOF

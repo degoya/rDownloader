@@ -1,7 +1,10 @@
 //! Promotion of a finished transfer: checksum verification and the move out of the staging
 //! directory into the package destination. The name it lands under is `collision`'s to decide.
 
-use std::path::{Path, PathBuf};
+use std::{
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use rd_core::{ChecksumAlgorithm, DownloadFile, DownloadState, ExpectedChecksum};
@@ -39,18 +42,24 @@ pub(crate) async fn verify_part_and_promote(
     part_path: &Path,
     final_path: &Path,
 ) -> Result<()> {
-    let computed = verify_part(scheduler, file, part_path).await?;
+    let ControlFlow::Continue(computed) = verify_part(scheduler, file, part_path).await? else {
+        return Ok(());
+    };
     promote(scheduler, file, part_path, final_path, computed).await
 }
 
 /// Computes the configured digest of a completely fetched part file and holds it against the
-/// one the source stated.
+/// one the source stated. `Break` when a cancel or the service's stop ended it, recorded.
 pub(crate) async fn verify_part(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     part_path: &Path,
-) -> Result<Option<ExpectedChecksum>> {
-    let computed = compute_configured_checksum(scheduler, file, part_path).await?;
+) -> Result<ControlFlow<(), Option<ExpectedChecksum>>> {
+    let ControlFlow::Continue(computed) =
+        compute_configured_checksum(scheduler, file, part_path).await?
+    else {
+        return Ok(ControlFlow::Break(()));
+    };
     if let Err(mismatch) = verify_expected(file, computed.as_ref()) {
         if let Err(error) =
             crate::part_progress::give_up_continued(scheduler, file, part_path).await
@@ -59,7 +68,7 @@ pub(crate) async fn verify_part(
         }
         return Err(mismatch);
     }
-    Ok(computed)
+    Ok(ControlFlow::Continue(computed))
 }
 
 /// Renames a verified part file into `final_path` and records the completion.
@@ -95,23 +104,29 @@ pub(crate) async fn promote(
     Ok(())
 }
 
+/// Checks a file that lies in its final place already and records the completion. `false` when a
+/// cancel or the service's stop ended the check, recorded.
 pub(crate) async fn verify_and_complete(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     final_path: &Path,
-) -> Result<()> {
+) -> Result<bool> {
     scheduler
         .database
         .transition_download(file.id, DownloadState::Verifying)
         .await?;
-    let computed = compute_configured_checksum(scheduler, file, final_path).await?;
+    let ControlFlow::Continue(computed) =
+        compute_configured_checksum(scheduler, file, final_path).await?
+    else {
+        return Ok(false);
+    };
     verify_expected(file, computed.as_ref())?;
     scheduler
         .database
         .complete_download(file.id, file.file_name.clone(), computed.clone())
         .await?;
     crate::collision::index_finished(scheduler, file.id, final_path, computed.as_ref()).await;
-    Ok(())
+    Ok(true)
 }
 
 /// Adopts a payload that is already lying in its final place, finished.
@@ -123,7 +138,7 @@ pub(crate) async fn verify_and_complete(
 /// `name (1).ext` — two full-sized files, neither of them wrong, and no way for the queue to
 /// say which one it meant.
 ///
-/// Returns whether the file was adopted; `false` means the caller downloads as usual.
+/// Returns whether the attempt ended here, the file adopted or its check cancelled; `false` means the caller downloads as usual.
 pub(crate) async fn adopt_existing_final(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
@@ -154,9 +169,10 @@ pub(crate) async fn adopt_existing_final(
     // Before the row is finished, as in `clear_staging`.
     crate::part_progress::discard_note(part_path).await;
     remove_if_empty(staging).await;
-    verify_and_complete(scheduler, file, &final_path).await?;
-    // The stop may have come right behind an answered `overwrite`, whose question is settled.
-    scheduler.database.clear_collision_prompt(file.id).await?;
+    if verify_and_complete(scheduler, file, &final_path).await? {
+        // The stop may have come right behind an answered `overwrite`, whose question is settled.
+        scheduler.database.clear_collision_prompt(file.id).await?;
+    }
     Ok(true)
 }
 
@@ -232,11 +248,13 @@ pub(crate) async fn remove_if_empty(directory: &Path) {
     }
 }
 
+/// The digest the download asks for, read at a check place (`checks.rs`); a file that needs none
+/// takes no such place. `Break` when a cancel or the service's stop ended it, recorded.
 async fn compute_configured_checksum(
     scheduler: &SchedulerHandle,
     file: &DownloadFile,
     path: &Path,
-) -> Result<Option<ExpectedChecksum>> {
+) -> Result<ControlFlow<(), Option<ExpectedChecksum>>> {
     let algorithm = file.expected_checksum.as_ref().map(|value| value.algorithm);
     let algorithm = algorithm.or_else(|| {
         scheduler
@@ -245,13 +263,20 @@ async fn compute_configured_checksum(
     });
     match algorithm {
         Some(algorithm) => {
-            let computed = compute_checksum(path, algorithm).await?;
-            Ok(Some(ExpectedChecksum {
+            let Some(computed) = scheduler
+                .at_a_check_place(file.id, compute_checksum(path, algorithm))
+                .await
+            else {
+                scheduler.record_ended_check(file.id).await?;
+                return Ok(ControlFlow::Break(()));
+            };
+            let computed = computed?;
+            Ok(ControlFlow::Continue(Some(ExpectedChecksum {
                 algorithm: computed.algorithm,
                 value: computed.value,
-            }))
+            })))
         }
-        None => Ok(None),
+        None => Ok(ControlFlow::Continue(None)),
     }
 }
 

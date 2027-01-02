@@ -7,8 +7,8 @@
 //! IMPL-VERIFY (see task-5-report.md
 //! for the full list): `/link/unlock` and `/link/delayed` are `POST` with an
 //! `application/x-www-form-urlencoded` body (`link=`/`id=`), not `GET` with a query string as
-//! the brief first assumed; no `agent` query parameter is sent; there is no
-//! `/link/infos` batch-check endpoint, so `check()` is left unimplemented (host trait default);
+//! the brief first assumed; no `agent` query parameter is sent;
+//! `/link/infos` is an endpoint of API v4 that takes several links at once (`crate::link_check`);
 //! `/user/hosts` nests each hoster's domains under `data.hosts.<key>.domains` and
 //! `data.streams.<key>.domains`, not a flat array.
 //!
@@ -26,6 +26,9 @@ pub(crate) const API_KEY_REFERENCE: &str = "alldebrid_api_key";
 
 pub(crate) const API_BASE: &str = "https://api.alldebrid.com/v4.1";
 
+/// `/link/infos` is documented for v4 only.
+pub(crate) const LINK_INFOS: &str = "https://api.alldebrid.com/v4/link/infos";
+
 /// AllDebrid is a multihoster: it claims any http(s) URL (mirrors `premiumize::matches`).
 pub(crate) fn matches(scheme: &str) -> bool {
     matches!(scheme, "http" | "https")
@@ -39,6 +42,11 @@ pub(crate) fn unlock_body(link: &str) -> Vec<u8> {
 /// `application/x-www-form-urlencoded` body for `POST /link/delayed`.
 pub(crate) fn delayed_body(id: &str) -> Vec<u8> {
     form_body(&[("id", id)])
+}
+
+/// `application/x-www-form-urlencoded` body for `POST /link/infos`: `link[]` once per link.
+pub(crate) fn infos_body(links: &[&str]) -> Vec<u8> {
+    plugin_common::encode::form(links.iter().map(|link| ("link[]", *link))).into_bytes()
 }
 
 fn form_body(pairs: &[(&str, &str)]) -> Vec<u8> {
@@ -97,6 +105,35 @@ impl UnlockData {
 #[derive(Deserialize)]
 pub(crate) struct DelayedData {
     pub(crate) status: Option<u32>,
+}
+
+/// `data` of `POST /link/infos`: one entry for each link asked about.
+#[derive(Default, Deserialize)]
+pub(crate) struct InfosData {
+    #[serde(default)]
+    pub(crate) infos: Vec<LinkInfo>,
+}
+
+/// What is known about one link, or why nothing is.
+#[derive(Deserialize)]
+pub(crate) struct LinkInfo {
+    /// The link as it was sent, which is what an entry is found by.
+    #[serde(default)]
+    pub(crate) link: Option<String>,
+    #[serde(default)]
+    pub(crate) filename: Option<String>,
+    /// A number, or the same as a string.
+    #[serde(default)]
+    pub(crate) size: Option<serde_json::Value>,
+    #[serde(default)]
+    pub(crate) error: Option<LinkError>,
+}
+
+/// The `error` of one link; the envelope around it still says `success`.
+#[derive(Deserialize)]
+pub(crate) struct LinkError {
+    #[serde(default)]
+    pub(crate) code: Option<String>,
 }
 
 /// `data` of `GET /user`.

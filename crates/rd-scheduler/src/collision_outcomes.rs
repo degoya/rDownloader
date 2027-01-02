@@ -74,8 +74,9 @@ pub(super) async fn adopt_before(
         .transition_download(file.id, DownloadState::Downloading)
         .await?;
     // Indexes the file too, like every other completion.
-    crate::finish::verify_and_complete(scheduler, file, existing).await?;
-    scheduler.database.clear_collision_prompt(file.id).await?;
+    if crate::finish::verify_and_complete(scheduler, file, existing).await? {
+        scheduler.database.clear_collision_prompt(file.id).await?;
+    }
     Ok(())
 }
 

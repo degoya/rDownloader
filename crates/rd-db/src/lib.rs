@@ -96,6 +96,7 @@ mod managed_tools_store;
 mod mfa_store;
 mod models;
 mod network_store;
+pub mod newer_database;
 mod notice_store;
 mod notify_store;
 mod nzb_hopeless;

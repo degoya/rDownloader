@@ -1514,7 +1514,8 @@
     "update.helper_script_timeout": "Dein Update-Skript wurde nach 45 Minuten abgebrochen.",
     "update.helper_version_unchanged": "Dein Update-Skript ist durchgelaufen, aber die neue Version läuft nicht. Vielleicht ist ihr Image noch nicht veröffentlicht.",
     "update.helper_refused": "Der Update-Helfer hat das Update abgelehnt. Den Grund nennt sein Protokoll auf deinem Server.",
-    "update.helper_start_failed": "Der Container ließ sich nicht neu anlegen. Die bisherige Version läuft weiter."
+    "update.helper_start_failed": "Der Container ließ sich nicht neu anlegen. Die bisherige Version läuft weiter.",
+    "collector.check_plugin_disabled": "Das Plugin {name} ist ausgeschaltet. Schalte es unter „Plugins“ ein, starte rDownloader neu und füge die Links noch einmal hinzu."
   },
   "capabilities": {
     "media_download": "Mediendownloads",

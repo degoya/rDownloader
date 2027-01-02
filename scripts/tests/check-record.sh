@@ -36,6 +36,8 @@ git init -q -b development "$repo"
 cd "$repo"
 mkdir -p scripts web/src crates/core/src
 printf '#!/usr/bin/env bash\necho build-extension >> "$FAKE/calls"\n' > scripts/build-extension.sh
+printf '#!/usr/bin/env bash\n' > scripts/web-declarations.sh
+chmod +x scripts/web-declarations.sh
 printf '#!/usr/bin/env bash\nexit 0\n' > scripts/web-dist-stale.sh
 chmod +x scripts/*.sh
 echo "<template />" > web/src/App.vue

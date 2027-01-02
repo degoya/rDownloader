@@ -38,6 +38,10 @@ rd_check_web() {
         return 0
     fi
     if [[ "$run_web" -eq 1 && "$web_changed" -eq 1 ]]; then
+        # A worktree builds no frontend (below), so nothing else here notices a component without
+        # its generated line (RD-1790-01).
+        step "the web declarations against the components"
+        attempt scripts/web-declarations.sh --check
         # Non-incremental on every run, the one CI and the release chain run: the incremental
         # `typecheck` trusts web/tsconfig.*.tsbuildinfo, and two type errors it passed reached
         # GitHub on 2026-09-27 (RD-150-22).

@@ -782,6 +782,17 @@
       "confirm_hint_fresh": "Oder melde dich noch einmal an; das gilt dann zehn Minuten.",
       "until": "Wieder möglich ab {time}.",
       "lost": "rDownloader antwortet seit langem nicht. Sieh auf deinem Server nach dem Container und ins Protokoll des Update-Helfers."
+    },
+    "history": {
+      "title": "Bisherige Updates",
+      "description": "Jeder Wechsel der Version, auch durch ein eigenes Skript, und die Updates, die nicht geklappt haben. Die 20 neuesten bleiben.",
+      "change": "{from} → {to}",
+      "outcome": {
+        "done": "Erledigt",
+        "rolled_back": "Zurückgenommen",
+        "failed": "Fehlgeschlagen",
+        "older_version": "Ältere Version gestartet"
+      }
     }
   },
   "oidc": {

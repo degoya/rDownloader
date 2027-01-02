@@ -43,6 +43,7 @@ use crate::dto::{UpdateOffer, UpdateStatusResponse};
 
 mod download_state;
 mod helper_state;
+mod history;
 mod install_state;
 
 /// The settings key the floors and the last result are stored under.
@@ -128,6 +129,8 @@ struct Inner {
     download: Mutex<Option<Download>>,
     /// The note this process left for the update helper (`helper_state`).
     note: Mutex<Option<helper_state::Note>>,
+    /// Held while the history of the updates is read and written.
+    history: Mutex<()>,
     /// Held while an artifact is fetched, so the background download and an install never write
     /// the same file at once.
     fetching: tokio::sync::Mutex<()>,
@@ -163,6 +166,7 @@ impl UpdateService {
             progress: Mutex::new(None),
             download: Mutex::new(None),
             note: Mutex::new(None),
+            history: Mutex::new(()),
             fetching: tokio::sync::Mutex::new(()),
         }))
     }
@@ -358,6 +362,7 @@ impl UpdateService {
             available,
             install: self.install_status(),
             helper: self.helper_status(),
+            history: self.history(),
             download,
             capture_agents: self.0.capture_agents.versions(&self.0.current),
         }
@@ -401,12 +406,25 @@ impl UpdateService {
         }
     }
 
-    /// Starts the periodic check, once, until `shutdown` (RD-1560-08). Returns at once; see the
+    /// Starts the periodic check and the history of the updates, once, until `shutdown` (RD-1560-08). Returns at once; see the
     /// module documentation.
     pub fn start(&self, shutdown: tokio_util::sync::CancellationToken) {
         if self.0.started.swap(true, Ordering::SeqCst) {
             return;
         }
+        let service = self.clone();
+        crate::background::periodic(
+            "update_history",
+            Duration::ZERO,
+            TICK,
+            shutdown.clone(),
+            move || {
+                let service = service.clone();
+                async move {
+                    service.history();
+                }
+            },
+        );
         if !self.configured() {
             tracing::info!("this build carries no update signing key; the update check is off");
             return;

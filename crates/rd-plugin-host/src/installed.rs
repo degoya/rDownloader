@@ -11,6 +11,7 @@ mod refused;
 mod reported;
 mod short_names;
 mod sweep;
+mod switched_off;
 
 pub(crate) use cache::ContentsCache;
 use disk::{

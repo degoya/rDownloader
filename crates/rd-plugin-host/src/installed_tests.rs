@@ -16,18 +16,27 @@ fn signed_archive(signing: &SigningKey, locales: &[(String, Vec<u8>)]) -> (Vec<u
 }
 
 /// The same fixture under a chosen name and version, so one plugin id can be installed
-/// twice — including under two different names, which is the case the ordering must hold
-/// for.
+/// twice — also under two different names, the case the ordering must hold for.
 pub(super) fn signed_archive_named(
     signing: &SigningKey,
     name: &str,
     version: &str,
     locales: &[(String, Vec<u8>)],
 ) -> (Vec<u8>, Vec<u8>) {
-    let manifest = fixture_manifest(&public_key_base64(signing))
-        .replace("name = \"Fixture\"", &format!("name = \"{name}\""))
-        .replace("version = \"1.2.3\"", &format!("version = \"{version}\""))
-        .into_bytes();
+    signed_archive_with(signing, locales, |manifest| {
+        manifest
+            .replace("name = \"Fixture\"", &format!("name = \"{name}\""))
+            .replace("version = \"1.2.3\"", &format!("version = \"{version}\""))
+    })
+}
+
+/// The same fixture with its manifest changed by `change`.
+pub(super) fn signed_archive_with(
+    signing: &SigningKey,
+    locales: &[(String, Vec<u8>)],
+    change: impl FnOnce(String) -> String,
+) -> (Vec<u8>, Vec<u8>) {
+    let manifest = change(fixture_manifest(&public_key_base64(signing))).into_bytes();
     let signature = STANDARD.encode(
         signing
             .sign(&package_digest(&manifest, EMPTY_COMPONENT, locales))

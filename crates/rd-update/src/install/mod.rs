@@ -446,7 +446,7 @@ pub(crate) fn rename(from: &Path, to: &Path) -> Result<()> {
     rd_files::durable::rename(from, to, RELEASE_WAIT)
 }
 
-fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     rd_files::durable::write_atomically(path, bytes, RELEASE_WAIT)
 }
 

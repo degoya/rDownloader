@@ -107,6 +107,14 @@ async fn the_password_writes_the_backup_and_then_the_note() {
         assert_eq!(body["install"]["state"], shown, "{body}");
         assert_eq!(body["install"]["reason"], code, "{body}");
     }
+
+    // And the update is in the history, once, however often the status is read.
+    let history = status(&harness, &session).await["history"].clone();
+    assert_eq!(history.as_array().map(Vec::len), Some(1), "{history}");
+    assert_eq!(history[0]["from_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(history[0]["to_version"], "99.0.0", "{history}");
+    assert_eq!(history[0]["outcome"], "rolled_back", "{history}");
+    assert_eq!(history[0]["reason"], "update.helper_not_healthy");
 }
 
 #[tokio::test]

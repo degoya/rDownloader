@@ -96,55 +96,41 @@ pub(crate) async fn hosters<H: PluginHost>(
     account_id: &str,
 ) -> Result<Vec<String>, Failure> {
     require_token(host, account_id).await?;
-    // `hosts/domains` takes no token, so the request carries none: a catalogue is public, and
-    // sending a credential to fetch it would be spending one for nothing.
+    catalogue(host).await
+}
+
+/// The hosters Real-Debrid serves.
+///
+/// `hosts/domains` takes no token, so the request carries none: a catalogue is public, and
+/// sending a credential to fetch it would be spending one for nothing.
+pub(crate) async fn catalogue<H: PluginHost>(host: &H) -> Result<Vec<String>, Failure> {
     let response = call(host, "GET", "/hosts/domains", Vec::new(), None).await?;
     let domains: Vec<String> = parse_json(&response)?;
     Ok(api::merge_hosters(domains))
 }
 
-/// Answers the LinkGrabber's check from the public catalogue, without asking about any file.
-///
-/// `POST /unrestrict/check` is deliberately not called (1.5.3). Measured on 2026-09-28 it
-/// answered `429` with `error_code` 34 to the very first request, token or not, so every check
-/// came back as a rate-limit wait on links the download could fetch; and where it answers, it
-/// costs one request per link against the 250 a minute the downloads share. Whether a file is
-/// there is what `unrestrict/link` answers when the download starts, so nothing is lost that
-/// the download does not learn anyway. The check is one `GET /hosts/domains` per batch:
-///
-/// - **A link on a covered hoster is `Unknown`**: Real-Debrid supports it, and whether the
-///   file is there cannot be verified before the download.
-/// - **A batch with no covered link fails `Unsupported`** (`realdebrid.host_unsupported`),
-///   because a link status has no word for "not this provider". The LinkGrabber only routes
-///   covered links here, by the same catalogue, so an uncovered link in a mixed batch is
-///   `Unknown` too, and `resolve` names it when the download tries it.
-/// - **A catalogue that cannot be fetched leaves every link `Unknown`**, a rate limit
-///   included. A check has nothing to wait for, and a wait reported here would hold links
-///   whose download is fine.
+/// Asks `POST /unrestrict/check` about one link, which takes no token either; how often and when
+/// not is `crate::link_check`'s.
+pub(crate) async fn check_link<H: PluginHost>(
+    host: &H,
+    url: &str,
+) -> Result<api::CheckedLink, Failure> {
+    let response = call(host, "POST", "/unrestrict/check", api::link_body(url), None).await?;
+    parse_json(&response)
+}
+
+/// The LinkGrabber's check, in a module of its own: [`crate::link_check`].
 pub(crate) async fn check<H: PluginHost>(
     host: &H,
     request: &CheckInput,
 ) -> Result<Vec<LinkCheck>, Failure> {
-    let catalogue = call(host, "GET", "/hosts/domains", Vec::new(), None)
-        .await
-        .and_then(|response| parse_json::<Vec<String>>(&response));
-    if let Ok(domains) = catalogue {
-        let hosters = api::merge_hosters(domains);
-        if !request.urls.is_empty() && !request.urls.iter().any(|url| api::covers(&hosters, url)) {
-            return Err(coded(FailureKind::Unsupported, messages::HOST_UNSUPPORTED));
-        }
-    }
-    Ok(request
-        .urls
-        .iter()
-        .map(|url| LinkCheck::unknown(url))
-        .collect())
+    crate::link_check::check(host, request).await
 }
 
 /// Calls `{API_BASE}{path}` and turns whatever came back into a failure or a response.
 ///
 /// `token` names the reference the Bearer header carries, or `None` for no header at all. The
-/// catalogue takes no token, and sending one to it would put a credential on the wire for no
+/// catalogue and the link check take no token, and sending one to them would put a credential on the wire for no
 /// reason — the host would allow it, which is exactly why the plugin should not ask.
 ///
 /// The token never enters the plugin: `{{secret:…}}` is expanded by the host, towards

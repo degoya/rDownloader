@@ -119,6 +119,47 @@ up new" "$(calls | grep -v ' pull ')"
 
 }
 
+# The image of the update before: removed after the next one that worked, and nothing else.
+part_old_images() {
+    # 1.76.0 is the one kept; `keeps` makes an update and says what was removed.
+    kept() { fresh; image older 1.76.0 0170; printf older > "$FAKE_DOCKER/refs/rdownloader-previous_kept"; }
+    removed() { calls | sed -n 's/^remove //p' | paste -sd ' '; }
+    kept; ask 1.78.0; round "an update" "done"
+    expect "removes the image kept before" older "$(removed)"
+    expect "and keeps the one it replaced" old "$(cat "$FAKE_DOCKER/refs/rdownloader-previous_kept")"
+    fresh; ask 1.78.0; round "the first update" "done"
+    expect "has none to remove" "" "$(removed)"
+    kept; printf old > "$FAKE_DOCKER/refs/rdownloader-previous_kept"
+    ask 1.78.0; round "the kept one is the one that ran" "done"
+    expect "it stays" "" "$(removed)"
+    kept; printf older > "$FAKE_DOCKER/refs/rdownloader_1.76.0"
+    ask 1.78.0; round "somebody gave it a name" "done"
+    expect "it stays as well" "" "$(removed)"
+    kept; mkdir "$FAKE_DOCKER/users"; touch "$FAKE_DOCKER/users/older"
+    ask 1.78.0; round "another container was made from it" "done"
+    expect "it stays, too" "" "$(removed)"
+    kept; touch "$FAKE_DOCKER/remove-fails"
+    ask 1.78.0; round "Docker does not want to remove it: the update is done all the same" "done"
+    expect_true "and the log says so" 'grep -q "left older" "$BASE/private/log"'
+    kept; configure MODE=compose REMOVE_OLD=no
+    ask 1.78.0; round "switched off" "done"
+    expect "nothing is removed" "" "$(removed)"
+    configure MODE=compose REMOVE_OLD=maybe; run_status helper check
+    expect_status "the setting is yes or no" 1
+
+    kept; touch "$FAKE_DOCKER/images/new.sick"
+    ask 1.78.0; round "an update that failed" "rolled_back not_healthy"
+    expect "removes nothing" "" "$(removed)"
+    rm "$FAKE_DOCKER/images/new.sick" "$BASE/private/runs" "$BASE/private/failed"
+    ask 1.78.0; round "the next one that works" "done"
+    expect "removes it then" older "$(removed)"
+    kept; touch "$FAKE_DOCKER/images/new.sick"; image new 1.78.0 0171
+    ask 1.78.0; round "one that seems to fail" "failed schema_changed"
+    expect "removes nothing either" "" "$(removed)"
+    rm "$FAKE_DOCKER/images/new.sick"; round "and only took longer" "done"
+    expect "removes it once it is done" older "$(removed)"
+}
+
 # How an update can go wrong.
 part_failures() {
     fresh; touch "$FAKE_DOCKER/pull-fails"
@@ -336,7 +377,7 @@ shells=(sh)
 if command -v busybox > /dev/null && busybox sh -c true 2> /dev/null; then shells+=(busybox); fi
 declare -A pids=()
 for shell in "${shells[@]}"; do
-    for part in note failures back stopped daily reach; do
+    for part in note old_images failures back stopped daily reach; do
         "$0" "$part" "$shell" > "$SCRATCH/$part-$shell" 2>&1 &
         pids["$part-$shell"]=$!
     done

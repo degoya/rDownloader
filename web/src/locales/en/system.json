@@ -782,6 +782,17 @@
       "confirm_hint_fresh": "Or sign in once more; that then counts for ten minutes.",
       "until": "Possible again from {time}.",
       "lost": "rDownloader has not answered for a long time. Look at the container and the update helper’s log on your server."
+    },
+    "history": {
+      "title": "Updates so far",
+      "description": "Every change of the version, also by a script of your own, and the updates that did not work. The newest 20 are kept.",
+      "change": "{from} → {to}",
+      "outcome": {
+        "done": "Done",
+        "rolled_back": "Taken back",
+        "failed": "Failed",
+        "older_version": "Older version started"
+      }
     }
   },
   "oidc": {

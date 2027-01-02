@@ -1514,7 +1514,8 @@
     "update.helper_script_timeout": "Your update script was stopped after 45 minutes.",
     "update.helper_version_unchanged": "Your update script finished, but the new version does not run. Its image may not be published yet.",
     "update.helper_refused": "The update helper refused the update. Its log on your server names the reason.",
-    "update.helper_start_failed": "The container could not be recreated. The previous version runs on."
+    "update.helper_start_failed": "The container could not be recreated. The previous version runs on.",
+    "collector.check_plugin_disabled": "The plugin {name} is switched off. Switch it on under “Plugins”, restart rDownloader and add the links again."
   },
   "capabilities": {
     "media_download": "media downloads",

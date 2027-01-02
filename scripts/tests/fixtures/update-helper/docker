@@ -42,11 +42,29 @@ case "$1" in
         ;;
     volume) read_file "volumes/$5" ;;
     info) echo "[name=seccomp$([ ! -f rootless ] || echo ' name=rootless')]" ;;
+    ps)
+        # `users/<id>` stands for a container made from that image.
+        id=${5#ancestor=}
+        [ ! -f "users/$id" ] || echo cid2
+        [ "$(cat container/image)" != "$id" ] || echo cid
+        ;;
     image)
+        if [ "$2" = rm ]; then
+            [ "$3" = --no-prune ] || exit 64
+            echo "remove $4" >> calls
+            [ ! -f remove-fails ] || { echo "conflict" >&2; exit 1; }
+            rm "images/$4.version"
+            exit 0
+        fi
         id=$(image_id "$5")
         case "$4" in
             *image.version*) read_file "images/$id.version" ;;
             *rdownloader.schema*) read_file "images/$id.schema" ;;
+            '{{.Id}}') [ -f "refs/$(name "$5")" ] || exit 1; echo "$id" ;;
+            '{{len .RepoTags}}')
+                [ -f "images/$id.version" ] || exit 1
+                grep -lx "$id" refs/* | wc -l
+                ;;
             *) exit 64 ;;
         esac
         ;;

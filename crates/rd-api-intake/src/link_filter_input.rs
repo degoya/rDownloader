@@ -44,8 +44,8 @@ pub struct LinkFilterRuleRequest {
     pub hoster: Option<String>,
     #[serde(default)]
     pub source: Option<IngressSource>,
-    /// Only links the online check found unresolvable because no installed resolver claims
-    /// their host (`collector.check_no_resolver`); an unchecked link never matches.
+    /// Only links the online check found unresolvable because no switched-on resolver claims
+    /// their host (`collector.check_no_resolver`, `collector.check_plugin_disabled`); an unchecked link never matches.
     #[serde(default)]
     pub without_resolver: bool,
     pub action: LinkFilterAction,

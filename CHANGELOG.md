@@ -5,6 +5,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.79.0] - 2027-01-02
+
+### Added
+
+- **AllDebrid and Real-Debrid check links (RD-1790-02, #97).** AllDebrid answers through `POST /v4/link/infos`, 25 links a
+  request and 20 requests a run; that it had no such question was wrong. Real-Debrid is asked through
+  `POST /unrestrict/check`, without the token, about at most 25 links a run, one a second. The first refusal ends a run;
+  a rate limit holds no download, and what is left goes on to the next one that can answer.
+  `alldebrid` 0.7.30, `realdebrid` 0.2.26.
+- **The updates so far (RD-1790-02, #94)** on the Updates page: date, old and new version, outcome and reason, the 20
+  newest, also of versions changed by another script. `history` in `GET /api/v1/system/update`. Kept in
+  `<data>/update/history.json`; versions, times and codes only.
+- **The update helper removes the image it no longer needs (RD-1790-02, #93)**: after an update that worked, the one it had
+  kept for the update before, never by force and not with a name or a container. `REMOVE_OLD=no` in `helper.conf` leaves
+  it. The manual has the command for the leftovers of other scripts.
+
+### Changed
+
+- **A file's download place is free while it is checked (RD-1790-02, #96).** The next file starts once the last byte is
+  there and the checksum is computed. Two files are checked at once; the download place goes back only when a check
+  place is free. The stop mark holds during the check too. Reported by NeoCortex3.
+
+- **Maintenance (RD-1790-01).** `check.sh` names a web component without its line in `web/components.d.ts`, and runs the
+  tests for the coming release while the migration baselines are ahead of the version. The package limit test no longer
+  measures against a tight bound. `taiki-e/install-action` 2.91.13 (#92).
+
+- **Plugin versions.** The versions this release raises: `realdebrid` 0.2.26; `alldebrid` 0.7.30.
+
+### Fixed
+
+- **A link whose plugin is switched off says so (RD-1790-02, #95)**, with the plugin's name and what to do
+  (`collector.check_plugin_disabled`), where it said that no resolver is installed.
+- **An older version on a newer one's database says so (RD-1790-02, #94).** The start ends with `db.newer_version`, the copy
+  to go back to and the manual's page, where it named a missing migration. The database stays as it is.
+
 ## [1.78.0] - 2027-01-02
 
 ### Added

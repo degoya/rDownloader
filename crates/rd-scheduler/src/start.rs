@@ -156,6 +156,7 @@ impl SchedulerHandle {
             pace: rd_http::PaceBook::default(),
             move_turns: Arc::default(),
             places: Arc::default(),
+            checks: Arc::default(),
             silent_folders: Arc::default(),
             drives: Arc::default(),
             storage_recovered: Arc::new(tokio::sync::watch::Sender::new(false)),

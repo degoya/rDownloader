@@ -14,8 +14,8 @@ use rd_limits::{LimiterRegistry, TransferScope};
 use tokio_util::sync::CancellationToken;
 
 // Low enough that the limited package paces for 5 s: a transfer slowed by a busy machine, not by
-// the limit, stays well apart from one the limit holds (RD-1600-03; at 200 000 B/s the other
-// package once took 2.12 s under load, beside a bound of 1 s).
+// the limit, stays apart from one the limit holds (RD-1600-03; at 200 000 B/s the other package
+// once took 2.12 s under load, beside a bound of 1 s).
 const RATE: u64 = 100_000;
 const TOTAL: usize = 600_000;
 
@@ -101,14 +101,16 @@ async fn a_limited_package_loads_at_its_limit_while_another_runs_at_full_speed()
     // The bucket holds one second's worth, so everything past the first `RATE` bytes is paced:
     // 500 000 bytes at 100 000 per second is 5 s at the least.
     let paced = (TOTAL as u64 - RATE) as f64 / RATE as f64;
+    // No transfer the limit holds ends before this, whatever the machine does.
+    let least = paced * 0.95;
     let slow = slow.as_secs_f64();
-    assert!(slow >= paced * 0.95, "the limited package took {slow:.2} s");
+    assert!(slow >= least, "the limited package took {slow:.2} s");
     let rate = (TOTAL as u64 - RATE) as f64 / slow;
     assert!(rate <= RATE as f64 * 1.05, "measured {rate:.0} B/s");
-    // Held by the limit, the other package would take the same 5 s; free, a local transfer of
-    // 600 kB takes well under a second, and a loaded machine stretches that, not to 3 s.
+    // Ended sooner than any held transfer can, the other package was not held. A tighter bound
+    // proves no more and fails on a busy machine (RD-1790-01; it was 3 s).
     assert!(
-        fast.as_secs_f64() < paced * 0.6,
+        fast.as_secs_f64() < least,
         "the other package took {:.2} s",
         fast.as_secs_f64()
     );

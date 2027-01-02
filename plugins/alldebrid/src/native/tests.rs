@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rd_plugin_api::test_support::{ScriptedHost as MockHost, account_request, json_response};
-use rd_plugin_api::{ClientIdentity, HostHttpRequest, HostHttpResponse, Resolver, ResolverHost};
+use rd_plugin_api::{HostHttpRequest, HostHttpResponse, Resolver, ResolverHost};
 use rd_plugin_types::{AccountId, FailureKind};
 
 use super::AllDebridResolver;
@@ -359,37 +359,6 @@ async fn hosters_without_api_key_reports_api_key_missing() {
         host.requests.lock().expect("mock lock").is_empty(),
         "no HTTP request should be issued without a configured API key"
     );
-}
-
-#[tokio::test]
-async fn check_defaults_to_unsupported() {
-    // No `/link/infos` batch endpoint exists on AllDebrid's API (a check would re-run
-    // `link/unlock` instead) — `check()` is intentionally left
-    // as the `Resolver` trait's default (`rd_plugin_api::Resolver::check`), which reports
-    // `link.check_unsupported`. `guest.rs` cannot rely on that default (the WIT `Guest` trait has
-    // none) and instead reproduces it via `messages::CHECK_UNSUPPORTED`; asserting the trait
-    // default's actual output against that same constant here (finding 3, review fix) means a
-    // future change to the trait default's text would fail this test instead of silently
-    // desyncing native and guest.
-    let host = MockHost::with_responses(Vec::new(), true);
-    let resolver = AllDebridResolver::new(host as Arc<dyn ResolverHost>);
-    let failure = resolver
-        .check(rd_plugin_api::CheckRequest {
-            urls: vec!["https://example.test/f/abc".parse().expect("URL")],
-            client: ClientIdentity {
-                account_id: Some(AccountId::new()),
-                proxy_profile_id: None,
-                tls_revision: 0,
-            },
-        })
-        .await
-        .expect_err("unsupported");
-    assert_eq!(failure.category, FailureKind::Unsupported);
-    assert_eq!(
-        failure.code.as_deref(),
-        Some(crate::messages::CHECK_UNSUPPORTED.0)
-    );
-    assert_eq!(failure.message, crate::messages::CHECK_UNSUPPORTED.1);
 }
 
 /// Stricter than the URL parser the plugin read links with before RD-1560-27, which took these

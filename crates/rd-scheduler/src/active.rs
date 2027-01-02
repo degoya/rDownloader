@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use rd_core::{DownloadId, DownloadKind};
 use tokio_util::sync::CancellationToken;
 
-use crate::{StopReason, host_wait::HostAdmission, move_holds::MoveHolds};
+use crate::{StopReason, checks::CheckedFiles, host_wait::HostAdmission, move_holds::MoveHolds};
 
 #[derive(Default)]
 pub(crate) struct ActiveState {
@@ -25,6 +25,8 @@ pub(crate) struct ActiveState {
     /// HTTP files still on their way to their host's connections, and queued ones waiting for
     /// a free connection (RD-1130-02).
     pub(crate) host: HostAdmission,
+    /// The running files whose check has begun (RD-1790-02).
+    pub(crate) checks: CheckedFiles,
 }
 
 impl ActiveState {
@@ -47,13 +49,13 @@ impl ActiveState {
         }
     }
 
-    /// Running files as `max_active_files` counts them: exempt ones not at all, the files
-    /// of a pooled kind once for the kind.
+    /// Running files as `max_active_files` counts them: exempt ones and those only being
+    /// checked not at all, the files of a pooled kind once for the kind.
     pub(crate) fn counted(&self) -> usize {
         let kinds: HashSet<_> = self.pooled.values().collect();
         self.tokens
             .len()
-            .saturating_sub(self.exempt.len() + self.pooled.len())
+            .saturating_sub(self.exempt.len() + self.pooled.len() + self.checks.without_a_place())
             + kinds.len()
     }
 

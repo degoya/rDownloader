@@ -132,26 +132,54 @@ pub(crate) async fn hosters<H: PluginHost>(
     Ok(api::merge_hosters(envelope.data.unwrap_or_default()))
 }
 
-/// AllDebrid has no link-check endpoint; unlocking is the only way to learn anything.
+/// The LinkGrabber's check: [`crate::link_check`].
 pub(crate) async fn check<H: PluginHost>(
-    _host: &H,
-    _request: &CheckInput,
+    host: &H,
+    request: &CheckInput,
 ) -> Result<Vec<LinkCheck>, Failure> {
-    Err(coded(FailureKind::Unsupported, messages::CHECK_UNSUPPORTED))
+    let account_id = request
+        .account_id
+        .as_deref()
+        .ok_or_else(|| coded(FailureKind::AuthRequired, messages::ACCOUNT_MISSING))?;
+    require_secret(host, account_id, ACCOUNT_SECRET).await?;
+    crate::link_check::check(host, &request.urls).await
 }
 
-/// Calls `{API_BASE}{path}` with the Bearer-authenticated headers and fails on any non-2xx.
-///
-/// The key never enters the plugin: `{{secret:…}}` is expanded by the host.
+/// What `/link/infos` says about `links`.
+pub(crate) async fn infos<H: PluginHost>(
+    host: &H,
+    links: &[&str],
+) -> Result<Vec<api::LinkInfo>, Failure> {
+    let response = call_at(host, "POST", api::LINK_INFOS, api::infos_body(links)).await?;
+    let envelope: api::Envelope<api::InfosData> = parse_json(&response)?;
+    if let Some(failure) = api::error_from_status(&envelope.status, envelope.error.as_ref()) {
+        return Err(failure.into());
+    }
+    Ok(envelope.data.unwrap_or_default().infos)
+}
+
+/// Calls `{API_BASE}{path}`, see [`call_at`].
 async fn call<H: PluginHost>(
     host: &H,
     method: &str,
     path: &str,
     body: Vec<u8>,
 ) -> Result<HttpResponse, Failure> {
+    call_at(host, method, &format!("{}{path}", api::API_BASE), body).await
+}
+
+/// Calls `url` with the Bearer-authenticated headers and fails on any non-2xx.
+///
+/// The key never enters the plugin: `{{secret:…}}` is expanded by the host.
+async fn call_at<H: PluginHost>(
+    host: &H,
+    method: &str,
+    url: &str,
+    body: Vec<u8>,
+) -> Result<HttpResponse, Failure> {
     let request = HttpRequest {
         method: method.to_owned(),
-        url: format!("{}{path}", api::API_BASE),
+        url: url.to_owned(),
         query: Vec::new(),
         headers: Vec::new(),
         body,

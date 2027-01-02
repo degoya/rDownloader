@@ -93,14 +93,12 @@ async fn check(database: &Database, candidates: &[LinkCandidate], url: &str, cod
 /// The four checks of the tester's case: two GitHub pages without a resolver, a direct file
 /// without one, a file of an installed hoster and that hoster's page.
 async fn check_all(database: &Database, candidates: &[LinkCandidate]) {
-    for url in [GITHUB, GITHUB_TOO] {
-        check(
-            database,
-            candidates,
-            url,
-            Some(rd_core::CODE_CHECK_NO_RESOLVER),
-        )
-        .await;
+    for (url, code) in [
+        (GITHUB, rd_core::CODE_CHECK_NO_RESOLVER),
+        // Its plugin is there and switched off: nothing here resolves it either.
+        (GITHUB_TOO, rd_core::CODE_CHECK_PLUGIN_DISABLED),
+    ] {
+        check(database, candidates, url, Some(code)).await;
     }
     check(database, candidates, DIRECT_FILE, None).await;
     check(database, candidates, HOSTER, None).await;

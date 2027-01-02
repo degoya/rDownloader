@@ -268,6 +268,10 @@ rd_check_web_start
 # ---------------------------------------------------------------------------------------------
 
 if [[ "$run_rust" -eq 1 ]]; then
+    # shellcheck source=lib/public-ci-version.sh
+    source "$ROOT/scripts/lib/public-ci-version.sh"
+    rd_check_coming_version "$ROOT" "$(rd_workspace_version < "$ROOT/Cargo.toml")"
+
     # Seconds, so not worth scoping: a stray .rs anywhere fails the run either way. cargo fmt's red
     # is both halves' (lib/check-record.sh); a problem of the rd-api test map or of the Rust test
     # inputs map — a row naming a suite that is gone, a suite no row names, a path a Rust source

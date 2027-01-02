@@ -69,8 +69,9 @@ pub(crate) struct CreateLinkFilterParams {
     pub hoster: Option<String>,
     /// Only links that arrived this way.
     pub source: Option<IngressSourceParam>,
-    /// Only links the online check found unresolvable because no installed resolver claims
-    /// their host (message code collector.check_no_resolver). It holds after the check only,
+    /// Only links the online check found unresolvable because no switched-on resolver claims
+    /// their host (message code collector.check_no_resolver, or collector.check_plugin_disabled
+    /// when its plugin is installed and switched off). It holds after the check only,
     /// never for an unchecked link, and not for a known hoster's page (collector.check_not_a_file).
     pub without_resolver: Option<bool>,
     /// For `route`: the package the link goes into.

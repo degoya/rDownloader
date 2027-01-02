@@ -782,6 +782,17 @@
       "confirm_hint_fresh": "O inicia sesión de nuevo; eso vale durante diez minutos.",
       "until": "Posible de nuevo a partir de las {time}.",
       "lost": "rDownloader no responde desde hace mucho. Revisa en tu servidor el contenedor y el registro del asistente de actualización."
+    },
+    "history": {
+      "title": "Actualizaciones anteriores",
+      "description": "Cada cambio de versión, también el hecho por un script propio, y las actualizaciones que no funcionaron. Se conservan las 20 más recientes.",
+      "change": "{from} → {to}",
+      "outcome": {
+        "done": "Hecho",
+        "rolled_back": "Revertida",
+        "failed": "Fallida",
+        "older_version": "Versión anterior iniciada"
+      }
     }
   },
   "oidc": {

@@ -35,10 +35,14 @@ struct CheckedFacts {
     source: String,
 }
 
-/// Whether a row carries the check verdict "no resolver installed for this host": unresolvable,
-/// with that code. `collector.check_not_a_file` and every unchecked link are not it.
+/// Whether a row carries the check verdict "no resolver for this host": unresolvable, with that
+/// code or the one of a switched-off plugin. `collector.check_not_a_file` and every unchecked link are not it.
 pub(crate) fn unresolvable_without_resolver(state: &str, error_code: Option<&str>) -> bool {
-    state == "unresolvable" && error_code == Some(rd_core::CODE_CHECK_NO_RESOLVER)
+    state == "unresolvable"
+        && matches!(
+            error_code,
+            Some(rd_core::CODE_CHECK_NO_RESOLVER | rd_core::CODE_CHECK_PLUGIN_DISABLED)
+        )
 }
 
 /// Asks the rules about the link `id` once more, with what its check found.

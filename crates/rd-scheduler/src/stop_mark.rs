@@ -10,13 +10,19 @@
 //! The check runs every tick, before the dispatch pass of the same tick, and the dispatcher only
 //! ever starts files from that pass, so a target finishing never lets the next file start first.
 //!
+//! A file gives its place back while it is checked (`checks.rs`). Once the target waits for nothing
+//! but such checks the tick holds the queue without a pause of its own: a check that fails may
+//! still send the file back to be fetched again, and then the queue goes on.
+//!
 //! The pause is recorded before the mark is cleared. A stop between the two
 //! (`scheduler.after_stop_mark_paused`) leaves both: the next start restores the hold before
 //! its first dispatch, finds the mark on a finished target and acts on it again, which changes
 //! nothing about the pause and clears the mark; the event goes out once, after the clear.
 
+use std::collections::HashSet;
+
 use anyhow::{Result, bail};
-use rd_core::{DownloadState, EventEnvelope, EventKind};
+use rd_core::{DownloadId, DownloadState, EventEnvelope, EventKind};
 use rd_db::{StopMark, StopMarkTarget, StoreError};
 
 use crate::SchedulerHandle;
@@ -26,6 +32,8 @@ use crate::SchedulerHandle;
 enum Progress {
     /// Something of it still waits, is paused or held, or runs.
     Ahead,
+    /// Everything of it is fetched, and at least one file is still being checked.
+    Checking,
     /// Nothing of it is left to do.
     Done,
     /// The file or the package no longer exists.
@@ -56,12 +64,12 @@ impl SchedulerHandle {
     /// [`StoreError`] when the target does not exist (`NotFound`) or is already done
     /// (`WrongState`): a mark there would stop the queue at once.
     pub async fn set_stop_mark(&self, target: StopMarkTarget) -> Result<StopMark> {
-        match self.progress(target).await? {
+        match self.progress(target, &HashSet::new()).await? {
             Progress::Gone => bail!(StoreError::not_found("no such file or package")),
             Progress::Done => bail!(StoreError::wrong_state(
                 "the stop mark's file or package is already finished"
             )),
-            Progress::Ahead => {}
+            Progress::Ahead | Progress::Checking => {}
         }
         let mark = self.database.set_stop_mark(target).await?;
         self.announce_stop_mark("set", target);
@@ -84,16 +92,36 @@ impl SchedulerHandle {
     /// target vanished between two reads.
     pub(crate) async fn supervise_stop_mark(&self) -> Result<()> {
         let Some(mark) = self.database.stop_mark().await? else {
+            self.checks.hold_for_stop_mark(false);
             return Ok(());
         };
-        match self.progress(mark.target).await? {
-            Progress::Ahead => Ok(()),
+        // Read before the rows: a check that ends in between shows as a finished row.
+        let checking = self.active.lock().await.checks.ids();
+        let progress = self.progress(mark.target, &checking).await?;
+        self.checks
+            .hold_for_stop_mark(progress == Progress::Checking);
+        match progress {
+            Progress::Ahead | Progress::Checking => Ok(()),
             Progress::Gone => {
                 self.database.clear_stop_mark(Some(mark.target)).await?;
                 Ok(())
             }
             Progress::Done => self.reach_stop_mark(mark).await,
         }
+    }
+
+    /// Whether a stop mark is in force whose target waits for nothing but checks, the one of
+    /// `beginning` among them.
+    pub(crate) async fn only_checks_before_stop_mark(&self, beginning: DownloadId) -> Result<bool> {
+        let Some(mark) = self.database.stop_mark().await? else {
+            return Ok(false);
+        };
+        let mut checking = self.active.lock().await.checks.ids();
+        checking.insert(beginning);
+        Ok(matches!(
+            self.progress(mark.target, &checking).await?,
+            Progress::Checking | Progress::Done
+        ))
     }
 
     async fn reach_stop_mark(&self, mark: StopMark) -> Result<()> {
@@ -112,7 +140,11 @@ impl SchedulerHandle {
         Ok(())
     }
 
-    async fn progress(&self, target: StopMarkTarget) -> Result<Progress> {
+    async fn progress(
+        &self,
+        target: StopMarkTarget,
+        checking: &HashSet<DownloadId>,
+    ) -> Result<Progress> {
         let files = match target {
             StopMarkTarget::Download(id) => match self.database.get_download(id).await? {
                 Some(file) => vec![file],
@@ -127,6 +159,11 @@ impl SchedulerHandle {
         };
         Ok(if files.iter().all(|file| done(file.state)) {
             Progress::Done
+        } else if files
+            .iter()
+            .all(|file| done(file.state) || checking.contains(&file.id))
+        {
+            Progress::Checking
         } else {
             Progress::Ahead
         })

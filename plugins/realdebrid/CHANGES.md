@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.26
+
+Real-Debrid can now tell before the download whether a file is still there. It asks slowly and about a limited number of links, so that your downloads are not slowed down.
+
 ## 0.2.25
 
 Maintenance release: internal changes only, no change in behaviour.

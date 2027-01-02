@@ -333,7 +333,9 @@ pub(crate) async fn finish_download(
         _ => final_path,
     };
     let result: Result<()> = async {
-        let computed = verify_part(scheduler, file, part_path).await?;
+        let ControlFlow::Continue(computed) = verify_part(scheduler, file, part_path).await? else {
+            return Ok(());
+        };
         // Held until the file is in its place: two finishing files must not both find it free.
         let _turn = scheduler.places.turn_for(&final_path).await;
         // The rename takes the file by its name, and its drive may have changed (RD-1630-04).

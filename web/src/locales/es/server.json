@@ -1514,7 +1514,8 @@
     "update.helper_script_timeout": "Tu script de actualización se detuvo a los 45 minutos.",
     "update.helper_version_unchanged": "Tu script de actualización terminó, pero la nueva versión no está en marcha. Puede que su imagen aún no esté publicada.",
     "update.helper_refused": "El asistente de actualización rechazó la actualización. El motivo figura en su registro, en tu servidor.",
-    "update.helper_start_failed": "No se pudo volver a crear el contenedor. La versión anterior sigue en marcha."
+    "update.helper_start_failed": "No se pudo volver a crear el contenedor. La versión anterior sigue en marcha.",
+    "collector.check_plugin_disabled": "El plugin {name} está desactivado. Actívalo en «Plugins», reinicia rDownloader y añade los enlaces otra vez."
   },
   "capabilities": {
     "media_download": "las descargas multimedia",

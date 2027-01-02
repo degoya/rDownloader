@@ -12,9 +12,18 @@ paths, no code, no internals (release pipeline, tests, refactoring). A version w
 user notices says only: Maintenance release: internal changes only, no change in behaviour.
 -->
 
-## 1.79.0
+## 1.80.0
 
 <!-- draft: the notes of the version in the making -->
+
+## 1.79.0
+
+- The next download now starts while the finished file is still being checked. This helps most with large files on slow disks.
+- AllDebrid and Real-Debrid can now tell before the download whether a file is still there.
+- The Updates page now lists your updates so far: date, old and new version, how it ended and why one did not work.
+- For containers: after an update that worked, the update helper removes the old image it no longer needs. You can switch that off.
+- If a plugin is switched off, its links now say so and name the plugin. Before, they said that no plugin was installed.
+- An older version that finds the database of a newer one now says what happened and which backup copy leads back.
 
 ## 1.78.0
 

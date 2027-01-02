@@ -121,6 +121,17 @@ made with, so variables belong into `.env`, not into your shell. `include`, `ext
 `env_file` or secret in a folder the container can write to are refused as well. Other containers are never
 touched, and a fixed version in the Compose file is reported, not changed.
 
+**Old images:** after an update that worked, the helper removes the image it had kept for the update
+before, so one old image stays. It removes only that one, never by force, and not when it has a name or a
+container. `REMOVE_OLD=no` in `helper.conf` leaves it. Images from before the helper, or left by a script
+of your own, stay until you remove them. The first command lists those of rDownloader that have no name any
+more; the second removes them, after asking, unless a container uses them:
+
+```bash
+docker image ls --filter dangling=true --filter label=org.opencontainers.image.title=rDownloader
+docker image prune --filter label=org.opencontainers.image.title=rDownloader
+```
+
 **Going back by hand**, after a new version that changed the database does not start:
 
 1. `docker compose stop rdownloader`

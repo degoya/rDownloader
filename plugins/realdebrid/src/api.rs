@@ -14,11 +14,9 @@
 //! - **Unrestriction**: `POST /unrestrict/link` with a form body carrying `link`. The answer's
 //!   `download` field is the generated address; `link` is the original one echoed back, and
 //!   confusing the two would queue the hoster page instead of the file.
-//! - **Link check**: not `POST /unrestrict/check`, deliberately (1.5.3). On 2026-09-28 it
-//!   answered `429` with `error_code` 34 to the very first request, with a token and without,
-//!   and when it does answer it costs one request per link against the cap the downloads share.
-//!   The check reads the catalogue instead (see [`covers`]); `unrestrict/link` tells whether the
-//!   file is there when the download starts.
+//! - **Link check**: `POST /unrestrict/check`, without a token, for the links the catalogue covers
+//!   (see [`covers`]). It costs one request a link against the cap the downloads share, so
+//!   `crate::link_check` asks about a few only and stops at the first refusal.
 //! - **Catalogue**: `GET /hosts/domains` answers a bare JSON array of domains and needs no
 //!   token.
 //! - **Account**: `GET /user` answers `type` (`premium`/`free`) and `premium`, the seconds of
@@ -87,6 +85,19 @@ pub(crate) struct UnrestrictedLink {
     // `host` and `crc` are deliberately not read. `crc` is stated as `0` or `1` -- a flag
     // saying whether a check ran, not a digest -- and forwarding it as a checksum would make
     // every download fail its own verification.
+}
+
+/// `POST /unrestrict/check`, as documented; the only answer measured is the one for a file that is
+/// not there, so nothing here is taken for granted.
+#[derive(Default, Deserialize)]
+pub(crate) struct CheckedLink {
+    #[serde(default)]
+    pub(crate) filename: Option<String>,
+    #[serde(default)]
+    pub(crate) filesize: Option<u64>,
+    /// `0` for a hoster the service does not serve.
+    #[serde(default)]
+    pub(crate) supported: Option<i64>,
 }
 
 /// `GET /user`.

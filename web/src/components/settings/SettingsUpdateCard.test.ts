@@ -268,4 +268,30 @@ describe('SettingsUpdateCard', () => {
     await useUpdateStatus().load()
     await waitFor(() => expect(screen.queryByTestId('update-install-last')).toBeNull())
   })
+
+  /** RD-1790-02: when, from which version to which, how it ended and why not. */
+  it('lists the updates so far, with the reason of one that did not work', async () => {
+    fetchUpdateStatus.mockResolvedValue({ ok: true, data: status({
+      history: [
+        { at: '2027-01-03T10:00:00Z', from_version: '1.78.0', to_version: '1.79.0', outcome: 'rolled_back', reason: 'update.helper_not_healthy' },
+        { at: '2027-01-02T10:00:00Z', from_version: '1.77.0', to_version: '1.78.0', outcome: 'done', reason: null }
+      ]
+    }) })
+    mount()
+    const list = await screen.findByTestId('update-history')
+    await fireEvent.click(within(list).getByRole('button'))
+    const rows = await within(list).findAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]?.textContent).toContain('1.78.0 → 1.79.0')
+    expect(rows[0]?.textContent).toContain(system.updates.history.outcome.rolled_back)
+    expect(rows[0]?.textContent).toContain(server.codes['update.helper_not_healthy'])
+    expect(rows[1]?.textContent).toContain(system.updates.history.outcome.done)
+  })
+
+  it('shows no list without an update', async () => {
+    fetchUpdateStatus.mockResolvedValue({ ok: true, data: status({ history: [] }) })
+    mount()
+    await screen.findByTestId('update-status')
+    expect(screen.queryByTestId('update-history')).toBeNull()
+  })
 })

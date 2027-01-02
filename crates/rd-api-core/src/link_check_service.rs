@@ -24,6 +24,7 @@ mod kept_nzbs;
 mod process;
 mod protocols;
 mod record;
+mod switched_off;
 mod without_account;
 
 /// Stable code: a link a document or a page proposed points at this machine or, for one the
@@ -325,6 +326,9 @@ fn direct_message(result: Option<&LinkCheckResult>) -> Option<rd_core::Candidate
 /// The host is not written into the sentence here. It is the candidate's own address, which
 /// the row already carries, and the catalogues name it as `{host}`; the message therefore
 /// stays a stable code plus a parameter rather than prose assembled in Rust.
+///
+/// A host whose plugin is installed and switched off is told apart afterwards, by
+/// `switched_off.rs`: that takes a look at the installed manifests.
 fn unresolvable_message(known_hoster: bool) -> rd_core::CandidateMessage {
     if known_hoster {
         rd_core::CandidateMessage::coded(

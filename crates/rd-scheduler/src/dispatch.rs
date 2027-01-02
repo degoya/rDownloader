@@ -2,7 +2,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Arc, atomic::Ordering},
+    sync::atomic::Ordering,
     time::Duration,
 };
 
@@ -330,6 +330,7 @@ impl SchedulerHandle {
                 .as_ref()
                 .is_some_and(|(runner, _)| runner.shares_one_global_slot());
             let cancellation = CancellationToken::new();
+            let place_back = CancellationToken::new();
             match self
                 .claim_slot(
                     &file,
@@ -338,6 +339,7 @@ impl SchedulerHandle {
                     active_limit.saturating_sub(kept),
                     host,
                     &cancellation,
+                    &place_back,
                 )
                 .await
             {
@@ -354,11 +356,18 @@ impl SchedulerHandle {
             }
             let scheduler = self.clone();
             tokio::spawn(async move {
-                let _provider_permit = provider_permit;
-                let _account_seat = account_seat;
-                let _kind_permit = external.as_ref().map(|(_, permit)| permit);
-                let runner = external.as_ref().map(|(runner, _)| Arc::clone(runner));
-                scheduler.run_file(file, cancellation, runner).await;
+                let (runner, kind_permit) = external.unzip();
+                let held = (provider_permit, account_seat, kind_permit);
+                // Dropped when the file's check begins, and with the attempt at the latest.
+                let until_checked = async {
+                    place_back.cancelled().await;
+                    drop(held);
+                };
+                let attempt = async {
+                    scheduler.run_file(file, cancellation, runner).await;
+                    place_back.cancel();
+                };
+                tokio::join!(attempt, until_checked);
             });
         }
         Ok(pass)
@@ -366,6 +375,10 @@ impl SchedulerHandle {
 
     /// Whether the queue holds back new starts this pass.
     async fn dispatch_held(&self) -> bool {
+        // Only running checks are left before the stop mark (RD-1790-02).
+        if self.checks.held_for_stop_mark() {
+            return true;
+        }
         if self.pause_during_postprocess.load(Ordering::Acquire)
             && self.config.postprocess_hold.is_held()
         {

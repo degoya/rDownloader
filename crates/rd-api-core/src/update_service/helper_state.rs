@@ -21,7 +21,7 @@ pub(super) struct Note {
 
 impl UpdateService {
     /// The helper, when its folders are mounted.
-    fn helper(&self) -> Option<Helper> {
+    pub(super) fn helper(&self) -> Option<Helper> {
         self.0
             .installation
             .read()

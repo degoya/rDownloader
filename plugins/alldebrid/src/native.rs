@@ -10,5 +10,8 @@ plugin_common::native_resolver!(
 );
 
 #[cfg(test)]
+#[path = "native/link_check_tests.rs"]
+mod link_check_tests;
+#[cfg(test)]
 #[path = "native/tests.rs"]
 mod tests;

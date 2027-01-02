@@ -19,6 +19,7 @@
 //!   (RD-1210-03): whether it updates itself, what it reports, and its install with roll-back.
 //! * [`helper`] — asking the machine that runs the container for an update (RD-1760-04): the note,
 //!   and the helper's answers.
+//! * [`history`] — which updates there were and how each ended (RD-1790-02).
 //! * [`auto_install`] — when an offered update installs by itself (RD-1240-27): switched on,
 //!   installable, nothing running for a quiet period, inside the optional time window.
 //! * [`restart`] — restarting the running version (RD-1240-32): by its supervisor (systemd, a
@@ -39,6 +40,7 @@ pub mod check;
 pub mod download;
 pub mod fetch;
 pub mod helper;
+pub mod history;
 pub mod install;
 pub mod install_kind;
 pub mod manifest;

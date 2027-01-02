@@ -47,6 +47,10 @@ pub struct UpdateStatusResponse {
     /// which is every installation whose two folders are not mounted.
     #[serde(default)]
     pub helper: Option<UpdateHelperStatus>,
+    /// The updates so far, the newest first, 20 at most: every change of the version that runs,
+    /// whoever made it, and the updates that failed or were taken back.
+    #[serde(default)]
+    pub history: Vec<UpdateHistoryEntry>,
     /// The background download of the offered version (RD-180-02): running, ready to install,
     /// or failed; empty when none was asked for since the start, or it is of another version.
     pub download: Option<UpdateDownloadStatus>,
@@ -54,6 +58,23 @@ pub struct UpdateStatusResponse {
     /// when none runs. Labels are not part of it: this status is readable with `api:read`.
     #[serde(default)]
     pub capture_agents: Vec<CaptureAgentVersion>,
+}
+
+/// One update of [`UpdateStatusResponse::history`].
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct UpdateHistoryEntry {
+    /// RFC 3339: when it ended, or when the changed version was first seen.
+    #[schema(format = DateTime)]
+    pub at: String,
+    /// The version that ran before.
+    pub from_version: String,
+    /// The version the update was to lead to, or the one first seen running.
+    pub to_version: String,
+    /// `done`, `rolled_back`, `failed`, or `older_version` when somebody started an older version
+    /// than before.
+    pub outcome: String,
+    /// The stable code of why it failed or was taken back, e.g. `update.health_timeout`.
+    pub reason: Option<String>,
 }
 
 /// Whether the update helper would carry out an update now (`POST /api/v1/system/update/request`).

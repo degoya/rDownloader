@@ -1514,7 +1514,8 @@
     "update.helper_script_timeout": "Votre script de mise à jour a été arrêté au bout de 45 minutes.",
     "update.helper_version_unchanged": "Votre script de mise à jour s’est terminé, mais la nouvelle version ne fonctionne pas. Son image n’est peut-être pas encore publiée.",
     "update.helper_refused": "L’assistant de mise à jour a refusé la mise à jour. Son journal, sur votre serveur, en indique la raison.",
-    "update.helper_start_failed": "Le conteneur n’a pas pu être recréé. La version précédente continue de fonctionner."
+    "update.helper_start_failed": "Le conteneur n’a pas pu être recréé. La version précédente continue de fonctionner.",
+    "collector.check_plugin_disabled": "Le plugin {name} est désactivé. Activez-le sous « Plugins », redémarrez rDownloader et ajoutez à nouveau les liens."
   },
   "capabilities": {
     "media_download": "les téléchargements de médias",

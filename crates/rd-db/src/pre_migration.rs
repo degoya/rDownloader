@@ -19,8 +19,8 @@
 //! written before the archive passwords moved still has them in their old columns;
 //! [`scrub_archive_passwords`] empties those once the start has moved the live ones.
 //!
-//! A fresh database gets no copy, and neither does one from a newer build, which sqlx refuses
-//! before it applies anything. The newest [`KEPT`] copies stay; older ones are removed whenever
+//! A fresh database gets no copy, and neither does one from a newer build, which the start
+//! refuses before it applies anything ([`crate::newer_database`]). The newest [`KEPT`] copies stay; older ones are removed whenever
 //! a start leaves the database whole — upgraded, or put back from its copy — so a service that
 //! restarts into the same failure does not fill the disk, and never after a put-back that
 //! failed, which would rotate away the copy the database has to be restored from by hand. Once
@@ -107,7 +107,8 @@ impl std::error::Error for MigrationFailure {}
 ///
 /// # Errors
 ///
-/// [`MigrationFailure`] when the copy could not be written or a migration failed; any other
+/// [`MigrationFailure`] when the copy could not be written or a migration failed,
+/// [`crate::newer_database::NewerDatabase`] when a newer version changed the database; any other
 /// error when the applied migrations cannot be read.
 pub(crate) async fn migrate(
     mut connection: SqliteConnection,
@@ -117,6 +118,9 @@ pub(crate) async fn migrate(
     let schema = schema_on(&mut connection, migrator)
         .await
         .context("read the applied migrations")?;
+    if schema.is_newer() {
+        return Err(crate::newer_database::describe(path, &schema).await.into());
+    }
     let Some(from) = schema.applied.filter(|_| needs_copy(&schema)) else {
         migrator
             .run(&mut connection)
@@ -180,7 +184,7 @@ pub(crate) async fn migrate(
 
 /// An existing database with something to apply, written by this build or an older one.
 fn needs_copy(schema: &CopySchema) -> bool {
-    schema.applied.is_some() && schema.pending > 0 && !schema.is_newer()
+    schema.applied.is_some() && schema.pending > 0
 }
 
 /// `rdownloader-<from>-to-<to>-<timestamp>.sqlite3`; the timestamp is the last segment, fixed

@@ -14,6 +14,7 @@ read_conf() {
             CONTAINER=*) CONTAINER=$value ;;
             SCRIPT=*) SCRIPT=$value ;;
             DAILY_AT=*) DAILY_AT=$value ;;
+            REMOVE_OLD=*) REMOVE_OLD=$value ;;
             DOCKER=*) DOCKER=$value ;;
             *) problem "helper.conf: not a setting: $line"; return 1 ;;
         esac
@@ -29,6 +30,7 @@ read_conf() {
             ;;
         *) problem "helper.conf: MODE is compose or script"; return 1 ;;
     esac
+    case "$REMOVE_OLD" in yes | no) ;; *) problem "helper.conf: REMOVE_OLD is yes or no"; return 1 ;; esac
     if [ -n "$DAILY_AT" ]; then
         printf '%s\n' "$DAILY_AT" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' ||
             { problem "helper.conf: DAILY_AT is a time such as 05:00"; return 1; }

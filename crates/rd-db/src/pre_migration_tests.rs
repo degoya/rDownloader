@@ -256,3 +256,56 @@ async fn a_slow_migration_reports_progress_while_it_runs() {
     // At least one step of SQLite's machine for each number counted, and a call every thousand.
     assert!(slow >= quick + 200, "{quick} calls without it, {slow} with");
 }
+
+/// RD-1790-02: an older version on a newer one's database says so, names the copy it could go
+/// back to, and touches neither.
+#[tokio::test]
+async fn an_older_version_names_the_copy_and_leaves_a_newer_database_alone() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let data = directory.path();
+    let path = data.join("rdownloader.sqlite3");
+    installed(&path, 102).await;
+
+    let refused = |path: PathBuf| async move {
+        let error = match Database::open_with(&path, &chain(100, Vec::new())).await {
+            Ok(_) => panic!("an older version opened a newer database"),
+            Err(error) => error,
+        };
+        assert!(
+            error
+                .downcast_ref::<crate::newer_database::NewerDatabase>()
+                .is_some()
+        );
+        format!("{error:#}")
+    };
+    let message = refused(path.clone()).await;
+    for part in [
+        "db.newer_version",
+        "0102",
+        "0100",
+        "no copy",
+        "pre-migration",
+        "/wiki/",
+    ] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+
+    let folder = data.join(pre_migration::DIRECTORY);
+    std::fs::create_dir_all(&folder).expect("folder");
+    let wanted = "rdownloader-0100-to-0102-20260301T000000000Z.sqlite3";
+    for name in [
+        "rdownloader-0099-to-0100-20260201T000000000Z.sqlite3",
+        wanted,
+        // Newer, and already at a state this version does not know.
+        "rdownloader-0101-to-0102-20260401T000000000Z.sqlite3",
+        "notes.txt",
+    ] {
+        std::fs::write(folder.join(name), b"copy").expect("copy");
+    }
+    let message = refused(path.clone()).await;
+    assert!(message.contains(wanted), "{message}");
+
+    assert_eq!(copies(data).len(), 4, "nothing was copied or removed");
+    assert_eq!(copy_schema(&path).await.expect("schema").applied, Some(102));
+    assert_eq!(probe(&path).await.as_deref(), Some("\"kept\""));
+}

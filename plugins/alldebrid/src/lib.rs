@@ -4,6 +4,7 @@
 //! the full IMPL-VERIFY notes).
 
 pub(crate) mod api;
+mod link_check;
 mod messages;
 mod resolver;
 

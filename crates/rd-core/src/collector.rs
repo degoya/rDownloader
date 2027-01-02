@@ -20,8 +20,8 @@ pub use categories::{
     StorageRootConfig,
 };
 pub use link_filter::{
-    CODE_CHECK_NO_RESOLVER, CODE_CHECK_NO_SOURCE, LinkFilterAction, LinkFilterNameSyntax,
-    LinkFilterRule, LinkFilterRuleId,
+    CODE_CHECK_NO_RESOLVER, CODE_CHECK_NO_SOURCE, CODE_CHECK_PLUGIN_DISABLED, LinkFilterAction,
+    LinkFilterNameSyntax, LinkFilterRule, LinkFilterRuleId,
 };
 pub use mirror::{CandidateMirror, MirrorFacet, MirrorHint, MirrorPreference, MirrorSource};
 

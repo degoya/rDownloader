@@ -127,6 +127,47 @@ run_script() {
     fi
 }
 
+# The id behind the name the helper keeps an image under; empty without one.
+kept_image() { docker_quick image inspect -f '{{.Id}}' "$KEPT_IMAGE" 2> /dev/null; }
+
+# Gives the old image that name. The one which had it is noted: nobody needs it once an update has
+# worked, and nothing else of this helper's is ever removed.
+keep_old() {
+    kept_before=$(kept_image)
+    docker_quick tag "$old" "$KEPT_IMAGE" >> "$PRIVATE/log" 2>&1 || return 1
+    [ -z "$kept_before" ] || [ "$kept_before" = "$old" ] ||
+        printf '%s\n' "$kept_before" >> "$PRIVATE/superseded"
+}
+
+# Removes the images noted by keep_old, each only without a name and without a container, a stopped
+# one included. Never by force: Docker itself refuses one that is in use. What cannot be removed
+# stays, is logged, and is no fault of the update.
+remove_superseded() {
+    [ -f "$PRIVATE/superseded" ] || return 0
+    if [ "$REMOVE_OLD" = yes ]; then
+        running=$(inspect '{{.Image}}')
+        kept=$(kept_image)
+        while IFS= read -r image; do
+            case "$image" in '' | "$running" | "$kept") continue ;; esac
+            # Without an answer it stays.
+            names=$(docker_quick image inspect -f '{{len .RepoTags}}' "$image" 2> /dev/null) || continue
+            users=$(docker_quick ps --all --quiet --filter "ancestor=$image" 2> /dev/null) || continue
+            if [ -n "$running" ] && [ "$names" = 0 ] && [ -z "$users" ] &&
+                docker_quick image rm --no-prune "$image" >> "$PRIVATE/log" 2>&1; then
+                log "removed $image, kept for the update before"
+            else
+                log "left $image, kept for the update before: it has a name or a container"
+            fi
+        done < "$PRIVATE/superseded"
+    fi
+    rm -f "$PRIVATE/superseded"
+}
+
+updated() {
+    report "done"
+    remove_superseded
+}
+
 recreate() { compose "$START_LIMIT" "up --detach --no-deps --no-build --pull never $SERVICE" >> "$PRIVATE/log" 2>&1; }
 
 never_started() {
@@ -164,12 +205,12 @@ run_compose() {
     fi
     schema_before=$(image_label "$old" net.rdownloader.schema)
     schema_after=$(image_label "$reference" net.rdownloader.schema)
-    if ! docker_quick tag "$old" "$KEPT_IMAGE" >> "$PRIVATE/log" 2>&1; then
+    if ! keep_old; then
         report failed start_failed
         return
     fi
     if recreate && wait_healthy && reaches "$(running_version)" "$TARGET"; then
-        report "done"
+        updated
         return
     fi
     if [ "$(inspect '{{.Image}}')" = "$old" ] && healthy; then
@@ -286,7 +327,7 @@ finish_interrupted() {
     load_run
     rm -f "$PRIVATE/running"
     if is_version "$TARGET" && healthy && reaches "$(running_version)" "$TARGET"; then
-        report "done"
+        updated
     else
         report failed interrupted
     fi
@@ -298,6 +339,6 @@ finish_late() {
     case "$(status_value reason)" in not_healthy | schema_changed | interrupted) ;; *) return 0 ;; esac
     load_run
     if is_version "$TARGET" && healthy && reaches "$(running_version)" "$TARGET"; then
-        report "done"
+        updated
     fi
 }

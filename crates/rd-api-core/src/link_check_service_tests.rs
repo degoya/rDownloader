@@ -241,6 +241,9 @@ fn the_check_codes_are_distinct() {
         // independent of what happens to be installed while it runs.
         Some(unresolvable_message(true)),
         Some(unresolvable_message(false)),
+        Some(super::switched_off::switched_off_message(
+            "Files".to_owned(),
+        )),
     ]
     .into_iter()
     .map(|message| message.expect("a message").code.expect("a code"))

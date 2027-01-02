@@ -13273,8 +13273,9 @@ export interface components {
             size_min?: number | null;
             source?: components["schemas"]["IngressSource"] | null;
             /**
-             * @description Only links the online check found unresolvable with [`CODE_CHECK_NO_RESOLVER`]: no
-             *     installed resolver claims the host and the address answered with a page (RD-1310-01).
+             * @description Only links the online check found unresolvable with [`CODE_CHECK_NO_RESOLVER`] or
+             *     [`CODE_CHECK_PLUGIN_DISABLED`]: no switched-on resolver claims the host and the address
+             *     answered with a page (RD-1310-01).
              *     An unchecked link never matches, as an unknown size never matches a size bound.
              */
             without_resolver?: boolean;
@@ -13302,8 +13303,8 @@ export interface components {
             size_min?: number | null;
             source?: components["schemas"]["IngressSource"] | null;
             /**
-             * @description Only links the online check found unresolvable because no installed resolver claims
-             *     their host (`collector.check_no_resolver`); an unchecked link never matches.
+             * @description Only links the online check found unresolvable because no switched-on resolver claims
+             *     their host (`collector.check_no_resolver`, `collector.check_plugin_disabled`); an unchecked link never matches.
              */
             without_resolver?: boolean;
         };
@@ -20659,6 +20660,25 @@ export interface components {
              */
             until?: string | null;
         };
+        /** @description One update of [`UpdateStatusResponse::history`]. */
+        UpdateHistoryEntry: {
+            /**
+             * Format: date-time
+             * @description RFC 3339: when it ended, or when the changed version was first seen.
+             */
+            at: string;
+            /** @description The version that ran before. */
+            from_version: string;
+            /**
+             * @description `done`, `rolled_back`, `failed`, or `older_version` when somebody started an older version
+             *     than before.
+             */
+            outcome: string;
+            /** @description The stable code of why it failed or was taken back, e.g. `update.health_timeout`. */
+            reason?: string | null;
+            /** @description The version the update was to lead to, or the one first seen running. */
+            to_version: string;
+        };
         /** @description What `POST /api/v1/system/update/install` takes. */
         UpdateInstallRequest: {
             /**
@@ -20819,6 +20839,11 @@ export interface components {
             /** @description The stable code of what the last check refused or could not reach, if anything. */
             error_code?: string | null;
             helper?: components["schemas"]["UpdateHelperStatus"] | null;
+            /**
+             * @description The updates so far, the newest first, 20 at most: every change of the version that runs,
+             *     whoever made it, and the updates that failed or were taken back.
+             */
+            history?: components["schemas"]["UpdateHistoryEntry"][];
             install?: components["schemas"]["UpdateInstallStatus"] | null;
             /**
              * @description How this installation was installed: `portable`, `msi`, `deb`, `rpm`, `homebrew`,

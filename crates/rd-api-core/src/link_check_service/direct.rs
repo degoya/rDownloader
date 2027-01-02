@@ -209,7 +209,9 @@ impl LinkCheckService {
             return None;
         }
         let result = rerouted_document(&rerouted, result);
-        let message = direct_message(result.as_ref());
+        let message = self
+            .name_switched_off_plugin(candidate, direct_message(result.as_ref()))
+            .await;
         Some(Outcome::Checked(Box::new((result, message))))
     }
 }
