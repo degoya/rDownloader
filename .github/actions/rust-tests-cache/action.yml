@@ -58,6 +58,6 @@ runs:
         shared-key: rust-tests
         save-if: ${{ inputs.save == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/development') }}
     - if: inputs.nextest == 'true'
-      uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+      uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
       with:
         tool: nextest@0.9.146

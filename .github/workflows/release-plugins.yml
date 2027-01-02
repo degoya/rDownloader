@@ -63,7 +63,7 @@ jobs:
       # Makes each core module a component (RD-1110-08), and reads the imports for the check
       # scripts/build-plugins.sh runs on every component it builds and the one below over all of
       # them; the version the script requires.
-      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: wasm-tools@1.261.0
       - name: Collect the bundled plugins
