@@ -352,12 +352,15 @@ impl SchedulerHandle {
             if let Some(order) = order.as_mut() {
                 order.started(file.id);
             }
+            let runner = external.as_ref().map(|(runner, _)| Arc::clone(runner));
+            let kind_permit = external.map(|(_, permit)| permit);
+            self.install_download_lease(
+                file.id,
+                crate::active::DownloadLease::new(provider_permit, account_seat, kind_permit),
+            )
+            .await;
             let scheduler = self.clone();
             tokio::spawn(async move {
-                let _provider_permit = provider_permit;
-                let _account_seat = account_seat;
-                let _kind_permit = external.as_ref().map(|(_, permit)| permit);
-                let runner = external.as_ref().map(|(runner, _)| Arc::clone(runner));
                 scheduler.run_file(file, cancellation, runner).await;
             });
         }

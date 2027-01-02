@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Verification no longer holds a download slot.** A finished transfer releases its `max_active_files` place, provider
+  permit, account connection seat and runner slot before checksum verification and promotion, so the next queued files
+  start while the previous ones are still being verified. The active token stays until verification and promotion end,
+  so removals and moves still wait for them.
+
 ## [1.78.0] - 2027-01-02
 
 ### Added

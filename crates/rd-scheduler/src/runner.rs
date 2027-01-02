@@ -375,6 +375,9 @@ impl SchedulerHandle {
                 } else {
                     PathBuf::from(&package.destination)
                 };
+                // Hashing the finished payload for the content index is verification work:
+                // release the download place first, as `finish_download` does.
+                self.release_download_slot(file.id).await;
                 self.index_external_payload(file.id, &folder, &final_name)
                     .await;
                 Ok(())

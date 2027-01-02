@@ -104,6 +104,7 @@ pub(crate) async fn verify_and_complete(
         .database
         .transition_download(file.id, DownloadState::Verifying)
         .await?;
+    scheduler.release_download_slot(file.id).await;
     let computed = compute_configured_checksum(scheduler, file, final_path).await?;
     verify_expected(file, computed.as_ref())?;
     scheduler
